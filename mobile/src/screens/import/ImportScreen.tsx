@@ -863,7 +863,9 @@ export function ImportScreen() {
         <ScrollView contentContainerStyle={styles.padded}>
           {header}
           <Card>
-            <SectionHeading title={`Import complete — ${multiSummary.length} accounts`} />
+            <SectionHeading
+              title={`Import complete — ${multiSummary.length} account${multiSummary.length === 1 ? '' : 's'}`}
+            />
             <View style={styles.statRow}>
               <Stat label="Imported" value={String(totalImported)} />
               <Stat label="Skipped" value={String(totalSkipped)} />
@@ -905,6 +907,12 @@ export function ImportScreen() {
   // ---- review (multi-account) ----
   if (step === 'review-multi') {
     const multiOutstandingTotal = outstandingMultiCount(sections);
+    // Which section(s), not just how many rows -- a single gate notice sits below every section's
+    // own cards, so "1 possible duplicate" with no further detail leaves the user hunting through
+    // every section to find it. Mirrors frontend/src/pages/Import.tsx's own blockedSectionLabels.
+    const blockedSectionLabels = sections
+      .map((s, i) => (unresolvedCount(s.rows, s.review.decisions) > 0 ? sectionLabel(s, i, sections.length) : null))
+      .filter((label): label is string => label !== null);
     return (
       <View style={[styles.flex, { backgroundColor: c.bg, paddingTop: insets.top }]}>
         <FlatList
@@ -917,17 +925,24 @@ export function ImportScreen() {
           contentContainerStyle={styles.listContent}
           initialNumToRender={12}
           windowSize={9}
-          removeClippedSubviews
+          // NOT removeClippedSubviews here, unlike the single-account list below: that list's own
+          // "Account name" TextInput lives in ListHeaderComponent, which FlatList never virtualizes
+          // away. This list's account-name field is inside renderItem (one per section, alongside
+          // that section's own rows), so clipping it while it holds keyboard focus could unmount it
+          // mid-edit -- no data loss (the field is fully controlled from `sections` state, not
+          // local), but a silently dropped keyboard focus is still worth not risking for a
+          // performance gain a composite statement's handful of sections don't need anyway.
           ListHeaderComponent={
             <View>
               {header}
               <Card style={styles.section}>
                 <Text style={[styles.detectedName, { color: c.ink }]}>
-                  This statement covers {sections.length} accounts
+                  This statement covers {sections.length} account{sections.length === 1 ? '' : 's'}
                 </Text>
                 <Text style={[styles.body, { color: c.muted }]}>
-                  We found {sections.length} separate accounts in this file — review each one
-                  below, then confirm them all together.
+                  We found {sections.length} separate account{sections.length === 1 ? '' : 's'} in
+                  this file — review {sections.length === 1 ? 'it' : 'each one'} below, then confirm{' '}
+                  {sections.length === 1 ? 'it' : 'them all together'}.
                 </Text>
               </Card>
             </View>
@@ -1033,12 +1048,13 @@ export function ImportScreen() {
             <View style={styles.actions}>
               {multiOutstandingTotal > 0 ? (
                 <Text style={[styles.gateNotice, { color: c.warningInk, backgroundColor: c.warningBg }]}>
-                  {multiOutstandingTotal} possible duplicate{multiOutstandingTotal === 1 ? '' : 's'} still
-                  need{multiOutstandingTotal === 1 ? 's' : ''} a decision above before this can be imported.
+                  {multiOutstandingTotal} possible duplicate{multiOutstandingTotal === 1 ? '' : 's'} still{' '}
+                  {multiOutstandingTotal === 1 ? 'needs' : 'need'} a decision, in{' '}
+                  {blockedSectionLabels.join(' and ')}. Nothing is imported or skipped until you decide.
                 </Text>
               ) : null}
               <Button
-                label={`Confirm all ${sections.length} accounts`}
+                label={`Confirm all ${sections.length} account${sections.length === 1 ? '' : 's'}`}
                 onPress={confirmMultiImport}
                 loading={confirming}
                 disabled={!canConfirmMultiImport(sections)}

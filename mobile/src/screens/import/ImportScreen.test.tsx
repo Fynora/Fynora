@@ -438,7 +438,10 @@ describe('ImportScreen — multi-account (composite) PDF import', () => {
     // Same dwell as the single-account path -- real timers, generous timeout (see the dwell
     // describe block above for why).
     await waitFor(
-      () => expect(screen.getByText(`This statement covers ${accountCount} accounts`)).toBeTruthy(),
+      () =>
+        expect(
+          screen.getByText(`This statement covers ${accountCount} account${accountCount === 1 ? '' : 's'}`)
+        ).toBeTruthy(),
       { timeout: 3000 }
     );
   }
@@ -477,7 +480,11 @@ describe('ImportScreen — multi-account (composite) PDF import', () => {
 
     await uploadMultiAccountPdf();
 
-    expect(screen.getByText(/1 possible duplicate still needs a decision/)).toBeTruthy();
+    // Names the blocked section specifically -- "clean row" lives in Account 1, the duplicate in
+    // Account 2, and only the second should be named.
+    expect(
+      screen.getByText(/1 possible duplicate still needs a decision, in Account 2 of 2\./)
+    ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Confirm all 2 accounts' }).props.accessibilityState.disabled
     ).toBe(true);
@@ -585,18 +592,18 @@ describe('ImportScreen — multi-account (composite) PDF import', () => {
       } as never);
 
     await uploadMultiAccountPdf(1);
-    fireEvent.press(screen.getByRole('button', { name: 'Confirm all 1 accounts' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm all 1 account' }));
     await settle();
 
     expect(await screen.findByText(/could not complete the import/i)).toBeTruthy();
     // Still on the review step, not bounced anywhere -- the sections are exactly as reviewed.
-    expect(screen.getByText('This statement covers 1 accounts')).toBeTruthy();
+    expect(screen.getByText('This statement covers 1 account')).toBeTruthy();
 
     // A retry with the same reviewed state succeeds.
-    fireEvent.press(screen.getByRole('button', { name: 'Confirm all 1 accounts' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm all 1 account' }));
     await settle();
 
     expect(api.import.confirmMulti).toHaveBeenCalledTimes(2);
-    expect(await screen.findByText('Import complete — 1 accounts')).toBeTruthy();
+    expect(await screen.findByText('Import complete — 1 account')).toBeTruthy();
   });
 });
