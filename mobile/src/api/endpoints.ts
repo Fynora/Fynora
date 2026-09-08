@@ -296,6 +296,13 @@ export interface ConfirmPayload {
   // a mobile confirm, since a null period is never itself a reason to block).
   statementPeriodStart: string | null;
   statementPeriodEnd: string | null;
+  // Echoed back from DetectedAccountInfo.totalAmountDue/paymentDueDate, same round-trip as the
+  // statement period above and the same reason: without these, ImportService.persistSection has
+  // no way to know the credit-card statement's own detected due bill/date, only null (see
+  // credit-card-statement-entity-design.md) -- this client staged and can show both, but never
+  // sent them back. Both null for a non-credit-card statement.
+  totalAmountDue: number | null;
+  paymentDueDate: string | null;
   // Only meaningful to confirmReimport, for a statement whose stored bytes are a password-protected
   // PDF -- see ConfirmRequest's own doc comment on the backend. Every other confirm path ignores it.
   password?: string;
@@ -311,6 +318,21 @@ interface SectionConfirmPayload {
   newAccount: NewAccountPayload | null;
   statementOpeningBalance: number | null;
   statementClosingBalance: number | null;
+  // Same fields, same reason, as ConfirmPayload above -- this section used to omit all four.
+  // Verified against ImportService.persistSection/confirmMultiSection on the backend (not
+  // guessed): the Free-tier statement-period cap is NOT one of the consequences -- it reads the
+  // session's own server-staged detectedAccount, deliberately never the client-echoed period (see
+  // requireStatementPeriodWithinFreeLimit's own doc comment on the backend for that boundary).
+  // What omitting these four actually did: StatementImport.statementPeriodStart/End persisted as
+  // null for a mobile-confirmed section (Statement History and "View in Ledger" both read that
+  // column), the PNB-boundary-date opening-balance carry-forward fix stayed disabled for a mobile
+  // confirm (it is gated on statementPeriodStart != null -- see OpeningBalanceCarryForward), and a
+  // credit-card section's detected due bill/date was silently dropped even though the review
+  // screen already has both, staged and ready to echo back unchanged.
+  statementPeriodStart: string | null;
+  statementPeriodEnd: string | null;
+  totalAmountDue: number | null;
+  paymentDueDate: string | null;
 }
 
 export interface MultiAccountConfirmPayload {

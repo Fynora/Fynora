@@ -18,6 +18,7 @@ jest.mock('../../api/endpoints', () => ({
     stageCsv: jest.fn(),
     stagePdf: jest.fn(),
     confirm: jest.fn(),
+    confirmMulti: jest.fn(),
   },
   statementImportsApi: { confirmReimport: jest.fn() },
 }));
@@ -372,5 +373,230 @@ describe('ImportScreen — upload completion dwell', () => {
     // 900ms, real (not faked) timers here, same as every other test in this file.
     await waitFor(() => expect(screen.queryByTestId('upload-completed')).toBeNull(), { timeout: 3000 });
     expect(await screen.findByText(/^Import \d+ transaction/)).toBeTruthy();
+  });
+});
+
+/**
+ * A single PDF can describe more than one account (an HSBC-style composite statement bundling a
+ * savings account and a credit-card account in one file). This exercises the whole path: a
+ * staging response with `multiAccount: true` populates one SectionState per detected account
+ * (previously discarded with "web app for now" -- see the ImportScreen.tsx history for that
+ * removed branch), each section reviews independently, and "Confirm all N accounts" posts every
+ * section together via confirmMulti.
+ */
+describe('ImportScreen — multi-account (composite) PDF import', () => {
+  const OTHER_BANK = {
+    id: 'OTHER', officialName: null, shortName: 'Other', colorHex: '#666666', initials: '?',
+    logoPath: '', category: null, websiteUrl: null, ifscPrefix: null, supportedAccountTypes: [],
+  };
+
+  function multiDetected(over: Partial<DetectedAccountInfo> = {}): DetectedAccountInfo {
+    return {
+      suggestedName: 'Statement', suggestedAccountType: 'SAVINGS', openingBalance: null,
+      closingBalance: null, statementPeriodStart: '2026-01-01', statementPeriodEnd: '2026-01-31',
+      accountNumberMasked: null, creditLimit: null, totalAmountDue: 1500, paymentDueDate: '2026-02-05',
+      accountHolderName: null, branchName: null, ifscCode: null, bank: OTHER_BANK,
+      detectedProduct: 'SAVINGS', productConfidence: 0.9, productNeedsReview: false, productEvidence: [],
+      productIdentityHash: null, principalAmount: null, interestRate: null, maturityDate: null,
+      maturityAmount: null, installmentAmount: null, installmentsPaid: null, installmentsTotal: null,
+      ...over,
+    } as DetectedAccountInfo;
+  }
+
+  function duplicateStagedRow(description: string): StagedRow {
+    return {
+      ...stagedRow(description),
+      likelyDuplicate: true,
+      duplicateMatch: {
+        existingTransactionId: 'txn-1', existingAccountId: null, existingDate: '2026-01-10',
+        existingDescription: description, existingAmount: 45, existingType: 'EXPENSE',
+        existingImportedAt: '2026-01-01T00:00:00Z', matchCount: 1, confidence: 'EXACT',
+        reason: 'Same date and amount',
+      },
+    };
+  }
+
+  beforeEach(() => {
+    mockRouteParams = undefined;
+    mockNavigate.mockClear();
+    api.accounts.list.mockReset().mockResolvedValue([]);
+    api.categories.list.mockReset().mockResolvedValue([]);
+    api.import.listSessions.mockReset().mockResolvedValue([]);
+    api.import.stagePdf.mockReset();
+    api.import.confirmMulti.mockReset();
+    jest.mocked(DocumentPicker.getDocumentAsync).mockReset().mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///statement.pdf', name: 'statement.pdf' } as never],
+    } as never);
+  });
+
+  async function uploadMultiAccountPdf(accountCount = 2) {
+    render(tree());
+    fireEvent.press(await screen.findByText('Choose a file'));
+    fireEvent.press(await screen.findByText('Upload statement'));
+    await settle();
+    // Same dwell as the single-account path -- real timers, generous timeout (see the dwell
+    // describe block above for why).
+    await waitFor(
+      () => expect(screen.getByText(`This statement covers ${accountCount} accounts`)).toBeTruthy(),
+      { timeout: 3000 }
+    );
+  }
+
+  it('renders one review card per detected account instead of refusing the whole import', async () => {
+    api.import.stagePdf.mockResolvedValue({
+      sessionId: 'session-multi',
+      multiAccount: true,
+      staging: null,
+      sections: [
+        { detectedAccount: multiDetected({ suggestedName: 'HDFC Savings' }), rows: [stagedRow('savings row')], totalParsed: 1, flaggedDuplicates: 0, unparseableRows: [] },
+        { detectedAccount: multiDetected({ suggestedName: 'HDFC Credit Card' }), rows: [stagedRow('credit row')], totalParsed: 1, flaggedDuplicates: 0, unparseableRows: [] },
+      ],
+    } as never);
+
+    await uploadMultiAccountPdf();
+
+    expect(screen.getByText('Account 1 of 2')).toBeTruthy();
+    expect(screen.getByText('Account 2 of 2')).toBeTruthy();
+    expect(screen.getByText('HDFC Savings')).toBeTruthy();
+    expect(screen.getByText('HDFC Credit Card')).toBeTruthy();
+    expect(screen.getByText('savings row')).toBeTruthy();
+    expect(screen.getByText('credit row')).toBeTruthy();
+  });
+
+  it('blocks "Confirm all" while any section has an unanswered duplicate, and says which', async () => {
+    api.import.stagePdf.mockResolvedValue({
+      sessionId: 'session-multi',
+      multiAccount: true,
+      staging: null,
+      sections: [
+        { detectedAccount: multiDetected({}), rows: [stagedRow('clean row')], totalParsed: 1, flaggedDuplicates: 0, unparseableRows: [] },
+        { detectedAccount: multiDetected({}), rows: [duplicateStagedRow('dup row')], totalParsed: 1, flaggedDuplicates: 1, unparseableRows: [] },
+      ],
+    } as never);
+
+    await uploadMultiAccountPdf();
+
+    expect(screen.getByText(/1 possible duplicate still needs a decision/)).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Confirm all 2 accounts' }).props.accessibilityState.disabled
+    ).toBe(true);
+
+    // Answer the one question the second section raised.
+    fireEvent.press(screen.getByText(/^Import anyway/));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Confirm all 2 accounts' }).props.accessibilityState.disabled
+      ).toBe(false)
+    );
+  });
+
+  it('confirms every section together, echoing the period and credit-card due fields the single-account path already sends', async () => {
+    api.import.stagePdf.mockResolvedValue({
+      sessionId: 'session-multi',
+      multiAccount: true,
+      staging: null,
+      sections: [
+        { detectedAccount: multiDetected({ suggestedName: 'HDFC Savings', totalAmountDue: null, paymentDueDate: null }), rows: [stagedRow('savings row')], totalParsed: 1, flaggedDuplicates: 0, unparseableRows: [] },
+        { detectedAccount: multiDetected({ suggestedName: 'HDFC Credit Card', totalAmountDue: 4200, paymentDueDate: '2026-02-10' }), rows: [stagedRow('credit row')], totalParsed: 1, flaggedDuplicates: 0, unparseableRows: [] },
+      ],
+    } as never);
+    api.import.confirmMulti.mockResolvedValue({
+      perAccount: [
+        { imported: 1, skipped: 0, duplicatesDetected: 0, transfersIdentified: 0, newMerchantsLearned: 0, accountsCreated: ['HDFC Savings'], productsCreated: {}, categoriesAssigned: {}, warnings: [], account: { id: 'acc-1', name: 'HDFC Savings' }, totalCredits: 0, totalDebits: 45, statementOpeningBalance: null, statementClosingBalance: null, statementPeriodStart: '2026-01-01', statementPeriodEnd: '2026-01-31', importDurationMs: 1, source: 'pdf' },
+        { imported: 1, skipped: 0, duplicatesDetected: 0, transfersIdentified: 0, newMerchantsLearned: 0, accountsCreated: ['HDFC Credit Card'], productsCreated: {}, categoriesAssigned: {}, warnings: [], account: { id: 'acc-2', name: 'HDFC Credit Card' }, totalCredits: 0, totalDebits: 45, statementOpeningBalance: null, statementClosingBalance: null, statementPeriodStart: '2026-01-01', statementPeriodEnd: '2026-01-31', importDurationMs: 1, source: 'pdf' },
+      ],
+    } as never);
+
+    await uploadMultiAccountPdf();
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm all 2 accounts' }));
+    await settle();
+
+    expect(api.import.confirmMulti).toHaveBeenCalledTimes(1);
+    const [payload] = api.import.confirmMulti.mock.calls[0];
+    expect(payload.sessionId).toBe('session-multi');
+    expect(payload.sections).toHaveLength(2);
+    // Bug fix under test: the multi-account confirm payload used to omit these four fields
+    // entirely (see SectionConfirmPayload's own comment) -- a composite statement's Free-tier
+    // 31-day period cap could never fire, and a credit-card section's due bill/date was dropped
+    // even though the review card already showed it.
+    expect(payload.sections[0]).toMatchObject({
+      statementPeriodStart: '2026-01-01', statementPeriodEnd: '2026-01-31',
+      totalAmountDue: null, paymentDueDate: null,
+    });
+    expect(payload.sections[1]).toMatchObject({
+      statementPeriodStart: '2026-01-01', statementPeriodEnd: '2026-01-31',
+      totalAmountDue: 4200, paymentDueDate: '2026-02-10',
+    });
+
+    expect(await screen.findByText('Import complete — 2 accounts')).toBeTruthy();
+    expect(screen.getByText('HDFC Savings')).toBeTruthy();
+    expect(screen.getByText('HDFC Credit Card')).toBeTruthy();
+  });
+
+  /**
+   * Bug fix, caught in self-review before this ever shipped: updateSection's callers used to
+   * compute their patch from the section captured in their own render closure (e.g.
+   * `{ accountForm: { ...section.accountForm, ...patch } }`) rather than from a functional updater
+   * reading the true latest state. Two edits to the SAME section landing in one React batch --
+   * exactly what fireEvent calls inside one `act()` produce -- both started from the same stale
+   * snapshot, and the second silently discarded the first's change. Same failure class as the
+   * Gmail review screen's busyId bug elsewhere in this app: a second concurrent change to shared
+   * state overwriting the first because neither read the other's write.
+   */
+  it('keeps both edits when the account name and account type change in the same batch', async () => {
+    api.import.stagePdf.mockResolvedValue({
+      sessionId: 'session-multi',
+      multiAccount: true,
+      staging: null,
+      sections: [
+        { detectedAccount: multiDetected({ suggestedName: 'Original Name' }), rows: [stagedRow('row')], totalParsed: 1, flaggedDuplicates: 0, unparseableRows: [] },
+      ],
+    } as never);
+
+    await uploadMultiAccountPdf(1);
+
+    const nameInput = screen.getByLabelText('Account name');
+    await act(async () => {
+      fireEvent.changeText(nameInput, 'Renamed Account');
+      fireEvent.press(screen.getByText('Credit Card'));
+    });
+
+    expect(screen.getByDisplayValue('Renamed Account')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Credit Card' }).props.accessibilityState.selected
+    ).toBe(true);
+  });
+
+  it('shows an error and stays on the review step when confirmMulti fails, and allows a retry', async () => {
+    api.import.stagePdf.mockResolvedValue({
+      sessionId: 'session-multi',
+      multiAccount: true,
+      staging: null,
+      sections: [
+        { detectedAccount: multiDetected({}), rows: [stagedRow('row')], totalParsed: 1, flaggedDuplicates: 0, unparseableRows: [] },
+      ],
+    } as never);
+    api.import.confirmMulti
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({
+        perAccount: [{ imported: 1, skipped: 0, duplicatesDetected: 0, transfersIdentified: 0, newMerchantsLearned: 0, accountsCreated: [], productsCreated: {}, categoriesAssigned: {}, warnings: [], account: null, totalCredits: 0, totalDebits: 45, statementOpeningBalance: null, statementClosingBalance: null, statementPeriodStart: null, statementPeriodEnd: null, importDurationMs: 1, source: 'pdf' }],
+      } as never);
+
+    await uploadMultiAccountPdf(1);
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm all 1 accounts' }));
+    await settle();
+
+    expect(await screen.findByText(/could not complete the import/i)).toBeTruthy();
+    // Still on the review step, not bounced anywhere -- the sections are exactly as reviewed.
+    expect(screen.getByText('This statement covers 1 accounts')).toBeTruthy();
+
+    // A retry with the same reviewed state succeeds.
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm all 1 accounts' }));
+    await settle();
+
+    expect(api.import.confirmMulti).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('Import complete — 1 accounts')).toBeTruthy();
   });
 });

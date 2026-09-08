@@ -10,8 +10,12 @@ import { Button } from '../../components/Button';
 import { Card, SectionHeading } from '../../components/Card';
 import { OptionPickerModal } from '../../components/OptionPickerModal';
 import { UploadProgressPanel, type UploadPanelState } from '../../components/UploadProgressPanel';
+import { AccountChoiceCard } from './AccountChoiceCard';
 import { StagedRowCard } from './StagedRowCard';
-import { accountsApi, categoriesApi, importApi, statementImportsApi, type RNFile, type StagingResult } from '../../api/endpoints';
+import {
+  accountsApi, categoriesApi, importApi, statementImportsApi,
+  type MultiAccountConfirmPayload, type RNFile, type StagingResult,
+} from '../../api/endpoints';
 import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../../api/errorCodes';
 import { apiErrorCode, isCanceled, toUserMessage } from '../../lib/apiError';
 import { fmtCurrency } from '../../lib/format';
@@ -31,18 +35,52 @@ import {
 } from '../../lib/importReview';
 import { matchExistingAccount } from '../../lib/accountMatch';
 import { canConfirmImport } from '../../lib/importGate';
+import {
+  canConfirmMultiImport, initialSectionState, outstandingMultiCount, sectionLabel,
+  type SectionState,
+} from '../../lib/multiAccountReview';
 import { pickStatement, type StatementFormat } from '../../lib/statementFile';
 import { radius, spacing, useTheme } from '../../theme';
 import type { AppTabParamList } from '../../navigation/types';
 import type { DetectedAccountInfo, ImportSummary, StagedRow, UnparseableRow } from '../../types';
 
-type Step = 'upload' | 'review' | 'summary';
+type Step = 'upload' | 'review' | 'review-multi' | 'summary' | 'summary-multi';
+
+// One item in the multi-account review step's single flattened FlatList -- see multiItems' own
+// comment for why this has to be one flat array rather than N nested lists.
+type MultiListItem =
+  | { kind: 'sectionHeader'; sectionIndex: number }
+  | { kind: 'row'; sectionIndex: number; rowIndex: number }
+  | { kind: 'unparseable'; sectionIndex: number };
 type AccountChoice = 'existing' | 'new';
 
 // How long the "Completed" checkmark stays on screen before the step actually advances -- same
 // value and same reasoning as the web app's Import.tsx (UPLOAD_COMPLETE_DWELL_MS): long enough to
 // register as a real confirmation, short enough not to feel like a delay.
 export const UPLOAD_COMPLETE_DWELL_MS = 900;
+
+/**
+ * How many OTHER rows still unresolved share each row's description, so a card can offer "apply
+ * to N identical rows" without scanning the whole statement on every render.
+ *
+ * Extracted so the multi-account review step can run it once per detected section -- a decision
+ * about a row in the savings section says nothing about a row in the credit-card section, so this
+ * must never be computed across sections combined.
+ */
+function computeSimilarUnresolvedCounts(rows: StagedRow[], decisions: DuplicateDecision[]): number[] {
+  const pending = new Map<string, number>();
+  rows.forEach((row, i) => {
+    if (isUnderReview(row) && decisions[i] === 'unresolved') {
+      pending.set(row.description, (pending.get(row.description) ?? 0) + 1);
+    }
+  });
+  return rows.map((row, i) => {
+    if (!isUnderReview(row)) return 0;
+    const total = pending.get(row.description) ?? 0;
+    // Subtract self when this row is itself still unresolved, so the count is always "others".
+    return decisions[i] === 'unresolved' ? Math.max(total - 1, 0) : total;
+  });
+}
 
 export function ImportScreen() {
   const c = useTheme();
@@ -112,8 +150,21 @@ export function ImportScreen() {
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [accountForm, setAccountForm] = useState<NewAccountForm>(initialAccountForm(null));
 
+  // A single PDF can describe more than one account (an HSBC-style composite statement bundling a
+  // savings account and a credit-card account in one file). One SectionState per detected account
+  // -- see multiAccountReview.ts's own doc comment on why this mirrors web's SectionState rather
+  // than reusing the flat state above, which has nowhere for a SECOND account's review to live.
+  const [sections, setSections] = useState<SectionState[]>([]);
+  const [multiSummary, setMultiSummary] = useState<ImportSummary[] | null>(null);
+
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [categoryPickerFor, setCategoryPickerFor] = useState<number | null>(null);
+  // The multi-account review step's own category picker target -- kept separate from
+  // categoryPickerFor above (a plain row index) rather than widened into a union, since
+  // chosenCategory is per-SECTION on this step, not one flat array; the two steps never render at
+  // the same time, but their state is additive rather than shared to keep the well-tested
+  // single-account path untouched.
+  const [categoryPickerForMulti, setCategoryPickerForMulti] = useState<{ sectionIndex: number; rowIndex: number } | null>(null);
   // Set only while reviewing a re-import (see the block below). Confirming one goes to a
   // different endpoint and cannot change the account, so this drives both. `password` is carried
   // through only for a protected PDF -- see ReimportParams's own doc comment on why it has to
@@ -160,20 +211,30 @@ export function ImportScreen() {
   // Per row, so the card can offer "apply to N identical rows" without each card scanning the whole
   // statement on every render. Counts OTHER rows still unresolved with the same description, which
   // is exactly the set applyDecisionToSimilar would reach.
-  const similarUnresolved = useMemo(() => {
-    const pending = new Map<string, number>();
-    rows.forEach((row, i) => {
-      if (isUnderReview(row) && review.decisions[i] === 'unresolved') {
-        pending.set(row.description, (pending.get(row.description) ?? 0) + 1);
-      }
+  const similarUnresolved = useMemo(
+    () => computeSimilarUnresolvedCounts(rows, review.decisions),
+    [rows, review.decisions]
+  );
+  // Multi-account review: one similar-rows list PER section, never merged across sections -- see
+  // computeSimilarUnresolvedCounts' own comment. (The equivalent outstanding-count total is
+  // computed once, in the render below, via outstandingMultiCount -- no need to hold it in state.)
+  const multiSimilarUnresolved = useMemo(
+    () => sections.map((s) => computeSimilarUnresolvedCounts(s.rows, s.review.decisions)),
+    [sections]
+  );
+  // One flat list across every section -- React Native warns against (and mis-scrolls) a
+  // FlatList nested inside another vertically-scrolling list, so the multi-account review step
+  // flattens "one card per section, then that section's own rows, then its own unparseable rows"
+  // into a single `data` array rather than rendering N separate FlatLists inside a ScrollView.
+  const multiItems = useMemo(() => {
+    const items: MultiListItem[] = [];
+    sections.forEach((s, sectionIndex) => {
+      items.push({ kind: 'sectionHeader', sectionIndex });
+      s.rows.forEach((_, rowIndex) => items.push({ kind: 'row', sectionIndex, rowIndex }));
+      if (s.unparseableRows.length > 0) items.push({ kind: 'unparseable', sectionIndex });
     });
-    return rows.map((row, i) => {
-      if (!isUnderReview(row)) return 0;
-      const total = pending.get(row.description) ?? 0;
-      // Subtract self when this row is itself still unresolved, so the count is always "others".
-      return review.decisions[i] === 'unresolved' ? Math.max(total - 1, 0) : total;
-    });
-  }, [rows, review.decisions]);
+    return items;
+  }, [sections]);
 
   /**
    * Arriving from "Re-import" on the Statement History screen: the rows were already staged there,
@@ -239,6 +300,9 @@ export function ImportScreen() {
     setUnparseableRows([]);
     setDetected(null);
     setSummary(null);
+    setSections([]);
+    setMultiSummary(null);
+    setCategoryPickerForMulti(null);
     setAccountForm(initialAccountForm(null));
     // Cleared here as well as being set explicitly on every successful upload: leaving the
     // previous statement's account selected is how a stale choice survives into the next import,
@@ -398,14 +462,14 @@ export function ImportScreen() {
 
       // A single PDF can describe more than one account (a composite statement bundling savings
       // and a credit card). Reviewing those means assigning each section to a different account,
-      // and getting it wrong files someone's transactions against the wrong balance -- so this
-      // says so plainly rather than guessing or silently importing only the first section.
+      // and getting it wrong files someone's transactions against the wrong balance -- so each
+      // detected section gets its own review state (see multiAccountReview.ts) rather than
+      // guessing or silently importing only the first section.
       if ('multiAccount' in res && res.multiAccount) {
-        await importApi.discardSession(res.sessionId).catch(() => {});
-        setError(
-          'This statement covers more than one account. Multi-account statements can only be imported from the Fynora web app for now.'
-        );
-        setUploadProgress(null);
+        const detectedSections = (res as { sections: NonNullable<typeof res.sections> }).sections;
+        setSections(detectedSections.map((sec) => initialSectionState(sec, existingAccounts)));
+        holdForCompletion = true;
+        celebrateThenAdvance(() => setStep('review-multi'));
         return;
       }
 
@@ -466,6 +530,12 @@ export function ImportScreen() {
             statementClosingBalance: detected?.closingBalance ?? null,
             statementPeriodStart: detected?.statementPeriodStart ?? null,
             statementPeriodEnd: detected?.statementPeriodEnd ?? null,
+            // Bug fix (found in review, mobile Phase 3 multi-account work): this client never sent
+            // either, even though DetectedAccountInfo already carries both and the review screen
+            // could show them -- ImportService.persistSection's credit-card-statement record was
+            // silently left with neither, for every mobile confirm.
+            totalAmountDue: detected?.totalAmountDue ?? null,
+            paymentDueDate: detected?.paymentDueDate ?? null,
             password: reimport.password,
             idempotencyKey: attemptKey.current ?? undefined,
           })
@@ -482,6 +552,9 @@ export function ImportScreen() {
             // fire for a mobile confirm, only a web one, for the exact same statement.
             statementPeriodStart: detected?.statementPeriodStart ?? null,
             statementPeriodEnd: detected?.statementPeriodEnd ?? null,
+            // Same bug fix as the reimport branch above.
+            totalAmountDue: detected?.totalAmountDue ?? null,
+            paymentDueDate: detected?.paymentDueDate ?? null,
           });
       setSummary(result);
       setStep('summary');
@@ -491,6 +564,68 @@ export function ImportScreen() {
       invalidateFinancialData(queryClient);
       // The moment the import actually lands, not when the button is pressed -- firing before
       // the request resolves would celebrate a network failure too.
+      hapticSuccess();
+    } catch (e) {
+      setError(toUserMessage(e, 'Could not complete the import.'));
+      hapticError();
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  /**
+   * Merges a patch into one section, leaving every other section untouched.
+   *
+   * `patch` may be a function, and every call site that DERIVES its patch from that section's
+   * current value (toggling included, recording a duplicate decision, editing the new-account
+   * form) must pass one -- not read `sections[index]` from its own render closure and compute the
+   * patch outside this call. Two such calls landing in the same React batch (a fast double-tap, or
+   * two onChangeText events coalesced by automatic batching) would both start from the same stale
+   * snapshot and the second would silently overwrite the first's change instead of building on it
+   * -- the exact class of bug useKeyedSingleFlight and the category-picker fix elsewhere in this
+   * app exist to close. Passing a function reads the true latest value from `prev`, same as
+   * `setSections`' own functional updater already does one level up.
+   */
+  function updateSection(
+    index: number,
+    patch: Partial<SectionState> | ((s: SectionState) => Partial<SectionState>)
+  ) {
+    setSections((prev) =>
+      prev.map((s, i) => (i === index ? { ...s, ...(typeof patch === 'function' ? patch(s) : patch) } : s))
+    );
+  }
+
+  async function confirmMultiImport() {
+    if (!sessionId) return;
+    // Same reasoning as confirmImport's own singleFlight above -- a double-tap on "Confirm all N
+    // accounts" must not post the same composite statement twice.
+    await singleFlight(async () => {
+      await runConfirmMulti();
+    });
+  }
+
+  async function runConfirmMulti() {
+    setConfirming(true);
+    setError(null);
+    try {
+      const payload: MultiAccountConfirmPayload = {
+        sessionId: sessionId!,
+        sections: sections.map((s) => ({
+          rows: buildRowPayload(s.rows, s.review, s.chosenCategory),
+          existingAccountId: s.accountChoice === 'existing' ? s.selectedAccountId : null,
+          newAccount: s.accountChoice === 'new' ? buildNewAccountPayload(s.accountForm, s.detectedAccount) : null,
+          statementOpeningBalance: s.detectedAccount.openingBalance ?? null,
+          statementClosingBalance: s.detectedAccount.closingBalance ?? null,
+          statementPeriodStart: s.detectedAccount.statementPeriodStart ?? null,
+          statementPeriodEnd: s.detectedAccount.statementPeriodEnd ?? null,
+          totalAmountDue: s.detectedAccount.totalAmountDue ?? null,
+          paymentDueDate: s.detectedAccount.paymentDueDate ?? null,
+        })),
+      };
+      const result = await importApi.confirmMulti(payload);
+      setMultiSummary(result.perAccount);
+      setStep('summary-multi');
+      invalidateFinancialData(queryClient);
       hapticSuccess();
     } catch (e) {
       setError(toUserMessage(e, 'Could not complete the import.'));
@@ -719,6 +854,226 @@ export function ImportScreen() {
     );
   }
 
+  // ---- summary (multi-account) ----
+  if (step === 'summary-multi' && multiSummary) {
+    const totalImported = multiSummary.reduce((sum, s) => sum + s.imported, 0);
+    const totalSkipped = multiSummary.reduce((sum, s) => sum + s.skipped, 0);
+    return (
+      <View style={[styles.flex, { backgroundColor: c.bg, paddingTop: insets.top + spacing.md }]}>
+        <ScrollView contentContainerStyle={styles.padded}>
+          {header}
+          <Card>
+            <SectionHeading title={`Import complete — ${multiSummary.length} accounts`} />
+            <View style={styles.statRow}>
+              <Stat label="Imported" value={String(totalImported)} />
+              <Stat label="Skipped" value={String(totalSkipped)} />
+            </View>
+          </Card>
+          {multiSummary.map((s, i) => (
+            <Card key={i} style={styles.section}>
+              <Text style={[styles.detectedName, { color: c.ink }]}>
+                {s.account?.name ?? `Account ${i + 1}`}
+              </Text>
+              <View style={styles.statRow}>
+                <Stat label="Imported" value={String(s.imported)} />
+                <Stat label="Skipped" value={String(s.skipped)} />
+                <Stat label="Duplicates" value={String(s.duplicatesDetected)} />
+              </View>
+              <View style={styles.statRow}>
+                <Stat label="Credits" value={fmtCurrency(s.totalCredits)} />
+                <Stat label="Debits" value={fmtCurrency(s.totalDebits)} />
+              </View>
+              {s.warnings?.length ? (
+                <View style={styles.warnings}>
+                  {s.warnings.map((w) => (
+                    <Text key={w} style={[styles.body, { color: c.warningInk }]}>
+                      • {w}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+            </Card>
+          ))}
+          <View style={styles.actions}>
+            <Button label="Import another" onPress={resetToUpload} />
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ---- review (multi-account) ----
+  if (step === 'review-multi') {
+    const multiOutstandingTotal = outstandingMultiCount(sections);
+    return (
+      <View style={[styles.flex, { backgroundColor: c.bg, paddingTop: insets.top }]}>
+        <FlatList
+          data={multiItems}
+          keyExtractor={(item) =>
+            item.kind === 'row'
+              ? `row-${item.sectionIndex}-${item.rowIndex}`
+              : `${item.kind}-${item.sectionIndex}`
+          }
+          contentContainerStyle={styles.listContent}
+          initialNumToRender={12}
+          windowSize={9}
+          removeClippedSubviews
+          ListHeaderComponent={
+            <View>
+              {header}
+              <Card style={styles.section}>
+                <Text style={[styles.detectedName, { color: c.ink }]}>
+                  This statement covers {sections.length} accounts
+                </Text>
+                <Text style={[styles.body, { color: c.muted }]}>
+                  We found {sections.length} separate accounts in this file — review each one
+                  below, then confirm them all together.
+                </Text>
+              </Card>
+            </View>
+          }
+          renderItem={({ item }) => {
+            const section = sections[item.sectionIndex];
+            if (!section) return null;
+
+            if (item.kind === 'sectionHeader') {
+              return (
+                <View>
+                  <Text style={[styles.multiSectionTitle, { color: c.ink }]}>
+                    {sectionLabel(section, item.sectionIndex, sections.length)}
+                  </Text>
+                  <Card style={styles.section}>
+                    <SectionHeading title="Detected" />
+                    <Text style={[styles.detectedName, { color: c.ink }]}>
+                      {section.detectedAccount.suggestedName}
+                    </Text>
+                    {section.detectedAccount.accountNumberMasked ? (
+                      <Text style={[styles.body, { color: c.muted }]}>
+                        {section.detectedAccount.accountNumberMasked}
+                      </Text>
+                    ) : null}
+                    {section.detectedAccount.statementPeriodStart && section.detectedAccount.statementPeriodEnd ? (
+                      <Text style={[styles.body, { color: c.muted }]}>
+                        {section.detectedAccount.statementPeriodStart} to{' '}
+                        {section.detectedAccount.statementPeriodEnd}
+                      </Text>
+                    ) : null}
+                  </Card>
+                  <AccountChoiceCard
+                    existingAccounts={existingAccounts}
+                    accountsUnavailable={accountsUnavailable}
+                    accountChoice={section.accountChoice}
+                    onChooseAccountChoice={(choice) => updateSection(item.sectionIndex, { accountChoice: choice })}
+                    selectedAccountId={section.selectedAccountId}
+                    onSelectAccountId={(id) => updateSection(item.sectionIndex, { selectedAccountId: id })}
+                    accountForm={section.accountForm}
+                    onChangeAccountForm={(patch) =>
+                      updateSection(item.sectionIndex, (s) => ({ accountForm: { ...s.accountForm, ...patch } }))
+                    }
+                  />
+                  <View style={styles.rowsHeading}>
+                    <Text style={[styles.rowsTitle, { color: c.ink }]}>
+                      {section.rows.length} transaction{section.rows.length === 1 ? '' : 's'}
+                    </Text>
+                    <Text style={[styles.body, { color: c.muted }]}>
+                      {section.review.included.filter(Boolean).length} selected
+                    </Text>
+                  </View>
+                </View>
+              );
+            }
+
+            if (item.kind === 'row') {
+              const row = section.rows[item.rowIndex];
+              if (!row) return null;
+              return (
+                <StagedRowCard
+                  row={row}
+                  included={section.review.included[item.rowIndex]}
+                  category={section.chosenCategory[item.rowIndex]}
+                  onToggleIncluded={() =>
+                    updateSection(item.sectionIndex, (s) => ({
+                      review: setIncluded(s.review, item.rowIndex, !s.review.included[item.rowIndex]),
+                    }))
+                  }
+                  onPressCategory={() =>
+                    setCategoryPickerForMulti({ sectionIndex: item.sectionIndex, rowIndex: item.rowIndex })
+                  }
+                  decision={section.review.decisions[item.rowIndex]}
+                  onDecide={(d: DuplicateDecision) =>
+                    updateSection(item.sectionIndex, (s) => ({ review: decide(s.rows, s.review, item.rowIndex, d) }))
+                  }
+                  similarUnresolved={multiSimilarUnresolved[item.sectionIndex]?.[item.rowIndex] ?? 0}
+                  onApplyToSimilar={() =>
+                    updateSection(item.sectionIndex, (s) => ({
+                      review: applyDecisionToSimilar(s.rows, s.review, item.rowIndex),
+                    }))
+                  }
+                />
+              );
+            }
+
+            // 'unparseable'
+            return (
+              <Card style={styles.section}>
+                <SectionHeading title={`${section.unparseableRows.length} rows couldn't be read`} />
+                <Text style={[styles.body, { color: c.muted }]}>
+                  These are shown so nothing disappears without explanation. They won&apos;t be
+                  imported.
+                </Text>
+                {section.unparseableRows.slice(0, 5).map((u, i) => (
+                  <Text key={i} style={[styles.unparseable, { color: c.muted }]} numberOfLines={2}>
+                    {u.reason}
+                  </Text>
+                ))}
+              </Card>
+            );
+          }}
+          ListFooterComponent={
+            <View style={styles.actions}>
+              {multiOutstandingTotal > 0 ? (
+                <Text style={[styles.gateNotice, { color: c.warningInk, backgroundColor: c.warningBg }]}>
+                  {multiOutstandingTotal} possible duplicate{multiOutstandingTotal === 1 ? '' : 's'} still
+                  need{multiOutstandingTotal === 1 ? 's' : ''} a decision above before this can be imported.
+                </Text>
+              ) : null}
+              <Button
+                label={`Confirm all ${sections.length} accounts`}
+                onPress={confirmMultiImport}
+                loading={confirming}
+                disabled={!canConfirmMultiImport(sections)}
+              />
+              <View style={styles.cancel}>
+                <Button label="Cancel" variant="link" onPress={resetToUpload} disabled={confirming} />
+              </View>
+            </View>
+          }
+        />
+
+        <OptionPickerModal
+          visible={categoryPickerForMulti !== null}
+          title="Category"
+          options={categories}
+          selected={
+            categoryPickerForMulti
+              ? sections[categoryPickerForMulti.sectionIndex]?.chosenCategory[categoryPickerForMulti.rowIndex] ?? null
+              : null
+          }
+          onSelect={(category) => {
+            if (categoryPickerForMulti) {
+              const { sectionIndex, rowIndex } = categoryPickerForMulti;
+              updateSection(sectionIndex, (s) => ({
+                chosenCategory: s.chosenCategory.map((v, i) => (i === rowIndex ? category : v)),
+              }));
+            }
+            setCategoryPickerForMulti(null);
+          }}
+          onClose={() => setCategoryPickerForMulti(null)}
+        />
+      </View>
+    );
+  }
+
   // ---- review ----
   return (
     <View style={[styles.flex, { backgroundColor: c.bg, paddingTop: insets.top }]}>
@@ -772,94 +1127,16 @@ export function ImportScreen() {
                 </Text>
               </Card>
             ) : (
-            <Card style={styles.section}>
-              <SectionHeading title="File into" />
-              <View style={styles.choiceRow}>
-                {(['existing', 'new'] as AccountChoice[]).map((choice) => {
-                  const disabled = choice === 'existing' && existingAccounts.length === 0;
-                  const active = accountChoice === choice;
-                  return (
-                    <Pressable
-                      key={choice}
-                      disabled={disabled}
-                      onPress={() => setAccountChoice(choice)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active, disabled }}
-                      style={[
-                        styles.choiceChip,
-                        { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primaryLight : 'transparent' },
-                        disabled && styles.choiceDisabled,
-                      ]}
-                    >
-                      <Text style={[styles.choiceText, { color: active ? c.primary : c.muted }]}>
-                        {choice === 'existing' ? 'An existing account' : 'A new account'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {accountsUnavailable ? (
-                <Text style={[styles.helpText, { color: c.danger }]}>
-                  Couldn&apos;t load your existing accounts, so this can only be filed as a new one.
-                  If this statement belongs to an account you already have, go back and retry rather
-                  than importing it here — filing it as new would split that account&apos;s history.
-                </Text>
-              ) : null}
-
-              {accountChoice === 'existing' ? (
-                existingAccounts.map((a) => {
-                  const active = a.id === selectedAccountId;
-                  return (
-                    <Pressable
-                      key={a.id}
-                      onPress={() => setSelectedAccountId(a.id)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={[styles.accountRow, { borderColor: active ? c.primary : c.border }]}
-                    >
-                      <Text style={[styles.accountName, { color: c.ink }]} numberOfLines={1}>
-                        {a.name}
-                      </Text>
-                      <Text style={[styles.body, { color: c.muted }]}>{fmtCurrency(a.balance)}</Text>
-                    </Pressable>
-                  );
-                })
-              ) : (
-                <View>
-                  <Text style={[styles.fieldLabel, { color: c.muted }]}>Account name</Text>
-                  <TextInput
-                    value={accountForm.name}
-                    onChangeText={(name) => setAccountForm((f) => ({ ...f, name }))}
-                    placeholder="Imported Account"
-                    placeholderTextColor={c.muted}
-                    accessibilityLabel="Account name"
-                    style={[styles.input, { color: c.ink, borderColor: c.border, backgroundColor: c.inputBg }]}
-                  />
-                  <View style={styles.typeRow}>
-                    {(['SAVINGS', 'CREDIT_CARD', 'WALLET', 'INVESTMENT'] as const).map((t) => {
-                      const active = accountForm.accountType === t;
-                      return (
-                        <Pressable
-                          key={t}
-                          onPress={() => setAccountForm((f) => ({ ...f, accountType: t }))}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                          style={[
-                            styles.typeChip,
-                            { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primaryLight : 'transparent' },
-                          ]}
-                        >
-                          <Text style={[styles.typeText, { color: active ? c.primary : c.muted }]}>
-                            {t === 'CREDIT_CARD' ? 'Credit Card' : t.charAt(0) + t.slice(1).toLowerCase()}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
-            </Card>
+              <AccountChoiceCard
+                existingAccounts={existingAccounts}
+                accountsUnavailable={accountsUnavailable}
+                accountChoice={accountChoice}
+                onChooseAccountChoice={setAccountChoice}
+                selectedAccountId={selectedAccountId}
+                onSelectAccountId={setSelectedAccountId}
+                accountForm={accountForm}
+                onChangeAccountForm={(patch) => setAccountForm((f) => ({ ...f, ...patch }))}
+              />
             )}
 
             <View style={styles.rowsHeading}>
@@ -999,27 +1276,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   detectedName: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
-  choiceRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
-  choiceChip: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: 10,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  choiceDisabled: { opacity: 0.4 },
-  choiceText: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  accountRow: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: 12,
-    marginBottom: 6,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  accountName: { fontSize: 14, fontWeight: '500' },
+  multiSectionTitle: { fontSize: 13, fontWeight: '700', marginTop: spacing.md, marginBottom: spacing.xs },
   fieldLabel: { fontSize: 12, fontWeight: '500', marginBottom: 6 },
   input: {
     borderWidth: 1,
@@ -1028,15 +1285,6 @@ const styles = StyleSheet.create({
     minHeight: 48,
     fontSize: 15,
   },
-  typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.sm },
-  typeChip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    minHeight: 40,
-    justifyContent: 'center',
-  },
-  typeText: { fontSize: 12, fontWeight: '600' },
   rowsHeading: {
     flexDirection: 'row',
     alignItems: 'baseline',
