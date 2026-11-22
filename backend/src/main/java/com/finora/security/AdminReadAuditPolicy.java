@@ -140,6 +140,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/notifications/summary", Rule.none()),
             entry(A + "/analytics/platform", Rule.none()),
             entry(A + "/analytics/activation", Rule.none()),            // counts; deletion reasons are unlinked
+            entry(A + "/analytics/activation/markers", Rule.none()),    // release dates and labels
             entry(A + "/feedback/breakdown", Rule.none()),
             entry(A + "/analytics/spending-tracking", Rule.none()),
             entry(A + "/permissions", Rule.none()),

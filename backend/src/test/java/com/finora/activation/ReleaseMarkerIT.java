@@ -91,6 +91,43 @@ class ReleaseMarkerIT extends AbstractIntegrationTest {
         assertThat(send(admin, HttpMethod.DELETE, BASE + "/markers/" + id, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    /** The admin home chart asks for the markers between its first and last day, both included. */
+    @Test
+    void markersBetweenTwoDates_listsOnlyThoseInside_oldestFirst() throws Exception {
+        String tag = "IT between " + UUID.randomUUID().toString().substring(0, 8);
+        User admin = staff("ADMIN");
+        for (int day : new int[] {20, 1, 10}) {
+            jdbc.update("INSERT INTO activation_release_markers (marker_date, label, created_by, created_at)"
+                    + " VALUES (?, ?, ?, now())", LocalDate.of(1991, 2, day), tag + " " + day, admin.getId());
+        }
+
+        ResponseEntity<String> firstTwo = send(admin, HttpMethod.GET, BASE + "/markers?from=1991-02-01&to=1991-02-10", null);
+        assertThat(firstTwo.getStatusCode()).isEqualTo(HttpStatus.OK);
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        mapper.readTree(firstTwo.getBody()).get("data").forEach(m -> {
+            if (m.get("label").asText().startsWith(tag)) labels.add(m.get("date").asText() + " " + m.get("label").asText());
+        });
+        assertThat(labels).containsExactly("1991-02-01 " + tag + " 1", "1991-02-10 " + tag + " 10");
+
+        JsonNode none = mapper.readTree(send(admin, HttpMethod.GET, BASE + "/markers?from=1991-02-11&to=1991-02-12", null)
+                .getBody()).get("data");
+        assertThat(none.isArray()).isTrue();
+        none.forEach(m -> assertThat(m.get("label").asText()).doesNotStartWith(tag));
+    }
+
+    @Test
+    void markersBetweenTwoDates_refusesABackwardsOrOverLongRange_andACustomer() {
+        User admin = staff("ADMIN");
+        assertThat(send(admin, HttpMethod.GET, BASE + "/markers?from=1991-02-10&to=1991-02-01", null).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(send(admin, HttpMethod.GET, BASE + "/markers?from=1990-01-01&to=1991-01-03", null).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(send(admin, HttpMethod.GET, BASE + "/markers?from=1990-01-01&to=1991-01-01", null).getStatusCode())
+                .as("366 days is allowed").isEqualTo(HttpStatus.OK);
+        assertThat(send(customer(), HttpMethod.GET, BASE + "/markers?from=1991-02-01&to=1991-02-10", null).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
     /** FINANCE can read the activation page (and its markers) but holds no SYSTEM_SETTINGS (V31). */
     @Test
     void addingOrRemovingNeedsSystemSettingsToo_whileReadingNeedsOnlyTheAnalyticsView() throws Exception {
