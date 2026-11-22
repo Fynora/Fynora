@@ -79,7 +79,7 @@ describe('Play links on the search pages', () => {
   it('a bank page puts the top badge right after the answer, before the download steps', () => {
     renderAt(BANK_PATH, <BankPageView page={BANK} />);
     const top = screen.getAllByRole('group', { name: 'Get Fynora on Android' })[0];
-    const steps = screen.getByRole('heading', { name: new RegExp(`^How to download your ${BANK.bankName}`) });
+    const steps = screen.getByRole('heading', { name: `Steps from ${BANK.bankName}'s own pages` });
     expect(top.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText(BANK.answer).compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

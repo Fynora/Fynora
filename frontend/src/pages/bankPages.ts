@@ -51,7 +51,12 @@ export interface BankPage {
   /** The bank's own name, used in the not-affiliated line. */
   bankName: string;
   product: BankProduct;
-  /** The page's <h1> and so its <title>. */
+  /**
+   * The page's <h1> and so its <title> (PublicLayout adds " — Fynora"; 60 characters at most with it).
+   * Worded as people search, which is how to download a statement, not how to upload one. It may say
+   * "How to download" only when the page gives download steps from the bank's own pages
+   * (bankPages.test.tsx); a page without them says what it does give instead.
+   */
   title: string;
   /** Meta description, 70 to 160 characters (pageMeta.test.tsx). */
   description: string;
@@ -91,7 +96,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'hdfc-bank-statement',
     bankName: 'HDFC Bank',
     product: 'savings',
-    title: 'Upload your HDFC Bank statement',
+    title: 'How to download your HDFC Bank statement',
     description:
       'Download your HDFC Bank statement as a PDF from NetBanking or the HDFC Bank app, then upload it to Fynora to sort every transaction.',
     answer:
@@ -129,7 +134,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'sbi-bank-statement',
     bankName: 'State Bank of India',
     product: 'savings',
-    title: 'Upload your SBI bank statement',
+    title: 'How to download your SBI bank statement',
     description:
       'Download your State Bank of India account statement from SBI internet banking, then upload the PDF to Fynora to sort every transaction.',
     answer:
@@ -155,7 +160,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'bank-of-baroda-statement',
     bankName: 'Bank of Baroda',
     product: 'savings',
-    title: 'Upload your Bank of Baroda statement',
+    title: 'How to download your Bank of Baroda statement',
     description:
       'Download your Bank of Baroda statement as a PDF from bob World internet banking or the bob World app, then upload it to Fynora.',
     answer:
@@ -190,7 +195,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'canara-bank-statement',
     bankName: 'Canara Bank',
     product: 'savings',
-    title: 'Upload your Canara Bank statement',
+    title: 'Canara Bank statement PDF: sort and check it',
     description:
       'Upload your Canara Bank savings account statement as a PDF. Fynora sorts every transaction and compares it with the balances the statement prints.',
     answer:
@@ -209,7 +214,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'hdfc-credit-card-statement',
     bankName: 'HDFC Bank',
     product: 'credit-card',
-    title: 'Upload your HDFC credit card statement',
+    title: 'Where to find your HDFC credit card statement',
     description:
       'Upload the PDF credit card statement HDFC Bank sends you. Fynora sorts every transaction and checks it against the total amount due.',
     answer:
@@ -235,7 +240,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'icici-bank-statement',
     bankName: 'ICICI Bank',
     product: 'savings',
-    title: 'Upload your ICICI Bank statement',
+    title: 'How to download your ICICI Bank statement',
     description:
       'Download your ICICI Bank savings account statement from Net Banking, then upload the PDF to Fynora to sort and check every transaction.',
     answer:
@@ -260,7 +265,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'icici-credit-card-statement',
     bankName: 'ICICI Bank',
     product: 'credit-card',
-    title: 'Upload your ICICI credit card statement',
+    title: 'How to download your ICICI credit card statement',
     description:
       'Download your ICICI Bank credit card statement from Net Banking or iMobile, then upload the PDF to Fynora to check it against the total due.',
     answer:
@@ -289,7 +294,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'kotak-bank-statement',
     bankName: 'Kotak Mahindra Bank',
     product: 'savings',
-    title: 'Upload your Kotak bank statement',
+    title: 'How to download your Kotak bank statement',
     description:
       'Download your Kotak Mahindra Bank statement from the Kotak app, then upload the PDF to Fynora to sort and check every transaction.',
     answer:
@@ -310,7 +315,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'pnb-bank-statement',
     bankName: 'Punjab National Bank',
     product: 'savings',
-    title: 'Upload your PNB bank statement',
+    title: 'How to download your PNB bank statement',
     description:
       'Download your Punjab National Bank statement from the PNB ONE app, then upload the PDF to Fynora to sort and check every transaction.',
     answer:
@@ -339,7 +344,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'axis-credit-card-statement',
     bankName: 'Axis Bank',
     product: 'credit-card',
-    title: 'Upload your Axis Bank credit card statement',
+    title: 'How to download your Axis credit card statement',
     description:
       'Download your Axis Bank credit card statement from Axis Mobile or the Axis support site, then upload the PDF to Fynora to check it.',
     answer:
@@ -368,7 +373,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'kotak-credit-card-statement',
     bankName: 'Kotak Mahindra Bank',
     product: 'credit-card',
-    title: 'Upload your Kotak credit card statement',
+    title: 'How to download your Kotak credit card statement',
     description:
       'Download your Kotak Mahindra Bank credit card statement from Net Banking, then upload the PDF to Fynora to check it against the total due.',
     answer:
@@ -393,7 +398,7 @@ export const BANK_PAGES: BankPage[] = [
     slug: 'indusind-credit-card-statement',
     bankName: 'IndusInd Bank',
     product: 'credit-card',
-    title: 'Upload your IndusInd credit card statement',
+    title: 'How to get your IndusInd credit card statement',
     description:
       'Upload your IndusInd Bank credit card statement as a PDF. Fynora sorts every transaction and checks it against the total amount due.',
     answer:
