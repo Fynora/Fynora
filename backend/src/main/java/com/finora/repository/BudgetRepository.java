@@ -33,20 +33,10 @@ public interface BudgetRepository extends JpaRepository<Budget, UUID> {
     int upsertLimit(@Param("userId") UUID userId, @Param("categoryId") UUID categoryId,
                     @Param("monthlyLimit") java.math.BigDecimal monthlyLimit);
 
-    /** D-27 PR3-D: the "first budget" activation-funnel stage -- how many distinct users have
-     *  EVER created a budget. Native, deliberately bypassing {@code @SQLRestriction
-     *  ("deleted_at IS NULL")} (same bypass {@code hardDeleteByUserId} above already uses, for a
-     *  different reason) -- a growth milestone is a permanent behavioral fact once reached, same
-     *  "persists indefinitely" precedent as {@code Goal.completedAt} (D-25 PR3-B): a user who
-     *  tried budgeting and later deleted their only budget still activated, and undercounting that
-     *  would penalize exactly the engaged users who clean up after experimenting. */
-    @Query(value = "SELECT COUNT(DISTINCT user_id) FROM budgets", nativeQuery = true)
-    long countDistinctUsersEverActivated();
-
     /** {@code TimelineEventService}'s Starting-bucket backfill (see
      *  {@code TimelineEventService.backfillStartingMilestones}): this ONE user's earliest budget
-     *  ever created, regardless of later deletion -- see {@link #countDistinctUsersEverActivated}'s
-     *  own doc comment just above for why. Epoch millis, not {@code Instant}: see
+     *  ever created, regardless of later deletion: a milestone is a permanent behavioral fact once
+     *  reached (the same rule as {@code DashboardCustomerCounts.customersEverBudgeted}). Epoch millis, not {@code Instant}: see
      *  {@code StatementImportRepository.findObjectsUnreferencedSince}'s doc comment for why a
      *  native query has no other reliable way to hand back a JDBC timestamp column without
      *  naming FG-019's banned {@code java.sql.Timestamp}. Null when this user has never created

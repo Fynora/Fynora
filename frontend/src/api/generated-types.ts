@@ -12906,6 +12906,8 @@ export interface components {
             userId?: string;
             userEmail?: string;
             fileName?: string;
+            bankId?: string;
+            sourceFormat?: string;
             /** Format: int32 */
             transactionsImported?: number;
             /** Format: int32 */
@@ -14926,7 +14928,6 @@ export interface components {
             needsAttention?: components["schemas"]["NeedsAttentionDto"];
             health?: components["schemas"]["PlatformHealthDto"];
             alerts?: components["schemas"]["AlertDto"][];
-            recentActivity?: components["schemas"]["AuditLogDto"][];
         };
         OverdueHoldsDto: {
             /** Format: int64 */
@@ -24589,7 +24590,9 @@ export interface operations {
     };
     recentImports: {
         parameters: {
-            query?: never;
+            query?: {
+                customersOnly?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

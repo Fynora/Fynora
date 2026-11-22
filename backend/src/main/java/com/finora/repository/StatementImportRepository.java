@@ -410,22 +410,11 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
     // StatementImportHealthProvider's class comment for how this feeds the health panel.
     long countByImportedAtAfter(Instant threshold);
 
-    // Admin Portal, Operational Dashboard "vs yesterday" delta -- yesterday's count for the same
-    // "Imports today" tile.
-    long countByImportedAtBetween(Instant start, Instant end);
-
-    /** D-27 PR3-D: the "first import" activation-funnel stage -- how many distinct users have
-     *  EVER completed a statement import. Native, bypassing {@code @SQLRestriction} the same way
-     *  as {@code BudgetRepository.countDistinctUsersEverActivated} -- see that method's own doc
-     *  comment for why a growth milestone must survive the import later being deleted. */
-    @Query(value = "SELECT COUNT(DISTINCT user_id) FROM statement_imports", nativeQuery = true)
-    long countDistinctUsersEverActivated();
-
     /** {@code TimelineEventService}'s Starting-bucket backfill (see
      *  {@code TimelineEventService.backfillStartingMilestones}): this ONE user's earliest
      *  statement import ever, regardless of whether it (or every other import they've made) has
      *  since been deleted. Same bypass, same "a milestone is a permanent behavioral fact once
-     *  reached" reasoning as {@link #countDistinctUsersEverActivated} just above -- a user who
+     *  reached" reasoning as {@code DashboardCustomerCounts.customersEverImported} -- a user who
      *  deletes their only statement (to fix a bad import and re-upload, say) plainly did still
      *  import a statement at some point, and the dashboard's own onboarding checklist must not
      *  un-tick that. Epoch millis, not {@code Instant}: {@code findObjectsUnreferencedSince}
@@ -439,16 +428,25 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
     @Query("SELECT COUNT(s) FROM StatementImport s WHERE s.importedAt >= :threshold AND s.transactionsSkipped > 0")
     long countWithSkippedRowsAfter(@Param("threshold") Instant threshold);
 
-    // Admin Portal, Operational Dashboard "vs yesterday" delta for the same tile. Inclusive on
-    // both ends, matching Spring Data's own Between semantics -- same as the derived
-    // countByImportedAtBetween sibling just above, which can't be told to do otherwise.
-    @Query("SELECT COUNT(s) FROM StatementImport s WHERE s.importedAt >= :start AND s.importedAt <= :end AND s.transactionsSkipped > 0")
-    long countWithSkippedRowsBetween(@Param("start") Instant start, @Param("end") Instant end);
-
     // Admin Portal, Operational Dashboard -- "Recent Imports" tile (see Phase 7's scope-reduction
     // note: this codebase has no background job queue, so a real per-import status list is the
     // closest honest equivalent to a job monitor).
     List<StatementImport> findAllByOrderByImportedAtDesc(Pageable pageable);
+
+    /** The admin home's recent imports: customers only, the same rule as
+     *  {@code DashboardCustomerCounts.CUSTOMER} (a USER-scope account, not marked internal, not
+     *  pending deletion or deleted, not the bootstrap account). Newest first. */
+    @Query("""
+            SELECT s FROM StatementImport s, User u
+             WHERE u.id = s.userId
+               AND u.accountScope = 'USER'
+               AND u.internalAccount = false
+               AND u.status NOT IN ('PENDING_DELETION', 'DELETED')
+               AND u.email <> :bootstrapIdentifier
+             ORDER BY s.importedAt DESC
+            """)
+    List<StatementImport> findCustomerImportsNewestFirst(@Param("bootstrapIdentifier") String bootstrapIdentifier,
+                                                         Pageable pageable);
 
     /**
      * Every import that carries a layout fingerprint, for LayoutIntelligenceService.

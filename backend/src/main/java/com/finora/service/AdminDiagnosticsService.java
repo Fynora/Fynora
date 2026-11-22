@@ -63,7 +63,7 @@ public class AdminDiagnosticsService {
                 runtimeInfo(),
                 health(),
                 configurationSummary(),
-                adminSystemService.recentImports());
+                adminSystemService.recentImports(false));
     }
 
     private ApplicationInfoDto applicationInfo() {

@@ -62,15 +62,6 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
            """)
     List<Object[]> countByMerchantIdIn(@Param("merchantIds") java.util.Collection<UUID> merchantIds);
 
-    // Admin Portal, Operational Dashboard KPI -- "Transactions processed today," same
-    // countByCreatedAtAfter convention UserRepository already uses for "new users last N days."
-    long countByCreatedAtAfter(Instant threshold);
-
-    // Admin Portal, Operational Dashboard "vs yesterday" delta -- yesterday's count for the same
-    // tile, using the platform reporting zone's calendar-day boundaries (see
-    // AdminOperationalDashboardService.overview()).
-    long countByCreatedAtBetween(Instant start, Instant end);
-
     /** Projection backing {@link #countByAccountForUser} -- one row per account, never per
      *  transaction, so this scales with account count rather than transaction count. */
     interface AccountTransactionCount {
@@ -343,13 +334,6 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      *  (see {@link #findByUserIdAndAccountIdIn}'s own doc comment). Pass the caller's own live
      *  account ids rather than re-deriving them here. */
     long countByUserIdAndAccountIdIn(UUID userId, java.util.Collection<UUID> accountIds);
-
-    // Platform-wide (no userId scoping) -- backs the Admin Dashboard's Needs Attention section.
-    // Both fields already existed for per-transaction purposes (see TransactionNormalizer /
-    // ImportRuleLearningService for needsCategoryReview, DuplicateDetector for isDuplicateOf);
-    // these are just the first queries counting them across every user rather than one at a time.
-    long countByNeedsCategoryReviewTrue();
-    long countByIsDuplicateOfIsNotNull();
 
     List<Transaction> findByUserIdAndNeedsCategoryReviewTrueOrderByTxnDateDesc(UUID userId);
 

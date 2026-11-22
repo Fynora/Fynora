@@ -198,7 +198,6 @@ export interface OperationalDashboardDto {
   needsAttention: NeedsAttentionDto;
   health: PlatformHealthDto;
   alerts: AlertDto[];
-  recentActivity: AuditLogDto[];
 }
 
 /** Mirrors backend PreviousDayDto exactly -- yesterday's counts for the four stat tiles that
@@ -291,6 +290,9 @@ export interface RecentImportDto {
   userId: string;
   userEmail: string;
   fileName: string;
+  /** The account's bank id; null when the import has no account or the account is deleted. */
+  bankId: string | null;
+  sourceFormat: string;
   transactionsImported: number;
   transactionsSkipped: number;
   hadSkippedRows: boolean;

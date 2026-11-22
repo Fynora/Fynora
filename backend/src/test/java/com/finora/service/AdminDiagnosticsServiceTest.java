@@ -61,7 +61,7 @@ class AdminDiagnosticsServiceTest {
                 environment, flyway, buildProperties, buildVersionResolver, cacheManager);
 
         when(healthRegistryService.platformHealth()).thenReturn(new PlatformHealthDto("UP", java.util.List.of()));
-        when(adminSystemService.recentImports()).thenReturn(java.util.List.of());
+        when(adminSystemService.recentImports(false)).thenReturn(java.util.List.of());
         when(environment.getActiveProfiles()).thenReturn(new String[]{"dev"});
 
         PlatformSettings settings = new PlatformSettings();

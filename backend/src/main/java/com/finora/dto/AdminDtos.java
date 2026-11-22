@@ -93,8 +93,13 @@ public class AdminDtos {
      * both come from AdminHealthRegistryService -- exactly one source of truth for "is something
      * wrong," not two that could disagree. inactiveUsersLast7Days is the inverse of
      * activeUsersToday's source -- a customer account that predates the 7-day window and used the
-     * app on none of its days (see UserRepository.countCustomersWithNoActivitySince) -- an
+     * app on none of its days (see DashboardCustomerCounts.customersInactiveSince) -- an
      * Insights & Alerts figure, not a daily-reset tile, so it has no previousDay sibling.
+     *
+     * <p>Every count of people, imports and transactions leaves out staff accounts and accounts
+     * marked internal (DashboardCustomerCounts). The latest audit rows used to ride along here as
+     * recentActivity; the page never showed them, and this endpoint is gated on PLATFORM_STATS_VIEW,
+     * not AUDIT_VIEW, so they were removed.
      */
     public record OperationalDashboardDto(
             long totalUsers,
@@ -106,8 +111,7 @@ public class AdminDtos {
             PreviousDayDto previousDay,
             NeedsAttentionDto needsAttention,
             HealthDtos.PlatformHealthDto health,
-            List<HealthDtos.AlertDto> alerts,
-            List<AuditLogDto> recentActivity
+            List<HealthDtos.AlertDto> alerts
     ) {}
 
     /**
@@ -131,8 +135,8 @@ public class AdminDtos {
      * repeated here (also on OperationalDashboardDto directly, kept for the existing StatCard)
      * because it belongs conceptually to both "today's activity" and "needs attention." The
      * other three are the first platform-wide counts against fields that already existed for
-     * per-transaction/per-user purposes (TransactionRepository.countByNeedsCategoryReviewTrue/
-     * countByIsDuplicateOfIsNotNull, UserRepository.countByLockedUntilAfter) -- nothing invented,
+     * per-transaction/per-user purposes (needs_category_review, is_duplicate_of, locked_until;
+     * customers only, see DashboardCustomerCounts) -- nothing invented,
      * nothing that isn't a real, actionable state for an admin to look into.
      *
      * <p>The two hold counts are the users waiting on a person: statementsHeldForTrustReview is
@@ -500,6 +504,9 @@ public class AdminDtos {
             UUID userId,
             String userEmail,
             String fileName,
+            /** The account's bank id; null when the import has no account or the account is deleted. */
+            String bankId,
+            String sourceFormat,
             int transactionsImported,
             int transactionsSkipped,
             boolean hadSkippedRows,

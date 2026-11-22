@@ -27,6 +27,7 @@ function renderPanel(props: Parameters<typeof RecentImportsPanel>[0] = {}) {
 function importRow(id: string, fileName: string) {
   return {
     id, userId: `user-${id}`, userEmail: `${id}@example.com`, fileName,
+    bankId: 'HDFC' as string | null, sourceFormat: 'PDF',
     transactionsImported: 5, transactionsSkipped: 0, hadSkippedRows: false,
     importedAt: new Date().toISOString(),
   };
@@ -75,5 +76,50 @@ describe('RecentImportsPanel', () => {
     renderPanel();
     await waitFor(() => expect(screen.getByText('No statement imports recorded yet.')).toBeInTheDocument());
     expect(screen.queryByRole('link', { name: /view all/i })).not.toBeInTheDocument();
+  });
+
+  it('hideCustomer shows bank and format and never the email or file name', async () => {
+    vi.mocked(adminSystemApi.recentImports).mockResolvedValue([
+      { ...importRow('1', 'Statement of Someone.pdf'), userEmail: 'someone.private@example.com' },
+      { ...importRow('2', 'b.csv'), bankId: null, sourceFormat: 'CSV' },
+    ]);
+
+    renderPanel({ hideCustomer: true });
+
+    await waitFor(() => expect(screen.getByText('HDFC')).toBeInTheDocument());
+    expect(screen.getByText('Unknown bank')).toBeInTheDocument();
+    expect(screen.queryByText('Statement of Someone.pdf')).not.toBeInTheDocument();
+    expect(screen.queryByText(/someone\.private@example\.com/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^PDF ·/)).toBeInTheDocument();
+    expect(screen.getByText(/^CSV ·/)).toBeInTheDocument();
+  });
+
+  it("says it couldn't load, not that there are no imports, when the request fails", async () => {
+    vi.mocked(adminSystemApi.recentImports).mockRejectedValue(new Error('403'));
+
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByText("Couldn't load recent imports.")).toBeInTheDocument());
+    expect(screen.queryByText('No statement imports recorded yet.')).not.toBeInTheDocument();
+  });
+
+  it('labels the link with viewAllLabel when given', async () => {
+    vi.mocked(adminSystemApi.recentImports).mockResolvedValue([]);
+
+    renderPanel({ viewAllTo: '/import-health', viewAllLabel: 'Import Health' });
+
+    await waitFor(() => expect(screen.getByRole('link', { name: /import health/i })).toHaveAttribute('href', '/import-health'));
+  });
+
+  it('asks the backend for customers only when customersOnly is set, and for everything otherwise', async () => {
+    vi.mocked(adminSystemApi.recentImports).mockResolvedValue([]);
+
+    const { unmount } = renderPanel({ customersOnly: true });
+    await waitFor(() => expect(adminSystemApi.recentImports).toHaveBeenCalledWith(true));
+    unmount();
+
+    vi.mocked(adminSystemApi.recentImports).mockClear();
+    renderPanel();
+    await waitFor(() => expect(adminSystemApi.recentImports).toHaveBeenCalledWith(false));
   });
 });

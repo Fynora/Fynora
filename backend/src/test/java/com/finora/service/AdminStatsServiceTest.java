@@ -1,10 +1,6 @@
 package com.finora.service;
 
 import com.finora.dto.AdminDtos.PlatformStatsDto;
-import com.finora.repository.AccountRepository;
-import com.finora.repository.StatementImportRepository;
-import com.finora.repository.TransactionRepository;
-import com.finora.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -13,90 +9,64 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Previously had no coverage at all. Added specifically to lock in the bootstrap-account
- *  exclusion fix: totalUsers, suspendedUsers, and activeUsers must each exclude that system
- *  account -- and, separately (bug fix), to lock in that activeUsers is counted directly via
- *  status = 'ACTIVE' rather than derived as totalUsers - suspendedUsers. The derived form was
- *  correct only while status was a two-value column; V87 added DEACTIVATED (with more self-service
- *  statuses reserved for a later phase), and the subtraction silently started counting every
- *  non-suspended, non-active account as "active" -- exactly the gap
- *  overview_doesNotCountADeactivatedAccountAsActive below pins. */
+/** overview() reads every figure from DashboardCustomerCounts (customers only: staff and internal
+ *  accounts left out -- proved against Postgres in DashboardCustomerCountsIT). activeUsers is
+ *  counted directly via status ACTIVE, never derived as totalUsers - suspendedUsers: V87 added
+ *  DEACTIVATED, and the subtraction would count every non-suspended, non-active account as active. */
 class AdminStatsServiceTest {
 
-    private UserRepository userRepository;
+    private DashboardCustomerCounts customerCounts;
     private com.finora.repository.SignupAttributionRepository signupAttributionRepository;
     private AdminStatsService service;
 
     @BeforeEach
     void setUp() {
-        userRepository = mock(UserRepository.class);
-        AccountRepository accountRepository = mock(AccountRepository.class);
-        TransactionRepository transactionRepository = mock(TransactionRepository.class);
-        StatementImportRepository statementImportRepository = mock(StatementImportRepository.class);
+        customerCounts = mock(DashboardCustomerCounts.class);
         signupAttributionRepository = mock(com.finora.repository.SignupAttributionRepository.class);
-        service = new AdminStatsService(userRepository, accountRepository, transactionRepository, statementImportRepository,
-                signupAttributionRepository);
-
-        when(userRepository.countByCreatedAtAfter(any())).thenReturn(0L);
-        when(accountRepository.count()).thenReturn(0L);
-        when(transactionRepository.count()).thenReturn(0L);
-        when(statementImportRepository.count()).thenReturn(0L);
+        service = new AdminStatsService(customerCounts, signupAttributionRepository);
     }
 
     @Test
-    void overview_excludesTheBootstrapAccount_fromTotalAndActiveUserCounts() {
-        // 3 real users total (2 active, 1 suspended) plus the locked bootstrap account, which is
-        // also status=SUSPENDED -- if it weren't excluded from every count, these numbers would be
-        // off by one somewhere.
-        when(userRepository.countByEmailNot(BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(3L);
-        when(userRepository.countByStatusAndEmailNot("SUSPENDED", BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(1L);
-        when(userRepository.countByStatusAndEmailNot("ACTIVE", BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(2L);
+    void overview_readsEveryFigureFromTheCustomerOnlyCounts() {
+        when(customerCounts.customers()).thenReturn(9L);
+        when(customerCounts.customersWithStatus("ACTIVE")).thenReturn(7L);
+        when(customerCounts.customersWithStatus("SUSPENDED")).thenReturn(1L);
+        when(customerCounts.customerAccounts()).thenReturn(12L);
+        when(customerCounts.customerTransactions()).thenReturn(300L);
+        when(customerCounts.customerImports()).thenReturn(20L);
 
         PlatformStatsDto dto = service.overview();
 
-        assertThat(dto.totalUsers()).isEqualTo(3L);
+        assertThat(dto.totalUsers()).isEqualTo(9L);
+        assertThat(dto.activeUsers()).isEqualTo(7L);
         assertThat(dto.suspendedUsers()).isEqualTo(1L);
-        assertThat(dto.activeUsers()).isEqualTo(2L);
+        assertThat(dto.totalAccounts()).isEqualTo(12L);
+        assertThat(dto.totalTransactions()).isEqualTo(300L);
+        assertThat(dto.totalStatementImports()).isEqualTo(20L);
     }
 
-    /** The regression test for the bug itself: a deactivated account is neither ACTIVE nor
-     *  SUSPENDED, so a derived count (totalUsers - suspendedUsers) would wrongly include it. */
+    /** A deactivated account is neither ACTIVE nor SUSPENDED; a derived count would call it active. */
     @Test
     void overview_doesNotCountADeactivatedAccountAsActive() {
-        // 3 users total: 1 active, 1 suspended, 1 deactivated.
-        when(userRepository.countByEmailNot(BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(3L);
-        when(userRepository.countByStatusAndEmailNot("SUSPENDED", BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(1L);
-        when(userRepository.countByStatusAndEmailNot("ACTIVE", BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(1L);
+        when(customerCounts.customers()).thenReturn(3L);
+        when(customerCounts.customersWithStatus("SUSPENDED")).thenReturn(1L);
+        when(customerCounts.customersWithStatus("ACTIVE")).thenReturn(1L);
 
-        PlatformStatsDto dto = service.overview();
-
-        assertThat(dto.totalUsers()).isEqualTo(3L);
-        // The old totalUsers - suspendedUsers derivation would have reported 2 here (wrongly
-        // counting the deactivated account as active).
-        assertThat(dto.activeUsers()).isEqualTo(1L);
+        assertThat(service.overview().activeUsers()).isEqualTo(1L);
     }
 
-    /** Bug fix regression test. totalUsers and suspendedUsers used to be
-     *  {@code countByRoleNot}/{@code countByStatusAndRoleNot("BOOTSTRAP_ADMIN")}, which only
-     *  excluded the bootstrap account while its legacy {@code User.role} column still held that
-     *  value -- true only during the setup wizard. Once {@code SetupService.completeSetup()} calls
-     *  {@code RoleService.revokeRole}, that column resets to {@code DEFAULT_ROLE} and the account's
-     *  status becomes SUSPENDED, so the role-based filters silently stopped excluding it: totalUsers
-     *  overcounted by one forever, and suspendedUsers counted it as a real suspended user forever.
-     *  This pins that both are now read via the account's EMAIL instead, which never changes -- see
-     *  {@code UserRepositoryIT} for proof against a real Postgres that the email-based queries
-     *  actually survive that role reset. */
     @Test
-    void overview_excludesTheBootstrapAdminByEmail_notByItsResettableRoleColumn() {
-        when(userRepository.countByEmailNot(BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(5L);
-        when(userRepository.countByStatusAndEmailNot("SUSPENDED", BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(2L);
-        when(userRepository.countByStatusAndEmailNot("ACTIVE", BootstrapService.BOOTSTRAP_IDENTIFIER)).thenReturn(3L);
+    void overview_countsNewUsersOverTheLast7And30Days() {
+        when(customerCounts.customersCreatedBetween(any(), any())).thenAnswer(inv -> {
+            java.time.Instant from = inv.getArgument(0);
+            java.time.Instant to = inv.getArgument(1);
+            return java.time.Duration.between(from, to).toDays() == 7 ? 4L : 11L;
+        });
 
         PlatformStatsDto dto = service.overview();
 
-        assertThat(dto.totalUsers()).isEqualTo(5L);
-        assertThat(dto.suspendedUsers()).isEqualTo(2L);
-        assertThat(dto.activeUsers()).isEqualTo(3L);
+        assertThat(dto.newUsersLast7Days()).isEqualTo(4L);
+        assertThat(dto.newUsersLast30Days()).isEqualTo(11L);
     }
 
     /** V286: the sign-ups-by-source list is the repository's grouped count, excluding the

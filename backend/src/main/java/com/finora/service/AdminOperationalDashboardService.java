@@ -6,26 +6,16 @@ import com.finora.dto.AdminDtos.NeedsAttentionDto;
 import com.finora.dto.AdminDtos.PreviousDayDto;
 import com.finora.dto.AdminDtos.ActivationFunnelDto;
 import com.finora.dto.AdminDtos.ActivityTrendPointDto;
-import com.finora.dto.AuditLogDto;
 import com.finora.dto.HealthDtos.AlertDto;
 import com.finora.dto.HealthDtos.PlatformHealthDto;
 import com.finora.entity.HeldStatement;
 import com.finora.entity.ImportJob;
-import com.finora.goals.GoalRepository;
 import com.finora.health.HealthStatus;
-import com.finora.repository.AuditLogRepository;
-import com.finora.repository.BudgetRepository;
 import com.finora.repository.HeldStatementRepository;
 import com.finora.repository.ImportJobRepository;
-import com.finora.repository.StatementImportRepository;
-import com.finora.repository.TransactionRepository;
-import com.finora.repository.UserActivityDayRepository;
-import com.finora.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,47 +34,34 @@ import java.util.List;
  * honest substitute (importsWithSkippedRowsToday instead of a fabricated "failed imports").
  * health/alerts are entirely delegated to AdminHealthRegistryService, which is itself built on
  * the extensible HealthProvider registry -- this class never hardcodes which systems exist.
+ *
+ * <p>Every count of people, imports or transactions comes from {@link DashboardCustomerCounts}, so
+ * staff accounts and accounts marked internal are left out, the same rule Activation uses. The
+ * hold and background-job counts are not about people and stay platform-wide.
  */
 @Service
 public class AdminOperationalDashboardService {
 
     private static final Logger log = LoggerFactory.getLogger(AdminOperationalDashboardService.class);
 
-    private static final int RECENT_ACTIVITY_LIMIT = 8;
     private static final int INACTIVITY_WINDOW_DAYS = 7;
     private static final int ACTIVITY_TREND_DAYS = 7;
 
-    private final UserRepository userRepository;
-    private final TransactionRepository transactionRepository;
-    private final StatementImportRepository statementImportRepository;
-    private final BudgetRepository budgetRepository;
-    private final GoalRepository goalRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final DashboardCustomerCounts customerCounts;
     private final AdminHealthRegistryService healthRegistryService;
     private final HeldStatementRepository heldStatementRepository;
     private final ImportJobRepository importJobRepository;
-    private final UserActivityDayRepository userActivityDayRepository;
     private final com.finora.observability.jobs.BackgroundJobsService backgroundJobsService;
 
-    public AdminOperationalDashboardService(UserRepository userRepository, TransactionRepository transactionRepository,
-                                             StatementImportRepository statementImportRepository,
-                                             BudgetRepository budgetRepository, GoalRepository goalRepository,
-                                             AuditLogRepository auditLogRepository,
+    public AdminOperationalDashboardService(DashboardCustomerCounts customerCounts,
                                              AdminHealthRegistryService healthRegistryService,
                                              HeldStatementRepository heldStatementRepository,
                                              ImportJobRepository importJobRepository,
-                                             UserActivityDayRepository userActivityDayRepository,
                                              com.finora.observability.jobs.BackgroundJobsService backgroundJobsService) {
-        this.userRepository = userRepository;
-        this.transactionRepository = transactionRepository;
-        this.statementImportRepository = statementImportRepository;
-        this.budgetRepository = budgetRepository;
-        this.goalRepository = goalRepository;
-        this.auditLogRepository = auditLogRepository;
+        this.customerCounts = customerCounts;
         this.healthRegistryService = healthRegistryService;
         this.heldStatementRepository = heldStatementRepository;
         this.importJobRepository = importJobRepository;
-        this.userActivityDayRepository = userActivityDayRepository;
         this.backgroundJobsService = backgroundJobsService;
     }
 
@@ -138,35 +115,38 @@ public class AdminOperationalDashboardService {
         // "active users today" and "imports today" reset at 05:30 IST and the first five and a
         // half hours of each working day were attributed to yesterday.
         ZoneId zone = platformReportingZone();
-        Instant startOfToday = LocalDate.now(zone).atStartOfDay(zone).toInstant();
-        Instant startOfYesterday = LocalDate.now(zone).minusDays(1).atStartOfDay(zone).toInstant();
+        LocalDate today = LocalDate.now(zone);
+        Instant startOfToday = today.atStartOfDay(zone).toInstant();
+        Instant startOfTomorrow = today.plusDays(1).atStartOfDay(zone).toInstant();
+        Instant startOfYesterday = today.minusDays(1).atStartOfDay(zone).toInstant();
 
-        long totalUsers = userRepository.countByEmailNot(BootstrapService.BOOTSTRAP_IDENTIFIER);
+        long totalUsers = customerCounts.customers();
         // Days the app was actually used (user_activity_days, V249), not USER_LOGIN audit rows: a
         // session stays signed in for weeks, so counting logins showed "Active today 0" on days
         // people were importing statements.
-        LocalDate today = LocalDate.now(zone);
-        long activeUsersToday = userActivityDayRepository.countByActivityDate(today);
-        long transactionsToday = transactionRepository.countByCreatedAtAfter(startOfToday);
-        long importsToday = statementImportRepository.countByImportedAtAfter(startOfToday);
-        long importsWithSkippedRowsToday = statementImportRepository.countWithSkippedRowsAfter(startOfToday);
+        long activeUsersToday = customerCounts.activeCustomersOn(today);
+        // Half-open day windows, so a row at exactly midnight belongs to one day only.
+        long transactionsToday = customerCounts.customerTransactionsCreatedBetween(startOfToday, startOfTomorrow);
+        long importsToday = customerCounts.customerImportsBetween(startOfToday, startOfTomorrow);
+        long importsWithSkippedRowsToday =
+                customerCounts.customerImportsWithSkippedRowsBetween(startOfToday, startOfTomorrow);
 
         // Same four "today" tiles, one calendar day earlier -- backs each tile's "vs yesterday"
         // delta. totalUsers deliberately has no sibling here; see PreviousDayDto's own doc comment.
         PreviousDayDto previousDay = new PreviousDayDto(
-                userActivityDayRepository.countByActivityDate(today.minusDays(1)),
-                transactionRepository.countByCreatedAtBetween(startOfYesterday, startOfToday),
-                statementImportRepository.countByImportedAtBetween(startOfYesterday, startOfToday),
-                statementImportRepository.countWithSkippedRowsBetween(startOfYesterday, startOfToday));
+                customerCounts.activeCustomersOn(today.minusDays(1)),
+                customerCounts.customerTransactionsCreatedBetween(startOfYesterday, startOfToday),
+                customerCounts.customerImportsBetween(startOfYesterday, startOfToday),
+                customerCounts.customerImportsWithSkippedRowsBetween(startOfYesterday, startOfToday));
 
         PlatformHealthDto health = healthRegistryService.platformHealth();
         List<AlertDto> alerts = alertsFrom(health);
 
         NeedsAttentionDto needsAttention = new NeedsAttentionDto(
                 importsWithSkippedRowsToday,
-                userRepository.countByLockedUntilAfter(Instant.now()),
-                transactionRepository.countByNeedsCategoryReviewTrue(),
-                transactionRepository.countByIsDuplicateOfIsNotNull(),
+                customerCounts.customersLockedOutAt(Instant.now()),
+                customerCounts.customerTransactionsNeedingCategoryReview(),
+                customerCounts.customerTransactionsFlaggedDuplicate(),
                 // Undecided, not "status HELD": an assigned or investigating hold is still a user
                 // waiting. complementOf rather than a list, so a future Status is counted until
                 // someone decides it is a resolution -- the direction that keeps a hold visible.
@@ -180,36 +160,26 @@ public class AdminOperationalDashboardService {
                 backgroundJobsNeedingAttention());
 
         // Insights row -- inverse of activeUsersToday's own source, walked back INACTIVITY_WINDOW_DAYS.
-        // See UserRepository.countCustomersWithNoActivitySince for who is counted and why the account
-        // must predate the cutoff (otherwise a signup from an hour ago counts as "inactive").
+        // The account must predate the cutoff, otherwise a signup from an hour ago counts as
+        // "inactive" (see DashboardCustomerCounts.customersInactiveSince).
         LocalDate inactivityCutoffDay = today.minusDays(INACTIVITY_WINDOW_DAYS);
-        long inactiveUsersLast7Days = userRepository.countCustomersWithNoActivitySince(
+        long inactiveUsersLast7Days = customerCounts.customersInactiveSince(
                 inactivityCutoffDay, inactivityCutoffDay.atStartOfDay(zone).toInstant());
 
-        List<AuditLogDto> recentActivity = auditLogRepository
-                .findAllByOrderByCreatedAtDesc(PageRequest.of(0, RECENT_ACTIVITY_LIMIT, Sort.unsorted()))
-                .getContent().stream()
-                .map(l -> new AuditLogDto(l.getId(), l.getUserId(), l.getAction(), l.getEntityType(),
-                        l.getEntityId(), l.getMetadata(), l.getRequestId(), l.getCreatedAt()))
-                .toList();
-
         return new OperationalDashboardDto(totalUsers, activeUsersToday, transactionsToday, importsToday,
-                importsWithSkippedRowsToday, inactiveUsersLast7Days, previousDay, needsAttention, health, alerts,
-                recentActivity);
+                importsWithSkippedRowsToday, inactiveUsersLast7Days, previousDay, needsAttention, health, alerts);
     }
 
     /** D-27 PR3-D. See {@link ActivationFunnelDto}'s own class doc for exactly what "reached" and
-     *  "simple snapshot" mean here. countByEmailNot(BootstrapService.BOOTSTRAP_IDENTIFIER) reused
-     *  as-is rather than a new query -- the same totalUsers definition {@link #overview()} already
-     *  uses, so this funnel's own "signed up" figure agrees with the Operational Dashboard's
-     *  totalUsers tile rather than quietly defining "total users" a second, different way. */
+     *  "simple snapshot" mean here. "Signed up" is {@link DashboardCustomerCounts#customers()}, the
+     *  same figure as {@link #overview()}'s totalUsers tile, so the two never disagree. */
     @Transactional(readOnly = true)
     public ActivationFunnelDto activationFunnel() {
         return new ActivationFunnelDto(
-                userRepository.countByEmailNot(BootstrapService.BOOTSTRAP_IDENTIFIER),
-                statementImportRepository.countDistinctUsersEverActivated(),
-                budgetRepository.countDistinctUsersEverActivated(),
-                goalRepository.countDistinctUsersEverActivated());
+                customerCounts.customers(),
+                customerCounts.customersEverImported(),
+                customerCounts.customersEverBudgeted(),
+                customerCounts.customersEverSetGoal());
     }
 
     /**
@@ -217,8 +187,8 @@ public class AdminOperationalDashboardService {
      * {@value #ACTIVITY_TREND_DAYS} calendar days in the platform reporting zone, oldest first,
      * today included.
      *
-     * Each day is its own bounded [start, nextDayStart) window, queried directly with the same
-     * Between-style repository calls {@link #overview()} already uses for "yesterday". This range
+     * Each day is its own bounded [start, nextDayStart) window, queried with the same customer-only
+     * counts {@link #overview()} uses for "today" and "yesterday". This range
      * is always exactly 7 fixed, known days, so there is no gap-filling to get right or wrong --
      * the loop below always emits all 7 points regardless of whether a given day had any activity.
      */
@@ -235,10 +205,9 @@ public class AdminOperationalDashboardService {
 
             points.add(new ActivityTrendPointDto(
                     day,
-                    userRepository.countByEmailNotAndCreatedAtBetween(
-                            BootstrapService.BOOTSTRAP_IDENTIFIER, dayStart, dayEnd),
-                    statementImportRepository.countByImportedAtBetween(dayStart, dayEnd),
-                    transactionRepository.countByCreatedAtBetween(dayStart, dayEnd)));
+                    customerCounts.customersCreatedBetween(dayStart, dayEnd),
+                    customerCounts.customerImportsBetween(dayStart, dayEnd),
+                    customerCounts.customerTransactionsCreatedBetween(dayStart, dayEnd)));
         }
         return points;
     }

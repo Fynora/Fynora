@@ -69,4 +69,27 @@ class AdminStatsControllerIT extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains("\"totalUsers\"", "\"activeUsers\"", "\"newUsersLast7Days\"");
     }
+
+    @Test
+    void overview_leavesInternalAccountsOutOfTotals() throws Exception {
+        User admin = createUser("ADMIN");
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        java.util.function.Supplier<Long> total = () -> {
+            try {
+                ResponseEntity<String> r = restTemplate.exchange(
+                        "/api/v1/admin/stats/overview", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+                return mapper.readTree(r.getBody()).get("data").get("totalUsers").asLong();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        long before = total.get();
+
+        User internal = createUser("USER");
+        internal.setInternalAccount(true);
+        userRepository.save(internal);
+        createUser("ADMIN");
+
+        assertThat(total.get()).isEqualTo(before);
+    }
 }

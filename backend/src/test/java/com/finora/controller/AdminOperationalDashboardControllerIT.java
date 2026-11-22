@@ -138,8 +138,8 @@ class AdminOperationalDashboardControllerIT extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = mapper.readTree(response.getBody()).get("data");
-        // signedUp must agree with the Operational Dashboard's own totalUsers -- both read the
-        // same countByEmailNot(BootstrapService.BOOTSTRAP_IDENTIFIER) figure.
+        // signedUp must agree with the Operational Dashboard's own totalUsers -- both read
+        // DashboardCustomerCounts.customers().
         assertThat(data.get("signedUp").asLong()).isGreaterThanOrEqualTo(1L);
         assertThat(data.has("firstImport")).isTrue();
         assertThat(data.has("firstBudget")).isTrue();
@@ -269,5 +269,46 @@ class AdminOperationalDashboardControllerIT extends AbstractIntegrationTest {
         userRepository.save(deleted);
 
         assertThat(inactiveUsersLast7Days(admin)).isEqualTo(before);
+    }
+
+    private User createInternalCustomer() {
+        User user = createUser("USER");
+        user.setInternalAccount(true);
+        return userRepository.save(user);
+    }
+
+    @Test
+    void overview_leavesStaffAndInternalAccountsOutOfTotalUsers() throws Exception {
+        User admin = createUser("ADMIN");
+        long before = overviewField(admin, "totalUsers");
+
+        createUser("ADMIN");
+        createInternalCustomer();
+        assertThat(overviewField(admin, "totalUsers")).isEqualTo(before);
+
+        createUser("USER");
+        assertThat(overviewField(admin, "totalUsers")).isEqualTo(before + 1);
+    }
+
+    @Test
+    void activationFunnel_signedUpMatchesOverviewTotalUsers() throws Exception {
+        User admin = createUser("ADMIN");
+        createInternalCustomer();
+
+        long totalUsers = overviewField(admin, "totalUsers");
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/admin/dashboard/activation-funnel", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+
+        assertThat(mapper.readTree(response.getBody()).get("data").get("signedUp").asLong()).isEqualTo(totalUsers);
+    }
+
+    @Test
+    void overview_noLongerCarriesAuditRows() throws Exception {
+        User admin = createUser("ADMIN");
+
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/admin/dashboard/overview", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+
+        assertThat(mapper.readTree(response.getBody()).get("data").has("recentActivity")).isFalse();
     }
 }

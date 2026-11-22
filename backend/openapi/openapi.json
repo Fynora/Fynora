@@ -12474,6 +12474,17 @@
                     "admin-system-controller"
                 ],
                 "operationId": "recentImports",
+                "parameters": [
+                    {
+                        "name": "customersOnly",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -31766,6 +31777,12 @@
                     "fileName": {
                         "type": "string"
                     },
+                    "bankId": {
+                        "type": "string"
+                    },
+                    "sourceFormat": {
+                        "type": "string"
+                    },
                     "transactionsImported": {
                         "type": "integer",
                         "format": "int32"
@@ -36727,12 +36744,6 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AlertDto"
-                        }
-                    },
-                    "recentActivity": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/AuditLogDto"
                         }
                     }
                 }

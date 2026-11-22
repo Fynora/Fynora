@@ -91,11 +91,13 @@ describe('SystemHealth', () => {
     vi.mocked(adminSystemApi.recentImports).mockResolvedValue([
       {
         id: 'imp-1', userId: 'user-1', userEmail: 'owner@example.com', fileName: 'messy.csv',
+        bankId: 'HDFC', sourceFormat: 'CSV',
         transactionsImported: 12, transactionsSkipped: 3, hadSkippedRows: true,
         importedAt: new Date().toISOString(),
       },
       {
         id: 'imp-2', userId: 'user-2', userEmail: 'clean@example.com', fileName: 'clean.csv',
+        bankId: 'HDFC', sourceFormat: 'CSV',
         transactionsImported: 8, transactionsSkipped: 0, hadSkippedRows: false,
         importedAt: new Date().toISOString(),
       },

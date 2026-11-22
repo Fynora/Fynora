@@ -25,7 +25,7 @@ public interface GoalContributionRepository extends JpaRepository<GoalContributi
      *  doc comment for the same bypass, same reasoning). A user's momentum/Wrapped count for a
      *  month they contributed in, then later deleted that goal (to fix a mistaken name, replace
      *  it with a better one, whatever), must not silently drop that month's activity -- same
-     *  "a behavioral fact survives cleanup" principle {@code countDistinctUsersEverActivated}
+     *  "a behavioral fact survives cleanup" principle {@code DashboardCustomerCounts.customersEverSetGoal}
      *  and the old FinancialJourneyService both already establish elsewhere in this codebase. A
      *  plain JPQL join here would have filtered exactly that out. */
     @Query(value = "SELECT gc.* FROM goal_contributions gc JOIN goals g ON gc.goal_id = g.id WHERE g.user_id = :userId",
