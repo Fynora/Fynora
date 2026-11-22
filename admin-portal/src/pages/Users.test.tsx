@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Users from './Users';
 import { useAdminAuth } from '../context/AdminAuthContext';
@@ -553,6 +553,29 @@ describe('Users', () => {
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark internal' }));
 
       await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Marked 1 as internal. 1 skipped: no longer looked like a robot.'));
+    });
+
+    it('applies the filter when the bell links here while Users is already open', async () => {
+      mockAuth(['USER_VIEW']);
+      function GoToRobots() {
+        const navigate = useNavigate();
+        return <button type="button" onClick={() => navigate('/users?storeReviewRobots=true')}>go to robots</button>;
+      }
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/users']}>
+            <GoToRobots />
+            <Users />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenCalled());
+      expect(adminUsersApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ storeReviewRobots: true }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'go to robots' }));
+
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenCalledWith(expect.objectContaining({ storeReviewRobots: true })));
     });
 
     it('offers no button without USER_UPDATE, without the filter, or with no rows', async () => {

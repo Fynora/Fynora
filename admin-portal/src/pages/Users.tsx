@@ -238,6 +238,17 @@ function UsersTable() {
   const [confirmMarkRobots, setConfirmMarkRobots] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [page, setPage] = useState(0);
+  // The bell sits on every page, Users included: following its robots link while this page is
+  // open changes only the URL, so the filter is applied when the link appears, not just at mount.
+  const robotsLink = searchParams.get('storeReviewRobots') === 'true';
+  const [seenRobotsLink, setSeenRobotsLink] = useState(robotsLink);
+  if (robotsLink !== seenRobotsLink) {
+    setSeenRobotsLink(robotsLink);
+    if (robotsLink) {
+      setFilters((current) => ({ ...current, storeReviewRobots: 'true' }));
+      setPage(0);
+    }
+  }
   const [showCreate, setShowCreate] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [confirmSuspend, setConfirmSuspend] = useState<UserSummaryDto | null>(null);
