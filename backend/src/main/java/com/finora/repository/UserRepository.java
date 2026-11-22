@@ -8,7 +8,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -144,71 +143,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Page<User> search(@Param("q") String q, @Param("status") String status, Pageable pageable);
 
     long countByStatus(String status);
-
-    // Powers the admin Dashboard's "new signups, last 7/30 days" stat tiles (AdminStatsService).
-    long countByCreatedAtAfter(Instant threshold);
-
-    // Excludes the bootstrap/installer account (BootstrapService.BOOTSTRAP_IDENTIFIER) from
-    // "total users" stats, by its EMAIL -- AdminOperationalDashboardService and AdminStatsService
-    // both used a plain count() before, which would overcount by exactly one forever once a
-    // platform has been set up (that account is locked, never deleted -- see
-    // SetupService.completeSetup()).
-    //
-    // Bug fix: this used to filter on countByRoleNot("BOOTSTRAP_ADMIN") instead (now removed --
-    // no remaining callers). That only worked DURING the setup wizard -- SetupService.completeSetup()
-    // calls RoleService.revokeRole(...), which resets the legacy User.role column to DEFAULT_ROLE
-    // ("USER") the instant the revoked role matches it, so a role-based filter silently stopped
-    // excluding this account the moment setup finished (every real deployment, almost all of the
-    // time). The account's email never changes, so filtering on that instead survives setup
-    // completion. See UserRepositoryIT.
-    long countByEmailNot(String email);
-
-    /**
-     * Admin Portal, Operational Dashboard Platform Activity chart -- one calendar day's signup
-     * count, mirroring TransactionRepository/StatementImportRepository's own Between siblings.
-     *
-     * <p>Filters by email, NOT role, same reason as countByEmailNot above: BootstrapService seeds
-     * the bootstrap account with role=BOOTSTRAP_ADMIN, but SetupService.completeSetup() explicitly
-     * revokes that role once setup finishes, resetting the legacy User.role column to USER -- so a
-     * role-based filter only ever excludes the account DURING the setup wizard. Email
-     * (BootstrapService.BOOTSTRAP_IDENTIFIER) is this account's one identifier that never changes.
-     */
-    long countByEmailNotAndCreatedAtBetween(String email, Instant start, Instant end);
-
-    /**
-     * Admin dashboard "Inactive 7+ days": customer (USER-scope) accounts that existed for the whole
-     * window and used the app on none of its days. Replaces counting USER_LOGIN audit rows, which
-     * missed everyone whose session simply stayed signed in -- most mobile users, whose sessions last
-     * weeks (2026-11-10 audit: "Active today 0" on a day with an import).
-     *
-     * <p>Admin accounts are left out because UserActivityInterceptor never records them, so every
-     * admin would otherwise read as permanently inactive; deleted accounts are anonymized and can
-     * never come back. {@code createdAt < :createdBefore} keeps a brand-new signup from counting:
-     * an account created inside the window has not had the whole window to be active.
-     */
-    @Query("""
-        SELECT COUNT(u) FROM User u
-         WHERE u.accountScope = 'USER'
-           AND u.status <> 'DELETED'
-           AND u.createdAt < :createdBefore
-           AND NOT EXISTS (
-               SELECT 1 FROM UserActivityDay d WHERE d.userId = u.id AND d.activityDate >= :sinceDay
-           )
-        """)
-    long countCustomersWithNoActivitySince(@Param("sinceDay") LocalDate sinceDay,
-                                           @Param("createdBefore") Instant createdBefore);
-
-    // Paired with countByEmailNot above -- AdminStatsService's per-status breakdowns
-    // (suspendedUsers/activeUsers) need the same bootstrap-account exclusion, scoped to one
-    // status. Same bug history as countByEmailNot: a role-based version of this let the bootstrap
-    // account (status=SUSPENDED post-setup) leak straight into "suspended users".
-    long countByStatusAndEmailNot(String status, String email);
-
-    // Backs the Admin Dashboard's Needs Attention section -- lockedUntil/failedLoginAttempts
-    // already existed for AuthService's own lockout enforcement (see its class doc); this is the
-    // first query counting currently-locked accounts platform-wide rather than checking one at a
-    // time during a login attempt.
-    long countByLockedUntilAfter(Instant threshold);
 
     /**
      * How many usable accounts currently hold {@code roleName}, counting BOTH grant mechanisms.

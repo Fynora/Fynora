@@ -133,8 +133,8 @@ public class BootstrapService implements ApplicationRunner {
         // (AdminOperationalDashboardService/AdminStatsService) -- that used to read this column via
         // UserRepository.countByRoleNot(...), but RoleService.revokeRole resets it to DEFAULT_ROLE
         // the moment SetupService.completeSetup() revokes this role, so those counts now filter on
-        // BOOTSTRAP_IDENTIFIER (this account's email, set below) instead, via countByEmailNot(...) --
-        // see that method's own doc comment.
+        // BOOTSTRAP_IDENTIFIER (this account's email, set below) instead -- see
+        // DashboardCustomerCounts.CUSTOMER, which also leaves out every ADMIN-scope account.
         bootstrap.setRole("BOOTSTRAP_ADMIN");
 
         // Resolved and attached BEFORE the save, so the users row and its user_roles grant go in

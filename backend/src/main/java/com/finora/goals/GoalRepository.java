@@ -32,17 +32,10 @@ public interface GoalRepository extends JpaRepository<Goal, UUID> {
     @Query(value = "DELETE FROM goals WHERE user_id = :userId", nativeQuery = true)
     void hardDeleteByUserId(@Param("userId") UUID userId);
 
-    /** D-27 PR3-D: the "first goal" activation-funnel stage -- how many distinct users have EVER
-     *  created a goal. Native, bypassing {@code @SQLRestriction} the same way as
-     *  {@code BudgetRepository.countDistinctUsersEverActivated} -- see that method's own doc
-     *  comment for why a growth milestone must survive the goal later being deleted. */
-    @Query(value = "SELECT COUNT(DISTINCT user_id) FROM goals", nativeQuery = true)
-    long countDistinctUsersEverActivated();
-
     /** {@code TimelineEventService}'s Starting-bucket backfill (see
      *  {@code TimelineEventService.backfillStartingMilestones}): this ONE user's earliest goal
-     *  ever created, regardless of later deletion -- see {@link #countDistinctUsersEverActivated}'s
-     *  own doc comment just above for why. Epoch millis, not {@code Instant}: see
+     *  ever created, regardless of later deletion: a milestone is a permanent behavioral fact once
+     *  reached (the same rule as {@code DashboardCustomerCounts.customersEverSetGoal}). Epoch millis, not {@code Instant}: see
      *  {@code StatementImportRepository.findObjectsUnreferencedSince}'s doc comment for why a
      *  native query has no other reliable way to hand back a JDBC timestamp column without
      *  naming FG-019's banned {@code java.sql.Timestamp}. Null when this user has never created
