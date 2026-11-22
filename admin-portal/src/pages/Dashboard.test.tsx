@@ -5,7 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Dashboard from './Dashboard';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
-import { adminDashboardApi, adminStatsApi, adminSystemApi } from '../api/endpoints';
+import {
+  adminDashboardApi, adminStatsApi, adminSystemApi, adminSupportTicketApi, adminSubscriptionsApi,
+  adminImportHealthApi, adminLayoutRegistryApi, adminLayoutsApi,
+} from '../api/endpoints';
 import type { OperationalDashboardDto } from '../types';
 
 /**
@@ -27,6 +30,16 @@ vi.mock('../api/endpoints', () => ({
   adminDashboardApi: { overview: vi.fn(), activationFunnel: vi.fn(), activityTrend: vi.fn() },
   adminStatsApi: { overview: vi.fn(), signupSources: vi.fn() },
   adminSystemApi: { health: vi.fn(), recentImports: vi.fn() },
+  // Waiting-on-us sources beyond the overview; each test that holds their permission sets them.
+  adminSupportTicketApi: { list: vi.fn(async () => ({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 })) },
+  adminSubscriptionsApi: { health: vi.fn(async () => ({ activeCount: 0, pastDueCount: 0, paymentFailedCount: 0, cancelledCount: 0, pendingOrderCount: 0, pausedCount: 0 })) },
+  adminDecisionQueueApi: { list: vi.fn(async () => []) },
+  adminMerchantReviewApi: { count: vi.fn(async () => ({ outstanding: 0 })) },
+  adminLearningQueueApi: { summary: vi.fn(async () => ({ pending: 0, processing: 0, failed: 0, completed: 0, resolved: 0 })) },
+  adminLayoutRegistryApi: { reviewQueue: vi.fn(async () => []) },
+  adminHeldImportApi: { summary: vi.fn(async () => ({ held: 0, reprocessing: 0 })) },
+  adminImportHealthApi: { refresh: vi.fn(async () => ({ parserVersion: null, statementsAwaitingCheck: 0, byStatus: [] })), failures: vi.fn(async () => []) },
+  adminLayoutsApi: { drifting: vi.fn(async () => []), unknownHeaders: vi.fn(async () => []) },
 }));
 
 function renderPage() {
@@ -580,3 +593,55 @@ describe('Dashboard — a failed request never makes a panel vanish', () => {
     expect(screen.queryByText(/^Couldn't load/)).not.toBeInTheDocument();
   });
 });
+
+describe('Dashboard — waiting rows beyond the overview', () => {
+  beforeEach(() => {
+    vi.mocked(useAdminAuth).mockReset();
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview());
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockResolvedValue({
+      signedUp: 0, firstImport: 0, firstBudget: 0, firstGoal: 0,
+    });
+    vi.mocked(adminDashboardApi.activityTrend).mockReset().mockResolvedValue([]);
+    vi.mocked(adminStatsApi.overview).mockReset().mockResolvedValue({
+      totalAccounts: 0, newUsersLast7Days: 0, totalStatementImports: 0, suspendedUsers: 0,
+    } as any);
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
+    vi.mocked(adminSupportTicketApi.list).mockReset().mockResolvedValue({
+      content: [], page: 0, size: 1, totalElements: 0, totalPages: 0,
+    } as never);
+    vi.mocked(adminSubscriptionsApi.health).mockReset().mockResolvedValue({
+      activeCount: 0, pastDueCount: 0, paymentFailedCount: 0, cancelledCount: 0, pendingOrderCount: 0, pausedCount: 0,
+    });
+  });
+
+  it('shows open tickets among the waiting rows, linked for a support admin', async () => {
+    vi.mocked(adminSupportTicketApi.list).mockImplementation(async (params) => ({
+      content: [], page: 0, size: 1, totalElements: params.status === 'OPEN' && !params.claim ? 2 : 0, totalPages: 1,
+    }) as never);
+    mockAuth(['PLATFORM_STATS_VIEW', 'SUPPORT_MANAGE']);
+    renderPage();
+
+    expect(await screen.findByText('support tickets not picked up yet')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: /Open Support Tickets/i }))
+      .toHaveAttribute('href', '/support-tickets?status=OPEN');
+    expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
+  });
+
+  it('never says nothing needs attention when a waiting source failed', async () => {
+    vi.mocked(adminSubscriptionsApi.health).mockRejectedValue(new Error('500'));
+    mockAuth(['PLATFORM_STATS_VIEW', 'SUBSCRIPTION_MANAGEMENT_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load payments.")).toBeInTheDocument();
+    expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
+  });
+
+  it('still shows the calm line when every source answered with nothing', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'SUPPORT_MANAGE', 'SUBSCRIPTION_MANAGEMENT_VIEW']);
+    renderPage();
+
+    await waitFor(() => expect(adminSubscriptionsApi.health).toHaveBeenCalled());
+    expect(await screen.findByText('Nothing needs attention right now.')).toBeInTheDocument();
+  });
+});
+

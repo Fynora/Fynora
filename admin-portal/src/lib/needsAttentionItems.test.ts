@@ -184,4 +184,27 @@ describe('needsAttentionItems', () => {
     expect(canOpenLink(locked, holds())).toBe(false);
     expect(canOpenLink(review, holds('USER_VIEW'))).toBe(false);
   });
+
+  it('puts tickets then payments right after background jobs; held rows stay first', () => {
+    const items = needsAttentionItems(
+      data({ backgroundJobsNeedingAttention: 1, statementsHeldForTrustReview: 1, lockedAccounts: 1 }),
+      Date.now(),
+      { openTickets: 2, paymentsFailing: 3 },
+    );
+
+    expect(items.map((i) => i.label)).toEqual([
+      'statement is waiting for trust review',
+      'background job needs attention',
+      'support tickets not picked up yet',
+      'payments failed or past due',
+      'accounts are currently locked out',
+    ]);
+    expect(items[2]).toEqual(expect.objectContaining({ to: '/support-tickets?status=OPEN', linkPermission: 'SUPPORT_MANAGE' }));
+    expect(items[3]).toEqual(expect.objectContaining({ to: '/subscriptions', linkPermission: 'SUBSCRIPTION_MANAGEMENT_VIEW' }));
+  });
+
+  it('adds no extra rows when none are given (the bell)', () => {
+    expect(needsAttentionItems(data())).toEqual([]);
+    expect(needsAttentionItems(data(), Date.now(), { openTickets: 0, paymentsFailing: undefined })).toEqual([]);
+  });
 });

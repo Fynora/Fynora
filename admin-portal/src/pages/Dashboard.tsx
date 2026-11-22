@@ -12,7 +12,8 @@ import { PlatformActivityChart } from '../components/PlatformActivityChart';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useDashboardOverview } from '../hooks/useDashboardOverview';
 import { useActivityTrend } from '../hooks/useActivityTrend';
-import { canOpenLink, needsAttentionItems } from '../lib/needsAttentionItems';
+import { canOpenLink, needsAttentionItems, type WaitingExtras } from '../lib/needsAttentionItems';
+import { OnYouLine, WorkQueuesStrip, useWaitingRowExtras } from '../components/dashboard/WaitingOnUsExtras';
 import { adminStatsApi, adminSystemApi, adminDashboardApi } from '../api/endpoints';
 import type { AlertDto, ProviderStatusDto, NeedsAttentionDto, ActivationFunnelDto } from '../types';
 
@@ -101,11 +102,27 @@ function computeDelta(today: number, yesterday: number, goodDirection: 'up' | 'd
  * already shown above this section). A tile only renders when its count is > 0; if every count
  * is zero, the section shows a calm "nothing needs attention" line instead of empty tiles.
  */
-function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
+const NOTHING_WAITING: NeedsAttentionDto = {
+  importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0,
+  transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 0, importsHeldForReview: 0,
+};
+
+/**
+ * `data` is null when the overview failed (the band says so above this); the rows from the home's
+ * own queries (`extras`) still show. The calm line needs every source to have answered: a failed
+ * source is named, never read as "nothing waiting".
+ */
+function NeedsAttentionSection({ data, extras, failures }: {
+  data: NeedsAttentionDto | null; extras: WaitingExtras; failures: string[];
+}) {
   const { hasPermission } = useAdminAuth();
-  const items = needsAttentionItems(data);
+  const items = needsAttentionItems(data ?? NOTHING_WAITING, Date.now(), extras);
+  const failureLines = failures.map((what) => (
+    <p key={what} className="text-sm text-muted">{`Couldn't load ${what}.`}</p>
+  ));
 
   if (items.length === 0) {
+    if (!data || failures.length > 0) return <div className="space-y-1">{failureLines}</div>;
     return (
       <div className="flex items-center gap-2 text-sm text-success bg-success-bg rounded-lg px-3.5 py-2.5">
         <CheckCircle2 size={15} />
@@ -135,6 +152,7 @@ function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
         </div>
         );
       })}
+      {failureLines}
     </div>
   );
 }
@@ -321,6 +339,8 @@ function DashboardContent() {
   // trigger, both stay in sync. See useDashboardOverview's own doc comment for the permission
   // gating this relies on.
   const { data, isLoading, isError, dataUpdatedAt, refetch, isFetching } = useDashboardOverview();
+  // Waiting rows from the home's own queries (tickets, payments), each gated on its permission.
+  const waiting = useWaitingRowExtras();
   // Platform Activity chart -- its own query, not folded into useDashboardOverview, since the
   // 7-day trend costs materially more on the backend and only this page needs it (unlike overview
   // data, which NotificationBell also shares). See useActivityTrend's own doc comment.
@@ -428,8 +448,10 @@ function DashboardContent() {
       {!isLoading && (data || isError) && (
         <section>
           <BandHeading title="Waiting on us" />
-          {data ? <NeedsAttentionSection data={data.needsAttention} />
-            : <PanelError what="what's waiting on us" />}
+          {!data && <div className="mb-3"><PanelError what="what's waiting on us" /></div>}
+          <NeedsAttentionSection data={data?.needsAttention ?? null} extras={waiting.extras} failures={waiting.failures} />
+          <OnYouLine />
+          <WorkQueuesStrip />
         </section>
       )}
 

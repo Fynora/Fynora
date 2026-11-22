@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { AlarmClock, AlertTriangle, Bot, Clock, Copy, Lock, ServerCrash, ShieldAlert, Tag } from 'lucide-react';
+import { AlarmClock, AlertTriangle, Bot, Clock, Copy, CreditCard, LifeBuoy, Lock, ServerCrash, ShieldAlert, Tag } from 'lucide-react';
 import type { NeedsAttentionDto, OverdueHolds } from '../types';
 
 export interface NeedsAttentionItem {
@@ -24,6 +24,14 @@ export interface NeedsAttentionItem {
  */
 const DECISIONS = ['IMPORT_TRIAGE_MANAGE', 'TRUST_REVIEW_MANAGE'] as const;
 
+/** Waiting rows from sources other than the overview (the admin home's own queries). The bell
+ *  passes none, so its list stays exactly the overview's rows. Undefined means not asked or not
+ *  known: no row. */
+export interface WaitingExtras {
+  openTickets?: number;
+  paymentsFailing?: number;
+}
+
 /** Whether this admin can open the row's link: a link to a page they cannot open would lead to a
  *  "no access" screen, so it is not shown. */
 export function canOpenLink(item: NeedsAttentionItem, hasPermission: (p: string) => boolean): boolean {
@@ -33,7 +41,9 @@ export function canOpenLink(item: NeedsAttentionItem, hasPermission: (p: string)
     : item.linkPermission.some(hasPermission);
 }
 
-export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.now()): NeedsAttentionItem[] {
+export function needsAttentionItems(
+  data: NeedsAttentionDto, now: number = Date.now(), extras: WaitingExtras = {},
+): NeedsAttentionItem[] {
   const trustOverdue = data.trustHoldsOverdue ?? NONE_OVERDUE;
   const importOverdue = data.importHoldsOverdue ?? NONE_OVERDUE;
   return [
@@ -94,6 +104,24 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
       linkLabel: 'Open Background jobs',
       linkPermission: 'PLATFORM_DIAGNOSTICS_VIEW',
       overdue: true,
+    },
+    // A customer wrote in and nobody has picked it up yet (status OPEN; v1 tickets have no reply
+    // thread, so "not picked up" is the honest word, not "unanswered").
+    {
+      count: extras.openTickets ?? 0,
+      icon: LifeBuoy,
+      label: (extras.openTickets ?? 0) === 1 ? 'support ticket not picked up yet' : 'support tickets not picked up yet',
+      to: '/support-tickets?status=OPEN',
+      linkLabel: 'Open Support Tickets',
+      linkPermission: 'SUPPORT_MANAGE',
+    },
+    {
+      count: extras.paymentsFailing ?? 0,
+      icon: CreditCard,
+      label: (extras.paymentsFailing ?? 0) === 1 ? 'payment failed or is past due' : 'payments failed or past due',
+      to: '/subscriptions',
+      linkLabel: 'Open Subscriptions',
+      linkPermission: 'SUBSCRIPTION_MANAGEMENT_VIEW',
     },
     {
       count: data.importsWithSkippedRowsToday,
