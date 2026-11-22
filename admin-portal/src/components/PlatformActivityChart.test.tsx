@@ -44,4 +44,19 @@ describe('PlatformActivityChart', () => {
       expect(Number(tick.getAttribute('x'))).toBeGreaterThanOrEqual(28);
     }
   });
+
+  it('draws a labelled line for each release marker inside the range', () => {
+    const { container } = render(
+      <PlatformActivityChart data={data} markers={[{ id: 1, date: '2026-08-19', label: 'Gate 2b live' }]} />,
+    );
+
+    expect(container.querySelectorAll('.recharts-reference-line')).toHaveLength(1);
+    expect(screen.getByText('Gate 2b live')).toBeInTheDocument();
+  });
+
+  it('draws no marker lines without markers', () => {
+    const { container } = render(<PlatformActivityChart data={data} />);
+
+    expect(container.querySelectorAll('.recharts-reference-line')).toHaveLength(0);
+  });
 });

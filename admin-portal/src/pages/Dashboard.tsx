@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -15,7 +16,8 @@ import { useActivityTrend } from '../hooks/useActivityTrend';
 import { canOpenLink, needsAttentionItems, type WaitingExtras } from '../lib/needsAttentionItems';
 import { OnYouLine, WorkQueuesStrip, useWaitingRowExtras } from '../components/dashboard/WaitingOnUsExtras';
 import { ImportWarnings } from '../components/dashboard/ImportWarnings';
-import { adminStatsApi, adminSystemApi, adminDashboardApi } from '../api/endpoints';
+import { GrowthFigures, RangeSwitch, type GrowthRange } from '../components/dashboard/GrowthFigures';
+import { adminActivationApi, adminStatsApi, adminSystemApi, adminDashboardApi } from '../api/endpoints';
 import type { AlertDto, ProviderStatusDto, NeedsAttentionDto, ActivationFunnelDto } from '../types';
 
 const STATUS_DOT: Record<string, string> = {
@@ -345,7 +347,18 @@ function DashboardContent() {
   // Platform Activity chart -- its own query, not folded into useDashboardOverview, since the
   // 7-day trend costs materially more on the backend and only this page needs it (unlike overview
   // data, which NotificationBell also shares). See useActivityTrend's own doc comment.
-  const { data: activityTrend, isError: activityTrendFailed } = useActivityTrend();
+  // The Growth band's range: its figures and the chart always show the same one.
+  const [growthDays, setGrowthDays] = useState<GrowthRange>(7);
+  const { data: activityTrend, isError: activityTrendFailed } = useActivityTrend(growthDays);
+  // Release markers on the chart, between its first and last day. A failure only leaves the lines
+  // off: the chart itself is still right.
+  const trendFrom = activityTrend?.[0]?.date;
+  const trendTo = activityTrend?.[activityTrend.length - 1]?.date;
+  const { data: releaseMarkers } = useQuery({
+    queryKey: ['home-release-markers', trendFrom, trendTo],
+    queryFn: () => adminActivationApi.markers(trendFrom as string, trendTo as string),
+    enabled: hasPermission('PLATFORM_ANALYTICS_VIEW') && !!trendFrom && !!trendTo,
+  });
   // Lifetime totals (accounts/statement imports/suspended users) aren't part of the "today"
   // operational view -- kept as a secondary panel below, still backed by the original
   // PLATFORM_STATS_VIEW-gated endpoint rather than duplicated into the new one.
@@ -489,16 +502,21 @@ function DashboardContent() {
         </div>
       </section>
 
-      {/* 3. Growth: the 7-day chart, then the funnel and where sign-ups came from. */}
+      {/* 3. Growth: this period against the one before, the chart for the same range, then the
+          funnel and where sign-ups came from. */}
       <section className="space-y-6">
-        <BandHeading title="Growth" />
+        <div className="flex items-center justify-between gap-3">
+          <BandHeading title="Growth" />
+          <div className="mb-3"><RangeSwitch days={growthDays} onChange={setGrowthDays} /></div>
+        </div>
+        <GrowthFigures days={growthDays} />
         {((activityTrend && activityTrend.length > 0) || (!activityTrend && activityTrendFailed)) && (
           <div>
             <SectionHeading
               title="Platform activity"
               link={{ to: '/analytics', label: 'Platform Analytics', permission: 'PLATFORM_ANALYTICS_VIEW' }}
             />
-            {activityTrend ? <PlatformActivityChart data={activityTrend} />
+            {activityTrend ? <PlatformActivityChart data={activityTrend} markers={releaseMarkers} />
               : <PanelError what="platform activity" />}
           </div>
         )}
