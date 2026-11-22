@@ -24590,7 +24590,9 @@ export interface operations {
     };
     recentImports: {
         parameters: {
-            query?: never;
+            query?: {
+                customersOnly?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

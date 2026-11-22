@@ -12474,6 +12474,17 @@
                     "admin-system-controller"
                 ],
                 "operationId": "recentImports",
+                "parameters": [
+                    {
+                        "name": "customersOnly",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
