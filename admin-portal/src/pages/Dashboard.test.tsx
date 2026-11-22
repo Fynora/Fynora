@@ -32,6 +32,9 @@ vi.mock('../api/endpoints', () => ({
     growth: vi.fn(async () => ({ days: 7, current: { from: '2026-11-16', to: '2026-11-22', signups: 0, firstImports: 0, imports: 0 }, previous: { from: '2026-11-09', to: '2026-11-15', signups: 0, firstImports: 0, imports: 0 } })),
   },
   adminActivationApi: { markers: vi.fn(async () => []) },
+  adminPlatformAnalyticsApi: { get: vi.fn(async () => ({ from: null, to: null, previousFrom: null, previousTo: null, minCustomers: 3, summary: {}, previousSummary: null, topCategories: [{ name: 'Food', customers: 9, totalSpend: 0, medianSpendPerCustomer: 0, transactionCount: 0, previousMedianSpendPerCustomer: null }], topMerchants: [] })) },
+  adminFeedbackApi: { breakdown: vi.fn(async () => ({ total: 0, byType: [], byContext: [], bySource: [] })) },
+  adminAuditApi: { recentStaffActions: vi.fn(async () => []) },
   adminStatsApi: { overview: vi.fn(), signupSources: vi.fn() },
   adminSystemApi: { health: vi.fn(), recentImports: vi.fn() },
   // Waiting-on-us sources beyond the overview; each test that holds their permission sets them.
@@ -311,6 +314,20 @@ describe('Dashboard — Platform Activity chart + Insights row', () => {
     expect(screen.queryByText("Couldn't load platform activity.")).not.toBeInTheDocument();
   });
 
+  it('reads top to bottom as its bands, spending after growth and team and voice after imports', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_ANALYTICS_VIEW', 'SUPPORT_MANAGE', 'AUDIT_VIEW']);
+    renderPage();
+    await screen.findByText('Team and voice');
+    await screen.findByText('Food');
+
+    const bands = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
+    const order = ['Waiting on us', 'Today vs yesterday', 'Growth', 'What customers spend on', 'Imports and system',
+      'Team and voice', 'Lifetime totals', 'Quick actions'];
+    const positions = order.map((title) => bands.findIndex((b) => b?.startsWith(title)));
+    expect(positions.every((p) => p >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+
   it('does not render the Platform Activity section while the trend query is empty or unresolved', async () => {
     vi.mocked(adminDashboardApi.activityTrend).mockReturnValue(new Promise(() => {})); // never resolves
 
@@ -573,7 +590,11 @@ describe('Dashboard — bands, gates and customer data', () => {
     await waitFor(() => expect(mainWithAnalytics.getAllByRole('link', { name: /^activation/i })).toHaveLength(2));
     const activationLinks = mainWithAnalytics.getAllByRole('link', { name: /^activation/i });
     for (const link of activationLinks) expect(link).toHaveAttribute('href', '/analytics/activation');
-    expect(mainWithAnalytics.getByRole('link', { name: /platform analytics/i })).toHaveAttribute('href', '/analytics');
+    // One beside the activity chart, one beside what customers spend on.
+    await waitFor(() => expect(mainWithAnalytics.getAllByRole('link', { name: /platform analytics/i })).toHaveLength(2));
+    for (const link of mainWithAnalytics.getAllByRole('link', { name: /platform analytics/i })) {
+      expect(link).toHaveAttribute('href', '/analytics');
+    }
   });
 
   it("says the funnel couldn't load instead of hiding it when its request fails", async () => {

@@ -17,6 +17,8 @@ import { canOpenLink, needsAttentionItems, type WaitingExtras } from '../lib/nee
 import { OnYouLine, WorkQueuesStrip, useWaitingRowExtras } from '../components/dashboard/WaitingOnUsExtras';
 import { ImportWarnings } from '../components/dashboard/ImportWarnings';
 import { GrowthFigures, RangeSwitch, type GrowthRange } from '../components/dashboard/GrowthFigures';
+import { SpendingSnapshot } from '../components/dashboard/SpendingSnapshot';
+import { TeamAndVoice } from '../components/dashboard/TeamAndVoice';
 import { adminActivationApi, adminStatsApi, adminSystemApi, adminDashboardApi } from '../api/endpoints';
 import type { AlertDto, ProviderStatusDto, NeedsAttentionDto, ActivationFunnelDto } from '../types';
 
@@ -316,7 +318,8 @@ function PanelError({ what }: { what: string }) {
  * The Operational Dashboard -- "Is Fynora healthy?" as one screen, meant to be this app's actual
  * home rather than a launchpad into other pages. Laid out in bands (admin home redesign, see
  * docs/superpowers/specs/2026-11-22-admin-dashboard-redesign-design.md): what is waiting on us,
- * today vs yesterday, growth, imports and system, then lifetime totals. Every count of people,
+ * today vs yesterday, growth, what customers spend on, imports and system, team and voice, then
+ * lifetime totals. Every count of people,
  * imports and transactions leaves out staff and internal accounts (the backend's
  * DashboardCustomerCounts), matching Activation. No customer email or file name is shown here; each
  * band links to the page that goes deeper, for admins who can open it.
@@ -327,9 +330,9 @@ function PanelError({ what }: { what: string }) {
  * here, since it just renders whatever the /admin/dashboard/overview response contains.
  *
  * Every figure on this screen is a real, live query result -- no fabricated charts or gauges. The
- * Platform Activity chart (dashboard redesign PR4) is a real 7-day trend against
+ * Platform Activity chart (dashboard redesign PR4) is a real 7- or 30-day trend against
  * GET /admin/dashboard/activity-trend, not a decorative sparkline -- see
- * AdminOperationalDashboardService.activityTrend()'s own doc comment. Some panels a generic "ops
+ * AdminOperationalDashboardService.activityTrend(int)'s own doc comment. Some panels a generic "ops
  * dashboard" template might include (infrastructure resource gauges) still aren't here because
  * there's no honest backing data for them (see OperationalDashboardDto's own doc comment on
  * importsWithSkippedRowsToday as the deliberate substitute for a fabricated "failed imports"
@@ -560,7 +563,10 @@ function DashboardContent() {
         </div>
       </section>
 
-      {/* 5. Imports and system. (Band 4, what customers spend on, comes in a later change.) */}
+      {/* 4. What customers spend on: last full month, names and customer counts. */}
+      <SpendingSnapshot />
+
+      {/* 5. Imports and system. */}
       <section className="space-y-6">
         <BandHeading title="Imports and system" />
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -591,6 +597,9 @@ function DashboardContent() {
           </div>
         )}
       </section>
+
+      {/* 6. Team and voice: this week's feedback, the last staff actions. */}
+      <TeamAndVoice />
 
       {/* Lifetime totals and quick actions. */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

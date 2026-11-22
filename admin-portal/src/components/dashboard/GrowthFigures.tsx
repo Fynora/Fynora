@@ -14,14 +14,14 @@ export type GrowthRange = 7 | 30;
 /** "7 days" / "30 days": one range for the Growth band's figures and its chart. */
 export function RangeSwitch({ days, onChange }: { days: GrowthRange; onChange: (days: GrowthRange) => void }) {
   return (
-    <div role="group" aria-label="Growth range" className="inline-flex rounded-lg border border-border bg-card p-0.5 text-xs">
+    <div role="group" aria-label="Growth range" className="inline-flex rounded-lg border border-border overflow-hidden text-xs">
       {([7, 30] as const).map((option) => (
         <button
           key={option}
           type="button"
           aria-pressed={days === option}
           onClick={() => onChange(option)}
-          className={`px-3 py-1 rounded-md font-medium ${days === option ? 'bg-primary text-white' : 'text-muted hover:text-ink'}`}
+          className={`px-3 py-1 font-medium ${days === option ? 'bg-primary text-on-primary' : 'bg-card text-ink hover:bg-surface'}`}
         >
           {option} days
         </button>
