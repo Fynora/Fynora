@@ -52,6 +52,17 @@ public interface FeedbackEntryRepository extends JpaRepository<FeedbackEntry, UU
             """)
     List<FeedbackBreakdown> countGrouped();
 
+    /** {@link #countGrouped} over entries created at or after {@code since} -- the admin home's
+     *  "feedback this week". A second query rather than {@code :since IS NULL OR ...}, which
+     *  Postgres cannot type for a null timestamp parameter. */
+    @Query("""
+            SELECT f.type AS type, f.context AS context, f.source AS source, count(f) AS total
+              FROM FeedbackEntry f
+             WHERE f.createdAt >= :since
+             GROUP BY f.type, f.context, f.source
+            """)
+    List<FeedbackBreakdown> countGroupedSince(@Param("since") java.time.Instant since);
+
     interface FeedbackBreakdown {
         FeedbackEntry.Type getType();
         FeedbackEntry.Context getContext();

@@ -91,11 +91,12 @@ public class FeedbackService {
                 FeedbackDto.AdminRow.from(e, e.getUserId() == null ? null : senders.get(e.getUserId()))));
     }
 
-    /** Phase 9's counts panel — unfiltered by design, same as {@code countGrouped()}'s own doc
-     *  comment scopes it: a breakdown across everything, not a filtered slice matching whatever the
-     *  list view's type/context filter happens to be set to. */
+    /** Phase 9's counts panel — never filtered by type or context, same as {@code countGrouped()}'s
+     *  own doc comment scopes it: a breakdown across everything, not a filtered slice matching
+     *  whatever the list view's type/context filter happens to be set to. {@code since} keeps only
+     *  entries created at or after it (the admin home's "this week"); null means every entry. */
     @Transactional(readOnly = true)
-    public FeedbackDto.Breakdown breakdown() {
-        return FeedbackDto.Breakdown.from(repository.countGrouped());
+    public FeedbackDto.Breakdown breakdown(java.time.Instant since) {
+        return FeedbackDto.Breakdown.from(since == null ? repository.countGrouped() : repository.countGroupedSince(since));
     }
 }
