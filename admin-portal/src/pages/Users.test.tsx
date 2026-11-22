@@ -578,6 +578,39 @@ describe('Users', () => {
       await waitFor(() => expect(adminUsersApi.list).toHaveBeenCalledWith(expect.objectContaining({ storeReviewRobots: true })));
     });
 
+    it('keeps the New user button next to the mark button', async () => {
+      mockAuth(['USER_VIEW', 'USER_UPDATE', 'USER_CREATE']);
+      renderPage('/users?storeReviewRobots=true');
+
+      expect(await screen.findByRole('button', { name: 'Mark these 2 internal' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /New user/ })).toBeInTheDocument();
+    });
+
+    it('applies the bell link again after the admin cleared the robots filter by hand', async () => {
+      const user = userEvent.setup();
+      mockAuth(['USER_VIEW']);
+      function GoToRobots() {
+        const navigate = useNavigate();
+        return <button type="button" onClick={() => navigate('/users?storeReviewRobots=true')}>go to robots</button>;
+      }
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/users?storeReviewRobots=true']}>
+            <GoToRobots />
+            <Users />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      await screen.findByText('Robot A');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Filter store-review robots' }), '');
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeReviewRobots: true })));
+
+      await user.click(screen.getByRole('button', { name: 'go to robots' }));
+
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ storeReviewRobots: true })));
+    });
+
     it('offers no button without USER_UPDATE, without the filter, or with no rows', async () => {
       mockAuth(['USER_VIEW']);
       const first = renderPage('/users?storeReviewRobots=true');

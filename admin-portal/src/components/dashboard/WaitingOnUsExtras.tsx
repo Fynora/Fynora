@@ -75,12 +75,17 @@ export function OnYouLine() {
     myHolds > 0 && <Link key="holds" to="/needs-a-decision" className="font-semibold text-primary underline underline-offset-2">{plural(myHolds, 'hold', 'holds')}</Link>,
     myTickets > 0 && <Link key="tickets" to="/support-tickets?claim=MINE" className="font-semibold text-primary underline underline-offset-2">{plural(myTickets, 'ticket', 'tickets')}</Link>,
   ].filter(Boolean);
-  if (parts.length === 0) return null;
+  const failed = (holds.isError && !holds.data) || (openMine.isError && !openMine.data)
+    || (inProgressMine.isError && !inProgressMine.data);
+  if (parts.length === 0) {
+    return failed ? <p className="text-sm text-muted mt-3">Couldn't load what's on you.</p> : null;
+  }
 
   return (
     <p className="text-sm text-ink mt-3">
       On you:{' '}
       {parts.map((part, i) => <span key={i}>{i > 0 && ', '}{part}</span>)}
+      {failed && <span className="text-muted">{' '}(some of it couldn't load)</span>}
     </p>
   );
 }

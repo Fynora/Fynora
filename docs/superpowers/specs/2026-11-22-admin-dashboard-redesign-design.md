@@ -126,7 +126,7 @@ real customer can have that kind of address. B would silently drop such a custom
 count; C would also hide real people who stopped at the phone step, which Activation needs.
 
 **Suspected robot** = `account_scope = 'USER'`, `internal_account = false`, status not deleted,
-`sign_in_method = 'GOOGLE'`, `phone_verified = false`, no statement import, and email matching
+`sign_in_method = 'GOOGLE'`, `phone_verified = false`, never uploaded a statement (no import, import job or parse attempt), and email matching
 `^[a-z]+\.[0-9]{5}@gmail\.com$` (case-insensitive). An account that later verifies a phone or
 imports drops out of the list on its own.
 

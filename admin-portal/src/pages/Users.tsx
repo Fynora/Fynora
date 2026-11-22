@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldBan, ShieldCheck, Plus } from 'lucide-react';
@@ -229,7 +229,7 @@ function UsersTable() {
   const notify = useNotify();
 
   // The admin home's robots row links here with ?storeReviewRobots=true.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState<UserFilterValues>(() => ({
     ...NO_FILTERS,
     storeReviewRobots: searchParams.get('storeReviewRobots') === 'true' ? 'true' : '',
@@ -249,6 +249,15 @@ function UsersTable() {
       setPage(0);
     }
   }
+  // Once applied, the link's parameter is taken off the URL, so following the same link again
+  // (after clearing the filter by hand) is a change this page sees.
+  useEffect(() => {
+    if (!robotsLink) return;
+    setSearchParams((params) => {
+      params.delete('storeReviewRobots');
+      return params;
+    }, { replace: true });
+  }, [robotsLink, setSearchParams]);
   const [showCreate, setShowCreate] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [confirmSuspend, setConfirmSuspend] = useState<UserSummaryDto | null>(null);
@@ -364,6 +373,7 @@ function UsersTable() {
   }
 
   const totalPages = data?.totalPages ?? 0;
+  const showMarkRobots = filters.storeReviewRobots === 'true' && canMarkInternal && (data?.content.length ?? 0) > 0;
 
   // The Actions column only makes sense (and is only rendered) for an admin who actually holds
   // USER_DELETE -- built conditionally here instead of the old pattern of guarding the <th> and
@@ -496,26 +506,31 @@ function UsersTable() {
           onSave: savedViews.save,
           onDelete: savedViews.remove,
         }}
-        trailingActions={filters.storeReviewRobots === 'true' && canMarkInternal && (data?.content.length ?? 0) > 0 ? (
-          <button
-            type="button"
-            disabled={markRobotsMutation.isPending}
-            onClick={() => setConfirmMarkRobots(true)}
-            className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-on-primary text-sm font-semibold rounded-lg px-4 py-2.5 flex-shrink-0"
-          >
-            Mark these {data?.content.length} internal
-          </button>
-        ) : canCreate && !showCreate ? (
-          <button
-            type="button"
-            onClick={() => {
-              setShowCreate(true);
-              setCreateError(null);
-            }}
-            className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-on-primary text-sm font-semibold rounded-lg px-4 py-2.5 flex-shrink-0"
-          >
-            <Plus size={15} /> New user
-          </button>
+        trailingActions={(showMarkRobots || (canCreate && !showCreate)) ? (
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {showMarkRobots && (
+              <button
+                type="button"
+                disabled={markRobotsMutation.isPending}
+                onClick={() => setConfirmMarkRobots(true)}
+                className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-on-primary text-sm font-semibold rounded-lg px-4 py-2.5 flex-shrink-0"
+              >
+                Mark these {data?.content.length} internal
+              </button>
+            )}
+            {canCreate && !showCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreate(true);
+                  setCreateError(null);
+                }}
+                className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-on-primary text-sm font-semibold rounded-lg px-4 py-2.5 flex-shrink-0"
+              >
+                <Plus size={15} /> New user
+              </button>
+            )}
+          </div>
         ) : undefined}
       />
 

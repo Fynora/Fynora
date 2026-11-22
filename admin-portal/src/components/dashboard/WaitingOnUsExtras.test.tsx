@@ -119,6 +119,15 @@ describe('OnYouLine', () => {
     expect(screen.queryByText(/On you/)).not.toBeInTheDocument();
   });
 
+  it("says it couldn't load instead of vanishing when a source fails", async () => {
+    vi.mocked(adminDecisionQueueApi.list).mockRejectedValue(new Error('500'));
+    vi.mocked(adminSupportTicketApi.list).mockResolvedValue(paged(0) as never);
+    mockAuth(['TRUST_REVIEW_MANAGE', 'SUPPORT_MANAGE']);
+    wrap(<OnYouLine />);
+
+    expect(await screen.findByText("Couldn't load what's on you.")).toBeInTheDocument();
+  });
+
   it('says 1 hold and 1 ticket in the singular', async () => {
     vi.mocked(adminDecisionQueueApi.list).mockResolvedValue([{ mine: true }] as never);
     vi.mocked(adminSupportTicketApi.list).mockImplementation(async (params) =>
