@@ -195,11 +195,31 @@ public class AdminDtos {
     ) {}
 
     /**
+     * One period of the admin home's Growth band: {@code from} and {@code to} are reporting-zone
+     * days, both included. signups and imports are customer-only; firstImports counts customers
+     * whose earliest import (deleted ones included) falls in the period, each once.
+     */
+    public record GrowthPeriodDto(
+            LocalDate from,
+            LocalDate to,
+            long signups,
+            long firstImports,
+            long imports
+    ) {}
+
+    /** The last {@code days} days, today included, against the {@code days} days before them. */
+    public record GrowthDto(
+            int days,
+            GrowthPeriodDto current,
+            GrowthPeriodDto previous
+    ) {}
+
+    /**
      * One calendar day of the Platform Activity chart -- see
-     * AdminOperationalDashboardService.activityTrend()'s own doc comment for how the 7-day window
-     * is built and why each day is queried as its own bounded window rather than bucketed from one
-     * bulk fetch. date is a calendar day in the platform reporting zone, not an Instant -- there is
-     * no time-of-day component to a daily point.
+     * AdminOperationalDashboardService.activityTrend(int)'s own doc comment for how the 7- or
+     * 30-day range is built and how days with nothing are filled with zero. date is a calendar day
+     * in the platform reporting zone, not an Instant -- there is no time-of-day component to a
+     * daily point.
      */
     public record ActivityTrendPointDto(
             LocalDate date,

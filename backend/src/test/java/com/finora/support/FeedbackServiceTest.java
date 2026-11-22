@@ -208,7 +208,7 @@ class FeedbackServiceTest {
         FeedbackEntryRepository.FeedbackBreakdown row3 = row(FeedbackEntry.Type.FEATURE_REQUEST, FeedbackEntry.Context.IMPORT_FLOW, ClientPlatform.MOBILE_ANDROID, 3);
         when(repository.countGrouped()).thenReturn(List.of(row1, row2, row3));
 
-        FeedbackDto.Breakdown result = service.breakdown();
+        FeedbackDto.Breakdown result = service.breakdown(null);
 
         assertThat(result.total()).isEqualTo(10);
         // Highest count first within each dimension.
@@ -231,7 +231,7 @@ class FeedbackServiceTest {
             FeedbackEntryRepository.FeedbackBreakdown row2 = row(FeedbackEntry.Type.FEATURE_REQUEST, FeedbackEntry.Context.HELP, ClientPlatform.WEB, 3);
             when(repository.countGrouped()).thenReturn(List.of(row1, row2));
 
-            FeedbackDto.Breakdown result = service.breakdown();
+            FeedbackDto.Breakdown result = service.breakdown(null);
 
             assertThat(result.byType()).extracting("label")
                     .as("iteration %d", i)
@@ -243,7 +243,7 @@ class FeedbackServiceTest {
     void breakdown_onNoFeedbackAtAll_returnsZeroTotalAndEmptyTallies() {
         when(repository.countGrouped()).thenReturn(List.of());
 
-        FeedbackDto.Breakdown result = service.breakdown();
+        FeedbackDto.Breakdown result = service.breakdown(null);
 
         assertThat(result.total()).isZero();
         assertThat(result.byType()).isEmpty();

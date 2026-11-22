@@ -10,7 +10,7 @@ import type {
   HeldStatementTelemetrySummary, HeldStatementStagedRows,
   HoldWithoutReviewRecordRow, BlankedCopy, OriginalViewOpened,
   SupportTicketRow, SupportTicketQuery, SupportTicketDetail, SupportTicketNote, SupportTicketStatusChange,
-  FeedbackRow, FeedbackQuery, FeedbackBreakdown,
+  FeedbackRow, FeedbackQuery, FeedbackBreakdown, GrowthDto, ReleaseMarker, RecentAdminAction,
   CreateAccountRequest, CreateBankRequest, CreateMerchantTemplateRequest, CreateRelationshipRequest,
   CreateRuleRequest, CreateTrustedSenderRequest, CreateUserRequest, FeatureFlagDto, GmailMerchantParserStatDto, LearningGrowthPoint, LearningPlatformStatsDto, LearningSummaryDto, SignupSourceCountDto,
   LearningTimelineEntry, LearningEventRow,
@@ -404,6 +404,9 @@ export const adminAuditApi = {
   // from params rather than sent as empty strings, same as UserListFilters above.
   global: (page: number, size: number, filters: AuditLogFilters = {}) =>
     api.get<PagedResponse<AdminAuditLogRow>>('/admin/audit-logs', { params: { page, size, ...filters } }).then((r) => r.data),
+  /** The admin home's last 8 staff actions: staff names only, no customer. */
+  recentStaffActions: () =>
+    api.get<RecentAdminAction[]>('/admin/audit-logs/recent-staff-actions').then((r) => r.data),
 };
 
 export const adminStatsApi = {
@@ -418,7 +421,12 @@ export const adminStatsApi = {
 export const adminDashboardApi = {
   overview: () => api.get<OperationalDashboardDto>('/admin/dashboard/overview').then((r) => r.data),
   activationFunnel: () => api.get<ActivationFunnelDto>('/admin/dashboard/activation-funnel').then((r) => r.data),
-  activityTrend: () => api.get<ActivityTrendPointDto[]>('/admin/dashboard/activity-trend').then((r) => r.data),
+  /** days: 7 or 30 (the backend refuses anything else). */
+  activityTrend: (days: 7 | 30 = 7) =>
+    api.get<ActivityTrendPointDto[]>('/admin/dashboard/activity-trend', { params: { days } }).then((r) => r.data),
+  /** The last `days` days against the `days` before them. */
+  growth: (days: 7 | 30 = 7) =>
+    api.get<GrowthDto>('/admin/dashboard/growth', { params: { days } }).then((r) => r.data),
 };
 
 // D-28 PR4-A. SUBSCRIPTION_MANAGEMENT_VIEW/_MANAGE-gated (V99) -- its own permission, not folded
@@ -976,6 +984,9 @@ export const adminActivationApi = {
     api.post<{ id: number; date: string; label: string }>('/admin/analytics/activation/markers', { date, label })
       .then((r) => r.data),
   removeMarker: (id: number) => api.delete<void>(`/admin/analytics/activation/markers/${id}`).then(() => undefined),
+  /** Markers dated from..to (YYYY-MM-DD, both included), oldest first. */
+  markers: (from: string, to: string) =>
+    api.get<ReleaseMarker[]>('/admin/analytics/activation/markers', { params: { from, to } }).then((r) => r.data),
 };
 
 export const adminPlatformAnalyticsApi = {
@@ -1214,14 +1225,15 @@ export const adminSupportTicketApi = {
 };
 
 /** The feedback list and its counts panel (proposal §3.4 / Phase 9: "Counts... by Type, Context,
- *  Source. No trend analysis. No AI clustering. No dashboards."). breakdown() takes no filter
- *  params at all -- it is always a count across the whole table, independent of whatever
- *  type/context filter the list view has active (see the backend's own doc comment). */
+ *  Source. No trend analysis. No AI clustering. No dashboards."). breakdown() never takes the
+ *  list's type/context filter -- it counts across the whole table (see the backend's own doc
+ *  comment); `since` (an ISO instant) keeps only entries created at or after it, for the admin
+ *  home's "feedback this week". */
 export const adminFeedbackApi = {
   list: (params: FeedbackQuery) =>
     api.get<PagedResponse<FeedbackRow>>('/admin/feedback', { params }).then((r) => r.data),
-  breakdown: () =>
-    api.get<FeedbackBreakdown>('/admin/feedback/breakdown').then((r) => r.data),
+  breakdown: (since?: string) =>
+    api.get<FeedbackBreakdown>('/admin/feedback/breakdown', { params: since ? { since } : undefined }).then((r) => r.data),
 };
 
 /** Mirrors ImportDto.FailureCountDto -- customer imports that failed with one reason since a time.

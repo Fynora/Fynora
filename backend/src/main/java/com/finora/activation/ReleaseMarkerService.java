@@ -41,6 +41,27 @@ public class ReleaseMarkerService {
     /** A marker as stored. */
     public record Saved(long id, LocalDate date, String label) {}
 
+    /** The longest range {@link #between} answers: a year, as the activation report's own bound. */
+    static final int MAX_RANGE_DAYS = 366;
+
+    /**
+     * Markers dated {@code from} to {@code to}, both included, oldest first -- for the admin home's
+     * activity chart. A backwards range, or one longer than {@value #MAX_RANGE_DAYS} days, is refused.
+     */
+    @Transactional(readOnly = true)
+    public List<Saved> between(LocalDate from, LocalDate to) {
+        if (from == null || to == null || from.isAfter(to)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Choose a start date on or before the end date.");
+        }
+        if (java.time.temporal.ChronoUnit.DAYS.between(from, to) > MAX_RANGE_DAYS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Choose a range of at most " + MAX_RANGE_DAYS + " days.");
+        }
+        return jdbc.query("SELECT id, marker_date, label FROM activation_release_markers"
+                        + " WHERE marker_date >= ? AND marker_date <= ? ORDER BY marker_date, id",
+                (rs, i) -> new Saved(rs.getLong("id"), rs.getObject("marker_date", LocalDate.class),
+                        rs.getString("label")), from, to);
+    }
+
     @Transactional
     public Saved create(UUID adminUserId, LocalDate date, String rawLabel) {
         String label = rawLabel == null ? "" : rawLabel.strip();

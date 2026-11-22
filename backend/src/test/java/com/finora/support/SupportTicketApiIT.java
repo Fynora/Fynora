@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SupportTicketApiIT extends AbstractIntegrationTest {
 
     @Autowired private TestRestTemplate restTemplate;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private com.finora.repository.UserRepository userRepository;
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
@@ -509,6 +510,36 @@ class SupportTicketApiIT extends AbstractIntegrationTest {
         // for -- ClientIdentity's own default (see its class doc) -- so this is real evidence the
         // grouping reached the actual source column, not just type/context.
         assertThat(findCount(data.get("bySource"), "WEB")).isGreaterThanOrEqualTo(1);
+    }
+
+    /** The admin home's "feedback this week": {@code ?since} leaves out older entries. Deltas only
+     *  -- the table is shared with every other IT. */
+    @Test
+    void feedbackBreakdown_since_leavesOutOlderEntries() throws Exception {
+        User user = createUser("USER");
+        User admin = createUser("ADMIN");
+        String since = java.time.Instant.now().minus(7, java.time.temporal.ChronoUnit.DAYS).toString();
+        long sinceBefore = breakdownTotal(admin, "?since=" + since);
+        long allBefore = breakdownTotal(admin, "");
+
+        String oldMessage = "Breakdown since fixture old " + UUID.randomUUID();
+        for (String message : new String[] {oldMessage, "Breakdown since fixture new " + UUID.randomUUID()}) {
+            ResponseEntity<String> submit = restTemplate.exchange("/api/v1/feedback", HttpMethod.POST,
+                    new HttpEntity<>("{\"type\":\"BUG\",\"context\":\"GOALS\",\"message\":\"" + message + "\"}",
+                            jsonBearerFor(user)), String.class);
+            assertThat(submit.getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        jdbc.update("UPDATE feedback_entries SET created_at = now() - interval '10 days' WHERE message = ?", oldMessage);
+
+        assertThat(breakdownTotal(admin, "?since=" + since)).isEqualTo(sinceBefore + 1);
+        assertThat(breakdownTotal(admin, "")).isEqualTo(allBefore + 2);
+    }
+
+    private long breakdownTotal(User admin, String query) throws Exception {
+        ResponseEntity<String> response = restTemplate.exchange("/api/v1/admin/feedback/breakdown" + query,
+                HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(response.getBody()).get("data").get("total").asLong();
     }
 
     private long findCount(JsonNode dimension, String label) {

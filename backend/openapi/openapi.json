@@ -8760,6 +8760,44 @@
             }
         },
         "/api/v1/admin/analytics/activation/markers": {
+            "get": {
+                "tags": [
+                    "admin-activation-controller"
+                ],
+                "operationId": "releaseMarkers",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListActivationReleaseMarkerSaved"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "tags": [
                     "admin-activation-controller"
@@ -14513,6 +14551,17 @@
                     "admin-feedback-controller"
                 ],
                 "operationId": "breakdown",
+                "parameters": [
+                    {
+                        "name": "since",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -14607,12 +14656,56 @@
                 }
             }
         },
+        "/api/v1/admin/dashboard/growth": {
+            "get": {
+                "tags": [
+                    "admin-operational-dashboard-controller"
+                ],
+                "operationId": "growth",
+                "parameters": [
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 7
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseGrowthDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/dashboard/activity-trend": {
             "get": {
                 "tags": [
                     "admin-operational-dashboard-controller"
                 ],
                 "operationId": "activityTrend",
+                "parameters": [
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 7
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -14871,6 +14964,26 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponsePagedResponseAdminAuditLogRowDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/audit-logs/recent-staff-actions": {
+            "get": {
+                "tags": [
+                    "admin-controller"
+                ],
+                "operationId": "recentStaffActions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListRecentAdminActionDto"
                                 }
                             }
                         }
@@ -36886,6 +36999,74 @@
                     }
                 }
             },
+            "ApiResponseGrowthDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/GrowthDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "GrowthDto": {
+                "type": "object",
+                "properties": {
+                    "days": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "current": {
+                        "$ref": "#/components/schemas/GrowthPeriodDto"
+                    },
+                    "previous": {
+                        "$ref": "#/components/schemas/GrowthPeriodDto"
+                    }
+                }
+            },
+            "GrowthPeriodDto": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "signups": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "firstImports": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "imports": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
             "ActivityTrendPointDto": {
                 "type": "object",
                 "properties": {
@@ -37423,6 +37604,59 @@
                     "totalPages": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseListRecentAdminActionDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RecentAdminActionDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "RecentAdminActionDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "actorName": {
+                        "type": "string"
+                    },
+                    "action": {
+                        "type": "string"
+                    },
+                    "entityType": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             },
@@ -38153,6 +38387,37 @@
                     },
                     "data": {
                         "$ref": "#/components/schemas/ActivationReportDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ApiResponseListActivationReleaseMarkerSaved": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ActivationReleaseMarkerSaved"
+                        }
                     },
                     "timestamp": {
                         "type": "string",

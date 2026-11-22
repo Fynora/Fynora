@@ -158,6 +158,7 @@ class AdminOperationalDashboardControllerIT extends AbstractIntegrationTest {
     @Test
     void admin_seesTheActivityTrend_asSevenRealDailyPoints() throws Exception {
         User admin = createUser("ADMIN");
+        createUser("USER");
 
         ResponseEntity<String> response = restTemplate.exchange(
                 "/api/v1/admin/dashboard/activity-trend", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
@@ -172,9 +173,70 @@ class AdminOperationalDashboardControllerIT extends AbstractIntegrationTest {
             assertThat(point.has("imports")).isTrue();
             assertThat(point.has("transactions")).isTrue();
         });
-        // The admin created just above this call is today's own signup -- proves the last point
+        // The customer created just above this call is today's own signup -- proves the last point
         // is a real live count against the database, not a fixed placeholder.
         assertThat(data.get(6).get("signups").asLong()).isGreaterThanOrEqualTo(1L);
+    }
+
+    @Test
+    void admin_seesThirtyDailyPoints_whenAskedForThirtyDays() throws Exception {
+        User admin = createUser("ADMIN");
+        createUser("USER");
+
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/admin/dashboard/activity-trend?days=30", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(response.getBody()).get("data");
+        assertThat(data).hasSize(30);
+        assertThat(data.get(29).get("date").asText()).isEqualTo(todayInIst().toString());
+        assertThat(data.get(0).get("date").asText()).isEqualTo(todayInIst().minusDays(29).toString());
+        assertThat(data.get(29).get("signups").asLong()).isGreaterThanOrEqualTo(1L);
+    }
+
+    @Test
+    void admin_seesThisWeekAgainstLastWeek() throws Exception {
+        User admin = createUser("ADMIN");
+        createUser("USER");
+
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/admin/dashboard/growth?days=7", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(response.getBody()).get("data");
+        assertThat(data.get("days").asInt()).isEqualTo(7);
+        JsonNode current = data.get("current");
+        assertThat(current.get("from").asText()).isEqualTo(todayInIst().minusDays(6).toString());
+        assertThat(current.get("to").asText()).isEqualTo(todayInIst().toString());
+        assertThat(current.get("signups").asLong()).isGreaterThanOrEqualTo(1L);
+        assertThat(current.has("firstImports")).isTrue();
+        assertThat(current.has("imports")).isTrue();
+        assertThat(data.get("previous").get("to").asText()).isEqualTo(todayInIst().minusDays(7).toString());
+    }
+
+    @Test
+    void growth_rejectsARangeOtherThanSevenOrThirtyDays_andAPlainUser() {
+        User admin = createUser("ADMIN");
+        ResponseEntity<String> bad = restTemplate.exchange(
+                "/api/v1/admin/dashboard/growth?days=10", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+        assertThat(bad.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        User user = createUser("USER");
+        ResponseEntity<String> forbidden = restTemplate.exchange(
+                "/api/v1/admin/dashboard/growth", HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void activityTrend_rejectsARangeOtherThanSevenOrThirtyDays() {
+        User admin = createUser("ADMIN");
+
+        for (String days : new String[] {"14", "0", "-7", "31"}) {
+            ResponseEntity<String> response = restTemplate.exchange(
+                    "/api/v1/admin/dashboard/activity-trend?days=" + days, HttpMethod.GET,
+                    new HttpEntity<>(bearerFor(admin)), String.class);
+            assertThat(response.getStatusCode()).as("days=" + days).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
     }
 
     @Test

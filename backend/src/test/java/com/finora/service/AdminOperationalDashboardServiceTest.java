@@ -272,51 +272,82 @@ class AdminOperationalDashboardServiceTest {
         assertThat(service.overview().totalUsers()).isEqualTo(42L);
     }
 
-    @Test
-    void activityTrend_returnsSevenPointsOldestFirst_endingToday() {
-        List<ActivityTrendPointDto> points = service.activityTrend();
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
-        assertThat(points).hasSize(7);
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
-        assertThat(points.get(6).date()).isEqualTo(today);
-        for (int i = 0; i < 6; i++) {
-            assertThat(points.get(i).date()).isEqualTo(points.get(i + 1).date().minusDays(1));
+    @Test
+    void activityTrend_returnsOnePointPerDayOldestFirst_endingToday() {
+        LocalDate today = LocalDate.now(IST);
+        for (int days : new int[] {7, 30}) {
+            List<ActivityTrendPointDto> points = service.activityTrend(days);
+
+            assertThat(points).hasSize(days);
+            assertThat(points.get(days - 1).date()).isEqualTo(today);
+            for (int i = 0; i < days - 1; i++) {
+                assertThat(points.get(i).date()).isEqualTo(points.get(i + 1).date().minusDays(1));
+            }
         }
     }
 
     @Test
-    void activityTrend_populatesEachPointFromTheThreeCustomerCounts() {
-        when(customerCounts.customersCreatedBetween(any(), any())).thenReturn(2L);
-        when(customerCounts.customerImportsBetween(any(), any())).thenReturn(1L);
-        when(customerCounts.customerTransactionsCreatedBetween(any(), any())).thenReturn(9L);
+    void activityTrend_fillsEachDayFromTheGroupedCounts_zeroWhereADayHasNoRows() {
+        LocalDate today = LocalDate.now(IST);
+        when(customerCounts.customersCreatedByDay(any(), any(), any())).thenReturn(java.util.Map.of(today.minusDays(3), 2L));
+        when(customerCounts.customerImportsByDay(any(), any(), any())).thenReturn(java.util.Map.of(today, 1L));
+        when(customerCounts.customerTransactionsByDay(any(), any(), any())).thenReturn(java.util.Map.of(today.minusDays(29), 9L));
 
-        List<ActivityTrendPointDto> points = service.activityTrend();
+        List<ActivityTrendPointDto> points = service.activityTrend(30);
 
-        assertThat(points).allSatisfy(p -> {
-            assertThat(p.signups()).isEqualTo(2L);
-            assertThat(p.imports()).isEqualTo(1L);
-            assertThat(p.transactions()).isEqualTo(9L);
-        });
+        assertThat(points.get(26).signups()).isEqualTo(2L);
+        assertThat(points.get(29).imports()).isEqualTo(1L);
+        assertThat(points.get(0).transactions()).isEqualTo(9L);
+        long nonZero = points.stream().filter(p -> p.signups() + p.imports() + p.transactions() > 0).count();
+        assertThat(nonZero).isEqualTo(3);
     }
 
     @Test
-    void activityTrend_queriesEachDayAsItsOwnContiguousNonOverlappingWindow() {
-        ArgumentCaptor<Instant> startCaptor = ArgumentCaptor.forClass(Instant.class);
-        ArgumentCaptor<Instant> endCaptor = ArgumentCaptor.forClass(Instant.class);
+    void activityTrend_asksEachCountOnceForTheWholeRange_inTheReportingZone() {
+        LocalDate today = LocalDate.now(IST);
+        Instant from = today.minusDays(29).atStartOfDay(IST).toInstant();
+        Instant to = today.plusDays(1).atStartOfDay(IST).toInstant();
 
-        service.activityTrend();
+        service.activityTrend(30);
 
-        verify(customerCounts, times(7)).customerTransactionsCreatedBetween(startCaptor.capture(), endCaptor.capture());
-        List<Instant> starts = startCaptor.getAllValues();
-        List<Instant> ends = endCaptor.getAllValues();
+        verify(customerCounts, times(1)).customersCreatedByDay(from, to, IST);
+        verify(customerCounts, times(1)).customerImportsByDay(from, to, IST);
+        verify(customerCounts, times(1)).customerTransactionsByDay(from, to, IST);
+    }
 
-        for (int i = 0; i < 7; i++) {
-            assertThat(ends.get(i)).isAfter(starts.get(i));
-        }
-        // Day i's end is exactly day i+1's start -- back-to-back calendar days, no gap and no
-        // double-counted instant between them.
-        for (int i = 0; i < 6; i++) {
-            assertThat(ends.get(i)).isEqualTo(starts.get(i + 1));
-        }
+    @Test
+    void growth_comparesTheLastNDaysWithTheNDaysBefore_inTheReportingZone() {
+        LocalDate today = LocalDate.now(IST);
+        Instant currentFrom = today.minusDays(6).atStartOfDay(IST).toInstant();
+        Instant currentTo = today.plusDays(1).atStartOfDay(IST).toInstant();
+        Instant previousFrom = today.minusDays(13).atStartOfDay(IST).toInstant();
+        when(customerCounts.customersCreatedBetween(currentFrom, currentTo)).thenReturn(12L);
+        when(customerCounts.customersFirstImportedBetween(currentFrom, currentTo)).thenReturn(5L);
+        when(customerCounts.customerImportsBetween(currentFrom, currentTo)).thenReturn(40L);
+        when(customerCounts.customersCreatedBetween(previousFrom, currentFrom)).thenReturn(8L);
+        when(customerCounts.customersFirstImportedBetween(previousFrom, currentFrom)).thenReturn(4L);
+        when(customerCounts.customerImportsBetween(previousFrom, currentFrom)).thenReturn(30L);
+
+        com.finora.dto.AdminDtos.GrowthDto growth = service.growth(7);
+
+        assertThat(growth.days()).isEqualTo(7);
+        assertThat(growth.current()).isEqualTo(new com.finora.dto.AdminDtos.GrowthPeriodDto(
+                today.minusDays(6), today, 12, 5, 40));
+        assertThat(growth.previous()).isEqualTo(new com.finora.dto.AdminDtos.GrowthPeriodDto(
+                today.minusDays(13), today.minusDays(7), 8, 4, 30));
+    }
+
+    @Test
+    void growth_thirtyDays_coversTodayAndTheTwentyNineBefore() {
+        LocalDate today = LocalDate.now(IST);
+
+        com.finora.dto.AdminDtos.GrowthDto growth = service.growth(30);
+
+        assertThat(growth.current().from()).isEqualTo(today.minusDays(29));
+        assertThat(growth.current().to()).isEqualTo(today);
+        assertThat(growth.previous().from()).isEqualTo(today.minusDays(59));
+        assertThat(growth.previous().to()).isEqualTo(today.minusDays(30));
     }
 }

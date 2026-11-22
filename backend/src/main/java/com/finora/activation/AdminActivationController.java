@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * The activation page (Gate 2a spec §6). Counts only, behind the same permission as the other
@@ -57,6 +58,16 @@ public class AdminActivationController {
 
     @Schema(name = "ActivationReleaseMarkerSaved")
     public record ReleaseMarkerSaved(long id, LocalDate date, String label) {}
+
+    /** Markers dated {@code from} to {@code to}, both included, oldest first (the admin home's chart). */
+    @GetMapping("/markers")
+    public ApiResponse<List<ReleaseMarkerSaved>> releaseMarkers(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.ok(releaseMarkerService.between(from, to).stream()
+                .map(m -> new ReleaseMarkerSaved(m.id(), m.date(), m.label()))
+                .toList());
+    }
 
     @PostMapping("/markers")
     @ResponseStatus(HttpStatus.CREATED)

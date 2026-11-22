@@ -4,6 +4,7 @@ import com.finora.dto.ApiResponse;
 import com.finora.dto.PagedResponse;
 import com.finora.entity.FeedbackEntry;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -32,10 +33,13 @@ public class AdminFeedbackController {
         return ApiResponse.ok(feedbackService.adminList(type, context, page, size));
     }
 
-    /** Phase 9's counts panel (proposal §3.4: "Counts... by Type, Context, Source"). Always
-     *  unfiltered -- see {@code FeedbackService.breakdown}'s own doc comment for why. */
+    /** Phase 9's counts panel (proposal §3.4: "Counts... by Type, Context, Source"). Never filtered
+     *  by the list's type/context -- see {@code FeedbackService.breakdown}'s own doc comment for why.
+     *  {@code since} (an ISO instant) keeps entries created at or after it, for the admin home's
+     *  "feedback this week"; without it, every entry. */
     @GetMapping("/breakdown")
-    public ApiResponse<FeedbackDto.Breakdown> breakdown() {
-        return ApiResponse.ok(feedbackService.breakdown());
+    public ApiResponse<FeedbackDto.Breakdown> breakdown(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.Instant since) {
+        return ApiResponse.ok(feedbackService.breakdown(since));
     }
 }

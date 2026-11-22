@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Dashboard from './Dashboard';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
 import {
-  adminDashboardApi, adminStatsApi, adminSystemApi, adminSupportTicketApi, adminSubscriptionsApi,
+  adminActivationApi, adminDashboardApi, adminStatsApi, adminSystemApi, adminSupportTicketApi, adminSubscriptionsApi,
   adminImportHealthApi, adminLayoutRegistryApi, adminLayoutsApi,
 } from '../api/endpoints';
 import type { OperationalDashboardDto } from '../types';
@@ -27,7 +27,14 @@ vi.mock('../context/AdminAuthContext', () => ({
   useAdminAuth: vi.fn(),
 }));
 vi.mock('../api/endpoints', () => ({
-  adminDashboardApi: { overview: vi.fn(), activationFunnel: vi.fn(), activityTrend: vi.fn() },
+  adminDashboardApi: {
+    overview: vi.fn(), activationFunnel: vi.fn(), activityTrend: vi.fn(),
+    growth: vi.fn(async () => ({ days: 7, current: { from: '2026-11-16', to: '2026-11-22', signups: 0, firstImports: 0, imports: 0 }, previous: { from: '2026-11-09', to: '2026-11-15', signups: 0, firstImports: 0, imports: 0 } })),
+  },
+  adminActivationApi: { markers: vi.fn(async () => []) },
+  adminPlatformAnalyticsApi: { get: vi.fn(async () => ({ from: null, to: null, previousFrom: null, previousTo: null, minCustomers: 3, summary: {}, previousSummary: null, topCategories: [{ name: 'Food', customers: 9, totalSpend: 0, medianSpendPerCustomer: 0, transactionCount: 0, previousMedianSpendPerCustomer: null }], topMerchants: [] })) },
+  adminFeedbackApi: { breakdown: vi.fn(async () => ({ total: 0, byType: [], byContext: [], bySource: [] })) },
+  adminAuditApi: { recentStaffActions: vi.fn(async () => []) },
   adminStatsApi: { overview: vi.fn(), signupSources: vi.fn() },
   adminSystemApi: { health: vi.fn(), recentImports: vi.fn() },
   // Waiting-on-us sources beyond the overview; each test that holds their permission sets them.
@@ -257,6 +264,68 @@ describe('Dashboard — Platform Activity chart + Insights row', () => {
     renderPage();
 
     expect(await screen.findByText('Platform activity')).toBeInTheDocument();
+  });
+
+  it('changes the chart and the growth figures together when the range switches to 30 days', async () => {
+    vi.mocked(adminDashboardApi.activityTrend).mockResolvedValue([
+      { date: '2026-08-22', signups: 4, imports: 5, transactions: 20 },
+    ]);
+    renderPage();
+    await screen.findByText('Platform activity');
+    expect(adminDashboardApi.activityTrend).toHaveBeenLastCalledWith(7);
+    expect(adminDashboardApi.growth).toHaveBeenLastCalledWith(7);
+
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+
+    await waitFor(() => expect(adminDashboardApi.activityTrend).toHaveBeenLastCalledWith(30));
+    expect(adminDashboardApi.growth).toHaveBeenLastCalledWith(30);
+  });
+
+  it("asks for release markers between the chart's first and last day, only with the analytics view", async () => {
+    const trend = [
+      { date: '2026-08-16', signups: 1, imports: 2, transactions: 10 },
+      { date: '2026-08-22', signups: 4, imports: 5, transactions: 20 },
+    ];
+    vi.mocked(adminDashboardApi.activityTrend).mockResolvedValue(trend);
+    vi.mocked(adminActivationApi.markers).mockReset().mockResolvedValue([{ id: 1, date: '2026-08-22', label: 'Gate 2b live' }]);
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_ANALYTICS_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText('Gate 2b live')).toBeInTheDocument();
+    expect(adminActivationApi.markers).toHaveBeenCalledWith('2026-08-16', '2026-08-22');
+  });
+
+  it('asks for no markers without the analytics view, and draws the chart when markers fail', async () => {
+    vi.mocked(adminDashboardApi.activityTrend).mockResolvedValue([
+      { date: '2026-08-22', signups: 4, imports: 5, transactions: 20 },
+    ]);
+    vi.mocked(adminActivationApi.markers).mockReset().mockResolvedValue([]);
+    const first = renderPage();
+    await screen.findByText('Platform activity');
+    expect(adminActivationApi.markers).not.toHaveBeenCalled();
+    first.unmount();
+
+    vi.mocked(adminActivationApi.markers).mockRejectedValue(new Error('down'));
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_ANALYTICS_VIEW']);
+    const { container } = renderPage();
+    await waitFor(() => expect(adminActivationApi.markers).toHaveBeenCalled());
+    expect(await screen.findByText('Platform activity')).toBeInTheDocument();
+    expect(container.querySelectorAll('.recharts-reference-line')).toHaveLength(0);
+    expect(screen.queryByText("Couldn't load platform activity.")).not.toBeInTheDocument();
+  });
+
+  it('reads top to bottom as its bands, spending after growth and team and voice after imports', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_ANALYTICS_VIEW', 'SUPPORT_MANAGE', 'AUDIT_VIEW']);
+    renderPage();
+    await screen.findByText('Team and voice');
+    await screen.findByText('Food');
+
+    const bands = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
+    const order = ['Waiting on us', 'Today vs yesterday', 'Growth', 'What customers spend on', 'Imports and system',
+      'Team and voice', 'Lifetime totals', 'Quick actions'];
+    const positions = order.map((title) => bands.findIndex((b) => b?.startsWith(title)));
+    expect(positions.every((p) => p >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
   it('does not render the Platform Activity section while the trend query is empty or unresolved', async () => {
@@ -521,7 +590,11 @@ describe('Dashboard — bands, gates and customer data', () => {
     await waitFor(() => expect(mainWithAnalytics.getAllByRole('link', { name: /^activation/i })).toHaveLength(2));
     const activationLinks = mainWithAnalytics.getAllByRole('link', { name: /^activation/i });
     for (const link of activationLinks) expect(link).toHaveAttribute('href', '/analytics/activation');
-    expect(mainWithAnalytics.getByRole('link', { name: /platform analytics/i })).toHaveAttribute('href', '/analytics');
+    // One beside the activity chart, one beside what customers spend on.
+    await waitFor(() => expect(mainWithAnalytics.getAllByRole('link', { name: /platform analytics/i })).toHaveLength(2));
+    for (const link of mainWithAnalytics.getAllByRole('link', { name: /platform analytics/i })) {
+      expect(link).toHaveAttribute('href', '/analytics');
+    }
   });
 
   it("says the funnel couldn't load instead of hiding it when its request fails", async () => {

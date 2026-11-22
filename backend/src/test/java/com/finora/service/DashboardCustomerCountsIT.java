@@ -224,6 +224,84 @@ class DashboardCustomerCountsIT extends AbstractIntegrationTest {
         assertThat(counts.customersLockedOutAt(now)).isEqualTo(before + 1);
     }
 
+    private static long on(java.util.Map<LocalDate, Long> byDay, LocalDate day) {
+        return byDay.getOrDefault(day, 0L);
+    }
+
+    @Test
+    void byDay_groupsByReportingZoneDay() {
+        java.time.ZoneId ist = java.time.ZoneId.of("Asia/Kolkata");
+        Instant lastSecondOfFourth = Instant.parse("2001-03-04T18:29:59Z");
+        Instant midnightOfFifth = Instant.parse("2001-03-04T18:30:00Z");
+        Instant from = Instant.parse("2001-03-03T18:30:00Z");
+        Instant to = Instant.parse("2001-03-05T18:30:00Z");
+        LocalDate fourth = LocalDate.of(2001, 3, 4);
+        LocalDate fifth = LocalDate.of(2001, 3, 5);
+        var signupsBefore = counts.customersCreatedByDay(from, to, ist);
+        var importsBefore = counts.customerImportsByDay(from, to, ist);
+        var txnsBefore = counts.customerTransactionsByDay(from, to, ist);
+
+        User late = user(User.SCOPE_USER, false, User.STATUS_ACTIVE, lastSecondOfFourth);
+        User early = user(User.SCOPE_USER, false, User.STATUS_ACTIVE, midnightOfFifth);
+        User staff = user(User.SCOPE_ADMIN, false, User.STATUS_ACTIVE, midnightOfFifth);
+        for (User u : new User[] {late, early, staff}) {
+            Instant at = u == late ? lastSecondOfFourth : midnightOfFifth;
+            UUID accountId = account(u);
+            StatementImport imp = statementImport(u, accountId, 0);
+            Transaction txn = transaction(u, accountId, false, null);
+            jdbc.update("UPDATE statement_imports SET imported_at = ? WHERE id = ?", Timestamp.from(at), imp.getId());
+            jdbc.update("UPDATE transactions SET created_at = ? WHERE id = ?", Timestamp.from(at), txn.getId());
+        }
+        UUID earlyAccount = account(early);
+        StatementImport deletedImport = statementImport(early, earlyAccount, 0);
+        Transaction deletedTxn = transaction(early, earlyAccount, false, null);
+        jdbc.update("UPDATE statement_imports SET imported_at = ?, deleted_at = now() WHERE id = ?",
+                Timestamp.from(midnightOfFifth), deletedImport.getId());
+        jdbc.update("UPDATE transactions SET created_at = ?, deleted_at = now() WHERE id = ?",
+                Timestamp.from(midnightOfFifth), deletedTxn.getId());
+
+        var signups = counts.customersCreatedByDay(from, to, ist);
+        var imports = counts.customerImportsByDay(from, to, ist);
+        var txns = counts.customerTransactionsByDay(from, to, ist);
+        assertThat(on(signups, fourth) - on(signupsBefore, fourth)).isEqualTo(1);
+        assertThat(on(signups, fifth) - on(signupsBefore, fifth)).isEqualTo(1);
+        assertThat(on(imports, fourth) - on(importsBefore, fourth)).isEqualTo(1);
+        assertThat(on(imports, fifth) - on(importsBefore, fifth)).isEqualTo(1);
+        assertThat(on(txns, fourth) - on(txnsBefore, fourth)).isEqualTo(1);
+        assertThat(on(txns, fifth) - on(txnsBefore, fifth)).isEqualTo(1);
+        assertThat(signups.keySet()).allMatch(d -> d.equals(fourth) || d.equals(fifth));
+    }
+
+    @Test
+    void customersFirstImportedBetween_countsEachCustomerOnceInTheirFirstPeriod() {
+        Instant day0 = Instant.parse("2001-07-01T18:30:00Z");
+        Instant day7 = day0.plus(7, ChronoUnit.DAYS);
+        Instant day14 = day0.plus(14, ChronoUnit.DAYS);
+        long firstWeekBefore = counts.customersFirstImportedBetween(day0, day7);
+        long secondWeekBefore = counts.customersFirstImportedBetween(day7, day14);
+
+        User a = customer();
+        UUID aAccount = account(a);
+        for (int day : new int[] {1, 5, 12}) {
+            StatementImport imp = statementImport(a, aAccount, 0);
+            jdbc.update("UPDATE statement_imports SET imported_at = ? WHERE id = ?",
+                    Timestamp.from(day0.plus(day, ChronoUnit.DAYS)), imp.getId());
+            if (day == 1) {
+                jdbc.update("UPDATE statement_imports SET deleted_at = now() WHERE id = ?", imp.getId());
+            }
+        }
+        User staff = user(User.SCOPE_USER, true, User.STATUS_ACTIVE, null);
+        UUID staffAccount = account(staff);
+        for (int day : new int[] {2, 9}) {
+            StatementImport imp = statementImport(staff, staffAccount, 0);
+            jdbc.update("UPDATE statement_imports SET imported_at = ? WHERE id = ?",
+                    Timestamp.from(day0.plus(day, ChronoUnit.DAYS)), imp.getId());
+        }
+
+        assertThat(counts.customersFirstImportedBetween(day0, day7)).isEqualTo(firstWeekBefore + 1);
+        assertThat(counts.customersFirstImportedBetween(day7, day14)).isEqualTo(secondWeekBefore);
+    }
+
     /** An address built at runtime from its parts, so the repository's data guard sees no literal
      *  address: letters, a separator, digits, at a domain. Letters are random per call. */
     private static String address(String separator, int digitCount, String domain) {

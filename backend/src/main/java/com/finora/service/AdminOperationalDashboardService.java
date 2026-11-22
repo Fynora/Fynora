@@ -25,6 +25,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * "Is Finora healthy?" -- the Operational Dashboard's single aggregation point, meant to be the
@@ -45,7 +46,6 @@ public class AdminOperationalDashboardService {
     private static final Logger log = LoggerFactory.getLogger(AdminOperationalDashboardService.class);
 
     private static final int INACTIVITY_WINDOW_DAYS = 7;
-    private static final int ACTIVITY_TREND_DAYS = 7;
 
     private final DashboardCustomerCounts customerCounts;
     private final AdminHealthRegistryService healthRegistryService;
@@ -184,33 +184,64 @@ public class AdminOperationalDashboardService {
     }
 
     /**
-     * Platform Activity chart: signups/imports/transactions for each of the last
-     * {@value #ACTIVITY_TREND_DAYS} calendar days in the platform reporting zone, oldest first,
-     * today included.
+     * Platform Activity chart: signups/imports/transactions for each of the last {@code days}
+     * calendar days in the platform reporting zone, oldest first, today included.
      *
-     * Each day is its own bounded [start, nextDayStart) window, queried with the same customer-only
-     * counts {@link #overview()} uses for "today" and "yesterday". This range
-     * is always exactly 7 fixed, known days, so there is no gap-filling to get right or wrong --
-     * the loop below always emits all 7 points regardless of whether a given day had any activity.
+     * <p>One grouped query per figure over {@code [start of the first day, start of tomorrow)} --
+     * three queries whatever the range, not three per day -- grouped by reporting-zone day with the
+     * same customer-only rules {@link #overview()} uses for "today". A grouped query returns no row
+     * for a day with nothing, so the loop emits every day and fills those with zero.
+     *
+     * @param days how many days, today included; the controller allows 7 or 30
      */
     @Transactional(readOnly = true)
-    public List<ActivityTrendPointDto> activityTrend() {
+    public List<ActivityTrendPointDto> activityTrend(int days) {
         ZoneId zone = platformReportingZone();
         LocalDate today = LocalDate.now(zone);
+        LocalDate first = today.minusDays(days - 1L);
+        Instant from = first.atStartOfDay(zone).toInstant();
+        Instant to = today.plusDays(1).atStartOfDay(zone).toInstant();
 
-        List<ActivityTrendPointDto> points = new ArrayList<>(ACTIVITY_TREND_DAYS);
-        for (int daysAgo = ACTIVITY_TREND_DAYS - 1; daysAgo >= 0; daysAgo--) {
-            LocalDate day = today.minusDays(daysAgo);
-            Instant dayStart = day.atStartOfDay(zone).toInstant();
-            Instant dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant();
+        Map<LocalDate, Long> signups = customerCounts.customersCreatedByDay(from, to, zone);
+        Map<LocalDate, Long> imports = customerCounts.customerImportsByDay(from, to, zone);
+        Map<LocalDate, Long> transactions = customerCounts.customerTransactionsByDay(from, to, zone);
 
+        List<ActivityTrendPointDto> points = new ArrayList<>(days);
+        for (LocalDate day = first; !day.isAfter(today); day = day.plusDays(1)) {
             points.add(new ActivityTrendPointDto(
                     day,
-                    customerCounts.customersCreatedBetween(dayStart, dayEnd),
-                    customerCounts.customerImportsBetween(dayStart, dayEnd),
-                    customerCounts.customerTransactionsCreatedBetween(dayStart, dayEnd)));
+                    signups.getOrDefault(day, 0L),
+                    imports.getOrDefault(day, 0L),
+                    transactions.getOrDefault(day, 0L)));
         }
         return points;
+    }
+
+    /**
+     * The Growth band's figures: the last {@code days} reporting-zone days, today included, against
+     * the {@code days} days before them. Each period is one half-open window from the start of its
+     * first day to the start of the day after its last.
+     *
+     * @param days 7 or 30 (the controller allows nothing else)
+     */
+    @Transactional(readOnly = true)
+    public AdminDtos.GrowthDto growth(int days) {
+        ZoneId zone = platformReportingZone();
+        LocalDate today = LocalDate.now(zone);
+        LocalDate currentFirst = today.minusDays(days - 1L);
+        LocalDate previousFirst = currentFirst.minusDays(days);
+        return new AdminDtos.GrowthDto(days,
+                growthPeriod(currentFirst, today, zone),
+                growthPeriod(previousFirst, currentFirst.minusDays(1), zone));
+    }
+
+    private AdminDtos.GrowthPeriodDto growthPeriod(LocalDate first, LocalDate last, ZoneId zone) {
+        Instant from = first.atStartOfDay(zone).toInstant();
+        Instant to = last.plusDays(1).atStartOfDay(zone).toInstant();
+        return new AdminDtos.GrowthPeriodDto(first, last,
+                customerCounts.customersCreatedBetween(from, to),
+                customerCounts.customersFirstImportedBetween(from, to),
+                customerCounts.customerImportsBetween(from, to));
     }
 
     /** Every DEGRADED or DOWN provider becomes exactly one alert -- deliberately not a separate

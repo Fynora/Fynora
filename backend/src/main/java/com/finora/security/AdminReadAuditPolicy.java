@@ -78,7 +78,6 @@ public final class AdminReadAuditPolicy {
             // Listings that show several people's personal fields.
             entry(A + "/users", Rule.manyUsers()),                       // email, name, phone
             entry(A + "/audit-logs", Rule.manyUsers()),                  // user ids and event details
-            entry(A + "/dashboard/overview", Rule.manyUsers()),          // recent audit rows
             entry(A + "/diagnostics", Rule.manyUsers()),                 // recent imports: email, file name
             entry(A + "/system/recent-imports", Rule.manyUsers()),       // email, file name
             entry(A + "/held-imports", Rule.manyUsers()),                // user id, file name
@@ -107,6 +106,9 @@ public final class AdminReadAuditPolicy {
             entry(A + "/billing-offers/plans", Rule.none()),
             entry(A + "/blanked-copy/status", Rule.none()),
             entry(A + "/dashboard/activation-funnel", Rule.none()),
+            entry(A + "/audit-logs/recent-staff-actions", Rule.none()), // staff names only, no customer
+            entry(A + "/dashboard/overview", Rule.none()),              // counts only since the PR 1 redesign
+            entry(A + "/dashboard/growth", Rule.none()),                // customer counts only
             entry(A + "/dashboard/activity-trend", Rule.none()),
             entry(A + "/decision-queue", Rule.none()),                   // job ids, bank, staff names; no user id or file name
             entry(A + "/feature-flags", Rule.none()),
@@ -139,6 +141,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/notifications/summary", Rule.none()),
             entry(A + "/analytics/platform", Rule.none()),
             entry(A + "/analytics/activation", Rule.none()),            // counts; deletion reasons are unlinked
+            entry(A + "/analytics/activation/markers", Rule.none()),    // release dates and labels
             entry(A + "/feedback/breakdown", Rule.none()),
             entry(A + "/analytics/spending-tracking", Rule.none()),
             entry(A + "/permissions", Rule.none()),
