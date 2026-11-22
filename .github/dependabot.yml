@@ -334,6 +334,13 @@ updates:
   #
   # A base-image PR here is verified by ci.yml's backend-image job, which builds the image and runs
   # scripts/check-backend-image.sh against it.
+  #
+  # Expect a red PR when a new Java release comes out. Dependabot reads the `-temurin-25` in the
+  # build stage's `maven:3.9-eclipse-temurin-25` tag as a version, so it proposes temurin-26, 27 ...
+  # on the build stage alone (#2069 merged one, audit I-01). scripts/check-java-versions.py fails any
+  # PR where the Dockerfile's two stages, pom.xml and CI's setup-java disagree. Close such a PR; a
+  # Java upgrade moves all of them in one deliberate change. An `ignore` rule was not added: whether
+  # one matches this tag shape was not established, and the check is the guard that was tested.
   - package-ecosystem: docker
     directory: /backend
     schedule:
