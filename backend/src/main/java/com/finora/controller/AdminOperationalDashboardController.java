@@ -4,10 +4,13 @@ import com.finora.dto.AdminDtos.ActivationFunnelDto;
 import com.finora.dto.AdminDtos.ActivityTrendPointDto;
 import com.finora.dto.AdminDtos.OperationalDashboardDto;
 import com.finora.dto.ApiResponse;
+import com.finora.exception.ApiException;
+import org.springframework.http.HttpStatus;
 import com.finora.service.AdminOperationalDashboardService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -38,10 +41,19 @@ public class AdminOperationalDashboardController {
         return ApiResponse.ok(adminOperationalDashboardService.activationFunnel());
     }
 
-    /** Platform Activity chart -- see AdminOperationalDashboardService.activityTrend()'s own doc
-     *  comment for exactly what window this covers. */
+    /** Platform Activity chart -- see AdminOperationalDashboardService.activityTrend(int)'s own doc
+     *  comment for exactly what window this covers. {@code days} is 7 (the default) or 30; anything
+     *  else is a 400, never silently clamped to a range the caller did not ask for. */
     @GetMapping("/activity-trend")
-    public ApiResponse<List<ActivityTrendPointDto>> activityTrend() {
-        return ApiResponse.ok(adminOperationalDashboardService.activityTrend());
+    public ApiResponse<List<ActivityTrendPointDto>> activityTrend(@RequestParam(defaultValue = "7") int days) {
+        return ApiResponse.ok(adminOperationalDashboardService.activityTrend(requireRange(days)));
+    }
+
+    /** The home's range switch offers 7 and 30 days; nothing else is a range it can show. */
+    static int requireRange(int days) {
+        if (days != 7 && days != 30) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "days must be 7 or 30");
+        }
+        return days;
     }
 }

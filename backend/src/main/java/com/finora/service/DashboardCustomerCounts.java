@@ -7,7 +7,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Every customer-only count the admin home shows, behind one shared definition of a customer.
@@ -96,6 +99,42 @@ public class DashboardCustomerCounts {
     public long customerImportsBetween(Instant from, Instant to) {
         return count("SELECT COUNT(*) FROM statement_imports s JOIN users u ON u.id = s.user_id WHERE " + CUSTOMER
                 + " AND s.deleted_at IS NULL AND s.imported_at >= ? AND s.imported_at < ?", ts(from), ts(to));
+    }
+
+    /**
+     * Counts per {@code zone} day for {@code [from, to)}, one grouped query. Only days with rows come
+     * back; the caller fills the empty ones. {@code column} is a timestamptz, so
+     * {@code AT TIME ZONE} gives the wall-clock time in {@code zone} and a row at exactly local
+     * midnight lands on the new day.
+     */
+    private Map<LocalDate, Long> byDay(String fromJoin, String column, Instant from, Instant to, ZoneId zone) {
+        String sql = "SELECT (" + column + " AT TIME ZONE ?)::date AS day, COUNT(*) AS n " + fromJoin
+                + " AND " + column + " >= ? AND " + column + " < ? GROUP BY day";
+        Map<LocalDate, Long> out = new LinkedHashMap<>();
+        jdbc.query(sql, rs -> {
+            out.put(rs.getObject("day", LocalDate.class), rs.getLong("n"));
+        }, zone.getId(), ts(from), ts(to));
+        return out;
+    }
+
+    /** {@link #customersCreatedBetween} per reporting-zone day. */
+    @Transactional(readOnly = true)
+    public Map<LocalDate, Long> customersCreatedByDay(Instant from, Instant to, ZoneId zone) {
+        return byDay("FROM users u WHERE " + CUSTOMER, "u.created_at", from, to, zone);
+    }
+
+    /** {@link #customerImportsBetween} per reporting-zone day. */
+    @Transactional(readOnly = true)
+    public Map<LocalDate, Long> customerImportsByDay(Instant from, Instant to, ZoneId zone) {
+        return byDay("FROM statement_imports s JOIN users u ON u.id = s.user_id WHERE " + CUSTOMER
+                + " AND s.deleted_at IS NULL", "s.imported_at", from, to, zone);
+    }
+
+    /** {@link #customerTransactionsCreatedBetween} per reporting-zone day. */
+    @Transactional(readOnly = true)
+    public Map<LocalDate, Long> customerTransactionsByDay(Instant from, Instant to, ZoneId zone) {
+        return byDay("FROM transactions t JOIN users u ON u.id = t.user_id WHERE " + CUSTOMER
+                + " AND t.deleted_at IS NULL", "t.created_at", from, to, zone);
     }
 
     @Transactional(readOnly = true)

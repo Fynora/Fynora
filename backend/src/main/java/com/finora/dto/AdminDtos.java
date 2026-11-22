@@ -196,10 +196,10 @@ public class AdminDtos {
 
     /**
      * One calendar day of the Platform Activity chart -- see
-     * AdminOperationalDashboardService.activityTrend()'s own doc comment for how the 7-day window
-     * is built and why each day is queried as its own bounded window rather than bucketed from one
-     * bulk fetch. date is a calendar day in the platform reporting zone, not an Instant -- there is
-     * no time-of-day component to a daily point.
+     * AdminOperationalDashboardService.activityTrend(int)'s own doc comment for how the 7- or
+     * 30-day range is built and how days with nothing are filled with zero. date is a calendar day
+     * in the platform reporting zone, not an Instant -- there is no time-of-day component to a
+     * daily point.
      */
     public record ActivityTrendPointDto(
             LocalDate date,
