@@ -1129,6 +1129,7 @@ public class DataExportService {
                 new ManifestEntry("password_change_sessions, password_reset_tokens, account_reactivation_tokens, email_verification_tokens, email_login_otps, email_change_sessions, phone_change_sessions, statement_send_codes",
                         "Short-lived codes and confirmation steps for signing in, changing your details or sending a statement from a computer -- security bookkeeping that expires, not your data.", null),
                 new ManifestEntry("device_tokens", "The push-notification address of each device you signed in on -- delivery plumbing, not your data.", null),
+                new ManifestEntry("known_sign_in_browsers", "A hash of a random token each browser you signed in on holds, so a sign-in from one of them does not send a new-sign-in alert -- security plumbing, not your data.", null),
                 new ManifestEntry("reimport_confirmation_claims", "A guard that stops one statement re-import from running twice -- request bookkeeping, not your data.", null),
                 new ManifestEntry("statement_refresh_previews",
                         "What a newer statement reader would change if you let it -- an offer Finora recalculates, not a record of anything that happened. Refreshes you ran are in statement_refresh_runs.json.", null),

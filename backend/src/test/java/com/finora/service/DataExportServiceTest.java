@@ -1969,6 +1969,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("emailChangeSessionRepository.deleteByUserId", "email_change_sessions"),
                 Map.entry("phoneChangeSessionRepository.deleteByUserId", "phone_change_sessions"),
                 Map.entry("deviceTokenRepository.deleteByUserId", "device_tokens"),
+                Map.entry("knownSignInBrowserRepository.deleteByUserId", "known_sign_in_browsers"),
                 Map.entry("notificationPreferenceRepository.deleteByUserId", "notification_preferences.json"),
                 Map.entry("reimportConfirmationClaimRepository.deleteByUserId", "reimport_confirmation_claims"),
                 Map.entry("userFinancialFocusRepository.deleteByUserId", "financial_focus.json"),

@@ -22,3 +22,15 @@ describe('Cookie Policy lists what loads from other companies', () => {
     expect(t).toMatch(/the request also names\s+the bank's or a well-known merchant's web address, and nothing from your\s+transactions/i);
   });
 });
+
+describe('Cookie Policy lists every cookie Fynora sets', () => {
+  // KnownSignInBrowsers (backend) sets finora_known_browser next to the refresh cookie, so the page
+  // must not still say "one cookie".
+  it('names the sign-in cookie and the known-browser cookie, and no longer says there is one', () => {
+    const t = policyText();
+    expect(t).toMatch(/two cookies/i);
+    expect(t).toMatch(/recognise a browser\s+you've already signed in on/i);
+    expect(t).toMatch(/expires 30 days after you last signed in on that browser/i);
+    expect(t).not.toMatch(/single cookie|one cookie|the one essential/i);
+  });
+});

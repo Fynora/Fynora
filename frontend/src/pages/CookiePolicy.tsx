@@ -5,20 +5,21 @@ export default function CookiePolicy() {
   return (
     <PublicLayout
       title="Cookie Policy"
-      subtitle="Last updated: September 2026. What Fynora stores in your browser, and why — see also our Privacy Policy for how we handle your data more broadly."
+      subtitle="Last updated: November 2026. What Fynora stores in your browser, and why — see also our Privacy Policy for how we handle your data more broadly."
     >
       <PublicSection title="Overview">
         <p>
-          Fynora uses one cookie and a small amount of browser local storage, both strictly to make
-          the web app work — signing you in, remembering your theme, and similar. We do not use
+          Fynora uses two cookies and a small amount of browser local storage, all strictly to make
+          the web app work and keep your account secure — signing you in, recognising a browser
+          you've signed in on before, remembering your theme, and similar. We do not use
           advertising cookies, tracking cookies, or any third-party analytics cookies, so there is
           nothing non-essential here that would require a cookie-consent banner.
         </p>
       </PublicSection>
 
-      <PublicSection title="The One Cookie We Set">
+      <PublicSection title="The Two Cookies We Set">
         <p>
-          Fynora sets a single cookie: a session refresh token, used to keep you signed in without
+          The first is a session refresh token, used to keep you signed in without
           asking for your password again on every visit. It is <code>HttpOnly</code> (invisible to
           any JavaScript, including Fynora's own), <code>Secure</code> (sent only over HTTPS), and
           <code> SameSite=Lax</code>, and it's scoped only to our authentication endpoints rather
@@ -26,14 +27,24 @@ export default function CookiePolicy() {
           period of inactivity — see the "Data Encryption & Security" section of our{' '}
           <Link to="/privacy" className={INLINE_LINK}>Privacy Policy</Link> for the
           exact session limits. Because this cookie is what keeps you signed in, blocking it in your
-          browser will prevent Fynora from working — there's no separate "non-essential" cookie to
-          opt out of instead.
+          browser will prevent Fynora from working.
+        </p>
+        <p>
+          The second is a random code that lets us recognise a browser you've already signed in on,
+          so we only send you a new-sign-in alert for a browser or device we haven't seen on your
+          account in the last 30 days. It contains nothing about you; we keep only a scrambled
+          (hashed) copy of it against your account. It has the same <code>HttpOnly</code>,{' '}
+          <code>Secure</code> and <code>SameSite=Lax</code> settings, is scoped to the same
+          authentication endpoints, stays after you sign out (so signing back in on the same browser
+          doesn't trigger an email), and expires 30 days after you last signed in on that browser.
+          If you block or clear it, Fynora still works; you'll just get a new-sign-in email each time
+          you sign in. Neither cookie is "non-essential", so there's nothing to opt out of.
         </p>
       </PublicSection>
 
       <PublicSection title="Browser Local Storage">
         <p>
-          Separately from that cookie, Fynora keeps a few small values in your browser's local
+          Separately from those cookies, Fynora keeps a few small values in your browser's local
           storage — a mechanism similar to a cookie, but never sent to our servers automatically.
           None of it is ever shared with any third party, and all of it can be cleared at once from
           your browser's site-data settings for fynora.net.
@@ -79,9 +90,10 @@ export default function CookiePolicy() {
 
       <PublicSection title="Managing Cookies">
         <p>
-          Because Fynora only sets the one essential authentication cookie described above, there's
-          no cookie preference center — turning cookies off entirely in your browser settings will
-          sign you out and prevent you from signing back in, since that's the cookie's only job.
+          Because Fynora only sets the two essential cookies described above, there's no cookie
+          preference center — turning cookies off entirely in your browser settings will sign you out
+          and prevent you from signing back in, since keeping you signed in is the first cookie's
+          job.
           Local storage can be cleared independently from your browser's site-data settings without
           affecting your account, though you'll lose the small conveniences described above (theme,
           sidebar state, and so on) until they're set again.
