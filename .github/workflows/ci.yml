@@ -487,6 +487,14 @@ jobs:
       - name: Bank-sentence candidates refusal (self-test)
         run: python3 scripts/test-bank-sentence-candidates.py
 
+      # The backend advisory gate (check-dependency-advisories.py backend) only ever passes or fails
+      # on whatever OSV says today, so it cannot show on its own that it would notice a failure to
+      # check -- an empty Maven list, an unreachable OSV, a truncated answer. This offline test can,
+      # with Maven and OSV stubbed out. Here rather than in the backend job so it runs on every PR,
+      # not only on backend changes.
+      - name: Dependency advisory gate (self-test)
+        run: python3 scripts/test-check-dependency-advisories.py
+
       # Runs from the repo root, not frontend/, because it scans all three apps: a dead support
       # address is equally broken in admin-portal or mobile, and the whole point is that no copy of
       # it escapes.
@@ -693,6 +701,16 @@ jobs:
       - name: Run unit tests
         working-directory: backend
         run: ./mvnw -B --no-transfer-progress test
+
+      # The same gate the three JS jobs run, for the Java side (audit D-02, 2026-11-22). Dependabot
+      # sees only the libraries GitHub's dependency graph lists for pom.xml -- 41 of the 271 the
+      # backend shipped that day -- so 14 indirect libraries with published advisories had raised
+      # nothing. This resolves the full runtime list with Maven and checks every artifact against
+      # OSV.dev; an advisory is either accepted in the script with a reason, or it fails here. After
+      # the unit tests on purpose: they have already resolved the dependency tree into the runner's
+      # Maven cache, so this step adds the OSV lookups and little else.
+      - name: Dependency advisories
+        run: python3 scripts/check-dependency-advisories.py backend
 
       # The one thing in the whole corpus-regression suite that is genuinely CI-gated end to end
       # (probe -> match -> merge-blocking). The real 27-document corpus can never run here -- see

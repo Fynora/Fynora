@@ -140,6 +140,12 @@ Effort ~L. Maintenance high (auth scripting, false-positive triage).
 hole: Spring Boot, Jackson, the Postgres driver and Firebase Admin had **no CVE monitoring at all**
 in a backend that parses bank statements.
 
+**Update 2026-11-22 (audit D-02): Dependabot closed only part of that hole.** It works from GitHub's
+dependency graph, which for `backend/pom.xml` listed 41 Maven packages while the backend ships 271;
+libraries pulled in indirectly never raise an alert. That day 14 of them had published advisories,
+none reported. `scripts/check-dependency-advisories.py` now checks the full Maven runtime list
+against OSV in ci.yml's backend job, with the same accept-with-a-reason-or-fail rule as the npm apps.
+
 **Docker: added in this change.** Dependabot now watches `backend/Dockerfile`'s base images (it is
 multi-stage — both `maven:3.9-eclipse-temurin-21` and `eclipse-temurin:21-jre-alpine`). Note this
 watches the *tag*, telling us a newer base exists — not whether the current one has known CVEs.

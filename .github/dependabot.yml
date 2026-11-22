@@ -28,7 +28,12 @@
 version: 2
 
 updates:
-  # The gap this file was actually written for.
+  # The gap this file was actually written for -- only partly closed by it. Dependabot works from
+  # GitHub's dependency graph, which for this pom lists the libraries pom.xml names, not what they
+  # pull in: 41 Maven packages on 2026-11-22, against 271 the backend ships. On that day 14 indirect
+  # libraries had published advisories and none had raised an alert (audit D-02). The full list is
+  # now checked against OSV by scripts/check-dependency-advisories.py in ci.yml's backend job;
+  # this entry still raises the version-update PRs for what pom.xml names.
   - package-ecosystem: maven
     directory: /backend
     schedule:
