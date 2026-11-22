@@ -33,8 +33,8 @@ import java.util.Set;
  * grows. The one exception is the starter-merchant filter, which lists at most the starter names
  * (MerchantSeedService), some of which may have no merchant rows at all.
  *
- * <p>A name fewer than {@link #MIN_CUSTOMERS} customers bought from is not listed (many are people
- * paid by UPI), only counted.
+ * <p>A name fewer than {@link #MIN_CUSTOMERS} customers bought from is not listed, only counted: it
+ * can be a person paid by UPI rather than a shop.
  */
 @Service
 public class AdminMerchantStatsService {

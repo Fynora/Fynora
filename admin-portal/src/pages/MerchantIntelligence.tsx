@@ -10,7 +10,7 @@ import { StatCard } from '../components/StatCard';
 import { adminMerchantsApi } from '../api/endpoints';
 import { formatWhen } from '../lib/formatWhen';
 import type { GmailMerchantParserStatDto, MerchantCatalogFilter, MerchantCatalogRowDto, MerchantCatalogSort } from '../types';
-import { lastSeenLabel, needsARule, toSortPercent } from '../lib/merchantCatalog';
+import { lastSeenLabel, needsARule, toSortLabel } from '../lib/merchantCatalog';
 
 const GMAIL_STATS_WINDOW_DAYS = 30;
 
@@ -59,17 +59,25 @@ function MerchantIntelligenceContent() {
   const [page, setPage] = useState(0);
   const today = useMemo(() => new Date(), []);
 
-  // Search waits for a pause in typing, then starts from the first page.
+  // Search waits for a pause in typing, then starts from the first page -- only when the text really
+  // changed, so opening the page or typing a space never undoes a page the admin moved to.
   useEffect(() => {
-    const id = setTimeout(() => { setQ(search.trim()); setPage(0); }, SEARCH_DELAY_MS);
+    const next = search.trim();
+    if (next === q) return;
+    const id = setTimeout(() => { setQ(next); setPage(0); }, SEARCH_DELAY_MS);
     return () => clearTimeout(id);
-  }, [search]);
+  }, [search, q]);
 
   const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ['admin-merchant-catalog', filter, sort, q, page],
     queryFn: () => adminMerchantsApi.catalog({ filter, sort, q: q || undefined, page, size: PAGE_SIZE }),
     placeholderData: keepPreviousData,
   });
+  // The list can shrink between loads; a page past its end moves to the last page.
+  const lastPage = data ? data.rows.totalPages - 1 : 0;
+  useEffect(() => {
+    if (data && !isFetching && lastPage >= 0 && page > lastPage) setPage(lastPage);
+  }, [data, isFetching, lastPage, page]);
   // A failed refresh keeps what is on screen; only a load with nothing to show is an error.
   const loadError = data ? null : error;
   const summary = data?.summary;
@@ -99,8 +107,7 @@ function MerchantIntelligenceContent() {
     {
       header: 'Still to sort',
       render: (m) => {
-        const pct = toSortPercent(m.toSortPurchases, m.purchases);
-        return pct == null ? '—' : `${pct}%`;
+        return toSortLabel(m.toSortPurchases, m.purchases);
       },
       cellClassName: 'text-muted',
     },
@@ -156,6 +163,7 @@ function MerchantIntelligenceContent() {
             </button>
           ))}
         </div>
+        {filter !== 'STARTER_UNUSED' && (
         <label className="text-xs text-muted flex flex-col gap-1 sm:ml-auto">
           Sort by
           <select
@@ -166,6 +174,7 @@ function MerchantIntelligenceContent() {
             {SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -189,7 +198,7 @@ function MerchantIntelligenceContent() {
         <p className="text-xs text-muted">
           {isFetching && !isLoading ? 'Updating… ' : ''}
           {data && filter !== 'STARTER_UNUSED' && data.hiddenNames > 0
-            ? `${data.hiddenNames.toLocaleString('en-IN')} names bought from by fewer than ${min} customers are not listed: many are people paid by UPI. `
+            ? `${data.hiddenNames === 1 ? '1 name' : `${data.hiddenNames.toLocaleString('en-IN')} names`} bought from by fewer than ${min} customers ${data.hiddenNames === 1 ? 'is' : 'are'} not listed: such a name can be a person paid by UPI rather than a shop. `
             : ''}
           To rename or merge one customer&apos;s merchants, open that account from Users and use its Merchants section.
         </p>

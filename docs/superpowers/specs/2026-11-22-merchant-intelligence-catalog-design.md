@@ -19,8 +19,8 @@ from. Names differing only in case were separate rows, and there was no paging.
   sort, last seen; tags for starter merchants, more than one spelling, and "needs a rule".
 - **Search, filters and sort:** filters In use (default), Needs sorting, New this month, Starter never
   used; sort by customers (default), purchases, still to sort, last seen or name.
-- **Privacy floor:** a name fewer than 3 customers bought from is not listed (many are people paid by
-  UPI); the page says how many are hidden. Starter merchants with no purchases are our own brand list
+- **Privacy floor:** a name fewer than 3 customers bought from is not listed (it can be a person paid
+  by UPI rather than a shop); the page says how many the current filter hides. Starter merchants with no purchases are our own brand list
   and are listed under their filter.
 - The Gmail receipt parser section below is unchanged.
 

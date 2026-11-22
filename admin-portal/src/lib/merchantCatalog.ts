@@ -17,12 +17,19 @@ export function lastSeenLabel(iso: string | null, today: Date): string {
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
-/** Share of purchases still to sort, whole percent; null with no purchases. */
-export function toSortPercent(toSort: number, purchases: number): number | null {
-  return purchases > 0 ? Math.round((toSort / purchases) * 100) : null;
+/** Share of purchases still to sort as shown: rounded DOWN to a whole percent, so 19.6% reads 19%
+ *  and never 20% beside a row the 20% line does not flag; "<1%" for a share above zero but under one,
+ *  so a little left to sort never reads 0%; a dash with no purchases. */
+export function toSortLabel(toSort: number, purchases: number): string {
+  if (purchases <= 0) return '—';
+  // toSort * 100 / purchases, not (toSort / purchases) * 100: the latter makes 29 of 100 28.999...
+  const pct = (toSort * 100) / purchases;
+  if (pct > 0 && pct < 1) return '<1%';
+  return `${Math.floor(pct)}%`;
 }
 
-/** Whether the share is at or above the line (compared unrounded, as the server does). */
+/** Whether the share is at or above the line, compared as the server compares it
+ *  (to_sort * 100 >= line * purchases), with no division to round. */
 export function needsARule(toSort: number, purchases: number, linePct: number): boolean {
-  return purchases > 0 && (toSort / purchases) * 100 >= linePct;
+  return purchases > 0 && toSort * 100 >= linePct * purchases;
 }

@@ -40,9 +40,10 @@ public class MerchantCatalogQuery {
     public record Row(String key, String name, long customers, long purchases, long toSort,
                       LocalDate lastSeen, int spellings) {}
 
-    /** Whole-platform figures: names with purchases, of those first seen since the month start and
-     *  those below the customer floor; merchant rows with purchases and how many are unconfirmed;
-     *  starter names with purchases. */
+    /** Whole-platform figures: names with purchases, and of those the ones first seen since the month
+     *  start; {@code hidden}, the names the filter would list but for the customer floor (never
+     *  narrowed by the search, which would tell whether a hidden name contains the search text);
+     *  merchant rows with purchases and how many are unconfirmed; starter names with purchases. */
     public record Summary(long namesInUse, long newThisMonth, long hidden, long merchantsInUse,
                           long unconfirmedInUse, long startersInUse) {}
 
@@ -89,7 +90,7 @@ public class MerchantCatalogQuery {
         summary AS (
           SELECT COUNT(*) FILTER (WHERE purchases > 0) AS names_in_use,
                  COUNT(*) FILTER (WHERE purchases > 0 AND first_seen >= :monthStart) AS new_this_month,
-                 COUNT(*) FILTER (WHERE purchases > 0 AND customers < :minCustomers) AS hidden,
+                 COUNT(*) FILTER (WHERE purchases > 0 AND customers < :minCustomers AND %s) AS hidden,
                  COUNT(*) FILTER (WHERE purchases > 0 AND k IN (:starters)) AS starters_in_use
           FROM names
         ),
@@ -127,18 +128,20 @@ public class MerchantCatalogQuery {
     public Result run(MerchantCatalogFilter filter, MerchantCatalogSort sort, String q, LocalDate today,
                       Instant monthStart, int minCustomers, double needsSortingPct, Collection<String> starterKeys,
                       int limit, long offset) {
-        List<String> where = new ArrayList<>();
+        // What the filter asks for besides the customer floor; the floor splits listed from hidden.
+        List<String> asked = new ArrayList<>();
         switch (filter) {
-            case IN_USE -> where.add("customers >= :minCustomers");
-            case NEEDS_SORTING -> {
-                where.add("customers >= :minCustomers");
-                where.add("to_sort * 100.0 >= :needsSortingPct * purchases");
-            }
-            case NEW_THIS_MONTH -> {
-                where.add("customers >= :minCustomers");
-                where.add("first_seen >= :monthStart");
-            }
-            case STARTER_UNUSED -> where.add("k IN (:starters)");
+            case NEEDS_SORTING -> asked.add("to_sort * 100.0 >= :needsSortingPct * purchases");
+            case NEW_THIS_MONTH -> asked.add("first_seen >= :monthStart");
+            default -> { }
+        }
+        String hidden = asked.isEmpty() ? "true" : String.join(" AND ", asked);
+        List<String> where = new ArrayList<>();
+        if (filter == MerchantCatalogFilter.STARTER_UNUSED) {
+            where.add("k IN (:starters)");
+        } else {
+            where.add("customers >= :minCustomers");
+            where.addAll(asked);
         }
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("today", Date.valueOf(today))
@@ -152,7 +155,7 @@ public class MerchantCatalogQuery {
             where.add("lower(name) LIKE :pattern ESCAPE '\\'");
             params.addValue("pattern", "%" + likeEscape(q.trim().toLowerCase(Locale.ROOT)) + "%");
         }
-        String sql = BASE.formatted(String.join(" AND ", where), order(sort));
+        String sql = BASE.formatted(hidden, String.join(" AND ", where), order(sort));
 
         List<Row> rows = new ArrayList<>();
         Summary[] summary = new Summary[1];

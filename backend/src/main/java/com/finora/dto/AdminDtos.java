@@ -318,8 +318,9 @@ public class AdminDtos {
     public record MerchantCatalogSummaryDto(long namesInUse, long newThisMonth, long unconfirmedInUse,
                                             long merchantsInUse, long starterUnused, long starterTotal) {}
 
-    /** {@code hiddenNames}: names with purchases from fewer than {@code minCustomers} customers, which
-     *  are not listed. {@code needsSortingPct}: the still-to-sort share at which a name needs a rule. */
+    /** {@code hiddenNames}: names the filter would list but for having purchases from fewer than
+     *  {@code minCustomers} customers (not narrowed by the search). {@code needsSortingPct}: the
+     *  still-to-sort share at which a name needs a rule. */
     public record MerchantCatalogDto(MerchantCatalogSummaryDto summary,
                                      com.finora.dto.PagedResponse<MerchantCatalogRowDto> rows,
                                      int minCustomers, long hiddenNames, double needsSortingPct) {}

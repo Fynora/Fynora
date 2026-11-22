@@ -611,7 +611,8 @@ export interface MerchantCatalogSummaryDto {
   starterTotal: number;
 }
 
-/** hiddenNames: names with purchases from fewer than minCustomers customers, not listed. */
+/** hiddenNames: names the filter would list but for having purchases from fewer than minCustomers
+ *  customers (not narrowed by the search). */
 export interface MerchantCatalogDto {
   summary: MerchantCatalogSummaryDto;
   rows: PagedResponse<MerchantCatalogRowDto>;

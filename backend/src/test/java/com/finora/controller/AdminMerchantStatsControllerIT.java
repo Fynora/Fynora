@@ -279,6 +279,27 @@ class AdminMerchantStatsControllerIT extends AbstractIntegrationTest {
         assertThat(names(catalog(admin, "?q=" + t + " person"))).isEmpty();
     }
 
+    /** The note under the list says how many names the CURRENT filter hides, so the count follows the
+     *  filter; it never follows the search, which would tell whether a hidden name contains it. */
+    @Test
+    void theHiddenCountFollowsTheFilterButNeverTheSearch() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        long inUse = catalog(admin, "?filter=IN_USE").get("hiddenNames").asLong();
+        long needs = catalog(admin, "?filter=NEEDS_SORTING").get("hiddenNames").asLong();
+        long fresh = catalog(admin, "?filter=NEW_THIS_MONTH").get("hiddenNames").asLong();
+        // Two hidden names (two customers each), one of them all still to sort; one listed name.
+        customerBuying(t + " Person", 4, 4, t + " Calm", 1, 0, t + " Shop", 1, 0);
+        customerBuying(t + " Person", 1, 1, t + " Calm", 1, 0, t + " Shop", 1, 0);
+        customerBuying(t + " Shop", 1, 0);
+
+        assertThat(catalog(admin, "?filter=IN_USE").get("hiddenNames").asLong()).isEqualTo(inUse + 2);
+        assertThat(catalog(admin, "?filter=NEEDS_SORTING").get("hiddenNames").asLong()).isEqualTo(needs + 1);
+        assertThat(catalog(admin, "?filter=NEW_THIS_MONTH").get("hiddenNames").asLong()).isEqualTo(fresh + 2);
+        assertThat(catalog(admin, "?filter=IN_USE&q=" + t + " person").get("hiddenNames").asLong()).isEqualTo(inUse + 2);
+        assertThat(catalog(admin, "?filter=IN_USE&q=nothing-matches-" + t).get("hiddenNames").asLong()).isEqualTo(inUse + 2);
+    }
+
     @Test
     void needsSortingStartsAtExactlyTwentyPercentStillToSort() throws Exception {
         User admin = createUser("ADMIN");

@@ -118,13 +118,14 @@ describe('MerchantIntelligence', () => {
     renderPage();
 
     const swiggy = (await screen.findByText('Swiggy')).closest('tr') as HTMLTableRowElement;
-    expect(within(swiggy).getAllByRole('cell').slice(1).map((c) => c.textContent)).toEqual(['38', '1,204', '2%', 'today']);
+    // 24 of 1,204 is 1.99%: shown rounded down, so a share never reads higher than it is.
+    expect(within(swiggy).getAllByRole('cell').slice(1).map((c) => c.textContent)).toEqual(['38', '1,204', '1%', 'today']);
     expect(within(swiggy).getByText('starter')).toBeInTheDocument();
     expect(within(swiggy).queryByText('needs a rule')).not.toBeInTheDocument();
 
     const jio = screen.getByText('Jio Recharge').closest('tr') as HTMLTableRowElement;
     expect(within(jio).getByText('needs a rule')).toBeInTheDocument();
-    expect(within(jio).getByText('64%')).toBeInTheDocument();
+    expect(within(jio).getByText('63%')).toBeInTheDocument(); // 56 of 88 is 63.6%
     expect(within(jio).getByText('4 Mar 2025')).toBeInTheDocument();
 
     // Exactly 20% still to sort is on the line, as the server's Needs sorting filter counts it.
@@ -177,6 +178,51 @@ describe('MerchantIntelligence', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Starter, never used' }));
     await screen.findByText('Every starter merchant has a purchase.');
+  });
+
+  it('says one hidden name in the singular', async () => {
+    grantMerchantManage();
+    vi.mocked(adminMerchantsApi.catalog).mockResolvedValue(catalog({ hiddenNames: 1 }));
+    renderPage();
+
+    expect(await screen.findByText(/1 name bought from by fewer than 3 customers is not listed/)).toBeInTheDocument();
+  });
+
+  it('hides the sort menu on the starter list, which is always A to Z', async () => {
+    grantMerchantManage();
+    renderPage();
+    await screen.findByLabelText('Sort by');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Starter, never used' }));
+
+    await waitFor(() => expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument());
+  });
+
+  it('does not send the admin back to the first page when the page opens', async () => {
+    grantMerchantManage();
+    vi.mocked(adminMerchantsApi.catalog).mockResolvedValue(catalog({}, [merchantRow()], 30));
+    renderPage();
+    await screen.findByText('Swiggy');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await new Promise((r) => setTimeout(r, 500));
+
+    expect(adminMerchantsApi.catalog).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+  });
+
+  it('moves a page past the end of a list that shrank to its last page', async () => {
+    grantMerchantManage();
+    vi.mocked(adminMerchantsApi.catalog)
+      .mockResolvedValueOnce(catalog({}, [merchantRow()], 30))
+      .mockResolvedValueOnce(catalog({}, [], 20))
+      .mockResolvedValue(catalog({}, [merchantRow({ name: 'Back on page one' })], 20));
+    renderPage();
+    await screen.findByText('Swiggy');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+    await screen.findByText('Back on page one');
+    expect(adminMerchantsApi.catalog).toHaveBeenLastCalledWith(expect.objectContaining({ page: 0 }));
   });
 
   it('keeps the list on screen when a later refresh fails', async () => {
