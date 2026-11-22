@@ -946,27 +946,6 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                             @Param("from") LocalDate from,
                                             @Param("to") LocalDate to);
 
-    // Admin Merchant Intelligence catalog -- per merchant row: purchases, how many of them are still
-    // to sort (no category, or flagged for review), and the latest purchase date. A purchase is an
-    // expense row that is not a duplicate, a linked transfer, a replaced statement's row, a card-bill
-    // payment matched in the transaction graph (TransactionGraphService.ccPaymentFromTransactionIds'
-    // rule), on a deleted account, or dated after today. Counts only: no amounts, so no refund
-    // netting is needed.
-    @Query("SELECT t.merchantId, COUNT(t), " +
-           "SUM(CASE WHEN t.needsCategoryReview = true OR t.categoryId IS NULL THEN 1 ELSE 0 END), MAX(t.txnDate) " +
-           "FROM Transaction t WHERE t.merchantId IS NOT NULL AND t.txnType = :expenseType " +
-           "AND t.isDuplicateOf IS NULL AND t.isTransfer = false AND t.reconciliationStatus <> :superseded " +
-           "AND t.txnDate <= :today " +
-           "AND t.accountId IN (SELECT a.id FROM Account a WHERE a.deletedAt IS NULL) " +
-           "AND NOT EXISTS (SELECT r.id FROM TransactionRelationship r WHERE r.fromTransactionId = t.id " +
-           "AND r.relationshipType = :ccPayment AND r.status <> :rejected AND r.supersededBy IS NULL) " +
-           "GROUP BY t.merchantId")
-    List<Object[]> purchasesByMerchant(@Param("expenseType") Transaction.Type expenseType,
-                                       @Param("superseded") Transaction.ReconciliationStatus superseded,
-                                       @Param("today") LocalDate today,
-                                       @Param("ccPayment") com.finora.entity.TransactionRelationship.RelationshipType ccPayment,
-                                       @Param("rejected") com.finora.entity.TransactionRelationship.Status rejected);
-
     /**
      * AccountPurgeSweepService. Native, bypassing Hibernate's {@code @SQLDelete} entirely -- a
      * derived/JPQL {@code deleteByUserId} on this entity would only soft-delete (set

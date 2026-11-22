@@ -53,6 +53,8 @@ class AdminMerchantStatsControllerIT extends AbstractIntegrationTest {
     @Autowired private MerchantRepository merchantRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private CategoryRepository categoryRepository;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private com.finora.activation.ReportingDay reportingDay;
     private final java.util.Map<UUID, UUID> categoryIds = new java.util.HashMap<>();
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private TransactionRelationshipRepository relationshipRepository;
@@ -200,6 +202,160 @@ class AdminMerchantStatsControllerIT extends AbstractIntegrationTest {
         assertThat(row.get("lastSeen").asText()).isEqualTo(day.plusDays(1).toString());
         assertThat(data.get("minCustomers").asInt()).isEqualTo(3);
         assertThat(data.get("summary").get("starterTotal").asLong()).isEqualTo(34);
+    }
+
+    // --- The catalog SQL, scenario by scenario. Each test's names carry a unique token and are
+    // read back by searching for it, so other tests' rows in the shared database never interfere.
+
+    /** A customer with an account, a category, and merchant rows bought from {@code purchases} times
+     *  each ({@code toSort} of them flagged for review); returns the customer. */
+    private User customerBuying(Object... namePurchasesToSort) {
+        User customer = createUser("USER");
+        UUID account = accountFor(customer).getId();
+        UUID category = categoryIds.computeIfAbsent(customer.getId(), id -> {
+            Category c = new Category();
+            c.setUserId(id);
+            c.setName("Test Category");
+            return categoryRepository.save(c).getId();
+        });
+        for (int i = 0; i < namePurchasesToSort.length; i += 3) {
+            UUID merchant = merchantFor(customer, (String) namePurchasesToSort[i]).getId();
+            int purchases = (Integer) namePurchasesToSort[i + 1];
+            int toSort = (Integer) namePurchasesToSort[i + 2];
+            for (int n = 0; n < purchases; n++) {
+                jdbc.update("INSERT INTO transactions (id, user_id, account_id, merchant_id, category_id, txn_date, amount, "
+                                + "txn_type, needs_category_review) VALUES (?, ?, ?, ?, ?, ?, 100, 'EXPENSE', ?)",
+                        UUID.randomUUID(), customer.getId(), account, merchant, category,
+                        java.sql.Date.valueOf(LocalDate.now().minusDays(n)), n < toSort);
+            }
+        }
+        return customer;
+    }
+
+    private static java.util.List<String> names(JsonNode data) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        data.get("rows").get("content").forEach(r -> out.add(r.get("name").asText()));
+        return out;
+    }
+
+    private static String token() {
+        return "t" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    @Test
+    void namesDifferingInCaseAndSpacesAreOneRowUnderTheCommonestSpelling() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        customerBuying(t + " Instamart", 3, 0);
+        customerBuying("  " + t.toUpperCase() + " INSTAMART ", 2, 0);
+        customerBuying(t + " Instamart", 1, 1);
+
+        JsonNode row = catalog(admin, "?q=" + t).get("rows").get("content").get(0);
+
+        assertThat(row.get("name").asText()).isEqualTo(t + " Instamart");
+        assertThat(row.get("customers").asLong()).isEqualTo(3);
+        assertThat(row.get("purchases").asLong()).isEqualTo(6);
+        assertThat(row.get("toSortPurchases").asLong()).isEqualTo(1);
+        assertThat(row.get("spellings").asInt()).isEqualTo(2);
+        assertThat(row.get("starter").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aNameFewerThanThreeCustomersBoughtFromIsCountedButNeverListedOrFound() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        JsonNode before = catalog(admin, "").get("summary");
+        long hiddenBefore = catalog(admin, "").get("hiddenNames").asLong();
+        customerBuying(t + " Person", 4, 4, t + " Shop", 1, 0);
+        customerBuying(t + " Person", 1, 1, t + " Shop", 1, 0);
+        customerBuying(t + " Shop", 1, 0);
+
+        JsonNode data = catalog(admin, "?q=" + t + "&sort=NAME");
+
+        assertThat(names(data)).containsExactly(t + " Shop");
+        assertThat(data.get("hiddenNames").asLong()).isEqualTo(hiddenBefore + 1);
+        assertThat(data.get("summary").get("namesInUse").asLong()).isEqualTo(before.get("namesInUse").asLong() + 2);
+        assertThat(data.get("summary").get("merchantsInUse").asLong()).isEqualTo(before.get("merchantsInUse").asLong() + 5);
+        assertThat(names(catalog(admin, "?q=" + t + " person"))).isEmpty();
+    }
+
+    @Test
+    void needsSortingStartsAtExactlyTwentyPercentStillToSort() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        for (int i = 0; i < 3; i++) customerBuying(t + " Exactly", 5, 1, t + " Below", 6, 1);
+
+        JsonNode data = catalog(admin, "?filter=NEEDS_SORTING&q=" + t);
+
+        assertThat(names(data)).containsExactly(t + " Exactly");
+        assertThat(data.get("needsSortingPct").asDouble()).isEqualTo(20.0);
+    }
+
+    @Test
+    void newThisMonthGoesByTheEarliestRowInTheReportingZonesMonth() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        for (int i = 0; i < 3; i++) customerBuying(t + " Fresh", 1, 0, t + " Old", 1, 0);
+        // One customer's row for "Old" dates from before this month in IST; the whole name is then old.
+        java.time.LocalDate monthStart = reportingDay.today().withDayOfMonth(1);
+        java.time.Instant startIst = monthStart.atStartOfDay(reportingDay.zone()).toInstant();
+        jdbc.update("UPDATE merchants SET created_at = ? WHERE canonical_name = ? AND id = (SELECT id FROM merchants "
+                + "WHERE canonical_name = ? LIMIT 1)", java.sql.Timestamp.from(startIst.minusSeconds(1)), t + " Old", t + " Old");
+        // "Fresh" was first created at the first instant of the month in IST: it is new.
+        jdbc.update("UPDATE merchants SET created_at = ? WHERE canonical_name = ?", java.sql.Timestamp.from(startIst), t + " Fresh");
+
+        assertThat(names(catalog(admin, "?filter=NEW_THIS_MONTH&q=" + t))).containsExactly(t + " Fresh");
+    }
+
+    @Test
+    void sortsByEachColumnWithTheNameBreakingTies() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        for (int i = 0; i < 3; i++) customerBuying(t + " Busy", 10, 1, t + " Messy", 2, 2, t + " Also", 2, 2, t + " Wide", 1, 0);
+        customerBuying(t + " Wide", 1, 0);
+        jdbc.update("UPDATE transactions SET txn_date = ? WHERE merchant_id IN (SELECT id FROM merchants WHERE canonical_name = ?)",
+                java.sql.Date.valueOf(LocalDate.now().minusDays(30)), t + " Wide");
+
+        assertThat(names(catalog(admin, "?sort=CUSTOMERS&q=" + t))).containsExactly(t + " Wide", t + " Also", t + " Busy", t + " Messy");
+        assertThat(names(catalog(admin, "?sort=PURCHASES&q=" + t))).containsExactly(t + " Busy", t + " Also", t + " Messy", t + " Wide");
+        assertThat(names(catalog(admin, "?sort=TO_SORT&q=" + t))).containsExactly(t + " Also", t + " Messy", t + " Busy", t + " Wide");
+        assertThat(names(catalog(admin, "?sort=LAST_SEEN&q=" + t))).containsExactly(t + " Also", t + " Busy", t + " Messy", t + " Wide");
+        assertThat(names(catalog(admin, "?sort=NAME&q=" + t))).containsExactly(t + " Also", t + " Busy", t + " Messy", t + " Wide");
+    }
+
+    @Test
+    void pagesAreSlicesOfTheFullListAndAPagePastTheEndIsEmptyWithTheTotal() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        Object[] spec = new Object[7 * 3];
+        for (int i = 0; i < 7; i++) {
+            spec[i * 3] = t + " Shop " + i;
+            spec[i * 3 + 1] = 1;
+            spec[i * 3 + 2] = 0;
+        }
+        for (int i = 0; i < 3; i++) customerBuying(spec);
+
+        JsonNode second = catalog(admin, "?sort=NAME&size=3&page=1&q=" + t);
+        JsonNode past = catalog(admin, "?sort=NAME&size=3&page=9&q=" + t);
+
+        assertThat(names(second)).containsExactly(t + " Shop 3", t + " Shop 4", t + " Shop 5");
+        assertThat(second.get("rows").get("totalElements").asLong()).isEqualTo(7);
+        assertThat(second.get("rows").get("totalPages").asInt()).isEqualTo(3);
+        assertThat(names(past)).isEmpty();
+        assertThat(past.get("rows").get("totalElements").asLong()).isEqualTo(7);
+        assertThat(past.get("summary").get("starterTotal").asLong()).isEqualTo(34);
+    }
+
+    // Query strings here are raw text: RestTemplate encodes the URL itself, so a pre-encoded "%25"
+    // would reach the server as the three characters "%25".
+    @Test
+    void searchTreatsPercentAndUnderscoreAsPlainText() throws Exception {
+        User admin = createUser("ADMIN");
+        String t = token();
+        for (int i = 0; i < 3; i++) customerBuying(t + " 100% Pure", 1, 0, t + " Shop_1", 1, 0, t + " Shopx1", 1, 0);
+
+        assertThat(names(catalog(admin, "?q=" + t + " 100%"))).containsExactly(t + " 100% Pure");
+        assertThat(names(catalog(admin, "?sort=NAME&q=" + t + " shop_"))).containsExactly(t + " Shop_1");
     }
 
     @Test

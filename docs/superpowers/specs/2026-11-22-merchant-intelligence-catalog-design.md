@@ -47,5 +47,9 @@ from. Names differing only in case were separate rows, and there was no paging.
 
 - Counts are all time; "last seen" carries recency.
 - The privacy floor is 3 customers, as on Platform Analytics.
-- The aggregation reads two grouped queries and pages in memory; fine at today's size (a few thousand
-  merchant rows), to revisit if the merchant table grows past that.
+- Counting, grouping, filtering, sorting and paging are one SQL statement (`MerchantCatalogQuery`), so
+  the server only ever holds one page. Before that replaced the first in-memory version it was checked
+  against it on random data: 3,960 combinations of filter, sort, search and page, all identical. On a
+  local database with 5,006 accounts, 350,178 merchant rows and 1,000,033 transactions the statement
+  takes about 1.0 to 1.2 seconds, nearly all of it counting purchases and grouping rows. If that grows
+  too slow, the next step is a stored summary refreshed on a schedule.
