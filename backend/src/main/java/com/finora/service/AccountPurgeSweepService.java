@@ -280,6 +280,7 @@ public class AccountPurgeSweepService {
     private final EmailChangeSessionRepository emailChangeSessionRepository;
     private final PhoneChangeSessionRepository phoneChangeSessionRepository;
     private final DeviceTokenRepository deviceTokenRepository;
+    private final com.finora.repository.KnownSignInBrowserRepository knownSignInBrowserRepository;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
     private final ReimportConfirmationClaimRepository reimportConfirmationClaimRepository;
     private final UserFinancialFocusRepository userFinancialFocusRepository;
@@ -367,6 +368,7 @@ public class AccountPurgeSweepService {
                                      EmailChangeSessionRepository emailChangeSessionRepository,
                                      PhoneChangeSessionRepository phoneChangeSessionRepository,
                                      DeviceTokenRepository deviceTokenRepository,
+                                     com.finora.repository.KnownSignInBrowserRepository knownSignInBrowserRepository,
                                      NotificationPreferenceRepository notificationPreferenceRepository,
                                      ReimportConfirmationClaimRepository reimportConfirmationClaimRepository,
                                      UserFinancialFocusRepository userFinancialFocusRepository,
@@ -454,6 +456,7 @@ public class AccountPurgeSweepService {
         this.emailChangeSessionRepository = emailChangeSessionRepository;
         this.phoneChangeSessionRepository = phoneChangeSessionRepository;
         this.deviceTokenRepository = deviceTokenRepository;
+        this.knownSignInBrowserRepository = knownSignInBrowserRepository;
         this.notificationPreferenceRepository = notificationPreferenceRepository;
         this.reimportConfirmationClaimRepository = reimportConfirmationClaimRepository;
         this.userFinancialFocusRepository = userFinancialFocusRepository;
@@ -1007,6 +1010,9 @@ public class AccountPurgeSweepService {
             emailChangeSessionRepository.deleteByUserId(userId);
             phoneChangeSessionRepository.deleteByUserId(userId);
             deviceTokenRepository.deleteByUserId(userId);
+            // V337: the hashes of the browser tokens this account signed in on. Its ON DELETE CASCADE
+            // never fires here either (users are anonymized, not deleted).
+            knownSignInBrowserRepository.deleteByUserId(userId);
             notificationPreferenceRepository.deleteByUserId(userId);
             reimportConfirmationClaimRepository.deleteByUserId(userId);
             userFinancialFocusRepository.deleteByUserId(userId);

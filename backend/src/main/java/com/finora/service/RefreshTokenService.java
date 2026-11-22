@@ -89,6 +89,16 @@ public class RefreshTokenService {
     @Value("${app.security.refresh-token-cleanup.enabled:true}")
     private boolean cleanupEnabled;
 
+    // Setter-injected so the tests that build this class by hand keep compiling; null there, where
+    // no browser is ever remembered. Signing devices out forgets the browsers they were signed in
+    // on, so the next sign-in from one of them alerts the owner again (KnownSignInBrowsers).
+    private KnownSignInBrowsers knownSignInBrowsers;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setKnownSignInBrowsers(KnownSignInBrowsers knownSignInBrowsers) {
+        this.knownSignInBrowsers = knownSignInBrowsers;
+    }
+
     public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, JwtProperties jwtProperties,
                                 HttpServletRequest request, ClientIpResolver clientIpResolver,
                                 AuthMetrics authMetrics) {
@@ -619,6 +629,7 @@ public class RefreshTokenService {
         endUntilNoneLive(
                 () -> refreshTokenRepository.endLiveRowsOfSessionRemotely(userId, sessionId, now),
                 () -> refreshTokenRepository.existsByUserIdAndSessionIdAndRevokedAtIsNull(userId, sessionId));
+        if (knownSignInBrowsers != null) knownSignInBrowsers.forgetSession(userId, sessionId);
     }
 
     /** Revokes every active session for the user, including whichever one is calling this --
@@ -632,6 +643,7 @@ public class RefreshTokenService {
         endUntilNoneLive(
                 () -> refreshTokenRepository.endLiveRowsOfUserRemotely(userId, now),
                 () -> refreshTokenRepository.existsByUserIdAndRevokedAtIsNull(userId));
+        if (knownSignInBrowsers != null) knownSignInBrowsers.forgetAll(userId);
     }
 
     /**
@@ -689,5 +701,6 @@ public class RefreshTokenService {
         endUntilNoneLive(
                 () -> refreshTokenRepository.endLiveRowsOfOtherSessionsRemotely(userId, currentSessionId, now),
                 () -> refreshTokenRepository.existsByUserIdAndSessionIdNotAndRevokedAtIsNull(userId, currentSessionId));
+        if (knownSignInBrowsers != null) knownSignInBrowsers.forgetAllBut(userId, currentSessionId);
     }
 }

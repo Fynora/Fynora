@@ -270,6 +270,19 @@ class RefreshTokenTransportIT extends AbstractIntegrationTest {
         return setCookie.substring(0, setCookie.indexOf('='));
     }
 
+    /**
+     * The one refresh-token Set-Cookie on a sign-in response. A sign-in from a browser the account
+     * does not know also sets the known-browser cookie (KnownSignInBrowsers), and that one is written
+     * first, so the first header is not necessarily the refresh cookie.
+     */
+    private static String refreshSetCookie(MvcResult result) {
+        java.util.List<String> refresh = result.getResponse().getHeaders("Set-Cookie").stream()
+                .filter(h -> !cookieName(h).equals(com.finora.service.KnownSignInBrowsers.COOKIE_NAME))
+                .toList();
+        assertThat(refresh).as("exactly one refresh cookie").hasSize(1);
+        return refresh.get(0);
+    }
+
     @Test
     void anAdminPortalSignInWritesTheAdminCookie_andAUserSignInWritesTheUserCookie() throws Exception {
         User admin = adminScopeUser();
@@ -280,7 +293,7 @@ class RefreshTokenTransportIT extends AbstractIntegrationTest {
                                 "identifier", admin.getEmail(), "password", "AdminPass123!", "scope", "ADMIN"))))
                 .andExpect(status().isOk())
                 .andReturn();
-        String adminSetCookie = adminLogin.getResponse().getHeader("Set-Cookie");
+        String adminSetCookie = refreshSetCookie(adminLogin);
         assertThat(cookieName(adminSetCookie)).isEqualTo(RefreshTokenCookie.ADMIN_NAME);
         assertSecurityAttributes(adminSetCookie);
 
@@ -294,7 +307,7 @@ class RefreshTokenTransportIT extends AbstractIntegrationTest {
                                 "identifier", user.getEmail(), "password", "UserPass123!"))))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(cookieName(userLogin.getResponse().getHeader("Set-Cookie"))).isEqualTo(RefreshTokenCookie.NAME);
+        assertThat(cookieName(refreshSetCookie(userLogin))).isEqualTo(RefreshTokenCookie.NAME);
     }
 
     /** The case F-14 is about: one browser, both portals signed in. Each refresh must rotate ITS

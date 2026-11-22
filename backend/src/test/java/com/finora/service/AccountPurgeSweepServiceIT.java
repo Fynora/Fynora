@@ -212,6 +212,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private EmailChangeSessionRepository emailChangeSessionRepository;
     @Autowired private PhoneChangeSessionRepository phoneChangeSessionRepository;
     @Autowired private DeviceTokenRepository deviceTokenRepository;
+    @Autowired private com.finora.repository.KnownSignInBrowserRepository knownSignInBrowserRepository;
     @Autowired private NotificationPreferenceRepository notificationPreferenceRepository;
     @Autowired private ReimportConfirmationClaimRepository reimportConfirmationClaimRepository;
     @Autowired private UserFinancialFocusRepository userFinancialFocusRepository;
@@ -303,6 +304,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 statementImportService, statementStorageSweepService, statementAnalysisSessionRepository, notificationRepository,
                 supportTicketRepository, feedbackEntryRepository,
                 emailChangeSessionRepository, phoneChangeSessionRepository, deviceTokenRepository,
+                knownSignInBrowserRepository,
                 notificationPreferenceRepository, reimportConfirmationClaimRepository, userFinancialFocusRepository,
                 userChecklistEventRepository, healthScoreSnapshotRepository, featureViewCountRepository,
                 userActivityDayRepository, importFunnelDayRepository, activationAnswerRepository, insightAcknowledgementRepository, signupAttributionRepository, invitePromptRepository, aiSortRunRepository, peopleData, recurringDismissalRepository, accountAggregatorLinkRepository, aiAuditLogRepository, aiInsightTextRepository, aiInsightUsageRepository,
@@ -1150,6 +1152,15 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         notificationPreferenceRepository.save(NotificationPreference.of(
                 userId, NotificationCategory.MARKETING, NotificationChannel.EMAIL, false));
 
+        // V337: a browser this account signed in on. Added after F-02, same trap (anonymize, so
+        // its ON DELETE CASCADE never fires).
+        com.finora.entity.KnownSignInBrowser knownBrowser = new com.finora.entity.KnownSignInBrowser();
+        knownBrowser.setUserId(userId);
+        knownBrowser.setTokenHash(com.finora.util.TokenHasher.sha256("purge-it-browser-token"));
+        knownBrowser.setCreatedAt(Instant.now());
+        knownBrowser.setLastSignInAt(Instant.now());
+        knownSignInBrowserRepository.save(knownBrowser);
+
         Account otherAccount = new Account();
         otherAccount.setUserId(userId);
         otherAccount.setName("Purge IT reimport account");
@@ -1248,6 +1259,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 .setParameter("userId", userId).getSingleResult();
         assertThat(deviceTokenCount).isZero();
         assertThat(notificationPreferenceRepository.findByUserId(userId)).isEmpty();
+        assertThat(knownSignInBrowserRepository.findByUserIdOrderByLastSignInAtDesc(userId)).isEmpty();
         assertThat(reimportConfirmationClaimRepository.findByUserIdAndIdempotencyKey(
                 userId, "purge-it-idempotency-key")).isEmpty();
         assertThat(userFinancialFocusRepository.findByUserId(userId)).isEmpty();

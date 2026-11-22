@@ -138,9 +138,13 @@ class SignInAlertIT extends AbstractIntegrationTest {
         assertThat(alertsFor(user.getId())).extracting(row -> row.get("channel")).containsExactly("EMAIL", "PUSH");
     }
 
-    /** One alert per sign-in: a second sign-in is a second session and is told again. */
+    /**
+     * One alert per sign-in from a browser the account does not know: a second sign-in that does not
+     * present the first one's known-browser cookie (MockMvc keeps no cookies) is told again. The
+     * same browser presenting it is covered in {@link SignInAlertKnownBrowserIT}.
+     */
     @Test
-    void everySignInIsTold_notOnlyTheFirst() throws Exception {
+    void everySignInWithoutTheKnownBrowserCookieIsTold_notOnlyTheFirst() throws Exception {
         User user = newUser(true);
 
         signIn(user, PASSWORD, 200);

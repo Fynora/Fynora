@@ -29,17 +29,27 @@ import java.util.UUID;
  *
  * <p>Before this, a sign-in the owner did not make was visible in one place: the device list in
  * Settings, to someone who thought to look. A stolen password or one phished code gave a session
- * the owner had no reason to know about. This sends an email and a push on every sign-in, with
- * the device, browser, address and time, and what to do if it was not them.
+ * the owner had no reason to know about. This sends an email and a push on a sign-in from a browser
+ * or device the account has not recently signed in on, with the device, browser, address and time,
+ * and what to do if it was not them.
  *
- * <h2>Every sign-in, not only an unfamiliar one</h2>
+ * <h2>Not for a browser this account already signs in on</h2>
  *
- * <p>The owner's decision (2026-11-20). The server has no real device fingerprint, only labels
- * such as "Chrome" on "Windows", so "a device we have not seen before" could only have meant "a
- * browser and device type we have not seen before", and someone using the same kind of browser as
- * the owner would have looked familiar. Telling them every time has no such gap.
+ * <p>The first version (2026-11-20) alerted every sign-in, because the server had no way to tell a
+ * returning browser from a new one: only labels such as "Chrome" on "Mac", which anyone on the same
+ * kind of browser shares, and an IP address that changes on its own. The owner then got an email
+ * every time they signed in on their own laptop. Now each browser that signs in is given a random
+ * token in an HttpOnly cookie, and a sign-in that presents this account's token from a sign-in in
+ * the last 30 days is not alerted. Every other sign-in is: another device, another browser, cleared
+ * cookies, a private window. {@link KnownSignInBrowsers} says exactly what counts as the same
+ * browser, and when one is forgotten.
  *
- * <h2>What does not send one</h2>
+ * <p>The phone app is treated the same way: if its HTTP client keeps the cookie, a phone signing in
+ * again is recognised like a browser; if it does not, its sign-ins (rare, after its 90-day session
+ * ends) are alerted every time, as before. Which of the two happens was not checked when this was
+ * written; both are on the safe side.
+ *
+ * <h2>What else does not send one</h2>
  *
  * <ul>
  *   <li>Signing up. The person is creating the account; there is no earlier owner to tell.</li>
@@ -64,6 +74,12 @@ import java.util.UUID;
  * commits. Everything this class does before that call is caught too. A sign-in that works but
  * tells nobody is a smaller failure than a sign-in that is refused because an alert could not be
  * written.
+ *
+ * <p>The known-browser check also writes in the caller's transaction (a sign-in that rolls back must
+ * not leave its browser remembered), and its exceptions are caught too. Like the alert rows, a
+ * database error there would still spoil that transaction; its only write that could conflict, the
+ * (account, token hash) pair, uses a freshly drawn 256-bit token, so the realistic causes are ones
+ * that would fail the session row as well.
  */
 @Service
 public class SignInAlertNotifier {
@@ -80,14 +96,16 @@ public class SignInAlertNotifier {
     private final NotificationService notificationService;
     private final RequestMetadata requestMetadata;
     private final ClientIdentity clientIdentity;
+    private final KnownSignInBrowsers knownSignInBrowsers;
     private final boolean enabled;
 
     public SignInAlertNotifier(NotificationService notificationService, RequestMetadata requestMetadata,
-                               ClientIdentity clientIdentity,
+                               ClientIdentity clientIdentity, KnownSignInBrowsers knownSignInBrowsers,
                                @Value("${app.security.sign-in-alert-enabled:true}") boolean enabled) {
         this.notificationService = notificationService;
         this.requestMetadata = requestMetadata;
         this.clientIdentity = clientIdentity;
+        this.knownSignInBrowsers = knownSignInBrowsers;
         this.enabled = enabled;
     }
 
@@ -97,6 +115,7 @@ public class SignInAlertNotifier {
      */
     public void signedIn(User user, UUID sessionId) {
         if (!enabled) return;
+        if (alreadyKnown(user, sessionId)) return;
         try {
             Set<NotificationChannel> channels = EnumSet.of(NotificationChannel.PUSH);
             if (user.isEmailVerified()) {
@@ -115,6 +134,20 @@ public class SignInAlertNotifier {
                             "time", formatted(Instant.now()))));
         } catch (RuntimeException e) {
             log.error("Could not queue the sign-in alert for user {}", user.getId(), e);
+        }
+    }
+
+    /**
+     * Whether this is a browser the account already signs in on. Asked even when the alert itself
+     * would then fail, so the browser is remembered either way. Anything going wrong here counts as
+     * NOT known: a failure must cost an extra email, never a missing one.
+     */
+    private boolean alreadyKnown(User user, UUID sessionId) {
+        try {
+            return knownSignInBrowsers.signedIn(user.getId(), sessionId);
+        } catch (RuntimeException e) {
+            log.error("Could not check whether user {} signed in on a known browser; alerting", user.getId(), e);
+            return false;
         }
     }
 
