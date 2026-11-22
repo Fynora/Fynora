@@ -36,7 +36,10 @@ public record UserListFilter(
         LocalDate lastActiveFrom,
         LocalDate lastActiveTo,
         Integer importsMin,
-        Integer importsMax) {
+        Integer importsMax,
+        // Admin home redesign PR 2: only accounts that look like the ones app-store review creates
+        // (StoreReviewRobotRule). Set through withStoreReviewRobots.
+        boolean storeReviewRobots) {
 
     public static final Set<String> PLANS = Set.of("FREE", "PLUS", "PREMIUM");
 
@@ -77,14 +80,20 @@ public record UserListFilter(
         return new UserListFilter(
                 normalizedQ == null ? null : LikePatterns.escape(normalizedQ),
                 blankToNull(status), normalizedPlan, blankToNull(bankId),
-                joinedFrom, joinedTo, lastActiveFrom, lastActiveTo, importsMin, importsMax);
+                joinedFrom, joinedTo, lastActiveFrom, lastActiveTo, importsMin, importsMax, false);
+    }
+
+    /** This filter, narrowed to suspected store-review robots when {@code only} is true. */
+    public UserListFilter withStoreReviewRobots(boolean only) {
+        return new UserListFilter(q, status, plan, bankId, joinedFrom, joinedTo, lastActiveFrom, lastActiveTo,
+                importsMin, importsMax, only);
     }
 
     /** True when no filter at all is set. */
     public boolean isUnfiltered() {
         return q == null && status == null && plan == null && bankId == null
                 && joinedFrom == null && joinedTo == null && lastActiveFrom == null && lastActiveTo == null
-                && importsMin == null && importsMax == null;
+                && importsMin == null && importsMax == null && !storeReviewRobots;
     }
 
     private static String blankToNull(String value) {

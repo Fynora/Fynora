@@ -360,6 +360,20 @@ public class AdminUserService {
         return toSummary(user);
     }
 
+    /**
+     * Admin home redesign PR 2: marks internal each listed account that still matches
+     * {@link StoreReviewRobotRule} (re-checked here, never trusted from the client), through
+     * {@link #setInternal} so each gets its own USER_INTERNAL_ACCOUNT_SET audit row. Every other id
+     * -- a real customer, an admin, an internal account, an unknown id -- is skipped.
+     */
+    @Transactional
+    public com.finora.dto.AdminDtos.StoreReviewRobotMarkResultDto markStoreReviewRobotsInternal(UUID actingAdminId, List<UUID> userIds) {
+        List<UUID> distinct = userIds.stream().distinct().toList();
+        List<UUID> robots = listQuery.storeReviewRobotsAmong(distinct);
+        for (UUID id : robots) setInternal(actingAdminId, id, true);
+        return new com.finora.dto.AdminDtos.StoreReviewRobotMarkResultDto(robots.size(), distinct.size() - robots.size());
+    }
+
     private User requireUser(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
