@@ -487,6 +487,17 @@ jobs:
       - name: Bank-sentence candidates refusal (self-test)
         run: python3 scripts/test-bank-sentence-candidates.py
 
+      # pom.xml's java.version, the Dockerfile's build JDK and runtime JRE, and every setup-java step
+      # must name the same Java release (audit I-01, 2026-11-22). Dependabot moved the build stage
+      # alone from 25 to 26 in #2069, and nothing noticed for a month. Here rather than in `backend`
+      # because it reads backend/ and .github/workflows/ alike, and a workflow-only change would
+      # not run `backend`; this job runs whatever a PR changes, and the check needs no Java.
+      - name: Java release agreement (self-test)
+        run: python3 scripts/test-check-java-versions.py
+
+      - name: Java release agreement
+        run: python3 scripts/check-java-versions.py
+
       # The backend advisory gate (check-dependency-advisories.py backend) only ever passes or fails
       # on whatever OSV says today, so it cannot show on its own that it would notice a failure to
       # check -- an empty Maven list, an unreachable OSV, a truncated answer. This offline test can,

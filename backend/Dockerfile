@@ -18,7 +18,18 @@
 # an exact pin turns a routine rebuild into a hard failure with no security gain over the digest
 # pin plus the nightly image scan (.github/workflows/image-scan-nightly.yml), which is what actually
 # reports a vulnerable package.
-FROM maven:3.9-eclipse-temurin-26@sha256:b2c1ad85954592f9928e84327c65201f308ad9b5d8ed7d5b823717c97bf23fbb AS build
+#
+# The JDK in the build stage and the JRE in the runtime stage are the same Java release, and the
+# same one pom.xml's java.version and every CI `java-version` name (audit I-01, 2026-11-22). From
+# 2026-10-23 to 2026-11-22 they were not: Dependabot reads the `-temurin-25` in this tag as a version
+# and PR #2069 moved the build stage to temurin-26, while the runtime stayed on 25-jre. The jar still
+# ran, because Spring Boot's parent sets maven.compiler.release to java.version, and an image built
+# then showed it (manifest Build-Jdk-Spec 26, all 2,400 own classes class file 69.0, i.e. Java 25).
+# But production was the only build compiled by a JDK that CI never compiles with, and the next bump
+# would have merged the same way. scripts/check-java-versions.py, in ci.yml's repo-hygiene job, now
+# fails when these disagree, so a Dependabot PR that moves only one of them fails its own checks
+# and should be closed, not merged. Move all of them together, on purpose, or none.
+FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 WORKDIR /app
 COPY pom.xml .
 RUN mvn dependency:go-offline -B
