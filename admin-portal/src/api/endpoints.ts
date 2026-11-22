@@ -179,6 +179,8 @@ export interface UserListFilters {
   /** Statements imported, both ends included. */
   importsMin?: number;
   importsMax?: number;
+  /** Only accounts that look like the ones app-store review creates. */
+  storeReviewRobots?: boolean;
   page?: number;
   size?: number;
 }
@@ -203,6 +205,11 @@ export const adminUsersApi = {
   /** Gate 2a: leave a USER account out of the activation counts, or count it again. */
   setInternal: (id: string, internal: boolean) =>
     api.put<UserSummaryDto>(`/admin/users/${id}/internal`, { internal }).then((r) => r.data),
+  /** Marks internal the listed accounts that still look like store-review robots; the server
+   *  re-checks each and skips the rest. */
+  markStoreReviewRobotsInternal: (userIds: string[]) =>
+    api.post<{ marked: number; skipped: number }>('/admin/users/store-review-robots/mark-internal', { userIds })
+      .then((r) => r.data),
   // Support-assisted account deletion (AdminUserService.purge): instant and irreversible --
   // anonymizes the account and deletes its financial data, like the customer's own deletion.
   purge: (id: string) => api.post<void>(`/admin/users/${id}/purge`).then(() => undefined),

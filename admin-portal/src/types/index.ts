@@ -138,6 +138,8 @@ export interface NeedsAttentionDto {
   /** Scheduled jobs that crashed, partly failed or missed their schedule (Background jobs page).
    *  Optional: a backend deployed before it omits the field, which reads as none. */
   backgroundJobsNeedingAttention?: number;
+  /** Customer accounts that look like the ones app-store review creates (StoreReviewRobotRule). */
+  suspectedStoreReviewRobots?: number;
 }
 
 /** A background job's state: its last run's outcome, unless it has missed its schedule. */
@@ -1695,6 +1697,8 @@ export interface DecisionQueueRow {
   claudeFix: HeldClaudeFix | null;
   /** Re-uploads of this statement that deciding this review decides too; `heldAt` is the earliest. */
   alsoDecides: number;
+  /** Assigned to the signed-in admin (the home page's "On you" line). */
+  mine: boolean;
 }
 
 /** A held import plus the diagnostics an engineer needs. Every fetch of this is audited. */

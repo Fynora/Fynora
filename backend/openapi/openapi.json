@@ -5554,6 +5554,15 @@
                         }
                     },
                     {
+                        "name": "storeReviewRobots",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    },
+                    {
                         "name": "page",
                         "in": "query",
                         "required": false,
@@ -6237,6 +6246,36 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/store-review-robots/mark-internal": {
+            "post": {
+                "tags": [
+                    "admin-user-controller"
+                ],
+                "operationId": "markStoreReviewRobotsInternal",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreReviewRobotMarkRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseStoreReviewRobotMarkResultDto"
                                 }
                             }
                         }
@@ -22833,6 +22872,64 @@
                     }
                 }
             },
+            "StoreReviewRobotMarkRequest": {
+                "type": "object",
+                "properties": {
+                    "userIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "userIds"
+                ]
+            },
+            "ApiResponseStoreReviewRobotMarkResultDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/StoreReviewRobotMarkResultDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "StoreReviewRobotMarkResultDto": {
+                "type": "object",
+                "properties": {
+                    "marked": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "skipped": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
             "TrustedSenderCreateRequest": {
                 "type": "object",
                 "properties": {
@@ -36620,6 +36717,9 @@
                     "alsoDecides": {
                         "type": "integer",
                         "format": "int32"
+                    },
+                    "mine": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -36699,6 +36799,10 @@
                         "$ref": "#/components/schemas/OverdueHoldsDto"
                     },
                     "backgroundJobsNeedingAttention": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "suspectedStoreReviewRobots": {
                         "type": "integer",
                         "format": "int64"
                     }

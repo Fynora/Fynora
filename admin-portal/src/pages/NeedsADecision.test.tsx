@@ -59,6 +59,7 @@ function row(overrides: Partial<DecisionQueueRow>): DecisionQueueRow {
     prNumber: null,
     claudeFix: null,
     alsoDecides: 0,
+    mine: false,
     ...overrides,
   };
 }
