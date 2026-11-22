@@ -316,4 +316,38 @@ class AdminOperationalDashboardServiceTest {
         verify(customerCounts, times(1)).customerImportsByDay(from, to, IST);
         verify(customerCounts, times(1)).customerTransactionsByDay(from, to, IST);
     }
+
+    @Test
+    void growth_comparesTheLastNDaysWithTheNDaysBefore_inTheReportingZone() {
+        LocalDate today = LocalDate.now(IST);
+        Instant currentFrom = today.minusDays(6).atStartOfDay(IST).toInstant();
+        Instant currentTo = today.plusDays(1).atStartOfDay(IST).toInstant();
+        Instant previousFrom = today.minusDays(13).atStartOfDay(IST).toInstant();
+        when(customerCounts.customersCreatedBetween(currentFrom, currentTo)).thenReturn(12L);
+        when(customerCounts.customersFirstImportedBetween(currentFrom, currentTo)).thenReturn(5L);
+        when(customerCounts.customerImportsBetween(currentFrom, currentTo)).thenReturn(40L);
+        when(customerCounts.customersCreatedBetween(previousFrom, currentFrom)).thenReturn(8L);
+        when(customerCounts.customersFirstImportedBetween(previousFrom, currentFrom)).thenReturn(4L);
+        when(customerCounts.customerImportsBetween(previousFrom, currentFrom)).thenReturn(30L);
+
+        com.finora.dto.AdminDtos.GrowthDto growth = service.growth(7);
+
+        assertThat(growth.days()).isEqualTo(7);
+        assertThat(growth.current()).isEqualTo(new com.finora.dto.AdminDtos.GrowthPeriodDto(
+                today.minusDays(6), today, 12, 5, 40));
+        assertThat(growth.previous()).isEqualTo(new com.finora.dto.AdminDtos.GrowthPeriodDto(
+                today.minusDays(13), today.minusDays(7), 8, 4, 30));
+    }
+
+    @Test
+    void growth_thirtyDays_coversTodayAndTheTwentyNineBefore() {
+        LocalDate today = LocalDate.now(IST);
+
+        com.finora.dto.AdminDtos.GrowthDto growth = service.growth(30);
+
+        assertThat(growth.current().from()).isEqualTo(today.minusDays(29));
+        assertThat(growth.current().to()).isEqualTo(today);
+        assertThat(growth.previous().from()).isEqualTo(today.minusDays(59));
+        assertThat(growth.previous().to()).isEqualTo(today.minusDays(30));
+    }
 }

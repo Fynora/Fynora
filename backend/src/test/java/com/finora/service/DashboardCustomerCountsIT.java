@@ -272,6 +272,36 @@ class DashboardCustomerCountsIT extends AbstractIntegrationTest {
         assertThat(signups.keySet()).allMatch(d -> d.equals(fourth) || d.equals(fifth));
     }
 
+    @Test
+    void customersFirstImportedBetween_countsEachCustomerOnceInTheirFirstPeriod() {
+        Instant day0 = Instant.parse("2001-07-01T18:30:00Z");
+        Instant day7 = day0.plus(7, ChronoUnit.DAYS);
+        Instant day14 = day0.plus(14, ChronoUnit.DAYS);
+        long firstWeekBefore = counts.customersFirstImportedBetween(day0, day7);
+        long secondWeekBefore = counts.customersFirstImportedBetween(day7, day14);
+
+        User a = customer();
+        UUID aAccount = account(a);
+        for (int day : new int[] {1, 5, 12}) {
+            StatementImport imp = statementImport(a, aAccount, 0);
+            jdbc.update("UPDATE statement_imports SET imported_at = ? WHERE id = ?",
+                    Timestamp.from(day0.plus(day, ChronoUnit.DAYS)), imp.getId());
+            if (day == 1) {
+                jdbc.update("UPDATE statement_imports SET deleted_at = now() WHERE id = ?", imp.getId());
+            }
+        }
+        User staff = user(User.SCOPE_USER, true, User.STATUS_ACTIVE, null);
+        UUID staffAccount = account(staff);
+        for (int day : new int[] {2, 9}) {
+            StatementImport imp = statementImport(staff, staffAccount, 0);
+            jdbc.update("UPDATE statement_imports SET imported_at = ? WHERE id = ?",
+                    Timestamp.from(day0.plus(day, ChronoUnit.DAYS)), imp.getId());
+        }
+
+        assertThat(counts.customersFirstImportedBetween(day0, day7)).isEqualTo(firstWeekBefore + 1);
+        assertThat(counts.customersFirstImportedBetween(day7, day14)).isEqualTo(secondWeekBefore);
+    }
+
     /** An address built at runtime from its parts, so the repository's data guard sees no literal
      *  address: letters, a separator, digits, at a domain. Letters are random per call. */
     private static String address(String separator, int digitCount, String domain) {

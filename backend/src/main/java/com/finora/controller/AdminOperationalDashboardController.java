@@ -1,5 +1,6 @@
 package com.finora.controller;
 
+import com.finora.dto.AdminDtos;
 import com.finora.dto.AdminDtos.ActivationFunnelDto;
 import com.finora.dto.AdminDtos.ActivityTrendPointDto;
 import com.finora.dto.AdminDtos.OperationalDashboardDto;
@@ -47,6 +48,13 @@ public class AdminOperationalDashboardController {
     @GetMapping("/activity-trend")
     public ApiResponse<List<ActivityTrendPointDto>> activityTrend(@RequestParam(defaultValue = "7") int days) {
         return ApiResponse.ok(adminOperationalDashboardService.activityTrend(requireRange(days)));
+    }
+
+    /** The Growth band: the last {@code days} days against the {@code days} before them -- see
+     *  AdminOperationalDashboardService.growth(int). Counts only; no customer is named. */
+    @GetMapping("/growth")
+    public ApiResponse<AdminDtos.GrowthDto> growth(@RequestParam(defaultValue = "7") int days) {
+        return ApiResponse.ok(adminOperationalDashboardService.growth(requireRange(days)));
     }
 
     /** The home's range switch offers 7 and 30 days; nothing else is a range it can show. */

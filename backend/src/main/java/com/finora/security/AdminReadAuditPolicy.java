@@ -107,6 +107,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/billing-offers/plans", Rule.none()),
             entry(A + "/blanked-copy/status", Rule.none()),
             entry(A + "/dashboard/activation-funnel", Rule.none()),
+            entry(A + "/dashboard/growth", Rule.none()),                // customer counts only
             entry(A + "/dashboard/activity-trend", Rule.none()),
             entry(A + "/decision-queue", Rule.none()),                   // job ids, bank, staff names; no user id or file name
             entry(A + "/feature-flags", Rule.none()),

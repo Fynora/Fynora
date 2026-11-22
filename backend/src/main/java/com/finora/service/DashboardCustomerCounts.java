@@ -163,6 +163,18 @@ public class DashboardCustomerCounts {
                 + CUSTOMER);
     }
 
+    /**
+     * Customers whose first-ever import falls in {@code [from, to)}: each customer counts once, in
+     * the period of their earliest import. Deleted imports count, as {@link #customersEverImported}
+     * -- a customer whose first import was later deleted still reached the step then.
+     */
+    @Transactional(readOnly = true)
+    public long customersFirstImportedBetween(Instant from, Instant to) {
+        return count("SELECT COUNT(*) FROM (SELECT s.user_id, MIN(s.imported_at) AS first_import"
+                + " FROM statement_imports s JOIN users u ON u.id = s.user_id WHERE " + CUSTOMER
+                + " GROUP BY s.user_id) f WHERE f.first_import >= ? AND f.first_import < ?", ts(from), ts(to));
+    }
+
     /** Deleted budgets count, as {@link #customersEverImported}. */
     @Transactional(readOnly = true)
     public long customersEverBudgeted() {

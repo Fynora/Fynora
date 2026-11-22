@@ -195,6 +195,39 @@ class AdminOperationalDashboardControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void admin_seesThisWeekAgainstLastWeek() throws Exception {
+        User admin = createUser("ADMIN");
+        createUser("USER");
+
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/admin/dashboard/growth?days=7", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(response.getBody()).get("data");
+        assertThat(data.get("days").asInt()).isEqualTo(7);
+        JsonNode current = data.get("current");
+        assertThat(current.get("from").asText()).isEqualTo(todayInIst().minusDays(6).toString());
+        assertThat(current.get("to").asText()).isEqualTo(todayInIst().toString());
+        assertThat(current.get("signups").asLong()).isGreaterThanOrEqualTo(1L);
+        assertThat(current.has("firstImports")).isTrue();
+        assertThat(current.has("imports")).isTrue();
+        assertThat(data.get("previous").get("to").asText()).isEqualTo(todayInIst().minusDays(7).toString());
+    }
+
+    @Test
+    void growth_rejectsARangeOtherThanSevenOrThirtyDays_andAPlainUser() {
+        User admin = createUser("ADMIN");
+        ResponseEntity<String> bad = restTemplate.exchange(
+                "/api/v1/admin/dashboard/growth?days=10", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+        assertThat(bad.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        User user = createUser("USER");
+        ResponseEntity<String> forbidden = restTemplate.exchange(
+                "/api/v1/admin/dashboard/growth", HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void activityTrend_rejectsARangeOtherThanSevenOrThirtyDays() {
         User admin = createUser("ADMIN");
 

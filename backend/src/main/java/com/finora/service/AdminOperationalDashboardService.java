@@ -217,6 +217,33 @@ public class AdminOperationalDashboardService {
         return points;
     }
 
+    /**
+     * The Growth band's figures: the last {@code days} reporting-zone days, today included, against
+     * the {@code days} days before them. Each period is one half-open window from the start of its
+     * first day to the start of the day after its last.
+     *
+     * @param days 7 or 30 (the controller allows nothing else)
+     */
+    @Transactional(readOnly = true)
+    public AdminDtos.GrowthDto growth(int days) {
+        ZoneId zone = platformReportingZone();
+        LocalDate today = LocalDate.now(zone);
+        LocalDate currentFirst = today.minusDays(days - 1L);
+        LocalDate previousFirst = currentFirst.minusDays(days);
+        return new AdminDtos.GrowthDto(days,
+                growthPeriod(currentFirst, today, zone),
+                growthPeriod(previousFirst, currentFirst.minusDays(1), zone));
+    }
+
+    private AdminDtos.GrowthPeriodDto growthPeriod(LocalDate first, LocalDate last, ZoneId zone) {
+        Instant from = first.atStartOfDay(zone).toInstant();
+        Instant to = last.plusDays(1).atStartOfDay(zone).toInstant();
+        return new AdminDtos.GrowthPeriodDto(first, last,
+                customerCounts.customersCreatedBetween(from, to),
+                customerCounts.customersFirstImportedBetween(from, to),
+                customerCounts.customerImportsBetween(from, to));
+    }
+
     /** Every DEGRADED or DOWN provider becomes exactly one alert -- deliberately not a separate
      *  alerting engine with its own thresholds/rules, so there's one place (HealthProvider.check())
      *  that decides what counts as a problem, not two that could disagree. OFF (switched off on
