@@ -157,7 +157,8 @@ public class AdminOperationalDashboardService {
                 importJobRepository.countByStatus(ImportJob.Status.HELD_FOR_REVIEW),
                 overdue(ImportJob.Status.HELD_FOR_TRUST_REVIEW),
                 overdue(ImportJob.Status.HELD_FOR_REVIEW),
-                backgroundJobsNeedingAttention());
+                backgroundJobsNeedingAttention(),
+                customerCounts.suspectedStoreReviewRobots());
 
         // Insights row -- inverse of activeUsersToday's own source, walked back INACTIVITY_WINDOW_DAYS.
         // The account must predate the cutoff, otherwise a signup from an hour ago counts as

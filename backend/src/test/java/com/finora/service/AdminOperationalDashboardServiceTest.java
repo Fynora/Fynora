@@ -97,6 +97,16 @@ class AdminOperationalDashboardServiceTest {
         assertThat(dto.needsAttention().backgroundJobsNeedingAttention()).isEqualTo(2L);
     }
 
+    @Test
+    void overview_countsSuspectedStoreReviewRobots() {
+        when(healthRegistryService.platformHealth()).thenReturn(new PlatformHealthDto("UP", List.of()));
+        when(customerCounts.suspectedStoreReviewRobots()).thenReturn(3L);
+
+        OperationalDashboardDto dto = service.overview();
+
+        assertThat(dto.needsAttention().suspectedStoreReviewRobots()).isEqualTo(3L);
+    }
+
     /** The dashboard is how an admin learns anything is wrong; the jobs count failing must not blank it. */
     @Test
     void overview_stillLoadsWhenTheBackgroundJobsCountFails() {

@@ -160,7 +160,10 @@ public class AdminDtos {
             OverdueHoldsDto importHoldsOverdue,
             // Appended. Scheduled jobs that crashed, partly failed or missed their schedule
             // (Background jobs page, V318): a broken sweep fails customers quietly otherwise.
-            long backgroundJobsNeedingAttention
+            long backgroundJobsNeedingAttention,
+            // Appended. Customer accounts that look like the ones app-store review creates
+            // (StoreReviewRobotRule); a person confirms on Users before they are marked internal.
+            long suspectedStoreReviewRobots
     ) {}
 
     /** Holds of one kind past the 48-hour promise; {@code oldestHeldSince} is null when none are. */

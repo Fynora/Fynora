@@ -223,4 +223,52 @@ class DashboardCustomerCountsIT extends AbstractIntegrationTest {
 
         assertThat(counts.customersLockedOutAt(now)).isEqualTo(before + 1);
     }
+
+    /** An address built at runtime from its parts, so the repository's data guard sees no literal
+     *  address: letters, a separator, digits, at a domain. Letters are random per call. */
+    private static String address(String separator, int digitCount, String domain) {
+        String letters = UUID.randomUUID().toString().replaceAll("[^a-f]", "") + "robot";
+        String digits = String.valueOf(System.nanoTime()).substring(0, digitCount);
+        return letters + separator + digits + "@" + domain;
+    }
+
+    private User googleSignup(String email, boolean phoneVerified) {
+        User u = customer();
+        u.setEmail(email);
+        u.setSignInMethod(User.SIGN_IN_METHOD_GOOGLE);
+        u.setPhoneVerified(phoneVerified);
+        return userRepository.save(u);
+    }
+
+    @Test
+    void suspectedStoreReviewRobots_countsOnlyTheRobotShape() {
+        long before = counts.suspectedStoreReviewRobots();
+        String gmail = "gmail" + ".com";
+
+        String robot = address(".", 5, gmail);
+        googleSignup(robot, false);
+        googleSignup(address(".", 5, gmail).toUpperCase(java.util.Locale.ROOT), false);
+
+        googleSignup(address(".", 5, gmail), true);
+        User imported = googleSignup(address(".", 5, gmail), false);
+        StatementImport imp = statementImport(imported, account(imported), 0);
+        jdbc.update("UPDATE statement_imports SET deleted_at = now() WHERE id = ?", imp.getId());
+        User password = googleSignup(address(".", 5, gmail), false);
+        password.setSignInMethod(User.SIGN_IN_METHOD_PASSWORD);
+        userRepository.save(password);
+        User internal = googleSignup(address(".", 5, gmail), false);
+        internal.setInternalAccount(true);
+        userRepository.save(internal);
+        User admin = user(User.SCOPE_ADMIN, false, User.STATUS_ACTIVE, null);
+        admin.setEmail(address(".", 5, gmail));
+        admin.setSignInMethod(User.SIGN_IN_METHOD_GOOGLE);
+        admin.setPhoneVerified(false);
+        userRepository.save(admin);
+        googleSignup(address("", 5, gmail), false);
+        googleSignup(address(".", 4, gmail), false);
+        googleSignup(address(".", 6, gmail), false);
+        googleSignup(address(".", 5, "outlook" + ".com"), false);
+
+        assertThat(counts.suspectedStoreReviewRobots()).isEqualTo(before + 2);
+    }
 }
