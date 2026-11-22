@@ -110,4 +110,16 @@ describe('RecentImportsPanel', () => {
 
     await waitFor(() => expect(screen.getByRole('link', { name: /import health/i })).toHaveAttribute('href', '/import-health'));
   });
+
+  it('asks the backend for customers only when customersOnly is set, and for everything otherwise', async () => {
+    vi.mocked(adminSystemApi.recentImports).mockResolvedValue([]);
+
+    const { unmount } = renderPanel({ customersOnly: true });
+    await waitFor(() => expect(adminSystemApi.recentImports).toHaveBeenCalledWith(true));
+    unmount();
+
+    vi.mocked(adminSystemApi.recentImports).mockClear();
+    renderPanel();
+    await waitFor(() => expect(adminSystemApi.recentImports).toHaveBeenCalledWith(false));
+  });
 });

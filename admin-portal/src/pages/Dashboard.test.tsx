@@ -442,6 +442,8 @@ describe('Dashboard — bands, gates and customer data', () => {
     renderPage();
 
     expect(await screen.findByText('HDFC')).toBeInTheDocument();
+    // Customers only, like every count on home.
+    expect(adminSystemApi.recentImports).toHaveBeenCalledWith(true);
     expect(screen.queryByText(/customer\.private@example\.com/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Statement of A Customer/)).not.toBeInTheDocument();
     expect(within(screen.getByRole('main')).getByRole('link', { name: /import health/i }))

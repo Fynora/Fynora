@@ -17,17 +17,21 @@ import { adminSystemApi } from '../api/endpoints';
  * `hideCustomer` is for the admin home: each row names the bank and format instead of the
  * customer's email and the file name (a file name can carry a customer's name or account number).
  * A failed request says so, rather than "No statement imports recorded yet", which would be false
- * for an admin the endpoint refused.
+ * for an admin the endpoint refused. `customersOnly` (also the admin home) leaves staff and internal
+ * accounts' imports out, the same rule as the home's counts.
  */
-export function RecentImportsPanel({ limit, viewAllTo, viewAllLabel = 'View all', hideCustomer = false }: {
+export function RecentImportsPanel({
+  limit, viewAllTo, viewAllLabel = 'View all', hideCustomer = false, customersOnly = false,
+}: {
   limit?: number;
   viewAllTo?: string;
   viewAllLabel?: string;
   hideCustomer?: boolean;
+  customersOnly?: boolean;
 }) {
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['admin-recent-imports'],
-    queryFn: () => adminSystemApi.recentImports(),
+    queryKey: ['admin-recent-imports', customersOnly],
+    queryFn: () => adminSystemApi.recentImports(customersOnly),
   });
 
   const rows = limit ? data?.slice(0, limit) : data;

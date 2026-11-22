@@ -463,7 +463,10 @@ export const adminSystemApi = {
   // Admin Portal Phase 7 -- the closest honest equivalent to a background-job monitor this
   // codebase has (see RecentImportDto's doc comment for why). Shares this page's SYSTEM_SETTINGS
   // gate rather than a new permission.
-  recentImports: () => api.get<RecentImportDto[]>('/admin/system/recent-imports').then((r) => r.data),
+  /** customersOnly: the admin home's list, staff and internal accounts left out (the same rule as
+   *  its counts). System Health lists every import. */
+  recentImports: (customersOnly = false) =>
+    api.get<RecentImportDto[]>('/admin/system/recent-imports', { params: { customersOnly } }).then((r) => r.data),
 };
 
 // Platform Diagnostics -- deliberately NOT an observability platform, see PlatformDiagnosticsDto's

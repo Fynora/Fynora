@@ -519,7 +519,7 @@ function DashboardContent() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           <div className="lg:col-span-3">
             {canSeeDiagnostics && (
-              <RecentImportsPanel limit={5} hideCustomer viewAllTo="/import-health" viewAllLabel="Import Health" />
+              <RecentImportsPanel limit={5} hideCustomer customersOnly viewAllTo="/import-health" viewAllLabel="Import Health" />
             )}
           </div>
           <div className="lg:col-span-2">
