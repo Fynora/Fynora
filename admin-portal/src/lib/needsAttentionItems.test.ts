@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { needsAttentionItems } from './needsAttentionItems';
+import { canOpenLink, needsAttentionItems } from './needsAttentionItems';
 import type { NeedsAttentionDto } from '../types';
 
 function data(overrides: Partial<NeedsAttentionDto> = {}): NeedsAttentionDto {
@@ -144,5 +144,44 @@ describe('needsAttentionItems', () => {
     ]);
     expect(needsAttentionItems(data({ backgroundJobsNeedingAttention: 3 }))[0].label)
       .toBe('background jobs need attention');
+  });
+
+  it('adds a store-review robots row last, linking to Users filtered to them', () => {
+    const items = needsAttentionItems(data({ lockedAccounts: 1, suspectedStoreReviewRobots: 3 }));
+
+    expect(items[items.length - 1]).toEqual(expect.objectContaining({
+      count: 3,
+      label: 'new accounts look like store-review robots',
+      to: '/users?storeReviewRobots=true',
+      linkLabel: 'Review on Users',
+      linkPermission: 'USER_VIEW',
+    }));
+    expect(needsAttentionItems(data({ suspectedStoreReviewRobots: 1 }))[0].label)
+      .toBe('new account looks like a store-review robot');
+  });
+
+  it('names the permission each link needs, matching the page it opens', () => {
+    const items = needsAttentionItems(data({
+      statementsHeldForTrustReview: 1, backgroundJobsNeedingAttention: 1, importsWithSkippedRowsToday: 1, lockedAccounts: 1,
+    }));
+    const byTo = Object.fromEntries(items.map((i) => [i.to, i.linkPermission]));
+
+    expect(byTo['/needs-a-decision']).toEqual(['IMPORT_TRIAGE_MANAGE', 'TRUST_REVIEW_MANAGE']);
+    expect(byTo['/background-jobs']).toBe('PLATFORM_DIAGNOSTICS_VIEW');
+    expect(byTo['/diagnostics']).toBe('PLATFORM_DIAGNOSTICS_VIEW');
+    expect(byTo['/users']).toBe('USER_VIEW');
+  });
+
+  it('canOpenLink: a single permission must be held; any one of several is enough; no link, no', () => {
+    const [held] = needsAttentionItems(data({ statementsHeldForTrustReview: 1 }));
+    const [locked] = needsAttentionItems(data({ lockedAccounts: 1 }));
+    const [review] = needsAttentionItems(data({ transactionsNeedingCategoryReview: 1 }));
+    const holds = (...ps: string[]) => (p: string) => ps.includes(p);
+
+    expect(canOpenLink(held, holds('TRUST_REVIEW_MANAGE'))).toBe(true);
+    expect(canOpenLink(held, holds('PLATFORM_STATS_VIEW'))).toBe(false);
+    expect(canOpenLink(locked, holds('USER_VIEW'))).toBe(true);
+    expect(canOpenLink(locked, holds())).toBe(false);
+    expect(canOpenLink(review, holds('USER_VIEW'))).toBe(false);
   });
 });

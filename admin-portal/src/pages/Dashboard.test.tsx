@@ -324,7 +324,27 @@ describe('Dashboard — needs attention: open holds', () => {
     } as any);
     vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
     vi.mocked(adminSystemApi.health).mockReset();
+    // The two hold permissions open Needs a decision; a link shows only to an admin who can open it.
+    mockAuth(['PLATFORM_STATS_VIEW', 'IMPORT_TRIAGE_MANAGE', 'TRUST_REVIEW_MANAGE']);
+  });
+
+  it('shows a hold count without its link to an admin who cannot open Needs a decision', async () => {
     mockAuth(['PLATFORM_STATS_VIEW']);
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview({
+      needsAttention: {
+        importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0,
+        transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 2, importsHeldForReview: 0,
+        suspectedStoreReviewRobots: 3,
+      },
+    }));
+
+    renderPage();
+
+    expect(await screen.findByText(/statements are waiting for trust review/)).toBeInTheDocument();
+    expect(screen.getByText('new accounts look like store-review robots')).toBeInTheDocument();
+    const main = within(screen.getByRole('main'));
+    expect(main.queryByRole('link', { name: /Open Needs a decision/i })).not.toBeInTheDocument();
+    expect(main.queryByRole('link', { name: /Review on Users/i })).not.toBeInTheDocument();
   });
 
   // Each of these is a user who was told they would hear back within 48 hours. The home screen is

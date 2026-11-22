@@ -12,7 +12,7 @@ import { PlatformActivityChart } from '../components/PlatformActivityChart';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useDashboardOverview } from '../hooks/useDashboardOverview';
 import { useActivityTrend } from '../hooks/useActivityTrend';
-import { needsAttentionItems } from '../lib/needsAttentionItems';
+import { canOpenLink, needsAttentionItems } from '../lib/needsAttentionItems';
 import { adminStatsApi, adminSystemApi, adminDashboardApi } from '../api/endpoints';
 import type { AlertDto, ProviderStatusDto, NeedsAttentionDto, ActivationFunnelDto } from '../types';
 
@@ -102,6 +102,7 @@ function computeDelta(today: number, yesterday: number, goodDirection: 'up' | 'd
  * is zero, the section shows a calm "nothing needs attention" line instead of empty tiles.
  */
 function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
+  const { hasPermission } = useAdminAuth();
   const items = needsAttentionItems(data);
 
   if (items.length === 0) {
@@ -115,7 +116,9 @@ function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      {items.map(({ count, icon: Icon, label, to, linkLabel, overdue }) => (
+      {items.map((item) => {
+        const { count, icon: Icon, label, to, linkLabel, overdue } = item;
+        return (
         <div key={label} data-overdue={overdue ? 'true' : undefined}
           className={`flex items-start gap-3 rounded-lg px-3.5 py-3 ${overdue ? 'bg-danger-bg' : 'bg-warning-bg'}`}>
           <Icon size={16} className={`flex-shrink-0 mt-0.5 ${overdue ? 'text-danger' : 'text-warning'}`} />
@@ -123,14 +126,15 @@ function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
             <p className={`text-sm ${overdue ? 'text-danger' : 'text-warning'}`}>
               <span className="font-mono font-bold">{count}</span> {label}
             </p>
-            {to && (
+            {to && canOpenLink(item, hasPermission) && (
               <Link to={to} className={`text-xs font-medium underline underline-offset-2 ${overdue ? 'text-danger' : 'text-warning'}`}>
                 {linkLabel} →
               </Link>
             )}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

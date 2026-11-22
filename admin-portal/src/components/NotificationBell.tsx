@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { useDashboardOverview } from '../hooks/useDashboardOverview';
-import { needsAttentionItems } from '../lib/needsAttentionItems';
+import { canOpenLink, needsAttentionItems } from '../lib/needsAttentionItems';
+import { useAdminAuth } from '../context/AdminAuthContext';
 import type { AlertDto } from '../types';
 
 function AlertRow({ alert }: { alert: AlertDto }) {
@@ -28,6 +29,7 @@ function AlertRow({ alert }: { alert: AlertDto }) {
  */
 export function NotificationBell() {
   const { data } = useDashboardOverview();
+  const { hasPermission } = useAdminAuth();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -84,7 +86,9 @@ export function NotificationBell() {
                   a user waiting on a person -- below the fold of this panel, which is the same
                   "nobody saw it" failure the hold rows exist to fix. */}
               {criticalAlerts.map((alert) => <AlertRow key={alert.title} alert={alert} />)}
-              {attentionItems.map(({ count: itemCount, icon: Icon, label, to, linkLabel, overdue }) => (
+              {attentionItems.map((item) => {
+                const { count: itemCount, icon: Icon, label, to, linkLabel, overdue } = item;
+                return (
                 <div key={label} data-overdue={overdue ? 'true' : undefined}
                   className={`flex items-start gap-2.5 px-4 py-2.5 ${overdue ? 'bg-danger-bg' : ''}`}>
                   <Icon size={14} className={`flex-shrink-0 mt-0.5 ${overdue ? 'text-danger' : 'text-warning'}`} />
@@ -92,7 +96,7 @@ export function NotificationBell() {
                     <p className="text-xs text-ink">
                       <span className="font-mono font-bold">{itemCount}</span> {label}
                     </p>
-                    {to && (
+                    {to && canOpenLink(item, hasPermission) && (
                       <Link
                         to={to}
                         onClick={() => setOpen(false)}
@@ -103,7 +107,8 @@ export function NotificationBell() {
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
               {otherAlerts.map((alert) => <AlertRow key={alert.title} alert={alert} />)}
             </>
           )}

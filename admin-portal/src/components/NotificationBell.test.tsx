@@ -4,10 +4,25 @@ import { MemoryRouter } from 'react-router-dom';
 import { NotificationBell } from './NotificationBell';
 import { useDashboardOverview } from '../hooks/useDashboardOverview';
 import type { OperationalDashboardDto } from '../types';
+import { useAdminAuth } from '../context/AdminAuthContext';
+import { mockAdminAuthState } from '../test/mockAdminAuth';
 
 vi.mock('../hooks/useDashboardOverview', () => ({
   useDashboardOverview: vi.fn(),
 }));
+vi.mock('../context/AdminAuthContext', () => ({
+  useAdminAuth: vi.fn(),
+}));
+
+/** Every permission a waiting row's link can need, unless a test narrows it. */
+const ALL_LINK_PERMISSIONS = ['TRUST_REVIEW_MANAGE', 'IMPORT_TRIAGE_MANAGE', 'PLATFORM_DIAGNOSTICS_VIEW', 'USER_VIEW'];
+
+function mockAuth(permissions: string[]) {
+  vi.mocked(useAdminAuth).mockReturnValue(mockAdminAuthState({
+    hasPermission: (p: string) => permissions.includes(p),
+    permissions,
+  }));
+}
 
 function overview(overrides: Partial<OperationalDashboardDto> = {}): OperationalDashboardDto {
   return {
@@ -36,6 +51,39 @@ function renderBell() {
 describe('NotificationBell', () => {
   beforeEach(() => {
     vi.mocked(useDashboardOverview).mockReset();
+    mockAuth(ALL_LINK_PERMISSIONS);
+  });
+
+  it('shows the robots row, and a hold row without its link to an admin who cannot open Needs a decision', () => {
+    vi.mocked(useDashboardOverview).mockReturnValue({
+      data: overview({
+        needsAttention: { importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0, transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 1, importsHeldForReview: 0, suspectedStoreReviewRobots: 2 },
+      }),
+    } as never);
+    mockAuth(['PLATFORM_STATS_VIEW']);
+
+    renderBell();
+    fireEvent.click(screen.getByRole('button', { name: /need/ }));
+
+    expect(screen.getByText('statement is waiting for trust review')).toBeInTheDocument();
+    expect(screen.getByText('new accounts look like store-review robots')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open Needs a decision/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Review on Users/i })).not.toBeInTheDocument();
+  });
+
+  it('shows each link to an admin who can open its page', () => {
+    vi.mocked(useDashboardOverview).mockReturnValue({
+      data: overview({
+        needsAttention: { importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0, transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 1, importsHeldForReview: 0, suspectedStoreReviewRobots: 2 },
+      }),
+    } as never);
+    mockAuth(['PLATFORM_STATS_VIEW', 'TRUST_REVIEW_MANAGE', 'USER_VIEW']);
+
+    renderBell();
+    fireEvent.click(screen.getByRole('button', { name: /need/ }));
+
+    expect(screen.getByRole('link', { name: /Open Needs a decision/i })).toHaveAttribute('href', '/needs-a-decision');
+    expect(screen.getByRole('link', { name: /Review on Users/i })).toHaveAttribute('href', '/users?storeReviewRobots=true');
   });
 
   it('renders nothing while overview data is unavailable (loading, or no PLATFORM_STATS_VIEW)', () => {
