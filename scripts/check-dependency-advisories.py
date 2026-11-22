@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when a JS app has a shipped-code advisory nobody has explicitly accepted.
+"""Fails when an app has a shipped-code advisory nobody has explicitly accepted.
 
 WHY THIS EXISTS
 ---------------
@@ -28,15 +28,42 @@ Note `--omit=dev` is NOT the same as "does not run on a user's device" for the m
 CLI toolchain is a transitive dependency of the `expo` package itself, which is a production
 dependency, so build-time tooling appears in a production audit. The allowlist says so explicitly
 rather than leaving the next reader to work it out.
+
+THE BACKEND (added 2026-11-22, audit D-02)
+------------------------------------------
+`backend` is checked the same way, with a different source. Maven has no `npm audit`, and
+Dependabot does not cover the gap: GitHub's dependency graph for backend/pom.xml listed 41 Maven
+packages on 2026-11-22, while the backend ships 271, so libraries pulled in indirectly raise no
+alert at all. That day 14 of them had published advisories (Jackson, Netty, the PostgreSQL driver,
+okhttp and others), none of which had ever surfaced. So this asks Maven for the full resolved
+runtime list (`mvn dependency:list -DincludeScope=runtime`, i.e. compile and runtime scope, what
+goes into the jar; test scope plays the part `dev` plays for npm) and queries every artifact
+against OSV.dev, which publishes GitHub's reviewed advisories among others. Same rule after that:
+accepted here with a reason, or the build fails.
 """
 
 import json
+import re
 import subprocess
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-APPS = ["frontend", "admin-portal", "mobile"]
+APPS = ["frontend", "admin-portal", "mobile", "backend"]
+MAVEN_APP = "backend"
+
+# Warm cache: about 10s. A cold runner also downloads maven-dependency-plugin first. Generous, but
+# finite: a hang fails loudly instead of eating the job's whole timeout.
+MAVEN_TIMEOUT_SECONDS = 300
+OSV_QUERYBATCH_URL = "https://api.osv.dev/v1/querybatch"
+OSV_QUERY_URL = "https://api.osv.dev/v1/query"
+OSV_VULN_URL = "https://api.osv.dev/v1/vulns/"
+OSV_TIMEOUT_SECONDS = 60
+# OSV documents 1,000 queries per batch; the backend has fewer than 300 artifacts.
+OSV_BATCH_SIZE = 500
 
 # `npm audit` hits the registry for advisory data; a stalled registry response otherwise hangs this
 # subprocess forever with nothing to kill it -- observed for real in CI (2026-09-04): this step
@@ -187,6 +214,39 @@ ACCEPTED = [
         "and delete this entry. Re-check at once if app code, or a runtime part of a package the "
         "app bundles, starts importing minimatch: repeat the sourcemap search above.",
     ),
+    # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
+    # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to
+    # move to on the Spring line Boot 3.5 uses.
+    Accepted(
+        "GHSA-j9f9-w8pj-32f8",
+        {"backend"},
+        "spring-webmvc: Server-Sent Events stream corruption while rendering view fragments",
+        "Affects Spring MVC and WebFlux apps that stream view fragments over Server-Sent Events. "
+        "The backend renders no views: on 2026-11-22 nothing under backend/src/main mentions "
+        "SseEmitter, ServerSentEvent, FragmentsRendering, ModelAndView or a ViewResolver, and "
+        "backend/pom.xml has no template engine and no webflux starter. Every controller is a "
+        "@RestController; none is a plain @Controller. spring-webmvc 6.2.19 is what Spring Boot 3.5.16 manages, "
+        "and 3.5.16 is the newest 3.5.x release (checked 2026-11-22). OSV lists 6.2.19 as the last "
+        "affected 6.2 release with no open-source 6.2 fix; the first fixed release is 7.0.9, i.e. "
+        "Spring Framework 7, which means moving to Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), or a Boot 3.5 "
+        "release manages a fixed spring-webmvc, delete this entry. Re-check at once if backend code "
+        "starts streaming Server-Sent Events or rendering views.",
+    ),
+    Accepted(
+        "GHSA-pc63-qcmh-9cmg",
+        {"backend"},
+        "spring-webmvc: improper path limitation in XsltView (SSRF, remote code execution)",
+        "Needs XsltView, plus a \"/**\" mapping that renders a view whose name is not set "
+        "explicitly. Nothing under backend/src/main mentions XsltView, ModelAndView or a "
+        "ViewResolver (checked 2026-11-22); the backend renders no views at all, and every "
+        "controller is a @RestController. No open-source fix exists on the 6.2 line Spring Boot "
+        "3.5.16 manages (6.2.19 is the last affected release, 3.5.16 the newest Boot 3.5.x); the "
+        "first fixed release is 7.0.9, i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), or a Boot 3.5 "
+        "release manages a fixed spring-webmvc, delete this entry. Re-check at once if backend code "
+        "adds XsltView or any server-side view rendering.",
+    ),
     # GHSA-fc5q-39xc-vjpf (picomatch: ReDoS through single-branch repeated extglobs) was accepted here
     # for mobile on 2026-11-18 and removed on 2026-11-20: GitHub WITHDREW the advisory at 15:38 UTC
     # on 2026-11-18 (its title now begins "Withdrawn Advisory"), `npm audit` stopped reporting it,
@@ -283,22 +343,122 @@ def advisories(report, dev_paths=None):
     return found
 
 
+# One line of `mvn dependency:list` output, e.g.
+#   "   com.fasterxml.jackson.core:jackson-core:jar:2.21.8:compile -- module com.fasterxml..."
+# groupId:artifactId:type[:classifier]:version:scope. The classifier is optional, so the version is
+# the second-to-last field before the scope.
+MAVEN_LINE = re.compile(r"^\s+([\w.\-]+):([\w.\-]+):[\w.\-]+(?::[\w.\-]+)?:([\w.\-]+):(compile|runtime)\b")
+
+
+def maven_runtime_artifacts():
+    """(groupId, artifactId, version) for everything the backend ships: Maven's resolved compile and
+    runtime scope, after dependencyManagement and conflict resolution -- the versions that actually
+    land in the jar, not the ones each library declares."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "dependencies.txt"
+        cmd = ["./mvnw", "-B", "-q", "--no-transfer-progress", "dependency:list",
+               "-DincludeScope=runtime", f"-DoutputFile={out}"]
+        proc = subprocess.run(cmd, cwd=REPO_ROOT / MAVEN_APP, capture_output=True, text=True,
+                              timeout=MAVEN_TIMEOUT_SECONDS)
+        if proc.returncode != 0 or not out.exists():
+            raise RuntimeError(f"mvn dependency:list failed (exit {proc.returncode}):\n"
+                               f"{(proc.stdout + proc.stderr)[-2000:]}")
+        artifacts = set()
+        for line in out.read_text().splitlines():
+            m = MAVEN_LINE.match(line)
+            if m:
+                artifacts.add((m.group(1), m.group(2), m.group(3)))
+    # An empty list would make every check below pass while checking nothing.
+    if not artifacts:
+        raise RuntimeError("mvn dependency:list resolved no runtime artifacts; refusing to report clean")
+    return sorted(artifacts)
+
+
+def osv_request(url, body=None):
+    """GET (body None) or POST JSON to OSV. Retries a timeout or a 5xx/429 twice; anything else, or a
+    third failure, raises: an unreachable advisory database must fail the check, never pass it."""
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"User-Agent": "fynora-dependency-advisories"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        try:
+            request = urllib.request.Request(url, data=data, headers=headers)
+            with urllib.request.urlopen(request, timeout=OSV_TIMEOUT_SECONDS) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as e:
+            if attempt == max_attempts or not (e.code == 429 or e.code >= 500):
+                raise RuntimeError(f"OSV request to {url} failed: HTTP {e.code}") from e
+        except (urllib.error.URLError, TimeoutError) as e:
+            if attempt == max_attempts:
+                raise RuntimeError(f"OSV request to {url} failed {max_attempts} times: {e}") from e
+        print(f"OSV request failed (attempt {attempt}/{max_attempts}), retrying...", file=sys.stderr)
+    raise AssertionError("unreachable")
+
+
+def osv_ids_for(artifacts):
+    """Advisory id -> set of "group:artifact:version" it was reported for."""
+    found = {}
+
+    def record(ids, art):
+        for vid in ids:
+            found.setdefault(vid, set()).add(":".join(art))
+
+    for i in range(0, len(artifacts), OSV_BATCH_SIZE):
+        chunk = artifacts[i:i + OSV_BATCH_SIZE]
+        queries = [{"package": {"ecosystem": "Maven", "name": f"{g}:{a}"}, "version": v}
+                   for g, a, v in chunk]
+        results = osv_request(OSV_QUERYBATCH_URL, {"queries": queries}).get("results", [])
+        if len(results) != len(chunk):
+            raise RuntimeError(f"OSV answered {len(results)} of {len(chunk)} queries")
+        for art, query, result in zip(chunk, queries, results):
+            record([v["id"] for v in result.get("vulns", [])], art)
+            # A package with many advisories is paged; follow the pages rather than silently
+            # checking only the first.
+            token = result.get("next_page_token")
+            while token:
+                page = osv_request(OSV_QUERY_URL, {**query, "page_token": token})
+                record([v["id"] for v in page.get("vulns", [])], art)
+                token = page.get("next_page_token")
+    return found
+
+
+def maven_advisories():
+    """Same shape as advisories(): id -> (severity, title), for the backend's shipped artifacts.
+    Advisories OSV marks withdrawn are dropped, as `npm audit` drops them."""
+    artifacts = maven_runtime_artifacts()
+    found = {}
+    for vid, where in sorted(osv_ids_for(artifacts).items()):
+        vuln = osv_request(OSV_VULN_URL + vid)
+        if vuln.get("withdrawn"):
+            continue
+        severity = (vuln.get("database_specific") or {}).get("severity") or "unknown"
+        title = f"{vuln.get('summary') or vid} [{', '.join(sorted(where))}]"
+        found[vid] = (severity.lower(), title)
+    return found, len(artifacts)
+
+
 def main():
     apps = sys.argv[1:] or APPS
     unexpected = []
     stale = []
 
     for app in apps:
-        if not (REPO_ROOT / app / "package.json").exists():
+        if app == MAVEN_APP:
+            shipped, artifact_count = maven_advisories()
+            print(f"\n{app}: {len(shipped)} distinct advisory(ies) in shipped code "
+                  f"({artifact_count} runtime artifacts checked against OSV)")
+        elif not (REPO_ROOT / app / "package.json").exists():
             print(f"  {app}: no package.json, skipping")
             continue
+        else:
+            report = audit(app)
+            dev_total = report.get("metadata", {}).get("vulnerabilities", {}).get("total", 0)
+            shipped = advisories(report, dev_only_nodes(app))
 
-        report = audit(app)
-        dev_total = report.get("metadata", {}).get("vulnerabilities", {}).get("total", 0)
-        shipped = advisories(report, dev_only_nodes(app))
-
-        print(f"\n{app}: {len(shipped)} distinct advisory(ies) in shipped code "
-              f"({dev_total} total entries including dev tooling)")
+            print(f"\n{app}: {len(shipped)} distinct advisory(ies) in shipped code "
+                  f"({dev_total} total entries including dev tooling)")
 
         for ghsa, (severity, title) in sorted(shipped.items()):
             accepted = ACCEPTED_BY_GHSA.get(ghsa)

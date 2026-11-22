@@ -17,8 +17,12 @@ name: Container image scan (nightly)
 #
 # SCOPE, deliberately narrow
 #   * `--pkg-types os`: OS packages only. Trivy can also scan the Java dependencies inside
-#     app.jar, but that duplicates Dependabot's Maven coverage and would report every finding
-#     twice -- the alert-fatigue failure the tooling review warns about.
+#     app.jar, but those are already gated: scripts/check-dependency-advisories.py checks every
+#     runtime Maven artifact against OSV in ci.yml's backend job (audit D-02, 2026-11-22). Scanning
+#     them here too would report every finding twice -- the alert-fatigue failure the tooling
+#     review warns about. (This line used to name Dependabot as that coverage. Dependabot sees only
+#     what GitHub's dependency graph lists for pom.xml, 41 of 271 runtime artifacts on 2026-11-22,
+#     which is why the script check exists.)
 #   * `--severity HIGH,CRITICAL --ignore-unfixed`: only findings with a fix available. A CVE with
 #     no fix is not actionable, and a job that fails on it stays red until upstream ships one.
 #   * Exceptions live in .trivyignore, one entry per CVE, each with a reason and a review date.

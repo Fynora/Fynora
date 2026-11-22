@@ -102,7 +102,7 @@ SHARED_CONFIG_FILES = (
     ".jscpd.json",                                 # duplication-scan's own config
     "package.json",                                # root -- `npm run dupes` runs from here
     "package-lock.json",                           # root -- same
-    "scripts/check-dependency-advisories.py",       # called by both the admin-portal and mobile jobs
+    "scripts/check-dependency-advisories.py",       # called by the frontend, admin-portal, mobile and backend jobs
     "scripts/check-reconciliation-benchmark.py",    # the reconciliation-benchmark job's own gate script
 )
 
