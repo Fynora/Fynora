@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldBan, ShieldCheck, Plus } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
@@ -9,6 +9,7 @@ import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { Pagination } from '../components/Pagination';
 import { FilterBar } from '../components/FilterBar';
 import { SuspendDialog } from '../components/SuspendDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useSavedViews } from '../hooks/useSavedViews';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useNotify } from '../context/NotificationContext';
@@ -182,11 +183,13 @@ interface UserFilterValues {
   lastActiveTo: string;
   importsMin: string;
   importsMax: string;
+  /** 'true': only accounts that look like the ones app-store review creates (admin home's row). */
+  storeReviewRobots: string;
 }
 
 const NO_FILTERS: UserFilterValues = {
   q: '', status: '', plan: '', bankId: '', joinedFrom: '', joinedTo: '',
-  lastActiveFrom: '', lastActiveTo: '', importsMin: '', importsMax: '',
+  lastActiveFrom: '', lastActiveTo: '', importsMin: '', importsMax: '', storeReviewRobots: '',
 };
 
 const TEXT_FILTERS = ['q', 'status', 'plan', 'bankId', 'joinedFrom', 'joinedTo', 'lastActiveFrom', 'lastActiveTo'] as const;
@@ -203,6 +206,7 @@ export function toListParams(filters: UserFilterValues, page: number, size: numb
     const value = filters[key].trim();
     if (value !== '' && Number.isInteger(Number(value))) params[key] = Number(value);
   }
+  if (filters.storeReviewRobots === 'true') params.storeReviewRobots = true;
   params.page = page;
   params.size = size;
   return params;
@@ -224,7 +228,14 @@ function UsersTable() {
   const queryClient = useQueryClient();
   const notify = useNotify();
 
-  const [filters, setFilters] = useState<UserFilterValues>(NO_FILTERS);
+  // The admin home's robots row links here with ?storeReviewRobots=true.
+  const [searchParams] = useSearchParams();
+  const [filters, setFilters] = useState<UserFilterValues>(() => ({
+    ...NO_FILTERS,
+    storeReviewRobots: searchParams.get('storeReviewRobots') === 'true' ? 'true' : '',
+  }));
+  const canMarkInternal = hasPermission('USER_UPDATE');
+  const [confirmMarkRobots, setConfirmMarkRobots] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [page, setPage] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
@@ -265,6 +276,21 @@ function UsersTable() {
       notify.success('User suspended.');
     },
     onError: (err: any) => notify.error(err?.response?.data?.message ?? 'Failed to suspend user.'),
+  });
+  // Marks the accounts on screen; the server re-checks each against the robot rule and skips the
+  // rest, so a stale list cannot touch a real customer.
+  const markRobotsMutation = useMutation({
+    mutationFn: (ids: string[]) => adminUsersApi.markStoreReviewRobotsInternal(ids),
+    onSuccess: ({ marked, skipped }) => {
+      setConfirmMarkRobots(false);
+      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-dashboard-overview'] });
+      notify.success(`Marked ${marked} as internal.${skipped > 0 ? ` ${skipped} skipped: no longer looked like a robot.` : ''}`);
+    },
+    onError: (err: any) => {
+      setConfirmMarkRobots(false);
+      notify.error(err?.response?.data?.message ?? 'Failed to mark the accounts internal.');
+    },
   });
   const reactivateMutation = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason?: string }) => adminUsersApi.reactivate(id, reason),
@@ -443,6 +469,13 @@ function UsersTable() {
           { type: 'date', key: 'lastActiveTo', label: 'Last active to', value: filters.lastActiveTo, onChange: (v) => setFilter('lastActiveTo', v) },
           { type: 'number', key: 'importsMin', label: 'Imports min', min: 0, value: filters.importsMin, onChange: (v) => setFilter('importsMin', v) },
           { type: 'number', key: 'importsMax', label: 'Imports max', min: 0, value: filters.importsMax, onChange: (v) => setFilter('importsMax', v) },
+          {
+            type: 'select', key: 'storeReviewRobots', value: filters.storeReviewRobots,
+            onChange: (v) => setFilter('storeReviewRobots', v),
+            placeholder: 'All accounts',
+            label: 'Filter store-review robots',
+            options: [{ label: 'Looks like a store-review robot', value: 'true' }],
+          },
         ]}
         onApply={runSearch}
         savedViews={{
@@ -452,7 +485,16 @@ function UsersTable() {
           onSave: savedViews.save,
           onDelete: savedViews.remove,
         }}
-        trailingActions={canCreate && !showCreate ? (
+        trailingActions={filters.storeReviewRobots === 'true' && canMarkInternal && (data?.content.length ?? 0) > 0 ? (
+          <button
+            type="button"
+            disabled={markRobotsMutation.isPending}
+            onClick={() => setConfirmMarkRobots(true)}
+            className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-on-primary text-sm font-semibold rounded-lg px-4 py-2.5 flex-shrink-0"
+          >
+            Mark these {data?.content.length} internal
+          </button>
+        ) : canCreate && !showCreate ? (
           <button
             type="button"
             onClick={() => {
@@ -508,6 +550,17 @@ function UsersTable() {
             suspendMutation.mutate({ id, reason, message });
           }}
           onCancel={() => setConfirmSuspend(null)}
+        />
+      )}
+
+      {confirmMarkRobots && data && (
+        <ConfirmDialog
+          title={`Mark ${data.content.length} ${data.content.length === 1 ? 'account' : 'accounts'} internal?`}
+          message="They will be left out of every admin count, as testers are. The accounts keep working, and you can undo this on each user's page. Any account that no longer looks like a store-review robot is skipped."
+          confirmLabel="Mark internal"
+          busy={markRobotsMutation.isPending}
+          onConfirm={() => markRobotsMutation.mutate(data.content.map((u) => u.id))}
+          onCancel={() => setConfirmMarkRobots(false)}
         />
       )}
     </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
@@ -51,9 +51,20 @@ const STATUS_TONE: Record<SupportTicketStatus, string> = {
  * 2026-11-12 it names the admin ("You" for the signed-in one), a Customer column names who raised
  * the ticket, and a Mine / Unclaimed filter narrows the queue.
  */
+const TICKET_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const;
+const CLAIMS = ['MINE', 'UNCLAIMED'] as const;
+
+/** The URL's value when it is one this list knows, else no filter. */
+function knownOr<T extends string>(value: string | null, known: readonly T[]): T | '' {
+  return value !== null && (known as readonly string[]).includes(value) ? (value as T) : '';
+}
+
 function SupportTicketsContent() {
+  // A link from the admin home opens this list already filtered (?status=OPEN, ?claim=MINE); an
+  // unknown value is ignored rather than sent.
+  const [searchParams] = useSearchParams();
   const [page, setPage] = useState(0);
-  const [status, setStatus] = useState<SupportTicketStatus | ''>('');
+  const [status, setStatus] = useState<SupportTicketStatus | ''>(() => knownOr(searchParams.get('status'), TICKET_STATUSES));
   const [category, setCategory] = useState<SupportTicketCategory | ''>('');
   // Staged then applied, same as HeldStatements.tsx's own search-type fields -- a keystroke
   // should not fire a new query on every character, unlike the select filters above, which apply
@@ -61,7 +72,7 @@ function SupportTicketsContent() {
   const [q, setQ] = useState('');
   const [qInput, setQInput] = useState('');
   // Mine / Unclaimed, applied immediately like the other selects.
-  const [claim, setClaim] = useState<'MINE' | 'UNCLAIMED' | ''>('');
+  const [claim, setClaim] = useState<'MINE' | 'UNCLAIMED' | ''>(() => knownOr(searchParams.get('claim'), CLAIMS));
   const canViewUsers = useAdminAuth().hasPermission('USER_VIEW');
 
   const list = useQuery({

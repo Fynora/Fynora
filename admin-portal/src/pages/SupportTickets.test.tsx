@@ -37,11 +37,11 @@ const row: SupportTicketRow = {
   duplicateOfTicketNumber: null,
 };
 
-function renderPage() {
+function renderPage(path = '/support-tickets') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <SupportTickets />
       </MemoryRouter>
     </QueryClientProvider>
@@ -199,5 +199,30 @@ describe('SupportTickets', () => {
     renderPage();
 
     expect(screen.getByText(/oldest first/)).toBeInTheDocument();
+  });
+
+  describe('opened from a home link', () => {
+    beforeEach(() => {
+      mockAuth(['SUPPORT_MANAGE']);
+      vi.mocked(adminSupportTicketApi.list).mockResolvedValue({
+        content: [], page: 0, size: 25, totalElements: 0, totalPages: 0,
+      } as never);
+    });
+
+    it('asks for my tickets when the link says claim=MINE', async () => {
+      renderPage('/support-tickets?claim=MINE');
+      await waitFor(() => expect(adminSupportTicketApi.list).toHaveBeenCalledWith(expect.objectContaining({ claim: 'MINE' })));
+    });
+
+    it('asks for open tickets when the link says status=OPEN', async () => {
+      renderPage('/support-tickets?status=OPEN');
+      await waitFor(() => expect(adminSupportTicketApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'OPEN' })));
+    });
+
+    it('ignores a value it does not know', async () => {
+      renderPage('/support-tickets?status=NOPE&claim=EVERYONE');
+      await waitFor(() => expect(adminSupportTicketApi.list).toHaveBeenCalled());
+      expect(adminSupportTicketApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: undefined, claim: undefined }));
+    });
   });
 });
