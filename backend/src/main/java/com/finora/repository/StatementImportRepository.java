@@ -433,6 +433,21 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
     // closest honest equivalent to a job monitor).
     List<StatementImport> findAllByOrderByImportedAtDesc(Pageable pageable);
 
+    /** The admin home's recent imports: customers only, the same rule as
+     *  {@code DashboardCustomerCounts.CUSTOMER} (a USER-scope account, not marked internal, not
+     *  pending deletion or deleted, not the bootstrap account). Newest first. */
+    @Query("""
+            SELECT s FROM StatementImport s, User u
+             WHERE u.id = s.userId
+               AND u.accountScope = 'USER'
+               AND u.internalAccount = false
+               AND u.status NOT IN ('PENDING_DELETION', 'DELETED')
+               AND u.email <> :bootstrapIdentifier
+             ORDER BY s.importedAt DESC
+            """)
+    List<StatementImport> findCustomerImportsNewestFirst(@Param("bootstrapIdentifier") String bootstrapIdentifier,
+                                                         Pageable pageable);
+
     /**
      * Every import that carries a layout fingerprint, for LayoutIntelligenceService.
      *

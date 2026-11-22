@@ -7,6 +7,7 @@ import com.finora.service.AdminSystemService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -40,7 +41,8 @@ public class AdminSystemController {
     }
 
     @GetMapping("/recent-imports")
-    public ApiResponse<List<RecentImportDto>> recentImports() {
-        return ApiResponse.ok(adminSystemService.recentImports());
+    public ApiResponse<List<RecentImportDto>> recentImports(
+            @RequestParam(defaultValue = "false") boolean customersOnly) {
+        return ApiResponse.ok(adminSystemService.recentImports(customersOnly));
     }
 }

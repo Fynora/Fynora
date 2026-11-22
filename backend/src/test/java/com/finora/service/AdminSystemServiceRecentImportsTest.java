@@ -60,7 +60,7 @@ class AdminSystemServiceRecentImportsTest {
     void recentImports_returnsEmptyList_whenThereAreNoImportsAtAll() {
         when(statementImportRepository.findAllByOrderByImportedAtDesc(any())).thenReturn(List.of());
 
-        assertThat(service.recentImports()).isEmpty();
+        assertThat(service.recentImports(false)).isEmpty();
     }
 
     @Test
@@ -71,7 +71,7 @@ class AdminSystemServiceRecentImportsTest {
         when(statementImportRepository.findAllByOrderByImportedAtDesc(any())).thenReturn(List.of(withSkips, clean));
         when(userRepository.findAllById(any())).thenReturn(List.of(user(userId, "owner@example.com")));
 
-        List<RecentImportDto> result = service.recentImports();
+        List<RecentImportDto> result = service.recentImports(false);
 
         assertThat(result).hasSize(2);
         RecentImportDto messyRow = result.stream().filter(r -> r.fileName().equals("messy.csv")).findFirst().orElseThrow();
@@ -92,7 +92,7 @@ class AdminSystemServiceRecentImportsTest {
         // nothing for that id in that case.
         when(userRepository.findAllById(any())).thenReturn(List.of());
 
-        List<RecentImportDto> result = service.recentImports();
+        List<RecentImportDto> result = service.recentImports(false);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).userEmail()).isEqualTo("Unknown user");
@@ -117,7 +117,7 @@ class AdminSystemServiceRecentImportsTest {
         // A soft-deleted account is filtered out by @SQLRestriction, so findAllById omits it.
         when(accountRepository.findAllById(any())).thenReturn(List.of(live));
 
-        List<RecentImportDto> result = service.recentImports();
+        List<RecentImportDto> result = service.recentImports(false);
 
         assertThat(result.get(0).bankId()).isEqualTo("HDFC");
         assertThat(result.get(0).sourceFormat()).isEqualTo("PDF");

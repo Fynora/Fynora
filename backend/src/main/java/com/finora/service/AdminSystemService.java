@@ -75,9 +75,13 @@ public class AdminSystemService {
     }
 
     @Transactional(readOnly = true)
-    public List<RecentImportDto> recentImports() {
-        List<StatementImport> imports = statementImportRepository.findAllByOrderByImportedAtDesc(
-                PageRequest.of(0, RECENT_IMPORTS_LIMIT));
+    /** @param customersOnly true for the admin home, which counts customers only; System Health
+     *      passes false and lists every import, staff and internal accounts' included. */
+    public List<RecentImportDto> recentImports(boolean customersOnly) {
+        List<StatementImport> imports = customersOnly
+                ? statementImportRepository.findCustomerImportsNewestFirst(
+                        BootstrapService.BOOTSTRAP_IDENTIFIER, PageRequest.of(0, RECENT_IMPORTS_LIMIT))
+                : statementImportRepository.findAllByOrderByImportedAtDesc(PageRequest.of(0, RECENT_IMPORTS_LIMIT));
         if (imports.isEmpty()) return List.of();
 
         List<UUID> userIds = imports.stream().map(StatementImport::getUserId).distinct().toList();

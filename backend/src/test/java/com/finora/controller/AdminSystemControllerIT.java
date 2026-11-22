@@ -154,4 +154,35 @@ class AdminSystemControllerIT extends AbstractIntegrationTest {
         assertThat(row).as("recent-imports row for " + uniqueFileName).isNotNull();
         assertThat(row.get("hadSkippedRows").asBoolean()).isFalse();
     }
+
+    private java.util.Set<String> recentImportIds(User admin, String query) throws Exception {
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/admin/system/recent-imports" + query, HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (JsonNode row : mapper.readTree(response.getBody()).get("data")) ids.add(row.get("id").asText());
+        return ids;
+    }
+
+    /** The admin home asks for customers only (staff and internal accounts left out, the same rule
+     *  as its counts); System Health asks for everything. */
+    @Test
+    void recentImports_customersOnly_leavesOutStaffAndInternalAccounts() throws Exception {
+        User admin = createUser("ADMIN");
+        User customer = createUser("USER");
+        User internal = createUser("USER");
+        internal.setInternalAccount(true);
+        internal = userRepository.save(internal);
+        User staff = createUser("ADMIN");
+        StatementImport fromCustomer = importFor(customer, accountFor(customer), "c-" + UUID.randomUUID() + ".csv", 0);
+        StatementImport fromInternal = importFor(internal, accountFor(internal), "i-" + UUID.randomUUID() + ".csv", 0);
+        StatementImport fromStaff = importFor(staff, accountFor(staff), "s-" + UUID.randomUUID() + ".csv", 0);
+
+        java.util.Set<String> customersOnly = recentImportIds(admin, "?customersOnly=true");
+        assertThat(customersOnly).contains(fromCustomer.getId().toString())
+                .doesNotContain(fromInternal.getId().toString(), fromStaff.getId().toString());
+
+        assertThat(recentImportIds(admin, "")).contains(fromCustomer.getId().toString(),
+                fromInternal.getId().toString(), fromStaff.getId().toString());
+    }
 }
