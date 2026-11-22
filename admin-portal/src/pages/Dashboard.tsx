@@ -320,7 +320,7 @@ function DashboardContent() {
   // Platform Activity chart -- its own query, not folded into useDashboardOverview, since the
   // 7-day trend costs materially more on the backend and only this page needs it (unlike overview
   // data, which NotificationBell also shares). See useActivityTrend's own doc comment.
-  const { data: activityTrend } = useActivityTrend();
+  const { data: activityTrend, isError: activityTrendFailed } = useActivityTrend();
   // Lifetime totals (accounts/statement imports/suspended users) aren't part of the "today"
   // operational view -- kept as a secondary panel below, still backed by the original
   // PLATFORM_STATS_VIEW-gated endpoint rather than duplicated into the new one.
@@ -421,10 +421,11 @@ function DashboardContent() {
       </div>
 
       {/* 1. Waiting on us: people and jobs waiting on an admin, before any figure. */}
-      {!isLoading && data && (
+      {!isLoading && (data || isError) && (
         <section>
           <BandHeading title="Waiting on us" />
-          <NeedsAttentionSection data={data.needsAttention} />
+          {data ? <NeedsAttentionSection data={data.needsAttention} />
+            : <PanelError what="what's waiting on us" />}
         </section>
       )}
 
@@ -464,13 +465,14 @@ function DashboardContent() {
       {/* 3. Growth: the 7-day chart, then the funnel and where sign-ups came from. */}
       <section className="space-y-6">
         <BandHeading title="Growth" />
-        {activityTrend && activityTrend.length > 0 && (
+        {((activityTrend && activityTrend.length > 0) || (!activityTrend && activityTrendFailed)) && (
           <div>
             <SectionHeading
               title="Platform activity"
               link={{ to: '/analytics', label: 'Platform Analytics', permission: 'PLATFORM_ANALYTICS_VIEW' }}
             />
-            <PlatformActivityChart data={activityTrend} />
+            {activityTrend ? <PlatformActivityChart data={activityTrend} />
+              : <PanelError what="platform activity" />}
           </div>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -531,6 +533,7 @@ function DashboardContent() {
             </div>
             <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
               {isLoading && <p className="text-sm text-muted px-4 py-4">Loading…</p>}
+              {statusUnknown && <p className="text-sm text-muted px-4 py-4">Couldn't load system status.</p>}
               {data?.health.providers.map((p) => <ProviderRow key={p.name} provider={p} />)}
             </div>
           </div>

@@ -507,3 +507,56 @@ describe('Dashboard — bands, gates and customer data', () => {
     expect(await screen.findByText("Couldn't load sign-ups by source.")).toBeInTheDocument();
   });
 });
+
+describe('Dashboard — a failed request never makes a panel vanish', () => {
+  beforeEach(() => {
+    vi.mocked(useAdminAuth).mockReset();
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview());
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockResolvedValue({
+      signedUp: 10, firstImport: 5, firstBudget: 2, firstGoal: 1,
+    });
+    vi.mocked(adminDashboardApi.activityTrend).mockReset().mockResolvedValue([]);
+    vi.mocked(adminStatsApi.overview).mockReset().mockResolvedValue({
+      totalAccounts: 0, newUsersLast7Days: 0, totalStatementImports: 0, suspendedUsers: 0,
+    } as any);
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
+    vi.mocked(adminSystemApi.health).mockReset();
+    vi.mocked(adminSystemApi.recentImports).mockReset().mockResolvedValue([]);
+  });
+
+  it('keeps "Waiting on us" and says it could not load when the overview fails', async () => {
+    vi.mocked(adminDashboardApi.overview).mockRejectedValue(new Error('500'));
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load what's waiting on us.")).toBeInTheDocument();
+    expect(screen.getByText('Waiting on us')).toBeInTheDocument();
+    // Never the calm all-clear line: a failure is not "nothing needs attention".
+    expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
+  });
+
+  it('says system status could not load when the overview fails', async () => {
+    vi.mocked(adminDashboardApi.overview).mockRejectedValue(new Error('500'));
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load system status.")).toBeInTheDocument();
+  });
+
+  it('keeps the Platform activity heading and says it could not load when the trend fails', async () => {
+    vi.mocked(adminDashboardApi.activityTrend).mockRejectedValue(new Error('500'));
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load platform activity.")).toBeInTheDocument();
+    expect(screen.getByText('Platform activity')).toBeInTheDocument();
+  });
+
+  it('shows no error line while every request succeeds', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText('Nothing needs attention right now.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Couldn't load/)).not.toBeInTheDocument();
+  });
+});
