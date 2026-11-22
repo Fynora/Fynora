@@ -14,6 +14,7 @@ import { useDashboardOverview } from '../hooks/useDashboardOverview';
 import { useActivityTrend } from '../hooks/useActivityTrend';
 import { canOpenLink, needsAttentionItems, type WaitingExtras } from '../lib/needsAttentionItems';
 import { OnYouLine, WorkQueuesStrip, useWaitingRowExtras } from '../components/dashboard/WaitingOnUsExtras';
+import { ImportWarnings } from '../components/dashboard/ImportWarnings';
 import { adminStatsApi, adminSystemApi, adminDashboardApi } from '../api/endpoints';
 import type { AlertDto, ProviderStatusDto, NeedsAttentionDto, ActivationFunnelDto } from '../types';
 
@@ -545,7 +546,8 @@ function DashboardContent() {
       <section className="space-y-6">
         <BandHeading title="Imports and system" />
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-3 space-y-6">
+            <ImportWarnings />
             {canSeeDiagnostics && (
               <RecentImportsPanel limit={5} hideCustomer customersOnly viewAllTo="/import-health" viewAllLabel="Import Health" />
             )}

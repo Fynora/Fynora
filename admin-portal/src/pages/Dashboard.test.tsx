@@ -479,8 +479,10 @@ describe('Dashboard — bands, gates and customer data', () => {
     expect(adminSystemApi.recentImports).toHaveBeenCalledWith(true);
     expect(screen.queryByText(/customer\.private@example\.com/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Statement of A Customer/)).not.toBeInTheDocument();
-    expect(within(screen.getByRole('main')).getByRole('link', { name: /import health/i }))
-      .toHaveAttribute('href', '/import-health');
+    // The recent-imports panel and the import-failures panel both lead to Import Health.
+    const importHealthLinks = within(screen.getByRole('main')).getAllByRole('link', { name: /import health/i });
+    expect(importHealthLinks.length).toBeGreaterThan(0);
+    for (const link of importHealthLinks) expect(link).toHaveAttribute('href', '/import-health');
   });
 
   it('hides the recent imports panel and the System Health link without PLATFORM_DIAGNOSTICS_VIEW', async () => {
@@ -642,6 +644,46 @@ describe('Dashboard — waiting rows beyond the overview', () => {
 
     await waitFor(() => expect(adminSubscriptionsApi.health).toHaveBeenCalled());
     expect(await screen.findByText('Nothing needs attention right now.')).toBeInTheDocument();
+  });
+});
+
+describe('Dashboard — import warnings', () => {
+  beforeEach(() => {
+    vi.mocked(useAdminAuth).mockReset();
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview());
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockResolvedValue({
+      signedUp: 0, firstImport: 0, firstBudget: 0, firstGoal: 0,
+    });
+    vi.mocked(adminDashboardApi.activityTrend).mockReset().mockResolvedValue([]);
+    vi.mocked(adminStatsApi.overview).mockReset().mockResolvedValue({
+      totalAccounts: 0, newUsersLast7Days: 0, totalStatementImports: 0, suspendedUsers: 0,
+    } as any);
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
+    vi.mocked(adminSystemApi.health).mockReset().mockResolvedValue({
+      status: 'UP', components: {}, uptimeSeconds: 60, checkedAt: '2026-11-22T00:00:00Z',
+    });
+    vi.mocked(adminSystemApi.recentImports).mockReset().mockResolvedValue([]);
+    vi.mocked(adminImportHealthApi.failures).mockResolvedValue([]);
+    vi.mocked(adminLayoutsApi.drifting).mockResolvedValue([]);
+    vi.mocked(adminLayoutsApi.unknownHeaders).mockResolvedValue([]);
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([]);
+  });
+
+  it('shows import failures in "Imports and system" for a diagnostics admin', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_DIAGNOSTICS_VIEW']);
+    renderPage();
+
+    const heading = await screen.findByText('Import failures this week');
+    expect(screen.getByText('Imports and system').compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText('No failed imports this week.')).toBeInTheDocument();
+  });
+
+  it('leaves them out without diagnostics', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    renderPage();
+
+    await screen.findByText('Imports and system');
+    expect(screen.queryByText('Import failures this week')).not.toBeInTheDocument();
   });
 });
 
