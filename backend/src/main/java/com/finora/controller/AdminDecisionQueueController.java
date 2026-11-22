@@ -34,6 +34,7 @@ public class AdminDecisionQueueController {
     public ApiResponse<List<DecisionQueueRowDto>> list() {
         return ApiResponse.ok(decisionQueue.list(
                 currentUser.hasAuthority("IMPORT_TRIAGE_MANAGE"),
-                currentUser.hasAuthority("TRUST_REVIEW_MANAGE")));
+                currentUser.hasAuthority("TRUST_REVIEW_MANAGE"),
+                currentUser.id()));
     }
 }

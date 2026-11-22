@@ -26,6 +26,7 @@ import java.util.UUID;
  *                    and has not recorded its decision yet
  * @param alsoDecides re-uploads of this statement held with no review of their own, which deciding
  *                    this review decides too; {@code heldAt} is the earliest of them all
+ * @param mine        the hold is assigned to the signed-in admin (admin home's "On you" line)
  */
 @Schema(name = "DecisionQueueRow")
 public record DecisionQueueRowDto(
@@ -41,5 +42,6 @@ public record DecisionQueueRowDto(
         String nextStep,
         Integer prNumber,
         ClaudeFixStatus claudeFix,
-        int alsoDecides) {
+        int alsoDecides,
+        boolean mine) {
 }
