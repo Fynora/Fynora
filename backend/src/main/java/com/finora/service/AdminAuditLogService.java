@@ -73,6 +73,39 @@ public class AdminAuditLogService {
                 .toList();
     }
 
+    /** Sign-in events and read audits: each is an account's own sign-in or a look at a customer,
+     *  never a change, and either would fill the list (the Audit Log page still has them). */
+    static final List<String> NOT_STAFF_ACTIONS = List.of(AdminUserDataReadAuditInterceptor.ACTION,
+            "USER_LOGIN", "LOGIN_FAILED", "LOGIN_OTP_REQUESTED", "ACCOUNT_LOCKED", "SUSPENDED_ACCOUNT_SIGN_IN",
+            "PASSWORD_RESET", "EMAIL_VERIFIED", "PHONE_VERIFIED");
+
+    /** How many newest candidate rows are read to find {@code limit} staff actions. */
+    private static final int CANDIDATES = 50;
+
+    /**
+     * The admin home's "recent admin actions": the newest {@code limit} things a staff member did,
+     * each with that staff member's name and nothing about whom it was done to. Who acted is read
+     * as the Audit Log page reads it ({@link #isOwnAct}, {@link #actorOf}); a row is kept only when
+     * that person is a staff account. A job's entry ({@code metadata.actor}) has no staff actor and
+     * is left out.
+     */
+    @Transactional(readOnly = true)
+    public List<com.finora.dto.RecentAdminActionDto> recentStaffActions(int limit) {
+        List<AuditLog> candidates = auditLogRepository.findRecentStaffActionCandidates(NOT_STAFF_ACTIONS, CANDIDATES);
+        Map<UUID, User> people = peopleNamedIn(candidates);
+        List<com.finora.dto.RecentAdminActionDto> out = new java.util.ArrayList<>();
+        for (AuditLog l : candidates) {
+            if (out.size() >= limit) break;
+            User account = l.getUserId() != null ? people.get(l.getUserId()) : null;
+            UUID actorId = isOwnAct(l, account) ? l.getUserId() : actorOf(l);
+            User actor = actorId != null ? people.get(actorId) : null;
+            if (actor == null || !User.SCOPE_ADMIN.equals(actor.getAccountScope())) continue;
+            out.add(new com.finora.dto.RecentAdminActionDto(l.getId(), actor.getFullName(), l.getAction(),
+                    l.getEntityType(), l.getCreatedAt()));
+        }
+        return out;
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }

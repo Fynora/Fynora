@@ -68,6 +68,21 @@ class AdminReadAuditIT extends AbstractIntegrationTest {
         assertThat(rows.get(0).getMetadata().get("query")).isEqualTo(java.util.Map.of("limit", "5"));
     }
 
+    /** The admin home's reads carry counts and staff names only since its redesign; loading home
+     *  (and the bell, which reloads the overview) writes no read-audit rows. */
+    @Test
+    void theAdminHomesReads_areNotRecorded() {
+        User admin = user("SUPER_ADMIN");
+
+        for (String path : new String[] {"/api/v1/admin/dashboard/overview", "/api/v1/admin/dashboard/growth",
+                "/api/v1/admin/audit-logs/recent-staff-actions"}) {
+            assertThat(get(admin, path).getStatusCode()).as(path).isEqualTo(HttpStatus.OK);
+        }
+
+        assertThat(rowsByAdmin(admin.getId(), AdminUserDataReadAuditInterceptor.LISTED_ACTION)).isEmpty();
+        assertThat(rowsByAdmin(admin.getId(), AdminUserDataReadAuditInterceptor.ACTION)).isEmpty();
+    }
+
     @Test
     void platformCounts_areNotRecorded() {
         User admin = user("SUPER_ADMIN");

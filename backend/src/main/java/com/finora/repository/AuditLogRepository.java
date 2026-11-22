@@ -206,6 +206,20 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
     List<AuditLog> findByBankIdInMetadata(@Param("bankId") String bankId);
 
     /**
+     * Candidates for the admin home's "recent admin actions", newest first: rows whose account is a
+     * staff account or whose details name an admin under any {@link #ADMIN_ACTOR_KEYS} key, minus
+     * the actions in {@code excluded} (sign-ins, read audits). AdminAuditLogService
+     * .recentStaffActions decides who acted and keeps only staff; this only narrows the scan.
+     * {@code jsonb_exists_any} rather than the {@code ?|} operator, which JDBC reads as a parameter.
+     */
+    @Query(value = "SELECT a.* FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id"
+            + " WHERE a.action NOT IN (:excluded)"
+            + " AND (u.account_scope = 'ADMIN' OR jsonb_exists_any(a.metadata, ARRAY['actorId', 'suspendedBy',"
+            + " 'reactivatedBy', 'recordedBy', 'updatedBy', 'setBy', 'createdBy', 'changedBy']))"
+            + " ORDER BY a.created_at DESC, a.id DESC LIMIT :limit", nativeQuery = true)
+    List<AuditLog> findRecentStaffActionCandidates(@Param("excluded") List<String> excluded, @Param("limit") int limit);
+
+    /**
      * BH-044's redaction sweep ({@code AuditService.redactExpiredMetadata}) -- the candidate-
      * discovery half only. Ordered oldest-first, same reasoning as {@code ImportSessionRepository
      * .findByExpiresAtBeforeOrderByExpiresAtAsc}: a backlog drains in a stable order across runs

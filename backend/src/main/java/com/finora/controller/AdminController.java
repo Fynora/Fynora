@@ -62,6 +62,13 @@ public class AdminController {
         return ApiResponse.ok(auditLogService.userHistory(userId, currentUser.hasAuthority("USER_VIEW")));
     }
 
+    /** The admin home's "recent admin actions": the last 8 things staff did, the staff member
+     *  named and no customer (AdminAuditLogService.recentStaffActions). */
+    @GetMapping("/audit-logs/recent-staff-actions")
+    public ApiResponse<List<com.finora.dto.RecentAdminActionDto>> recentStaffActions() {
+        return ApiResponse.ok(auditLogService.recentStaffActions(8));
+    }
+
     /**
      * The global (cross-user) activity feed for the admin portal's Audit Log page -- distinct
      * from auditLogsForUser above, which is scoped to one account someone is specifically
