@@ -29,6 +29,8 @@ import static org.mockito.Mockito.when;
 class DecisionQueueServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-14T12:00:00Z");
+    /** The signed-in admin looking at the queue. */
+    private static final UUID CALLER = UUID.randomUUID();
 
     private final ImportJobRepository jobs = mock(ImportJobRepository.class);
     private final HeldStatementRepository statements = mock(HeldStatementRepository.class);
@@ -117,7 +119,7 @@ class DecisionQueueServiceTest {
     }
 
     private DecisionQueueRowDto only() {
-        List<DecisionQueueRowDto> rows = service.list(true, true);
+        List<DecisionQueueRowDto> rows = service.list(true, true, CALLER);
         assertThat(rows).hasSize(1);
         return rows.get(0);
     }
@@ -178,6 +180,23 @@ class DecisionQueueServiceTest {
     }
 
     @Test
+    void rowIsMineOnlyWhenAssignedToTheCaller() {
+        UUID other = UUID.randomUUID();
+        statementHold(Duration.ofHours(5), HeldStatement.Status.ASSIGNED, CALLER);
+        statementHold(Duration.ofHours(4), HeldStatement.Status.ASSIGNED, other);
+        importHold(Duration.ofHours(3));
+        admin(CALLER, "Caller Admin");
+        admin(other, "Other Admin");
+
+        List<DecisionQueueRowDto> rows = service.list(true, true, CALLER);
+
+        // Unassigned rows sort first, so check by who holds each rather than by position.
+        assertThat(rows).hasSize(3);
+        assertThat(rows).filteredOn(DecisionQueueRowDto::mine)
+                .extracting(DecisionQueueRowDto::whoName).containsExactly("Caller Admin");
+    }
+
+    @Test
     void noClaudeRowOnAnAssignedHoldSaysTheAdminHasIt() {
         UUID asha = UUID.randomUUID();
         statementHold(Duration.ofHours(3), HeldStatement.Status.ASSIGNED, asha);
@@ -230,7 +249,7 @@ class DecisionQueueServiceTest {
         HeldStatement review = statementHold(Duration.ofHours(1), HeldStatement.Status.HELD, null);
         claudeOffFor(held.get(1));
 
-        List<DecisionQueueRowDto> rows = service.list(true, true);
+        List<DecisionQueueRowDto> rows = service.list(true, true, CALLER);
         assertThat(rows).extracting(DecisionQueueRowDto::who).containsOnly("NOBODY");
         assertThat(rows).filteredOn(r -> r.kind().equals("IMPORT"))
                 .extracting(DecisionQueueRowDto::nextStep).containsExactly("FIX_AND_REPROCESS");
@@ -339,7 +358,7 @@ class DecisionQueueServiceTest {
         // read landing between them never shows a decided hold as waiting.
         statementHold(Duration.ofHours(1), HeldStatement.Status.IMPORTED, null);
 
-        assertThat(service.list(true, true)).isEmpty();
+        assertThat(service.list(true, true, CALLER)).isEmpty();
     }
 
     @Test
@@ -365,7 +384,7 @@ class DecisionQueueServiceTest {
         ImportJob claudeNew = importHold(Duration.ofHours(2));    // Claude, 46 h left
         claude(claudeNew, "REREADING", null, 5);
 
-        assertThat(service.list(true, true)).extracting(DecisionQueueRowDto::jobId)
+        assertThat(service.list(true, true, CALLER)).extracting(DecisionQueueRowDto::jobId)
                 .containsExactly(nobodyOverdue.getId(), nobodyNew.getId(), claudeOld.getId(), claudeNew.getId());
     }
 
@@ -376,9 +395,9 @@ class DecisionQueueServiceTest {
         claudeOffFor(held.get(1));
         job(ImportJob.Status.HELD_FOR_TRUST_REVIEW, Duration.ofHours(1));
 
-        assertThat(service.list(true, false)).extracting(DecisionQueueRowDto::kind).containsExactly("IMPORT");
-        assertThat(service.list(false, true)).extracting(DecisionQueueRowDto::kind)
+        assertThat(service.list(true, false, CALLER)).extracting(DecisionQueueRowDto::kind).containsExactly("IMPORT");
+        assertThat(service.list(false, true, CALLER)).extracting(DecisionQueueRowDto::kind)
                 .containsExactlyInAnyOrder("STATEMENT", "NO_RECORD");
-        assertThat(service.list(false, false)).isEmpty();
+        assertThat(service.list(false, false, CALLER)).isEmpty();
     }
 }

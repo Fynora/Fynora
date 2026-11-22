@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Users from './Users';
 import { useAdminAuth } from '../context/AdminAuthContext';
@@ -29,7 +29,7 @@ vi.mock('../context/NotificationContext', () => ({
   useNotify: () => ({ success: notifySuccess, error: notifyError }),
 }));
 vi.mock('../api/endpoints', () => ({
-  adminUsersApi: { list: vi.fn(), get: vi.fn(), suspend: vi.fn(), reactivate: vi.fn(), create: vi.fn(), update: vi.fn() },
+  adminUsersApi: { list: vi.fn(), get: vi.fn(), suspend: vi.fn(), reactivate: vi.fn(), create: vi.fn(), update: vi.fn(), markStoreReviewRobotsInternal: vi.fn() },
   // CreateUserForm fetches this to populate its Role dropdown -- without a mock here,
   // adminRolesApi would be undefined in this module (vi.mock replaces the whole module with
   // only what's listed), and calling adminRolesApi.listRoles() would throw before any test
@@ -39,11 +39,11 @@ vi.mock('../api/endpoints', () => ({
   banksApi: { search: vi.fn() },
 }));
 
-function renderPage() {
+function renderPage(path = '/users') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <Users />
       </MemoryRouter>
     </QueryClientProvider>
@@ -513,5 +513,121 @@ describe('Users', () => {
     await waitFor(() => expect(adminUsersApi.create).toHaveBeenCalledWith({
       fullName: 'New Admin', email: 'new-admin@example.com', phoneNumber: '+919999999999', password: 'TempPass123',
     }));
+  });
+
+  describe('store-review robots, opened from the home row', () => {
+    const ROBOT_A: UserSummaryDto = { ...NEW_USER, id: 'robot-a', fullName: 'Robot A' };
+    const ROBOT_B: UserSummaryDto = { ...NEW_USER, id: 'robot-b', fullName: 'Robot B' };
+
+    beforeEach(() => {
+      vi.mocked(adminUsersApi.list).mockReset().mockResolvedValue(pagedResponse([ROBOT_A, ROBOT_B]) as never);
+      vi.mocked(adminUsersApi.markStoreReviewRobotsInternal).mockReset().mockResolvedValue({ marked: 2, skipped: 0 });
+      vi.mocked(banksApi.search).mockResolvedValue([] as never);
+    });
+
+    it('asks for robots only when the link says so', async () => {
+      mockAuth(['USER_VIEW']);
+      renderPage('/users?storeReviewRobots=true');
+
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenCalledWith(expect.objectContaining({ storeReviewRobots: true })));
+    });
+
+    it('marks exactly the listed accounts internal after the admin confirms', async () => {
+      mockAuth(['USER_VIEW', 'USER_UPDATE']);
+      renderPage('/users?storeReviewRobots=true');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Mark these 2 internal' }));
+      expect(adminUsersApi.markStoreReviewRobotsInternal).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark internal' }));
+
+      await waitFor(() => expect(adminUsersApi.markStoreReviewRobotsInternal).toHaveBeenCalledWith(['robot-a', 'robot-b']));
+      await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Marked 2 as internal.'));
+    });
+
+    it('says how many were skipped', async () => {
+      vi.mocked(adminUsersApi.markStoreReviewRobotsInternal).mockResolvedValue({ marked: 1, skipped: 1 });
+      mockAuth(['USER_VIEW', 'USER_UPDATE']);
+      renderPage('/users?storeReviewRobots=true');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Mark these 2 internal' }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark internal' }));
+
+      await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Marked 1 as internal. 1 skipped: no longer looked like a robot.'));
+    });
+
+    it('applies the filter when the bell links here while Users is already open', async () => {
+      mockAuth(['USER_VIEW']);
+      function GoToRobots() {
+        const navigate = useNavigate();
+        return <button type="button" onClick={() => navigate('/users?storeReviewRobots=true')}>go to robots</button>;
+      }
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/users']}>
+            <GoToRobots />
+            <Users />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenCalled());
+      expect(adminUsersApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ storeReviewRobots: true }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'go to robots' }));
+
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenCalledWith(expect.objectContaining({ storeReviewRobots: true })));
+    });
+
+    it('keeps the New user button next to the mark button', async () => {
+      mockAuth(['USER_VIEW', 'USER_UPDATE', 'USER_CREATE']);
+      renderPage('/users?storeReviewRobots=true');
+
+      expect(await screen.findByRole('button', { name: 'Mark these 2 internal' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /New user/ })).toBeInTheDocument();
+    });
+
+    it('applies the bell link again after the admin cleared the robots filter by hand', async () => {
+      const user = userEvent.setup();
+      mockAuth(['USER_VIEW']);
+      function GoToRobots() {
+        const navigate = useNavigate();
+        return <button type="button" onClick={() => navigate('/users?storeReviewRobots=true')}>go to robots</button>;
+      }
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/users?storeReviewRobots=true']}>
+            <GoToRobots />
+            <Users />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      await screen.findByText('Robot A');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Filter store-review robots' }), '');
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenLastCalledWith(expect.not.objectContaining({ storeReviewRobots: true })));
+
+      await user.click(screen.getByRole('button', { name: 'go to robots' }));
+
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ storeReviewRobots: true })));
+    });
+
+    it('offers no button without USER_UPDATE, without the filter, or with no rows', async () => {
+      mockAuth(['USER_VIEW']);
+      const first = renderPage('/users?storeReviewRobots=true');
+      await screen.findByText('Robot A');
+      expect(screen.queryByRole('button', { name: /Mark these/ })).not.toBeInTheDocument();
+      first.unmount();
+
+      mockAuth(['USER_VIEW', 'USER_UPDATE']);
+      const second = renderPage('/users');
+      await screen.findByText('Robot A');
+      expect(screen.queryByRole('button', { name: /Mark these/ })).not.toBeInTheDocument();
+      second.unmount();
+
+      vi.mocked(adminUsersApi.list).mockResolvedValue(pagedResponse([]) as never);
+      renderPage('/users?storeReviewRobots=true');
+      await waitFor(() => expect(adminUsersApi.list).toHaveBeenCalled());
+      expect(screen.queryByRole('button', { name: /Mark these/ })).not.toBeInTheDocument();
+    });
   });
 });

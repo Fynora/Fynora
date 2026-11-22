@@ -2388,6 +2388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/store-review-robots/mark-internal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markStoreReviewRobotsInternal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/trusted-senders": {
         parameters: {
             query?: never;
@@ -9451,6 +9467,27 @@ export interface components {
         AdminReactivateRequest: {
             reason?: string;
         };
+        StoreReviewRobotMarkRequest: {
+            userIds: string[];
+        };
+        ApiResponseStoreReviewRobotMarkResultDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["StoreReviewRobotMarkResultDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        StoreReviewRobotMarkResultDto: {
+            /** Format: int32 */
+            marked?: number;
+            /** Format: int32 */
+            skipped?: number;
+        };
         TrustedSenderCreateRequest: {
             domain?: string;
             merchantName?: string;
@@ -14875,6 +14912,7 @@ export interface components {
             claudeFix?: components["schemas"]["HeldClaudeFix"];
             /** Format: int32 */
             alsoDecides?: number;
+            mine?: boolean;
         };
         AlertDto: {
             severity?: string;
@@ -14910,6 +14948,8 @@ export interface components {
             importHoldsOverdue?: components["schemas"]["OverdueHoldsDto"];
             /** Format: int64 */
             backgroundJobsNeedingAttention?: number;
+            /** Format: int64 */
+            suspectedStoreReviewRobots?: number;
         };
         OperationalDashboardDto: {
             /** Format: int64 */
@@ -19543,6 +19583,7 @@ export interface operations {
                 lastActiveTo?: string;
                 importsMin?: number;
                 importsMax?: number;
+                storeReviewRobots?: boolean;
                 page?: number;
                 size?: number;
             };
@@ -19974,6 +20015,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    markStoreReviewRobotsInternal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreReviewRobotMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseStoreReviewRobotMarkResultDto"];
                 };
             };
         };

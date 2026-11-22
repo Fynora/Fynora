@@ -5,7 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Dashboard from './Dashboard';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
-import { adminDashboardApi, adminStatsApi, adminSystemApi } from '../api/endpoints';
+import {
+  adminDashboardApi, adminStatsApi, adminSystemApi, adminSupportTicketApi, adminSubscriptionsApi,
+  adminImportHealthApi, adminLayoutRegistryApi, adminLayoutsApi,
+} from '../api/endpoints';
 import type { OperationalDashboardDto } from '../types';
 
 /**
@@ -27,6 +30,16 @@ vi.mock('../api/endpoints', () => ({
   adminDashboardApi: { overview: vi.fn(), activationFunnel: vi.fn(), activityTrend: vi.fn() },
   adminStatsApi: { overview: vi.fn(), signupSources: vi.fn() },
   adminSystemApi: { health: vi.fn(), recentImports: vi.fn() },
+  // Waiting-on-us sources beyond the overview; each test that holds their permission sets them.
+  adminSupportTicketApi: { list: vi.fn(async () => ({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 })) },
+  adminSubscriptionsApi: { health: vi.fn(async () => ({ activeCount: 0, pastDueCount: 0, paymentFailedCount: 0, cancelledCount: 0, pendingOrderCount: 0, pausedCount: 0 })) },
+  adminDecisionQueueApi: { list: vi.fn(async () => []) },
+  adminMerchantReviewApi: { count: vi.fn(async () => ({ outstanding: 0 })) },
+  adminLearningQueueApi: { summary: vi.fn(async () => ({ pending: 0, processing: 0, failed: 0, completed: 0, resolved: 0 })) },
+  adminLayoutRegistryApi: { reviewQueue: vi.fn(async () => []) },
+  adminHeldImportApi: { summary: vi.fn(async () => ({ held: 0, reprocessing: 0 })) },
+  adminImportHealthApi: { refresh: vi.fn(async () => ({ parserVersion: null, statementsAwaitingCheck: 0, byStatus: [] })), failures: vi.fn(async () => []) },
+  adminLayoutsApi: { drifting: vi.fn(async () => []), unknownHeaders: vi.fn(async () => []) },
 }));
 
 function renderPage() {
@@ -324,7 +337,27 @@ describe('Dashboard — needs attention: open holds', () => {
     } as any);
     vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
     vi.mocked(adminSystemApi.health).mockReset();
+    // The two hold permissions open Needs a decision; a link shows only to an admin who can open it.
+    mockAuth(['PLATFORM_STATS_VIEW', 'IMPORT_TRIAGE_MANAGE', 'TRUST_REVIEW_MANAGE']);
+  });
+
+  it('shows a hold count without its link to an admin who cannot open Needs a decision', async () => {
     mockAuth(['PLATFORM_STATS_VIEW']);
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview({
+      needsAttention: {
+        importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0,
+        transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 2, importsHeldForReview: 0,
+        suspectedStoreReviewRobots: 3,
+      },
+    }));
+
+    renderPage();
+
+    expect(await screen.findByText(/statements are waiting for trust review/)).toBeInTheDocument();
+    expect(screen.getByText('new accounts look like store-review robots')).toBeInTheDocument();
+    const main = within(screen.getByRole('main'));
+    expect(main.queryByRole('link', { name: /Open Needs a decision/i })).not.toBeInTheDocument();
+    expect(main.queryByRole('link', { name: /Review on Users/i })).not.toBeInTheDocument();
   });
 
   // Each of these is a user who was told they would hear back within 48 hours. The home screen is
@@ -446,8 +479,10 @@ describe('Dashboard — bands, gates and customer data', () => {
     expect(adminSystemApi.recentImports).toHaveBeenCalledWith(true);
     expect(screen.queryByText(/customer\.private@example\.com/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Statement of A Customer/)).not.toBeInTheDocument();
-    expect(within(screen.getByRole('main')).getByRole('link', { name: /import health/i }))
-      .toHaveAttribute('href', '/import-health');
+    // The recent-imports panel and the import-failures panel both lead to Import Health.
+    const importHealthLinks = within(screen.getByRole('main')).getAllByRole('link', { name: /import health/i });
+    expect(importHealthLinks.length).toBeGreaterThan(0);
+    for (const link of importHealthLinks) expect(link).toHaveAttribute('href', '/import-health');
   });
 
   it('hides the recent imports panel and the System Health link without PLATFORM_DIAGNOSTICS_VIEW', async () => {
@@ -560,3 +595,95 @@ describe('Dashboard — a failed request never makes a panel vanish', () => {
     expect(screen.queryByText(/^Couldn't load/)).not.toBeInTheDocument();
   });
 });
+
+describe('Dashboard — waiting rows beyond the overview', () => {
+  beforeEach(() => {
+    vi.mocked(useAdminAuth).mockReset();
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview());
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockResolvedValue({
+      signedUp: 0, firstImport: 0, firstBudget: 0, firstGoal: 0,
+    });
+    vi.mocked(adminDashboardApi.activityTrend).mockReset().mockResolvedValue([]);
+    vi.mocked(adminStatsApi.overview).mockReset().mockResolvedValue({
+      totalAccounts: 0, newUsersLast7Days: 0, totalStatementImports: 0, suspendedUsers: 0,
+    } as any);
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
+    vi.mocked(adminSupportTicketApi.list).mockReset().mockResolvedValue({
+      content: [], page: 0, size: 1, totalElements: 0, totalPages: 0,
+    } as never);
+    vi.mocked(adminSubscriptionsApi.health).mockReset().mockResolvedValue({
+      activeCount: 0, pastDueCount: 0, paymentFailedCount: 0, cancelledCount: 0, pendingOrderCount: 0, pausedCount: 0,
+    });
+  });
+
+  it('shows open tickets among the waiting rows, linked for a support admin', async () => {
+    vi.mocked(adminSupportTicketApi.list).mockImplementation(async (params) => ({
+      content: [], page: 0, size: 1, totalElements: params.status === 'OPEN' && !params.claim ? 2 : 0, totalPages: 1,
+    }) as never);
+    mockAuth(['PLATFORM_STATS_VIEW', 'SUPPORT_MANAGE']);
+    renderPage();
+
+    expect(await screen.findByText('support tickets not picked up yet')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: /Open Support Tickets/i }))
+      .toHaveAttribute('href', '/support-tickets?status=OPEN');
+    expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
+  });
+
+  it('never says nothing needs attention when a waiting source failed', async () => {
+    vi.mocked(adminSubscriptionsApi.health).mockRejectedValue(new Error('500'));
+    mockAuth(['PLATFORM_STATS_VIEW', 'SUBSCRIPTION_MANAGEMENT_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load payments.")).toBeInTheDocument();
+    expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
+  });
+
+  it('still shows the calm line when every source answered with nothing', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'SUPPORT_MANAGE', 'SUBSCRIPTION_MANAGEMENT_VIEW']);
+    renderPage();
+
+    await waitFor(() => expect(adminSubscriptionsApi.health).toHaveBeenCalled());
+    expect(await screen.findByText('Nothing needs attention right now.')).toBeInTheDocument();
+  });
+});
+
+describe('Dashboard — import warnings', () => {
+  beforeEach(() => {
+    vi.mocked(useAdminAuth).mockReset();
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview());
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockResolvedValue({
+      signedUp: 0, firstImport: 0, firstBudget: 0, firstGoal: 0,
+    });
+    vi.mocked(adminDashboardApi.activityTrend).mockReset().mockResolvedValue([]);
+    vi.mocked(adminStatsApi.overview).mockReset().mockResolvedValue({
+      totalAccounts: 0, newUsersLast7Days: 0, totalStatementImports: 0, suspendedUsers: 0,
+    } as any);
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
+    vi.mocked(adminSystemApi.health).mockReset().mockResolvedValue({
+      status: 'UP', components: {}, uptimeSeconds: 60, checkedAt: '2026-11-22T00:00:00Z',
+    });
+    vi.mocked(adminSystemApi.recentImports).mockReset().mockResolvedValue([]);
+    vi.mocked(adminImportHealthApi.failures).mockResolvedValue([]);
+    vi.mocked(adminLayoutsApi.drifting).mockResolvedValue([]);
+    vi.mocked(adminLayoutsApi.unknownHeaders).mockResolvedValue([]);
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([]);
+  });
+
+  it('shows import failures in "Imports and system" for a diagnostics admin', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_DIAGNOSTICS_VIEW']);
+    renderPage();
+
+    const heading = await screen.findByText('Import failures this week');
+    expect(screen.getByText('Imports and system').compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText('No failed imports this week.')).toBeInTheDocument();
+  });
+
+  it('leaves them out without diagnostics', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    renderPage();
+
+    await screen.findByText('Imports and system');
+    expect(screen.queryByText('Import failures this week')).not.toBeInTheDocument();
+  });
+});
+

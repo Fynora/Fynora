@@ -85,9 +85,10 @@ public class DecisionQueueService {
     /**
      * @param includeImports    the caller may decide held imports ({@code IMPORT_TRIAGE_MANAGE})
      * @param includeStatements the caller may decide trust holds ({@code TRUST_REVIEW_MANAGE})
+     * @param callerId          the signed-in admin; a row assigned to them is marked {@code mine}
      */
     @Transactional(readOnly = true)
-    public List<DecisionQueueRowDto> list(boolean includeImports, boolean includeStatements) {
+    public List<DecisionQueueRowDto> list(boolean includeImports, boolean includeStatements, UUID callerId) {
         if (!includeImports && !includeStatements) return List.of();
         Set<ImportJob.Status> wanted = EnumSet.noneOf(ImportJob.Status.class);
         if (includeImports) wanted.add(ImportJob.Status.HELD_FOR_REVIEW);
@@ -129,7 +130,7 @@ public class DecisionQueueService {
         for (ImportJob job : own) {
             List<ImportJob> covered = job.getHeldStatementId() == null
                     ? List.of() : coveredByReview.getOrDefault(job.getHeldStatementId(), List.of());
-            DecisionQueueRowDto row = rowFor(job, covered, reviewById, claudeByJob, names, now);
+            DecisionQueueRowDto row = rowFor(job, covered, reviewById, claudeByJob, names, now, callerId);
             if (row != null) rows.add(row);
         }
         rows.sort(Comparator.comparing((DecisionQueueRowDto r) -> !"NOBODY".equals(r.who()))
@@ -140,7 +141,7 @@ public class DecisionQueueService {
 
     private DecisionQueueRowDto rowFor(ImportJob job, List<ImportJob> covered, Map<UUID, HeldStatement> reviewById,
                                        Map<UUID, ClaudeFixStatusLookup.Entry> claudeByJob, Map<UUID, String> names,
-                                       Instant now) {
+                                       Instant now, UUID callerId) {
         String kind;
         HeldStatement review = null;
         if (job.getStatus() == ImportJob.Status.HELD_FOR_REVIEW) {
@@ -182,7 +183,8 @@ public class DecisionQueueService {
                 step,
                 fix == null ? null : fix.publicPr(),
                 fix,
-                covered.size());
+                covered.size(),
+                assignee != null && assignee.equals(callerId));
     }
 
     private static Instant heldAt(ImportJob job) {

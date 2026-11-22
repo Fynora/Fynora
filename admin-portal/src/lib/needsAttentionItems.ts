@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { AlarmClock, AlertTriangle, Clock, Copy, Lock, ServerCrash, ShieldAlert, Tag } from 'lucide-react';
+import { AlarmClock, AlertTriangle, Bot, Clock, Copy, CreditCard, LifeBuoy, Lock, ServerCrash, ShieldAlert, Tag } from 'lucide-react';
 import type { NeedsAttentionDto, OverdueHolds } from '../types';
 
 export interface NeedsAttentionItem {
@@ -8,18 +8,43 @@ export interface NeedsAttentionItem {
   label: string;
   to: string | null;
   linkLabel: string | null;
+  /** What opening `to` needs: one permission, or any of several (the Sidebar's own gate for that
+   *  page). The link shows only to an admin who holds it; the row itself always shows. */
+  linkPermission: string | readonly string[] | null;
   /** A hold past the 48-hour promise: rendered in the danger style so it reads apart from the
    *  ordinary amber rows (Gate 1 spec §4, "shown distinctly"). */
   overdue?: boolean;
 }
 
 /**
- * Every field on NeedsAttentionDto turned into a display row, non-zero fields only -- shared by
+ * Every field on NeedsAttentionDto turned into a display row, non-zero fields only, plus the home's
+ * own waiting rows when `extras` is given (the bell gives none) -- shared by
  * Dashboard.tsx's own NeedsAttentionSection and NotificationBell.tsx (dashboard redesign PR3) so
  * the two surfaces can't silently drift on what "needs attention" means or how many rows are
  * showing. See the backend record's own doc comment for what each field represents.
  */
-export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.now()): NeedsAttentionItem[] {
+const DECISIONS = ['IMPORT_TRIAGE_MANAGE', 'TRUST_REVIEW_MANAGE'] as const;
+
+/** Waiting rows from sources other than the overview (the admin home's own queries). The bell
+ *  passes none, so its list stays exactly the overview's rows. Undefined means not asked or not
+ *  known: no row. */
+export interface WaitingExtras {
+  openTickets?: number;
+  paymentsFailing?: number;
+}
+
+/** Whether this admin can open the row's link: a link to a page they cannot open would lead to a
+ *  "no access" screen, so it is not shown. */
+export function canOpenLink(item: NeedsAttentionItem, hasPermission: (p: string) => boolean): boolean {
+  if (!item.to || !item.linkPermission) return false;
+  return typeof item.linkPermission === 'string'
+    ? hasPermission(item.linkPermission)
+    : item.linkPermission.some(hasPermission);
+}
+
+export function needsAttentionItems(
+  data: NeedsAttentionDto, now: number = Date.now(), extras: WaitingExtras = {},
+): NeedsAttentionItem[] {
   const trustOverdue = data.trustHoldsOverdue ?? NONE_OVERDUE;
   const importOverdue = data.importHoldsOverdue ?? NONE_OVERDUE;
   return [
@@ -32,6 +57,7 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
       label: overdueLabel(trustOverdue, 'held statement', now),
       to: '/needs-a-decision',
       linkLabel: 'Open Needs a decision',
+      linkPermission: DECISIONS,
       overdue: true,
     },
     {
@@ -40,6 +66,7 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
       label: overdueLabel(importOverdue, 'held import', now),
       to: '/needs-a-decision',
       linkLabel: 'Open Needs a decision',
+      linkPermission: DECISIONS,
       overdue: true,
     },
     // The two holds come first: each is a user waiting on a person, after being told they will
@@ -54,6 +81,7 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
         : 'statements are waiting for trust review',
       to: '/needs-a-decision',
       linkLabel: 'Open Needs a decision',
+      linkPermission: DECISIONS,
     },
     {
       count: data.importsHeldForReview,
@@ -63,6 +91,7 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
         : 'imports are held for review',
       to: '/needs-a-decision',
       linkLabel: 'Open Needs a decision',
+      linkPermission: DECISIONS,
     },
     // A scheduled job that crashed, partly failed or missed its schedule fails customers quietly
     // (a deletion not done, a notification not sent), so it reads in the danger style too.
@@ -74,7 +103,26 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
         : 'background jobs need attention',
       to: '/background-jobs',
       linkLabel: 'Open Background jobs',
+      linkPermission: 'PLATFORM_DIAGNOSTICS_VIEW',
       overdue: true,
+    },
+    // A customer wrote in and nobody has picked it up yet (status OPEN; v1 tickets have no reply
+    // thread, so "not picked up" is the honest word, not "unanswered").
+    {
+      count: extras.openTickets ?? 0,
+      icon: LifeBuoy,
+      label: (extras.openTickets ?? 0) === 1 ? 'support ticket not picked up yet' : 'support tickets not picked up yet',
+      to: '/support-tickets?status=OPEN',
+      linkLabel: 'Open Support Tickets',
+      linkPermission: 'SUPPORT_MANAGE',
+    },
+    {
+      count: extras.paymentsFailing ?? 0,
+      icon: CreditCard,
+      label: (extras.paymentsFailing ?? 0) === 1 ? 'payment failed or is past due' : 'payments failed or past due',
+      to: '/subscriptions',
+      linkLabel: 'Open Subscriptions',
+      linkPermission: 'SUBSCRIPTION_MANAGEMENT_VIEW',
     },
     {
       count: data.importsWithSkippedRowsToday,
@@ -82,6 +130,7 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
       label: 'imports had skipped rows today',
       to: '/diagnostics',
       linkLabel: 'View in Diagnostics',
+      linkPermission: 'PLATFORM_DIAGNOSTICS_VIEW',
     },
     {
       count: data.lockedAccounts,
@@ -89,6 +138,7 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
       label: 'accounts are currently locked out',
       to: '/users',
       linkLabel: 'Go to Users',
+      linkPermission: 'USER_VIEW',
     },
     {
       count: data.transactionsNeedingCategoryReview,
@@ -96,6 +146,7 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
       label: 'transactions still need category review',
       to: null,
       linkLabel: null,
+      linkPermission: null,
     },
     {
       count: data.transactionsFlaggedAsDuplicates,
@@ -103,6 +154,19 @@ export function needsAttentionItems(data: NeedsAttentionDto, now: number = Date.
       label: 'transactions are flagged as potential duplicates',
       to: null,
       linkLabel: null,
+      linkPermission: null,
+    },
+    // Accounts app-store review created (StoreReviewRobotRule). Users lists them, and an admin
+    // marks them internal there after looking; home shows the count only, never who they are.
+    {
+      count: data.suspectedStoreReviewRobots ?? 0,
+      icon: Bot,
+      label: (data.suspectedStoreReviewRobots ?? 0) === 1
+        ? 'new account looks like a store-review robot'
+        : 'new accounts look like store-review robots',
+      to: '/users?storeReviewRobots=true',
+      linkLabel: 'Review on Users',
+      linkPermission: 'USER_VIEW',
     },
   ].filter((item) => item.count > 0);
 }

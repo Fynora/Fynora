@@ -12,7 +12,9 @@ import { PlatformActivityChart } from '../components/PlatformActivityChart';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useDashboardOverview } from '../hooks/useDashboardOverview';
 import { useActivityTrend } from '../hooks/useActivityTrend';
-import { needsAttentionItems } from '../lib/needsAttentionItems';
+import { canOpenLink, needsAttentionItems, type WaitingExtras } from '../lib/needsAttentionItems';
+import { OnYouLine, WorkQueuesStrip, useWaitingRowExtras } from '../components/dashboard/WaitingOnUsExtras';
+import { ImportWarnings } from '../components/dashboard/ImportWarnings';
 import { adminStatsApi, adminSystemApi, adminDashboardApi } from '../api/endpoints';
 import type { AlertDto, ProviderStatusDto, NeedsAttentionDto, ActivationFunnelDto } from '../types';
 
@@ -94,17 +96,34 @@ function computeDelta(today: number, yesterday: number, goodDirection: 'up' | 'd
 }
 
 /**
- * Every tile here maps to one field on NeedsAttentionDto -- see that record's backend doc
- * comment. Deliberately no "Pending Reconciliation" or generic "Security Alerts" tile: neither
+ * Each tile is one field on NeedsAttentionDto (see that record's backend doc comment) or one of the
+ * home's own waiting sources (open tickets, failing payments; see WaitingOnUsExtras). Deliberately no "Pending Reconciliation" or generic "Security Alerts" tile: neither
  * concept exists in this codebase today (reconciliation runs fully automatically with no
  * approval queue; there's no security-event tracking beyond the health registry's own alerts,
  * already shown above this section). A tile only renders when its count is > 0; if every count
  * is zero, the section shows a calm "nothing needs attention" line instead of empty tiles.
  */
-function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
-  const items = needsAttentionItems(data);
+const NOTHING_WAITING: NeedsAttentionDto = {
+  importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0,
+  transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 0, importsHeldForReview: 0,
+};
+
+/**
+ * `data` is null when the overview failed (the band says so above this); the rows from the home's
+ * own queries (`extras`) still show. The calm line needs every source to have answered: a failed
+ * source is named, never read as "nothing waiting".
+ */
+function NeedsAttentionSection({ data, extras, failures }: {
+  data: NeedsAttentionDto | null; extras: WaitingExtras; failures: string[];
+}) {
+  const { hasPermission } = useAdminAuth();
+  const items = needsAttentionItems(data ?? NOTHING_WAITING, Date.now(), extras);
+  const failureLines = failures.map((what) => (
+    <p key={what} className="text-sm text-muted">{`Couldn't load ${what}.`}</p>
+  ));
 
   if (items.length === 0) {
+    if (!data || failures.length > 0) return <div className="space-y-1">{failureLines}</div>;
     return (
       <div className="flex items-center gap-2 text-sm text-success bg-success-bg rounded-lg px-3.5 py-2.5">
         <CheckCircle2 size={15} />
@@ -115,7 +134,9 @@ function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      {items.map(({ count, icon: Icon, label, to, linkLabel, overdue }) => (
+      {items.map((item) => {
+        const { count, icon: Icon, label, to, linkLabel, overdue } = item;
+        return (
         <div key={label} data-overdue={overdue ? 'true' : undefined}
           className={`flex items-start gap-3 rounded-lg px-3.5 py-3 ${overdue ? 'bg-danger-bg' : 'bg-warning-bg'}`}>
           <Icon size={16} className={`flex-shrink-0 mt-0.5 ${overdue ? 'text-danger' : 'text-warning'}`} />
@@ -123,14 +144,16 @@ function NeedsAttentionSection({ data }: { data: NeedsAttentionDto }) {
             <p className={`text-sm ${overdue ? 'text-danger' : 'text-warning'}`}>
               <span className="font-mono font-bold">{count}</span> {label}
             </p>
-            {to && (
+            {to && canOpenLink(item, hasPermission) && (
               <Link to={to} className={`text-xs font-medium underline underline-offset-2 ${overdue ? 'text-danger' : 'text-warning'}`}>
                 {linkLabel} →
               </Link>
             )}
           </div>
         </div>
-      ))}
+        );
+      })}
+      {failureLines}
     </div>
   );
 }
@@ -317,6 +340,8 @@ function DashboardContent() {
   // trigger, both stay in sync. See useDashboardOverview's own doc comment for the permission
   // gating this relies on.
   const { data, isLoading, isError, dataUpdatedAt, refetch, isFetching } = useDashboardOverview();
+  // Waiting rows from the home's own queries (tickets, payments), each gated on its permission.
+  const waiting = useWaitingRowExtras();
   // Platform Activity chart -- its own query, not folded into useDashboardOverview, since the
   // 7-day trend costs materially more on the backend and only this page needs it (unlike overview
   // data, which NotificationBell also shares). See useActivityTrend's own doc comment.
@@ -424,8 +449,10 @@ function DashboardContent() {
       {!isLoading && (data || isError) && (
         <section>
           <BandHeading title="Waiting on us" />
-          {data ? <NeedsAttentionSection data={data.needsAttention} />
-            : <PanelError what="what's waiting on us" />}
+          {!data && <div className="mb-3"><PanelError what="what's waiting on us" /></div>}
+          <NeedsAttentionSection data={data?.needsAttention ?? null} extras={waiting.extras} failures={waiting.failures} />
+          <OnYouLine />
+          <WorkQueuesStrip />
         </section>
       )}
 
@@ -519,7 +546,8 @@ function DashboardContent() {
       <section className="space-y-6">
         <BandHeading title="Imports and system" />
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-3 space-y-6">
+            <ImportWarnings />
             {canSeeDiagnostics && (
               <RecentImportsPanel limit={5} hideCustomer customersOnly viewAllTo="/import-health" viewAllLabel="Import Health" />
             )}

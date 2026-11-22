@@ -1,6 +1,8 @@
 package com.finora.controller;
 
 import com.finora.dto.AdminDtos.AdminInternalAccountRequest;
+import com.finora.dto.AdminDtos.StoreReviewRobotMarkRequest;
+import com.finora.dto.AdminDtos.StoreReviewRobotMarkResultDto;
 import com.finora.dto.AdminDtos.AdminReactivateRequest;
 import com.finora.dto.AdminDtos.AdminSuspendRequest;
 import com.finora.dto.AdminDtos.AdminUpdateUserRequest;
@@ -55,10 +57,12 @@ public class AdminUserController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate lastActiveTo,
             @RequestParam(required = false) Integer importsMin,
             @RequestParam(required = false) Integer importsMax,
+            @RequestParam(defaultValue = "false") boolean storeReviewRobots,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         UserListFilter filter = UserListFilter.of(q, status, plan, bankId, joinedFrom, joinedTo,
-                lastActiveFrom, lastActiveTo, importsMin, importsMax);
+                lastActiveFrom, lastActiveTo, importsMin, importsMax)
+                .withStoreReviewRobots(storeReviewRobots);
         return ApiResponse.ok(adminUserService.list(filter, page, size));
     }
 
@@ -80,6 +84,20 @@ public class AdminUserController {
     @PreAuthorize("hasAuthority('USER_UPDATE')")
     public ApiResponse<UserSummaryDto> update(@PathVariable UUID id, @Valid @RequestBody AdminUpdateUserRequest request) {
         return ApiResponse.ok(adminUserService.updateProfile(currentUser.id(), id, request), "Profile updated");
+    }
+
+    /**
+     * Admin home redesign PR 2: marks the listed accounts internal, but only those that still look
+     * like store-review robots (StoreReviewRobotRule). Every other id is skipped and counted, never
+     * marked, so a stale list or a crafted request cannot touch a real customer.
+     */
+    @PostMapping("/store-review-robots/mark-internal")
+    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    public ApiResponse<StoreReviewRobotMarkResultDto> markStoreReviewRobotsInternal(
+            @Valid @RequestBody StoreReviewRobotMarkRequest request) {
+        StoreReviewRobotMarkResultDto result =
+                adminUserService.markStoreReviewRobotsInternal(currentUser.id(), request.userIds());
+        return ApiResponse.ok(result, "Marked " + result.marked() + " as internal");
     }
 
     /** Gate 2a: leave this USER account out of the activation counts, or count it again. */

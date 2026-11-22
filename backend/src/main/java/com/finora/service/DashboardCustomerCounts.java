@@ -31,7 +31,7 @@ import java.time.ZoneOffset;
 @Component
 public class DashboardCustomerCounts {
 
-    static final String CUSTOMER = "u.account_scope = 'USER' AND u.internal_account = false"
+    public static final String CUSTOMER = "u.account_scope = 'USER' AND u.internal_account = false"
             + " AND u.status NOT IN ('PENDING_DELETION', 'DELETED')"
             + " AND u.email <> '" + BootstrapService.BOOTSTRAP_IDENTIFIER.replace("'", "''") + "'";
 
@@ -154,5 +154,11 @@ public class DashboardCustomerCounts {
     public long customerImports() {
         return count("SELECT COUNT(*) FROM statement_imports s JOIN users u ON u.id = s.user_id WHERE " + CUSTOMER
                 + " AND s.deleted_at IS NULL");
+    }
+
+    /** Customers that look like store-review robots ({@link StoreReviewRobotRule}). */
+    @Transactional(readOnly = true)
+    public long suspectedStoreReviewRobots() {
+        return count("SELECT COUNT(*) FROM users u WHERE " + StoreReviewRobotRule.PREDICATE);
     }
 }

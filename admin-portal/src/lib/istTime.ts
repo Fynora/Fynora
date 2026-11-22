@@ -75,6 +75,14 @@ export function todayIst(now: Date = new Date()): string {
   return `${p.year}-${pad(p.month + 1)}-${pad(p.day)}`;
 }
 
+/** IST midnight `daysAgo` days before the IST day of `now`, as an ISO string with the +05:30
+ *  offset -- the start of "this week" (the last 7 days including today) is `istStartOfDayIso(6)`. */
+export function istStartOfDayIso(daysAgo: number, now: Date = new Date()): string {
+  const [year, month, day] = todayIst(now).split('-').map(Number);
+  const start = new Date(Date.UTC(year, month - 1, day - daysAgo));
+  return `${start.getUTCFullYear()}-${pad(start.getUTCMonth() + 1)}-${pad(start.getUTCDate())}T00:00:00+05:30`;
+}
+
 /**
  * Rough minutes to deliver `people` pushes at the dispatcher's configured pace (50 per pass, every
  * 30 seconds, so about 100 a minute). Read from the code, not measured against real FCM -- the

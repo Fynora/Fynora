@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   endOfIstDay, estimateMinutes, formatIst, formatIstDate, isInputInsideWindow, isInsideWindow, isoToIstInput,
-  istInputToIso, lastIstDayBefore, toTimeInput, todayIst,
+  istInputToIso, lastIstDayBefore, toTimeInput, todayIst, istStartOfDayIso,
 } from './istTime';
 
 describe('istTime', () => {
@@ -76,5 +76,19 @@ describe('istTime', () => {
     for (const day of ['2026-11-07', '2026-12-31', '2028-02-28', '2028-02-29']) {
       expect(lastIstDayBefore(endOfIstDay(day))).toBe(day);
     }
+  });
+});
+
+describe('istStartOfDayIso', () => {
+  it('is IST midnight N days before the IST day of `now`', () => {
+    // 20:00 UTC on the 22nd is 01:30 IST on the 23rd.
+    expect(istStartOfDayIso(6, new Date('2026-11-22T20:00:00Z'))).toBe('2026-11-17T00:00:00+05:30');
+    // 18:00 UTC on the 22nd is 23:30 IST on the 22nd.
+    expect(istStartOfDayIso(6, new Date('2026-11-22T18:00:00Z'))).toBe('2026-11-16T00:00:00+05:30');
+  });
+
+  it('crosses a month end', () => {
+    expect(istStartOfDayIso(6, new Date('2026-12-03T06:00:00Z'))).toBe('2026-11-27T00:00:00+05:30');
+    expect(istStartOfDayIso(0, new Date('2026-12-03T06:00:00Z'))).toBe('2026-12-03T00:00:00+05:30');
   });
 });

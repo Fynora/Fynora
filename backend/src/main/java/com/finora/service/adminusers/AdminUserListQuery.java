@@ -97,6 +97,18 @@ public class AdminUserListQuery {
         return new PageImpl<>(ids, pageable, total);
     }
 
+    /** Which of these ids still match {@link com.finora.service.StoreReviewRobotRule}: the bulk
+     *  mark-internal re-check, so the client's list is never trusted. */
+    public List<UUID> storeReviewRobotsAmong(Collection<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        Query query = entityManager.createNativeQuery(
+                "SELECT u.id FROM users u WHERE u.id IN (:ids) AND " + com.finora.service.StoreReviewRobotRule.PREDICATE);
+        query.setParameter("ids", ids);
+        @SuppressWarnings("unchecked")
+        List<UUID> matches = query.getResultList();
+        return matches;
+    }
+
     /** Plan, last active day and import count for these users, in four set queries (not per row). */
     public Map<UUID, UserListFacts> factsFor(Collection<UUID> ids) {
         Map<UUID, UserListFacts> facts = new HashMap<>();
@@ -227,6 +239,9 @@ public class AdminUserListQuery {
         } else if (f.importsMax() != null) {
             sql.append(" AND ").append(IMPORT_COUNT).append(" <= :importsMax");
             params.put("importsMax", f.importsMax().longValue());
+        }
+        if (f.storeReviewRobots()) {
+            sql.append(" AND (").append(com.finora.service.StoreReviewRobotRule.PREDICATE).append(")");
         }
         if (f.plan() != null) {
             sql.append(" AND ").append(PLAN_RANK).append(" = :planRank");
