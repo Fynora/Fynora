@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -29,6 +30,74 @@ class AccountAggregatorTransactionDiffServiceTest {
     private final UUID accountId = UUID.randomUUID();
     private final LocalDate from = LocalDate.now().minusDays(14);
     private final LocalDate to = LocalDate.now();
+
+    private SetuFiDataTransaction fetched(String txnId, BigDecimal amount) {
+        return new SetuFiDataTransaction(txnId, "DEBIT", amount,
+                LocalDate.now().minusDays(1), LocalDate.now().minusDays(1),
+                "Coffee shop", new BigDecimal("900.00"), null);
+    }
+
+    /**
+     * Audit DB-02. An amount is a size; direction is the type. A negative amount would turn the
+     * balance sum around, and what the bank meant by it is not ours to guess, so the whole fetch is
+     * refused -- before anything is flagged, audited or handed back to be saved.
+     */
+    @Test
+    void aNegativeAmountRefusesTheWholeFetchBeforeAnythingIsTouched() {
+        TransactionRepository transactions = mock(TransactionRepository.class);
+        AuditService auditService = mock(AuditService.class);
+        Transaction existing = new Transaction();
+        existing.setUserId(userId);
+        existing.setAccountId(accountId);
+        existing.setExternalTxnId("txn-corrected");
+        existing.setAmount(new BigDecimal("500.00"));
+        existing.setSource(Transaction.Source.ACCOUNT_AGGREGATOR);
+        when(transactions.findByAccountIdAndSourceAndTxnDateBetween(
+                eq(accountId), eq(Transaction.Source.ACCOUNT_AGGREGATOR), eq(from), eq(to)))
+                .thenReturn(List.of(existing));
+        AccountAggregatorTransactionDiffService diffService =
+                new AccountAggregatorTransactionDiffService(transactions, auditService);
+
+        // The first row alone would flag and audit a correction; the bad row comes after it.
+        assertThatThrownBy(() -> diffService.diff(userId, accountId, from, to, List.of(
+                fetched("txn-corrected", new BigDecimal("700.00")),
+                fetched("txn-bad", new BigDecimal("-100.00")))))
+                .isInstanceOf(IllegalStateException.class)
+                // The figure itself is the customer's and stays out of logs.
+                .hasMessageNotContaining("100");
+
+        assertThat(existing.isPendingBankCorrection()).isFalse();
+        verify(transactions, never()).save(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void aMissingAmountRefusesTheWholeFetch() {
+        TransactionRepository transactions = mock(TransactionRepository.class);
+        AuditService auditService = mock(AuditService.class);
+        AccountAggregatorTransactionDiffService diffService =
+                new AccountAggregatorTransactionDiffService(transactions, auditService);
+
+        assertThatThrownBy(() -> diffService.diff(userId, accountId, from, to, List.of(fetched("txn-none", null))))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(transactions, never()).save(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void aZeroAmountIsStillANewTransaction() {
+        // Zero is a real amount -- a waived fee -- and statement import accepts it too.
+        TransactionRepository transactions = mock(TransactionRepository.class);
+        AuditService auditService = mock(AuditService.class);
+        when(transactions.findByAccountIdAndSourceAndTxnDateBetween(any(), any(), any(), any())).thenReturn(List.of());
+        AccountAggregatorTransactionDiffService diffService =
+                new AccountAggregatorTransactionDiffService(transactions, auditService);
+
+        var result = diffService.diff(userId, accountId, from, to, List.of(fetched("txn-zero", new BigDecimal("0.00"))));
+
+        assertThat(result.newTransactions()).hasSize(1);
+    }
 
     @Test
     void aBrandNewTxnIdIsReportedAsNew() {

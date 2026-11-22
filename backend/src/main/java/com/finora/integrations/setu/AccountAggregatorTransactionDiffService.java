@@ -52,6 +52,7 @@ public class AccountAggregatorTransactionDiffService {
 
     public DiffResult diff(UUID userId, UUID accountId, LocalDate from, LocalDate to,
                             List<SetuFiDataTransaction> fetched) {
+        requireUsableAmounts(fetched);
         List<Transaction> existing = transactionRepository.findByAccountIdAndSourceAndTxnDateBetween(
                 accountId, Transaction.Source.ACCOUNT_AGGREGATOR, from, to);
         Map<String, Transaction> existingByTxnId = new HashMap<>();
@@ -138,6 +139,28 @@ public class AccountAggregatorTransactionDiffService {
         }
 
         return new DiffResult(newTransactions, changed, missing);
+    }
+
+    /**
+     * Audit DB-02. Every amount in the fetch has to be a size: present and not negative. Direction
+     * is {@code type}'s job, and the whole balance convention assumes it (see
+     * TransactionService.requireAmountWithinBounds) -- an EXPENSE of -500 would add 500. What a bank
+     * means by a negative figure is not ours to guess, so the fetch is refused as a whole and the
+     * caller marks the sync FAILED, instead of importing the rows around the bad one.
+     *
+     * <p>Checked for every row before {@link #diff} touches anything: a bad row late in the list
+     * must not leave earlier rows flagged and audited. Zero is allowed, as statement import allows
+     * it (a waived fee). V336 holds the same line in the database.
+     *
+     * <p>The message names how many rows, never a figure -- it reaches logs.
+     */
+    private static void requireUsableAmounts(List<SetuFiDataTransaction> fetched) {
+        long missing = fetched.stream().filter(t -> t.amount() == null).count();
+        long negative = fetched.stream().filter(t -> t.amount() != null && t.amount().signum() < 0).count();
+        if (missing > 0 || negative > 0) {
+            throw new IllegalStateException("Bank-sync fetch refused: " + missing + " of " + fetched.size()
+                    + " transactions have no amount and " + negative + " have a negative one.");
+        }
     }
 
     /** hash(accountId, amount, direction, valueDate, normalize(narration)) -- carried over verbatim
