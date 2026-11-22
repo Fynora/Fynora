@@ -3,11 +3,17 @@ package com.finora.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.AbstractIntegrationTest;
+import com.finora.entity.Account;
 import com.finora.entity.Bank;
+import com.finora.entity.Category;
 import com.finora.entity.CategoryRule;
+import com.finora.entity.Merchant;
 import com.finora.entity.User;
+import com.finora.repository.AccountRepository;
 import com.finora.repository.BankRepository;
+import com.finora.repository.CategoryRepository;
 import com.finora.repository.CategoryRuleRepository;
+import com.finora.repository.MerchantRepository;
 import com.finora.repository.RefreshTokenRepository;
 import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
@@ -16,7 +22,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.*;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +43,10 @@ class AdminSearchControllerIT extends AbstractIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private BankRepository bankRepository;
     @Autowired private CategoryRuleRepository categoryRuleRepository;
+    @Autowired private MerchantRepository merchantRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private CategoryRepository categoryRepository;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -195,6 +209,61 @@ class AdminSearchControllerIT extends AbstractIntegrationTest {
             bankRepository.delete(target);
             bankRepository.delete(decoy);
         }
+    }
+
+    /** A merchant row named {@code canonicalName} for {@code owner}, bought from {@code purchases}
+     *  times on {@code owner}'s own account (zero leaves the row with no purchase). */
+    private void merchantBoughtFrom(User owner, String canonicalName, int purchases) {
+        Merchant merchant = new Merchant();
+        merchant.setUserId(owner.getId());
+        merchant.setCanonicalName(canonicalName);
+        merchant = merchantRepository.save(merchant);
+        Account account = new Account();
+        account.setUserId(owner.getId());
+        account.setName("Test Account");
+        account.setAccountType(Account.Type.SAVINGS);
+        account.setBalance(BigDecimal.ZERO);
+        account = accountRepository.save(account);
+        Category category = new Category();
+        category.setUserId(owner.getId());
+        category.setName("Test Category");
+        category = categoryRepository.save(category);
+        for (int n = 0; n < purchases; n++) {
+            jdbc.update("INSERT INTO transactions (id, user_id, account_id, merchant_id, category_id, txn_date, amount, "
+                            + "txn_type) VALUES (?, ?, ?, ?, ?, ?, 100, 'EXPENSE')",
+                    UUID.randomUUID(), owner.getId(), account.getId(), merchant.getId(), category.getId(),
+                    Date.valueOf(LocalDate.now().minusDays(n + 1)));
+        }
+    }
+
+    /** Merchant results follow the Merchant Intelligence page's floor (MerchantCatalogQuery): a name
+     *  is found only once at least three customers bought from it, since a name only one or two
+     *  customers paid can be a person paid by UPI rather than a shop. A staff account's purchase and
+     *  a customer's merchant row with no purchase do not count towards the three. Names are grouped
+     *  ignoring case and outer spaces, and the commonest spelling is the one shown. */
+    @Test
+    void search_findsAMerchantNameOnlyOnceThreeCustomersBoughtFromIt() throws Exception {
+        User admin = createUser("ADMIN", "Search Admin Four");
+        String t = "zm" + UUID.randomUUID().toString().substring(0, 8);
+
+        merchantBoughtFrom(createUser("USER", "Customer A"), t + " Shop", 1);
+        merchantBoughtFrom(createUser("USER", "Customer B"), t + " Shop", 2);
+        merchantBoughtFrom(createUser("USER", "Customer C"), "  " + t.toUpperCase() + " SHOP ", 1);
+
+        merchantBoughtFrom(createUser("USER", "Customer D"), t + " Person", 3);
+        merchantBoughtFrom(createUser("USER", "Customer E"), t + " Person", 1);
+        merchantBoughtFrom(createUser("ADMIN", "Staff F"), t + " Person", 1);
+        merchantBoughtFrom(createUser("USER", "Customer G"), t + " Person", 0);
+
+        ResponseEntity<String> response = search(t, bearerFor(admin));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(idsOfType(response, "merchant")).containsExactly(t + " Shop");
+        assertThat(idsOfType(search(t + " person", bearerFor(admin)), "merchant")).isEmpty();
+
+        // A third customer's purchase brings the name over the floor.
+        merchantBoughtFrom(createUser("USER", "Customer H"), t + " person", 1);
+        assertThat(idsOfType(search(t, bearerFor(admin)), "merchant")).containsExactly(t + " Person", t + " Shop");
     }
 
     private List<String> idsOfType(ResponseEntity<String> response, String type) throws Exception {

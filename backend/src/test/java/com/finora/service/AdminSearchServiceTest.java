@@ -1,12 +1,12 @@
 package com.finora.service;
 
+import com.finora.activation.ReportingDay;
 import com.finora.dto.AdminDtos.SearchResultDto;
 import com.finora.entity.Bank;
 import com.finora.entity.CategoryRule;
 import com.finora.entity.User;
 import com.finora.repository.BankRepository;
 import com.finora.repository.CategoryRuleRepository;
-import com.finora.repository.MerchantRepository;
 import com.finora.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,11 +14,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -34,7 +36,9 @@ import static org.mockito.Mockito.when;
 class AdminSearchServiceTest {
 
     private UserRepository userRepository;
-    private MerchantRepository merchantRepository;
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 22);
+
+    private MerchantCatalogQuery merchantCatalogQuery;
     private BankRepository bankRepository;
     private CategoryRuleRepository categoryRuleRepository;
     private AdminSearchService service;
@@ -42,10 +46,13 @@ class AdminSearchServiceTest {
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
-        merchantRepository = mock(MerchantRepository.class);
+        merchantCatalogQuery = mock(MerchantCatalogQuery.class);
+        ReportingDay reportingDay = mock(ReportingDay.class);
+        when(reportingDay.today()).thenReturn(TODAY);
         bankRepository = mock(BankRepository.class);
         categoryRuleRepository = mock(CategoryRuleRepository.class);
-        service = new AdminSearchService(userRepository, merchantRepository, bankRepository, categoryRuleRepository);
+        service = new AdminSearchService(userRepository, merchantCatalogQuery, reportingDay, bankRepository,
+                categoryRuleRepository);
     }
 
     private User user(String fullName, String email) {
@@ -88,7 +95,8 @@ class AdminSearchServiceTest {
     void search_combinesResultsAcrossAllFourEntityTypes() {
         Page<User> userPage = new PageImpl<>(List.of(user("Amazon Shopper", "amazon.shopper@example.com")));
         when(userRepository.search(eq("amazon"), isNull(), any())).thenReturn(userPage);
-        when(merchantRepository.searchDistinctCanonicalNames(eq("amazon"), any())).thenReturn(List.of("Amazon"));
+        when(merchantCatalogQuery.searchNames("amazon", TODAY, AdminMerchantStatsService.MIN_CUSTOMERS, 5))
+                .thenReturn(List.of("Amazon"));
         when(bankRepository.searchByName(eq("amazon"), any())).thenReturn(List.of());
         when(categoryRuleRepository.findByScopeOrderByPriorityAscComparisonValueAscIdAsc(CategoryRule.Scope.GLOBAL))
                 .thenReturn(List.of(rule("amazon", "Shopping"), rule("uber", "Transport")));
@@ -112,7 +120,7 @@ class AdminSearchServiceTest {
     @Test
     void search_bankResultUsesOfficialNameAsTitleAndShortNameAsSubtitle() {
         when(userRepository.search(anyString(), isNull(), any())).thenReturn(Page.empty());
-        when(merchantRepository.searchDistinctCanonicalNames(anyString(), any())).thenReturn(List.of());
+        when(merchantCatalogQuery.searchNames(anyString(), any(), anyInt(), anyInt())).thenReturn(List.of());
         when(bankRepository.searchByName(eq("hdfc"), any())).thenReturn(List.of(bank("hdfc", "HDFC Bank Ltd", "HDFC")));
         when(categoryRuleRepository.findByScopeOrderByPriorityAscComparisonValueAscIdAsc(CategoryRule.Scope.GLOBAL)).thenReturn(List.of());
 
@@ -127,7 +135,7 @@ class AdminSearchServiceTest {
     @Test
     void search_globalRuleFilteringIsCaseInsensitiveAndMatchesActionValueToo() {
         when(userRepository.search(anyString(), isNull(), any())).thenReturn(Page.empty());
-        when(merchantRepository.searchDistinctCanonicalNames(anyString(), any())).thenReturn(List.of());
+        when(merchantCatalogQuery.searchNames(anyString(), any(), anyInt(), anyInt())).thenReturn(List.of());
         when(bankRepository.searchByName(anyString(), any())).thenReturn(List.of());
         when(categoryRuleRepository.findByScopeOrderByPriorityAscComparisonValueAscIdAsc(CategoryRule.Scope.GLOBAL))
                 .thenReturn(List.of(rule("some description", "Groceries"), rule("other description", "Transport")));
@@ -144,7 +152,7 @@ class AdminSearchServiceTest {
     @Test
     void search_globalRuleMatchesWildcardCharactersLiterallyWhileLikeSearchesStayEscaped() {
         when(userRepository.search(anyString(), isNull(), any())).thenReturn(Page.empty());
-        when(merchantRepository.searchDistinctCanonicalNames(anyString(), any())).thenReturn(List.of());
+        when(merchantCatalogQuery.searchNames(anyString(), any(), anyInt(), anyInt())).thenReturn(List.of());
         when(bankRepository.searchByName(anyString(), any())).thenReturn(List.of());
         when(categoryRuleRepository.findByScopeOrderByPriorityAscComparisonValueAscIdAsc(CategoryRule.Scope.GLOBAL))
                 .thenReturn(List.of(
@@ -161,7 +169,8 @@ class AdminSearchServiceTest {
                 .containsExactly("ASSIGN_CATEGORY: Misc");
 
         verify(userRepository).search(eq("upi\\_"), isNull(), any());
-        verify(merchantRepository).searchDistinctCanonicalNames(eq("upi\\_"), any());
+        // Raw, not escaped: MerchantCatalogQuery escapes the term itself.
+        verify(merchantCatalogQuery).searchNames(eq("upi_"), eq(TODAY), anyInt(), anyInt());
         verify(bankRepository).searchByName(eq("upi\\_"), any());
         verify(bankRepository).searchByName(eq("50\\%"), any());
         verify(bankRepository).searchByName(eq("h\\\\t"), any());
