@@ -232,6 +232,39 @@ export interface ActivityTrendPointDto {
   transactions: number;
 }
 
+/** Mirrors backend AdminDtos.GrowthPeriodDto -- from/to are calendar days (YYYY-MM-DD), both
+ *  included. firstImports counts customers whose earliest import falls in the period. */
+export interface GrowthPeriodDto {
+  from: string;
+  to: string;
+  signups: number;
+  firstImports: number;
+  imports: number;
+}
+
+/** Mirrors backend AdminDtos.GrowthDto -- the last `days` days against the `days` before them. */
+export interface GrowthDto {
+  days: number;
+  current: GrowthPeriodDto;
+  previous: GrowthPeriodDto;
+}
+
+/** A release marker as GET /admin/analytics/activation/markers returns it. */
+export interface ReleaseMarker {
+  id: number;
+  date: string;
+  label: string;
+}
+
+/** Mirrors backend RecentAdminActionDto -- a staff action on the admin home; no customer. */
+export interface RecentAdminAction {
+  id: string;
+  actorName: string;
+  action: string;
+  entityType: string | null;
+  at: string;
+}
+
 /** Mirrors backend ReferralDtos.AdminReferralSummaryDto exactly -- one row per referral, both
  *  parties identified for abuse review. */
 export interface AdminReferralSummaryDto {

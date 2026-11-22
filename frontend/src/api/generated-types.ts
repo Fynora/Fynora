@@ -3387,7 +3387,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["releaseMarkers"];
         put?: never;
         post: operations["createReleaseMarker"];
         delete?: never;
@@ -6356,6 +6356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/dashboard/growth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["growth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/dashboard/activity-trend": {
         parameters: {
             query?: never;
@@ -6476,6 +6492,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["globalAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit-logs/recent-staff-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["recentStaffActions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14985,6 +15017,36 @@ export interface components {
             /** Format: int64 */
             importsWithSkippedRows?: number;
         };
+        ApiResponseGrowthDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["GrowthDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        GrowthDto: {
+            /** Format: int32 */
+            days?: number;
+            current?: components["schemas"]["GrowthPeriodDto"];
+            previous?: components["schemas"]["GrowthPeriodDto"];
+        };
+        GrowthPeriodDto: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            /** Format: int64 */
+            signups?: number;
+            /** Format: int64 */
+            firstImports?: number;
+            /** Format: int64 */
+            imports?: number;
+        };
         ActivityTrendPointDto: {
             /** Format: date */
             date?: string;
@@ -15204,6 +15266,27 @@ export interface components {
             totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+        };
+        ApiResponseListRecentAdminActionDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RecentAdminActionDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        RecentAdminActionDto: {
+            /** Format: uuid */
+            id?: string;
+            actorName?: string;
+            action?: string;
+            entityType?: string;
+            /** Format: date-time */
+            at?: string;
         };
         ApiResponseListAppIconScheduleDto: {
             success?: boolean;
@@ -15461,6 +15544,18 @@ export interface components {
             success?: boolean;
             message?: string;
             data?: components["schemas"]["ActivationReportDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ApiResponseListActivationReleaseMarkerSaved: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ActivationReleaseMarkerSaved"][];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -21814,6 +21909,29 @@ export interface operations {
             };
         };
     };
+    releaseMarkers: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListActivationReleaseMarkerSaved"];
+                };
+            };
+        };
+    };
     createReleaseMarker: {
         parameters: {
             query?: never;
@@ -25947,7 +26065,9 @@ export interface operations {
     };
     breakdown: {
         parameters: {
-            query?: never;
+            query?: {
+                since?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -26045,9 +26165,33 @@ export interface operations {
             };
         };
     };
+    growth: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseGrowthDto"];
+                };
+            };
+        };
+    };
     activityTrend: {
         parameters: {
-            query?: never;
+            query?: {
+                days?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -26216,6 +26360,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePagedResponseAdminAuditLogRowDto"];
+                };
+            };
+        };
+    };
+    recentStaffActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListRecentAdminActionDto"];
                 };
             };
         };
