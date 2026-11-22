@@ -96,8 +96,8 @@ function computeDelta(today: number, yesterday: number, goodDirection: 'up' | 'd
 }
 
 /**
- * Every tile here maps to one field on NeedsAttentionDto -- see that record's backend doc
- * comment. Deliberately no "Pending Reconciliation" or generic "Security Alerts" tile: neither
+ * Each tile is one field on NeedsAttentionDto (see that record's backend doc comment) or one of the
+ * home's own waiting sources (open tickets, failing payments; see WaitingOnUsExtras). Deliberately no "Pending Reconciliation" or generic "Security Alerts" tile: neither
  * concept exists in this codebase today (reconciliation runs fully automatically with no
  * approval queue; there's no security-event tracking beyond the health registry's own alerts,
  * already shown above this section). A tile only renders when its count is > 0; if every count

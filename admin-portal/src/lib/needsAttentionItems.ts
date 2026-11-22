@@ -17,7 +17,8 @@ export interface NeedsAttentionItem {
 }
 
 /**
- * Every field on NeedsAttentionDto turned into a display row, non-zero fields only -- shared by
+ * Every field on NeedsAttentionDto turned into a display row, non-zero fields only, plus the home's
+ * own waiting rows when `extras` is given (the bell gives none) -- shared by
  * Dashboard.tsx's own NeedsAttentionSection and NotificationBell.tsx (dashboard redesign PR3) so
  * the two surfaces can't silently drift on what "needs attention" means or how many rows are
  * showing. See the backend record's own doc comment for what each field represents.
