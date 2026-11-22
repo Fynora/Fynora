@@ -1,10 +1,10 @@
 package com.finora.service;
 
+import com.finora.activation.ReportingDay;
 import com.finora.dto.AdminDtos.SearchResultDto;
 import com.finora.entity.CategoryRule;
 import com.finora.repository.BankRepository;
 import com.finora.repository.CategoryRuleRepository;
-import com.finora.repository.MerchantRepository;
 import com.finora.repository.UserRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -24,9 +24,8 @@ import com.finora.util.LikePatterns;
  * to land -- add that once such a page exists, not before.
  *
  * Each sub-search is capped at PER_TYPE_LIMIT and reuses an existing repository query wherever
- * one already existed (UserRepository.search, same as the admin Users directory). Bank and
- * Merchant needed one new LIKE-based method each (BankRepository.searchByName,
- * MerchantRepository.searchDistinctCanonicalNames). Global Rules is small enough (platform-wide,
+ * one already existed (UserRepository.search, same as the admin Users directory). Bank needed one
+ * new LIKE-based method (BankRepository.searchByName). Global Rules is small enough (platform-wide,
  * not per-user -- typically a handful to a few dozen rows) that an in-memory filter over the
  * existing findByScopeOrderByPriorityAscComparisonValueAscIdAsc list is the right level of
  * effort, the same "simple indexed counts/lists, not a new reporting subsystem" discipline
@@ -34,8 +33,11 @@ import com.finora.util.LikePatterns;
  *
  * Merchant results have no single canonical entity id (see MerchantRepository's class comment --
  * there is no shared/canonical merchant table, only per-user rows that happen to share a name),
- * so their "id" is the canonicalName itself and every merchant result links to the platform
- * catalog page (/merchants) rather than a specific record.
+ * so their "id" is the shown name itself and every merchant result links to the platform
+ * catalog page (/merchants) rather than a specific record. They are the names that page lists
+ * (MerchantCatalogQuery.searchNames): customers' rows grouped by name, and only a name at least
+ * AdminMerchantStatsService.MIN_CUSTOMERS customers bought from, since a name only one or two
+ * customers paid can be a person paid by UPI rather than a shop.
  */
 @Service
 public class AdminSearchService {
@@ -43,14 +45,17 @@ public class AdminSearchService {
     private static final int PER_TYPE_LIMIT = 5;
 
     private final UserRepository userRepository;
-    private final MerchantRepository merchantRepository;
+    private final MerchantCatalogQuery merchantCatalogQuery;
+    private final ReportingDay reportingDay;
     private final BankRepository bankRepository;
     private final CategoryRuleRepository categoryRuleRepository;
 
-    public AdminSearchService(UserRepository userRepository, MerchantRepository merchantRepository,
-                               BankRepository bankRepository, CategoryRuleRepository categoryRuleRepository) {
+    public AdminSearchService(UserRepository userRepository, MerchantCatalogQuery merchantCatalogQuery,
+                               ReportingDay reportingDay, BankRepository bankRepository,
+                               CategoryRuleRepository categoryRuleRepository) {
         this.userRepository = userRepository;
-        this.merchantRepository = merchantRepository;
+        this.merchantCatalogQuery = merchantCatalogQuery;
+        this.reportingDay = reportingDay;
         this.bankRepository = bankRepository;
         this.categoryRuleRepository = categoryRuleRepository;
     }
@@ -59,15 +64,17 @@ public class AdminSearchService {
     public List<SearchResultDto> search(String rawQuery) {
         String trimmed = rawQuery == null ? "" : rawQuery.trim();
         if (trimmed.isEmpty()) return List.of();
-        // Escaped once here rather than in each searchX() below -- the three repository queries
+        // Escaped once here rather than in each searchX() below -- the two repository queries
         // bind the term into a LIKE, where % and _ are wildcards even inside a bound parameter.
         // See LikePatterns. Global Rules is filtered in memory with String.contains instead, so it
-        // takes the raw term: the escape backslashes would be literal characters there.
+        // takes the raw term: the escape backslashes would be literal characters there. Merchants
+        // take the raw term too: MerchantCatalogQuery escapes it itself, as the catalog page's search
+        // does, and escaping it here as well would make each backslash match two.
         String q = LikePatterns.escape(trimmed);
 
         List<SearchResultDto> results = new ArrayList<>();
         results.addAll(searchUsers(q));
-        results.addAll(searchMerchants(q));
+        results.addAll(searchMerchants(trimmed));
         results.addAll(searchBanks(q));
         results.addAll(searchGlobalRules(trimmed));
         return results;
@@ -80,8 +87,9 @@ public class AdminSearchService {
                 .toList();
     }
 
-    private List<SearchResultDto> searchMerchants(String q) {
-        return merchantRepository.searchDistinctCanonicalNames(q, PageRequest.of(0, PER_TYPE_LIMIT)).stream()
+    private List<SearchResultDto> searchMerchants(String rawTerm) {
+        return merchantCatalogQuery.searchNames(rawTerm, reportingDay.today(), AdminMerchantStatsService.MIN_CUSTOMERS,
+                        PER_TYPE_LIMIT).stream()
                 .map(name -> new SearchResultDto("merchant", name, name, "Merchant catalog", "/merchants"))
                 .toList();
     }

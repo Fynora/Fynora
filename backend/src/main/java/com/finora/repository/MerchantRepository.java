@@ -23,7 +23,7 @@ public interface MerchantRepository extends JpaRepository<Merchant, UUID> {
      * an operator cannot merge across users and the page does not pretend they can. What they can
      * do is see all outstanding review work in one place instead of guessing which user to open,
      * and this is a read-only aggregate over per-user rows, exactly like
-     * the admin merchant catalog (MerchantCatalogQuery) and {@code searchDistinctCanonicalNames} already are.
+     * the admin merchant catalog and global search (MerchantCatalogQuery) already are.
      *
      * <p>Oldest first: a merchant that has been sitting unreviewed for a week matters more than
      * one created a minute ago, and a newest-first queue buries the former forever.
@@ -65,17 +65,4 @@ public interface MerchantRepository extends JpaRepository<Merchant, UUID> {
      *  (all FK'd to merchants with ON DELETE CASCADE, which would clean them up anyway -- explicit
      *  ordering is deliberate here, not load-bearing). Hard delete, no soft-delete concern. */
     void deleteByUserId(UUID userId);
-
-
-    /** Global Search (AdminSearchService) -- distinct canonical merchant names matching the
-     *  query. Distinct because the same canonicalName commonly exists as separate rows across
-     *  many users' own private Merchant tables (there is no shared merchant table) --
-     *  a search result should show one row per name that exists somewhere on the platform, not
-     *  one per user who happens to have created it. */
-    @Query("""
-        SELECT DISTINCT m.canonicalName FROM Merchant m
-        WHERE LOWER(m.canonicalName) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')) ESCAPE '\\'
-        ORDER BY m.canonicalName ASC
-        """)
-    List<String> searchDistinctCanonicalNames(@Param("q") String q, Pageable pageable);
 }
