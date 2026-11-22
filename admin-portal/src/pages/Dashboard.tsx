@@ -222,10 +222,9 @@ const QUICK_ACTIONS = [
  * today -- there is no rate to report, not a perfect or a failing one.
  */
 function ImportSuccessRateCard({ importsToday, importsWithSkippedRowsToday }: { importsToday: number; importsWithSkippedRowsToday: number }) {
-  // Clamped defensively: the two backend counts use slightly different boundary comparisons at
-  // the exact-instant edge (see StatementImportRepository.countByImportedAtAfter vs
-  // .countWithSkippedRowsAfter), so a negative value is theoretically possible even though
-  // "with skipped rows" is meant to be a subset of "all imports."
+  // Clamped defensively. Both counts now share one half-open window (DashboardCustomerCounts), so
+  // "with skipped rows" is a subset of "all imports" and this should never go negative; the clamp
+  // only guards a future change that breaks that.
   const cleanImports = Math.max(0, importsToday - importsWithSkippedRowsToday);
   const rate = importsToday > 0 ? Math.round((cleanImports / importsToday) * 100) : null;
   return (
@@ -255,9 +254,47 @@ function InactiveUsersCard({ count }: { count: number }) {
   );
 }
 
+const ACTIVATION_LINK = { to: '/analytics/activation', label: 'Activation', permission: 'PLATFORM_ANALYTICS_VIEW' };
+
+interface SectionLink { to: string; label: string; permission: string }
+
+/** A band's heading -- the page reads top to bottom as these bands. */
+function BandHeading({ title }: { title: string }) {
+  return <h2 className="text-base font-semibold text-ink mb-3">{title}</h2>;
+}
+
+/** A panel's heading inside a band, with a link to the page that goes deeper. The link shows only
+ *  to an admin who can open that page; otherwise it would lead to a "no access" screen. */
+function SectionHeading({ title, link }: { title: string; link?: SectionLink }) {
+  const { hasPermission } = useAdminAuth();
+  return (
+    <div className="flex items-center justify-between mb-3">
+      <h3 className="text-sm font-semibold text-muted uppercase tracking-wide">{title}</h3>
+      {link && hasPermission(link.permission) && (
+        <Link to={link.to} className="text-xs text-primary font-medium">{link.label} →</Link>
+      )}
+    </div>
+  );
+}
+
+/** Shown in place of a panel whose request failed and that has no data to show, so a failure never
+ *  reads as an empty platform. */
+function PanelError({ what }: { what: string }) {
+  return (
+    <p className="text-sm text-muted bg-card border border-border rounded-xl2 px-4 py-4">
+      Couldn't load {what}.
+    </p>
+  );
+}
+
 /**
  * The Operational Dashboard -- "Is Fynora healthy?" as one screen, meant to be this app's actual
- * home rather than a launchpad into other pages. Alerts and system status come entirely from
+ * home rather than a launchpad into other pages. Laid out in bands (admin home redesign, see
+ * docs/superpowers/specs/2026-11-22-admin-dashboard-redesign-design.md): what is waiting on us,
+ * today vs yesterday, growth, imports and system, then lifetime totals. Every count of people,
+ * imports and transactions leaves out staff and internal accounts (the backend's
+ * DashboardCustomerCounts), matching Activation. No customer email or file name is shown here; each
+ * band links to the page that goes deeper, for admins who can open it. Alerts and system status come entirely from
  * AdminHealthRegistryService's extensible provider registry (see com.finora.health
  * .HealthProvider's class comment) -- adding a new module's observability later means the
  * backend gets one new @Component, and this page picks it up automatically with zero changes
@@ -286,18 +323,18 @@ function DashboardContent() {
   // Lifetime totals (accounts/statement imports/suspended users) aren't part of the "today"
   // operational view -- kept as a secondary panel below, still backed by the original
   // PLATFORM_STATS_VIEW-gated endpoint rather than duplicated into the new one.
-  const { data: lifetimeStats } = useQuery({
+  const { data: lifetimeStats, isError: lifetimeStatsFailed } = useQuery({
     queryKey: ['admin-stats-overview'],
     queryFn: () => adminStatsApi.overview(),
   });
   // V286: sign-ups by source, same PLATFORM_STATS_VIEW gate as the lifetime totals above.
-  const { data: signupSources } = useQuery({
+  const { data: signupSources, isError: signupSourcesFailed } = useQuery({
     queryKey: ['admin-stats-signup-sources'],
     queryFn: () => adminStatsApi.signupSources(),
   });
   // D-27 PR3-D. Same PLATFORM_STATS_VIEW gate as the rest of this page -- see the controller's
   // own class comment on why this reuses that permission rather than minting a new one.
-  const { data: activationFunnel } = useQuery({
+  const { data: activationFunnel, isError: activationFunnelFailed } = useQuery({
     queryKey: ['admin-activation-funnel'],
     queryFn: () => adminDashboardApi.activationFunnel(),
   });
@@ -308,6 +345,8 @@ function DashboardContent() {
   // handle (check says yes, permission actually absent). `enabled` skips the call entirely rather
   // than rendering a permission error on the home page.
   const canSeeUptime = hasPermission('PLATFORM_DIAGNOSTICS_VIEW');
+  // Recent imports and System Health need the same permission (AdminSystemController).
+  const canSeeDiagnostics = canSeeUptime;
   const { data: systemHealth } = useQuery({
     queryKey: ['admin-system-health'],
     queryFn: () => adminSystemApi.health(),
@@ -333,7 +372,7 @@ function DashboardContent() {
         {/* Health hero: the pulse line is the one signature element on this page, and its color
             is the same overallStatus every other status indicator here derives from -- one
             source of truth, not a separately-judged decoration. */}
-        <div className={`rounded-xl2 ${bannerBg} px-5 py-4 mb-6`}>
+        <div className={`rounded-xl2 ${bannerBg} px-5 py-4`}>
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-4 min-w-0">
               <PulseLine tone={tone} />
@@ -353,6 +392,11 @@ function DashboardContent() {
               </div>
             </div>
             <div className="flex items-center gap-3 flex-shrink-0">
+              {canSeeDiagnostics && (
+                <Link to="/health" className={`text-xs font-medium underline underline-offset-2 ${bannerText}`}>
+                  System Health →
+                </Link>
+              )}
               <span className={`text-xs font-mono ${bannerText}`}>
                 {dataUpdatedAt ? `Updated ${formatRelativeTime(dataUpdatedAt)}` : ''}
               </span>
@@ -373,15 +417,20 @@ function DashboardContent() {
             </div>
           )}
         </div>
+      </div>
 
-        {!isLoading && data && (
-          <div className="mb-8">
-            <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Needs attention</h2>
-            <NeedsAttentionSection data={data.needsAttention} />
-          </div>
-        )}
+      {/* 1. Waiting on us: people and jobs waiting on an admin, before any figure. */}
+      {!isLoading && data && (
+        <section>
+          <BandHeading title="Waiting on us" />
+          <NeedsAttentionSection data={data.needsAttention} />
+        </section>
+      )}
 
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+      {/* 2. Today vs yesterday. Customers only: staff and internal accounts are left out. */}
+      <section>
+        <BandHeading title="Today vs yesterday" />
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <StatCard icon={Users} label="Total users" value={isLoading ? '…' : data?.totalUsers ?? '—'} />
           <StatCard
             icon={UserCheck}
@@ -409,107 +458,121 @@ function DashboardContent() {
             delta={data && computeDelta(data.importsWithSkippedRowsToday, data.previousDay.importsWithSkippedRows, 'down')}
           />
         </div>
+      </section>
 
-      </div>
-
-      {activityTrend && activityTrend.length > 0 && (
-        <div>
-          <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Platform activity</h2>
-          <PlatformActivityChart data={activityTrend} />
-        </div>
-      )}
-
-      {/* Activation funnel + System status side by side -- both are "how is the platform doing
-          overall" snapshots, same visual weight, same row. */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <div className="lg:col-span-3">
-          {activationFunnel && (
-            <>
-              <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Activation funnel</h2>
-              <ActivationFunnelSection data={activationFunnel} />
-            </>
-          )}
-        </div>
-
-        <div className="lg:col-span-2">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-muted uppercase tracking-wide">System status</h2>
-            <Link to="/health" className="text-xs text-primary font-medium">View infrastructure details →</Link>
-          </div>
-          <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
-            {isLoading && <p className="text-sm text-muted px-4 py-4">Loading…</p>}
-            {data?.health.providers.map((p) => <ProviderRow key={p.name} provider={p} />)}
-          </div>
-        </div>
-      </div>
-
-      {/* Insights -- small, secondary figures under the funnel/system-status row, same visual
-          weight as a footnote rather than a headline stat. */}
-      {data && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <ImportSuccessRateCard importsToday={data.importsToday} importsWithSkippedRowsToday={data.importsWithSkippedRowsToday} />
-          <InactiveUsersCard count={data.inactiveUsersLast7Days} />
-        </div>
-      )}
-
-      {/* Recent imports + lifetime totals/quick actions -- day-to-day activity next to the two
-          things an admin most often wants to jump into from here. */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <div className="lg:col-span-3">
-          <RecentImportsPanel limit={5} viewAllTo="/health" />
-        </div>
-
-        <div className="lg:col-span-2 space-y-6">
-          {lifetimeStats && (
-            <div>
-              <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Lifetime totals</h2>
-              <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
-                {[
-                  { icon: Wallet, label: 'Accounts', value: lifetimeStats.totalAccounts },
-                  { icon: TrendingUp, label: 'New users (7d)', value: lifetimeStats.newUsersLast7Days },
-                  { icon: FileStack, label: 'Statement imports', value: lifetimeStats.totalStatementImports },
-                  { icon: Users, label: 'Suspended users', value: lifetimeStats.suspendedUsers },
-                ].map(({ icon: Icon, label, value }) => (
-                  <div key={label} className="flex items-center gap-3 px-4 py-3">
-                    <Icon size={15} className="text-muted flex-shrink-0" />
-                    <span className="text-sm text-ink flex-1">{label}</span>
-                    <span className="text-sm font-mono font-semibold text-ink">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* V286: every self-service account by where its sign-up came from -- the landing
-              link's utm_source, else the referring site, else "referral" (a friend's code), else
-              "direct" (typed in, or the mobile apps) for accounts made after sources were recorded
-              and "unknown (before tracking)" for older ones. Read-only; the Activation page splits
-              the same sources by funnel step. */}
-          {signupSources && signupSources.length > 0 && (
-            <div>
-              <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Sign-ups by source</h2>
-              <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
-                {signupSources.map(({ source, users }) => (
-                  <div key={source} className="flex items-center gap-3 px-4 py-3">
-                    <UserPlus size={15} className="text-muted flex-shrink-0" />
-                    <span className="text-sm text-ink flex-1 truncate" title={source}>{source}</span>
-                    <span className="text-sm font-mono font-semibold text-ink">{users}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
+      {/* 3. Growth: the 7-day chart, then the funnel and where sign-ups came from. */}
+      <section className="space-y-6">
+        <BandHeading title="Growth" />
+        {activityTrend && activityTrend.length > 0 && (
           <div>
-            <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Quick actions</h2>
+            <SectionHeading
+              title="Platform activity"
+              link={{ to: '/analytics', label: 'Platform Analytics', permission: 'PLATFORM_ANALYTICS_VIEW' }}
+            />
+            <PlatformActivityChart data={activityTrend} />
+          </div>
+        )}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+          <div className="lg:col-span-3">
+            {(activationFunnel || activationFunnelFailed) && (
+              <>
+                <SectionHeading title="Activation funnel" link={ACTIVATION_LINK} />
+                {activationFunnel ? <ActivationFunnelSection data={activationFunnel} />
+                  : <PanelError what="the activation funnel" />}
+              </>
+            )}
+          </div>
+          <div className="lg:col-span-2">
+            {/* V286: every self-service account by where its sign-up came from -- the landing
+                link's utm_source, else the referring site, else "referral" (a friend's code), else
+                "direct" (typed in, or the mobile apps) for accounts made after sources were
+                recorded and "unknown (before tracking)" for older ones. Read-only; the Activation
+                page splits the same sources by funnel step. */}
+            {signupSources && signupSources.length > 0 && (
+              <>
+                <SectionHeading title="Sign-ups by source" link={ACTIVATION_LINK} />
+                <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
+                  {signupSources.map(({ source, users }) => (
+                    <div key={source} className="flex items-center gap-3 px-4 py-3">
+                      <UserPlus size={15} className="text-muted flex-shrink-0" />
+                      <span className="text-sm text-ink flex-1 truncate" title={source}>{source}</span>
+                      <span className="text-sm font-mono font-semibold text-ink">{users}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {!signupSources && signupSourcesFailed && (
+              <>
+                <SectionHeading title="Sign-ups by source" link={ACTIVATION_LINK} />
+                <PanelError what="sign-ups by source" />
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Imports and system. (Band 4, what customers spend on, comes in a later change.) */}
+      <section className="space-y-6">
+        <BandHeading title="Imports and system" />
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+          <div className="lg:col-span-3">
+            {canSeeDiagnostics && (
+              <RecentImportsPanel limit={5} hideCustomer viewAllTo="/import-health" viewAllLabel="Import Health" />
+            )}
+          </div>
+          <div className="lg:col-span-2">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold text-muted uppercase tracking-wide">System status</h3>
+              {canSeeDiagnostics && (
+                <Link to="/health" className="text-xs text-primary font-medium">View infrastructure details →</Link>
+              )}
+            </div>
             <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
-              {QUICK_ACTIONS.map(({ to, label, icon: Icon }) => (
-                <Link key={to} to={to} className="flex items-center gap-3 px-4 py-3 hover:bg-primary-light transition-colors">
-                  <Icon size={15} className="text-primary flex-shrink-0" />
+              {isLoading && <p className="text-sm text-muted px-4 py-4">Loading…</p>}
+              {data?.health.providers.map((p) => <ProviderRow key={p.name} provider={p} />)}
+            </div>
+          </div>
+        </div>
+        {data && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ImportSuccessRateCard importsToday={data.importsToday} importsWithSkippedRowsToday={data.importsWithSkippedRowsToday} />
+            <InactiveUsersCard count={data.inactiveUsersLast7Days} />
+          </div>
+        )}
+      </section>
+
+      {/* Lifetime totals and quick actions. */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
+          <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Lifetime totals</h2>
+          {lifetimeStats ? (
+            <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
+              {[
+                { icon: Wallet, label: 'Accounts', value: lifetimeStats.totalAccounts },
+                { icon: TrendingUp, label: 'New users (7d)', value: lifetimeStats.newUsersLast7Days },
+                { icon: FileStack, label: 'Statement imports', value: lifetimeStats.totalStatementImports },
+                { icon: Users, label: 'Suspended users', value: lifetimeStats.suspendedUsers },
+              ].map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-center gap-3 px-4 py-3">
+                  <Icon size={15} className="text-muted flex-shrink-0" />
                   <span className="text-sm text-ink flex-1">{label}</span>
-                </Link>
+                  <span className="text-sm font-mono font-semibold text-ink">{value}</span>
+                </div>
               ))}
             </div>
+          ) : lifetimeStatsFailed ? <PanelError what="lifetime totals" /> : null}
+        </div>
+
+        <div>
+          <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Quick actions</h2>
+          <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
+            {QUICK_ACTIONS.map(({ to, label, icon: Icon }) => (
+              <Link key={to} to={to} className="flex items-center gap-3 px-4 py-3 hover:bg-primary-light transition-colors">
+                <Icon size={15} className="text-primary flex-shrink-0" />
+                <span className="text-sm text-ink flex-1">{label}</span>
+              </Link>
+            ))}
           </div>
         </div>
       </div>

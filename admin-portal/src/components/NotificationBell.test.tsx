@@ -21,7 +21,6 @@ function overview(overrides: Partial<OperationalDashboardDto> = {}): Operational
     needsAttention: { importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0, transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 0, importsHeldForReview: 0 },
     health: { overallStatus: 'UP', providers: [] },
     alerts: [],
-    recentActivity: [],
     ...overrides,
   };
 }

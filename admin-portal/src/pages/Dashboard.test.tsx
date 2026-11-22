@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Dashboard from './Dashboard';
@@ -26,7 +26,7 @@ vi.mock('../context/AdminAuthContext', () => ({
 vi.mock('../api/endpoints', () => ({
   adminDashboardApi: { overview: vi.fn(), activationFunnel: vi.fn(), activityTrend: vi.fn() },
   adminStatsApi: { overview: vi.fn(), signupSources: vi.fn() },
-  adminSystemApi: { health: vi.fn() },
+  adminSystemApi: { health: vi.fn(), recentImports: vi.fn() },
 }));
 
 function renderPage() {
@@ -61,7 +61,6 @@ function overview(overrides: Partial<OperationalDashboardDto> = {}): Operational
     needsAttention: { importsWithSkippedRowsToday: 0, lockedAccounts: 0, transactionsNeedingCategoryReview: 0, transactionsFlaggedAsDuplicates: 0, statementsHeldForTrustReview: 0, importsHeldForReview: 0 },
     health: { overallStatus: 'UP', providers: [] },
     alerts: [],
-    recentActivity: [],
     ...overrides,
   };
 }
@@ -396,5 +395,113 @@ describe('Dashboard — overview request fails', () => {
     // Review 2026-11-11: the tiles read "0" users, transactions and imports, as if that were real.
     expect(screen.getByText('Total users').closest('div')?.parentElement).toHaveTextContent('—');
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+// Admin home redesign PR 1 (docs/superpowers/specs/2026-11-22-admin-dashboard-redesign-design.md).
+describe('Dashboard — bands, gates and customer data', () => {
+  const ALL = ['PLATFORM_STATS_VIEW', 'PLATFORM_DIAGNOSTICS_VIEW', 'PLATFORM_ANALYTICS_VIEW'];
+
+  beforeEach(() => {
+    vi.mocked(useAdminAuth).mockReset();
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview());
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockResolvedValue({
+      signedUp: 10, firstImport: 5, firstBudget: 2, firstGoal: 1,
+    });
+    vi.mocked(adminDashboardApi.activityTrend).mockReset().mockResolvedValue([
+      { date: '2026-11-22', signups: 1, imports: 2, transactions: 3 },
+    ]);
+    vi.mocked(adminStatsApi.overview).mockReset().mockResolvedValue({
+      totalAccounts: 0, newUsersLast7Days: 0, totalStatementImports: 0, suspendedUsers: 0,
+    } as any);
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([{ source: 'direct', users: 2 }]);
+    vi.mocked(adminSystemApi.health).mockReset().mockResolvedValue({
+      status: 'UP', components: {}, uptimeSeconds: 60, checkedAt: '2026-11-22T00:00:00Z',
+    });
+    vi.mocked(adminSystemApi.recentImports).mockReset().mockResolvedValue([{
+      id: 'i1', userId: 'u1', userEmail: 'customer.private@example.com', fileName: 'Statement of A Customer.pdf',
+      bankId: 'HDFC', sourceFormat: 'PDF', transactionsImported: 4, transactionsSkipped: 0,
+      hadSkippedRows: false, importedAt: '2026-11-22T05:00:00Z',
+    }]);
+  });
+
+  it('lays the bands out in order', async () => {
+    mockAuth(ALL);
+    renderPage();
+
+    const headings = await Promise.all(
+      ['Waiting on us', 'Today vs yesterday', 'Growth', 'Imports and system'].map((t) => screen.findByText(t)),
+    );
+    for (let i = 0; i < headings.length - 1; i++) {
+      expect(headings[i].compareDocumentPosition(headings[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('shows no customer email or file name anywhere on home', async () => {
+    mockAuth(ALL);
+    renderPage();
+
+    expect(await screen.findByText('HDFC')).toBeInTheDocument();
+    expect(screen.queryByText(/customer\.private@example\.com/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Statement of A Customer/)).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: /import health/i }))
+      .toHaveAttribute('href', '/import-health');
+  });
+
+  it('hides the recent imports panel and the System Health link without PLATFORM_DIAGNOSTICS_VIEW', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    renderPage();
+
+    expect(await screen.findByText('Waiting on us')).toBeInTheDocument();
+    expect(screen.queryByText('Recent imports')).not.toBeInTheDocument();
+    // Scoped to <main>: the sidebar has its own link to the same page.
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: /system health/i })).not.toBeInTheDocument();
+    expect(adminSystemApi.recentImports).not.toHaveBeenCalled();
+  });
+
+  it('links the banner to System Health with PLATFORM_DIAGNOSTICS_VIEW', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_DIAGNOSTICS_VIEW']);
+    renderPage();
+
+    expect(await within(screen.getByRole('main')).findByRole('link', { name: /^system health/i }))
+      .toHaveAttribute('href', '/health');
+  });
+
+  it('shows Activation and Platform Analytics links only with PLATFORM_ANALYTICS_VIEW', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW']);
+    const { unmount } = renderPage();
+    expect(await screen.findByText('Activation funnel')).toBeInTheDocument();
+    const main = within(screen.getByRole('main'));
+    expect(main.queryByRole('link', { name: /^activation/i })).not.toBeInTheDocument();
+    expect(main.queryByRole('link', { name: /platform analytics/i })).not.toBeInTheDocument();
+    unmount();
+
+    mockAuth(['PLATFORM_STATS_VIEW', 'PLATFORM_ANALYTICS_VIEW']);
+    renderPage();
+    expect(await screen.findByText('Activation funnel')).toBeInTheDocument();
+    const mainWithAnalytics = within(screen.getByRole('main'));
+    // One beside the funnel, one beside sign-ups by source.
+    await waitFor(() => expect(mainWithAnalytics.getAllByRole('link', { name: /^activation/i })).toHaveLength(2));
+    const activationLinks = mainWithAnalytics.getAllByRole('link', { name: /^activation/i });
+    for (const link of activationLinks) expect(link).toHaveAttribute('href', '/analytics/activation');
+    expect(mainWithAnalytics.getByRole('link', { name: /platform analytics/i })).toHaveAttribute('href', '/analytics');
+  });
+
+  it("says the funnel couldn't load instead of hiding it when its request fails", async () => {
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockRejectedValue(new Error('500'));
+    mockAuth(ALL);
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load the activation funnel.")).toBeInTheDocument();
+  });
+
+  it("says lifetime totals and sign-ups by source couldn't load when their requests fail", async () => {
+    vi.mocked(adminStatsApi.overview).mockReset().mockRejectedValue(new Error('500'));
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockRejectedValue(new Error('500'));
+    mockAuth(ALL);
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load lifetime totals.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load sign-ups by source.")).toBeInTheDocument();
   });
 });
