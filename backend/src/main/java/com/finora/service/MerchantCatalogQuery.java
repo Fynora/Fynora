@@ -49,7 +49,9 @@ public class MerchantCatalogQuery {
 
     public record Result(Summary summary, List<Row> rows, long total) {}
 
-    private static final String BASE = """
+    /** Purchases per merchant row, customers' rows grouped by name, and each name's figures: the
+     *  shared start of the catalog statement and of {@link #searchNames}, so both read one rule. */
+    private static final String NAMES = """
         WITH purchases AS (
           SELECT t.merchant_id, COUNT(*) AS n,
                  COUNT(*) FILTER (WHERE t.needs_category_review OR t.category_id IS NULL) AS to_sort,
@@ -86,7 +88,11 @@ public class MerchantCatalogQuery {
                  MAX(r.last_seen) AS last_seen, MIN(r.created_at) AS first_seen
           FROM merchant_rows r JOIN spelling_ranks s ON s.k = r.k AND s.spelling_rank = 1
           GROUP BY r.k, s.spelling, s.spellings
-        ),
+        )
+        """;
+
+    private static final String BASE = NAMES + """
+        ,
         summary AS (
           SELECT COUNT(*) FILTER (WHERE purchases > 0) AS names_in_use,
                  COUNT(*) FILTER (WHERE purchases > 0 AND first_seen >= :monthStart) AS new_this_month,
@@ -173,6 +179,28 @@ public class MerchantCatalogQuery {
                     rs.getLong("to_sort"), lastSeen == null ? null : lastSeen.toLocalDate(), rs.getInt("spellings")));
         });
         return new Result(summary[0], rows, total[0]);
+    }
+
+    /**
+     * Shown names at least {@code minCustomers} customers bought from whose shown name contains
+     * {@code q} as plain text, ignoring case: A to Z, at most {@code limit}. The admin global search's
+     * merchant results, so it finds exactly the names the catalog lists and never a name too few
+     * customers paid (which can be a person paid by UPI, not a shop). Blank {@code q} finds nothing.
+     */
+    public List<String> searchNames(String q, LocalDate today, int minCustomers, int limit) {
+        if (q == null || q.isBlank()) return List.of();
+        String sql = NAMES + """
+            SELECT name FROM names
+            WHERE customers >= :minCustomers AND lower(name) LIKE :pattern ESCAPE '\\'
+            ORDER BY lower(name) COLLATE "C"
+            LIMIT :limit
+            """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("today", Date.valueOf(today))
+                .addValue("minCustomers", minCustomers)
+                .addValue("pattern", "%" + likeEscape(q.trim().toLowerCase(Locale.ROOT)) + "%")
+                .addValue("limit", limit);
+        return jdbc.queryForList(sql, params, String.class);
     }
 
     private static String order(MerchantCatalogSort sort) {
