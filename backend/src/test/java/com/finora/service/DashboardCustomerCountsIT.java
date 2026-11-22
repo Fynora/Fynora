@@ -268,6 +268,15 @@ class DashboardCustomerCountsIT extends AbstractIntegrationTest {
         googleSignup(address(".", 4, gmail), false);
         googleSignup(address(".", 6, gmail), false);
         googleSignup(address(".", 5, "outlook" + ".com"), false);
+        // Any upload attempt is a person: a held or failed first statement leaves no import row yet.
+        User queuedJob = googleSignup(address(".", 5, gmail), false);
+        jdbc.update("INSERT INTO import_jobs (id, user_id, content_hash, file_name, status, source_format, created_at)"
+                + " VALUES (?, ?, ?, 'statement.pdf', 'QUEUED', 'PDF', now())",
+                UUID.randomUUID(), queuedJob.getId(), "dcc-it-" + UUID.randomUUID());
+        User parsed = googleSignup(address(".", 5, gmail), false);
+        jdbc.update("INSERT INTO statement_analysis_sessions (id, user_id, reference, source, outcome)"
+                + " VALUES (gen_random_uuid(), ?, ?, 'CUSTOMER_IMPORT', 'FAILED')",
+                parsed.getId(), "DCC-" + UUID.randomUUID().toString().substring(0, 18));
 
         assertThat(counts.suspectedStoreReviewRobots()).isEqualTo(before + 2);
     }

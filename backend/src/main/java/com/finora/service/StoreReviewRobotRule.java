@@ -12,7 +12,9 @@ package com.finora.service;
  * only suggests. A person confirms on the Users page and the existing internal flag does the rest
  * (spec: docs/superpowers/specs/2026-11-22-admin-dashboard-redesign-design.md, "Store-review robot
  * accounts", option A). An account that later verifies a phone or imports drops out on its own.
- * Any import counts, a deleted one too: an account that ever imported is a person.
+ * Any upload attempt counts -- a finished import (deleted ones too), an import job, or a parse
+ * attempt: an account that ever tried to import is a person, and a first statement that is held or
+ * failed leaves no import row yet.
  *
  * <p>{@link #PREDICATE} is SQL over a {@code users} row aliased {@code u}. The overview count, the
  * Users-list filter and the bulk mark-internal re-check all use it, so they never disagree.
@@ -23,6 +25,8 @@ public final class StoreReviewRobotRule {
             + " AND u.sign_in_method = 'GOOGLE'"
             + " AND u.phone_verified = false"
             + " AND NOT EXISTS (SELECT 1 FROM statement_imports si WHERE si.user_id = u.id)"
+            + " AND NOT EXISTS (SELECT 1 FROM import_jobs ij WHERE ij.user_id = u.id)"
+            + " AND NOT EXISTS (SELECT 1 FROM statement_analysis_sessions sa WHERE sa.user_id = u.id)"
             + " AND u.email ~* '^[a-z]+\\.[0-9]{5}@gmail\\.com$'";
 
     private StoreReviewRobotRule() {
