@@ -140,10 +140,10 @@ this row to pick up once it ships, unless Sid marks them by hand first.
   admin cannot see is not rendered (no permission error on home). A panel whose request fails shows
   a short "Couldn't load" line in place, and only when it has no data; cached data stays on screen
   during a failed refetch.
-- Customers only means `account_scope = 'USER'` and `internal_account = false` (the flag an admin
-  sets on a user's page for testers, V279), the definition Activation already uses
-  (`ActivationFunnelService`). It applies to every count on home, including category review and possible
-  duplicates. Deleted accounts follow whatever each existing query does today.
+- Customers only means `account_scope = 'USER'`, `internal_account = false` (the flag an admin
+  sets on a user's page for testers, V279), and status not `PENDING_DELETION` or `DELETED`: the
+  definition Activation already uses (`ActivationFunnelService`). It applies to every count on home, including category review and possible
+  duplicates.
 - "First-ever import" uses the same "ever" rule as the funnel today
   (`countDistinctUsersEverActivated`): a customer counts in the week of their earliest import, even
   if that import was later deleted.
