@@ -31766,6 +31766,12 @@
                     "fileName": {
                         "type": "string"
                     },
+                    "bankId": {
+                        "type": "string"
+                    },
+                    "sourceFormat": {
+                        "type": "string"
+                    },
                     "transactionsImported": {
                         "type": "integer",
                         "format": "int32"
@@ -36727,12 +36733,6 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AlertDto"
-                        }
-                    },
-                    "recentActivity": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/AuditLogDto"
                         }
                     }
                 }

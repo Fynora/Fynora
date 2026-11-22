@@ -26,13 +26,16 @@ class AdminSystemServiceRecentImportsTest {
 
     private StatementImportRepository statementImportRepository;
     private UserRepository userRepository;
+    private com.finora.repository.AccountRepository accountRepository;
     private AdminSystemService service;
 
     @BeforeEach
     void setUp() {
         statementImportRepository = mock(StatementImportRepository.class);
         userRepository = mock(UserRepository.class);
-        service = new AdminSystemService(mock(HealthEndpoint.class), statementImportRepository, userRepository);
+        accountRepository = mock(com.finora.repository.AccountRepository.class);
+        service = new AdminSystemService(mock(HealthEndpoint.class), statementImportRepository, userRepository,
+                accountRepository);
     }
 
     private StatementImport statementImport(UUID userId, String fileName, int skipped) {
@@ -93,5 +96,32 @@ class AdminSystemServiceRecentImportsTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).userEmail()).isEqualTo("Unknown user");
+    }
+
+    /** The admin home shows bank and format instead of the customer's email and file name. */
+    @Test
+    void recentImports_carriesTheBankAndFormat_andNullBankWhenTheAccountIsGone() {
+        UUID userId = UUID.randomUUID();
+        UUID liveAccountId = UUID.randomUUID();
+        StatementImport onLiveAccount = statementImport(userId, "a.pdf", 0);
+        onLiveAccount.setAccountId(liveAccountId);
+        onLiveAccount.setSourceFormat("PDF");
+        StatementImport onGoneAccount = statementImport(userId, "b.csv", 0);
+        onGoneAccount.setAccountId(UUID.randomUUID());
+        onGoneAccount.setSourceFormat("CSV");
+        com.finora.entity.Account live = new com.finora.entity.Account();
+        ReflectionTestUtils.setField(live, "id", liveAccountId);
+        live.setBankId("HDFC");
+        when(statementImportRepository.findAllByOrderByImportedAtDesc(any())).thenReturn(List.of(onLiveAccount, onGoneAccount));
+        when(userRepository.findAllById(any())).thenReturn(List.of());
+        // A soft-deleted account is filtered out by @SQLRestriction, so findAllById omits it.
+        when(accountRepository.findAllById(any())).thenReturn(List.of(live));
+
+        List<RecentImportDto> result = service.recentImports();
+
+        assertThat(result.get(0).bankId()).isEqualTo("HDFC");
+        assertThat(result.get(0).sourceFormat()).isEqualTo("PDF");
+        assertThat(result.get(1).bankId()).isNull();
+        assertThat(result.get(1).sourceFormat()).isEqualTo("CSV");
     }
 }

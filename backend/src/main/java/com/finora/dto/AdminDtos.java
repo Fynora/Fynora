@@ -504,6 +504,9 @@ public class AdminDtos {
             UUID userId,
             String userEmail,
             String fileName,
+            /** The account's bank id; null when the import has no account or the account is deleted. */
+            String bankId,
+            String sourceFormat,
             int transactionsImported,
             int transactionsSkipped,
             boolean hadSkippedRows,

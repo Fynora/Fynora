@@ -2,8 +2,10 @@ package com.finora.service;
 
 import com.finora.dto.AdminDtos.RecentImportDto;
 import com.finora.dto.AdminDtos.SystemHealthDto;
+import com.finora.entity.Account;
 import com.finora.entity.StatementImport;
 import com.finora.entity.User;
+import com.finora.repository.AccountRepository;
 import com.finora.repository.StatementImportRepository;
 import com.finora.repository.UserRepository;
 import org.springframework.boot.actuate.health.CompositeHealth;
@@ -45,12 +47,14 @@ public class AdminSystemService {
     private final HealthEndpoint healthEndpoint;
     private final StatementImportRepository statementImportRepository;
     private final UserRepository userRepository;
+    private final AccountRepository accountRepository;
 
     public AdminSystemService(HealthEndpoint healthEndpoint, StatementImportRepository statementImportRepository,
-                               UserRepository userRepository) {
+                               UserRepository userRepository, AccountRepository accountRepository) {
         this.healthEndpoint = healthEndpoint;
         this.statementImportRepository = statementImportRepository;
         this.userRepository = userRepository;
+        this.accountRepository = accountRepository;
     }
 
     public SystemHealthDto health() {
@@ -79,6 +83,12 @@ public class AdminSystemService {
         List<UUID> userIds = imports.stream().map(StatementImport::getUserId).distinct().toList();
         Map<UUID, String> emailsById = new HashMap<>();
         for (User u : userRepository.findAllById(userIds)) emailsById.put(u.getId(), u.getEmail());
+        // The bank lets the admin home show an import without naming the customer. A soft-deleted
+        // account is left out by @SQLRestriction, so its imports get a null bank.
+        List<UUID> accountIds = imports.stream().map(StatementImport::getAccountId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        Map<UUID, String> bankByAccountId = new HashMap<>();
+        for (Account a : accountRepository.findAllById(accountIds)) bankByAccountId.put(a.getId(), a.getBankId());
 
         return imports.stream()
                 .map(i -> new RecentImportDto(
@@ -86,6 +96,8 @@ public class AdminSystemService {
                         i.getUserId(),
                         emailsById.getOrDefault(i.getUserId(), "Unknown user"),
                         i.getFileName(),
+                        i.getAccountId() == null ? null : bankByAccountId.get(i.getAccountId()),
+                        i.getSourceFormat(),
                         i.getTransactionsImported(),
                         i.getTransactionsSkipped(),
                         i.getTransactionsSkipped() > 0,
