@@ -294,8 +294,9 @@ function PanelError({ what }: { what: string }) {
  * today vs yesterday, growth, imports and system, then lifetime totals. Every count of people,
  * imports and transactions leaves out staff and internal accounts (the backend's
  * DashboardCustomerCounts), matching Activation. No customer email or file name is shown here; each
- * band links to the page that goes deeper, for admins who can open it. Alerts and system status come entirely from
- * AdminHealthRegistryService's extensible provider registry (see com.finora.health
+ * band links to the page that goes deeper, for admins who can open it.
+ *
+ * Alerts and system status come entirely from AdminHealthRegistryService's extensible provider registry (see com.finora.health
  * .HealthProvider's class comment) -- adding a new module's observability later means the
  * backend gets one new @Component, and this page picks it up automatically with zero changes
  * here, since it just renders whatever the /admin/dashboard/overview response contains.
