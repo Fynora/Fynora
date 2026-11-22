@@ -587,12 +587,38 @@ export interface UpdateRuleRequest {
 
 // --- Merchant Intelligence (AdminMerchantStatsService / AdminUserMerchantController) ---
 
-/** One row in the platform-wide catalog -- see the backend's MerchantRepository
- *  .platformMerchantCounts() doc comment for exactly what userCount/rowCount mean. */
-export interface MerchantStatDto {
-  canonicalName: string;
-  userCount: number;
-  rowCount: number;
+export type MerchantCatalogFilter = 'IN_USE' | 'NEEDS_SORTING' | 'NEW_THIS_MONTH' | 'STARTER_UNUSED';
+export type MerchantCatalogSort = 'CUSTOMERS' | 'PURCHASES' | 'TO_SORT' | 'LAST_SEEN' | 'NAME';
+
+/** One merchant name across customers' own merchant rows (AdminMerchantStatsService). lastSeen is
+ *  the latest purchase day (YYYY-MM-DD), null when nobody has bought there. */
+export interface MerchantCatalogRowDto {
+  name: string;
+  customers: number;
+  purchases: number;
+  toSortPurchases: number;
+  lastSeen: string | null;
+  spellings: number;
+  starter: boolean;
+}
+
+export interface MerchantCatalogSummaryDto {
+  namesInUse: number;
+  newThisMonth: number;
+  unconfirmedInUse: number;
+  merchantsInUse: number;
+  starterUnused: number;
+  starterTotal: number;
+}
+
+/** hiddenNames: names the filter would list but for having purchases from fewer than minCustomers
+ *  customers (not narrowed by the search). */
+export interface MerchantCatalogDto {
+  summary: MerchantCatalogSummaryDto;
+  rows: PagedResponse<MerchantCatalogRowDto>;
+  minCustomers: number;
+  hiddenNames: number;
+  needsSortingPct: number;
 }
 
 /** One row in the Gmail parser-health section (C6.2) -- see the backend's

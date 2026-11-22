@@ -1,7 +1,9 @@
 package com.finora.controller;
 
 import com.finora.dto.AdminDtos.GmailMerchantParserStatDto;
-import com.finora.dto.AdminDtos.MerchantStatDto;
+import com.finora.dto.AdminDtos.MerchantCatalogDto;
+import com.finora.dto.AdminDtos.MerchantCatalogFilter;
+import com.finora.dto.AdminDtos.MerchantCatalogSort;
 import com.finora.dto.ApiResponse;
 import com.finora.integrations.google.merchant.GmailMerchantStatsService;
 import com.finora.service.AdminMerchantStatsService;
@@ -37,9 +39,16 @@ public class AdminMerchantStatsController {
         this.gmailMerchantStatsService = gmailMerchantStatsService;
     }
 
+    /** The merchant catalog, one page at a time: {@code filter} (default IN_USE), {@code sort}
+     *  (default CUSTOMERS), {@code q} to search names, {@code page} from 0 and {@code size} 1 to 100. */
     @GetMapping("/stats")
-    public ApiResponse<List<MerchantStatDto>> stats() {
-        return ApiResponse.ok(adminMerchantStatsService.platformCatalog());
+    public ApiResponse<MerchantCatalogDto> stats(
+            @RequestParam(defaultValue = "IN_USE") MerchantCatalogFilter filter,
+            @RequestParam(defaultValue = "CUSTOMERS") MerchantCatalogSort sort,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size) {
+        return ApiResponse.ok(adminMerchantStatsService.catalog(filter, sort, q, page, size));
     }
 
     /**

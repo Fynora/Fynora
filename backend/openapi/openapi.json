@@ -13113,13 +13113,74 @@
                     "admin-merchant-stats-controller"
                 ],
                 "operationId": "stats_1",
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "IN_USE",
+                            "enum": [
+                                "IN_USE",
+                                "NEEDS_SORTING",
+                                "NEW_THIS_MONTH",
+                                "STARTER_UNUSED"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "CUSTOMERS",
+                            "enum": [
+                                "CUSTOMERS",
+                                "PURCHASES",
+                                "TO_SORT",
+                                "LAST_SEEN",
+                                "NAME"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 25
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ApiResponseListMerchantStatDto"
+                                    "$ref": "#/components/schemas/ApiResponseMerchantCatalogDto"
                                 }
                             }
                         }
@@ -33430,7 +33491,7 @@
                     }
                 }
             },
-            "ApiResponseListMerchantStatDto": {
+            "ApiResponseMerchantCatalogDto": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -33440,10 +33501,7 @@
                         "type": "string"
                     },
                     "data": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/MerchantStatDto"
-                        }
+                        "$ref": "#/components/schemas/MerchantCatalogDto"
                     },
                     "timestamp": {
                         "type": "string",
@@ -33461,19 +33519,113 @@
                     }
                 }
             },
-            "MerchantStatDto": {
+            "MerchantCatalogDto": {
                 "type": "object",
                 "properties": {
-                    "canonicalName": {
+                    "summary": {
+                        "$ref": "#/components/schemas/MerchantCatalogSummaryDto"
+                    },
+                    "rows": {
+                        "$ref": "#/components/schemas/PagedResponseMerchantCatalogRowDto"
+                    },
+                    "minCustomers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "hiddenNames": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "needsSortingPct": {
+                        "type": "number",
+                        "format": "double"
+                    }
+                }
+            },
+            "MerchantCatalogRowDto": {
+                "type": "object",
+                "properties": {
+                    "name": {
                         "type": "string"
                     },
-                    "userCount": {
+                    "customers": {
                         "type": "integer",
                         "format": "int64"
                     },
-                    "rowCount": {
+                    "purchases": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "toSortPurchases": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "lastSeen": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "spellings": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "starter": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "MerchantCatalogSummaryDto": {
+                "type": "object",
+                "properties": {
+                    "namesInUse": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "newThisMonth": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "unconfirmedInUse": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "merchantsInUse": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "starterUnused": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "starterTotal": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "PagedResponseMerchantCatalogRowDto": {
+                "type": "object",
+                "properties": {
+                    "content": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MerchantCatalogRowDto"
+                        }
+                    },
+                    "page": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalElements": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },

@@ -55,8 +55,8 @@ public interface GmailProcessedMessageRepository extends JpaRepository<GmailProc
     /**
      * Per-merchant-domain outcome breakdown for the admin Merchant Intelligence page (C6.2) — the
      * same "{@code GROUP BY} two columns, aggregate the rest in Java" shape as
-     * {@code StatementAnalysisSessionRepository#failureCodeLayoutCounts} and
-     * {@code MerchantRepository#platformMerchantCounts}, over this table instead of theirs.
+     * {@code StatementAnalysisSessionRepository#failureCodeLayoutCounts}, over this table instead of
+     * that one.
      *
      * <p>{@link GmailProcessedMessage.Outcome#SKIPPED_UNTRUSTED_SENDER} is excluded on purpose,
      * not just uninteresting: it fires before any {@code MerchantEmailParser} is ever consulted
