@@ -956,6 +956,22 @@ they established, kept here so nobody has to measure it again:
 
 If Railway or Cloudflare changes how these headers arrive, re-measure before changing the resolver.
 
+**What tells you it changed (audit I-02, 2026-11-22).** `ClientIpResolver` counts, once per
+request, how many `X-Forwarded-For` entries arrived, keeping no address. The **Client Address
+Headers** health provider reads those counts. It is UP while every request with the header has the
+`trusted-proxy-hops` count (2), and DEGRADED from the first request that doesn't. DEGRADED raises
+an alert on the admin Dashboard, appears on Platform Diagnostics, and logs a warning at most every
+15 minutes. Requests with no header at all are counted apart and never raise it. Counts are per
+instance and reset on restart.
+
+Why a shape change matters, and how much: the resolver reads from the right, so a proxy that
+starts appending to a caller's header leaves the caller's entries in front, unread; a hop more or
+less keys rate limits on a proxy address, coarser but never caller-chosen. The one change that lets
+a caller pick its address is appending *and* writing fewer hops than configured. In that case a
+forged request carries the expected count and looks normal, so it is ordinary traffic (now one
+entry short) that raises the alarm. When it fires, re-measure as above before trusting per-address
+rate limits.
+
 
 ## 15. Per-user request load (temporary)
 

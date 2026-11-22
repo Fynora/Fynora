@@ -1,8 +1,18 @@
 package com.finora.config;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -234,5 +244,173 @@ class ClientIpResolverTest {
         assertThat(ClientIpResolver.isIpLiteral("2001:db8::zz")).isFalse();
         assertThat(ClientIpResolver.isIpLiteral("1:2:3:4:5:6:7:8:9")).isFalse();
         assertThat(ClientIpResolver.isIpLiteral(null)).isFalse();
+    }
+
+    // --- shape alarm (audit I-02) --------------------------------------------------------------
+
+    @Test
+    void shape_railwaysOwnTwoEntryShape_isCountedAndNeverUnexpected() {
+        ClientIpResolver resolver = resolverWith(true, 2);
+
+        resolver.resolve(request(chain(VISITOR, RAILWAY_HOP), null));
+        resolver.resolve(request(chain(CLOUDFLARE_EDGE, RAILWAY_HOP), VISITOR));
+
+        ClientIpResolver.ForwardedShape shape = resolver.forwardedShape();
+        assertThat(shape.trusted()).isTrue();
+        assertThat(shape.expectedEntries()).isEqualTo(2);
+        assertThat(shape.withHeader()).isEqualTo(2);
+        assertThat(shape.unexpected()).isZero();
+        assertThat(shape.lastUnexpectedAt()).isNull();
+    }
+
+    /** The one combination that would let a caller pick its address: the proxy appends to the
+     *  caller's header AND writes one hop fewer than configured (here: none). A forged request then
+     *  arrives as "forged, visitor", two entries, the expected count, so it cannot be told apart and
+     *  the resolver reads the forged entry. The alarm fires on everyone ELSE's traffic instead: an
+     *  ordinary request, sent with no header of its own, now arrives with one entry. */
+    @Test
+    void shape_appendingProxyWithOneHopFewer_isCaughtByOrdinaryTraffic_notByTheForgedRequest() {
+        ClientIpResolver resolver = resolverWith(true, 2);
+        ReflectionTestUtils.setField(resolver, "clock", Clock.fixed(Instant.parse("2026-11-22T10:00:00Z"), ZoneOffset.UTC));
+
+        String forged = resolver.resolve(request(chain(FORGED, VISITOR), null));
+        assertThat(forged).isEqualTo(FORGED);
+        assertThat(resolver.forwardedShape().unexpected()).isZero();
+
+        resolver.resolve(request(OTHER_VISITOR, null));
+
+        ClientIpResolver.ForwardedShape shape = resolver.forwardedShape();
+        assertThat(shape.withHeader()).isEqualTo(2);
+        assertThat(shape.unexpected()).isEqualTo(1);
+        assertThat(shape.lastUnexpectedEntries()).isEqualTo(1);
+        assertThat(shape.lastUnexpectedAt()).isEqualTo(Instant.parse("2026-11-22T10:00:00Z"));
+    }
+
+    /** A proxy that appends but keeps both hops: the caller's entry sits in front and is never read,
+     *  and the extra entry still raises the alarm, since the shape did change. */
+    @Test
+    void shape_appendingProxyWithBothHops_keepsTheCallersEntryUnread_andRaisesTheAlarm() {
+        ClientIpResolver resolver = resolverWith(true, 2);
+
+        assertThat(resolver.resolve(request(chain(FORGED, VISITOR, RAILWAY_HOP), null))).isEqualTo(VISITOR);
+        assertThat(resolver.forwardedShape().unexpected()).isEqualTo(1);
+        assertThat(resolver.forwardedShape().lastUnexpectedEntries()).isEqualTo(3);
+    }
+
+    @Test
+    void shape_tooFewAndTooManyEntriesAreBothUnexpected() {
+        ClientIpResolver resolver = resolverWith(true, 2);
+
+        resolver.resolve(request(VISITOR, null));
+        resolver.resolve(request(chain(VISITOR, RAILWAY_HOP, RAILWAY_HOP, RAILWAY_HOP), null));
+
+        ClientIpResolver.ForwardedShape shape = resolver.forwardedShape();
+        assertThat(shape.unexpected()).isEqualTo(2);
+        assertThat(shape.lastUnexpectedEntries()).isEqualTo(4);
+    }
+
+    /** Health checks and internal callers reach the app without Railway's edge; that is not a
+     *  change in how the edge forwards, and the resolver already uses getRemoteAddr() for them. */
+    @Test
+    void shape_aMissingOrBlankHeaderIsCountedApart_andIsNotUnexpected() {
+        ClientIpResolver resolver = resolverWith(true, 2);
+
+        resolver.resolve(request(null, null));
+        resolver.resolve(request("   ", null));
+
+        ClientIpResolver.ForwardedShape shape = resolver.forwardedShape();
+        assertThat(shape.withoutHeader()).isEqualTo(2);
+        assertThat(shape.withHeader()).isZero();
+        assertThat(shape.unexpected()).isZero();
+    }
+
+    @Test
+    void shape_isCountedOncePerRequest_howeverManyTimesItIsResolved() {
+        ClientIpResolver resolver = resolverWith(true, 2);
+        MockHttpServletRequest odd = request(VISITOR, null);
+        MockHttpServletRequest normal = request(chain(VISITOR, RAILWAY_HOP), null);
+
+        for (int i = 0; i < 3; i++) {
+            resolver.resolve(odd);    // rate limiting, the audit trail and device sessions each resolve
+            resolver.resolve(normal);
+        }
+
+        ClientIpResolver.ForwardedShape shape = resolver.forwardedShape();
+        assertThat(shape.withHeader()).isEqualTo(2);
+        assertThat(shape.unexpected()).isEqualTo(1);
+    }
+
+    @Test
+    void shape_isNotCountedAtAll_whenProxyHeadersAreNotTrusted() {
+        ClientIpResolver resolver = resolverWith(false, 2);
+
+        resolver.resolve(request(VISITOR, null));
+        resolver.resolve(request(null, null));
+
+        ClientIpResolver.ForwardedShape shape = resolver.forwardedShape();
+        assertThat(shape.trusted()).isFalse();
+        assertThat(shape.withHeader()).isZero();
+        assertThat(shape.withoutHeader()).isZero();
+        assertThat(shape.unexpected()).isZero();
+    }
+
+    /** The warning is rate-limited: once per interval, however many odd requests arrive, and again
+     *  once the interval has passed. Its text carries counts only, never an address. */
+    @Test
+    void shape_warningIsLoggedAtMostOncePerInterval_andNamesNoAddress() {
+        ClientIpResolver resolver = resolverWith(true, 2);
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-22T10:00:00Z"));
+        ReflectionTestUtils.setField(resolver, "clock", clock);
+        Logger logger = (Logger) LoggerFactory.getLogger(ClientIpResolver.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            resolver.resolve(request(chain(FORGED, VISITOR, RAILWAY_HOP), null));
+            resolver.resolve(request(chain(FORGED, VISITOR, RAILWAY_HOP), null));
+            clock.advance(ClientIpResolver.WARNING_INTERVAL.minusSeconds(1));
+            resolver.resolve(request(chain(FORGED, VISITOR, RAILWAY_HOP), null));
+            assertThat(appender.list).hasSize(1);
+
+            clock.advance(Duration.ofSeconds(1));
+            resolver.resolve(request(chain(FORGED, VISITOR, RAILWAY_HOP), null));
+            assertThat(appender.list).hasSize(2);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        assertThat(appender.list).allSatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage())
+                    .contains("3 entries where 2 are expected")
+                    .doesNotContain(FORGED).doesNotContain(VISITOR).doesNotContain(RAILWAY_HOP);
+        });
+        assertThat(appender.list.get(1).getFormattedMessage()).contains("4 such request(s)");
+    }
+
+    private static final class MutableClock extends Clock {
+        private Instant now;
+
+        MutableClock(Instant start) {
+            this.now = start;
+        }
+
+        void advance(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
     }
 }
