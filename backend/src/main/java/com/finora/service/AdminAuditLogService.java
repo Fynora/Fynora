@@ -73,9 +73,11 @@ public class AdminAuditLogService {
                 .toList();
     }
 
-    /** Sign-in events and read audits: each is an account's own sign-in or a look at a customer,
-     *  never a change, and either would fill the list (the Audit Log page still has them). */
+    /** Sign-in events and read audits: each is an account's own sign-in or a look at customers,
+     *  never a change, and either would fill the list (the Audit Log page still has them). Other
+     *  looks (_VIEWED, _OPENED, _DOWNLOADED) are left out by the query itself. */
     static final List<String> NOT_STAFF_ACTIONS = List.of(AdminUserDataReadAuditInterceptor.ACTION,
+            AdminUserDataReadAuditInterceptor.LISTED_ACTION,
             "USER_LOGIN", "LOGIN_FAILED", "LOGIN_OTP_REQUESTED", "ACCOUNT_LOCKED", "SUSPENDED_ACCOUNT_SIGN_IN",
             "PASSWORD_RESET", "EMAIL_VERIFIED", "PHONE_VERIFIED");
 

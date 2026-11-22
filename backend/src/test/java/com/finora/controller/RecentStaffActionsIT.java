@@ -56,6 +56,15 @@ class RecentStaffActionsIT extends AbstractIntegrationTest {
                 Map.of("internal", true, "setBy", admin.getId().toString()));
         auditService.record(admin.getId(), AdminUserDataReadAuditInterceptor.ACTION, "User", customer.getId());
         auditService.record(admin.getId(), "BANK_UPDATED", "Bank", UUID.randomUUID());
+        // Looks, not changes: a ticket opened, a list of customers read, an attachment downloaded,
+        // a held import viewed. A re-opened review is a change and stays.
+        auditService.record(customer.getId(), "SUPPORT_TICKET_VIEWED", "SupportTicket", UUID.randomUUID(),
+                Map.of("actorId", admin.getId().toString()));
+        auditService.record(admin.getId(), AdminUserDataReadAuditInterceptor.LISTED_ACTION, "User", null);
+        auditService.record(customer.getId(), "SUPPORT_TICKET_ATTACHMENT_DOWNLOADED", "SupportTicket", UUID.randomUUID(),
+                Map.of("actorId", admin.getId().toString()));
+        auditService.record(admin.getId(), "HELD_IMPORT_VIEWED", "ImportJob", UUID.randomUUID());
+        auditService.record(admin.getId(), "TRUST_REVIEW_REOPENED", "HeldStatement", UUID.randomUUID());
 
         ResponseEntity<String> response = get(admin);
 
@@ -66,7 +75,7 @@ class RecentStaffActionsIT extends AbstractIntegrationTest {
         data.forEach(row -> {
             if (adminName.equals(row.get("actorName").asText())) mine.add(row.get("action").asText());
         });
-        assertThat(mine).containsExactly("BANK_UPDATED", "USER_INTERNAL_ACCOUNT_SET");
+        assertThat(mine).containsExactly("TRUST_REVIEW_REOPENED", "BANK_UPDATED", "USER_INTERNAL_ACCOUNT_SET");
         assertThat(response.getBody()).doesNotContain(customerName).doesNotContain(customer.getEmail())
                 .doesNotContain(customer.getId().toString());
     }
