@@ -74,9 +74,9 @@ public class AdminSystemService {
         return new SystemHealthDto(root.getStatus().getCode(), components, uptimeSeconds, Instant.now());
     }
 
-    @Transactional(readOnly = true)
     /** @param customersOnly true for the admin home, which counts customers only; System Health
      *      passes false and lists every import, staff and internal accounts' included. */
+    @Transactional(readOnly = true)
     public List<RecentImportDto> recentImports(boolean customersOnly) {
         List<StatementImport> imports = customersOnly
                 ? statementImportRepository.findCustomerImportsNewestFirst(
