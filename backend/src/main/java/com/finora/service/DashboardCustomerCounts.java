@@ -4,10 +4,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Date;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
 /**
  * Every customer-only count the admin home shows, behind one shared definition of a customer.
@@ -46,8 +46,9 @@ public class DashboardCustomerCounts {
         return n == null ? 0 : n;
     }
 
-    private static Timestamp ts(Instant instant) {
-        return Timestamp.from(instant);
+    /** java.time only (FG-019 bans java.sql.Timestamp); the driver binds OffsetDateTime directly. */
+    private static OffsetDateTime ts(Instant instant) {
+        return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +65,7 @@ public class DashboardCustomerCounts {
     @Transactional(readOnly = true)
     public long activeCustomersOn(LocalDate day) {
         return count("SELECT COUNT(*) FROM user_activity_days d JOIN users u ON u.id = d.user_id WHERE "
-                + CUSTOMER + " AND d.activity_date = ?", Date.valueOf(day));
+                + CUSTOMER + " AND d.activity_date = ?", day);
     }
 
     /** Customers created before {@code createdBefore} with no activity day on or after {@code sinceDay}. */
@@ -72,7 +73,7 @@ public class DashboardCustomerCounts {
     public long customersInactiveSince(LocalDate sinceDay, Instant createdBefore) {
         return count("SELECT COUNT(*) FROM users u WHERE " + CUSTOMER
                 + " AND u.created_at < ? AND NOT EXISTS (SELECT 1 FROM user_activity_days d"
-                + " WHERE d.user_id = u.id AND d.activity_date >= ?)", ts(createdBefore), Date.valueOf(sinceDay));
+                + " WHERE d.user_id = u.id AND d.activity_date >= ?)", ts(createdBefore), sinceDay);
     }
 
     @Transactional(readOnly = true)
