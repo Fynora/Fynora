@@ -3,7 +3,17 @@ package com.finora.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.AbstractIntegrationTest;
+import com.finora.entity.Account;
+import com.finora.entity.Category;
+import com.finora.repository.CategoryRepository;
 import com.finora.entity.Merchant;
+import com.finora.entity.Transaction;
+import com.finora.entity.TransactionRelationship;
+import com.finora.repository.AccountRepository;
+import com.finora.repository.TransactionRelationshipRepository;
+import com.finora.repository.TransactionRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import com.finora.entity.User;
 import com.finora.integrations.google.GmailApiClient;
 import com.finora.integrations.google.GmailConnection;
@@ -29,12 +39,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Platform-wide merchant catalog (AdminMerchantStatsService / MerchantRepository
- * .platformMerchantCounts()) -- proves MERCHANT_MANAGE gating and that the aggregate correctly
- * counts DISTINCT users vs. total rows when more than one account has independently created a
- * Merchant with the same canonicalName (the exact scenario the userCount/rowCount split exists
- * to distinguish). Also covers the same controller's Gmail parser-health endpoint (C6.2) --
- * {@code GmailMerchantStatsServiceTest}/{@code -ServiceIT} cover that endpoint's own aggregation
+ * Admin merchant catalog (AdminMerchantStatsService) -- proves MERCHANT_MANAGE gating and runs the
+ * real purchase query: only customers' real purchases count, names are grouped ignoring case, and
+ * bad parameters are refused. Also covers the same controller's Gmail parser-health endpoint (C6.2)
+ * -- {@code GmailMerchantStatsServiceTest}/{@code -ServiceIT} cover that endpoint's own aggregation
  * logic in depth; this only proves the HTTP-layer wiring (permission gating, the required
  * {@code since} param, real end-to-end serialization).
  */
@@ -43,6 +51,11 @@ class AdminMerchantStatsControllerIT extends AbstractIntegrationTest {
     @Autowired private TestRestTemplate restTemplate;
     @Autowired private UserRepository userRepository;
     @Autowired private MerchantRepository merchantRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private CategoryRepository categoryRepository;
+    private final java.util.Map<UUID, UUID> categoryIds = new java.util.HashMap<>();
+    @Autowired private TransactionRepository transactionRepository;
+    @Autowired private TransactionRelationshipRepository relationshipRepository;
     @Autowired private GmailConnectionRepository gmailConnectionRepository;
     @Autowired private GmailProcessedMessageRepository gmailProcessedMessageRepository;
     @Autowired private JwtService jwtService;
@@ -87,35 +100,116 @@ class AdminMerchantStatsControllerIT extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
-    @Test
-    void statsRow_countsDistinctUsersSeparatelyFromTotalRows() throws Exception {
-        // ADMIN holds MERCHANT_MANAGE per V28__merchant_manage_permission.sql's seed grant.
-        User admin = createUser("ADMIN");
-        User userOne = createUser("USER");
-        User userTwo = createUser("USER");
-        String uniqueName = "Test Merchant " + UUID.randomUUID();
+    private Account accountFor(User user) {
+        Account account = new Account();
+        account.setUserId(user.getId());
+        account.setName("Test Account");
+        account.setAccountType(Account.Type.SAVINGS);
+        account.setBalance(BigDecimal.ZERO);
+        return accountRepository.save(account);
+    }
 
-        // Two different users each independently created their own Merchant row with the same
-        // canonicalName -- userCount must read 2, rowCount must read 2 (not 1, which would mean
-        // the aggregate is deduping rows rather than counting them).
-        merchantFor(userOne, uniqueName);
-        merchantFor(userTwo, uniqueName);
+    private Transaction purchase(User user, Account account, Merchant merchant, LocalDate date) {
+        Transaction t = new Transaction();
+        t.setUserId(user.getId());
+        t.setAccountId(account.getId());
+        t.setMerchantId(merchant.getId());
+        t.setCategoryId(categoryIds.computeIfAbsent(user.getId(), id -> {
+            Category category = new Category();
+            category.setUserId(id);
+            category.setName("Test Category");
+            return categoryRepository.save(category).getId();
+        }));
+        t.setTxnDate(date);
+        t.setAmount(new BigDecimal("100.00"));
+        t.setTxnType(Transaction.Type.EXPENSE);
+        return t;
+    }
 
+    private JsonNode catalog(User admin, String query) throws Exception {
         ResponseEntity<String> response = restTemplate.exchange(
-                "/api/v1/admin/merchants/stats", HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
-
+                "/api/v1/admin/merchants/stats" + query, HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        JsonNode data = mapper.readTree(response.getBody()).get("data");
-        JsonNode row = null;
-        for (JsonNode candidate : data) {
-            if (candidate.get("canonicalName").asText().equals(uniqueName)) {
-                row = candidate;
-                break;
-            }
+        return mapper.readTree(response.getBody()).get("data");
+    }
+
+    /**
+     * Runs the real purchase query. Each row below that is not a purchase must be left out: a
+     * duplicate, a linked transfer, a replaced statement's row, a card-bill payment matched in the
+     * graph, a row on a deleted account, a row dated after today, and a staff account's own row.
+     * Only the three customers' four real purchases count, one of them still to sort.
+     */
+    @Test
+    void countsOnlyRealPurchasesByCustomers() throws Exception {
+        User admin = createUser("ADMIN");
+        String name = "Test Merchant " + UUID.randomUUID();
+        LocalDate day = LocalDate.now().minusDays(3);
+
+        User one = createUser("USER");
+        User two = createUser("USER");
+        User three = createUser("USER");
+        Account accountOne = accountFor(one);
+        Account accountTwo = accountFor(two);
+        Account accountThree = accountFor(three);
+        Merchant merchantOne = merchantFor(one, name);
+        Merchant merchantTwo = merchantFor(two, name.toUpperCase());
+        Merchant merchantThree = merchantFor(three, name);
+
+        Transaction first = transactionRepository.save(purchase(one, accountOne, merchantOne, day));
+        transactionRepository.save(purchase(one, accountOne, merchantOne, day.minusDays(1)));
+        Transaction flagged = purchase(two, accountTwo, merchantTwo, day);
+        flagged.setNeedsCategoryReview(true);
+        transactionRepository.save(flagged);
+        Transaction latest = transactionRepository.save(purchase(three, accountThree, merchantThree, day.plusDays(1)));
+
+        Transaction duplicate = purchase(one, accountOne, merchantOne, day);
+        duplicate.setIsDuplicateOf(first.getId());
+        transactionRepository.save(duplicate);
+        Transaction transfer = purchase(one, accountOne, merchantOne, day);
+        transfer.setTransfer(true);
+        transactionRepository.save(transfer);
+        Transaction superseded = purchase(two, accountTwo, merchantTwo, day);
+        superseded.setReconciliationStatus(Transaction.ReconciliationStatus.SUPERSEDED);
+        transactionRepository.save(superseded);
+        Transaction cardBill = transactionRepository.save(purchase(two, accountTwo, merchantTwo, day));
+        TransactionRelationship edge = new TransactionRelationship();
+        edge.setUserId(two.getId());
+        edge.setFromTransactionId(cardBill.getId());
+        edge.setToTransactionId(latest.getId());
+        edge.setRelationshipType(TransactionRelationship.RelationshipType.CC_PAYMENT);
+        edge.setStatus(TransactionRelationship.Status.CANDIDATE);
+        edge.setDetectionMethod(TransactionRelationship.DetectionMethod.RULE_ENGINE);
+        relationshipRepository.save(edge);
+        Account closed = accountFor(three);
+        transactionRepository.save(purchase(three, closed, merchantThree, day));
+        accountRepository.delete(closed);
+        transactionRepository.save(purchase(three, accountThree, merchantThree, LocalDate.now().plusDays(30)));
+        User staff = createUser("ADMIN");
+        transactionRepository.save(purchase(staff, accountFor(staff), merchantFor(staff, name), day));
+
+        JsonNode data = catalog(admin, "?q=" + name.substring(14));
+
+        JsonNode rows = data.get("rows").get("content");
+        assertThat(rows).hasSize(1);
+        JsonNode row = rows.get(0);
+        assertThat(row.get("name").asText()).isEqualTo(name);
+        assertThat(row.get("customers").asLong()).isEqualTo(3);
+        assertThat(row.get("purchases").asLong()).isEqualTo(4);
+        assertThat(row.get("toSortPurchases").asLong()).isEqualTo(1);
+        assertThat(row.get("spellings").asInt()).isEqualTo(2);
+        assertThat(row.get("lastSeen").asText()).isEqualTo(day.plusDays(1).toString());
+        assertThat(data.get("minCustomers").asInt()).isEqualTo(3);
+        assertThat(data.get("summary").get("starterTotal").asLong()).isEqualTo(34);
+    }
+
+    @Test
+    void aBadFilterSortPageOrSizeIsABadRequest() {
+        User admin = createUser("ADMIN");
+        for (String query : new String[]{"?filter=EVERYTHING", "?sort=SIZE", "?page=-1", "?size=0", "?size=101", "?page=x"}) {
+            ResponseEntity<String> response = restTemplate.exchange(
+                    "/api/v1/admin/merchants/stats" + query, HttpMethod.GET, new HttpEntity<>(bearerFor(admin)), String.class);
+            assertThat(response.getStatusCode()).as(query).isEqualTo(HttpStatus.BAD_REQUEST);
         }
-        assertThat(row).as("stats row for " + uniqueName).isNotNull();
-        assertThat(row.get("userCount").asLong()).isEqualTo(2);
-        assertThat(row.get("rowCount").asLong()).isEqualTo(2);
     }
 
     @Test

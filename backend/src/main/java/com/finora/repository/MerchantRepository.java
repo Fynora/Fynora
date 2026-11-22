@@ -23,7 +23,7 @@ public interface MerchantRepository extends JpaRepository<Merchant, UUID> {
      * an operator cannot merge across users and the page does not pretend they can. What they can
      * do is see all outstanding review work in one place instead of guessing which user to open,
      * and this is a read-only aggregate over per-user rows, exactly like
-     * {@code platformMerchantCounts} and {@code searchDistinctCanonicalNames} already are.
+     * {@code customerMerchantRows} and {@code searchDistinctCanonicalNames} already are.
      *
      * <p>Oldest first: a merchant that has been sitting unreviewed for a week matters more than
      * one created a minute ago, and a newest-first queue buries the former forever.
@@ -67,27 +67,21 @@ public interface MerchantRepository extends JpaRepository<Merchant, UUID> {
     void deleteByUserId(UUID userId);
 
     /**
-     * Backs the admin Merchant Intelligence page's platform-wide catalog (AdminMerchantStatsService)
-     * -- every other query on this repository is deliberately userId-scoped (see the two above),
-     * this is the one intentional exception. Groups every user's own Merchant rows by
-     * canonicalName: userCount is how many distinct accounts have independently created a
-     * merchant entry with this exact name (each user's Merchant row is private to them, per the
-     * class comment on Merchant.java -- there's no shared/canonical merchant table today), and
-     * rowCount is the total number of those per-user rows. Ordered by rowCount so the platform's
-     * most common merchants surface first, which is the signal an admin scanning this page for
-     * "what would benefit from a shared canonical entry" actually wants.
+     * Backs the admin Merchant Intelligence catalog (AdminMerchantStatsService) -- every other query
+     * on this repository is deliberately userId-scoped (see the two above), this is the one
+     * intentional exception. Every customer's (USER scope, not deleted) own merchant rows: id, owner,
+     * name, lifecycle and creation time. What each row was bought from comes from
+     * TransactionRepository.purchasesByMerchant; the grouping by name happens in the service.
      */
     @Query("""
-        SELECT m.canonicalName, COUNT(DISTINCT m.userId), COUNT(m)
-        FROM Merchant m
-        GROUP BY m.canonicalName
-        ORDER BY COUNT(m) DESC
+        SELECT m.id, m.userId, m.canonicalName, m.lifecycleStatus, m.createdAt FROM Merchant m
+        WHERE m.userId IN (SELECT u.id FROM User u WHERE u.accountScope = 'USER' AND u.deletedAt IS NULL)
         """)
-    List<Object[]> platformMerchantCounts();
+    List<Object[]> customerMerchantRows();
 
     /** Global Search (AdminSearchService) -- distinct canonical merchant names matching the
      *  query. Distinct because the same canonicalName commonly exists as separate rows across
-     *  many users' own private Merchant tables (see platformMerchantCounts' doc comment above) --
+     *  many users' own private Merchant tables (see customerMerchantRows' doc comment above) --
      *  a search result should show one row per name that exists somewhere on the platform, not
      *  one per user who happens to have created it. */
     @Query("""

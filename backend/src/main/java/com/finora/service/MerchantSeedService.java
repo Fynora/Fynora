@@ -67,6 +67,12 @@ public class MerchantSeedService {
             "Apollo", "Netmeds"
     );
 
+    /** The starter merchants every new account is given -- the admin Merchant Intelligence page marks
+     *  them, since their rows exist for every account whether or not anyone buys there. */
+    public static List<String> curatedMerchants() {
+        return CURATED_MERCHANTS;
+    }
+
     private final MerchantRepository merchantRepository;
 
     public MerchantSeedService(MerchantRepository merchantRepository) {

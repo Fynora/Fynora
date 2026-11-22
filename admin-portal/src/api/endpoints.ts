@@ -15,7 +15,7 @@ import type {
   CreateRuleRequest, CreateTrustedSenderRequest, CreateUserRequest, FeatureFlagDto, GmailMerchantParserStatDto, LearningGrowthPoint, LearningPlatformStatsDto, LearningSummaryDto, SignupSourceCountDto,
   LearningTimelineEntry, LearningEventRow,
   IntegrationsOverviewDto,
-  MeAccessDto, MerchantDto, MerchantMergeRequest, MerchantStatDto, MerchantTemplateDto,
+  MeAccessDto, MerchantDto, MerchantMergeRequest, MerchantCatalogDto, MerchantCatalogFilter, MerchantCatalogSort, MerchantTemplateDto,
   MerchantUpdateRequest, OperationalDashboardDto, SampleAnalysis, PagedResponse, PermissionDto, PlatformAnalyticsDto, SpendingTrackingBreakdown,
   PlatformDiagnosticsDto, PlatformSettingsDto, PlatformStatsDto, ReconciliationStatsDto, RecentImportDto,
   RelationshipDto, RelationshipMergeRequest, RoleDto, RuleDto,
@@ -663,7 +663,9 @@ export const adminMerchantReviewApi = {
 };
 
 export const adminMerchantsApi = {
-  platformStats: () => api.get<MerchantStatDto[]>('/admin/merchants/stats').then((r) => r.data),
+  /** One page of the merchant catalog; q searches names. */
+  catalog: (params: { filter: MerchantCatalogFilter; sort: MerchantCatalogSort; q?: string; page: number; size: number }) =>
+    api.get<MerchantCatalogDto>('/admin/merchants/stats', { params }).then((r) => r.data),
   // No default window on the backend (an unbounded scan is a cost the endpoint never silently
   // absorbs) -- since is required here too, an ISO string built from a plain Date so callers
   // don't need to know the backend's exact format.

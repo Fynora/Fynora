@@ -294,21 +294,41 @@ public class AdminDtos {
 
     // --- Merchant Intelligence (AdminMerchantStatsService / AdminUserMerchantController) ---
 
-    /** One row in the admin Merchant Intelligence page's platform-wide catalog -- see
-     *  MerchantRepository.platformMerchantCounts()'s doc comment for exactly what userCount and
-     *  rowCount mean (there's no shared/canonical merchant table today, this is purely an
-     *  aggregate view over every user's own private Merchant rows). */
-    public record MerchantStatDto(
-            String canonicalName,
-            long userCount,
-            long rowCount
-    ) {}
+    /** Which merchant names the catalog lists. IN_USE, NEEDS_SORTING and NEW_THIS_MONTH list only
+     *  names at least {@code minCustomers} customers bought from; STARTER_UNUSED lists the starter
+     *  merchants (MerchantSeedService) nobody has bought from. */
+    public enum MerchantCatalogFilter { IN_USE, NEEDS_SORTING, NEW_THIS_MONTH, STARTER_UNUSED }
+
+    /** Catalog order: CUSTOMERS, PURCHASES, TO_SORT (share still to sort) and LAST_SEEN are highest or
+     *  latest first; NAME is A to Z. Ties go by name. */
+    public enum MerchantCatalogSort { CUSTOMERS, PURCHASES, TO_SORT, LAST_SEEN, NAME }
+
+    /** One merchant name in the admin Merchant Intelligence catalog, across every customer's own
+     *  merchant row with that name (ignoring case and outer spaces). {@code name} is the spelling
+     *  most of them use; {@code spellings} counts the different spellings. {@code lastSeen} is the
+     *  latest purchase date, null when nobody has bought there. */
+    public record MerchantCatalogRowDto(String name, long customers, long purchases, long toSortPurchases,
+                                        LocalDate lastSeen, int spellings, boolean starter) {}
+
+    /** The catalog's headline numbers. {@code namesInUse}: names with a purchase. {@code newThisMonth}:
+     *  of those, names first seen this month in the platform reporting zone. {@code unconfirmedInUse}
+     *  of {@code merchantsInUse}: customers' merchant rows with a purchase that are still the engine's
+     *  guess (TEMPORARY or UNDER_REVIEW). {@code starterUnused} of {@code starterTotal}: starter
+     *  merchants nobody has bought from. */
+    public record MerchantCatalogSummaryDto(long namesInUse, long newThisMonth, long unconfirmedInUse,
+                                            long merchantsInUse, long starterUnused, long starterTotal) {}
+
+    /** {@code hiddenNames}: names with purchases from fewer than {@code minCustomers} customers, which
+     *  are not listed. {@code needsSortingPct}: the still-to-sort share at which a name needs a rule. */
+    public record MerchantCatalogDto(MerchantCatalogSummaryDto summary,
+                                     com.finora.dto.PagedResponse<MerchantCatalogRowDto> rows,
+                                     int minCustomers, long hiddenNames, double needsSortingPct) {}
 
     // --- Gmail Merchant Parser Stats (GmailMerchantStatsService / AdminMerchantStatsController) ---
 
     /**
      * One row in the admin Merchant Intelligence page's Gmail parser-health section (C6.2) --
-     * per authenticated email domain, not the canonical merchant name {@link MerchantStatDto}
+     * per authenticated email domain, not the canonical merchant name {@link MerchantCatalogRowDto}
      * groups by. See {@code GmailMerchantStatsService} for what each count actually means and why
      * {@code successRate} is nullable.
      *

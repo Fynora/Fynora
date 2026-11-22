@@ -13601,10 +13601,10 @@ export interface components {
             failed?: number;
             byChannel?: components["schemas"]["ChannelSummary"][];
         };
-        ApiResponseListMerchantStatDto: {
+        ApiResponseMerchantCatalogDto: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["MerchantStatDto"][];
+            data?: components["schemas"]["MerchantCatalogDto"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -13613,12 +13613,54 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        MerchantStatDto: {
-            canonicalName?: string;
+        MerchantCatalogDto: {
+            summary?: components["schemas"]["MerchantCatalogSummaryDto"];
+            rows?: components["schemas"]["PagedResponseMerchantCatalogRowDto"];
+            /** Format: int32 */
+            minCustomers?: number;
             /** Format: int64 */
-            userCount?: number;
+            hiddenNames?: number;
+            /** Format: double */
+            needsSortingPct?: number;
+        };
+        MerchantCatalogRowDto: {
+            name?: string;
             /** Format: int64 */
-            rowCount?: number;
+            customers?: number;
+            /** Format: int64 */
+            purchases?: number;
+            /** Format: int64 */
+            toSortPurchases?: number;
+            /** Format: date */
+            lastSeen?: string;
+            /** Format: int32 */
+            spellings?: number;
+            starter?: boolean;
+        };
+        MerchantCatalogSummaryDto: {
+            /** Format: int64 */
+            namesInUse?: number;
+            /** Format: int64 */
+            newThisMonth?: number;
+            /** Format: int64 */
+            unconfirmedInUse?: number;
+            /** Format: int64 */
+            merchantsInUse?: number;
+            /** Format: int64 */
+            starterUnused?: number;
+            /** Format: int64 */
+            starterTotal?: number;
+        };
+        PagedResponseMerchantCatalogRowDto: {
+            content?: components["schemas"]["MerchantCatalogRowDto"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
         };
         ApiResponseListGmailMerchantParserStatDto: {
             success?: boolean;
@@ -24962,7 +25004,13 @@ export interface operations {
     };
     stats_1: {
         parameters: {
-            query?: never;
+            query?: {
+                filter?: "IN_USE" | "NEEDS_SORTING" | "NEW_THIS_MONTH" | "STARTER_UNUSED";
+                sort?: "CUSTOMERS" | "PURCHASES" | "TO_SORT" | "LAST_SEEN" | "NAME";
+                q?: string;
+                page?: number;
+                size?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -24975,7 +25023,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseListMerchantStatDto"];
+                    "*/*": components["schemas"]["ApiResponseMerchantCatalogDto"];
                 };
             };
         };

@@ -1,12 +1,16 @@
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Mail, Store } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { HelpCircle, Mail, PackageX, Sparkles, Store } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
+import { Pagination } from '../components/Pagination';
+import { StatCard } from '../components/StatCard';
 import { adminMerchantsApi } from '../api/endpoints';
 import { formatWhen } from '../lib/formatWhen';
-import type { GmailMerchantParserStatDto, MerchantStatDto } from '../types';
+import type { GmailMerchantParserStatDto, MerchantCatalogFilter, MerchantCatalogRowDto, MerchantCatalogSort } from '../types';
+import { lastSeenLabel, needsARule, toSortPercent } from '../lib/merchantCatalog';
 
 const GMAIL_STATS_WINDOW_DAYS = 30;
 
@@ -19,22 +23,63 @@ function successRateClassName(rate: number): string {
   return 'text-danger';
 }
 
+const PAGE_SIZE = 25;
+const SEARCH_DELAY_MS = 300;
+
+const FILTERS: { value: MerchantCatalogFilter; label: string }[] = [
+  { value: 'IN_USE', label: 'In use' },
+  { value: 'NEEDS_SORTING', label: 'Needs sorting' },
+  { value: 'NEW_THIS_MONTH', label: 'New this month' },
+  { value: 'STARTER_UNUSED', label: 'Starter, never used' },
+];
+
+const SORTS: { value: MerchantCatalogSort; label: string }[] = [
+  { value: 'CUSTOMERS', label: 'Most customers' },
+  { value: 'PURCHASES', label: 'Most purchases' },
+  { value: 'TO_SORT', label: 'Most still to sort' },
+  { value: 'LAST_SEEN', label: 'Seen most recently' },
+  { value: 'NAME', label: 'Name, A to Z' },
+];
+
+function Tag({ tone, children }: { tone: 'muted' | 'warning'; children: React.ReactNode }) {
+  const cls = tone === 'warning' ? 'bg-warning-bg text-warning' : 'bg-bg text-muted border border-border';
+  return <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ${cls}`}>{children}</span>;
+}
+
 /**
- * Platform-wide merchant catalog -- there's no shared/canonical merchant table today (see the
- * backend's Merchant.java class comment), so this is purely an aggregate view over every user's
- * own private merchant rows, grouped by name. userCount vs. rowCount surfaces the same signal a
- * duplicate-cleanup pass would want: a merchant name held by many distinct users (Swiggy, Amazon,
- * ...) is a platform-common one, while a name with more rows than users on one account hints at
- * that user having near-duplicate spellings worth merging (see the Merchants section on a user's
- * own detail page for the actual rename/merge actions, which stay per-user by design).
+ * Which merchants customers actually buy from (AdminMerchantStatsService). Every account is given
+ * the same starter merchants at sign-up, so this ranks by customers who bought there, not by
+ * merchant rows. Names fewer than 3 customers bought from are counted, not listed.
  */
 function MerchantIntelligenceContent() {
-  const { data: merchants, isLoading, error: loadError } = useQuery({
-    queryKey: ['admin-merchant-stats'],
-    queryFn: () => adminMerchantsApi.platformStats(),
-  });
+  const [filter, setFilter] = useState<MerchantCatalogFilter>('IN_USE');
+  const [sort, setSort] = useState<MerchantCatalogSort>('CUSTOMERS');
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(0);
+  const today = useMemo(() => new Date(), []);
 
-  const columns: DataTableColumn<MerchantStatDto>[] = [
+  // Search waits for a pause in typing, then starts from the first page.
+  useEffect(() => {
+    const id = setTimeout(() => { setQ(search.trim()); setPage(0); }, SEARCH_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [search]);
+
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: ['admin-merchant-catalog', filter, sort, q, page],
+    queryFn: () => adminMerchantsApi.catalog({ filter, sort, q: q || undefined, page, size: PAGE_SIZE }),
+    placeholderData: keepPreviousData,
+  });
+  // A failed refresh keeps what is on screen; only a load with nothing to show is an error.
+  const loadError = data ? null : error;
+  const summary = data?.summary;
+  const unconfirmedPct = summary && summary.merchantsInUse > 0
+    ? Math.round((summary.unconfirmedInUse / summary.merchantsInUse) * 100) : null;
+  const line = data?.needsSortingPct ?? 20;
+  const min = data?.minCustomers ?? 3;
+  const loadingValue = '…';
+
+  const columns: DataTableColumn<MerchantCatalogRowDto>[] = [
     {
       header: 'Merchant',
       render: (m) => (
@@ -42,36 +87,120 @@ function MerchantIntelligenceContent() {
           <span className="w-7 h-7 rounded-lg bg-bg border border-border flex items-center justify-center flex-shrink-0">
             <Store size={13} className="text-muted" />
           </span>
-          <span className="font-medium text-ink">{m.canonicalName}</span>
+          <span className="font-medium text-ink">{m.name}</span>
+          {m.starter && <Tag tone="muted">starter</Tag>}
+          {m.spellings > 1 && <Tag tone="muted">{`${m.spellings} spellings`}</Tag>}
+          {needsARule(m.toSortPurchases, m.purchases, line) && <Tag tone="warning">needs a rule</Tag>}
         </div>
       ),
     },
-    { header: 'Users', render: (m) => m.userCount, cellClassName: 'text-muted' },
-    { header: 'Merchant rows', render: (m) => m.rowCount, cellClassName: 'text-muted' },
+    { header: 'Customers', render: (m) => m.customers, cellClassName: 'text-ink' },
+    { header: 'Purchases', render: (m) => m.purchases.toLocaleString('en-IN'), cellClassName: 'text-muted' },
+    {
+      header: 'Still to sort',
+      render: (m) => {
+        const pct = toSortPercent(m.toSortPurchases, m.purchases);
+        return pct == null ? '—' : `${pct}%`;
+      },
+      cellClassName: 'text-muted',
+    },
+    { header: 'Last seen', render: (m) => lastSeenLabel(m.lastSeen, today), cellClassName: 'text-muted' },
   ];
+
+  const empty = filter === 'STARTER_UNUSED'
+    ? 'Every starter merchant has a purchase.'
+    : q ? `No merchant bought from by ${min} or more customers matches "${q}".`
+      : `No merchant has purchases from ${min} or more customers here yet.`;
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-muted max-w-xl">
-        Every account builds its own private merchant list as transactions get categorized -- this
-        is an aggregate view across all of them, grouped by name. To rename or merge a specific
-        user's merchants, open that account from Users and use the Merchants section there.
-      </p>
-      <DataTable
-        columns={columns}
-        rows={merchants}
-        keyFor={(m) => m.canonicalName}
-        loading={isLoading}
-        error={loadError}
-        emptyMessage="No merchants recorded on the platform yet."
-      />
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard icon={Store} label="Merchants in use" value={isLoading ? loadingValue : summary?.namesInUse.toLocaleString('en-IN') ?? '—'} />
+          <StatCard icon={Sparkles} label="New this month" value={isLoading ? loadingValue : summary?.newThisMonth ?? '—'} />
+          <StatCard icon={HelpCircle} label="Unconfirmed guesses" value={isLoading ? loadingValue : unconfirmedPct == null ? '—' : `${unconfirmedPct}%`} />
+          <StatCard icon={PackageX} label="Starter never used" value={isLoading ? loadingValue : summary ? `${summary.starterUnused} of ${summary.starterTotal}` : '—'} />
+        </div>
+        <p className="text-sm text-muted max-w-3xl">
+          Counts are purchases: expense rows on a merchant, leaving out duplicates, transfers, card bill payments,
+          replaced statements, deleted accounts and staff accounts. Unconfirmed guesses are merchants with purchases
+          that the engine created and nobody has confirmed yet
+          {summary ? ` (${summary.unconfirmedInUse.toLocaleString('en-IN')} of ${summary.merchantsInUse.toLocaleString('en-IN')})` : ''}:{' '}
+          <Link to="/merchant-review" className="underline hover:text-ink">review them</Link>. Every new account is given
+          the same {summary?.starterTotal ?? 34} starter merchants, marked &quot;starter&quot;.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs text-muted flex flex-col gap-1">
+          Search
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Merchant name"
+            className="border border-border rounded-lg px-2 py-1 text-sm text-ink bg-card w-52"
+          />
+        </label>
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={filter === f.value}
+              onClick={() => { setFilter(f.value); setPage(0); }}
+              className={`rounded-lg border px-2.5 py-1 text-sm ${filter === f.value
+                ? 'border-primary bg-primary/10 text-ink font-medium' : 'border-border text-muted hover:text-ink'}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <label className="text-xs text-muted flex flex-col gap-1 sm:ml-auto">
+          Sort by
+          <select
+            value={sort}
+            onChange={(e) => { setSort(e.target.value as MerchantCatalogSort); setPage(0); }}
+            className="border border-border rounded-lg px-2 py-1 text-sm text-ink bg-card"
+          >
+            {SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
+
+      <div className="space-y-3">
+        <DataTable
+          columns={columns}
+          rows={data?.rows.content}
+          keyFor={(m) => m.name}
+          loading={isLoading}
+          error={loadError}
+          emptyMessage={empty}
+        />
+        {data && data.rows.totalPages > 1 && (
+          <Pagination
+            page={data.rows.page}
+            totalPages={data.rows.totalPages}
+            totalElements={data.rows.totalElements}
+            pageSize={data.rows.size}
+            onPageChange={setPage}
+          />
+        )}
+        <p className="text-xs text-muted">
+          {isFetching && !isLoading ? 'Updating… ' : ''}
+          {data && filter !== 'STARTER_UNUSED' && data.hiddenNames > 0
+            ? `${data.hiddenNames.toLocaleString('en-IN')} names bought from by fewer than ${min} customers are not listed: many are people paid by UPI. `
+            : ''}
+          To rename or merge one customer&apos;s merchants, open that account from Users and use its Merchants section.
+        </p>
+      </div>
     </div>
   );
 }
 
 /**
  * Gmail receipt parser health, by authenticated sending domain -- C6.2. A distinct dataset from
- * the platform catalog above (email domains and extraction outcomes, not the categorization
+ * the merchant catalog above (email domains and extraction outcomes, not the categorization
  * catalog), shown on the same page because it's the same MERCHANT_MANAGE audience asking the same
  * kind of question: "which merchants need attention?" The problem this answers: a merchant
  * changes their email template, a parser's success rate silently collapses, and today Fynora
@@ -140,7 +269,7 @@ function GmailParserStatsContent() {
 
 export default function MerchantIntelligence() {
   return (
-    <AdminLayout title="Merchant Intelligence" subtitle="Platform-wide merchant catalog, aggregated across every user">
+    <AdminLayout title="Merchant Intelligence" subtitle="Which merchants customers buy from, and which need attention">
       <RequirePermission permission="MERCHANT_MANAGE">
         <div className="space-y-10">
           <MerchantIntelligenceContent />
