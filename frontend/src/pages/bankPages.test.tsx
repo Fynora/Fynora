@@ -70,6 +70,22 @@ describe('bank statement pages: the data', () => {
     }
   });
 
+  it('titles a page as people search, and says "How to download" only where it gives download steps', () => {
+    for (const page of BANK_PAGES) {
+      // PublicLayout adds " — Fynora"; past about 60 characters Google cuts the title short.
+      expect(`${page.title} — Fynora`.length, page.slug).toBeLessThanOrEqual(60);
+      // Search Console, 2026-11-16: people look for how to get a statement, not where to upload it.
+      expect(page.title, page.slug).not.toMatch(/^upload/i);
+      if (/^how to download/i.test(page.title)) {
+        const stepCount = page.steps.reduce((n, g) => n + g.steps.length, 0);
+        expect(stepCount, page.slug).toBeGreaterThan(0);
+        expect(page.noStepsNote, page.slug).toBeUndefined();
+        // A page that admits its bank gives no click-by-click download steps cannot promise them.
+        for (const note of page.notes ?? []) expect(note, page.slug).not.toMatch(/steps for downloading/i);
+      }
+    }
+  });
+
   it('says what Fynora reads, and a card page says it reads the total amount due', () => {
     for (const page of BANK_PAGES) {
       expect(page.reads.length, page.slug).toBeGreaterThan(0);

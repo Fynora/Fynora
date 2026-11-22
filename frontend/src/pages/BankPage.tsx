@@ -61,7 +61,9 @@ export function BankPageView({ page }: { page: BankPageData }) {
           <GetTheApp variant="compact" placement="badge_top" className="mb-10 max-w-2xl lg:hidden" />
 
           <section className="mb-10 max-w-2xl">
-            <h2 className="text-lg font-semibold text-ink mb-3">How to download your {page.bankName} {statementWord}</h2>
+            {/* Not "How to download…": most titles already say that, and the <h1> and this heading would
+                read the same. The steps are paraphrased from the bank's pages, linked below. */}
+            <h2 className="text-lg font-semibold text-ink mb-3">Steps from {page.bankName}&apos;s own pages</h2>
             {page.noStepsNote && <p className="text-sm text-ink leading-relaxed mb-3">{page.noStepsNote}</p>}
             {page.steps.map((group) => (
               <div key={group.heading} className="mb-4">
