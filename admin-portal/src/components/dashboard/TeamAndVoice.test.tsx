@@ -32,7 +32,7 @@ function renderPanel() {
 }
 
 const action = (n: number, actorName: string, act: string): RecentAdminAction =>
-  ({ id: `a${n}`, actorName, action: act, entityType: 'User', at: '2026-11-22T05:00:00Z' });
+  ({ id: `a${n}`, actorName, action: act, entityType: 'User', at: '2026-11-22T05:00:00Z', count: 1 });
 
 describe('TeamAndVoice', () => {
   beforeEach(() => {
@@ -73,6 +73,17 @@ describe('TeamAndVoice', () => {
     expect(screen.getByText('Bank updated')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Audit Log/ })).toHaveAttribute('href', '/audit');
     expect(adminFeedbackApi.breakdown).not.toHaveBeenCalled();
+  });
+
+  it('shows how many times in a row an action was repeated', async () => {
+    vi.mocked(adminAuditApi.recentStaffActions).mockResolvedValue([
+      { ...action(1, 'Ops Admin', 'USER_INTERNAL_ACCOUNT_SET'), count: 8 }, action(2, 'Support Lead', 'BANK_UPDATED'),
+    ]);
+    mockAuth(['AUDIT_VIEW']);
+    renderPanel();
+
+    expect(await screen.findByText('×8')).toBeInTheDocument();
+    expect(screen.getAllByText(/^×/)).toHaveLength(1);
   });
 
   it('shows at most eight actions', async () => {

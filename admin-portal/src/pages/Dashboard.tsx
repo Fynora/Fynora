@@ -247,37 +247,65 @@ const QUICK_ACTIONS = [
  * OperationalDashboardDto's own doc comment on importsWithSkippedRowsToday for why this pipeline
  * has no real FAILED signal to report. null (not 0% or 100%) when there have been no imports yet
  * today -- there is no rate to report, not a perfect or a failing one.
+ *
+ * Shown on one line with inactive users (the inverse of the "Active today" tile's own query -- see
+ * AdminOperationalDashboardService.overview()'s doc comment on inactiveUsersLast7Days): two short
+ * figures, not two half-width tiles holding one line each.
  */
-function ImportSuccessRateCard({ importsToday, importsWithSkippedRowsToday }: { importsToday: number; importsWithSkippedRowsToday: number }) {
+function ImportsAndInactiveLine({ importsToday, importsWithSkippedRowsToday, inactive }:
+  { importsToday: number; importsWithSkippedRowsToday: number; inactive: number }) {
   // Clamped defensively. Both counts now share one half-open window (DashboardCustomerCounts), so
   // "with skipped rows" is a subset of "all imports" and this should never go negative; the clamp
   // only guards a future change that breaks that.
   const cleanImports = Math.max(0, importsToday - importsWithSkippedRowsToday);
   const rate = importsToday > 0 ? Math.round((cleanImports / importsToday) * 100) : null;
   return (
-    <div className="flex items-center gap-3 bg-card border border-border rounded-xl2 shadow-card px-4 py-3.5">
-      <FileCheck2 size={18} className="text-success flex-shrink-0" />
-      <div className="min-w-0">
-        <p className="text-xs text-muted uppercase tracking-wide">Import success rate</p>
-        <p className="text-sm font-mono font-semibold text-ink">
+    <div data-health-line className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-card border border-border rounded-xl2 shadow-card px-4 py-3 text-sm">
+      <span className="flex items-center gap-2">
+        <FileCheck2 size={16} className="text-success flex-shrink-0" />
+        <span className="text-muted">Import success rate</span>
+        <span className="font-mono font-semibold text-ink">
           {rate === null ? 'No imports yet today' : `${rate}% clean (${cleanImports}/${importsToday})`}
-        </p>
-      </div>
+        </span>
+      </span>
+      <span className="flex items-center gap-2">
+        <UserMinus size={16} className="text-muted flex-shrink-0" />
+        <span className="text-muted">Inactive 7+ days</span>
+        <span className="font-mono font-semibold text-ink">{inactive.toLocaleString()} {inactive === 1 ? 'user' : 'users'}</span>
+      </span>
     </div>
   );
 }
 
-/** Inverse of the "Active today" tile's own query -- see
- *  AdminOperationalDashboardService.overview()'s doc comment on inactiveUsersLast7Days. */
-function InactiveUsersCard({ count }: { count: number }) {
+/**
+ * System status sized to what needs a look: one line when every system is up, the ones that are
+ * not listed by name (OFF is switched off on purpose and never a problem), and every system on
+ * request. Thirteen identical "UP" rows used to make this the tallest panel on the page.
+ */
+function SystemStatusList({ providers }: { providers: ProviderStatusDto[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const problems = providers.filter((p) => p.status === 'DOWN' || p.status === 'DEGRADED');
+  const off = providers.filter((p) => p.status === 'OFF').length;
+  const up = providers.length - problems.length - off;
+  const summary = problems.length === 0 && off === 0
+    ? `All ${providers.length} systems up`
+    : `${up} up${off > 0 ? ` · ${off} switched off` : ''}`;
+  const shown = showAll ? providers : problems;
   return (
-    <div className="flex items-center gap-3 bg-card border border-border rounded-xl2 shadow-card px-4 py-3.5">
-      <UserMinus size={18} className="text-muted flex-shrink-0" />
-      <div className="min-w-0">
-        <p className="text-xs text-muted uppercase tracking-wide">Inactive 7+ days</p>
-        <p className="text-sm font-mono font-semibold text-ink">{count.toLocaleString()} {count === 1 ? 'user' : 'users'}</p>
+    <>
+      {shown.map((p) => <ProviderRow key={p.name} provider={p} />)}
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <span className="flex items-center gap-2 text-sm text-ink">
+          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${STATUS_DOT.UP}`} />
+          {summary}
+        </span>
+        {providers.length > 0 && (
+          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs text-primary font-medium">
+            {showAll ? 'Show only problems' : `Show all ${providers.length}`}
+          </button>
+        )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -575,6 +603,10 @@ function DashboardContent() {
             {canSeeDiagnostics && (
               <RecentImportsPanel limit={5} hideCustomer customersOnly viewAllTo="/import-health" viewAllLabel="Import Health" />
             )}
+            {data && (
+              <ImportsAndInactiveLine importsToday={data.importsToday}
+                importsWithSkippedRowsToday={data.importsWithSkippedRowsToday} inactive={data.inactiveUsersLast7Days} />
+            )}
           </div>
           <div className="lg:col-span-2">
             <div className="flex items-center justify-between mb-3">
@@ -586,38 +618,32 @@ function DashboardContent() {
             <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
               {isLoading && <p className="text-sm text-muted px-4 py-4">Loading…</p>}
               {statusUnknown && <p className="text-sm text-muted px-4 py-4">Couldn't load system status.</p>}
-              {data?.health.providers.map((p) => <ProviderRow key={p.name} provider={p} />)}
+              {data && <SystemStatusList providers={data.health.providers} />}
             </div>
           </div>
         </div>
-        {data && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <ImportSuccessRateCard importsToday={data.importsToday} importsWithSkippedRowsToday={data.importsWithSkippedRowsToday} />
-            <InactiveUsersCard count={data.inactiveUsersLast7Days} />
-          </div>
-        )}
       </section>
 
       {/* 6. Team and voice: this week's feedback, the last staff actions. */}
       <TeamAndVoice />
 
-      {/* Lifetime totals and quick actions. */}
+      {/* Lifetime totals and quick actions: one line of figures, one row of buttons. New users (7d)
+          is left out: Growth shows sign-ups for the same week, customers only. */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div>
           <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Lifetime totals</h2>
           {lifetimeStats ? (
-            <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
+            <div data-lifetime-line className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-card border border-border rounded-xl2 shadow-card px-4 py-3 text-sm">
               {[
                 { icon: Wallet, label: 'Accounts', value: lifetimeStats.totalAccounts },
-                { icon: TrendingUp, label: 'New users (7d)', value: lifetimeStats.newUsersLast7Days },
                 { icon: FileStack, label: 'Statement imports', value: lifetimeStats.totalStatementImports },
                 { icon: Users, label: 'Suspended users', value: lifetimeStats.suspendedUsers },
               ].map(({ icon: Icon, label, value }) => (
-                <div key={label} className="flex items-center gap-3 px-4 py-3">
+                <span key={label} className="flex items-center gap-2">
                   <Icon size={15} className="text-muted flex-shrink-0" />
-                  <span className="text-sm text-ink flex-1">{label}</span>
-                  <span className="text-sm font-mono font-semibold text-ink">{value}</span>
-                </div>
+                  <span className="text-muted">{label}</span>
+                  <span className="font-mono font-semibold text-ink">{value}</span>
+                </span>
               ))}
             </div>
           ) : lifetimeStatsFailed ? <PanelError what="lifetime totals" /> : null}
@@ -625,11 +651,11 @@ function DashboardContent() {
 
         <div>
           <h2 className="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Quick actions</h2>
-          <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
+          <div className="flex flex-wrap gap-2">
             {QUICK_ACTIONS.map(({ to, label, icon: Icon }) => (
-              <Link key={to} to={to} className="flex items-center gap-3 px-4 py-3 hover:bg-primary-light transition-colors">
+              <Link key={to} to={to} className="flex items-center gap-2 bg-card border border-border rounded-lg px-3 py-2 text-sm text-ink hover:bg-primary-light transition-colors">
                 <Icon size={15} className="text-primary flex-shrink-0" />
-                <span className="text-sm text-ink flex-1">{label}</span>
+                {label}
               </Link>
             ))}
           </div>

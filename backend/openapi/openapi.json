@@ -37657,6 +37657,10 @@
                     "at": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },

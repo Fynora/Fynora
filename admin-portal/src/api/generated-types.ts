@@ -15287,6 +15287,8 @@ export interface components {
             entityType?: string;
             /** Format: date-time */
             at?: string;
+            /** Format: int32 */
+            count?: number;
         };
         ApiResponseListAppIconScheduleDto: {
             success?: boolean;
