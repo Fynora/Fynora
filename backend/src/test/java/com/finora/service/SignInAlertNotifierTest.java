@@ -155,7 +155,7 @@ class SignInAlertNotifierTest {
     @Test
     void aBrowserThisAccountAlreadySignsInOn_isNotAlerted() {
         User user = user(true);
-        when(knownBrowsers.signedIn(user.getId(), sessionId)).thenReturn(true);
+        when(knownBrowsers.signedIn(user.getId(), user.getAccountScope(), sessionId)).thenReturn(true);
 
         new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user, sessionId);
 
@@ -166,18 +166,18 @@ class SignInAlertNotifierTest {
     @Test
     void aBrowserNotKnownToThisAccount_isAlerted_andRemembered() {
         User user = user(true);
-        when(knownBrowsers.signedIn(user.getId(), sessionId)).thenReturn(false);
+        when(knownBrowsers.signedIn(user.getId(), user.getAccountScope(), sessionId)).thenReturn(false);
 
         new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true).signedIn(user, sessionId);
 
-        verify(knownBrowsers).signedIn(user.getId(), sessionId);
+        verify(knownBrowsers).signedIn(user.getId(), user.getAccountScope(), sessionId);
         assertThat(requested().channels()).containsExactlyInAnyOrder(NotificationChannel.EMAIL, NotificationChannel.PUSH);
     }
 
     /** A failure while checking costs an extra alert, never a missing one, and never the sign-in. */
     @Test
     void whenTheKnownBrowserCheckFails_theAlertStillGoes() {
-        when(knownBrowsers.signedIn(any(), any())).thenThrow(new IllegalStateException("database down"));
+        when(knownBrowsers.signedIn(any(), any(), any())).thenThrow(new IllegalStateException("database down"));
         SignInAlertNotifier notifier = new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, true);
 
         assertThatCode(() -> notifier.signedIn(user(true), sessionId)).doesNotThrowAnyException();
@@ -190,7 +190,7 @@ class SignInAlertNotifierTest {
     void switchedOff_noBrowserIsRemembered() {
         new SignInAlertNotifier(notificationService, requestMetadata, clientIdentity, knownBrowsers, false).signedIn(user(true), sessionId);
 
-        verify(knownBrowsers, never()).signedIn(any(), any());
+        verify(knownBrowsers, never()).signedIn(any(), any(), any());
     }
 
     /** India time, written the way a person reads it. 16:35 UTC is 10:05 pm in India. */
