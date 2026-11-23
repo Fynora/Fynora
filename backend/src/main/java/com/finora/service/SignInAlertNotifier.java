@@ -144,7 +144,7 @@ public class SignInAlertNotifier {
      */
     private boolean alreadyKnown(User user, UUID sessionId) {
         try {
-            return knownSignInBrowsers.signedIn(user.getId(), sessionId);
+            return knownSignInBrowsers.signedIn(user.getId(), user.getAccountScope(), sessionId);
         } catch (RuntimeException e) {
             log.error("Could not check whether user {} signed in on a known browser; alerting", user.getId(), e);
             return false;

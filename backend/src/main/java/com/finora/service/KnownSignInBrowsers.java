@@ -1,6 +1,7 @@
 package com.finora.service;
 
 import com.finora.entity.KnownSignInBrowser;
+import com.finora.entity.User;
 import com.finora.repository.KnownSignInBrowserRepository;
 import com.finora.util.TokenHasher;
 import jakarta.servlet.http.Cookie;
@@ -57,8 +58,17 @@ import java.util.stream.Collectors;
  * account gets a freshly minted token. Otherwise a value planted in the owner's browser (by a
  * sibling subdomain, which can set cookies for the API host) and registered first under the
  * attacker's own account could later be replayed from the attacker's browser as the owner's. Two
- * accounts taking turns in one browser therefore alert each other's sign-ins; that is the safe
- * side to be wrong on.
+ * accounts of the same portal taking turns in one browser therefore alert each other's sign-ins;
+ * that is the safe side to be wrong on.
+ *
+ * <h2>One cookie per portal</h2>
+ *
+ * <p>The user app and the admin portal call the same API host, so a browser has one cookie jar for
+ * both. With one cookie name, an owner with an account in each (the same email, as the owner of
+ * Fynora has) replaced one portal's token with the other's at every sign-in, and every sign-in in
+ * either portal was alerted. So a {@code USER}-scope account's token lives in {@link #COOKIE_NAME}
+ * and an {@code ADMIN}-scope account's in {@link #ADMIN_COOKIE_NAME}, chosen from the account's own
+ * scope -- the same split, for the same reason, as {@code RefreshTokenCookie}.
  *
  * <h2>When a known browser is forgotten</h2>
  *
@@ -81,6 +91,9 @@ public class KnownSignInBrowsers {
      *  rather than only with the auth endpoints that read it. A same-named cookie planted from a
      *  sibling subdomain cannot match a row (see the class comment), so it can only cause an alert. */
     public static final String COOKIE_NAME = "finora_known_browser";
+
+    /** The admin portal's cookie; see "One cookie per portal". */
+    public static final String ADMIN_COOKIE_NAME = "finora_admin_known_browser";
 
     /** The same path as the refresh cookie: every sign-in endpoint is under it, nothing else needs it. */
     static final String PATH = "/api/v1/auth";
@@ -118,16 +131,18 @@ public class KnownSignInBrowsers {
      * Records that {@code userId} just signed in on the browser making this request, and says
      * whether it had already done so on this browser within the window.
      *
+     * @param accountScope the account's scope, which picks the portal's cookie
      * @param sessionId the session this sign-in created
      * @return true for a browser this account has signed in on within the window; false for any
      *         other, including a request with no cookie at all
      */
-    public boolean signedIn(UUID userId, UUID sessionId) {
+    public boolean signedIn(UUID userId, String accountScope, UUID sessionId) {
+        String cookieName = cookieNameFor(accountScope);
         Instant now = clock.instant();
         Instant cutoff = now.minus(window);
         repository.deleteStale(userId, cutoff);
 
-        Map<String, String> presented = presentedTokensByHash();
+        Map<String, String> presented = presentedTokensByHash(cookieName);
         Optional<KnownSignInBrowser> known = presented.isEmpty()
                 ? Optional.empty()
                 : repository.findByUserIdAndTokenHashIn(userId, presented.keySet()).stream()
@@ -143,7 +158,7 @@ public class KnownSignInBrowsers {
             repository.save(row);
             // The same token again, so the cookie's own lifetime runs from this sign-in too:
             // otherwise a browser used every day would still drop it one window after the first.
-            writeCookie(presented.get(row.getTokenHash()));
+            writeCookie(cookieName, presented.get(row.getTokenHash()));
             return true;
         }
 
@@ -156,16 +171,22 @@ public class KnownSignInBrowsers {
         row.setLastSignInAt(now);
         repository.save(row);
         trimToMax(userId);
-        writeCookie(token);
+        writeCookie(cookieName, token);
         return false;
     }
 
-    private Map<String, String> presentedTokensByHash() {
+    /** {@link #ADMIN_COOKIE_NAME} for an {@code ADMIN}-scope account, {@link #COOKIE_NAME} for anything
+     *  else -- the same rule as {@code RefreshTokenCookie.portalOf}. */
+    static String cookieNameFor(String accountScope) {
+        return User.SCOPE_ADMIN.equalsIgnoreCase(accountScope) ? ADMIN_COOKIE_NAME : COOKIE_NAME;
+    }
+
+    private Map<String, String> presentedTokensByHash(String cookieName) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) return Map.of();
         // Every cookie of the name, not the first: a planted one must not hide the real one.
         return Arrays.stream(cookies)
-                .filter(c -> COOKIE_NAME.equals(c.getName()))
+                .filter(c -> cookieName.equals(c.getName()))
                 .map(Cookie::getValue)
                 .filter(v -> v != null && !v.isBlank())
                 .collect(Collectors.toMap(TokenHasher::sha256, v -> v, (a, b) -> a));
@@ -191,12 +212,12 @@ public class KnownSignInBrowsers {
      * would be eight places to forget one. Outside a web request (a job, a test calling the service
      * directly) there is no browser to give it to, and nothing is written.
      */
-    private void writeCookie(String token) {
+    private void writeCookie(String cookieName, String token) {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
         if (!(attributes instanceof ServletRequestAttributes servlet)) return;
         HttpServletResponse response = servlet.getResponse();
         if (response == null) return;
-        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, token)
+        ResponseCookie cookie = ResponseCookie.from(cookieName, token)
                 .httpOnly(true)
                 .secure(true)
                 .sameSite(sameSite)

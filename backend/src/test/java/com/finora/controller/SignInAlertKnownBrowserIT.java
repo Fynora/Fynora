@@ -278,4 +278,56 @@ class SignInAlertKnownBrowserIT extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM known_sign_in_browsers WHERE user_id = ?", Long.class, user.getId())).isZero();
     }
+
+    // --- One browser, a user-portal account and an admin-portal account (the owner's own setup). ---
+
+    /**
+     * The user app and the admin portal both call the same API host, so a browser holds one cookie
+     * jar for both. An owner who signs in to each in turn, with an account of each scope on the same
+     * email, must be recognised by both: each portal's sign-in must not wipe the other's token.
+     */
+    @Test
+    void aUserAccountAndAnAdminAccountTakingTurnsInOneBrowser_areEachRecognised() throws Exception {
+        User user = newUser();
+        User admin = new User();
+        admin.setEmail(user.getEmail());
+        admin.setPasswordHash(passwordEncoder.encode(PASSWORD));
+        admin.setFullName("Known Browser Admin");
+        admin.setAccountScope(User.SCOPE_ADMIN);
+        admin.setPhoneVerified(true);
+        admin.setEmailVerified(true);
+        admin = userRepository.save(admin);
+
+        Map<String, String> jar = new java.util.HashMap<>();
+        signInWithJar(user, "USER", jar);
+        signInWithJar(admin, "ADMIN", jar);
+        signInWithJar(user, "USER", jar);
+        signInWithJar(admin, "ADMIN", jar);
+        signInWithJar(user, "USER", jar);
+
+        assertThat(alertsFor(user.getId())).as("only the user account's first sign-in on this browser").hasSize(2);
+        assertThat(alertsFor(admin.getId())).as("only the admin account's first sign-in on this browser").hasSize(2);
+    }
+
+    /** Signs in as a browser would: sending every known-browser cookie in {@code jar}, then storing
+     *  whatever known-browser cookies the response sets. */
+    private void signInWithJar(User user, String scope, Map<String, String> jar) throws Exception {
+        MockHttpServletRequestBuilder request = post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("User-Agent", MAC_CHROME)
+                .with(r -> { r.setRemoteAddr(FIRST_ADDRESS); return r; })
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "identifier", user.getEmail(), "password", PASSWORD, "scope", scope)));
+        if (!jar.isEmpty()) {
+            request.cookie(jar.entrySet().stream()
+                    .map(e -> new Cookie(e.getKey(), e.getValue())).toArray(Cookie[]::new));
+        }
+        MvcResult result = mockMvc.perform(request).andExpect(status().isOk()).andReturn();
+        for (String header : result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)) {
+            String name = header.substring(0, header.indexOf('='));
+            if (name.contains("known_browser")) {
+                jar.put(name, header.substring(name.length() + 1, header.indexOf(';')));
+            }
+        }
+    }
 }

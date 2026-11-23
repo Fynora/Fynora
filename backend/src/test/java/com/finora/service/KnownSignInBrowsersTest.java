@@ -88,7 +88,7 @@ class KnownSignInBrowsersTest {
 
     @Test
     void aRequestWithNoCookie_isNew_andIsGivenATokenWhoseHashIsStored() {
-        assertThat(known.signedIn(userId, sessionId)).isFalse();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isFalse();
 
         KnownSignInBrowser stored = saved();
         assertThat(stored.getUserId()).isEqualTo(userId);
@@ -110,7 +110,7 @@ class KnownSignInBrowsersTest {
         accountHas(row);
         request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, TOKEN));
 
-        assertThat(known.signedIn(userId, sessionId)).isTrue();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isTrue();
 
         assertThat(saved()).isSameAs(row);
         assertThat(row.getLastSignInAt()).isEqualTo(NOW);
@@ -125,7 +125,7 @@ class KnownSignInBrowsersTest {
         accountHas(row("some-other-token", NOW.minus(Duration.ofDays(1))));
         request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, "planted-or-another-accounts"));
 
-        assertThat(known.signedIn(userId, sessionId)).isFalse();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isFalse();
 
         assertThat(saved().getTokenHash()).isNotEqualTo(TokenHasher.sha256("planted-or-another-accounts"));
         assertThat(setCookie()).doesNotContain("planted-or-another-accounts");
@@ -138,7 +138,7 @@ class KnownSignInBrowsersTest {
         request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, "planted"),
                 new Cookie(KnownSignInBrowsers.COOKIE_NAME, TOKEN));
 
-        assertThat(known.signedIn(userId, sessionId)).isTrue();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isTrue();
     }
 
     // --- The boundary: the browser's previous sign-in to this account, 30 days back. ---
@@ -148,7 +148,7 @@ class KnownSignInBrowsersTest {
         accountHas(row(TOKEN, NOW.minus(WINDOW).plusSeconds(1)));
         request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, TOKEN));
 
-        assertThat(known.signedIn(userId, sessionId)).isTrue();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isTrue();
     }
 
     @Test
@@ -156,7 +156,7 @@ class KnownSignInBrowsersTest {
         accountHas(row(TOKEN, NOW.minus(WINDOW)));
         request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, TOKEN));
 
-        assertThat(known.signedIn(userId, sessionId)).isFalse();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isFalse();
     }
 
     @Test
@@ -164,12 +164,12 @@ class KnownSignInBrowsersTest {
         accountHas(row(TOKEN, NOW.minus(WINDOW).minusSeconds(1)));
         request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, TOKEN));
 
-        assertThat(known.signedIn(userId, sessionId)).isFalse();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isFalse();
     }
 
     @Test
     void rowsPastTheWindowAreDroppedOnEverySignIn() {
-        known.signedIn(userId, sessionId);
+        known.signedIn(userId, "USER", sessionId);
 
         verify(repository).deleteStale(userId, NOW.minus(WINDOW));
     }
@@ -182,9 +182,33 @@ class KnownSignInBrowsersTest {
         }
         when(repository.findByUserIdOrderByLastSignInAtDesc(userId)).thenReturn(rows);
 
-        known.signedIn(userId, sessionId);
+        known.signedIn(userId, "USER", sessionId);
 
         verify(repository).deleteAll(rows.subList(KnownSignInBrowsers.MAX_PER_ACCOUNT, rows.size()));
+    }
+
+    /** An admin-portal account reads and writes its own cookie, never the user app's. */
+    @Test
+    void anAdminAccountUsesTheAdminCookie_andIgnoresTheUserAppsOne() {
+        accountHas(row(TOKEN, NOW.minus(Duration.ofDays(1))));
+        request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, TOKEN));
+
+        assertThat(known.signedIn(userId, "ADMIN", sessionId))
+                .as("the user app's cookie is not presented on the admin's behalf").isFalse();
+        assertThat(setCookie()).startsWith(KnownSignInBrowsers.ADMIN_COOKIE_NAME + "=");
+
+        response.reset();
+        request.setCookies(new Cookie(KnownSignInBrowsers.ADMIN_COOKIE_NAME, TOKEN));
+        assertThat(known.signedIn(userId, "ADMIN", sessionId)).isTrue();
+        assertThat(setCookie()).startsWith(KnownSignInBrowsers.ADMIN_COOKIE_NAME + "=" + TOKEN + ";");
+    }
+
+    @Test
+    void theCookieNameFollowsTheAccountsScope_anythingButAdminIsTheUserApp() {
+        assertThat(KnownSignInBrowsers.cookieNameFor("ADMIN")).isEqualTo(KnownSignInBrowsers.ADMIN_COOKIE_NAME);
+        assertThat(KnownSignInBrowsers.cookieNameFor("admin")).isEqualTo(KnownSignInBrowsers.ADMIN_COOKIE_NAME);
+        assertThat(KnownSignInBrowsers.cookieNameFor("USER")).isEqualTo(KnownSignInBrowsers.COOKIE_NAME);
+        assertThat(KnownSignInBrowsers.cookieNameFor(null)).isEqualTo(KnownSignInBrowsers.COOKIE_NAME);
     }
 
     /** Outside a web request there is no browser to hand a cookie to; it still answers. */
@@ -192,7 +216,7 @@ class KnownSignInBrowsersTest {
     void withNoResponseBound_noCookieIsWritten_andNothingThrows() {
         RequestContextHolder.resetRequestAttributes();
 
-        assertThat(known.signedIn(userId, sessionId)).isFalse();
+        assertThat(known.signedIn(userId, "USER", sessionId)).isFalse();
         assertThat(setCookie()).isNull();
     }
 
@@ -201,7 +225,7 @@ class KnownSignInBrowsersTest {
         accountHas(row(TOKEN, NOW.minus(Duration.ofDays(1))));
         request.setCookies(new Cookie(KnownSignInBrowsers.COOKIE_NAME, TOKEN));
 
-        known.signedIn(userId, sessionId);
+        known.signedIn(userId, "USER", sessionId);
 
         verify(repository, never()).findByUserIdOrderByLastSignInAtDesc(any());
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(1);

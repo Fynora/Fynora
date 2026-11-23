@@ -277,7 +277,8 @@ class RefreshTokenTransportIT extends AbstractIntegrationTest {
      */
     private static String refreshSetCookie(MvcResult result) {
         java.util.List<String> refresh = result.getResponse().getHeaders("Set-Cookie").stream()
-                .filter(h -> !cookieName(h).equals(com.finora.service.KnownSignInBrowsers.COOKIE_NAME))
+                .filter(h -> !cookieName(h).equals(com.finora.service.KnownSignInBrowsers.COOKIE_NAME)
+                        && !cookieName(h).equals(com.finora.service.KnownSignInBrowsers.ADMIN_COOKIE_NAME))
                 .toList();
         assertThat(refresh).as("exactly one refresh cookie").hasSize(1);
         return refresh.get(0);
