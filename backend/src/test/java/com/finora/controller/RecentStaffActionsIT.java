@@ -80,6 +80,30 @@ class RecentStaffActionsIT extends AbstractIntegrationTest {
                 .doesNotContain(customer.getId().toString());
     }
 
+    /** Eight of the same action in a row by one admin (a bulk mark) read as one entry, "x8", so
+     *  the list still has room for other things staff did. */
+    @Test
+    void repeatsInARowMergeIntoOneEntryWithACount() throws Exception {
+        String adminName = "Recent Actions Repeat " + UUID.randomUUID().toString().substring(0, 8);
+        User admin = user("SUPER_ADMIN", adminName);
+        auditService.record(admin.getId(), "BANK_UPDATED", "Bank", UUID.randomUUID());
+        for (int i = 0; i < 3; i++) {
+            User customer = user("USER", "Recent Actions Marked " + i);
+            auditService.record(customer.getId(), "USER_INTERNAL_ACCOUNT_SET", "User", customer.getId(),
+                    Map.of("internal", true, "setBy", admin.getId().toString()));
+        }
+
+        JsonNode data = mapper.readTree(get(admin).getBody()).get("data");
+
+        List<String> mine = new ArrayList<>();
+        data.forEach(row -> {
+            if (adminName.equals(row.get("actorName").asText())) {
+                mine.add(row.get("action").asText() + " x" + row.get("count").asInt());
+            }
+        });
+        assertThat(mine).containsExactly("USER_INTERNAL_ACCOUNT_SET x3", "BANK_UPDATED x1");
+    }
+
     @Test
     void aCustomerCannotRead() {
         assertThat(get(user("USER", "Recent Actions Plain User")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
