@@ -71,7 +71,7 @@ class WorkerExecutionReportTest {
 
     @Test
     void deadLetteredAsExpected_reportsNothing() {
-        assertThat(failedItemsAfter(e -> e.deadLetteredAsExpected(UUID.randomUUID(), 1,
+        assertThat(failedItemsAfter(e -> e.deadLetteredAsExpected(UUID.randomUUID(),
                 new IllegalStateException("no device to send to")))).isZero();
     }
 }

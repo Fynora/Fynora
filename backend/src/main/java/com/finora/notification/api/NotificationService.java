@@ -8,6 +8,7 @@ import com.finora.notification.template.RenderedMessage;
 import com.finora.notification.template.TemplateRenderer;
 import com.finora.notification.worker.NotificationDispatcher;
 import com.finora.util.AfterCommit;
+import com.finora.util.LogSanitizer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -170,7 +171,10 @@ public class NotificationService {
         try {
             return objectMapper.writeValueAsString(params);
         } catch (RuntimeException | JsonProcessingException e) {
-            log.error("Could not serialize notification params {}; continuing without them", params, e);
+            // The keys, not the values: a value can be a customer's name or amount, and a log line
+            // is the wrong place for it. Which keys were being written is what finds the template.
+            log.error("Could not serialize notification params with keys {}; continuing without them",
+                    LogSanitizer.sanitize(String.valueOf(params.keySet())), e);
             return null;
         }
     }

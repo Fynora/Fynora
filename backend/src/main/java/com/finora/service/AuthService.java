@@ -629,7 +629,13 @@ public class AuthService {
             throw new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "Invalid credentials");
         }
 
-        // user is guaranteed non-null here — authenticate() would have thrown otherwise.
+        // user is non-null here: an unknown identifier authenticates as "no-such-account", which
+        // authenticate() rejects. That rests on CurrentUserDetailsService never resolving that
+        // principal, so it is checked rather than assumed -- if it ever stopped holding, this
+        // refuses with the same generic failure instead of signing anyone in or dereferencing null.
+        if (user == null) {
+            throw new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "Invalid credentials");
+        }
 
         // Suspension, checked AFTER the password. See User.status / V23__user_account_status.sql
         // and AdminUserService.suspend.

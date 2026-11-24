@@ -186,7 +186,9 @@ public class AdminAuditLogService {
         if (accountId.equals(l.getEntityId())) return false;
         Map<String, Object> md = l.getMetadata();
         if (md != null && md.get("actor") != null) return false;
-        if (!hasAnyActorKey(l)) return true;
+        // No metadata means no actor key (hasAnyActorKey is false for it), so this is the same
+        // answer as before; spelling the null out is what lets the dereference below be seen as safe.
+        if (md == null || !hasAnyActorKey(l)) return true;
         Object actorIdValue = md.get("actorId");
         return actorIdValue != null && accountId.toString().equals(actorIdValue.toString());
     }

@@ -172,7 +172,7 @@ public final class WorkerExecution implements AutoCloseable {
      * should, and counting it would leave the job "partly failed" on the Background jobs page
      * almost all the time.
      */
-    public void deadLetteredAsExpected(UUID jobId, int attempts, Throwable cause) {
+    public void deadLetteredAsExpected(UUID jobId, Throwable cause) {
         meters.deadLetters(worker, jobKind).increment();
         meters.failures(worker, jobKind).increment();
         capture(jobId, "apply", "dead-letter", cause, SentryLevel.ERROR);
