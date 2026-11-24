@@ -57,7 +57,14 @@ WORKDIR /app
 # musl-utils is named for the same reason: the pinned base holds musl-utils 1.2.6-r2, and the
 # nightly image scan failed from 2026-11-07 on CVE-2026-107891 (HIGH, regcomp integer overflow,
 # fixed in 1.2.6-r3). Same rule -- drop the name once the pinned base ships 1.2.6-r3 or later.
-RUN apk add --no-cache --upgrade libexpat musl-utils tesseract-ocr tesseract-ocr-data-eng
+#
+# libfontenc is named for the same reason, and it comes from the base, not from tesseract (the pinned
+# base holds libfontenc 1.1.9-r0 before anything here is installed; mkfontscale in the base requires
+# it). The nightly image scan failed on CVE-2026-109908 (HIGH, file parsing validation failure, fixed
+# in 1.1.10-r0) on each of the four nights from 2026-11-21 to 2026-11-24, and Alpine's repository
+# offers 1.1.10-r0 for the base's release. Drop the name once the pinned base ships 1.1.10-r0 or
+# later.
+RUN apk add --no-cache --upgrade libexpat libfontenc musl-utils tesseract-ocr tesseract-ocr-data-eng
 
 # The English model OCR was evaluated and tuned against: tessdata_fast 4.1.0, pinned by checksum.
 # Alpine's tesseract-ocr-data-eng ships the larger standard model instead, and every OCR measurement
