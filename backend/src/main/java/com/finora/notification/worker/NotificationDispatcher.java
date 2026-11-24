@@ -402,8 +402,7 @@ public class NotificationDispatcher {
                 execution.deadLettered(notification.getId(), notification.getAttemptCount(),
                         new IllegalStateException(reason));
             } else {
-                execution.deadLetteredAsExpected(notification.getId(), notification.getAttemptCount(),
-                        new IllegalStateException(reason));
+                execution.deadLetteredAsExpected(notification.getId(), new IllegalStateException(reason));
             }
         } catch (RuntimeException e) {
             log.error("Could not record dead-letter for notification {}", notification.getId(), e);

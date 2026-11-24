@@ -325,4 +325,46 @@ class NotificationServiceTest {
                 anyString(), anyString(), anyString(), paramsCaptor.capture(), any());
         assertThat(paramsCaptor.getValue()).isNull();
     }
+
+    /**
+     * When the params cannot be serialized the notification still goes out, without them, and the
+     * error names the keys that were being written but never the values: a value can be a
+     * customer's name or amount, and a log line is the wrong place for it.
+     */
+    @Test
+    void request_whenParamsCannotBeSerialized_stillWrites_andLogsKeysButNotValues() {
+        ObjectMapper failing = new ObjectMapper() {
+            @Override
+            public String writeValueAsString(Object value) {
+                throw new IllegalStateException("cannot serialize");
+            }
+        };
+        NotificationService failingService = new NotificationService(repository, templateRenderer,
+                preferenceResolver, dispatcher, failing);
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(NotificationService.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            failingService.request(NotificationRequest.of(userId, NotificationType.IMPORT_STATEMENT_READY,
+                    NotificationCategory.FINANCIAL, NotificationPriority.NORMAL, "K1",
+                    Set.of(NotificationChannel.EMAIL), Map.of("bank", "SECRET-VALUE")));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        ArgumentCaptor<String> paramsCaptor = ArgumentCaptor.forClass(String.class);
+        verify(repository).insertIfAbsent(any(), anyString(), anyString(), anyString(), anyString(),
+                anyString(), anyString(), anyString(), paramsCaptor.capture(), any());
+        assertThat(paramsCaptor.getValue()).isNull();
+
+        var errors = appender.list.stream()
+                .filter(e -> e.getLevel() == ch.qos.logback.classic.Level.ERROR)
+                .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .toList();
+        assertThat(errors).singleElement().satisfies(line -> {
+            assertThat(line).contains("[bank]");
+            assertThat(line).doesNotContain("SECRET-VALUE");
+        });
+    }
 }

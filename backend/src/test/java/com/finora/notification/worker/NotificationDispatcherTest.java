@@ -182,7 +182,7 @@ class NotificationDispatcherTest {
         dispatcher.drainOnce();
 
         verify(execution).deadLettered(eq(pending.getId()), anyInt(), any());
-        verify(execution, never()).deadLetteredAsExpected(any(), anyInt(), any());
+        verify(execution, never()).deadLetteredAsExpected(any(), any());
     }
 
     @Test
@@ -376,7 +376,7 @@ class NotificationDispatcherTest {
 
         dispatcher.drainOnce();
 
-        verify(execution).deadLetteredAsExpected(eq(pending.getId()), anyInt(), any());
+        verify(execution).deadLetteredAsExpected(eq(pending.getId()), any());
         verify(execution, never()).deadLettered(any(), anyInt(), any());
     }
 

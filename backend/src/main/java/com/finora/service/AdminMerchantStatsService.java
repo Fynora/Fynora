@@ -74,7 +74,7 @@ public class AdminMerchantStatsService {
                 s.unconfirmedInUse(), s.merchantsInUse(), STARTER_KEYS.size() - s.startersInUse(), STARTER_KEYS.size());
 
         PagedResponse<MerchantCatalogRowDto> rows = starters
-                ? unusedStarters(result.rows(), sort, q, page, size)
+                ? unusedStarters(result.rows(), q, page, size)
                 : new PagedResponse<>(result.rows().stream().map(AdminMerchantStatsService::toDto).toList(), page, size,
                         result.total(), pages(result.total(), size));
         return new MerchantCatalogDto(summary, rows, MIN_CUSTOMERS, s.hidden(), NEEDS_SORTING_PCT);
@@ -86,9 +86,10 @@ public class AdminMerchantStatsService {
     }
 
     /** The starter merchants nobody has bought from, under their starter spelling; at most the
-     *  starter list, so filtered, sorted (every figure is zero: by name) and paged here. */
+     *  starter list, so filtered, sorted and paged here. Every figure is zero, so whichever sort was
+     *  asked for, the catalog's own tie-break puts them by name, A to Z (see {@code MerchantCatalogSort}). */
     private static PagedResponse<MerchantCatalogRowDto> unusedStarters(List<MerchantCatalogQuery.Row> starterRows,
-                                                                       MerchantCatalogSort sort, String q, int page, int size) {
+                                                                       String q, int page, int size) {
         Map<String, MerchantCatalogQuery.Row> byKey = new HashMap<>();
         starterRows.forEach(r -> byKey.put(r.key(), r));
         String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase(Locale.ROOT);

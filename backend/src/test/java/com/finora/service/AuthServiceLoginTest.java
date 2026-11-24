@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -229,6 +230,22 @@ class AuthServiceLoginTest {
             return;
         }
         throw new AssertionError("Expected login() to throw for an unknown identifier");
+    }
+
+    /** An unknown identifier authenticates as "no-such-account", which the real authentication
+     *  manager rejects. If a manager ever accepted it, login() must still refuse: the generic
+     *  failure, and no session, rather than going on with a user that was never found. */
+    @Test
+    void login_withUnknownIdentifier_whenAuthenticationWronglySucceeds_refusesAndIssuesNoSession() {
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("nobody@example.com", "USER")).thenReturn(Optional.empty());
+        stubSuccessfulAuthentication();
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", "whatever", "USER")))
+                .isInstanceOf(com.finora.exception.ApiException.class)
+                .hasMessage("Invalid credentials");
+
+        verify(refreshTokenService, never()).issue(any());
+        verify(refreshTokenService, never()).issue(any(), any());
     }
 
     /** Phase 2 (audit/observability hardening): a wrong password against a real account should

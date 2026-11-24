@@ -772,9 +772,9 @@ public class ImportService {
         // sections' months line up, is a question this does not answer.
         FreeLatestMonth.Month month = oneOfSeveralAccounts ? null
                 : FreeLatestMonth.lastFullMonth(period[0], period[1], stagedRows);
+        // Counted from `dates`, the staged rows that carry a date: the rows this filtered to before.
         Integer monthRows = month == null ? null
-                : (int) stagedRows.stream().filter(r -> r.date() != null && !r.date().isBefore(month.from())
-                        && !r.date().isAfter(month.to())).count();
+                : (int) dates.stream().filter(d -> !d.isBefore(month.from()) && !d.isAfter(month.to())).count();
         String offer = month == null
                 ? " Upgrade to Plus to import longer statement periods."
                 : " You can import just its transactions from " + month.from().format(MONTH_NAME)

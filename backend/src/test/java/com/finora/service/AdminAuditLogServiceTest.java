@@ -89,6 +89,18 @@ class AdminAuditLogServiceTest {
         assertThat(r.userName()).isNull();
     }
 
+    /** A row with no metadata at all names no actor key either, so it reads the same way. */
+    @Test
+    void aStaffAccountOnARowWithNoMetadata_isWhoActed_andTheRowIsAboutNoAccount() {
+        User admin = person("ADMIN", "Ops Admin");
+        AdminAuditLogRowDto r = row(entry(admin.getId(), "TRUST_REVIEW_APPROVED", UUID.randomUUID(), null),
+                true, admin);
+        assertThat(r.actorId()).isEqualTo(admin.getId());
+        assertThat(r.actorName()).isEqualTo("Ops Admin");
+        assertThat(r.userId()).isNull();
+        assertThat(r.userName()).isNull();
+    }
+
     @Test
     void aReadAuditRow_isTheAdminOpeningTheCustomersData() {
         User admin = person("ADMIN", "Ops Admin");
