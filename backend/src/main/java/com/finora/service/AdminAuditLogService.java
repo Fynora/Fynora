@@ -81,29 +81,39 @@ public class AdminAuditLogService {
             "USER_LOGIN", "LOGIN_FAILED", "LOGIN_OTP_REQUESTED", "ACCOUNT_LOCKED", "SUSPENDED_ACCOUNT_SIGN_IN",
             "PASSWORD_RESET", "EMAIL_VERIFIED", "PHONE_VERIFIED");
 
-    /** How many newest candidate rows are read to find {@code limit} staff actions. */
-    private static final int CANDIDATES = 50;
+    /** How many newest candidate rows are read to find {@code limit} staff actions. A bulk action
+     *  writes one row per account, so this is wide enough for a few of those to merge. */
+    private static final int CANDIDATES = 200;
 
     /**
      * The admin home's "recent admin actions": the newest {@code limit} things a staff member did,
      * each with that staff member's name and nothing about whom it was done to. Who acted is read
      * as the Audit Log page reads it ({@link #isOwnAct}, {@link #actorOf}); a row is kept only when
      * that person is a staff account. A job's entry ({@code metadata.actor}) has no staff actor and
-     * is left out.
+     * is left out. The same action by the same staff member several times in a row (marking several
+     * accounts internal at once) is one entry with a count, so it does not fill the list.
      */
     @Transactional(readOnly = true)
     public List<com.finora.dto.RecentAdminActionDto> recentStaffActions(int limit) {
         List<AuditLog> candidates = auditLogRepository.findRecentStaffActionCandidates(NOT_STAFF_ACTIONS, CANDIDATES);
         Map<UUID, User> people = peopleNamedIn(candidates);
         List<com.finora.dto.RecentAdminActionDto> out = new java.util.ArrayList<>();
+        UUID lastActorId = null;
         for (AuditLog l : candidates) {
-            if (out.size() >= limit) break;
             User account = l.getUserId() != null ? people.get(l.getUserId()) : null;
             UUID actorId = isOwnAct(l, account) ? l.getUserId() : actorOf(l);
             User actor = actorId != null ? people.get(actorId) : null;
             if (actor == null || !User.SCOPE_ADMIN.equals(actor.getAccountScope())) continue;
+            com.finora.dto.RecentAdminActionDto last = out.isEmpty() ? null : out.get(out.size() - 1);
+            if (last != null && last.action().equals(l.getAction()) && actorId.equals(lastActorId)) {
+                out.set(out.size() - 1, new com.finora.dto.RecentAdminActionDto(last.id(), last.actorName(),
+                        last.action(), last.entityType(), last.at(), last.count() + 1));
+                continue;
+            }
+            if (out.size() >= limit) break;
+            lastActorId = actorId;
             out.add(new com.finora.dto.RecentAdminActionDto(l.getId(), actor.getFullName(), l.getAction(),
-                    l.getEntityType(), l.getCreatedAt()));
+                    l.getEntityType(), l.getCreatedAt(), 1));
         }
         return out;
     }

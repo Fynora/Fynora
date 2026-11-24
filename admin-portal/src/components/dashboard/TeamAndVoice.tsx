@@ -88,7 +88,10 @@ export function TeamAndVoice() {
                 {actions.data.slice(0, MAX_ACTIONS).map((a) => (
                   <div key={a.id} className="flex flex-wrap items-baseline gap-x-2 px-4 py-2.5 text-sm">
                     <span className="font-medium text-ink">{a.actorName}</span>
-                    <span className="text-ink flex-1">{actionInWords(a.action)}</span>
+                    <span className="text-ink flex-1">
+                      {actionInWords(a.action)}
+                      {a.count > 1 && <span className="ml-1.5 text-xs font-medium text-muted">×{a.count}</span>}
+                    </span>
                     <span className="text-xs text-muted">{formatWhen(a.at)}</span>
                   </div>
                 ))}

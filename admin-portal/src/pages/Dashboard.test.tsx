@@ -760,3 +760,76 @@ describe('Dashboard — import warnings', () => {
   });
 });
 
+
+describe('Dashboard — a lower half sized to what it holds', () => {
+  const provider = (name: string, status: 'UP' | 'DEGRADED' | 'DOWN' | 'OFF') =>
+    ({ name, category: 'core', status, detail: `${name} detail` });
+
+  beforeEach(() => {
+    vi.mocked(useAdminAuth).mockReset();
+    vi.mocked(adminDashboardApi.activationFunnel).mockReset().mockResolvedValue({
+      signedUp: 0, firstImport: 0, firstBudget: 0, firstGoal: 0,
+    });
+    vi.mocked(adminDashboardApi.activityTrend).mockReset().mockResolvedValue([]);
+    vi.mocked(adminStatsApi.overview).mockReset().mockResolvedValue({
+      totalAccounts: 8, newUsersLast7Days: 1, totalStatementImports: 12, suspendedUsers: 0,
+    } as any);
+    vi.mocked(adminStatsApi.signupSources).mockReset().mockResolvedValue([]);
+    vi.mocked(adminSystemApi.health).mockReset();
+    mockAuth(['PLATFORM_STATS_VIEW']);
+  });
+
+  it('says every system is up in one line, and lists them only when asked', async () => {
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview({
+      health: { overallStatus: 'UP', providers: [provider('Database', 'UP'), provider('Redis', 'UP'), provider('Storage', 'UP')] },
+    }));
+    renderPage();
+
+    expect(await screen.findByText('All 3 systems up')).toBeInTheDocument();
+    expect(screen.queryByText('Redis')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 3' }));
+
+    expect(screen.getByText('Redis')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show only problems' })).toBeInTheDocument();
+  });
+
+  it('lists a system that is not up by name and counts the rest', async () => {
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview({
+      health: { overallStatus: 'DEGRADED', providers: [
+        provider('Database', 'UP'), provider('SMS Provider', 'DEGRADED'), provider('Client Address Headers', 'OFF'),
+      ] },
+    }));
+    renderPage();
+
+    expect(await screen.findByText('SMS Provider')).toBeInTheDocument();
+    expect(screen.getByText('1 up · 1 switched off')).toBeInTheDocument();
+    expect(screen.queryByText('Database')).not.toBeInTheDocument();
+    expect(screen.queryByText('Client Address Headers')).not.toBeInTheDocument();
+  });
+
+  it('puts the clean-import rate and inactive users on one line', async () => {
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview({
+      importsToday: 12, importsWithSkippedRowsToday: 2, inactiveUsersLast7Days: 18,
+    }));
+    renderPage();
+
+    const line = (await screen.findByText('83% clean (10/12)')).closest('[data-health-line]');
+    expect(line).not.toBeNull();
+    expect(line).toHaveTextContent('Inactive 7+ days');
+    expect(line).toHaveTextContent('18 users');
+  });
+
+  it('shows lifetime totals on one line without the 7-day sign-ups Growth already shows', async () => {
+    vi.mocked(adminDashboardApi.overview).mockReset().mockResolvedValue(overview());
+    renderPage();
+
+    const line = (await screen.findByText('Statement imports')).closest('[data-lifetime-line]');
+    expect(line).not.toBeNull();
+    expect(line).toHaveTextContent('Accounts8');
+    expect(line).toHaveTextContent('Statement imports12');
+    expect(line).toHaveTextContent('Suspended users0');
+    expect(screen.queryByText('New users (7d)')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Create user/ })).toHaveAttribute('href', '/users');
+  });
+});

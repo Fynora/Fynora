@@ -256,13 +256,15 @@ export interface ReleaseMarker {
   label: string;
 }
 
-/** Mirrors backend RecentAdminActionDto -- a staff action on the admin home; no customer. */
+/** Mirrors backend RecentAdminActionDto -- a staff action on the admin home; no customer. count is
+ *  how many times in a row this staff member did it (a bulk mark is one entry); at is the newest. */
 export interface RecentAdminAction {
   id: string;
   actorName: string;
   action: string;
   entityType: string | null;
   at: string;
+  count: number;
 }
 
 /** Mirrors backend ReferralDtos.AdminReferralSummaryDto exactly -- one row per referral, both
