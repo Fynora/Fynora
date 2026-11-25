@@ -2564,6 +2564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/roles": {
         parameters: {
             query?: never;
@@ -9700,6 +9716,37 @@ export interface components {
         TestResult: {
             matches?: boolean;
         };
+        RulePreviewRequest: {
+            field: string;
+            operator: string;
+            comparisonValue: string;
+            amountMin?: number;
+            amountMax?: number;
+        };
+        ApiResponseRulePreviewDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RulePreviewDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        RulePreviewDto: {
+            /** Format: int64 */
+            transactions?: number;
+            /** Format: int64 */
+            customers?: number;
+            fewCustomers?: boolean;
+            /** Format: int64 */
+            toSort?: number;
+            /** Format: int64 */
+            chosenByCustomers?: number;
+            capped?: boolean;
+        };
         CreateRoleRequest: {
             name: string;
             description: string;
@@ -13375,12 +13422,19 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        RuleClashDto: {
+            otherRule?: string;
+            otherCategory?: string;
+            wins?: boolean;
+        };
         RuleOverviewDto: {
             summary?: components["schemas"]["RuleOverviewSummaryDto"];
             rows?: components["schemas"]["PagedResponseRuleOverviewRowDto"];
             categoryRuleTexts?: components["schemas"]["RuleTextDto"][];
             /** Format: int32 */
             minCustomers?: number;
+            /** Format: date */
+            overridesCountedSince?: string;
         };
         RuleOverviewRowDto: {
             rule?: components["schemas"]["RuleDto"];
@@ -13392,6 +13446,9 @@ export interface components {
             fewCustomers?: boolean;
             /** Format: int64 */
             last30?: number;
+            /** Format: int64 */
+            overrides?: number;
+            clashes?: components["schemas"]["RuleClashDto"][];
         };
         RuleOverviewSummaryDto: {
             /** Format: int32 */
@@ -13404,6 +13461,8 @@ export interface components {
             allLast30?: number;
             /** Format: int32 */
             setsNothing?: number;
+            /** Format: int32 */
+            clashing?: number;
         };
         RuleTextDto: {
             field?: string;
@@ -20545,6 +20604,30 @@ export interface operations {
             };
         };
     };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRulePreviewDto"];
+                };
+            };
+        };
+    };
     listRoles: {
         parameters: {
             query?: never;
@@ -25069,7 +25152,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                filter?: "ALL" | "ON" | "OFF" | "SETS_NOTHING";
+                filter?: "ALL" | "ON" | "OFF" | "SETS_NOTHING" | "CLASHES";
                 sort?: "ORDER" | "TRANSACTIONS" | "LAST_MATCHED";
                 page?: number;
                 size?: number;
