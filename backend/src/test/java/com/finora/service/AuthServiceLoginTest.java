@@ -124,6 +124,7 @@ class AuthServiceLoginTest {
     void login_withEmailIdentifier_authenticatesDirectlyWithoutPhoneLookup() {
         User u = user("jane@example.com", "+919876500001");
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         authService.login(new LoginRequest("jane@example.com", "Password123", "USER"));
@@ -133,6 +134,28 @@ class AuthServiceLoginTest {
         verify(authenticationManager).authenticate(argThat(token ->
                 u.getId().toString().equals(token.getPrincipal())));
         verify(userRepository, never()).findByPhoneNumberAndAccountScope(anyString(), anyString());
+    }
+
+    /**
+     * login() commits the attempt's count before checking the password (see login()). If the
+     * password is right and something then fails that is not a refusal -- a fault of ours, here the
+     * session not being created -- the count is taken back: it was not a wrong password. Without
+     * this, every such fault would count against the account like a wrong guess.
+     */
+    @Test
+    void login_rightPassword_thenAFaultOfOurs_takesTheCountedAttemptBack() {
+        User u = user("jane@example.com", "+919876500001");
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
+        stubSuccessfulAuthentication();
+        when(refreshTokenService.issue(any(), any())).thenThrow(new IllegalStateException("database went away"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        authService.login(new LoginRequest("jane@example.com", "Password123", "USER")))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(userRepository).setWrongPasswordState(eq(u.getId()), eq(1), isNull());
+        verify(userRepository).undoWrongPasswordAttempt(u.getId());
     }
 
     /**
@@ -147,6 +170,7 @@ class AuthServiceLoginTest {
     void login_withWhitespacePaddedEmailIdentifier_stillResolvesToTheAccount() {
         User u = user("jane@example.com", "+919876500001");
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         authService.login(new LoginRequest("  jane@example.com  ", "Password123", "USER"));
@@ -164,6 +188,7 @@ class AuthServiceLoginTest {
     void login_returnsTheMaskedPhoneNumber_evenThoughItNeverTriggersPhoneVerificationItself() {
         User u = user("jane@example.com", "+919876500001");
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         var response = authService.login(new LoginRequest("jane@example.com", "Password123", "USER"));
@@ -176,6 +201,7 @@ class AuthServiceLoginTest {
         User u = user("jane@example.com", "+919876500001");
         when(userRepository.findByPhoneNumberAndAccountScope("+919876500001", "USER")).thenReturn(Optional.of(u));
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         authService.login(new LoginRequest("+919876500001", "Password123", "USER"));
@@ -255,6 +281,7 @@ class AuthServiceLoginTest {
     void login_withBadPassword_forKnownAccount_recordsLoginFailedAudit() {
         User u = user("jane@example.com", "+919876500001");
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
         try {
@@ -331,6 +358,7 @@ class AuthServiceLoginTest {
         User u = user("suspended@example.com", "+919876500099"); // synthetic-ok
         u.setStatus("SUSPENDED");
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("suspended@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         try {
@@ -363,6 +391,7 @@ class AuthServiceLoginTest {
         User u = user("suspended@example.com", "+919876500099"); // synthetic-ok
         u.setStatus("SUSPENDED");
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("suspended@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("nope"));
 
         try {
@@ -390,6 +419,7 @@ class AuthServiceLoginTest {
         User u = user("deactivated@example.com", "+919876500098"); // synthetic-ok
         u.setStatus(User.STATUS_DEACTIVATED);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("deactivated@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         try {
@@ -421,6 +451,7 @@ class AuthServiceLoginTest {
         u.setStatus(User.STATUS_DEACTIVATED);
         u.setDeactivatedAt(java.time.Instant.now().minus(java.time.Duration.ofDays(4)));
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("longgone@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         try {
@@ -446,6 +477,7 @@ class AuthServiceLoginTest {
         u.setStatus(User.STATUS_DEACTIVATED);
         u.setDeactivatedAt(java.time.Instant.now().minus(java.time.Duration.ofDays(1)));
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("stillintime@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         try {
@@ -465,6 +497,7 @@ class AuthServiceLoginTest {
         User u = user("deactivated@example.com", "+919876500098"); // synthetic-ok
         u.setStatus(User.STATUS_DEACTIVATED);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("deactivated@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("nope"));
 
         try {
@@ -505,6 +538,7 @@ class AuthServiceLoginTest {
         User u = user("pendingdeletion@example.com", "+919876500095"); // synthetic-ok
         u.setStatus(User.STATUS_PENDING_DELETION);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("pendingdeletion@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         try {
@@ -524,6 +558,7 @@ class AuthServiceLoginTest {
         User u = user("pendingdeletion@example.com", "+919876500095"); // synthetic-ok
         u.setStatus(User.STATUS_PENDING_DELETION);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("pendingdeletion@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("nope"));
 
         try {
@@ -544,6 +579,7 @@ class AuthServiceLoginTest {
         User u = user("deleted@example.com", "+919876500094"); // synthetic-ok
         u.setStatus(User.STATUS_DELETED);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("deleted@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         stubSuccessfulAuthentication();
 
         try {
@@ -566,6 +602,7 @@ class AuthServiceLoginTest {
 
         User u = user("locksout@example.com", "+919876500077");
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("locksout@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
         // First failure: below the configured threshold, no lockout yet.
@@ -597,6 +634,7 @@ class AuthServiceLoginTest {
         User u = user("locksout@example.com", "+919876500077"); // synthetic-ok
         u.setEmailVerified(true);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("locksout@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
         try { authService.login(new LoginRequest("locksout@example.com", "wrong", "USER")); } catch (Exception ignored) { }
@@ -628,6 +666,7 @@ class AuthServiceLoginTest {
         User u = user("locksout@example.com", "+919876500077"); // synthetic-ok
         u.setEmailVerified(true);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("locksout@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
@@ -653,6 +692,7 @@ class AuthServiceLoginTest {
         User u = user("locksout@example.com", "+919876500077"); // synthetic-ok
         u.setEmailVerified(false);
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("locksout@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
         try { authService.login(new LoginRequest("locksout@example.com", "wrong", "USER")); } catch (Exception ignored) { }
@@ -669,6 +709,7 @@ class AuthServiceLoginTest {
         when(platformSettingsService.getEntity()).thenReturn(settings);
         User u = user("locksout@example.com", "+919876500077"); // synthetic-ok
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("locksout@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
 
         try { authService.login(new LoginRequest("locksout@example.com", "wrong", "USER")); } catch (Exception ignored) { }
@@ -691,6 +732,7 @@ class AuthServiceLoginTest {
         User u = user("locked@example.com", "+919876500088"); // synthetic-ok: same fake sequential pattern as every other number in this file
         u.setLockedUntil(java.time.Instant.now().plusSeconds(600));
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("locked@example.com", "USER")).thenReturn(Optional.of(u));
+        lenient().when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
 
         try {
             authService.login(new LoginRequest("locked@example.com", "whatever", "USER"));
