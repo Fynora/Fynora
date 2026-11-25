@@ -4441,7 +4441,8 @@ describe('Import — Free plan one-month limit, told on upload', () => {
     const septemberRow = { ...ONE_STAGED_ROW, date: '2026-09-12', description: 'SEPTEMBER ROW' };
     const octoberRow = { ...ONE_STAGED_ROW, date: '2026-10-08', description: 'OCTOBER ROW' };
 
-    function stageWithOffer(notice: typeof freePlanLimit & Partial<typeof offer>) {
+    function stageWithOffer(notice: typeof freePlanLimit & Partial<typeof offer>
+      & { latestMonthOpeningBalance?: number | null; latestMonthClosingBalance?: number | null }) {
       const base = stagingResultWith();
       vi.mocked(importApi.stageCsv).mockReset().mockResolvedValue({
         ...base,
