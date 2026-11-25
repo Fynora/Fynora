@@ -271,4 +271,38 @@ class AdminRuleControllerIT extends AbstractIntegrationTest {
         assertThat(body.get("errorCode").asText()).isEqualTo("VALIDATION_ERROR");
         assertThat(body.get("message").asText()).contains("field");
     }
+
+    // --- GET /overview: what each global rule does today (AdminRuleOverviewService).
+
+    @Test
+    void overview_listsAGlobalRuleWithItsLiveNumbersForAnAdminOnly() throws Exception {
+        User admin = createUser("ADMIN");
+        HttpHeaders headers = bearerFor(admin);
+        String token = "overview" + UUID.randomUUID().toString().substring(0, 8);
+        ResponseEntity<String> created = restTemplate.exchange("/api/v1/admin/rules", HttpMethod.POST,
+                new HttpEntity<>("{\"field\":\"DESCRIPTION\",\"operator\":\"CONTAINS\",\"comparisonValue\":\""
+                        + token + "\",\"actionType\":\"ASSIGN_CATEGORY\",\"actionValue\":\"Dining\"}", headers),
+                String.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<String> response = restTemplate.exchange("/api/v1/admin/rules/overview?q=" + token
+                + "&filter=SETS_NOTHING&sort=TRANSACTIONS", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(response.getBody()).get("data");
+        JsonNode rows = data.get("rows").get("content");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("rule").get("comparisonValue").asText()).isEqualTo(token);
+        assertThat(rows.get(0).get("tracked").asBoolean()).isTrue();
+        assertThat(rows.get(0).get("transactions").asLong()).isZero();
+        assertThat(data.get("minCustomers").asInt()).isEqualTo(3);
+        assertThat(data.get("summary").get("setsNothing").asInt()).isPositive();
+
+        ResponseEntity<String> forbidden = restTemplate.exchange("/api/v1/admin/rules/overview", HttpMethod.GET,
+                new HttpEntity<>(bearerFor(createUser("USER"))), String.class);
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<String> badSize = restTemplate.exchange("/api/v1/admin/rules/overview?size=101", HttpMethod.GET,
+                new HttpEntity<>(headers), String.class);
+        assertThat(badSize.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
 }
