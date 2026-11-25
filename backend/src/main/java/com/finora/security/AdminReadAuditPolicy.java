@@ -152,6 +152,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/reconciliation/stats", Rule.none()),
             entry(A + "/roles", Rule.none()),
             entry(A + "/rules", Rule.none()),                           // global rules only
+            entry(A + "/rules/overview", Rule.none()),                  // global rules with counts only
             entry(A + "/settings", Rule.none()),
             entry(A + "/statement-refresh/summary", Rule.none()),
             entry(A + "/stats/overview", Rule.none()),
