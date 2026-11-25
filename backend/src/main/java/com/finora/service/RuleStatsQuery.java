@@ -74,6 +74,14 @@ public class RuleStatsQuery {
                 (rs, i) -> new Totals(rs.getLong("by_rules"), rs.getLong("all_rows")));
     }
 
+    /** The reporting day V338 (customer changes counted) was applied, if it has a history row. */
+    public java.util.Optional<LocalDate> overridesCountedSince(java.time.ZoneId zone) {
+        java.sql.Timestamp at = jdbc.getJdbcTemplate().queryForObject(
+                "SELECT max(installed_on) FROM flyway_schema_history WHERE version = '338' AND success",
+                java.sql.Timestamp.class);
+        return java.util.Optional.ofNullable(at).map(t -> t.toInstant().atZone(zone).toLocalDate());
+    }
+
     private static MapSqlParameterSource params(LocalDate today, LocalDate since) {
         return new MapSqlParameterSource().addValue("today", Date.valueOf(today)).addValue("since", Date.valueOf(since));
     }

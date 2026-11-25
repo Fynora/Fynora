@@ -296,6 +296,10 @@ class AdminRuleControllerIT extends AbstractIntegrationTest {
         assertThat(rows.get(0).get("transactions").asLong()).isZero();
         assertThat(data.get("minCustomers").asInt()).isEqualTo(3);
         assertThat(data.get("summary").get("setsNothing").asInt()).isPositive();
+        // V338 ran in this database, so customer changes have a "counted since" day.
+        assertThat(data.get("overridesCountedSince").isTextual()).isTrue();
+        assertThat(rows.get(0).get("overrides").asLong()).isZero();
+        assertThat(rows.get(0).get("clashes").isArray()).isTrue();
 
         ResponseEntity<String> forbidden = restTemplate.exchange("/api/v1/admin/rules/overview", HttpMethod.GET,
                 new HttpEntity<>(bearerFor(createUser("USER"))), String.class);
