@@ -5492,6 +5492,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/rules/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["overview_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/referrals": {
         parameters: {
             query?: never;
@@ -5803,7 +5819,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["overview_1"];
+        get: operations["overview_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5931,7 +5947,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["overview_2"];
+        get: operations["overview_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6315,7 +6331,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["overview_3"];
+        get: operations["overview_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6347,7 +6363,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["overview_4"];
+        get: operations["overview_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13335,6 +13351,64 @@ export interface components {
             totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+        };
+        ApiResponseRuleOverviewDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RuleOverviewDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PagedResponseRuleOverviewRowDto: {
+            content?: components["schemas"]["RuleOverviewRowDto"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        RuleOverviewDto: {
+            summary?: components["schemas"]["RuleOverviewSummaryDto"];
+            rows?: components["schemas"]["PagedResponseRuleOverviewRowDto"];
+            categoryRuleTexts?: components["schemas"]["RuleTextDto"][];
+            /** Format: int32 */
+            minCustomers?: number;
+        };
+        RuleOverviewRowDto: {
+            rule?: components["schemas"]["RuleDto"];
+            tracked?: boolean;
+            /** Format: int64 */
+            transactions?: number;
+            /** Format: int64 */
+            customers?: number;
+            fewCustomers?: boolean;
+            /** Format: int64 */
+            last30?: number;
+        };
+        RuleOverviewSummaryDto: {
+            /** Format: int32 */
+            on?: number;
+            /** Format: int32 */
+            off?: number;
+            /** Format: int64 */
+            setByRulesLast30?: number;
+            /** Format: int64 */
+            allLast30?: number;
+            /** Format: int32 */
+            setsNothing?: number;
+        };
+        RuleTextDto: {
+            field?: string;
+            operator?: string;
+            value?: string;
         };
         ApiResponseListRoleDto: {
             success?: boolean;
@@ -24991,6 +25065,32 @@ export interface operations {
             };
         };
     };
+    overview_1: {
+        parameters: {
+            query?: {
+                q?: string;
+                filter?: "ALL" | "ON" | "OFF" | "SETS_NOTHING";
+                sort?: "ORDER" | "TRANSACTIONS" | "LAST_MATCHED";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRuleOverviewDto"];
+                };
+            };
+        };
+    };
     list_25: {
         parameters: {
             query?: {
@@ -25415,7 +25515,7 @@ export interface operations {
             };
         };
     };
-    overview_1: {
+    overview_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -25587,7 +25687,7 @@ export interface operations {
             };
         };
     };
-    overview_2: {
+    overview_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -26107,7 +26207,7 @@ export interface operations {
             };
         };
     };
-    overview_3: {
+    overview_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -26147,7 +26247,7 @@ export interface operations {
             };
         };
     };
-    overview_4: {
+    overview_5: {
         parameters: {
             query?: never;
             header?: never;
