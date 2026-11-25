@@ -66,6 +66,7 @@ public class TransactionService {
     private final com.finora.service.SharedCorpusService sharedCorpusService;
     private final com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService;
     private final com.finora.observability.QuickSortMetrics quickSortMetrics;
+    private final com.finora.service.GlobalRuleOverrides globalRuleOverrides;
 
     public TransactionService(TransactionRepository transactionRepository, CategoryRepository categoryRepository,
                                AccountRepository accountRepository,
@@ -83,7 +84,8 @@ public class TransactionService {
                                com.finora.service.TransactionGraphService transactionGraphService,
                                com.finora.service.SharedCorpusService sharedCorpusService,
                                com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService,
-                               com.finora.observability.QuickSortMetrics quickSortMetrics) {
+                               com.finora.observability.QuickSortMetrics quickSortMetrics,
+                               com.finora.service.GlobalRuleOverrides globalRuleOverrides) {
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.accountRepository = accountRepository;
@@ -104,6 +106,7 @@ public class TransactionService {
         this.sharedCorpusService = sharedCorpusService;
         this.userMerchantCategoryResolutionService = userMerchantCategoryResolutionService;
         this.quickSortMetrics = quickSortMetrics;
+        this.globalRuleOverrides = globalRuleOverrides;
     }
 
     // Never a real bank id (BankRegistry ids are short uppercase codes like "PNB"/"OTHER") --
@@ -878,8 +881,21 @@ public class TransactionService {
      */
     private List<Transaction> applyChosenCategory(UUID userId, Transaction t, Category category,
                                                   TransactionDto.CategoryScope scope) {
-        markChosen(t, category);
-        if (scope == TransactionDto.CategoryScope.ONLY_THIS) return List.of();
+        List<UUID> overridden = new ArrayList<>();
+        overridden.add(markChosen(t, category));
+        if (scope != TransactionDto.CategoryScope.ONLY_THIS) {
+            List<Transaction> similar = learnAndMarkSimilar(userId, t, category, scope, overridden);
+            globalRuleOverrides.record(overridden);
+            return similar;
+        }
+        globalRuleOverrides.record(overridden);
+        return List.of();
+    }
+
+    /** {@link #applyChosenCategory} past ONLY_THIS: learns from {@code t} and, for SIMILAR, marks the
+     *  payee's other rows chosen, adding each one's overridden global rule to {@code overridden}. */
+    private List<Transaction> learnAndMarkSimilar(UUID userId, Transaction t, Category category,
+                                                  TransactionDto.CategoryScope scope, List<UUID> overridden) {
         categorizationService.learn(userId, t.getDescription(), category.getId());
         sharedCorpusService.recordObservation(userId, t.getCounterpartyKey(), t.getCounterpartyType(),
                 t.getTxnType(), category.getName());
@@ -892,7 +908,7 @@ public class TransactionService {
         List<Transaction> similar = samePayeeRows(userId, t).stream()
                 .filter(other -> !other.isCategoryManuallySet())
                 .toList();
-        similar.forEach(other -> markChosen(other, category));
+        similar.forEach(other -> overridden.add(markChosen(other, category)));
         return similar;
     }
 
@@ -910,7 +926,7 @@ public class TransactionService {
         if (ids.isEmpty()) return 0;
         Category category = categorizationService.resolveOrCreateCategory(userId, categoryName);
         List<Transaction> owned = getOwnedAll(userId, ids);
-        owned.forEach(t -> markChosen(t, category));
+        globalRuleOverrides.record(owned.stream().map(t -> markChosen(t, category)).toList());
         transactionRepository.saveAll(owned);
         reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, owned, category);
         auditService.record(userId, "TRANSACTION_QUICK_SORT_FILED", "Transaction", null,
@@ -918,14 +934,18 @@ public class TransactionService {
         return owned.size();
     }
 
-    /** The user chose this category: it resolves the review flag, even "Other" picked on purpose. */
-    private static void markChosen(Transaction t, Category category) {
+    /** The user chose this category: it resolves the review flag, even "Other" picked on purpose.
+     *  Returns the global rule whose category this replaces, if any (GlobalRuleOverrides), read
+     *  before the decision is overwritten. */
+    private static UUID markChosen(Transaction t, Category category) {
+        UUID overridden = com.finora.service.GlobalRuleOverrides.overriddenRule(t, category);
         t.setCategoryId(category.getId());
         t.setCategoryManuallySet(true);
         t.setNeedsCategoryReview(false);
         t.setDecisionSource(Transaction.DecisionSource.MANUAL);
         t.setDecisionRuleId(null);
         t.setDecisionConfidence(null);
+        return overridden;
     }
 
     /**

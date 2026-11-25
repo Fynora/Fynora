@@ -95,6 +95,15 @@ public class CategoryRule {
     @Column(name = "last_matched_at")
     private Instant lastMatchedAt;
 
+    // How often a customer changed a category this (global) rule had set -- counted from V338 on,
+    // by GlobalRuleOverrides through CategoryRuleRepository.recordOverrides's bulk UPDATE, never
+    // through setters, for the same reason as matchCount above.
+    @Column(name = "override_count", nullable = false)
+    private long overrideCount = 0;
+
+    @Column(name = "last_overridden_at")
+    private Instant lastOverriddenAt;
+
     // Optional bounds on the transaction amount, inclusive, checked in addition to the rule's own
     // condition (V248). Null on both sides means no bound, which every rule before V248 has.
     @Column(name = "amount_min")
@@ -135,6 +144,8 @@ public class CategoryRule {
     public void setMatchCount(long matchCount) { this.matchCount = matchCount; }
     public Instant getLastMatchedAt() { return lastMatchedAt; }
     public void setLastMatchedAt(Instant lastMatchedAt) { this.lastMatchedAt = lastMatchedAt; }
+    public long getOverrideCount() { return overrideCount; }
+    public Instant getLastOverriddenAt() { return lastOverriddenAt; }
     public BigDecimal getAmountMin() { return amountMin; }
     public void setAmountMin(BigDecimal amountMin) { this.amountMin = amountMin; }
     public BigDecimal getAmountMax() { return amountMax; }

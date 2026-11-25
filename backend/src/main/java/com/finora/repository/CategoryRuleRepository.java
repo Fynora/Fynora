@@ -68,6 +68,12 @@ public interface CategoryRuleRepository extends JpaRepository<CategoryRule, UUID
     @Query("UPDATE CategoryRule r SET r.matchCount = r.matchCount + 1, r.lastMatchedAt = :now WHERE r.id = :ruleId")
     void recordMatch(@Param("ruleId") UUID ruleId, @Param("now") Instant now);
 
+    /** A customer changed {@code count} categories this global rule had set (GlobalRuleOverrides). */
+    @Modifying
+    @Query("UPDATE CategoryRule r SET r.overrideCount = r.overrideCount + :count, r.lastOverriddenAt = :now "
+            + "WHERE r.id = :ruleId AND r.scope = com.finora.entity.CategoryRule.Scope.GLOBAL")
+    void recordOverrides(@Param("ruleId") UUID ruleId, @Param("count") long count, @Param("now") Instant now);
+
     /** AccountPurgeSweepService -- only ever matches this user's own scope='USER' rows;
      *  scope='GLOBAL' rows always have user_id IS NULL (chk_category_rules_scope_user) and are
      *  never touched. Hard delete, no soft-delete concern on this entity. */
