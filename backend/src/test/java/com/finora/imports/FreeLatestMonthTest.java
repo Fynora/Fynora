@@ -175,4 +175,51 @@ class FreeLatestMonthTest {
             assertThat(FreeLatestMonth.figures(rows, october)).isEqualTo(FreeLatestMonth.Figures.NONE);
         }
     }
+
+    /** A balance typed for the statement's start, carried to the month's start (break-test 2026-11-25). */
+    @Nested
+    class CarriedToTheMonth {
+        private final FreeLatestMonth.Month october = new FreeLatestMonth.Month(d("2026-10-01"), d("2026-10-31"));
+
+        @Test
+        void addsEveryEarlierRow_andIgnoresTheMonthAndAfter() {
+            List<StagedRow> rows = List.of(
+                    row("2026-08-20", "100.00", "EXPENSE", null),
+                    row("2026-09-15", "500.00", "INCOME", null),
+                    row("2026-09-30", "50.00", "EXPENSE", null),
+                    row("2026-10-01", "1000.00", "INCOME", null),
+                    row("2026-11-10", "300.00", "EXPENSE", null));
+            assertThat(FreeLatestMonth.carriedToMonth(rows, october, new BigDecimal("5000.00")))
+                    .isEqualByComparingTo("5350.00");
+        }
+
+        @Test
+        void withNoEarlierRow_isTheTypedBalance() {
+            List<StagedRow> rows = List.of(row("2026-10-02", "100.00", "EXPENSE", null));
+            assertThat(FreeLatestMonth.carriedToMonth(rows, october, new BigDecimal("5000.00")))
+                    .isEqualByComparingTo("5000.00");
+        }
+
+        @Test
+        void anEarlierRowOfUnknownDirection_carriesNothing() {
+            List<StagedRow> rows = List.of(
+                    row("2026-09-15", "500.00", "TRANSFER", null),
+                    row("2026-10-02", "100.00", "EXPENSE", null));
+            assertThat(FreeLatestMonth.carriedToMonth(rows, october, new BigDecimal("5000.00"))).isNull();
+        }
+
+        @Test
+        void anUndatedRow_carriesNothing() {
+            List<StagedRow> rows = List.of(
+                    new StagedRow(null, "ROW", new BigDecimal("10.00"), "EXPENSE", "Other", "rule", null, false, null, null),
+                    row("2026-10-02", "100.00", "EXPENSE", null));
+            assertThat(FreeLatestMonth.carriedToMonth(rows, october, new BigDecimal("5000.00"))).isNull();
+        }
+
+        @Test
+        void noTypedBalance_carriesNothing() {
+            assertThat(FreeLatestMonth.carriedToMonth(List.of(row("2026-09-02", "1.00", "EXPENSE", null)), october, null))
+                    .isNull();
+        }
+    }
 }

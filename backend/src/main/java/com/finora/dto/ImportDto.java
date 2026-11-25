@@ -614,10 +614,15 @@ public class ImportDto {
                                       // customer may import on its own (POST /csv/confirm?latestMonthOnly=true).
                                       // Null when there is none -- no whole month covered, or a statement covering
                                       // more than one account, which keeps the plain refusal.
-                                      LocalDate latestMonthFrom, LocalDate latestMonthTo, Integer latestMonthRows) {
+                                      LocalDate latestMonthFrom, LocalDate latestMonthTo, Integer latestMonthRows,
+                                      // That month's own opening and closing balance, read off the statement's
+                                      // running balance (FreeLatestMonth.figures) -- what importing just the month
+                                      // records, so the review can show it rather than the whole statement's
+                                      // figures. Null when the statement cannot vouch for them (no running balance).
+                                      BigDecimal latestMonthOpeningBalance, BigDecimal latestMonthClosingBalance) {
         public FreePlanLimitNotice(String errorCode, String message, LocalDate coveredFrom, LocalDate coveredTo,
                                    String basis) {
-            this(errorCode, message, coveredFrom, coveredTo, basis, null, null, null);
+            this(errorCode, message, coveredFrom, coveredTo, basis, null, null, null, null, null);
         }
     }
 

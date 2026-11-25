@@ -4507,6 +4507,42 @@ describe('Import — Free plan one-month limit, told on upload', () => {
       expect(screen.getByRole('button', { name: /confirm import/i })).toBeDisabled();
     });
 
+    it("once chosen, the account form shows the month's own opening and closing, not the statement's", async () => {
+      stageWithOffer({ ...offer, latestMonthOpeningBalance: 10400, latestMonthClosingBalance: 11200 });
+      const user = userEvent.setup();
+      renderImport();
+      await user.upload(screen.getByTestId('statement-file-input'), csvFile());
+      await screen.findByTestId('import-latest-month');
+      expect(screen.queryByTestId('import-latest-month-figures')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('import-latest-month'));
+
+      const opening = screen.getByLabelText(/opening balance on/i);
+      expect(opening).toHaveValue(10400);
+      expect(opening).toHaveAttribute('readonly');
+      const figures = screen.getByTestId('import-latest-month-figures');
+      expect(figures).toHaveTextContent(/closing balance on/i);
+      expect(figures).toHaveTextContent('11,200');
+
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(screen.queryByTestId('import-latest-month-figures')).not.toBeInTheDocument();
+      expect(screen.getByLabelText(/^opening balance/i)).not.toHaveAttribute('readonly');
+    });
+
+    it("without the month's own figures, the opening stays the customer's and is said to be carried forward", async () => {
+      stageWithOffer(offer);
+      const user = userEvent.setup();
+      renderImport();
+      await user.upload(screen.getByTestId('statement-file-input'), csvFile());
+
+      await user.click(await screen.findByTestId('import-latest-month'));
+
+      const opening = screen.getByLabelText(/opening balance at the start of the statement/i);
+      expect(opening).not.toHaveAttribute('readonly');
+      expect(screen.getByTestId('import-carried-opening-note')).toHaveTextContent(/carries it forward to/i);
+      expect(screen.getByTestId('import-latest-month-figures')).not.toHaveTextContent(/closing balance/i);
+    });
+
     it('has no offer when the statement has no whole month', async () => {
       stageWithOffer(freePlanLimit);
       const user = userEvent.setup();

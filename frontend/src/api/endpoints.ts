@@ -573,6 +573,10 @@ export interface FreePlanLimitNotice {
   latestMonthFrom?: string | null;
   latestMonthTo?: string | null;
   latestMonthRows?: number | null;
+  /** That month's own opening and closing balance, from the statement's running balance -- what
+   *  importing just the month records. Absent when the statement cannot vouch for them. */
+  latestMonthOpeningBalance?: number | null;
+  latestMonthClosingBalance?: number | null;
 }
 
 // A PDF upload can now detect more than one account section in a single file (e.g. an

@@ -8828,6 +8828,8 @@ export interface components {
             latestMonthTo?: string;
             /** Format: int32 */
             latestMonthRows?: number;
+            latestMonthOpeningBalance?: number;
+            latestMonthClosingBalance?: number;
         };
         PdfStagingSessionResponse: {
             /** Format: uuid */

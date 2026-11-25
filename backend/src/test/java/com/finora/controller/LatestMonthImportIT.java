@@ -62,6 +62,7 @@ class LatestMonthImportIT extends AbstractIntegrationTest {
     @Autowired private StatementImportRepository statementImports;
     @Autowired private StatementAnalysisSessionRepository analyses;
     @Autowired private com.finora.repository.StatementImportExcludedRowRepository excludedRows;
+    @Autowired private com.finora.repository.AccountRepository accounts;
     private final ObjectMapper mapper = new ObjectMapper();
 
     /** 20 Aug to 10 Nov, opening 10,000.00: October (2 Oct, 18 Oct) is the last full month. */
@@ -344,5 +345,174 @@ class LatestMonthImportIT extends AbstractIntegrationTest {
                 18/10/2026,NEFT-QELTHAR WIDGETS-0000000004,,1000.00,11200.00
                 """);
         assertThat(staged.get("freePlanLimit") == null || staged.get("freePlanLimit").isNull()).isTrue();
+    }
+
+    // ---- break-test 2026-11-25 ----
+
+    /**
+     * As {@link #confirm}, with the account form as the customer left it: {@code typedOpening} in the
+     * new account's opening balance, or into {@code existingAccountId}.
+     */
+    private ResponseEntity<String> confirmAs(User user, UUID sessionId, java.util.function.Predicate<LocalDate> keep,
+                                             boolean latestMonthOnly, java.math.BigDecimal typedOpening,
+                                             UUID existingAccountId) {
+        ImportSession session = sessions.findById(sessionId).orElseThrow();
+        DetectedAccountInfo detected = importSessionService.readDetectedAccount(session);
+        List<ConfirmedRow> rows = importSessionService.readStagedRows(session).stream().map(row ->
+                new ConfirmedRow(row.date(), row.description(), row.amount(), row.type(), "Other",
+                        keep.test(row.date()), row.categorySource(), row.ruleId(), row.likelyDuplicate(),
+                        row.referenceNumber(), row.balanceAfter(), false)).toList();
+        NewAccountRequest account = existingAccountId != null ? null
+                : new NewAccountRequest("Latest month IT account", "SAVINGS", typedOpening, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null, null);
+        ConfirmRequest request = new ConfirmRequest(sessionId, rows, existingAccountId, account,
+                detected == null ? null : detected.openingBalance(), detected == null ? null : detected.closingBalance(),
+                null, detected == null ? null : detected.statementPeriodStart(),
+                detected == null ? null : detected.statementPeriodEnd(), null, null, null, null);
+        HttpHeaders headers = bearer(user);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return restTemplate.exchange("/api/v1/import/csv/confirm" + (latestMonthOnly ? "?latestMonthOnly=true" : ""),
+                HttpMethod.POST, new HttpEntity<>(request, headers), String.class);
+    }
+
+    private static java.util.function.Predicate<LocalDate> inOctober() {
+        return d -> d != null && d.getMonthValue() == 10;
+    }
+
+    private java.math.BigDecimal balanceOfOnlyAccount(User user) {
+        return accounts.findByUserId(user.getId()).stream().findFirst().orElseThrow().getBalance();
+    }
+
+    @Test
+    void theNotice_carriesTheMonthsOwnOpeningAndClosing() throws Exception {
+        JsonNode notice = stage(customer("FREE"), AUG_TO_NOV).get("freePlanLimit");
+        assertThat(notice.get("latestMonthOpeningBalance").decimalValue()).isEqualByComparingTo("10400.00");
+        assertThat(notice.get("latestMonthClosingBalance").decimalValue()).isEqualByComparingTo("11200.00");
+
+        JsonNode noBalance = stage(customer("FREE"), AUG_TO_NOV_NO_BALANCE).get("freePlanLimit");
+        assertThat(noBalance.get("latestMonthFrom").asText()).isEqualTo("2026-10-01");
+        assertThat(noBalance.get("latestMonthOpeningBalance").isNull()).isTrue();
+        assertThat(noBalance.get("latestMonthClosingBalance").isNull()).isTrue();
+    }
+
+    @Test
+    void withoutRunningBalances_theTypedOpeningIsCarriedToTheMonth() throws Exception {
+        // Typed for the statement's start (20 Aug): 5,000 - 100 + 500 = 5,400 on 1 Oct; October
+        // moves it -200 + 1,000. It used to be dropped, leaving the account at October's +800 alone.
+        User user = customer("FREE");
+        UUID sessionId = UUID.fromString(stage(user, AUG_TO_NOV_NO_BALANCE).get("sessionId").asText());
+
+        ResponseEntity<String> response = confirmAs(user, sessionId, inOctober(), true,
+                new java.math.BigDecimal("5000.00"), null);
+
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(response.getBody()).get("data");
+        assertThat(data.get("imported").asInt()).isEqualTo(2);
+        // The statement still claims no figures of its own: it cannot vouch for them.
+        assertThat(data.get("statementOpeningBalance").isNull()).isTrue();
+        assertThat(data.get("statementClosingBalance").isNull()).isTrue();
+        assertThat(balanceOfOnlyAccount(user)).isEqualByComparingTo("6200.00");
+    }
+
+    @Test
+    void withRunningBalances_aTypedOpeningDoesNotOverrideTheMonthsOwn() throws Exception {
+        User user = customer("FREE");
+        UUID sessionId = UUID.fromString(stage(user, AUG_TO_NOV).get("sessionId").asText());
+
+        ResponseEntity<String> response = confirmAs(user, sessionId, inOctober(), true,
+                new java.math.BigDecimal("12345.00"), null);
+
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(balanceOfOnlyAccount(user)).isEqualByComparingTo("11200.00");
+    }
+
+    @Test
+    void nothingTickedFromTheMonth_isRefused_andNothingIsImported() throws Exception {
+        User user = customer("FREE");
+        UUID sessionId = UUID.fromString(stage(user, AUG_TO_NOV).get("sessionId").asText());
+
+        ResponseEntity<String> response = confirmAs(user, sessionId, d -> false, true, null, null);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(mapper.readTree(response.getBody()).get("message").asText())
+                .isEqualTo("Tick at least one transaction from October 2026 to import it.");
+        assertThat(statementImports.findAll().stream().noneMatch(s -> user.getId().equals(s.getUserId()))).isTrue();
+        assertThat(accounts.findByUserId(user.getId())).isEmpty();
+    }
+
+    /** 5 and 20 Aug, opening 10,000.00: a plain CSV, so its statement has no printed period. */
+    private static final String PLAIN_CSV_AUGUST = """
+            Date,Narration,Withdrawal Amt.,Deposit Amt.,Closing Balance
+            05/08/2026,UPI-ZORBIC TEAHOUSE-0000000101,100.00,,9900.00
+            20/08/2026,NEFT-QELTHAR WIDGETS-0000000102,,2000.00,11900.00
+            """;
+
+    /** 5 Sep to 14 Nov, carrying on from PLAIN_CSV_AUGUST: October runs 11,200 -> 12,000. */
+    private static final String SEP_TO_NOV = """
+            Date,Narration,Withdrawal Amt.,Deposit Amt.,Closing Balance
+            05/09/2026,UPI-ZORBIC TEAHOUSE-0000000103,300.00,,11600.00
+            18/09/2026,UPI-ZORBIC TEAHOUSE-0000000104,400.00,,11200.00
+            03/10/2026,UPI-ZORBIC TEAHOUSE-0000000105,200.00,,11000.00
+            17/10/2026,NEFT-QELTHAR WIDGETS-0000000106,,1000.00,12000.00
+            01/11/2026,UPI-ZORBIC TEAHOUSE-0000000107,250.00,,11750.00
+            14/11/2026,UPI-ZORBIC TEAHOUSE-0000000108,50.00,,11700.00
+            """;
+
+    private static final String OCTOBER_ONLY = """
+            Date,Narration,Withdrawal Amt.,Deposit Amt.,Closing Balance
+            03/10/2026,UPI-ZORBIC TEAHOUSE-0000000105,200.00,,11000.00
+            17/10/2026,NEFT-QELTHAR WIDGETS-0000000106,,1000.00,12000.00
+            """;
+
+    private UUID importAugustAsAPlainCsv(User user) throws Exception {
+        UUID augSession = UUID.fromString(stage(user, PLAIN_CSV_AUGUST).get("sessionId").asText());
+        ResponseEntity<String> first = confirmAs(user, augSession, d -> true, false, new java.math.BigDecimal("10000.00"), null);
+        assertThat(first.getStatusCode()).as(first.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(balanceOfOnlyAccount(user)).isEqualByComparingTo("11900.00");
+        return accounts.findByUserId(user.getId()).get(0).getId();
+    }
+
+    @Test
+    void aSkippedMonthAfterAPlainCsvStatement_leavesTheBalanceAtTheMonthsVerifiedClosing() throws Exception {
+        // September is never imported. The August CSV prints no period, which used to stop October's
+        // verified closing from setting the balance: it was added on top instead (11,900 + 800 =
+        // 12,700, wrong by September's -700).
+        User user = customer("FREE");
+        UUID accountId = importAugustAsAPlainCsv(user);
+        UUID sessionId = UUID.fromString(stage(user, SEP_TO_NOV).get("sessionId").asText());
+
+        ResponseEntity<String> response = confirmAs(user, sessionId, inOctober(), true, null, accountId);
+
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(balanceOfOnlyAccount(user)).isEqualByComparingTo("12000.00");
+    }
+
+    @Test
+    void anOrdinaryOneMonthStatementAfterAGap_alsoSetsItsVerifiedClosing() throws Exception {
+        User user = customer("FREE");
+        UUID accountId = importAugustAsAPlainCsv(user);
+        UUID sessionId = UUID.fromString(stage(user, OCTOBER_ONLY).get("sessionId").asText());
+
+        ResponseEntity<String> response = confirmAs(user, sessionId, d -> true, false, null, accountId);
+
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(balanceOfOnlyAccount(user)).isEqualByComparingTo("12000.00");
+    }
+
+    @Test
+    void anOlderStatementImportedAfterAPlainCsv_stillDoesNotOverwriteIt() throws Exception {
+        // The other side of the same rule: the plain CSV is dated by its transactions (5-20 Aug), so a
+        // July statement imported afterwards is older and must not set the balance.
+        User user = customer("FREE");
+        UUID accountId = importAugustAsAPlainCsv(user);
+        UUID julySession = UUID.fromString(stage(user, """
+                Date,Narration,Withdrawal Amt.,Deposit Amt.,Closing Balance
+                14/07/2026,UPI-ZORBIC TEAHOUSE-0000000099,500.00,,10000.00
+                """).get("sessionId").asText());
+
+        ResponseEntity<String> response = confirmAs(user, julySession, d -> true, false, null, accountId);
+
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(balanceOfOnlyAccount(user)).isEqualByComparingTo("11900.00");
     }
 }

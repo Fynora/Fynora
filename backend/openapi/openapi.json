@@ -21081,6 +21081,12 @@
                     "latestMonthRows": {
                         "type": "integer",
                         "format": "int32"
+                    },
+                    "latestMonthOpeningBalance": {
+                        "type": "number"
+                    },
+                    "latestMonthClosingBalance": {
+                        "type": "number"
                     }
                 }
             },
