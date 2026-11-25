@@ -444,4 +444,24 @@ describe('GlobalRules', () => {
     await user.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText(/Would have matched 3 transactions from fewer than 3 customers/)).toBeInTheDocument();
   });
+
+  it("previews an existing rule with its amount range", async () => {
+    mockAuth(['RULE_MANAGE']);
+    vi.mocked(adminRulesApi.overview).mockResolvedValue(overviewOf([row(rule({
+      comparisonValue: 'Sample Rent', actionType: 'ASSIGN_CATEGORY', actionValue: 'Rent', amountMin: 8000, amountMax: 12000,
+    }))]));
+    vi.mocked(adminRulesApi.preview).mockResolvedValue({
+      transactions: 0, customers: 0, fewCustomers: false, toSort: 0, chosenByCustomers: 0, capped: false,
+    });
+    const user = userEvent.setup();
+
+    renderPage();
+    await user.click(await screen.findByTitle('Edit'));
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+
+    await waitFor(() => expect(adminRulesApi.preview).toHaveBeenCalledWith({
+      field: 'DESCRIPTION', operator: 'CONTAINS', comparisonValue: 'Sample Rent', amountMin: 8000, amountMax: 12000,
+    }));
+    expect(await screen.findByText('Would have matched no customer transaction.')).toBeInTheDocument();
+  });
 });

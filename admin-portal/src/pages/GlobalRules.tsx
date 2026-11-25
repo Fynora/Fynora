@@ -116,9 +116,15 @@ function TestRulePanel({ field, operator, comparisonValue }: { field: string; op
  *  disagrees with what the rule will do. A new rule only sorts transactions imported after it is
  *  saved, so this says what it would have caught, not what it will change. Remounted (cleared)
  *  whenever the rule's text changes, so a result never describes a different rule. */
-function PreviewRulePanel({ field, operator, comparisonValue }: { field: string; operator: string; comparisonValue: string }) {
+function PreviewRulePanel({ field, operator, comparisonValue, amountMin, amountMax }: {
+  field: string; operator: string; comparisonValue: string; amountMin?: number | null; amountMax?: number | null;
+}) {
   const previewMutation = useMutation({
-    mutationFn: () => adminRulesApi.preview({ field, operator, comparisonValue }),
+    mutationFn: () => adminRulesApi.preview({
+      field, operator, comparisonValue,
+      ...(amountMin != null ? { amountMin } : {}),
+      ...(amountMax != null ? { amountMax } : {}),
+    }),
   });
   const r = previewMutation.data;
   const atLeast = r?.capped ? 'at least ' : '';
@@ -160,10 +166,13 @@ function PreviewRulePanel({ field, operator, comparisonValue }: { field: string;
  *  not just one account's (see RuleService's class comment on why this is a separate admin path
  *  from the self-service USER-scope rules every account already manages for itself). */
 function RuleForm({
-  initial, editing, onCancel, onSubmit, submitting, error,
+  initial, editing, onCancel, onSubmit, submitting, error, amountMin, amountMax,
 }: {
   initial: CreateRuleRequest;
   editing: boolean;
+  /** An existing rule's amount range (set outside this form), so its preview counts what it really matches. */
+  amountMin?: number | null;
+  amountMax?: number | null;
   onCancel: () => void;
   onSubmit: (values: CreateRuleRequest) => void;
   submitting: boolean;
@@ -263,6 +272,8 @@ function RuleForm({
         field={form.field}
         operator={form.operator}
         comparisonValue={form.comparisonValue}
+        amountMin={amountMin}
+        amountMax={amountMax}
       />
     </FormPanel>
   );
@@ -659,6 +670,8 @@ function GlobalRulesContent() {
             priority: editing.priority,
           }}
           editing
+          amountMin={editing.amountMin}
+          amountMax={editing.amountMax}
           submitting={updateMutation.isPending}
           error={formError}
           onCancel={() => {
