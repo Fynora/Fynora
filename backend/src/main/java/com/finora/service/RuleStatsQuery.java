@@ -76,10 +76,10 @@ public class RuleStatsQuery {
 
     /** The reporting day V338 (customer changes counted) was applied, if it has a history row. */
     public java.util.Optional<LocalDate> overridesCountedSince(java.time.ZoneId zone) {
-        java.sql.Timestamp at = jdbc.getJdbcTemplate().queryForObject(
-                "SELECT max(installed_on) FROM flyway_schema_history WHERE version = '338' AND success",
-                java.sql.Timestamp.class);
-        return java.util.Optional.ofNullable(at).map(t -> t.toInstant().atZone(zone).toLocalDate());
+        java.time.OffsetDateTime at = jdbc.getJdbcTemplate().queryForObject(
+                "SELECT max(installed_on)::timestamptz FROM flyway_schema_history WHERE version = '338' AND success",
+                java.time.OffsetDateTime.class);
+        return java.util.Optional.ofNullable(at).map(t -> t.atZoneSameInstant(zone).toLocalDate());
     }
 
     private static MapSqlParameterSource params(LocalDate today, LocalDate since) {
