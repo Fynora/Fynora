@@ -455,11 +455,15 @@ function GlobalRulesContent() {
             </span>
           </div>
           {clashes.map((c) => (
-            <p key={c.otherRule} className="flex items-start gap-1 text-xs text-warning pl-5">
+            <p
+              key={c.otherRule}
+              className="flex items-start gap-1 text-xs text-warning pl-5"
+              title={`Every transaction one of these rules matches, the other matches too, and they set different categories. The rule checked first sets them.`}
+            >
               <Split size={12} className="flex-shrink-0 mt-0.5" />
               <span>
-                Clashes with {c.otherRule}{c.otherCategory ? ` (${c.otherCategory})` : ''}:{' '}
-                {c.wins ? 'this rule is checked first and wins.' : 'that rule is checked first and wins.'}
+                Clashes with {c.otherRule}{c.otherCategory ? ` → ${c.otherCategory}` : ''}.{' '}
+                {c.wins ? 'This one wins.' : 'That one wins.'}
               </span>
             </p>
           ))}

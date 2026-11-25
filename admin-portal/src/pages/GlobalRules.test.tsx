@@ -385,10 +385,10 @@ describe('GlobalRules', () => {
     renderPage();
 
     const first = (await screen.findByText(/"amazon"$/)).closest('tr')!;
-    expect(within(first).getByText(/Clashes with DESCRIPTION contains "amazon prime" \(Entertainment\): this rule is checked first and wins\./))
+    expect(within(first).getByText(/Clashes with DESCRIPTION contains "amazon prime" → Entertainment\. This one wins\./))
       .toBeInTheDocument();
     const second = screen.getByText(/"amazon prime"$/).closest('tr')!;
-    expect(within(second).getByText(/that rule is checked first and wins\./)).toBeInTheDocument();
+    expect(within(second).getByText(/Clashes with DESCRIPTION contains "amazon" → Shopping\. That one wins\./)).toBeInTheDocument();
     expect(screen.getByText('Clashing rules').closest('div')!.parentElement).toHaveTextContent('2');
 
     await user.click(screen.getByRole('button', { name: 'Clashes' }));
