@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { localDay, ruleMentionsName, shareLabel } from './ruleOverview';
+import { formatDay, localDay, ruleMentionsName, shareLabel } from './ruleOverview';
 
 describe('ruleMentionsName', () => {
   const texts = [
@@ -38,5 +38,12 @@ describe('localDay', () => {
   it('gives the local calendar day, not the UTC one', () => {
     expect(localDay(new Date(2026, 10, 26, 0, 30).toISOString())).toBe('2026-11-26');
     expect(localDay(new Date(2026, 10, 25, 23, 59).toISOString())).toBe('2026-11-25');
+  });
+});
+
+describe('formatDay', () => {
+  it('writes the calendar day without moving it', () => {
+    expect(formatDay('2026-11-26')).toBe('26 Nov 2026');
+    expect(formatDay('2027-01-01')).toBe('1 Jan 2027');
   });
 });

@@ -5,7 +5,7 @@ import type {
 
   AccountDto, AdminAuditLogRow, ActivationFunnelDto, BillingOfferAdmin, BillingOfferCreateRequest, BillingOfferEndResult, BillingOfferPlanOption, AppIconNow, AppIconOption, AppIconScheduleEntry, AppIconScheduleSaveRequest, ActivityTrendPointDto, AdminReferralSummaryDto, AdminUpdateUserRequest, AuditLogDto, BankDto, CategoryConfidencePoint,
   CoverageDto,
-  RuleOverviewDto, RuleOverviewFilter, RuleOverviewSort,
+  RuleOverviewDto, RuleOverviewFilter, RuleOverviewSort, RulePreviewDto, RulePreviewRequest,
   HeldImportRow, HeldImportDetail, HeldImportSummary,
   HeldStatementRow, HeldStatementQuery, HeldStatementDetail, HeldStatementRerunResult,
   HeldStatementTelemetrySummary, HeldStatementStagedRows,
@@ -325,6 +325,9 @@ export const adminRulesApi = {
   /** Every global rule with what it sets today, a summary, filters and sort. */
   overview: (params: { q?: string; filter: RuleOverviewFilter; sort: RuleOverviewSort; page: number; size: number }) =>
     api.get<RuleOverviewDto>('/admin/rules/overview', { params }).then((r) => r.data),
+  /** Counts what a typed rule would have caught among customers' existing transactions; saves nothing. */
+  preview: (request: RulePreviewRequest) =>
+    api.post<RulePreviewDto>('/admin/rules/preview', request).then((r) => r.data),
   create: (request: CreateRuleRequest) =>
     api.post<RuleDto>('/admin/rules', request).then((r) => r.data),
   update: (id: string, request: UpdateRuleRequest) =>

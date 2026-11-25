@@ -29,7 +29,7 @@ vi.mock('../context/NotificationContext', () => ({
 }));
 vi.mock('../api/endpoints', () => ({
   adminRulesApi: {
-    list: vi.fn(), overview: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), test: vi.fn(),
+    list: vi.fn(), overview: vi.fn(), preview: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), test: vi.fn(),
   },
   adminMerchantsApi: { catalog: vi.fn() },
 }));
@@ -68,18 +68,19 @@ function row(r: RuleDto, over: Partial<RuleOverviewRowDto> = {}): RuleOverviewRo
   const tracked = r.actionType === 'ASSIGN_CATEGORY' || r.actionType === 'MARK_INVESTMENT';
   return {
     rule: r, tracked, transactions: tracked ? 0 : null, customers: tracked ? 0 : null, fewCustomers: false,
-    last30: tracked ? 0 : null, ...over,
+    last30: tracked ? 0 : null, overrides: tracked ? 0 : null, clashes: [], ...over,
   };
 }
 
 function overviewOf(rows: RuleOverviewRowDto[] = [], over: Partial<RuleOverviewDto> = {},
                     paging: { page?: number; totalElements?: number; totalPages?: number } = {}): RuleOverviewDto {
   return {
-    summary: { on: 40, off: 2, setByRulesLast30: 199, allLast30: 1000, setsNothing: 5 },
+    summary: { on: 40, off: 2, setByRulesLast30: 199, allLast30: 1000, setsNothing: 5, clashing: 0 },
     rows: { content: rows, page: paging.page ?? 0, size: 20, totalElements: paging.totalElements ?? rows.length,
       totalPages: paging.totalPages ?? (rows.length ? 1 : 0) },
     categoryRuleTexts: [],
     minCustomers: 3,
+    overridesCountedSince: '2026-11-26',
     ...over,
   };
 }
@@ -101,6 +102,7 @@ describe('GlobalRules', () => {
     vi.mocked(adminRulesApi.overview).mockReset();
     vi.mocked(adminRulesApi.test).mockReset();
     vi.mocked(adminRulesApi.create).mockReset();
+    vi.mocked(adminRulesApi.preview).mockReset();
     vi.mocked(adminMerchantsApi.catalog).mockReset();
     notifySuccess.mockReset();
     notifyError.mockReset();
@@ -169,7 +171,7 @@ describe('GlobalRules', () => {
     expect(within(amazon).getByText('4,321')).toBeInTheDocument();
     expect(within(screen.getByText(/"ajio"/).closest('tr')!).getByText('fewer than 3')).toBeInTheDocument();
     const netflix = screen.getByText(/"Netflix"/).closest('tr')!;
-    expect(within(netflix).getAllByLabelText("This kind of rule doesn't record which transactions it changed.")).toHaveLength(3);
+    expect(within(netflix).getAllByLabelText("This kind of rule doesn't record which transactions it changed.")).toHaveLength(4);
     expect(within(netflix).getByText('never')).toBeInTheDocument();
   });
 
@@ -366,5 +368,80 @@ describe('GlobalRules', () => {
     await user.click(screen.getByRole('button', { name: 'Create rule' }));
 
     await waitFor(() => expect(notifyError).toHaveBeenCalledWith('Duplicate rule.'));
+  });
+
+  it('shows clashes on both rules with who wins, filters them, and counts them in the summary', async () => {
+    mockAuth(['RULE_MANAGE']);
+    vi.mocked(adminRulesApi.overview).mockResolvedValue(overviewOf([
+      row(rule({ id: 'a', comparisonValue: 'amazon', actionType: 'ASSIGN_CATEGORY', actionValue: 'Shopping' }), {
+        clashes: [{ otherRule: 'DESCRIPTION contains "amazon prime"', otherCategory: 'Entertainment', wins: true }],
+      }),
+      row(rule({ id: 'b', comparisonValue: 'amazon prime', actionType: 'ASSIGN_CATEGORY', actionValue: 'Entertainment' }), {
+        clashes: [{ otherRule: 'DESCRIPTION contains "amazon"', otherCategory: 'Shopping', wins: false }],
+      }),
+    ], { summary: { on: 2, off: 0, setByRulesLast30: 0, allLast30: 0, setsNothing: 0, clashing: 2 } }));
+    const user = userEvent.setup();
+
+    renderPage();
+
+    const first = (await screen.findByText(/"amazon"$/)).closest('tr')!;
+    expect(within(first).getByText(/Clashes with DESCRIPTION contains "amazon prime" \(Entertainment\): this rule is checked first and wins\./))
+      .toBeInTheDocument();
+    const second = screen.getByText(/"amazon prime"$/).closest('tr')!;
+    expect(within(second).getByText(/that rule is checked first and wins\./)).toBeInTheDocument();
+    expect(screen.getByText('Clashing rules').closest('div')!.parentElement).toHaveTextContent('2');
+
+    await user.click(screen.getByRole('button', { name: 'Clashes' }));
+    await waitFor(() => expect(adminRulesApi.overview).toHaveBeenLastCalledWith(expect.objectContaining({ filter: 'CLASHES' })));
+  });
+
+  it('shows how often customers changed a rule\'s category and since when', async () => {
+    mockAuth(['RULE_MANAGE']);
+    vi.mocked(adminRulesApi.overview).mockResolvedValue(overviewOf([
+      row(rule({ comparisonValue: 'amazon', actionType: 'ASSIGN_CATEGORY', actionValue: 'Shopping' }), { overrides: 1234 }),
+    ]));
+
+    renderPage();
+
+    const amazon = (await screen.findByText(/"amazon"/)).closest('tr')!;
+    expect(within(amazon).getByText('1,234')).toBeInTheDocument();
+    expect(screen.getByText(/counted since 26 Nov 2026; earlier changes were not recorded/)).toBeInTheDocument();
+  });
+
+  it('previews a typed rule on real transactions, saying lower bounds and the floor, and clears when the text changes', async () => {
+    mockAuth(['RULE_MANAGE']);
+    vi.mocked(adminRulesApi.overview).mockResolvedValue(overviewOf());
+    vi.mocked(adminRulesApi.preview).mockResolvedValueOnce({
+      transactions: 214, customers: 31, fewCustomers: false, toSort: 40, chosenByCustomers: 12, capped: false,
+    });
+    const user = userEvent.setup();
+
+    renderPage();
+    await user.click(await screen.findByText('New rule'));
+    await user.type(screen.getByPlaceholderText('e.g. Swiggy'), 'Netflix');
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+
+    expect(await screen.findByText(
+      'Would have matched 214 transactions from 31 customers: 40 still to sort, 12 with a category the customer chose.'))
+      .toBeInTheDocument();
+    expect(adminRulesApi.preview).toHaveBeenCalledWith({ field: 'DESCRIPTION', operator: 'CONTAINS', comparisonValue: 'Netflix' });
+    expect(adminRulesApi.create).not.toHaveBeenCalled();
+
+    // A different rule text: the old answer no longer describes it.
+    await user.type(screen.getByPlaceholderText('e.g. Swiggy'), ' India');
+    expect(screen.queryByText(/Would have matched 214/)).not.toBeInTheDocument();
+
+    vi.mocked(adminRulesApi.preview).mockResolvedValueOnce({
+      transactions: 100000, customers: 900, fewCustomers: false, toSort: 5, chosenByCustomers: 0, capped: true,
+    });
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(/Would have matched at least 1,00,000 transactions from at least 900 customers/)).toBeInTheDocument();
+
+    vi.mocked(adminRulesApi.preview).mockResolvedValueOnce({
+      transactions: 3, customers: null, fewCustomers: true, toSort: 3, chosenByCustomers: 0, capped: false,
+    });
+    await user.type(screen.getByPlaceholderText('e.g. Swiggy'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(/Would have matched 3 transactions from fewer than 3 customers/)).toBeInTheDocument();
   });
 });
