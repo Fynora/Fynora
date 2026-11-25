@@ -603,6 +603,45 @@ export interface RuleDto {
   amountMax?: number | null;
 }
 
+// --- Global Rules overview (AdminRuleOverviewService): what each global rule does today ---
+
+export type RuleOverviewFilter = 'ALL' | 'ON' | 'OFF' | 'SETS_NOTHING';
+export type RuleOverviewSort = 'ORDER' | 'TRANSACTIONS' | 'LAST_MATCHED';
+
+/** tracked is false for rule kinds that record no per-transaction decision (MARK_TRANSFER, ADD_TAG,
+ *  MARK_SUBSCRIPTION); their live numbers are null. customers is null with fewCustomers true for
+ *  1 or 2 customers. */
+export interface RuleOverviewRowDto {
+  rule: RuleDto;
+  tracked: boolean;
+  transactions: number | null;
+  customers: number | null;
+  fewCustomers: boolean;
+  last30: number | null;
+}
+
+export interface RuleOverviewSummaryDto {
+  on: number;
+  off: number;
+  setByRulesLast30: number;
+  allLast30: number;
+  setsNothing: number;
+}
+
+/** An enabled ASSIGN_CATEGORY rule on DESCRIPTION or MERCHANT. */
+export interface RuleTextDto {
+  field: string;
+  operator: string;
+  value: string;
+}
+
+export interface RuleOverviewDto {
+  summary: RuleOverviewSummaryDto;
+  rows: PagedResponse<RuleOverviewRowDto>;
+  categoryRuleTexts: RuleTextDto[];
+  minCustomers: number;
+}
+
 export interface CreateRuleRequest {
   field: string;
   operator: string;
