@@ -11,6 +11,8 @@ import com.finora.dto.AdminDtos.RuleOverviewDto;
 import com.finora.dto.AdminDtos.RuleOverviewFilter;
 import com.finora.dto.AdminDtos.RuleOverviewSort;
 import com.finora.service.AdminRuleOverviewService;
+import com.finora.service.AdminRulePreviewService;
+import com.finora.dto.AdminDtos.RulePreviewDto;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,13 +37,15 @@ public class AdminRuleController {
     private final RuleEngineService ruleEngineService;
     private final CurrentUser currentUser;
     private final AdminRuleOverviewService overviewService;
+    private final AdminRulePreviewService previewService;
 
     public AdminRuleController(RuleService ruleService, RuleEngineService ruleEngineService, CurrentUser currentUser,
-                               AdminRuleOverviewService overviewService) {
+                               AdminRuleOverviewService overviewService, AdminRulePreviewService previewService) {
         this.ruleService = ruleService;
         this.ruleEngineService = ruleEngineService;
         this.currentUser = currentUser;
         this.overviewService = overviewService;
+        this.previewService = previewService;
     }
 
     @GetMapping
@@ -82,6 +86,13 @@ public class AdminRuleController {
     // persisting anything -- see RuleEngineService.testMatch()'s doc comment. Deliberately not
     // scoped to an existing rule id: this is meant to work on in-progress, possibly-unsaved form
     // values, whether authoring a brand new rule or editing one that hasn't been saved yet.
+    /** What a rule typed in the form would have caught among customers' existing transactions:
+     *  counts only, nothing saved -- see AdminRulePreviewService. */
+    @PostMapping("/preview")
+    public ApiResponse<RulePreviewDto> preview(@Valid @RequestBody RuleDto.PreviewRequest request) {
+        return ApiResponse.ok(previewService.preview(request));
+    }
+
     @PostMapping("/test")
     public ApiResponse<RuleDto.TestResult> test(@Valid @RequestBody RuleDto.TestRequest request) {
         boolean matches = ruleEngineService.testMatch(

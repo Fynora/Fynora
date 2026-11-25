@@ -247,15 +247,36 @@ public class RuleEngineService {
     public boolean testMatch(String field, String operator, String comparisonValue, String description,
                              BigDecimal amount, String merchantName, String accountType,
                              String sampleDirection, BigDecimal amountMin, BigDecimal amountMax) {
+        CategoryRule probe = globalProbe(field, operator, comparisonValue, amountMin, amountMax);
+        Transaction.Type direction = sampleDirection == null ? Transaction.Type.EXPENSE
+                : EnumParsing.parse(Transaction.Type.class, sampleDirection, "sampleDirection");
+        return matches(probe, description, amount, merchantName, accountType, direction);
+    }
+
+    /**
+     * A transient, never-saved GLOBAL rule from form values, for "would this match?" checks. GLOBAL
+     * on purpose: only admins test rules, and only global ones, and a GLOBAL CONTAINS rule skips a
+     * keyword inside a UPI handle ({@link #containsOutsideUpiHandle}). Before this the probe had no
+     * scope, so the test said 'airtel' matched a payment through an Airtel handle that the saved
+     * rule would not match.
+     */
+    public CategoryRule globalProbe(String field, String operator, String comparisonValue,
+                                    BigDecimal amountMin, BigDecimal amountMax) {
         CategoryRule probe = new CategoryRule();
+        probe.setScope(CategoryRule.Scope.GLOBAL);
         probe.setField(parseField(field));
         probe.setOperator(parseOperator(operator));
         probe.setComparisonValue(comparisonValue);
         probe.setAmountMin(amountMin);
         probe.setAmountMax(amountMax);
-        Transaction.Type direction = sampleDirection == null ? Transaction.Type.EXPENSE
-                : EnumParsing.parse(Transaction.Type.class, sampleDirection, "sampleDirection");
-        return matches(probe, description, amount, merchantName, accountType, direction);
+        return probe;
+    }
+
+    /** Whether {@code rule} matches these transaction fields -- the one matching code path every
+     *  real evaluation goes through, for the admin preview over real transactions. */
+    public boolean matchesFields(CategoryRule rule, String description, BigDecimal amount, String merchantName,
+                                 String accountType, Transaction.Type direction) {
+        return matches(rule, description, amount, merchantName, accountType, direction);
     }
 
     private CategoryRule.Field parseField(String v) {

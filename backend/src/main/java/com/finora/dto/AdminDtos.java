@@ -607,4 +607,12 @@ public class AdminDtos {
 
     public record RuleOverviewDto(RuleOverviewSummaryDto summary, PagedResponse<RuleOverviewRowDto> rows,
                                   List<RuleTextDto> categoryRuleTexts, int minCustomers) {}
+
+    /** What a rule typed in the admin form would have caught among customers' existing transactions
+     *  (AdminRulePreviewService): counts only. {@code customers} is null with {@code fewCustomers}
+     *  true for 1 or 2. {@code toSort}: of those, still waiting to be sorted. {@code chosenByCustomers}:
+     *  of those, a category the customer chose themselves. {@code capped}: more rows looked like
+     *  candidates than were checked, so every figure is a lower bound. */
+    public record RulePreviewDto(long transactions, Long customers, boolean fewCustomers, long toSort,
+                                 long chosenByCustomers, boolean capped) {}
 }
