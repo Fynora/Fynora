@@ -4,6 +4,9 @@ import com.finora.entity.Transaction;
 import com.finora.repository.TransactionRepository;
 import com.finora.service.AuditService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -32,7 +35,11 @@ class AccountAggregatorTransactionDiffServiceTest {
     private final LocalDate to = LocalDate.now();
 
     private SetuFiDataTransaction fetched(String txnId, BigDecimal amount) {
-        return new SetuFiDataTransaction(txnId, "DEBIT", amount,
+        return fetched(txnId, "DEBIT", amount);
+    }
+
+    private SetuFiDataTransaction fetched(String txnId, String type, BigDecimal amount) {
+        return new SetuFiDataTransaction(txnId, type, amount,
                 LocalDate.now().minusDays(1), LocalDate.now().minusDays(1),
                 "Coffee shop", new BigDecimal("900.00"), null);
     }
@@ -97,6 +104,74 @@ class AccountAggregatorTransactionDiffServiceTest {
         var result = diffService.diff(userId, accountId, from, to, List.of(fetched("txn-zero", new BigDecimal("0.00"))));
 
         assertThat(result.newTransactions()).hasSize(1);
+    }
+
+    /**
+     * A type other than CREDIT or DEBIT used to become an EXPENSE: a debit the bank never reported.
+     * Which values real banks send is not established, so the whole fetch is refused -- before the
+     * earlier, valid row can flag and audit a correction.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "REVERSAL", "OPENING", "DR", " DEBIT"})
+    void aTypeThatIsNeitherCreditNorDebitRefusesTheWholeFetch(String type) {
+        TransactionRepository transactions = mock(TransactionRepository.class);
+        AuditService auditService = mock(AuditService.class);
+        Transaction existing = new Transaction();
+        existing.setUserId(userId);
+        existing.setAccountId(accountId);
+        existing.setExternalTxnId("txn-corrected");
+        existing.setAmount(new BigDecimal("500.00"));
+        existing.setSource(Transaction.Source.ACCOUNT_AGGREGATOR);
+        when(transactions.findByAccountIdAndSourceAndTxnDateBetween(
+                eq(accountId), eq(Transaction.Source.ACCOUNT_AGGREGATOR), eq(from), eq(to)))
+                .thenReturn(List.of(existing));
+        AccountAggregatorTransactionDiffService diffService =
+                new AccountAggregatorTransactionDiffService(transactions, auditService);
+
+        assertThatThrownBy(() -> diffService.diff(userId, accountId, from, to, List.of(
+                fetched("txn-corrected", new BigDecimal("700.00")),
+                fetched("txn-odd", type, new BigDecimal("100.00")))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("1 of 2");
+
+        assertThat(existing.isPendingBankCorrection()).isFalse();
+        verify(transactions, never()).save(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void theRefusalNamesHowManyRowsNotTheValuesTheBankSent() {
+        TransactionRepository transactions = mock(TransactionRepository.class);
+        AccountAggregatorTransactionDiffService diffService =
+                new AccountAggregatorTransactionDiffService(transactions, mock(AuditService.class));
+
+        assertThatThrownBy(() -> diffService.diff(userId, accountId, from, to, List.of(
+                fetched("txn-a", "SOMETHING-ODD", new BigDecimal("100.00")))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining("SOMETHING-ODD");
+    }
+
+    @Test
+    void creditAndDebitAreReadInAnyLetterCase() {
+        TransactionRepository transactions = mock(TransactionRepository.class);
+        when(transactions.findByAccountIdAndSourceAndTxnDateBetween(any(), any(), any(), any())).thenReturn(List.of());
+        AccountAggregatorTransactionDiffService diffService =
+                new AccountAggregatorTransactionDiffService(transactions, mock(AuditService.class));
+
+        var result = diffService.diff(userId, accountId, from, to, List.of(
+                fetched("txn-in", "credit", new BigDecimal("100.00")),
+                fetched("txn-out", "Debit", new BigDecimal("40.00")),
+                fetched("txn-in-2", "CREDIT", new BigDecimal("5.00")),
+                fetched("txn-out-2", "DEBIT", new BigDecimal("6.00"))));
+
+        assertThat(result.newTransactions())
+                .extracting(Transaction::getExternalTxnId, Transaction::getTxnType)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("txn-in", Transaction.Type.INCOME),
+                        org.assertj.core.groups.Tuple.tuple("txn-out", Transaction.Type.EXPENSE),
+                        org.assertj.core.groups.Tuple.tuple("txn-in-2", Transaction.Type.INCOME),
+                        org.assertj.core.groups.Tuple.tuple("txn-out-2", Transaction.Type.EXPENSE));
     }
 
     @Test

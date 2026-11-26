@@ -39,6 +39,9 @@ import java.util.UUID;
 @Component
 public class AccountAggregatorTransactionDiffService {
 
+    private static final String CREDIT = "CREDIT";
+    private static final String DEBIT = "DEBIT";
+
     private final TransactionRepository transactionRepository;
     private final AuditService auditService;
 
@@ -53,6 +56,7 @@ public class AccountAggregatorTransactionDiffService {
     public DiffResult diff(UUID userId, UUID accountId, LocalDate from, LocalDate to,
                             List<SetuFiDataTransaction> fetched) {
         requireUsableAmounts(fetched);
+        requireKnownTypes(fetched);
         List<Transaction> existing = transactionRepository.findByAccountIdAndSourceAndTxnDateBetween(
                 accountId, Transaction.Source.ACCOUNT_AGGREGATOR, from, to);
         Map<String, Transaction> existingByTxnId = new HashMap<>();
@@ -105,7 +109,8 @@ public class AccountAggregatorTransactionDiffService {
             txn.setTransactionFingerprint(fingerprint);
             txn.setTxnDate(source.transactionDate() != null ? source.transactionDate() : source.valueDate());
             txn.setAmount(source.amount());
-            txn.setTxnType("CREDIT".equalsIgnoreCase(source.type())
+            // requireKnownTypes has already refused anything but CREDIT or DEBIT.
+            txn.setTxnType(CREDIT.equalsIgnoreCase(source.type())
                     ? Transaction.Type.INCOME : Transaction.Type.EXPENSE);
             txn.setDescription(source.narration());
             txn.setBalanceAfter(source.currentBalance());
@@ -160,6 +165,29 @@ public class AccountAggregatorTransactionDiffService {
         if (missing > 0 || negative > 0) {
             throw new IllegalStateException("Bank-sync fetch refused: " + missing + " of " + fetched.size()
                     + " transactions have no amount and " + negative + " have a negative one.");
+        }
+    }
+
+    /**
+     * Every row's {@code type} has to be CREDIT or DEBIT, in any letter case -- the two values the
+     * sync design expects Setu to send (docs/superpowers/plans/2026-09-13-account-aggregator-
+     * transaction-sync.md, Task 2). Anything else (missing, blank, a value we have never seen)
+     * used to fall through to EXPENSE, putting a debit the bank never reported into the customer's
+     * records and moving their balance the wrong way. Which values real banks send through Setu is
+     * not established (see SetuFiDataTransaction), so a type we don't know is not guessed at: the
+     * fetch is refused as a whole, the same way and for the same reasons as
+     * {@link #requireUsableAmounts}, and checked before anything is touched so an unknown row can't
+     * flag an existing transaction as corrected either.
+     *
+     * <p>The message names how many rows, never the values -- they reach logs.
+     */
+    private static void requireKnownTypes(List<SetuFiDataTransaction> fetched) {
+        long unknown = fetched.stream()
+                .filter(t -> !CREDIT.equalsIgnoreCase(t.type()) && !DEBIT.equalsIgnoreCase(t.type()))
+                .count();
+        if (unknown > 0) {
+            throw new IllegalStateException("Bank-sync fetch refused: " + unknown + " of " + fetched.size()
+                    + " transactions have a type that is neither CREDIT nor DEBIT.");
         }
     }
 
