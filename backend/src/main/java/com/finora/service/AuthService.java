@@ -171,6 +171,17 @@ public class AuthService {
         this.signInCodePause = signInCodePause;
     }
 
+    // The short transactions login() runs its steps in (see login()). Setter-injected for the same
+    // reason as the two above. A test that builds this class by hand has no database, and its steps
+    // run without one.
+    private org.springframework.transaction.support.TransactionOperations transactions =
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setTransactionManager(org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    }
+
     /**
      * Called by every path on which an existing account is signed in to, right after its session is
      * created: password (with or without the admin second factor), emailed and phone codes, Google
@@ -513,8 +524,11 @@ public class AuthService {
     }
 
     /**
-     * <p><b>{@code noRollbackFor} is load-bearing here, exactly as it is on {@link #refresh}.</b>
-     * The bad-password path WRITES and then THROWS: {@link #countAttempt} increments
+     * <p><b>A failed attempt's writes must survive the refusal.</b> This method used to be one
+     * {@code @Transactional(noRollbackFor = ApiException.class)}, and that annotation was
+     * load-bearing, exactly as it is on {@link #refresh}; the three steps below now commit each
+     * write on their own (see the comment above the method body). The history, still why:
+     * the bad-password path WRITES and then THROWS: {@link #countAttempt} increments
      * {@code failedLoginAttempts}, sets {@code lockedUntil} once the configured maximum is
      * reached, and records an {@code ACCOUNT_LOCKED} audit entry -- and then this method throws
      * {@code ApiException} to reject the attempt. {@code ApiException} is a RuntimeException, so
@@ -528,18 +542,36 @@ public class AuthService {
      * documents: they mock {@code userRepository}, so {@code save} was called, the verification
      * passed, and no transaction existed to undo it.
      */
-    @Transactional(noRollbackFor = ApiException.class)
+    // Three short steps, not one transaction (open item 5 of the 2026-11-20 audit, 2026-11-25).
+    // The attempt is counted under the account's row lock, and a row lock lasts until its
+    // transaction ends. When all of sign-in was one transaction, the lock was held through the
+    // password check (~260 ms, BCrypt), so sign-ins to one account went one at a time, about four a
+    // second, each waiting one holding a database connection. The pool has 10 and the shared
+    // sign-in limit allows about 10 a second: a burst at one account could hold every connection
+    // and stall the whole service. Now:
+    //   1. count     -- find the account, count the attempt, commit: the lock lasts milliseconds;
+    //   2. check     -- the password, with no transaction and no lock;
+    //   3. finish    -- record the failure, or clear the count and start the session, in one more
+    //                   short transaction.
+    // What noRollbackFor used to do (keep a write made just before an ApiException) is kept: step 3
+    // returns such an exception instead of throwing it, so its transaction commits, and it is
+    // thrown after. Counting stays exact: each attempt still adds one under the lock (F-09).
     public AuthResponse login(LoginRequest request) {
         // Resolve email-or-phone down to the user's actual email up front -- everything below
         // this line (lockout check, Spring Security authentication, JWT subject) is unchanged
         // and still keyed on email exactly as before.
         String scope = scopeOf(request);
-        String email = resolveEmailForLogin(request.identifier(), scope);
-        User user = findUserByEmailIgnoreCaseSafely(email, scope).orElse(null);
 
-        // Audit F-09. The attempt is counted here, before the password is looked at, from the
-        // count as it is in the database with the row held. See countAttempt().
-        CountedAttempt counted = user != null ? countAttempt(user) : null;
+        // Step 1. Audit F-09: the attempt is counted here, before the password is looked at, from
+        // the count as it is in the database with the row held. See countAttempt(). Committed
+        // before step 2, so the row is free again while the password is checked.
+        Counted step1 = transactions.execute(status -> {
+            String email = resolveEmailForLogin(request.identifier(), scope);
+            User found = findUserByEmailIgnoreCaseSafely(email, scope).orElse(null);
+            return new Counted(found, found != null ? countAttempt(found) : null);
+        });
+        User user = step1.user();
+        CountedAttempt counted = step1.counted();
 
         if (counted != null && counted.refused()) {
             // BH-014. This used to answer 423 LOCKED with a message naming the reason, and that
@@ -610,8 +642,10 @@ public class AuthService {
             // implementation is ever changed to throw DisabledException/LockedException itself)
             // — all of them mean "this login attempt failed," and all should count toward
             // lockout and return the same generic message, not leak which failure mode occurred.
+            //
+            // Step 3, failure. The count was committed in step 1; what is left is the record.
             if (counted != null && counted.lockedUntil() != null) {
-                recordLock(user, counted);
+                transactions.executeWithoutResult(status -> recordLock(user, counted));
             }
             // Timing-oracle fix, self-review 2026-08-23: this write happens for a null user too
             // (unlike countAttempt just above, which has nothing to attach a lockout
@@ -637,6 +671,52 @@ public class AuthService {
             throw new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "Invalid credentials");
         }
 
+        // Step 3, success. An ApiException comes back as the outcome so the writes made before it
+        // commit; any other exception rolls step 3 back, and then this attempt's count, committed
+        // in step 1, is taken back as well: the password was right, and a fault of ours is not a
+        // wrong password.
+        Outcome outcome;
+        try {
+            outcome = transactions.execute(status -> finishSignIn(user.getId(), counted));
+        } catch (RuntimeException e) {
+            transactions.executeWithoutResult(status -> undoCountedAttempt(user.getId(), counted));
+            throw e;
+        }
+        return outcome.orThrow();
+    }
+
+    /** Step 1's result: the account the identifier resolved to (null when none), and its count. */
+    private record Counted(User user, CountedAttempt counted) {}
+
+    /** Step 3's result: a session, or the ApiException to throw once the transaction has committed. */
+    private record Outcome(AuthResponse response, ApiException refusal) {
+        static Outcome of(AuthResponse response) { return new Outcome(response, null); }
+        static Outcome refused(ApiException refusal) { return new Outcome(null, refusal); }
+        AuthResponse orThrow() {
+            if (refusal != null) throw refusal;
+            return response;
+        }
+    }
+
+    /**
+     * Step 3 of {@link #login} for a right password, inside its own transaction. The account is
+     * read again: the copy from step 1 belongs to a transaction that has ended, and the account may
+     * have changed in the time the password took to check.
+     */
+    private Outcome finishSignIn(UUID userId, CountedAttempt counted) {
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) {
+            // Deleted while the password was being checked. Same answer as any other failure.
+            return Outcome.refused(new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "Invalid credentials"));
+        }
+        try {
+            return finishSignIn(user, counted);
+        } catch (ApiException e) {
+            return Outcome.refused(e);
+        }
+    }
+
+    private Outcome finishSignIn(User user, CountedAttempt counted) {
         // Suspension, checked AFTER the password. See User.status / V23__user_account_status.sql
         // and AdminUserService.suspend.
         //
@@ -667,10 +747,11 @@ public class AuthService {
         // throwaway hash for timing parity. Both halves are measured in LoginExistenceOracleIT.
         try {
             enforceAccountIsSignable(user);
-        } catch (RuntimeException e) {
-            // The password was right, so this was not a wrong-password attempt: the count goes
-            // back to what it was. It is not cleared, for the reason given above.
-            putBackAttempt(user, counted);
+        } catch (ApiException e) {
+            // The password was right, so this was not a wrong-password attempt: this attempt's
+            // count is taken back. It is not cleared, for the reason given above. Any other
+            // exception rolls step 3 back and login() takes the count back on its own.
+            undoCountedAttempt(user.getId(), counted);
             throw e;
         }
 
@@ -702,7 +783,7 @@ public class AuthService {
 
         auditService.record(user.getId(), "USER_LOGIN", "User", user.getId(),
                 requestMetadata.addTo(new java.util.HashMap<>()));
-        return issueSessionTokens(user);
+        return Outcome.of(issueSessionTokens(user));
     }
 
     /**
@@ -1631,14 +1712,12 @@ public class AuthService {
      * One password sign-in attempt, as counted before its password was checked.
      *
      * @param refused     the account was locked when the attempt arrived; nothing was counted
-     * @param countBefore the count this attempt found, 0 if the lock it found had run out
      * @param attempts    the count including this attempt
      * @param countedAt   when it was counted
      * @param lockedUntil set when this attempt reached the limit: the lock it put on
      */
-    private record CountedAttempt(boolean refused, int countBefore, int attempts, Instant countedAt,
-                                  Instant lockedUntil) {
-        static final CountedAttempt REFUSED = new CountedAttempt(true, 0, 0, null, null);
+    private record CountedAttempt(boolean refused, int attempts, Instant countedAt, Instant lockedUntil) {
+        static final CountedAttempt REFUSED = new CountedAttempt(true, 0, null, null);
     }
 
     /**
@@ -1651,14 +1730,17 @@ public class AuthService {
      * value: five at once counted as one, and the account did not lock however many came. Reading
      * the count with the row held makes them take turns, and counting before the check means no
      * more passwords are ever looked at than the limit allows. The row stays held until this
-     * request's transaction ends, which is one password check long.
+     * request's transaction ends, which is login()'s first step: milliseconds. It used to be the
+     * whole sign-in, password check included (see login()).
      *
      * <p>The lock goes on in the same step as the count that reaches the limit, so there is never
      * a count at the limit with no lock, which nothing would ever clear.
      */
     private CountedAttempt countAttempt(User user) {
         var settings = platformSettingsService.getEntity();
-        Instant now = Instant.now();
+        // Microseconds, what Postgres keeps: undoWrongPasswordAttempt finds this attempt's own lock
+        // by comparing locked_until with the value computed from this.
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         int countBefore;
         int lockState; // 0 none, 1 run out, 2 in force -- see lockWrongPasswordState
         List<Object[]> rows = userRepository.lockWrongPasswordState(user.getId(), now);
@@ -1683,7 +1765,7 @@ public class AuthService {
                 ? now.plusSeconds(settings.getLockoutDurationMinutes() * 60L)
                 : null;
         writeWrongPasswordState(user, attempts, lockedUntil);
-        return new CountedAttempt(false, countBefore, attempts, now, lockedUntil);
+        return new CountedAttempt(false, attempts, now, lockedUntil);
     }
 
     /** The row is written directly: the entity alone would send only what differs from what
@@ -1702,11 +1784,21 @@ public class AuthService {
         notifyOwnerOfLockout(user, counted.countedAt(), counted.lockedUntil());
     }
 
-    /** Undoes countAttempt() for an attempt whose password was right but which is refused for
-     *  another reason. The row has been held since the count, so nothing else has moved it. */
-    private void putBackAttempt(User user, CountedAttempt counted) {
+    /**
+     * Undoes countAttempt() for an attempt whose password was right but which was not signed in.
+     *
+     * <p>Relative, not a write-back. The count was committed in login()'s first step and the row
+     * released, so wrong passwords sent alongside may have been counted since; writing back the
+     * count this attempt found would erase them. This takes away this attempt's one, and lifts a
+     * lock only if it is the very lock this attempt put on.
+     */
+    private void undoCountedAttempt(UUID userId, CountedAttempt counted) {
         if (counted == null || counted.refused()) return;
-        writeWrongPasswordState(user, counted.countBefore(), null);
+        if (counted.lockedUntil() != null) {
+            userRepository.undoWrongPasswordAttemptAndItsLock(userId, counted.lockedUntil());
+        } else {
+            userRepository.undoWrongPasswordAttempt(userId);
+        }
     }
 
     /**

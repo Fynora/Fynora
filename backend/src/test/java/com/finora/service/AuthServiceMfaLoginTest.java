@@ -107,6 +107,7 @@ class AuthServiceMfaLoginTest {
     void login_forAnAdminWithMfaEnabled_throwsMfaRequired_withAChallengeTokenInDetails_insteadOfIssuingTokens() {
         User admin = adminUser();
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("admin@example.com", "ADMIN")).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
         when(adminMfaService.isEnabled(userId)).thenReturn(true);
         when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge-token");
 
@@ -126,6 +127,7 @@ class AuthServiceMfaLoginTest {
     void login_forAnAdminWithMfaNotEnabled_signsInNormally() {
         User admin = adminUser();
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("admin@example.com", "ADMIN")).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
         when(adminMfaService.isEnabled(userId)).thenReturn(false);
 
         AuthResponse response = authService.login(new LoginRequest("admin@example.com", "the-right-password", "ADMIN"));
@@ -139,6 +141,7 @@ class AuthServiceMfaLoginTest {
     void login_forAConsumerAccount_neverChecksMfaAtAll_evenIfSomehowEnabled() {
         User consumer = consumerUser();
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(consumer));
+        lenient().when(userRepository.findById(consumer.getId())).thenReturn(Optional.of(consumer));
         // Deliberately stubbed true, to prove login() doesn't even ask for a SCOPE_USER account --
         // the check is gated on accountScope before it ever calls isEnabled().
         when(adminMfaService.isEnabled(userId)).thenReturn(true);
@@ -213,6 +216,7 @@ class AuthServiceMfaLoginTest {
     void login_forAnAdminWithMfaEnabled_butFeatureFlagOff_signsInNormally_neverConsultingMfaState() {
         User admin = adminUser();
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("admin@example.com", "ADMIN")).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
         when(adminMfaService.isFeatureEnabled()).thenReturn(false);
         // Deliberately stubbed true, to prove login() doesn't even ask -- the flag check short-
         // circuits isEnabled() the same way SCOPE_ADMIN itself does for a consumer account.

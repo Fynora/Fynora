@@ -74,6 +74,31 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("UPDATE User u SET u.failedLoginAttempts = 0, u.lockedUntil = NULL WHERE u.id = :id")
     int clearWrongPasswordLock(@Param("id") UUID id);
 
+    /**
+     * Takes back one counted password attempt whose password turned out right but which did not
+     * sign in (a suspended account, say). One less, never below zero, and the lock lifted only when
+     * it is {@code lockedBy}: the one that attempt put on. Relative on purpose: password sign-in
+     * commits its count before checking the password (AuthService.login), so other attempts may
+     * have been counted since, and a write-back of the old count would erase them.
+     *
+     * <p>Two queries rather than one with a nullable {@code lockedBy}: Postgres cannot type a null
+     * parameter in {@code :lockedBy IS NOT NULL} ("could not determine data type of parameter").
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("UPDATE User u SET "
+            + "u.failedLoginAttempts = CASE WHEN u.failedLoginAttempts > 0 THEN u.failedLoginAttempts - 1 ELSE 0 END "
+            + "WHERE u.id = :id")
+    int undoWrongPasswordAttempt(@Param("id") UUID id);
+
+    /** {@link #undoWrongPasswordAttempt(UUID)} for the attempt that put a lock on: the lock is
+     *  lifted too, if it is still that one. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("UPDATE User u SET "
+            + "u.failedLoginAttempts = CASE WHEN u.failedLoginAttempts > 0 THEN u.failedLoginAttempts - 1 ELSE 0 END, "
+            + "u.lockedUntil = CASE WHEN u.lockedUntil = :lockedBy THEN NULL ELSE u.lockedUntil END "
+            + "WHERE u.id = :id")
+    int undoWrongPasswordAttemptAndItsLock(@Param("id") UUID id, @Param("lockedBy") Instant lockedBy);
+
     /** The user row, locked until the transaction ends. AccountSuspensionService takes it before
      *  checking for an open appeal or deletion request, so a double submit cannot raise two. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
