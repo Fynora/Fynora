@@ -50,7 +50,7 @@ public final class FreeLatestMonth {
 
     /** The month's own figures; either balance null when the statement cannot vouch for it. */
     public record Figures(BigDecimal openingBalance, BigDecimal closingBalance) {
-        static final Figures NONE = new Figures(null, null);
+        public static final Figures NONE = new Figures(null, null);
     }
 
     /** The statement's latest wholly covered calendar month with at least one transaction, or null. */
@@ -99,6 +99,25 @@ public final class FreeLatestMonth {
         BigDecimal moved = inMonth.stream().map(Link::signedAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (opening.add(moved).compareTo(closing) != 0) return Figures.NONE;
         return new Figures(opening, closing);
+    }
+
+    /**
+     * A balance stated as of the statement's start, carried to {@code month}'s start by the statement's
+     * own transactions before the month: {@code opening} plus every earlier row's money in, less its
+     * money out. Null when an earlier row's date, amount or direction is unknown -- a carried balance
+     * that skipped one would be wrong by that row.
+     */
+    public static BigDecimal carriedToMonth(List<StagedRow> rows, Month month, BigDecimal opening) {
+        if (opening == null) return null;
+        BigDecimal carried = opening;
+        for (StagedRow row : rows) {
+            if (row.date() == null) return null;
+            if (!row.date().isBefore(month.from())) continue;
+            BigDecimal signed = signed(row);
+            if (signed == null) return null;
+            carried = carried.add(signed);
+        }
+        return carried;
     }
 
     /** Positive for money in, negative for money out; null for a row whose direction is unknown. */

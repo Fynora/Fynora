@@ -2043,6 +2043,14 @@ export default function Import() {
 
                 <AccountChoiceFields
                   idPrefix="import"
+                  latestMonth={latestMonthOnly && freePlanLimit?.latestMonthFrom && freePlanLimit.latestMonthTo
+                    ? {
+                        from: freePlanLimit.latestMonthFrom,
+                        to: freePlanLimit.latestMonthTo,
+                        opening: freePlanLimit.latestMonthOpeningBalance ?? null,
+                        closing: freePlanLimit.latestMonthClosingBalance ?? null,
+                      }
+                    : null}
                   existingAccounts={existingAccounts}
                   detectedAccount={detectedAccount}
                   accountChoice={accountChoice}
@@ -2421,6 +2429,14 @@ function ProductDetectionNotice({ detected }: { detected: DetectedAccountInfo })
   );
 }
 
+/** The month "Import only the latest month" imports, with its own figures (null when unknown). */
+interface LatestMonthFigures {
+  from: string;
+  to: string;
+  opening: number | null;
+  closing: number | null;
+}
+
 function AccountChoiceFields({
   idPrefix,
   existingAccounts,
@@ -2443,6 +2459,7 @@ function AccountChoiceFields({
   setNewDueDate,
   hideChoiceRadio,
   holderClaim,
+  latestMonth = null,
 }: {
   // This component renders once per account card on the multi-account path (one call site below,
   // once per `multiSections` entry) -- a hardcoded id here duplicated across every card, and
@@ -2452,6 +2469,10 @@ function AccountChoiceFields({
   // instance; the single-account call site passes the literal ids this component always used, so
   // that path's ids are unchanged.
   idPrefix: string;
+  // "Import only the latest month" chosen: the month and its own figures, which the import records
+  // in place of the whole statement's (the server derives them; the form only shows them). Null
+  // otherwise.
+  latestMonth?: LatestMonthFigures | null;
   existingAccounts: Account[];
   detectedAccount: DetectedAccountInfo | null;
   accountChoice: AccountChoice;
@@ -2589,14 +2610,31 @@ function AccountChoiceFields({
               <option value="INVESTMENT">Investment</option>
             </select>
           </div>
+          {latestMonth && latestMonth.opening != null ? (
+            // The month's own opening, read off the statement: the import records this whatever is
+            // typed, so it is shown, not asked for (break-test 2026-11-25).
+            <div>
+              <label htmlFor={`${idPrefix}-opening-balance`} className="block text-xs uppercase text-muted mb-1">
+                Opening balance on {formatDate(latestMonth.from)} <span className="normal-case text-primary">(from the statement)</span>
+              </label>
+              <input id={`${idPrefix}-opening-balance`} type="number" value={String(latestMonth.opening)} readOnly
+                className="bg-bg text-muted border border-border rounded-lg px-3 py-2 text-sm w-full" />
+            </div>
+          ) : (
           <div>
             <label htmlFor={`${idPrefix}-opening-balance`} className="block text-xs uppercase text-muted mb-1">
-              Opening balance {detectedAccount?.openingBalance != null && <span className="normal-case text-primary">(detected)</span>}
+              {latestMonth ? 'Opening balance at the start of the statement' : 'Opening balance'}{' '}
+              {detectedAccount?.openingBalance != null && <span className="normal-case text-primary">(detected)</span>}
               {detectedAccount?.openingBalance == null && newType === 'CREDIT_CARD' && detectedAccount?.totalAmountDue != null && (
                 <span className="normal-case text-primary">(estimated from total due)</span>
               )}
             </label>
             <input id={`${idPrefix}-opening-balance`} type="number" value={newOpeningBalance} onChange={(e) => setNewOpeningBalance(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full" />
+            {latestMonth && (
+              <p className="text-xs text-muted mt-1" data-testid={`${idPrefix}-carried-opening-note`}>
+                Fynora carries it forward to {formatDate(latestMonth.from)} using the statement&apos;s earlier transactions.
+              </p>
+            )}
             {detectedAccount?.openingBalance == null && newType === 'CREDIT_CARD' && detectedAccount?.totalAmountDue != null && (
               <p className="text-xs text-muted mt-1">
                 The statement's own previous balance wasn't read, or didn't add up with these transactions,
@@ -2605,6 +2643,7 @@ function AccountChoiceFields({
               </p>
             )}
           </div>
+          )}
           {detectedAccount?.accountHolderName && (
             <div>
               <label htmlFor={`${idPrefix}-account-holder`} className="block text-xs uppercase text-muted mb-1">Account holder (detected)</label>
@@ -2670,7 +2709,14 @@ function AccountChoiceFields({
               )}
             </>
           )}
-          {(detectedAccount?.statementPeriodStart || detectedAccount?.closingBalance != null) && (
+          {latestMonth ? (
+            <div className="md:col-span-2 text-xs text-muted" data-testid={`${idPrefix}-latest-month-figures`}>
+              <span>Importing {formatDate(latestMonth.from)} to {formatDate(latestMonth.to)}. </span>
+              {latestMonth.closing != null && (
+                <span>Closing balance on {formatDate(latestMonth.to)}: {fmt(latestMonth.closing)}.</span>
+              )}
+            </div>
+          ) : (detectedAccount?.statementPeriodStart || detectedAccount?.closingBalance != null) && (
             <div className="md:col-span-2 text-xs text-muted">
               {detectedAccount?.statementPeriodStart && (
                 <span>Statement period: {detectedAccount.statementPeriodStart} to {detectedAccount.statementPeriodEnd}. </span>

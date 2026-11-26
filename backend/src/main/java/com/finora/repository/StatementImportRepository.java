@@ -301,6 +301,30 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
                                          @Param("excludingId") UUID excludingId);
 
     /**
+     * The OTHER statements on this account whose reach is genuinely unknown: no printed period AND
+     * no live transaction left to date them by. An undated statement that still has transactions is
+     * not unknown -- the newest of them is where it reaches, and {@code
+     * TransactionRepository.existsLiveTransactionAfterDate} (asked first by every caller) has already
+     * compared that date. Counting every undated statement instead, as {@link
+     * #countOtherStatementsForAccount} does, meant one plain CSV import on an account (CSV files
+     * print no period) stopped every later statement from setting the balance to its own verified
+     * closing: it was added on top instead, and a month never imported in between left the balance
+     * wrong by that month's net (break-test 2026-11-25: 12,700 where the statement said 12,000).
+     */
+    @Query("""
+           SELECT COUNT(si) FROM StatementImport si
+            WHERE si.userId = :userId
+              AND si.accountId = :accountId
+              AND si.id <> :excludingId
+              AND si.statementPeriodEnd IS NULL
+              AND NOT EXISTS (SELECT 1 FROM Transaction t
+                               WHERE t.statementImportId = si.id AND t.deletedAt IS NULL)
+           """)
+    long countOtherUndatedStatementsWithNoLiveRows(@Param("userId") UUID userId,
+                                                   @Param("accountId") UUID accountId,
+                                                   @Param("excludingId") UUID excludingId);
+
+    /**
      * The closing balance of this account's chronologically previous statement -- the one whose
      * own period ends on or before the statement now being confirmed begins -- for {@link
      * com.finora.imports.OpeningBalanceCarryForward}. The mirror image of {@link

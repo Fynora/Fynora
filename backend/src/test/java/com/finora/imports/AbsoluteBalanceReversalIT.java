@@ -360,4 +360,39 @@ class AbsoluteBalanceReversalIT extends AbstractIntegrationTest {
         // landing on 1500.00 -- silently losing the 300.00 manual change forever.
         assertThat(balanceOf(f)).isEqualByComparingTo("1800.00");
     }
+
+    @Test
+    @DisplayName("restoring a replaced statement re-applies its verified closing, even beside a plain "
+            + "statement that prints no period but is dated by its rows")
+    void delete_restoresTheOriginalsClosing_besideAnUndatedStatementDatedByItsRows() throws Exception {
+        Fixture f = fixture("10000.00");
+        LocalDate periodStart = LocalDate.of(2026, 7, 1);
+        LocalDate periodEnd = LocalDate.of(2026, 7, 31);
+        importService.confirm(f.user().getId(), statementFile("original.csv"),
+                new ConfirmRequest(null, List.of(row("COFFEE SHOP", "150.00")), f.account().getId(),
+                        null, new BigDecimal("10000.00"), new BigDecimal("9850.00"), null,
+                        periodStart, periodEnd, null, null));
+        importService.confirm(f.user().getId(), statementFile("replacement.csv"),
+                new ConfirmRequest(null, List.of(row("COFFEE SHOP", "200.00")), f.account().getId(),
+                        null, new BigDecimal("10000.00"), new BigDecimal("5000.00"), null,
+                        periodStart, periodEnd, null, null));
+        StatementImport original = findByFileName(f, "original.csv");
+        StatementImport replacement = findByFileName(f, "replacement.csv");
+        statementImportService.supersede(f.user().getId(), original.getId(), replacement.getId());
+        // A plain statement (a CSV prints no period) with one June row, while the original is replaced.
+        importService.confirm(f.user().getId(), statementFile("undated.csv"),
+                new ConfirmRequest(null, List.of(expenseRow(LocalDate.of(2026, 6, 5), "TEA STALL", "100.00")),
+                        f.account().getId(), null, null, null, null, null, null, null, null));
+        assertThat(balanceOf(f)).isEqualByComparingTo("9700.00");
+
+        statementImportService.delete(f.user().getId(), replacement.getId(), f.user().getId());
+
+        // The original is the newest statement again: its June-dated sibling is older, dated by its
+        // row. Its verified closing (9,850, opening 10,000 on 1 Jul, June included) stands. Counting
+        // every undated statement as unknown left it unapplied, and the June row on top: 9,750
+        // (break-test 2026-11-25).
+        assertThat(balanceOf(f)).isEqualByComparingTo("9850.00");
+        assertThat(statementImportRepository.findById(original.getId()).orElseThrow().getBalanceApplicationMode())
+                .isEqualTo(StatementImport.BalanceApplicationMode.ABSOLUTE);
+    }
 }

@@ -673,6 +673,12 @@ public class ImportService {
         }
         boolean outside = rows.stream().anyMatch(r -> r.include()
                 && (r.date() == null || r.date().isBefore(month.from()) || r.date().isAfter(month.to())));
+        // Nothing ticked: there is nothing to import, and importing nothing would still record the
+        // month's closing balance while the account stood at its opening (break-test, 2026-11-25).
+        if (rows.stream().noneMatch(ConfirmedRow::include)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR.defaultStatus(), ErrorCode.VALIDATION_ERROR,
+                    "Tick at least one transaction from " + month.from().format(MONTH_NAME) + " to import it.");
+        }
         if (outside) {
             stampUnconfirmedOutcome(sessionId, StatementAnalysisRecorder.UnconfirmedOutcome.FREE_LIMIT_REFUSED);
             throw new ApiException(ErrorCode.STATEMENT_PERIOD_TOO_LONG.defaultStatus(),
@@ -775,6 +781,8 @@ public class ImportService {
         // Counted from `dates`, the staged rows that carry a date: the rows this filtered to before.
         Integer monthRows = month == null ? null
                 : (int) dates.stream().filter(d -> !d.isBefore(month.from()) && !d.isAfter(month.to())).count();
+        FreeLatestMonth.Figures monthFigures = month == null ? FreeLatestMonth.Figures.NONE
+                : FreeLatestMonth.figures(stagedRows, month);
         String offer = month == null
                 ? " Upgrade to Plus to import longer statement periods."
                 : " You can import just its transactions from " + month.from().format(MONTH_NAME)
@@ -783,7 +791,8 @@ public class ImportService {
                 ErrorCode.STATEMENT_PERIOD_TOO_LONG.code(),
                 "Free plan statements can cover at most one month. " + found + offer,
                 excess.from(), excess.to(), excess.fromTransactions() ? "TRANSACTIONS" : "PRINTED_PERIOD",
-                month == null ? null : month.from(), month == null ? null : month.to(), monthRows));
+                month == null ? null : month.from(), month == null ? null : month.to(), monthRows,
+                monthFigures.openingBalance(), monthFigures.closingBalance()));
     }
 
     private static final java.time.format.DateTimeFormatter MONTH_NAME =
@@ -1276,8 +1285,20 @@ public class ImportService {
             FreeLatestMonth.Month month = requireLatestMonthOnly(userId, session.getId(), detectedAccount, stagedRows,
                     request.rows());
             FreeLatestMonth.Figures figures = FreeLatestMonth.figures(stagedRows, month);
+            // A statement with no running balance cannot vouch for the month's figures, so the import
+            // claims none -- but the customer may have typed the statement's opening balance into the new
+            // account. Dropped, the account stood at the month's movements alone (break-test 2026-11-25:
+            // 1,000 where 6,400 was right). It applies at the statement's start, so it is carried to the
+            // month's start by the statement's own earlier transactions; the import still claims no
+            // statement figures of its own.
+            BigDecimal typedOpening = request.newAccount() == null ? null : request.newAccount().openingBalance();
+            BigDecimal accountOpening = figures.openingBalance() != null ? figures.openingBalance()
+                    : typedOpening == null ? null : FreeLatestMonth.carriedToMonth(stagedRows, month, typedOpening);
             request = request.withMonthFigures(figures.openingBalance(), figures.closingBalance(), month.from(),
                     month.to());
+            if (request.newAccount() != null && accountOpening != null) {
+                request = request.withNewAccount(request.newAccount().withOpeningBalance(accountOpening));
+            }
             // The other months' rows are not part of this import at all -- every one of them was
             // checked above (requireSameRows) and is unticked (requireLatestMonthOnly). Kept, they
             // would be recorded as rows the customer left out of an October statement (provenance),
@@ -2402,7 +2423,12 @@ public class ImportService {
      * but none states a period" -- a case where an undated sibling could still be the true most-recent
      * one and we simply cannot tell. Defaulting to {@code true} there risked silently overwriting the
      * account's balance with an older statement's, so it is disambiguated via a second, cheap
-     * COUNT query: only the genuinely-no-siblings case still defaults to {@code true}.
+     * COUNT query. That query counts only the siblings whose reach is truly unknown -- no period and
+     * no live transaction ({@code StatementImportRepository.countOtherUndatedStatementsWithNoLiveRows}):
+     * an undated sibling with transactions is dated by them, and {@code existsLiveTransactionAfterDate}
+     * has already found none after this statement. Counting every undated sibling (a plain CSV import
+     * prints no period) made the balance add up instead of set, and a month skipped in between left it
+     * wrong by that month's net (break-test 2026-11-25).
      *
      * <p>A1 (two-pass mobile audit, 2026-09-01). "Outranks everything" used to mean "outranks
      * every OTHER STATEMENT" only, so a late-arriving corroborated statement for an OLDER period
@@ -2411,9 +2437,8 @@ public class ImportService {
      * StatementImport} row at all and so was wholly invisible to the two queries below. A
      * Gmail-synced receipt was only partly invisible -- it does get a {@code StatementImport} row
      * (see {@code TransactionRepository.existsLiveTransactionAfterDate}'s own comment), with a null
-     * period end, which the {@code countOtherStatementsForAccount} fallback already caught whenever
-     * the account had no OTHER dated sibling; the genuinely new coverage for Gmail is the case where
-     * such a sibling does exist.
+     * period end; its transaction is dated, so {@code existsLiveTransactionAfterDate} catches it
+     * whether or not the account has another dated sibling.
      *
      * <p><b>Boundary.</b> {@code thisStatementLastActivity} is the statement's own {@code maxDate}
      * -- its last transaction date -- deliberately, not its printed period end. A live transaction
@@ -2443,8 +2468,10 @@ public class ImportService {
                 statementImportRepository.findLatestPeriodEndForAccount(userId, accountId, thisStatementId);
         if (latestOther.isPresent()) return !latestOther.get().isAfter(thisStatementLastActivity);
         // No dated sibling found -- distinguish "no siblings at all" (safe to apply) from "siblings
-        // exist but none states a period" (unsafe to assume this one is newest).
-        return statementImportRepository.countOtherStatementsForAccount(userId, accountId, thisStatementId) == 0;
+        // exist but none states a period" (unsafe to assume this one is newest). An undated sibling
+        // that still has transactions is dated by them, and the check above has already found none
+        // of them after this statement; only one with neither a period nor a transaction is unknown.
+        return statementImportRepository.countOtherUndatedStatementsWithNoLiveRows(userId, accountId, thisStatementId) == 0;
     }
 
     /** What the review screen says this product is, falling back to the coarse account type when a

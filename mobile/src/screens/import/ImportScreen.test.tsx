@@ -1479,6 +1479,35 @@ describe('ImportScreen — Free plan one-month limit', () => {
         .toEqual([['SEPTEMBER ROW', false], ['OCTOBER ROW', true]]);
     });
 
+    it("once chosen, the account form shows the month's own opening and closing, not the statement's", async () => {
+      api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(
+        { ...offer, latestMonthOpeningBalance: 10400, latestMonthClosingBalance: 11200 }) as never);
+      await reachReview();
+      expect(screen.queryByTestId('latest-month-opening')).toBeNull();
+
+      fireEvent.press(screen.getByTestId('import-latest-month'));
+
+      const opening = screen.getByTestId('latest-month-opening');
+      expect(opening.props.value).toBe('10400');
+      expect(opening.props.editable).toBe(false);
+      expect(screen.getByTestId('latest-month-closing')).toHaveTextContent(/11,200/);
+
+      fireEvent.press(screen.getByText('Undo'));
+      expect(screen.queryByTestId('latest-month-opening')).toBeNull();
+      expect(screen.getByLabelText('Opening balance')).toBeTruthy();
+    });
+
+    it("without the month's own figures, the opening stays the customer's and is said to be carried forward", async () => {
+      api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(offer) as never);
+      await reachReview();
+
+      fireEvent.press(screen.getByTestId('import-latest-month'));
+
+      expect(screen.getByLabelText('Opening balance at the start of the statement')).toBeTruthy();
+      expect(screen.getByTestId('carried-opening-note')).toHaveTextContent(/carries it forward to/);
+      expect(screen.queryByTestId('latest-month-opening')).toBeNull();
+    });
+
     it('Undo puts back what was ticked, and the limit holds the button again', async () => {
       api.import.stageCsv.mockReset().mockResolvedValue(stagingWithMonths(offer) as never);
       await reachReview();

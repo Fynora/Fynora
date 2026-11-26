@@ -1861,6 +1861,16 @@ export function ImportScreen() {
     />
   );
 
+  // "Import only the latest month" chosen: the month and its own figures, which the import records in
+  // place of the whole statement's (server-derived; the form only shows them).
+  const chosenMonth = latestMonthOnly && freePlanLimit?.latestMonthFrom && freePlanLimit.latestMonthTo
+    ? {
+        from: freePlanLimit.latestMonthFrom,
+        to: freePlanLimit.latestMonthTo,
+        opening: freePlanLimit.latestMonthOpeningBalance ?? null,
+        closing: freePlanLimit.latestMonthClosingBalance ?? null,
+      }
+    : null;
   const latestMonth = freePlanLimit?.latestMonthFrom
     ? new Date(`${freePlanLimit.latestMonthFrom}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
     : null;
@@ -1935,8 +1945,8 @@ export function ImportScreen() {
               <ReviewSummary
                 name={detected?.suggestedName ?? 'Statement'}
                 masked={detected?.accountNumberMasked ?? null}
-                periodStart={detected?.statementPeriodStart ?? null}
-                periodEnd={detected?.statementPeriodEnd ?? null}
+                periodStart={chosenMonth ? chosenMonth.from : detected?.statementPeriodStart ?? null}
+                periodEnd={chosenMonth ? chosenMonth.to : detected?.statementPeriodEnd ?? null}
                 fileFormat={fileFormat}
                 rows={rows}
                 included={review.included}
@@ -2157,8 +2167,30 @@ export function ImportScreen() {
                       );
                     })}
                   </View>
+                  {chosenMonth && chosenMonth.opening != null ? (
+                    // The month's own opening, read off the statement: the import records it whatever
+                    // is typed, so it is shown, not asked for (break-test 2026-11-25).
+                    <>
+                      <Text style={[styles.fieldLabel, { color: c.muted, marginTop: spacing.sm }]}>
+                        {`Opening balance on ${fmtDate(chosenMonth.from) ?? chosenMonth.from} (from the statement)`}
+                      </Text>
+                      <TextInput
+                        value={String(chosenMonth.opening)}
+                        editable={false}
+                        accessibilityLabel={`Opening balance on ${fmtDate(chosenMonth.from) ?? chosenMonth.from}`}
+                        testID="latest-month-opening"
+                        style={[styles.input, { color: c.muted, borderColor: c.border, backgroundColor: c.inputBg }]}
+                      />
+                      {chosenMonth.closing != null ? (
+                        <Text style={[styles.helpText, { color: c.muted, marginTop: 4 }]} testID="latest-month-closing">
+                          {`Closing balance on ${fmtDate(chosenMonth.to) ?? chosenMonth.to}: ${fmtCurrency(chosenMonth.closing)}.`}
+                        </Text>
+                      ) : null}
+                    </>
+                  ) : (
+                  <>
                   <Text style={[styles.fieldLabel, { color: c.muted, marginTop: spacing.sm }]}>
-                    Opening balance
+                    {chosenMonth ? 'Opening balance at the start of the statement' : 'Opening balance'}
                     {detected?.openingBalance == null
                       && accountForm.accountType === 'CREDIT_CARD'
                       && detected?.totalAmountDue != null
@@ -2171,9 +2203,14 @@ export function ImportScreen() {
                     placeholder="0"
                     placeholderTextColor={c.muted}
                     keyboardType="decimal-pad"
-                    accessibilityLabel="Opening balance"
+                    accessibilityLabel={chosenMonth ? 'Opening balance at the start of the statement' : 'Opening balance'}
                     style={[styles.input, { color: c.ink, borderColor: c.border, backgroundColor: c.inputBg }]}
                   />
+                  {chosenMonth ? (
+                    <Text style={[styles.helpText, { color: c.muted, marginTop: 4 }]} testID="carried-opening-note">
+                      {`Fynora carries it forward to ${fmtDate(chosenMonth.from) ?? chosenMonth.from} using the statement's earlier transactions.`}
+                    </Text>
+                  ) : null}
                   {detected?.openingBalance == null
                     && accountForm.accountType === 'CREDIT_CARD'
                     && detected?.totalAmountDue != null ? (
@@ -2184,6 +2221,8 @@ export function ImportScreen() {
                       against the statement before confirming.
                     </Text>
                   ) : null}
+                  </>
+                  )}
                   {accountForm.accountType === 'CREDIT_CARD' ? (
                     <View style={styles.creditCardFields}>
                       <Text style={[styles.fieldLabel, { color: c.muted }]}>Credit limit</Text>

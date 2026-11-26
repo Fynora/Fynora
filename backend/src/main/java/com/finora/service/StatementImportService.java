@@ -888,7 +888,7 @@ public class StatementImportService {
         Optional<java.time.LocalDate> latestOther =
                 statementImportRepository.findLatestPeriodEndForAccount(userId, accountId, original.getId());
         if (latestOther.isPresent() ? latestOther.get().isAfter(asOf)
-                : statementImportRepository.countOtherStatementsForAccount(userId, accountId, original.getId()) > 0) {
+                : statementImportRepository.countOtherUndatedStatementsWithNoLiveRows(userId, accountId, original.getId()) > 0) {
             return null;
         }
         List<Transaction> absorbed = new ArrayList<>();
