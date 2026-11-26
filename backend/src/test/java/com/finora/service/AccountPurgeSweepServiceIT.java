@@ -1480,4 +1480,131 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.any());
     }
+
+    // --- shared shop categories after a purge (open item 3, 2026-11-20 audit) --------------------
+    //
+    // The purge deletes the account's own votes, but a shop's shared category is stored apart from
+    // the votes and used to be counted again only when someone voted on that shop again. Each shop
+    // the purged account voted on is now counted again without it, in the purge.
+
+    @Autowired private SharedCorpusService sharedCorpusService;
+    @Autowired private com.finora.repository.SharedMerchantCategoryRepository sharedMerchantCategoryRepository;
+    @Autowired private AccountPurgeSweepService wiredPurgeService;
+
+    private static String shopKey() {
+        return "vpa:purgerecount" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private void vote(UUID voter, String shop, String category) {
+        sharedCorpusService.recordObservation(voter, shop, com.finora.util.CounterpartyType.BUSINESS,
+                Transaction.Type.EXPENSE, category);
+    }
+
+    private java.util.Optional<com.finora.entity.SharedMerchantCategory> sharedAnswer(String shop) {
+        return sharedMerchantCategoryRepository.findByCounterpartyKeyAndDirection(shop, Transaction.Type.EXPENSE);
+    }
+
+    /** Built by hand above with no recount, as the other tests need; these tests add the real one. */
+    private void withSharedRecount() {
+        service.setSharedCorpusService(sharedCorpusService);
+    }
+
+    @Test
+    @Transactional
+    void purge_aSharedAnswerLeftWithFewerThanThreeVoters_isRemoved() {
+        withSharedRecount();
+        String shop = shopKey();
+        vote(userId, shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        assertThat(sharedAnswer(shop)).get()
+                .extracting(com.finora.entity.SharedMerchantCategory::getStatus)
+                .isEqualTo(com.finora.entity.SharedMerchantCategory.Status.TRUSTED);
+
+        sweepAndAssertOwnUserPurged();
+
+        assertThat(sharedAnswer(shop)).as("two voters left: no shared answer").isEmpty();
+    }
+
+    /** The purged vote was what kept the shop disputed: counted again without it, the other
+     *  accounts' answer is clear enough to be trusted. */
+    @Test
+    @Transactional
+    void purge_aSharedAnswerIsCountedAgain_withoutThePurgedVote() {
+        withSharedRecount();
+        String shop = shopKey();
+        // In this order the shop is never trusted along the way (a vote against a trusted answer
+        // would put it under review instead): 1 voter, 2, then 2-1, 2-2, 3-2 for Groceries.
+        vote(userId, shop, "Shopping");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Shopping");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        com.finora.entity.SharedMerchantCategory before = sharedAnswer(shop).orElseThrow();
+        assertThat(before.getStatus()).isEqualTo(com.finora.entity.SharedMerchantCategory.Status.DISPUTED);
+        assertThat(before.getDistinctUserCount()).isEqualTo(5);
+
+        sweepAndAssertOwnUserPurged();
+
+        com.finora.entity.SharedMerchantCategory after = sharedAnswer(shop).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(com.finora.entity.SharedMerchantCategory.Status.TRUSTED);
+        assertThat(after.getCategory()).isEqualTo("Groceries");
+        assertThat(after.getDistinctUserCount()).isEqualTo(4);
+    }
+
+    /** A shop under review stays under review, from the same moment; only its counts change. */
+    @Test
+    @Transactional
+    void purge_aShopUnderReview_staysUnderReview_withItsCountsUpdated() {
+        withSharedRecount();
+        String shop = shopKey();
+        vote(userId, shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Groceries");
+        vote(UUID.randomUUID(), shop, "Shopping"); // contradicts a trusted answer: under review
+        com.finora.entity.SharedMerchantCategory before = sharedAnswer(shop).orElseThrow();
+        assertThat(before.getStatus()).isEqualTo(com.finora.entity.SharedMerchantCategory.Status.REVALIDATING);
+        Instant reviewSince = before.getRevalidatingSince();
+        // Going under review does not recount, so the stored shares are still the four Groceries
+        // votes, the purged account's among them.
+        assertThat(before.getCategoryDistribution()).containsOnlyKeys("Groceries");
+
+        sweepAndAssertOwnUserPurged();
+
+        com.finora.entity.SharedMerchantCategory after = sharedAnswer(shop).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(com.finora.entity.SharedMerchantCategory.Status.REVALIDATING);
+        assertThat(after.getRevalidatingSince()).isEqualTo(reviewSince);
+        assertThat(after.getCategory()).as("the answer under review is kept").isEqualTo("Groceries");
+        // Counted again from the votes left: three Groceries and the Shopping one.
+        assertThat(after.getDistinctUserCount()).isEqualTo(4);
+        assertThat(after.getCategoryDistribution())
+                .containsEntry("Groceries", new BigDecimal("0.750000"))
+                .containsEntry("Shopping", new BigDecimal("0.250000"));
+    }
+
+    /** Only shops the purged account voted on are touched; another shop's answer is left alone. */
+    @Test
+    @Transactional
+    void purge_leavesShopsThePurgedAccountNeverVotedOnAlone() {
+        withSharedRecount();
+        String other = shopKey();
+        vote(UUID.randomUUID(), other, "Groceries");
+        vote(UUID.randomUUID(), other, "Groceries");
+        vote(UUID.randomUUID(), other, "Groceries");
+        Instant recountedAt = sharedAnswer(other).orElseThrow().getLastRecomputedAt();
+
+        sweepAndAssertOwnUserPurged();
+
+        assertThat(sharedAnswer(other)).get()
+                .extracting(com.finora.entity.SharedMerchantCategory::getLastRecomputedAt)
+                .isEqualTo(recountedAt);
+    }
+
+    /** The bean the application actually runs is given the recount; the hand-built one above is
+     *  only for these tests. */
+    @Test
+    void theApplicationsPurgeService_hasTheSharedRecount() {
+        assertThat(ReflectionTestUtils.getField(wiredPurgeService, "sharedCorpusService")).isSameAs(sharedCorpusService);
+    }
 }

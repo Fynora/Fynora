@@ -36,6 +36,13 @@ public interface CounterpartyCategoryObservationRepository extends JpaRepository
     @Query("DELETE FROM CounterpartyCategoryObservation o WHERE o.userId = :userId")
     int deleteByUserId(@Param("userId") UUID userId);
 
+    /** Every (counterparty_key, direction) this user voted on, each once. Read by
+     *  AccountPurgeSweepService just before {@link #deleteByUserId}, so the shared categories those
+     *  votes helped decide can be counted again without them. */
+    @Query("SELECT DISTINCT o.counterpartyKey, o.direction FROM CounterpartyCategoryObservation o "
+            + "WHERE o.userId = :userId")
+    List<Object[]> findVotedKeysByUserId(@Param("userId") UUID userId);
+
     /**
      * Task 6's retention sweep: keys with exactly 1 distinct voter, unpromoted, whose newest
      * observation predates {@code cutoff1Voter} (spec §4: 6 months) -- OR 2 distinct voters,

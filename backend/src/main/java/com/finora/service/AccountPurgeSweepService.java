@@ -312,6 +312,15 @@ public class AccountPurgeSweepService {
     static final java.time.Duration PURGE_CLAIM_STALE_AFTER = java.time.Duration.ofMinutes(15);
 
     private final TransactionTemplate transactionTemplate;
+
+    // Setter-injected: the constructor above is already long and is called by hand in tests, which
+    // need no shared-category recount. Null there, and the recount is skipped (see purgeClaimed).
+    private SharedCorpusService sharedCorpusService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSharedCorpusService(SharedCorpusService sharedCorpusService) {
+        this.sharedCorpusService = sharedCorpusService;
+    }
     private final AuditLogRepository auditLogRepository;
     private final EmailProvider emailProvider;
     private final HeldItemAdminAlertService adminAlerts;
@@ -1049,7 +1058,20 @@ public class AccountPurgeSweepService {
             // Only this user's own observation rows -- other users' votes on the same
             // (counterparty_key, direction) key are untouched, same as ReferralRepository's
             // "never preserve the other party's half" precedent noted above.
+            //
+            // Then each shop those votes touched is counted again without them (open item 3 of
+            // the 2026-11-20 audit). The shared answer is stored apart from the votes and was
+            // only recounted on a later vote, so a purged account's vote could keep deciding a
+            // shop's category for everyone indefinitely. Same transaction: a failed purge leaves
+            // votes and answers as they were.
+            List<Object[]> votedKeys = counterpartyCategoryObservationRepository.findVotedKeysByUserId(userId);
             counterpartyCategoryObservationRepository.deleteByUserId(userId);
+            if (sharedCorpusService != null) {
+                for (Object[] key : votedKeys) {
+                    sharedCorpusService.recountAfterVotesRemoved((String) key[0],
+                            (com.finora.entity.Transaction.Type) key[1]);
+                }
+            }
 
             // held_statements/held_statement_events are deliberately NOT listed here: both already
             // cascade-delete transitively off importJobRepository.deleteByUserId above --
