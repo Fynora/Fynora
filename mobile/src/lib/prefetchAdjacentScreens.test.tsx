@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { usePrefetchAdjacentScreens } from './prefetchAdjacentScreens';
 import { budgetsApi, reportsApi, transactionsApi } from '../api/endpoints';
+import { budgetsQueryKey } from './budgetsQueryKey';
 import { DEFAULT_LEDGER_FILTERS, LEDGER_PAGE_SIZE } from '../screens/LedgerScreen';
 
 jest.mock('../api/endpoints', () => ({
@@ -53,7 +54,7 @@ describe('usePrefetchAdjacentScreens', () => {
 
     await waitFor(() => {
       expect(queryClient.getQueryData(['transactions', DEFAULT_LEDGER_FILTERS])).toBeDefined();
-      expect(queryClient.getQueryData(['budgets'])).toEqual([{ id: 'b-1' }]);
+      expect(queryClient.getQueryData(budgetsQueryKey())).toEqual([{ id: 'b-1' }]);
       expect(queryClient.getQueryData(['report', '2026-08'])).toBeDefined();
     });
 

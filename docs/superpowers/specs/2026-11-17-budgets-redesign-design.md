@@ -78,13 +78,34 @@ per budget b:
   spentFrac   = spent / limit                   // bar fill, capped at 100% for drawing
   remaining   = limit - spent
   safePerDay  = remaining > 0 && daysLeft > 0 ? floor(remaining / daysLeft) : 0
-  forecast    = round(spent / dayOfMonth * daysInMonth)
+  forecast    = round(spent / recordedDays * daysInMonth)   // recordedDays: see below
   group       = spent >= limit                    -> "Over"
                 forecast > limit                  -> "Heading over at this pace"
                 otherwise                         -> "On track"
 
-overall: same formulas over the sums of spent and limit.
+overall (changed 2026-11-26): spentFrac and forecast over the sums of spent and limit, but each
+budget keeps its own limit, so one budget's overspend never uses up another's room:
+  remaining   = sum of each budget's room left (budgets over their limit add 0)
+  safePerDay  = sum of each budget's safePerDay
+  group       = every budget over                 -> "Over" ("All of your budgets used")
+                total spent >= total limit, or
+                total forecast > total limit      -> "Heading over at this pace"
+                otherwise                         -> "On track"
 ```
+
+Before 2026-11-26 the overall figures were the same formulas over the sums. Food ₹7,500 of ₹5,000
+beside an untouched Travel ₹2,500 then read "₹0 a day safe, all of your budgets used" while Travel's
+own row said ₹625 a day.
+
+How far the figures reach (added 2026-11-26). Spend is only known as far as the customer's
+statements reach, and imports usually stop days or weeks before today. Each budget carries
+`spendRecordedThrough` (`BudgetService.spendRecordedThrough`: the statement account that reaches
+least far, among those still imported; null when no account has a statement). When it is more than
+2 days before today, `recordedDays` is that date's day of this month (0 when it is in an earlier
+month); otherwise it is `dayOfMonth`. Then the forecast and groups run over the recorded days,
+`safePerDay` is 0, rows and the hero say "₹X left" ("Left as of 10 Nov") instead of an amount per
+day, and the page says "Spending recorded up to 10 Nov. Import a newer statement to see this
+month's pace."
 
 Rules and edge cases:
 

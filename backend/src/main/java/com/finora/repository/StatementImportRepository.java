@@ -15,6 +15,14 @@ import java.util.UUID;
 
 public interface StatementImportRepository extends JpaRepository<StatementImport, UUID> {
 
+    /** One row per account that has a live imported statement: {@code [accountId, latest printed
+     *  period end]}, the end null when none of its statements printed a period. Budgets use it to say
+     *  how far a customer's statements reach (BudgetService.spendRecordedThrough). */
+    @Query("SELECT si.accountId, MAX(si.statementPeriodEnd) FROM StatementImport si "
+            + "WHERE si.userId = :userId AND si.accountId IN :accountIds GROUP BY si.accountId")
+    List<Object[]> latestPeriodEndByAccount(@Param("userId") UUID userId,
+                                            @Param("accountIds") java.util.Collection<UUID> accountIds);
+
     /** Live statements on this account whose older rows the balance already held when they were
      *  imported -- the ones {@code BalanceCoverage.release} may have to count after all. Only
      *  statements confirmed since V231 can match, and only when a covering statement is reversed,

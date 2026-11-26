@@ -47,6 +47,7 @@ public class BudgetService {
     /** Built into every FlowTotals.Context here -- the user's inflow kinds (Plan 2). */
     private final com.finora.service.InflowChoiceService inflowChoices;
     private final com.finora.service.CategorizationService categorizationService;
+    private final com.finora.repository.StatementImportRepository statementImportRepository;
 
     public BudgetService(BudgetRepository budgetRepository, CategoryRepository categoryRepository,
                           TransactionRepository transactionRepository, AccountRepository accountRepository,
@@ -54,7 +55,9 @@ public class BudgetService {
                           AuditService auditService, TransactionGraphService transactionGraphService,
                           TimelineEventService timelineEventService,
                          com.finora.service.InflowChoiceService inflowChoices,
-                         com.finora.service.CategorizationService categorizationService) {
+                         com.finora.service.CategorizationService categorizationService,
+                         com.finora.repository.StatementImportRepository statementImportRepository) {
+        this.statementImportRepository = statementImportRepository;
         this.inflowChoices = inflowChoices;
         this.categorizationService = categorizationService;
         this.budgetRepository = budgetRepository;
@@ -79,7 +82,8 @@ public class BudgetService {
         // A user meaningfully ahead of or behind the server's zone could have "this month's"
         // spending computed against the wrong month right around either end of the month, from
         // their own point of view.
-        YearMonth thisMonth = YearMonth.now(safeZoneId(userId));
+        LocalDate today = LocalDate.now(safeZoneId(userId));
+        YearMonth thisMonth = YearMonth.from(today);
         LocalDate from = thisMonth.atDay(1);
         LocalDate to = thisMonth.atEndOfMonth();
 
@@ -98,6 +102,7 @@ public class BudgetService {
         // filter's job); reportableAmount() nets any matched refund/reversal off the expense.
         RefundNetting refunds = refundsFor(userId);
         List<UUID> liveAccountIds = liveAccountIds(userId);
+        LocalDate recordedThrough = spendRecordedThrough(userId, liveAccountIds, today);
         List<Transaction> monthTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
         List<Transaction> reportable = reportRows.reportable(userId, monthTxns);
@@ -111,7 +116,7 @@ public class BudgetService {
             Category cat = categoriesById.get(b.getCategoryId());
             BigDecimal spent = spendByCategory.getOrDefault(b.getCategoryId(), BigDecimal.ZERO);
             return new BudgetDto(b.getId(), b.getCategoryId(), cat != null ? cat.getName() : "Unknown",
-                    b.getMonthlyLimit(), spent);
+                    b.getMonthlyLimit(), spent, recordedThrough);
         }).toList();
     }
 
@@ -158,7 +163,9 @@ public class BudgetService {
         // that was already over budget, until an unrelated refetch corrected it -- most visibly on
         // editing an EXISTING budget's limit, the common case.
         BigDecimal spent = spentThisMonth(userId, category.getId());
-        return new BudgetDto(saved.getId(), category.getId(), category.getName(), saved.getMonthlyLimit(), spent);
+        LocalDate recordedThrough = spendRecordedThrough(userId, liveAccountIds(userId), LocalDate.now(safeZoneId(userId)));
+        return new BudgetDto(saved.getId(), category.getId(), category.getName(), saved.getMonthlyLimit(), spent,
+                recordedThrough);
     }
 
     /**
@@ -218,6 +225,45 @@ public class BudgetService {
         return reportRows.netting(userId, transactionRepository.findByUserIdAndReconciliationStatusInAndAccountIdIn(
                 userId, List.of(Transaction.ReconciliationStatus.REFUND, Transaction.ReconciliationStatus.REVERSAL),
                 liveAccountIds));
+    }
+
+    /**
+     * How far this customer's spending is recorded, for {@link BudgetDto#spendRecordedThrough}.
+     *
+     * <p>Only accounts with an imported statement count. An account kept by hand (cash, say) has
+     * no statement to fall behind, and its last entry says nothing about missing spend. Each
+     * statement account reaches the later of its latest printed period end and its latest
+     * transaction, never past today.
+     *
+     * <p>The answer is the account that reaches least far, among those that reach into last month
+     * or later: spend on an account still waiting for this month's statement is missing from every
+     * figure. An account that reaches no further than the month before last has stopped being
+     * imported (a closed card, an old account) and would otherwise hold the answer back for good.
+     * When every statement account has stopped, the answer is the latest any of them reaches, which
+     * says this month has nothing recorded at all. Null when no account has a statement.
+     */
+    LocalDate spendRecordedThrough(UUID userId, List<UUID> liveAccountIds, LocalDate today) {
+        if (liveAccountIds.isEmpty()) return null;
+        Map<UUID, LocalDate> reach = new java.util.HashMap<>();
+        java.util.Set<UUID> statementAccounts = new java.util.HashSet<>();
+        for (Object[] row : statementImportRepository.latestPeriodEndByAccount(userId, liveAccountIds)) {
+            UUID accountId = (UUID) row[0];
+            statementAccounts.add(accountId);
+            if (row[1] != null) reach.merge(accountId, (LocalDate) row[1], BudgetService::later);
+        }
+        if (statementAccounts.isEmpty()) return null;
+        for (Object[] row : transactionRepository.latestTxnDateByAccount(userId, statementAccounts, today)) {
+            if (row[1] != null) reach.merge((UUID) row[0], (LocalDate) row[1], BudgetService::later);
+        }
+        List<LocalDate> reaches = reach.values().stream().map(d -> d.isAfter(today) ? today : d).toList();
+        if (reaches.isEmpty()) return null;
+        LocalDate stillImported = today.withDayOfMonth(1).minusMonths(1);
+        return reaches.stream().filter(d -> !d.isBefore(stillImported)).min(LocalDate::compareTo)
+                .orElseGet(() -> reaches.stream().max(LocalDate::compareTo).orElseThrow());
+    }
+
+    private static LocalDate later(LocalDate a, LocalDate b) {
+        return a.isAfter(b) ? a : b;
     }
 
     /** Deleted-account leak (see DashboardService.summarize for the original fix): a deleted

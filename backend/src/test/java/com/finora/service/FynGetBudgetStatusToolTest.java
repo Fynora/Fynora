@@ -21,7 +21,7 @@ class FynGetBudgetStatusToolTest {
 
     private static BudgetDto budget(String category, String limit, String spent) {
         return new BudgetDto(UUID.randomUUID(), UUID.randomUUID(), category,
-                new BigDecimal(limit), new BigDecimal(spent));
+                new BigDecimal(limit), new BigDecimal(spent), null);
     }
 
     @Test

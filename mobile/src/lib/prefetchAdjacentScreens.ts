@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { budgetsApi, reportsApi, transactionsApi } from '../api/endpoints';
+import { budgetsQueryKey } from './budgetsQueryKey';
 import {
   DEFAULT_LEDGER_FILTERS, getLedgerNextPageParam, ledgerPageRequest, type LedgerPageParam,
 } from '../screens/LedgerScreen';
@@ -66,7 +67,7 @@ export function usePrefetchAdjacentScreens() {
         });
       }
 
-      void queryClient.prefetchQuery({ queryKey: ['budgets'], queryFn: () => budgetsApi.list() });
+      void queryClient.prefetchQuery({ queryKey: budgetsQueryKey(), queryFn: () => budgetsApi.list() });
 
       // Sequential, not a third parallel prefetchQuery: which month is "current" isn't known until
       // report-months resolves. Reuses fetchQuery (not prefetchQuery) here specifically because its

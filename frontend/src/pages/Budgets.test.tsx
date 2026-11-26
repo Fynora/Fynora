@@ -103,6 +103,29 @@ describe('Budgets', () => {
     expect(screen.getByText('₹11,059 over your budgets')).toBeInTheDocument();
   });
 
+  it('statements that stop on 10 Nov: says so, and rows show what is left instead of an amount per day', async () => {
+    vi.mocked(budgetsApi.list).mockResolvedValue([
+      budget({ id: 'b-groc', categoryName: 'Groceries', spentThisMonth: 3000, monthlyLimit: 10000, spendRecordedThrough: '2026-11-10' }),
+    ]);
+    renderPage();
+
+    expect(await screen.findByTestId('budgets-recorded-note')).toHaveTextContent(
+      "Spending recorded up to 10 Nov. Import a newer statement to see this month's pace.",
+    );
+    const row = screen.getByTestId('budget-row');
+    expect(within(row).getByText('₹7,000 left')).toBeInTheDocument();
+    // 3,000 over the 10 recorded days, not the 17 gone: about ₹9,000 by month end.
+    expect(within(row).getByText('About ₹9,000 by 30 Nov')).toBeInTheDocument();
+    expect(screen.queryByText(/\/ day safe/)).not.toBeInTheDocument();
+  });
+
+  it('figures that are current carry no note', async () => {
+    vi.mocked(budgetsApi.list).mockResolvedValue([budget({ spendRecordedThrough: '2026-11-16' })]);
+    renderPage();
+    expect(await screen.findByText('Dining')).toBeInTheDocument();
+    expect(screen.queryByTestId('budgets-recorded-note')).not.toBeInTheDocument();
+  });
+
   it('groups budgets as Over, Heading over at this pace and On track, problems first', async () => {
     vi.mocked(budgetsApi.list).mockResolvedValue(SAMPLE);
     renderPage();
