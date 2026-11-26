@@ -1500,7 +1500,15 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 Transaction.Type.EXPENSE, category);
     }
 
+    /**
+     * The shop's shared answer as the database holds it. Flushed and cleared first so a timestamp
+     * is never the in-memory copy: on Linux Instant.now() carries nanoseconds and Postgres keeps
+     * microseconds (rounded), so an unchanged stamp read before the purge from memory and after it
+     * from the database would differ. macOS clocks stop at microseconds, which hid this locally.
+     */
     private java.util.Optional<com.finora.entity.SharedMerchantCategory> sharedAnswer(String shop) {
+        entityManager.flush();
+        entityManager.clear();
         return sharedMerchantCategoryRepository.findByCounterpartyKeyAndDirection(shop, Transaction.Type.EXPENSE);
     }
 
