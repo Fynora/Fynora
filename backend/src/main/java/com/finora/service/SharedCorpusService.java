@@ -144,6 +144,41 @@ public class SharedCorpusService {
         return countSince >= REVALIDATION_MIN_OBSERVATIONS;
     }
 
+    /**
+     * Counts a shop's shared category again after votes were removed from the log -- an account's
+     * own, when the account is purged (AccountPurgeSweepService). Open item 3 of the 2026-11-20
+     * audit: the purge deleted the votes, but the shared answer they had helped decide is stored on
+     * its own and was only counted again when someone voted on that shop again. Until then it could
+     * keep resting on the deleted account's vote, possibly for good.
+     *
+     * <ul>
+     *   <li>No shared answer: nothing was decided from these votes, so there is nothing to undo.</li>
+     *   <li>Fewer than three voters left: the answer goes, as it would never have been made.</li>
+     *   <li>Otherwise the tier, category and shares are worked out again from the votes left.
+     *       A shop under review stays under review, from the same moment, with its shares and voter
+     *       count updated; a new vote or the review sweep settles it, exactly as before.</li>
+     * </ul>
+     * Joins the caller's transaction, so a purge that fails leaves the answer as it was too.
+     */
+    @Transactional
+    public void recountAfterVotesRemoved(String counterpartyKey, Transaction.Type direction) {
+        SharedMerchantCategory row = corpus.findByCounterpartyKeyAndDirection(counterpartyKey, direction).orElse(null);
+        if (row == null) return;
+        Tier tier = computeTier(observations.findByCounterpartyKeyAndDirection(counterpartyKey, direction));
+        if (tier == null) {
+            corpus.delete(row);
+            return;
+        }
+        if (row.getStatus() == SharedMerchantCategory.Status.REVALIDATING) {
+            row.setCategoryDistribution(tier.distribution());
+            row.setDistinctUserCount(tier.distinctUserCount());
+            row.setLastRecomputedAt(Instant.now());
+        } else {
+            applyTier(row, tier);
+        }
+        corpus.save(row);
+    }
+
     private void recomputeAndPromote(String counterpartyKey, Transaction.Type direction) {
         List<CounterpartyCategoryObservation> all =
                 observations.findByCounterpartyKeyAndDirection(counterpartyKey, direction);
