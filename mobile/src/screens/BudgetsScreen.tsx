@@ -24,7 +24,8 @@ import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { currentYearMonth, fmtCurrency, monthDateRange, monthLabel } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { colorHexFor, iconNameFor } from '../lib/categoryIcons';
-import { GROUP_LABEL, groupBudgets, monthClock, overallPace, withSavedBudget } from '../lib/budgetPace';
+import { GROUP_LABEL, groupBudgets, monthClock, overallPace, recordedNote, withSavedBudget } from '../lib/budgetPace';
+import { budgetsQueryKey } from '../lib/budgetsQueryKey';
 import { useSingleFlight } from '../lib/useSingleFlight';
 import { spacing, typography, useTheme } from '../theme';
 import type { AppTabParamList } from '../navigation/types';
@@ -77,7 +78,7 @@ export function BudgetsScreen() {
   const singleFlight = useSingleFlight();
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ['budgets'],
+    queryKey: budgetsQueryKey(),
     queryFn: () => budgetsApi.list(),
   });
   const budgets = data ?? [];
@@ -106,7 +107,7 @@ export function BudgetsScreen() {
     hapticSuccess();
     setError(null);
     // The card shows the new limit as the sheet closes, not after the refetch below returns.
-    queryClient.setQueryData<Budget[]>(['budgets'], (current) => (current ? withSavedBudget(current, saved) : current));
+    queryClient.setQueryData<Budget[]>(budgetsQueryKey(), (current) => (current ? withSavedBudget(current, saved) : current));
     // Dashboard's budget widget and the health score/notifications both read this.
     void queryClient.invalidateQueries({ queryKey: ['budgets'] });
     void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
@@ -129,7 +130,7 @@ export function BudgetsScreen() {
       try {
         await budgetsApi.remove(b.id);
         hapticSuccess();
-        queryClient.setQueryData<Budget[]>(['budgets'], (current) => current?.filter((x) => x.id !== b.id));
+        queryClient.setQueryData<Budget[]>(budgetsQueryKey(), (current) => current?.filter((x) => x.id !== b.id));
         // Same caches a save invalidates: this list, and the Dashboard's widget and notices.
         void queryClient.invalidateQueries({ queryKey: ['budgets'] });
         void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
@@ -141,7 +142,8 @@ export function BudgetsScreen() {
     });
   }
 
-  const clock = monthClock(new Date());
+  const clock = monthClock(new Date(), budgets[0]?.spendRecordedThrough);
+  const behindNote = recordedNote(clock);
   const totalSpent = budgets.reduce((sum, b) => sum + b.spentThisMonth, 0);
   const totalLimit = budgets.reduce((sum, b) => sum + b.monthlyLimit, 0);
 
@@ -165,6 +167,10 @@ export function BudgetsScreen() {
           <Text style={[typography.labelM, { color: c.onPrimary }]}>New budget</Text>
         </Pressable>
       </View>
+
+      {!isLoading && !loadFailed && behindNote ? (
+        <Text testID="budgets-recorded-note" style={[typography.bodyS, { color: c.warningInk }]}>{behindNote}</Text>
+      ) : null}
 
       {!isLoading && !loadFailed && budgets.length > 0 ? (
         <BudgetHeroCard totalSpent={totalSpent} totalLimit={totalLimit} overall={overallPace(budgets, clock)} clock={clock} money={fmtCurrency} />

@@ -9,6 +9,7 @@ import { currentYearMonth, monthDateRange, monthLabel } from '../lib/format';
 import { hapticError, hapticSuccess, hapticWarning } from '../lib/haptics';
 import type { Budget } from '../types';
 import { AppAlert } from '../lib/appAlert';
+import { budgetsQueryKey } from '../lib/budgetsQueryKey';
 import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 
 jest.mock('../api/endpoints', () => ({
@@ -93,9 +94,10 @@ describe('BudgetsScreen', () => {
     // The ring's centre figure is an AnimatedNumber (a read-only TextInput), hence display value.
     expect(await screen.findByDisplayValue('₹10,200')).toBeTruthy();
     expect(screen.getByText('of ₹15,000')).toBeTruthy();
-    expect(screen.getByText('₹369')).toBeTruthy();
+    // Per budget: Dining's ₹1,200 overspend does not eat Groceries' room (was ₹461).
+    expect(screen.getByText('₹461')).toBeTruthy();
     expect(screen.getByText('At this pace you reach ₹18,000 by 30 Nov, ₹3,000 over your budgets.')).toBeTruthy();
-    expect(screen.getByLabelText('₹10,200 spent of ₹15,000. ₹369 a day safe for 13 days. At this pace ₹18,000 by 30 Nov.')).toBeTruthy();
+    expect(screen.getByLabelText('₹10,200 spent of ₹15,000. ₹461 a day safe for 13 days. At this pace ₹18,000 by 30 Nov.')).toBeTruthy();
   });
 
   // jest renders at fontScale 2. The ring is a fixed-size graphic, so its centre text may grow only
@@ -113,9 +115,9 @@ describe('BudgetsScreen', () => {
   it('stacks the hero tiles at large text and keeps each figure on one line', async () => {
     renderScreen();
 
-    await screen.findByText('₹369');
+    await screen.findByText('₹461');
     expect(StyleSheet.flatten(screen.getByTestId('hero-tiles').props.style).flexDirection).toBe('column');
-    expect(screen.getByText('₹369').props.numberOfLines).toBe(1);
+    expect(screen.getByText('₹461').props.numberOfLines).toBe(1);
   });
 
   it('groups cards as Over, Heading over at this pace and On track, problems first', async () => {
@@ -565,11 +567,11 @@ describe('BudgetsScreen: edge cases', () => {
     await screen.findByText('₹461 / day safe');
 
     api.list.mockRejectedValueOnce(new Error('offline'));
-    await act(async () => { await queryClient.refetchQueries({ queryKey: ['budgets'] }); });
+    await act(async () => { await queryClient.refetchQueries({ queryKey: budgetsQueryKey() }); });
     // React Query tells the screen on a timer, and this file fakes timers.
     await act(async () => { jest.advanceTimersByTime(50); });
 
-    expect(queryClient.getQueryState(['budgets'])?.status).toBe('error');
+    expect(queryClient.getQueryState(budgetsQueryKey())?.status).toBe('error');
     expect(screen.getByText('₹461 / day safe')).toBeTruthy();
     expect(screen.queryByText('Could not load budgets.')).toBeNull();
   });
@@ -738,5 +740,72 @@ describe('BudgetsScreen: limits the server would refuse', () => {
 
     expect(await screen.findByText(message)).toBeTruthy();
     expect(api.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('BudgetsScreen: how far the figures reach', () => {
+  beforeEach(() => {
+    pinDate(new Date(2026, 10, 26, 10));
+    categories.list.mockReset().mockResolvedValue([]);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('statements that stop on 10 Nov: says so, and shows what is left instead of an amount per day', async () => {
+    api.list.mockReset().mockResolvedValue([
+      { id: 'b-1', categoryId: 'c-1', categoryName: 'Groceries', monthlyLimit: 10000, spentThisMonth: 3000, spendRecordedThrough: '2026-11-10' },
+    ]);
+    renderScreen();
+
+    expect(await screen.findByTestId('budgets-recorded-note')).toBeTruthy();
+    expect(screen.getByText("Spending recorded up to 10 Nov. Import a newer statement to see this month's pace.")).toBeTruthy();
+    expect(screen.getByText('₹7,000 left')).toBeTruthy();
+    // 3,000 over the 10 recorded days, not the 26 gone.
+    expect(screen.getByText('About ₹9,000 by 30 Nov')).toBeTruthy();
+    expect(screen.getByText('Left as of 10 Nov')).toBeTruthy();
+    expect(screen.queryByText(/day safe/)).toBeNull();
+    expect(screen.queryByText('Safe to spend')).toBeNull();
+  });
+
+  it('the Edit limit hint promises no amount per day either', async () => {
+    api.list.mockReset().mockResolvedValue([
+      { id: 'b-1', categoryId: 'c-1', categoryName: 'Groceries', monthlyLimit: 10000, spentThisMonth: 3000, spendRecordedThrough: '2026-11-10' },
+    ]);
+    renderScreen();
+    fireEvent.press(await screen.findByLabelText('More actions for Groceries'));
+    await settle();
+    fireEvent.press(screen.getByLabelText('Edit limit'));
+    await settle();
+    expect(screen.getByText('₹3,000 spent up to 10 Nov. At ₹10,000 that leaves ₹7,000.')).toBeTruthy();
+  });
+
+  it('figures that are current carry no note', async () => {
+    api.list.mockReset().mockResolvedValue([
+      { id: 'b-1', categoryId: 'c-1', categoryName: 'Groceries', monthlyLimit: 10000, spentThisMonth: 3000, spendRecordedThrough: '2026-11-25' },
+    ]);
+    renderScreen();
+    expect(await screen.findByText('Groceries')).toBeTruthy();
+    expect(screen.queryByTestId('budgets-recorded-note')).toBeNull();
+  });
+
+  it('never shows last month\'s cached budgets against this month: 1 Dec, offline, with 30 Nov\'s list on disk', async () => {
+    pinDate(new Date(2026, 11, 1, 9));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    // What the disk cache restores: the list as it stood on 30 Nov.
+    queryClient.setQueryData(budgetsQueryKey(new Date(2026, 10, 30)), [
+      { id: 'b-1', categoryId: 'c-1', categoryName: 'Groceries', monthlyLimit: 10000, spentThisMonth: 9000 },
+    ]);
+    api.list.mockReset().mockReturnValue(never());
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BudgetsScreen />
+      </QueryClientProvider>
+    );
+    await settle();
+
+    expect(screen.queryByText(/2,69,000/)).toBeNull();
+    expect(screen.queryByText('Groceries')).toBeNull();
+    expectSkeletonNotSpinner();
   });
 });

@@ -6,7 +6,7 @@ import type { Budget } from '../types';
 import { FinoraCard, EmptyState, Button, ConfirmDialog, Skeleton } from '../design-system';
 import { NewBudgetDialog } from '../components/budgets/NewBudgetDialog';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
-import { GROUP_LABEL, groupBudgets, monthClock, overallPace, withSavedBudget, type BudgetGroup } from '../lib/budgetPace';
+import { GROUP_LABEL, groupBudgets, monthClock, overallPace, recordedNote, withSavedBudget, type BudgetGroup } from '../lib/budgetPace';
 import { BudgetHero } from '../components/budgets/BudgetHero';
 import { BudgetRow } from '../components/budgets/BudgetRow';
 
@@ -127,7 +127,8 @@ export default function Budgets() {
   }
 
   const today = new Date();
-  const clock = monthClock(today);
+  const clock = monthClock(today, budgets[0]?.spendRecordedThrough);
+  const behindNote = recordedNote(clock);
   const totalSpent = budgets.reduce((sum, b) => sum + b.spentThisMonth, 0);
   const totalLimit = budgets.reduce((sum, b) => sum + b.monthlyLimit, 0);
   const groups = groupBudgets(budgets, clock);
@@ -138,6 +139,9 @@ export default function Budgets() {
         <div>
           <h1 className="font-display text-2xl font-extrabold text-ink md:text-3xl">Budgets</h1>
           <p className="text-sm text-muted">{`${clock.monthLabel} · day ${clock.dayOfMonth} of ${clock.daysInMonth}`}</p>
+          {!loading && behindNote && (
+            <p data-testid="budgets-recorded-note" className="mt-1 text-sm text-warning">{behindNote}</p>
+          )}
         </div>
         <Button onClick={() => setNewOpen(true)}>
           <Plus size={16} aria-hidden="true" />

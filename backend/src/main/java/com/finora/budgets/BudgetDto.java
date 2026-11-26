@@ -9,9 +9,20 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
-public record BudgetDto(UUID id, UUID categoryId, String categoryName, BigDecimal monthlyLimit, BigDecimal spentThisMonth) {
+/**
+ * One budget and what its category has spent this month.
+ *
+ * @param spendRecordedThrough how far the customer's statements reach: the day the spend figures
+ *     run to, the same on every budget in a list. Statement imports usually stop days or weeks
+ *     before today, and a pace worked out to today from them would understate the month. Null when
+ *     there is nothing to go on (no account has an imported statement); the apps then treat the
+ *     figures as current. See {@link BudgetService#spendRecordedThrough}.
+ */
+public record BudgetDto(UUID id, UUID categoryId, String categoryName, BigDecimal monthlyLimit, BigDecimal spentThisMonth,
+                        LocalDate spendRecordedThrough) {
     // Budgets.tsx already guards client-side against a zero/negative monthlyLimit before
     // dividing by it for the progress bar -- nothing enforced this server-side, so a
     // non-browser caller could set a budget limit of 0 or negative.

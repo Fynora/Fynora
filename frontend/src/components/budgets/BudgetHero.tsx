@@ -25,6 +25,8 @@ export function BudgetHero({
   const monthPct = Math.round(clock.monthFrac * 100);
   const lastDay = clock.daysLeft === 0;
   const isOver = overall.group === 'over';
+  // Statements that stop short of today: what is left as of then, never an amount per day.
+  const recordedTo = clock.recordedThroughLabel;
   const forecastOver = overall.forecastOverBy > 0;
 
   const summary = overallSummary(totalSpent, totalLimit, overall, clock, money);
@@ -44,8 +46,13 @@ export function BudgetHero({
           <Figure label={`Spent of ${money(totalLimit)}`} sub={`${monthPct}% of the month gone, ${spentPct} of budget used`}>
             <span className={figure}>{money(totalSpent)}</span>
           </Figure>
-          <Figure label="Safe to spend" sub={lastDay ? 'Across all budgets' : `${dayCount(clock.daysLeft)} left · across all budgets`}>
-            {lastDay && !isOver ? (
+          <Figure
+            label={recordedTo ? `Left as of ${recordedTo}` : 'Safe to spend'}
+            sub={lastDay || recordedTo ? 'Across all budgets' : `${dayCount(clock.daysLeft)} left · across all budgets`}
+          >
+            {recordedTo ? (
+              <span className={figure}>{money(overall.remaining)}</span>
+            ) : lastDay && !isOver ? (
               <span className="font-display text-xl font-extrabold text-ink">{`Last day · ${money(overall.remaining)} left`}</span>
             ) : (
               <>

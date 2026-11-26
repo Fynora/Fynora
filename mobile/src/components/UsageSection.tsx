@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { accountsApi, analyticsApi, budgetsApi, goalsApi, usageApi } from '../api/endpoints';
 import { spacing, useTheme } from '../theme';
 import { Card, SectionHeading } from './Card';
+import { budgetsQueryKey } from '../lib/budgetsQueryKey';
 import { paidMembershipName } from '../lib/planDisplay';
 
 const DASH = '—';
@@ -25,7 +26,7 @@ export function UsageSection({ isFree, planName }: { isFree: boolean; planName: 
   // Same query keys the screens that own this data use, so an already-cached list is reused.
   const { data: accounts } = useQuery({ queryKey: ['accounts'], queryFn: () => accountsApi.list() });
   const { data: goals } = useQuery({ queryKey: ['goals'], queryFn: () => goalsApi.list() });
-  const { data: budgets } = useQuery({ queryKey: ['budgets'], queryFn: () => budgetsApi.list() });
+  const { data: budgets } = useQuery({ queryKey: budgetsQueryKey(), queryFn: () => budgetsApi.list() });
   const { data: importStats } = useQuery({
     queryKey: ['import-statistics'], queryFn: () => analyticsApi.importStatistics(), retry: false,
   });

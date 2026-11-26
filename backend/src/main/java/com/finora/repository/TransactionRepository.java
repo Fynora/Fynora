@@ -17,6 +17,15 @@ import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID> {
 
+    /** {@code [accountId, latest transaction date on or before onOrBefore]} for each of these accounts
+     *  that has one. Budgets use it to say how far a customer's statements reach. */
+    @Query("SELECT t.accountId, MAX(t.txnDate) FROM Transaction t WHERE t.userId = :userId "
+            + "AND t.accountId IN :accountIds AND t.txnDate <= :onOrBefore GROUP BY t.accountId")
+    List<Object[]> latestTxnDateByAccount(@Param("userId") UUID userId,
+                                          @Param("accountIds") java.util.Collection<UUID> accountIds,
+                                          @Param("onOrBefore") LocalDate onOrBefore);
+
+
     /** How many transactions point at one merchant. Backs the Review Center's "discarding this
      *  would strip the merchant from N ledger rows" guard. */
     long countByMerchantId(UUID merchantId);

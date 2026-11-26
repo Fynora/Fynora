@@ -62,12 +62,14 @@ class BudgetServiceTest {
     private TimelineEventService timelineEventService;
     private BudgetService budgetService;
     private CategorizationService categorizationService;
+    private com.finora.repository.StatementImportRepository statementImportRepository;
     private final UUID userId = UUID.randomUUID();
     private Account liveAccount;
 
     @BeforeEach
     void setUp() {
         budgetRepository = mock(BudgetRepository.class);
+        statementImportRepository = mock(com.finora.repository.StatementImportRepository.class);
         categoryRepository = mock(CategoryRepository.class);
         transactionRepository = mock(TransactionRepository.class);
         accountRepository = mock(AccountRepository.class);
@@ -98,7 +100,7 @@ class BudgetServiceTest {
         budgetService = new BudgetService(budgetRepository, categoryRepository, transactionRepository, accountRepository,
                 userRepository, mock(AuditService.class), transactionGraphService, timelineEventService,
                 new InflowChoiceService(mock(InflowKindRepository.class), mock(SenderInflowRuleRepository.class)),
-                categorizationService);
+                categorizationService, statementImportRepository);
         when(userRepository.findById(any())).thenReturn(Optional.empty());
     }
 

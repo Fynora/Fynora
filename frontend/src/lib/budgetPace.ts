@@ -8,6 +8,10 @@
  *
  * The forecast is a straight line (spent so far / days gone x days in month). It overstates a month
  * with one big early payment, which is why every sentence built from it says "at this pace".
+ *
+ * Spending is only known as far as the customer's statements reach (each budget's
+ * spendRecordedThrough). When that stops short of today, the pace runs over the days the figures
+ * cover, and nothing promises a safe amount per day: the spend since then is unknown.
  */
 
 export type BudgetGroup = 'over' | 'heading-over' | 'on-track';
@@ -23,12 +27,21 @@ export interface MonthClock {
   monthEndLabel: string;
   /** "November 2026" */
   monthLabel: string;
+  /** Days of this month the spend figures cover: dayOfMonth when they are current, fewer when the
+   *  statements stop earlier, 0 when nothing this month is recorded yet. The forecast runs over these. */
+  recordedDays: number;
+  /** "10 Nov": where the figures stop, when that is more than RECORDED_GRACE_DAYS before today.
+   *  Null when they are current, or when there is nothing to tell (no imported statement). */
+  recordedThroughLabel: string | null;
 }
 
 export interface BudgetPace {
   spentFrac: number;
+  /** For several budgets (overallPace), the room left in the budgets that have some: one budget's
+   *  overspend does not use up another's limit. */
   remaining: number;
-  /** Rounded down, so following it never tips a budget over. 0 when over or on the last day. */
+  /** Rounded down, so following it never tips a budget over. 0 when over, on the last day, or when
+   *  the figures stop short of today. For several budgets, the sum of each one's. */
   safePerDay: number;
   forecast: number;
   overBy: number;
@@ -47,6 +60,9 @@ interface SpendAndLimit {
   spentThisMonth: number;
   monthlyLimit: number;
 }
+
+/** A statement downloaded today usually runs to yesterday; only a gap longer than this is told. */
+export const RECORDED_GRACE_DAYS = 2;
 
 export const GROUP_LABEL: Record<BudgetGroup, string> = {
   over: 'Over',
@@ -112,12 +128,27 @@ function atLimit(p: BudgetPace): boolean {
   return Math.round(p.overBy) === 0;
 }
 
-export function monthClock(today: Date): MonthClock {
+/** "2026-11-10" (a LocalDate from the API) as local midnight; null for anything else. */
+function parseDay(text: string | null | undefined): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '');
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+
+/**
+ * Today's place in the month, and how much of it the spend figures cover. `spendRecordedThrough`
+ * is any budget's field of that name (the API sends the same date on every one).
+ */
+export function monthClock(today: Date, spendRecordedThrough?: string | null): MonthClock {
   const year = today.getFullYear();
   const month = today.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const dayOfMonth = today.getDate();
   const monthEnd = new Date(year, month, daysInMonth);
+  const recorded = parseDay(spendRecordedThrough);
+  const daysBehind = recorded ? Math.round((new Date(year, month, dayOfMonth).getTime() - recorded.getTime()) / 86_400_000) : 0;
+  const behind = recorded !== null && daysBehind > RECORDED_GRACE_DAYS;
+  let recordedDays = dayOfMonth;
+  if (behind) recordedDays = recorded.getFullYear() === year && recorded.getMonth() === month ? recorded.getDate() : 0;
   return {
     dayOfMonth,
     daysInMonth,
@@ -125,17 +156,29 @@ export function monthClock(today: Date): MonthClock {
     monthFrac: dayOfMonth / daysInMonth,
     monthEndLabel: new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(monthEnd),
     monthLabel: new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(monthEnd),
+    recordedDays,
+    recordedThroughLabel: behind ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(recorded) : null,
   };
+}
+
+/** The line that says the figures stop short of today, or null when they don't. */
+export function recordedNote(clock: MonthClock): string | null {
+  if (!clock.recordedThroughLabel) return null;
+  const head = clock.recordedDays > 0
+    ? `Spending recorded up to ${clock.recordedThroughLabel}.`
+    : `Nothing recorded for ${clock.monthLabel} yet: your statements reach ${clock.recordedThroughLabel}.`;
+  return `${head} Import a newer statement to see this month's pace.`;
 }
 
 export function budgetPace(spent: number, limit: number, clock: MonthClock): BudgetPace {
   const remaining = limit - spent;
-  const forecast = Math.round((spent / clock.dayOfMonth) * clock.daysInMonth);
+  const forecast = clock.recordedDays > 0 ? Math.round((spent / clock.recordedDays) * clock.daysInMonth) : Math.round(spent);
   const group: BudgetGroup = spent >= limit ? 'over' : forecast > limit ? 'heading-over' : 'on-track';
+  const current = clock.recordedThroughLabel === null;
   return {
     spentFrac: limit > 0 ? spent / limit : 0,
     remaining,
-    safePerDay: remaining > 0 && clock.daysLeft > 0 ? Math.floor(remaining / clock.daysLeft) : 0,
+    safePerDay: current && remaining > 0 && clock.daysLeft > 0 ? Math.floor(remaining / clock.daysLeft) : 0,
     forecast,
     overBy: Math.max(0, spent - limit),
     forecastOverBy: Math.max(0, forecast - limit),
@@ -150,7 +193,19 @@ export function overallPace(budgets: SpendAndLimit[], clock: MonthClock): Budget
     // No budgets: nothing to be over. budgetPace would call 0-of-0 "over" (spent >= limit).
     return { spentFrac: 0, remaining: 0, safePerDay: 0, forecast: 0, overBy: 0, forecastOverBy: 0, group: 'on-track' };
   }
-  return budgetPace(spent, limit, clock);
+  // Each budget is its own limit: Food's overspend does not use up Travel's room. Summing the
+  // totals said "₹0 a day safe, all of your budgets used" beside an untouched Travel budget.
+  const each = budgets.map((b) => budgetPace(b.spentThisMonth, b.monthlyLimit, clock));
+  const total = budgetPace(spent, limit, clock);
+  const room = each.reduce((sum, p) => sum + Math.max(0, p.remaining), 0);
+  const anyRoom = each.some((p) => p.group !== 'over');
+  return {
+    ...total,
+    remaining: room,
+    safePerDay: each.reduce((sum, p) => sum + p.safePerDay, 0),
+    // Over only once every budget is; while any has room, the totals can still be heading over.
+    group: !anyRoom ? 'over' : spent >= limit || total.forecast > limit ? 'heading-over' : 'on-track',
+  };
 }
 
 export function groupBudgets<T extends SpendAndLimit>(
@@ -173,6 +228,11 @@ export function describePace(p: BudgetPace, clock: MonthClock, money: Money): Pa
   if (p.group === 'over') {
     return { main: atLimit(p) ? 'Limit reached' : `${money(p.overBy)} over`, sub: `${money(0)} left to spend` };
   }
+  if (clock.recordedThroughLabel) {
+    // The spend since the figures stop is unknown, so no amount per day is promised.
+    if (p.group === 'heading-over') return { main: `${money(p.remaining)} left`, sub: `Heading ${money(p.forecastOverBy)} over by ${clock.monthEndLabel}` };
+    return { main: `${money(p.remaining)} left`, sub: clock.recordedDays === 0 ? 'Nothing recorded this month' : `About ${money(p.forecast)} by ${clock.monthEndLabel}` };
+  }
   if (clock.daysLeft === 0) return { main: `Last day · ${money(p.remaining)} left`, sub: '' };
   if (p.group === 'heading-over') {
     return { main: `${money(p.safePerDay)} / day safe`, sub: `Heading ${money(p.forecastOverBy)} over by ${clock.monthEndLabel}` };
@@ -185,6 +245,10 @@ export function describePace(p: BudgetPace, clock: MonthClock, money: Money): Pa
 export function paceA11yLabel(name: string, spent: number, limit: number, p: BudgetPace, clock: MonthClock, money: Money): string {
   const head = `${name}: ${money(spent)} spent of ${money(limit)}. `;
   if (p.group === 'over') return atLimit(p) ? `${head}Limit reached.` : `${head}${money(p.overBy)} over budget.`;
+  if (clock.recordedThroughLabel) {
+    const left = `${head}${money(p.remaining)} left as of ${clock.recordedThroughLabel}.`;
+    return p.group === 'heading-over' ? `${left} Heading ${money(p.forecastOverBy)} over by ${clock.monthEndLabel}.` : left;
+  }
   if (clock.daysLeft === 0) return `${head}Last day, ${money(p.remaining)} left.`;
   const daily = `${money(p.safePerDay)} a day safe for ${dayCount(clock.daysLeft)}.`;
   if (p.group === 'heading-over') return `${head}${daily} Heading ${money(p.forecastOverBy)} over by ${clock.monthEndLabel}.`;
@@ -195,6 +259,7 @@ export function paceA11yLabel(name: string, spent: number, limit: number, p: Bud
 export function overallSummary(spent: number, limit: number, p: BudgetPace, clock: MonthClock, money: Money): string {
   let daily = `${money(p.safePerDay)} a day safe for ${dayCount(clock.daysLeft)}.`;
   if (p.group === 'over') daily = atLimit(p) ? 'All of your budgets used.' : `${money(p.overBy)} over your budgets.`;
+  else if (clock.recordedThroughLabel) daily = `${money(p.remaining)} left in your budgets as of ${clock.recordedThroughLabel}.`;
   else if (clock.daysLeft === 0) daily = `Last day, ${money(p.remaining)} left.`;
   return `${money(spent)} spent of ${money(limit)}. ${daily} At this pace ${money(p.forecast)} by ${clock.monthEndLabel}.`;
 }

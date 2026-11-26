@@ -19,6 +19,8 @@ function limitHint(budget: Budget, typed: number | null, clock: MonthClock): str
   const spent = fmtCurrency(budget.spentThisMonth);
   if (budget.spentThisMonth === typed) return `${spent} spent so far, all of this limit.`;
   if (budget.spentThisMonth > typed) return `${spent} spent so far, already more than ${fmtCurrency(typed)}.`;
+  // Statements that stop short of today: the spend since is unknown, so no amount per day.
+  if (clock.recordedThroughLabel) return `${fmtCurrency(budget.spentThisMonth)} spent up to ${clock.recordedThroughLabel}. At ${fmtCurrency(typed)} that leaves ${fmtCurrency(typed - budget.spentThisMonth)}.`;
   if (clock.daysLeft === 0) return `${spent} spent so far. Today is the last day of the month.`;
   const perDay = budgetPace(budget.spentThisMonth, typed, clock).safePerDay;
   return `${spent} spent so far. At ${fmtCurrency(typed)} you can spend ${fmtCurrency(perDay)} a day for the next ${dayCount(clock.daysLeft)}.`;

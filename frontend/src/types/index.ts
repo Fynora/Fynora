@@ -422,6 +422,9 @@ export interface Budget {
   categoryName: string;
   monthlyLimit: number;
   spentThisMonth: number;
+  /** "2026-11-10": how far the customer's statements reach, the same on every budget. Null when
+   *  there is nothing to go on. Absent from servers before 2026-11-26. */
+  spendRecordedThrough?: string | null;
 }
 
 // Identity Engine (docs/superpowers/plans/2026-09-11-identity-engine.md). `eventType` is left as

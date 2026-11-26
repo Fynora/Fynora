@@ -23,6 +23,8 @@ export function BudgetHeroCard({ totalSpent, totalLimit, overall, clock, money }
   const largeText = useLargeFontScale();
   const lastDay = clock.daysLeft === 0;
   const isOver = overall.group === 'over';
+  // Statements that stop short of today: what is left as of then, never an amount per day.
+  const recordedTo = clock.recordedThroughLabel;
   const forecastOver = overall.forecastOverBy > 0;
 
   const summary = overallSummary(totalSpent, totalLimit, overall, clock, money);
@@ -47,7 +49,9 @@ export function BudgetHeroCard({ totalSpent, totalLimit, overall, clock, money }
             full width and a figure stays on one line. */}
         <View testID="hero-tiles" style={[styles.tiles, largeText && styles.tilesStacked]}>
           <View style={[styles.tile, { backgroundColor: c.bg /* glass-exempt: figure tile inside the glass hero card; opaque bg is its contrast */ }]}>
-            {lastDay && !isOver ? (
+            {recordedTo ? (
+              <Text style={[typography.numberM, { color: c.ink }]} numberOfLines={1}>{money(overall.remaining)}</Text>
+            ) : lastDay && !isOver ? (
               <Text style={[typography.numberS, { color: c.ink }]}>{`Last day · ${money(overall.remaining)} left`}</Text>
             ) : (
               <View style={styles.figureRow}>
@@ -55,7 +59,7 @@ export function BudgetHeroCard({ totalSpent, totalLimit, overall, clock, money }
                 <Text style={[typography.bodyS, { color: c.mutedInk }]}> / day</Text>
               </View>
             )}
-            <Text style={[typography.bodyS, { color: c.mutedInk }]}>Safe to spend</Text>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>{recordedTo ? `Left as of ${recordedTo}` : 'Safe to spend'}</Text>
           </View>
           <View style={[styles.tile, { backgroundColor: c.bg /* glass-exempt: figure tile inside the glass hero card; opaque bg is its contrast */ }]}>
             <View style={styles.figureRow}>

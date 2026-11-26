@@ -415,6 +415,9 @@ export interface Budget {
   categoryName: string;
   monthlyLimit: number;
   spentThisMonth: number;
+  /** "2026-11-10": how far the customer's statements reach, the same on every budget. Null when
+   *  there is nothing to go on. Absent from servers before 2026-11-26. */
+  spendRecordedThrough?: string | null;
 }
 
 export interface Goal {

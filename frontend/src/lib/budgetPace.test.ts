@@ -10,6 +10,7 @@ import {
   overallSummary,
   paceA11yLabel,
   parseLimit,
+  recordedNote,
   replaceLimitNote,
   spentPercent,
   withSavedBudget,
@@ -75,12 +76,105 @@ describe('budgetPace', () => {
 });
 
 describe('overallPace', () => {
-  it('sums every budget: 22,700 of 29,000', () => {
-    expect(overallPace(SAMPLE, clock)).toMatchObject({ safePerDay: 484, forecast: 40059, forecastOverBy: 11059, group: 'heading-over' });
+  it('sums the spend, but each budget keeps its own room: 22,700 of 29,000', () => {
+    // Shopping's ₹2,400 over does not come out of the other four budgets' ₹8,700 of room.
+    expect(overallPace(SAMPLE, clock)).toMatchObject({
+      remaining: 8700, safePerDay: 667, forecast: 40059, forecastOverBy: 11059, group: 'heading-over',
+    });
+  });
+
+  it('one budget over and one untouched is not "all used": Travel still has its ₹2,500', () => {
+    const p = overallPace([
+      { spentThisMonth: 7500, monthlyLimit: 5000 },
+      { spentThisMonth: 0, monthlyLimit: 2500 },
+    ], monthClock(new Date(2026, 10, 26)));
+    expect(p).toMatchObject({ remaining: 2500, safePerDay: 625, group: 'heading-over' });
+    expect(overallSummary(7500, 7500, p, monthClock(new Date(2026, 10, 26)), money)).toBe(
+      '₹7,500 spent of ₹7,500. ₹625 a day safe for 4 days. At this pace ₹8,654 by 30 Nov.',
+    );
+  });
+
+  it('is over only once every budget is, and then says so', () => {
+    const c = monthClock(new Date(2026, 10, 26));
+    const atLimit = overallPace([{ spentThisMonth: 5000, monthlyLimit: 5000 }, { spentThisMonth: 2500, monthlyLimit: 2500 }], c);
+    expect(atLimit).toMatchObject({ remaining: 0, safePerDay: 0, group: 'over' });
+    expect(overallSummary(7500, 7500, atLimit, c, money)).toContain('All of your budgets used.');
+    const over = overallPace([{ spentThisMonth: 6000, monthlyLimit: 5000 }, { spentThisMonth: 2500, monthlyLimit: 2500 }], c);
+    expect(overallSummary(8500, 7500, over, c, money)).toContain('₹1,000 over your budgets.');
+  });
+
+  it('adds each budget\'s own rounded-down amount, so following it never tips one over', () => {
+    // 1,000 and 1,000 over 3 days: 333 + 333, not floor(2,000 / 3) = 666 -- the same here, and
+    // never more than either budget allows on its own.
+    const p = overallPace([{ spentThisMonth: 0, monthlyLimit: 1000 }, { spentThisMonth: 0, monthlyLimit: 1000 }], monthClock(new Date(2026, 10, 27)));
+    expect(p.safePerDay).toBe(666);
   });
 
   it('with no budgets reads as nothing spent, on track', () => {
     expect(overallPace([], clock)).toMatchObject({ forecast: 0, safePerDay: 0, spentFrac: 0, group: 'on-track' });
+  });
+});
+
+describe('how far the figures reach', () => {
+  const nov26 = new Date(2026, 10, 26);
+
+  it('within 2 days of today the figures count as current', () => {
+    for (const d of ['2026-11-26', '2026-11-25', '2026-11-24', null, undefined, 'not a date']) {
+      expect(monthClock(nov26, d)).toMatchObject({ recordedDays: 26, recordedThroughLabel: null });
+    }
+  });
+
+  it('3 days behind, the pace runs over the recorded days and promises nothing per day', () => {
+    const c = monthClock(nov26, '2026-11-23');
+    expect(c).toMatchObject({ recordedDays: 23, recordedThroughLabel: '23 Nov', daysLeft: 4 });
+    // 3,000 over 23 days, not over 26.
+    expect(budgetPace(3000, 10000, c)).toMatchObject({ forecast: 3913, safePerDay: 0, remaining: 7000, group: 'on-track' });
+  });
+
+  it('statements to 10 Nov, seen on 26 Nov: ₹3,000 is about ₹9,000 at that pace, not ₹3,462', () => {
+    const c = monthClock(nov26, '2026-11-10');
+    const p = budgetPace(3000, 10000, c);
+    expect(p).toMatchObject({ forecast: 9000, safePerDay: 0, group: 'on-track' });
+    expect(describePace(p, c, money)).toEqual({ main: '₹7,000 left', sub: 'About ₹9,000 by 30 Nov' });
+    expect(paceA11yLabel('Groceries', 3000, 10000, p, c, money)).toBe(
+      'Groceries: ₹3,000 spent of ₹10,000. ₹7,000 left as of 10 Nov.',
+    );
+    expect(recordedNote(c)).toBe('Spending recorded up to 10 Nov. Import a newer statement to see this month\'s pace.');
+    const heading = budgetPace(4000, 10000, c);
+    expect(describePace(heading, c, money)).toEqual({ main: '₹6,000 left', sub: 'Heading ₹2,000 over by 30 Nov' });
+    expect(paceA11yLabel('Groceries', 4000, 10000, heading, c, money)).toBe(
+      'Groceries: ₹4,000 spent of ₹10,000. ₹6,000 left as of 10 Nov. Heading ₹2,000 over by 30 Nov.',
+    );
+  });
+
+  it('statements that stop last month: nothing recorded this month, and the page says so', () => {
+    const c = monthClock(nov26, '2026-10-31');
+    expect(c).toMatchObject({ recordedDays: 0, recordedThroughLabel: '31 Oct' });
+    const p = budgetPace(0, 5000, c);
+    expect(p).toMatchObject({ forecast: 0, safePerDay: 0, group: 'on-track' });
+    expect(describePace(p, c, money)).toEqual({ main: '₹5,000 left', sub: 'Nothing recorded this month' });
+    expect(recordedNote(c)).toBe(
+      'Nothing recorded for November 2026 yet: your statements reach 31 Oct. Import a newer statement to see this month\'s pace.',
+    );
+  });
+
+  it('across the year end: 31 Dec seen on 2 Jan is current, 20 Dec is last month', () => {
+    expect(monthClock(new Date(2027, 0, 2), '2026-12-31')).toMatchObject({ recordedDays: 2, recordedThroughLabel: null });
+    expect(monthClock(new Date(2027, 0, 2), '2026-12-20')).toMatchObject({ recordedDays: 0, recordedThroughLabel: '20 Dec' });
+  });
+
+  it('an over budget still reads over, and the summary says what is left as of the date', () => {
+    const c = monthClock(nov26, '2026-11-10');
+    expect(describePace(budgetPace(6000, 5000, c), c, money)).toEqual({ main: '₹1,000 over', sub: '₹0 left to spend' });
+    const all = overallPace([{ spentThisMonth: 3000, monthlyLimit: 10000 }, { spentThisMonth: 6000, monthlyLimit: 5000 }], c);
+    expect(overallSummary(9000, 15000, all, c, money)).toBe(
+      '₹9,000 spent of ₹15,000. ₹7,000 left in your budgets as of 10 Nov. At this pace ₹27,000 by 30 Nov.',
+    );
+    expect(all.safePerDay).toBe(0);
+  });
+
+  it('says nothing when the figures are current', () => {
+    expect(recordedNote(monthClock(nov26, '2026-11-25'))).toBeNull();
   });
 });
 

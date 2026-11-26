@@ -7,6 +7,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useFocusEffect, useNavigation, useRoute, useScrollToTop, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { budgetsQueryKey } from '../lib/budgetsQueryKey';
 import { hapticError, hapticSelectionIfChanged, hapticSuccess } from '../lib/haptics';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -196,11 +197,11 @@ export function DashboardScreen() {
     staleTime: 60_000,
   });
 
-  // Phase 4 (Medium-Tier Parity). Same ['budgets'] key usePrefetchAdjacentScreens already
+  // Phase 4 (Medium-Tier Parity). Same budgets key usePrefetchAdjacentScreens already
   // prefetches on mount, so this reads that warm cache rather than firing a second request. Kept
   // out of the useQueries block above for the same reason reviewSinglesQ/reviewGroupsQ are below.
   const budgetsQ = useQuery({
-    queryKey: ['budgets'],
+    queryKey: budgetsQueryKey(),
     queryFn: () => budgetsApi.list(),
   });
 

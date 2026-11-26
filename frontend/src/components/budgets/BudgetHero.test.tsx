@@ -29,7 +29,8 @@ describe('BudgetHero', () => {
     expect(screen.getByText('Spent of ₹29,000')).toBeInTheDocument();
     expect(screen.getByText('₹22,700')).toBeInTheDocument();
     expect(screen.getByText('57% of the month gone, 78% of budget used')).toBeInTheDocument();
-    expect(screen.getByText('₹484')).toBeInTheDocument();
+    // Per budget: Shopping's ₹2,400 overspend does not eat the other budgets' room (was ₹484).
+    expect(screen.getByText('₹667')).toBeInTheDocument();
     expect(screen.getByText('13 days left · across all budgets')).toBeInTheDocument();
     expect(screen.getByText('At this pace by 30 Nov')).toBeInTheDocument();
     expect(screen.getByText('₹40,059')).toBeInTheDocument();
@@ -48,6 +49,18 @@ describe('BudgetHero', () => {
     expect(screen.queryByText('/ day')).not.toBeInTheDocument();
   });
 
+  it('statements that stop short of today: what is left as of then, never an amount per day', () => {
+    const today = new Date(2026, 10, 26);
+    const clock = monthClock(today, '2026-11-10');
+    const budgets = [{ spentThisMonth: 3000, monthlyLimit: 10000 }, { spentThisMonth: 6000, monthlyLimit: 5000 }];
+    render(<BudgetHero totalSpent={9000} totalLimit={15000} overall={overallPace(budgets, clock)} clock={clock} money={money} />);
+    expect(screen.getByText('Left as of 10 Nov')).toBeInTheDocument();
+    expect(screen.getByText('₹7,000')).toBeInTheDocument();
+    expect(screen.getByText('Across all budgets')).toBeInTheDocument();
+    expect(screen.queryByText('/ day')).not.toBeInTheDocument();
+    expect(screen.queryByText('Safe to spend')).not.toBeInTheDocument();
+  });
+
   it('draws no spent arc when nothing is spent yet (a round cap would show a stray dot)', () => {
     renderHero([{ spentThisMonth: 0, monthlyLimit: 3000 }], new Date(2026, 10, 17));
     expect(screen.queryByTestId('spent-arc')).not.toBeInTheDocument();
@@ -57,7 +70,7 @@ describe('BudgetHero', () => {
   it('gives screen readers one summary of the three figures', () => {
     renderHero(SAMPLE, new Date(2026, 10, 17));
     expect(screen.getByRole('group', {
-      name: '₹22,700 spent of ₹29,000. ₹484 a day safe for 13 days. At this pace ₹40,059 by 30 Nov.',
+      name: '₹22,700 spent of ₹29,000. ₹667 a day safe for 13 days. At this pace ₹40,059 by 30 Nov.',
     })).toBeInTheDocument();
   });
 });

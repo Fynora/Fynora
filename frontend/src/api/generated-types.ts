@@ -7111,6 +7111,8 @@ export interface components {
             categoryName?: string;
             monthlyLimit?: number;
             spentThisMonth?: number;
+            /** Format: date */
+            spendRecordedThrough?: string;
         };
         RuleUpdateRequest: {
             field?: string;
