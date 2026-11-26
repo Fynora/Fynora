@@ -1,6 +1,7 @@
 package com.finora.service;
 
 import com.finora.activation.ReportingDay;
+import com.finora.dto.AdminDtos.RuleClashDto;
 import com.finora.dto.AdminDtos.RuleOverviewDto;
 import com.finora.dto.AdminDtos.RuleOverviewFilter;
 import com.finora.dto.AdminDtos.RuleOverviewRowDto;
@@ -59,14 +60,15 @@ public class AdminRuleOverviewService {
         List<CategoryRule> rules = ruleRepository.findByScopeOrderByPriorityAscComparisonValueAscIdAsc(CategoryRule.Scope.GLOBAL);
         Map<UUID, RuleStatsQuery.RuleStats> stats = statsQuery.perRule(today, since);
         RuleStatsQuery.Totals totals = statsQuery.totals(today, since);
+        Map<UUID, List<RuleClashes.Clash>> clashes = RuleClashes.find(rules);
 
         List<RuleOverviewRowDto> all = new ArrayList<>();
-        for (CategoryRule r : rules) all.add(row(r, stats.get(r.getId())));
+        for (CategoryRule r : rules) all.add(row(r, stats.get(r.getId()), clashes.getOrDefault(r.getId(), List.of())));
 
         int on = (int) rules.stream().filter(CategoryRule::isEnabled).count();
         int setsNothing = (int) all.stream().filter(AdminRuleOverviewService::setsNothing).count();
         RuleOverviewSummaryDto summary = new RuleOverviewSummaryDto(on, rules.size() - on,
-                totals.setByGlobalRulesLast30(), totals.allLast30(), setsNothing);
+                totals.setByGlobalRulesLast30(), totals.allLast30(), setsNothing, clashes.size());
 
         String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase(Locale.ROOT);
         List<RuleOverviewRowDto> listed = new ArrayList<>(all.stream()
@@ -75,6 +77,7 @@ public class AdminRuleOverviewService {
                     case ON -> r.rule().enabled();
                     case OFF -> !r.rule().enabled();
                     case SETS_NOTHING -> setsNothing(r);
+                    case CLASHES -> !r.clashes().isEmpty();
                 })
                 .filter(r -> needle == null || mentions(r.rule(), needle))
                 .toList());
@@ -97,7 +100,8 @@ public class AdminRuleOverviewService {
                         && (r.getField() == CategoryRule.Field.DESCRIPTION || r.getField() == CategoryRule.Field.MERCHANT))
                 .map(r -> new RuleTextDto(r.getField().name(), r.getOperator().name(), r.getComparisonValue()))
                 .toList();
-        return new RuleOverviewDto(summary, rows, texts, MIN_CUSTOMERS);
+        return new RuleOverviewDto(summary, rows, texts, MIN_CUSTOMERS,
+                statsQuery.overridesCountedSince(reportingDay.zone()).orElse(null));
     }
 
     /** Only these kinds record which transactions they decided (decision_rule_id). */
@@ -105,13 +109,18 @@ public class AdminRuleOverviewService {
         return type == CategoryRule.ActionType.ASSIGN_CATEGORY || type == CategoryRule.ActionType.MARK_INVESTMENT;
     }
 
-    private static RuleOverviewRowDto row(CategoryRule r, RuleStatsQuery.RuleStats s) {
+    private static RuleOverviewRowDto row(CategoryRule r, RuleStatsQuery.RuleStats s, List<RuleClashes.Clash> found) {
         RuleDto dto = RuleDto.from(r);
-        if (!tracked(r.getActionType())) return new RuleOverviewRowDto(dto, false, null, null, false, null);
+        List<RuleClashDto> clashes = found.stream()
+                .map(c -> new RuleClashDto(c.otherText(), c.otherCategory(), c.wins())).toList();
+        if (!tracked(r.getActionType())) {
+            return new RuleOverviewRowDto(dto, false, null, null, false, null, null, clashes);
+        }
         long transactions = s == null ? 0 : s.transactions();
         long customers = s == null ? 0 : s.customers();
         boolean few = customers > 0 && customers < MIN_CUSTOMERS;
-        return new RuleOverviewRowDto(dto, true, transactions, few ? null : customers, few, s == null ? 0 : s.last30());
+        return new RuleOverviewRowDto(dto, true, transactions, few ? null : customers, few, s == null ? 0 : s.last30(),
+                r.getOverrideCount(), clashes);
     }
 
     private static boolean setsNothing(RuleOverviewRowDto r) {

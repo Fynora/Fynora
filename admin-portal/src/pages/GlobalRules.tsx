@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ChevronRight, CircleSlash, ListFilter, Plus, Pencil, Sparkles, Trash2, FlaskConical, Check, X as XIcon } from 'lucide-react';
+import { ChevronRight, CircleSlash, Eye, ListFilter, Plus, Pencil, Sparkles, Split, Trash2, FlaskConical, Check, X as XIcon } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
 import { FormPanel } from '../components/FormPanel';
@@ -14,7 +14,7 @@ import { useNotify } from '../context/NotificationContext';
 import { adminMerchantsApi, adminRulesApi } from '../api/endpoints';
 import type { CreateRuleRequest, RuleDto, RuleOverviewFilter, RuleOverviewRowDto, RuleOverviewSort, RuleTextDto } from '../types';
 import { lastSeenLabel, toSortLabel } from '../lib/merchantCatalog';
-import { localDay, ruleMentionsName, shareLabel } from '../lib/ruleOverview';
+import { formatDay, localDay, ruleMentionsName, shareLabel } from '../lib/ruleOverview';
 import { ruleAmountRange } from '../lib/ruleAmountRange';
 
 // PAYEE: the payee name, money going out only -- see the backend's RuleEngineService.
@@ -111,14 +111,68 @@ function TestRulePanel({ field, operator, comparisonValue }: { field: string; op
   );
 }
 
+/** "What would this rule have caught?" over customers' real transactions -- counts only, nothing
+ *  saved (AdminRuleController /preview). The same matching code as the engine, so it never
+ *  disagrees with what the rule will do. A new rule only sorts transactions imported after it is
+ *  saved, so this says what it would have caught, not what it will change. Remounted (cleared)
+ *  whenever the rule's text changes, so a result never describes a different rule. */
+function PreviewRulePanel({ field, operator, comparisonValue, amountMin, amountMax }: {
+  field: string; operator: string; comparisonValue: string; amountMin?: number | null; amountMax?: number | null;
+}) {
+  const previewMutation = useMutation({
+    mutationFn: () => adminRulesApi.preview({
+      field, operator, comparisonValue,
+      ...(amountMin != null ? { amountMin } : {}),
+      ...(amountMax != null ? { amountMax } : {}),
+    }),
+  });
+  const r = previewMutation.data;
+  const atLeast = r?.capped ? 'at least ' : '';
+  return (
+    <div className="bg-bg border border-border rounded-lg p-3.5 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Eye size={13} className="text-primary" />
+        <h4 className="text-xs font-semibold text-ink">Preview on real transactions</h4>
+        <button
+          type="button"
+          disabled={!comparisonValue.trim() || previewMutation.isPending}
+          onClick={() => previewMutation.mutate()}
+          className="ml-auto text-xs font-semibold text-ink border border-border rounded-lg px-2.5 py-1 bg-card hover:bg-bg disabled:opacity-50"
+        >
+          {previewMutation.isPending ? 'Counting…' : 'Preview'}
+        </button>
+      </div>
+      {r && (
+        <p className="text-xs text-ink" role="status">
+          {r.transactions === 0
+            ? 'Would have matched no customer transaction.'
+            : `Would have matched ${atLeast}${r.transactions.toLocaleString('en-IN')} transactions from ${
+              r.fewCustomers ? 'fewer than 3' : `${atLeast}${(r.customers ?? 0).toLocaleString('en-IN')}`} customers: ${
+              r.toSort.toLocaleString('en-IN')} still to sort, ${r.chosenByCustomers.toLocaleString('en-IN')} with a category the customer chose.`}
+        </p>
+      )}
+      {previewMutation.isError && (
+        <p className="text-xs text-danger">{errorMessage(previewMutation.error, 'Could not count the matches.')}</p>
+      )}
+      <p className="text-[11px] text-muted">
+        A new rule sorts transactions imported after it is saved; it does not change these. A customer&apos;s own
+        rules and choices still come first.
+      </p>
+    </div>
+  );
+}
+
 /** Create/edit form for a single GLOBAL-scope rule -- applies to every user's auto-categorization,
  *  not just one account's (see RuleService's class comment on why this is a separate admin path
  *  from the self-service USER-scope rules every account already manages for itself). */
 function RuleForm({
-  initial, editing, onCancel, onSubmit, submitting, error,
+  initial, editing, onCancel, onSubmit, submitting, error, amountMin, amountMax,
 }: {
   initial: CreateRuleRequest;
   editing: boolean;
+  /** An existing rule's amount range (set outside this form), so its preview counts what it really matches. */
+  amountMin?: number | null;
+  amountMax?: number | null;
   onCancel: () => void;
   onSubmit: (values: CreateRuleRequest) => void;
   submitting: boolean;
@@ -213,6 +267,14 @@ function RuleForm({
       </div>
 
       <TestRulePanel field={form.field} operator={form.operator} comparisonValue={form.comparisonValue} />
+      <PreviewRulePanel
+        key={`${form.field}|${form.operator}|${form.comparisonValue}`}
+        field={form.field}
+        operator={form.operator}
+        comparisonValue={form.comparisonValue}
+        amountMin={amountMin}
+        amountMax={amountMax}
+      />
     </FormPanel>
   );
 }
@@ -224,6 +286,7 @@ const FILTERS: { value: RuleOverviewFilter; label: string }[] = [
   { value: 'ON', label: 'On' },
   { value: 'OFF', label: 'Off' },
   { value: 'SETS_NOTHING', label: 'Sets nothing' },
+  { value: 'CLASHES', label: 'Clashes' },
 ];
 
 const SORTS: { value: RuleOverviewSort; label: string }[] = [
@@ -391,15 +454,30 @@ function GlobalRulesContent() {
   const columns: DataTableColumn<RuleOverviewRowDto>[] = [
     {
       header: 'Rule',
-      render: ({ rule }) => (
-        <div className="flex items-center gap-2">
-          <ListFilter size={13} className="text-primary flex-shrink-0" />
-          <span className="text-ink">
-            {rule.field} {rule.operator.replace('_', ' ').toLowerCase()} "{rule.comparisonValue}"
-            {ruleAmountRange(rule.amountMin, rule.amountMax) && (
-              <span className="text-muted"> · amount {ruleAmountRange(rule.amountMin, rule.amountMax)}</span>
-            )}
-          </span>
+      render: ({ rule, clashes }) => (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <ListFilter size={13} className="text-primary flex-shrink-0" />
+            <span className="text-ink">
+              {rule.field} {rule.operator.replace('_', ' ').toLowerCase()} "{rule.comparisonValue}"
+              {ruleAmountRange(rule.amountMin, rule.amountMax) && (
+                <span className="text-muted"> · amount {ruleAmountRange(rule.amountMin, rule.amountMax)}</span>
+              )}
+            </span>
+          </div>
+          {clashes.map((c) => (
+            <p
+              key={c.otherRule}
+              className="flex items-start gap-1 text-xs text-warning pl-5"
+              title={`Every transaction one of these rules matches, the other matches too, and they set different categories. The rule checked first sets them.`}
+            >
+              <Split size={12} className="flex-shrink-0 mt-0.5" />
+              <span>
+                Clashes with {c.otherRule}{c.otherCategory ? ` → ${c.otherCategory}` : ''}.{' '}
+                {c.wins ? 'This one wins.' : 'That one wins.'}
+              </span>
+            </p>
+          ))}
         </div>
       ),
     },
@@ -437,6 +515,11 @@ function GlobalRulesContent() {
           {rule.matchCount.toLocaleString('en-IN')}
         </span>
       ),
+    },
+    {
+      header: 'Changed by customers',
+      cellClassName: 'text-muted',
+      render: (r) => (r.tracked ? (r.overrides ?? 0).toLocaleString('en-IN') : untracked),
     },
     {
       header: 'Status',
@@ -490,11 +573,12 @@ function GlobalRulesContent() {
   const empty = q
     ? `No global rule matches "${q}".`
     : filter === 'SETS_NOTHING' ? 'Every rule that is on sets at least one transaction.'
+      : filter === 'CLASHES' ? 'No two rules clash.'
       : filter === 'OFF' ? 'No rule is switched off.' : 'No global rules yet.';
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           icon={ListFilter}
           label="Rules on"
@@ -513,6 +597,13 @@ function GlobalRulesContent() {
           tone={summary && summary.setsNothing > 0 ? 'warning' : 'default'}
           value={isLoading ? loadingValue : summary ? summary.setsNothing : '—'}
           hint="On, but no customer transaction has its category from them today"
+        />
+        <StatCard
+          icon={Split}
+          label="Clashing rules"
+          tone={summary && summary.clashing > 0 ? 'warning' : 'default'}
+          value={isLoading ? loadingValue : summary ? summary.clashing : '—'}
+          hint="Overlap with another rule that sets a different category"
         />
       </div>
 
@@ -579,6 +670,8 @@ function GlobalRulesContent() {
             priority: editing.priority,
           }}
           editing
+          amountMin={editing.amountMin}
+          amountMax={editing.amountMax}
           submitting={updateMutation.isPending}
           error={formError}
           onCancel={() => {
@@ -655,7 +748,9 @@ function GlobalRulesContent() {
           {isFetching && !isLoading ? 'Updating… ' : ''}
           Sets now: customer transactions whose category comes from the rule today, leaving out duplicates,
           replaced statements, deleted accounts and staff accounts. A transaction a customer re-categorised
-          no longer counts.
+          no longer counts. Changed by customers: categories a rule set that the customer then changed
+          {data?.overridesCountedSince ? `, counted since ${formatDay(data.overridesCountedSince)}` : ''}; earlier changes
+          were not recorded.
         </p>
       </div>
 

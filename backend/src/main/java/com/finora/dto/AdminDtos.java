@@ -588,23 +588,42 @@ public class AdminDtos {
 
     // --- Global Rules overview (AdminRuleOverviewService): what each global rule does today.
 
-    public enum RuleOverviewFilter { ALL, ON, OFF, SETS_NOTHING }
+    public enum RuleOverviewFilter { ALL, ON, OFF, SETS_NOTHING, CLASHES }
 
     /** ORDER is the order the engine checks global rules in: priority, then text, then id. */
     public enum RuleOverviewSort { ORDER, TRANSACTIONS, LAST_MATCHED }
 
     /** One rule and what it sets today. {@code tracked} is false for rule kinds that record no
      *  per-transaction decision (MARK_TRANSFER, ADD_TAG, MARK_SUBSCRIPTION); their live numbers are
-     *  null. {@code customers} is null and {@code fewCustomers} true when 1 or 2 customers. */
+     *  null. {@code customers} is null and {@code fewCustomers} true when 1 or 2 customers.
+     *  {@code overrides}: categories this rule set that customers changed since V338 (null untracked). */
     public record RuleOverviewRowDto(com.finora.rules.RuleDto rule, boolean tracked, Long transactions,
-                                     Long customers, boolean fewCustomers, Long last30) {}
+                                     Long customers, boolean fewCustomers, Long last30, Long overrides,
+                                     List<RuleClashDto> clashes) {}
+
+    /** Another enabled category rule that matches every text this one matches (or the other way
+     *  round) but sets a different category. {@code wins}: this rule is checked first, so it sets
+     *  those; otherwise the other one does. See RuleClashes. */
+    public record RuleClashDto(String otherRule, String otherCategory, boolean wins) {}
 
     /** {@code setsNothing}: enabled, tracked rules that set no customer transaction today. */
-    public record RuleOverviewSummaryDto(int on, int off, long setByRulesLast30, long allLast30, int setsNothing) {}
+    public record RuleOverviewSummaryDto(int on, int off, long setByRulesLast30, long allLast30, int setsNothing,
+                                         int clashing) {}
 
     /** An enabled ASSIGN_CATEGORY rule on DESCRIPTION or MERCHANT, for "a rule mentions this name". */
     public record RuleTextDto(String field, String operator, String value) {}
 
+    /** {@code overridesCountedSince}: the day customers' changes started being counted (V338); null
+     *  where that migration has no history row. */
     public record RuleOverviewDto(RuleOverviewSummaryDto summary, PagedResponse<RuleOverviewRowDto> rows,
-                                  List<RuleTextDto> categoryRuleTexts, int minCustomers) {}
+                                  List<RuleTextDto> categoryRuleTexts, int minCustomers,
+                                  LocalDate overridesCountedSince) {}
+
+    /** What a rule typed in the admin form would have caught among customers' existing transactions
+     *  (AdminRulePreviewService): counts only. {@code customers} is null with {@code fewCustomers}
+     *  true for 1 or 2. {@code toSort}: of those, still waiting to be sorted. {@code chosenByCustomers}:
+     *  of those, a category the customer chose themselves. {@code capped}: more rows looked like
+     *  candidates than were checked, so every figure is a lower bound. */
+    public record RulePreviewDto(long transactions, Long customers, boolean fewCustomers, long toSort,
+                                 long chosenByCustomers, boolean capped) {}
 }

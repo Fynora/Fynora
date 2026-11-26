@@ -84,7 +84,7 @@ class AdminRuleOverviewServiceTest {
         RuleOverviewDto dto = run(null, RuleOverviewFilter.ALL, RuleOverviewSort.ORDER);
 
         // ajio only: a disabled rule and an untracked one are never "sets nothing".
-        assertThat(dto.summary()).isEqualTo(new RuleOverviewSummaryDto(3, 1, 40, 200, 1));
+        assertThat(dto.summary()).isEqualTo(new RuleOverviewSummaryDto(3, 1, 40, 200, 1, 0));
         assertThat(dto.minCustomers()).isEqualTo(3);
     }
 
@@ -177,5 +177,32 @@ class AdminRuleOverviewServiceTest {
         assertThat(run(null, RuleOverviewFilter.ALL, RuleOverviewSort.ORDER).categoryRuleTexts()).containsExactly(
                 new RuleTextDto("DESCRIPTION", "CONTAINS", "amazon"),
                 new RuleTextDto("MERCHANT", "EQUALS", "Zomato"));
+    }
+
+    @Test
+    void marksClashesBothWaysFiltersThemAndCountsCustomerChanges() {
+        CategoryRule amazon = rule("amazon", CategoryRule.ActionType.ASSIGN_CATEGORY, true, null, 5, 3);
+        rule("amazon prime", CategoryRule.ActionType.ASSIGN_CATEGORY, true, null, 0, 0).setActionValue("Entertainment");
+        rule("ajio", CategoryRule.ActionType.ASSIGN_CATEGORY, true, null, 0, 0);
+        org.springframework.test.util.ReflectionTestUtils.setField(amazon, "overrideCount", 7L);
+        when(query.overridesCountedSince(any())).thenReturn(java.util.Optional.of(TODAY.minusDays(3)));
+
+        RuleOverviewDto all = run(null, RuleOverviewFilter.ALL, RuleOverviewSort.ORDER);
+        List<RuleOverviewRowDto> rows = all.rows().content();
+        assertThat(rows.get(0).clashes()).containsExactly(
+                new com.finora.dto.AdminDtos.RuleClashDto("DESCRIPTION contains \"amazon prime\"", "Entertainment", true));
+        assertThat(rows.get(1).clashes()).containsExactly(
+                new com.finora.dto.AdminDtos.RuleClashDto("DESCRIPTION contains \"amazon\"", "Shopping", false));
+        assertThat(rows.get(2).clashes()).isEmpty();
+        assertThat(rows.get(0).overrides()).isEqualTo(7L);
+        assertThat(all.summary().clashing()).isEqualTo(2);
+        assertThat(all.overridesCountedSince()).isEqualTo(TODAY.minusDays(3));
+        assertThat(values(run(null, RuleOverviewFilter.CLASHES, RuleOverviewSort.ORDER))).containsExactly("amazon", "amazon prime");
+    }
+
+    @Test
+    void anUntrackedRuleHasNoCustomerChangeCount() {
+        rule("salary", CategoryRule.ActionType.ADD_TAG, true, null, 0, 0);
+        assertThat(run(null, RuleOverviewFilter.ALL, RuleOverviewSort.ORDER).rows().content().get(0).overrides()).isNull();
     }
 }

@@ -31,13 +31,18 @@ public class RuleStatsQuery {
     /** Customer transactions dated in the window: those a global rule set, and all of them. */
     public record Totals(long setByGlobalRulesLast30, long allLast30) {}
 
-    private static final String CUSTOMER_ROWS = """
+    /** The customer-transaction joins (aliases t, u, a) and conditions ({@code :today}), shared with
+     *  the admin rule preview so both count the same rows. */
+    static final String CUSTOMER_JOINS = """
             FROM transactions t
             JOIN users u ON u.id = t.user_id AND u.account_scope = 'USER' AND u.deleted_at IS NULL
             JOIN accounts a ON a.id = t.account_id AND a.deleted_at IS NULL
+            """;
+    static final String CUSTOMER_WHERE = """
             WHERE t.deleted_at IS NULL AND t.is_duplicate_of IS NULL
               AND t.reconciliation_status <> 'SUPERSEDED' AND t.txn_date <= :today
             """;
+    private static final String CUSTOMER_ROWS = CUSTOMER_JOINS + CUSTOMER_WHERE;
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -67,6 +72,14 @@ public class RuleStatsQuery {
                         + CUSTOMER_ROWS + " AND t.txn_date >= :since",
                 params(today, since),
                 (rs, i) -> new Totals(rs.getLong("by_rules"), rs.getLong("all_rows")));
+    }
+
+    /** The reporting day V338 (customer changes counted) was applied, if it has a history row. */
+    public java.util.Optional<LocalDate> overridesCountedSince(java.time.ZoneId zone) {
+        java.time.OffsetDateTime at = jdbc.getJdbcTemplate().queryForObject(
+                "SELECT max(installed_on)::timestamptz FROM flyway_schema_history WHERE version = '338' AND success",
+                java.time.OffsetDateTime.class);
+        return java.util.Optional.ofNullable(at).map(t -> t.atZoneSameInstant(zone).toLocalDate());
     }
 
     private static MapSqlParameterSource params(LocalDate today, LocalDate since) {

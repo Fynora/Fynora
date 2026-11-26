@@ -92,4 +92,15 @@ public record RuleDto(
     ) {}
 
     public record TestResult(boolean matches) {}
+
+    /** A rule as typed in the admin form, to count the real transactions it would have caught
+     *  (AdminRulePreviewService). Nothing is saved. */
+    @Schema(name = "RulePreviewRequest")
+    public record PreviewRequest(
+            @NotNull(message = "Field is required") String field,
+            @NotNull(message = "Operator is required") String operator,
+            @NotBlank(message = "Comparison value is required") String comparisonValue,
+            BigDecimal amountMin,
+            BigDecimal amountMax
+    ) {}
 }

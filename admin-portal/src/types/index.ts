@@ -605,7 +605,7 @@ export interface RuleDto {
 
 // --- Global Rules overview (AdminRuleOverviewService): what each global rule does today ---
 
-export type RuleOverviewFilter = 'ALL' | 'ON' | 'OFF' | 'SETS_NOTHING';
+export type RuleOverviewFilter = 'ALL' | 'ON' | 'OFF' | 'SETS_NOTHING' | 'CLASHES';
 export type RuleOverviewSort = 'ORDER' | 'TRANSACTIONS' | 'LAST_MATCHED';
 
 /** tracked is false for rule kinds that record no per-transaction decision (MARK_TRANSFER, ADD_TAG,
@@ -618,6 +618,17 @@ export interface RuleOverviewRowDto {
   customers: number | null;
   fewCustomers: boolean;
   last30: number | null;
+  /** Categories this rule set that customers changed, counted since overridesCountedSince; null untracked. */
+  overrides: number | null;
+  clashes: RuleClashDto[];
+}
+
+/** Another enabled category rule matching every text this one matches (or the other way round) with a
+ *  different category. wins: this rule is checked first, so it sets those. */
+export interface RuleClashDto {
+  otherRule: string;
+  otherCategory: string | null;
+  wins: boolean;
 }
 
 export interface RuleOverviewSummaryDto {
@@ -626,6 +637,7 @@ export interface RuleOverviewSummaryDto {
   setByRulesLast30: number;
   allLast30: number;
   setsNothing: number;
+  clashing: number;
 }
 
 /** An enabled ASSIGN_CATEGORY rule on DESCRIPTION or MERCHANT. */
@@ -640,6 +652,27 @@ export interface RuleOverviewDto {
   rows: PagedResponse<RuleOverviewRowDto>;
   categoryRuleTexts: RuleTextDto[];
   minCustomers: number;
+  /** The day customers' changes started being counted; null when unknown. */
+  overridesCountedSince: string | null;
+}
+
+export interface RulePreviewRequest {
+  field: string;
+  operator: string;
+  comparisonValue: string;
+  amountMin?: number | null;
+  amountMax?: number | null;
+}
+
+/** What a typed rule would have caught among customers' existing transactions; counts only.
+ *  capped: more candidates than were checked, so every figure is a lower bound. */
+export interface RulePreviewDto {
+  transactions: number;
+  customers: number | null;
+  fewCustomers: boolean;
+  toSort: number;
+  chosenByCustomers: number;
+  capped: boolean;
 }
 
 export interface CreateRuleRequest {

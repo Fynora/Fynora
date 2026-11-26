@@ -6746,6 +6746,36 @@
                 }
             }
         },
+        "/api/v1/admin/rules/preview": {
+            "post": {
+                "tags": [
+                    "admin-rule-controller"
+                ],
+                "operationId": "preview",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RulePreviewRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseRulePreviewDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/roles": {
             "get": {
                 "tags": [
@@ -12909,7 +12939,8 @@
                                 "ALL",
                                 "ON",
                                 "OFF",
-                                "SETS_NOTHING"
+                                "SETS_NOTHING",
+                                "CLASHES"
                             ]
                         }
                     },
@@ -23553,6 +23584,87 @@
                     }
                 }
             },
+            "RulePreviewRequest": {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string"
+                    },
+                    "operator": {
+                        "type": "string"
+                    },
+                    "comparisonValue": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "amountMin": {
+                        "type": "number"
+                    },
+                    "amountMax": {
+                        "type": "number"
+                    }
+                },
+                "required": [
+                    "comparisonValue",
+                    "field",
+                    "operator"
+                ]
+            },
+            "ApiResponseRulePreviewDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/RulePreviewDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "RulePreviewDto": {
+                "type": "object",
+                "properties": {
+                    "transactions": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "customers": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "fewCustomers": {
+                        "type": "boolean"
+                    },
+                    "toSort": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "chosenByCustomers": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "capped": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "CreateRoleRequest": {
                 "type": "object",
                 "properties": {
@@ -33005,6 +33117,20 @@
                     }
                 }
             },
+            "RuleClashDto": {
+                "type": "object",
+                "properties": {
+                    "otherRule": {
+                        "type": "string"
+                    },
+                    "otherCategory": {
+                        "type": "string"
+                    },
+                    "wins": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "RuleOverviewDto": {
                 "type": "object",
                 "properties": {
@@ -33023,6 +33149,10 @@
                     "minCustomers": {
                         "type": "integer",
                         "format": "int32"
+                    },
+                    "overridesCountedSince": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },
@@ -33049,6 +33179,16 @@
                     "last30": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "overrides": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "clashes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RuleClashDto"
+                        }
                     }
                 }
             },
@@ -33072,6 +33212,10 @@
                         "format": "int64"
                     },
                     "setsNothing": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "clashing": {
                         "type": "integer",
                         "format": "int32"
                     }

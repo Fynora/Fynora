@@ -296,6 +296,10 @@ class AdminRuleControllerIT extends AbstractIntegrationTest {
         assertThat(rows.get(0).get("transactions").asLong()).isZero();
         assertThat(data.get("minCustomers").asInt()).isEqualTo(3);
         assertThat(data.get("summary").get("setsNothing").asInt()).isPositive();
+        // V338 ran in this database, so customer changes have a "counted since" day.
+        assertThat(data.get("overridesCountedSince").isTextual()).isTrue();
+        assertThat(rows.get(0).get("overrides").asLong()).isZero();
+        assertThat(rows.get(0).get("clashes").isArray()).isTrue();
 
         ResponseEntity<String> forbidden = restTemplate.exchange("/api/v1/admin/rules/overview", HttpMethod.GET,
                 new HttpEntity<>(bearerFor(createUser("USER"))), String.class);
@@ -304,5 +308,46 @@ class AdminRuleControllerIT extends AbstractIntegrationTest {
         ResponseEntity<String> badSize = restTemplate.exchange("/api/v1/admin/rules/overview?size=101", HttpMethod.GET,
                 new HttpEntity<>(headers), String.class);
         assertThat(badSize.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    /** The test panel tests a GLOBAL rule, so it must skip a keyword inside a UPI handle exactly as
+     *  the saved rule does; it used to say "matches". */
+    @Test
+    void testEndpoint_skipsAKeywordInsideAUpiHandleLikeASavedGlobalRule() throws Exception {
+        HttpHeaders headers = bearerFor(createUser("ADMIN"));
+        String body = """
+                {"field":"DESCRIPTION","operator":"CONTAINS","comparisonValue":"airtel",
+                 "sampleDescription":"%s"}
+                """;
+
+        ResponseEntity<String> inHandle = restTemplate.exchange("/api/v1/admin/rules/test", HttpMethod.POST,
+                new HttpEntity<>(body.formatted("UPI/ZEPTO/zepto@airtel/payment"), headers), String.class);
+        ResponseEntity<String> named = restTemplate.exchange("/api/v1/admin/rules/test", HttpMethod.POST,
+                new HttpEntity<>(body.formatted("AIRTEL PREPAID RECHARGE"), headers), String.class);
+
+        assertThat(mapper.readTree(inHandle.getBody()).get("data").get("matches").asBoolean()).isFalse();
+        assertThat(mapper.readTree(named.getBody()).get("data").get("matches").asBoolean()).isTrue();
+    }
+
+    @Test
+    void preview_countsForAnAdminAndRefusesAPlainUser() throws Exception {
+        String body = """
+                {"field":"DESCRIPTION","operator":"CONTAINS","comparisonValue":"preview-it-%s"}
+                """.formatted(UUID.randomUUID());
+        ResponseEntity<String> ok = restTemplate.exchange("/api/v1/admin/rules/preview", HttpMethod.POST,
+                new HttpEntity<>(body, bearerFor(createUser("ADMIN"))), String.class);
+        assertThat(ok.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(ok.getBody()).get("data");
+        assertThat(data.get("transactions").asLong()).isZero();
+        assertThat(data.get("capped").asBoolean()).isFalse();
+
+        ResponseEntity<String> forbidden = restTemplate.exchange("/api/v1/admin/rules/preview", HttpMethod.POST,
+                new HttpEntity<>(body, bearerFor(createUser("USER"))), String.class);
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<String> blank = restTemplate.exchange("/api/v1/admin/rules/preview", HttpMethod.POST,
+                new HttpEntity<>("{\"field\":\"DESCRIPTION\",\"operator\":\"CONTAINS\",\"comparisonValue\":\" \"}",
+                        bearerFor(createUser("ADMIN"))), String.class);
+        assertThat(blank.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 }
