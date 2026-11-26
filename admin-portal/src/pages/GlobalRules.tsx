@@ -1,15 +1,20 @@
-import { useId, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ListFilter, Plus, Pencil, Trash2, FlaskConical, Check, X as XIcon } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { ChevronRight, CircleSlash, ListFilter, Plus, Pencil, Sparkles, Trash2, FlaskConical, Check, X as XIcon } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
 import { FormPanel } from '../components/FormPanel';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Pagination } from '../components/Pagination';
+import { StatCard } from '../components/StatCard';
+import { useAdminAuth } from '../context/AdminAuthContext';
 import { useNotify } from '../context/NotificationContext';
-import { adminRulesApi } from '../api/endpoints';
-import type { CreateRuleRequest, RuleDto } from '../types';
+import { adminMerchantsApi, adminRulesApi } from '../api/endpoints';
+import type { CreateRuleRequest, RuleDto, RuleOverviewFilter, RuleOverviewRowDto, RuleOverviewSort, RuleTextDto } from '../types';
+import { lastSeenLabel, toSortLabel } from '../lib/merchantCatalog';
+import { localDay, ruleMentionsName, shareLabel } from '../lib/ruleOverview';
 import { ruleAmountRange } from '../lib/ruleAmountRange';
 
 // PAYEE: the payee name, money going out only -- see the backend's RuleEngineService.
@@ -212,28 +217,137 @@ function RuleForm({
   );
 }
 
+const SEARCH_DELAY_MS = 300;
+
+const FILTERS: { value: RuleOverviewFilter; label: string }[] = [
+  { value: 'ALL', label: 'All' },
+  { value: 'ON', label: 'On' },
+  { value: 'OFF', label: 'Off' },
+  { value: 'SETS_NOTHING', label: 'Sets nothing' },
+];
+
+const SORTS: { value: RuleOverviewSort; label: string }[] = [
+  { value: 'ORDER', label: 'Order checked' },
+  { value: 'TRANSACTIONS', label: 'Transactions set' },
+  { value: 'LAST_MATCHED', label: 'Last matched' },
+];
+
+const UNTRACKED_NOTE = "This kind of rule doesn't record which transactions it changed.";
+
+const NEEDS_A_RULE_SIZE = 10;
+
+/** The merchant names customers still sort by hand most (Merchant Intelligence's "Needs sorting"
+ *  list), each a click away from a rule. Only for admins who may see that list (MERCHANT_MANAGE). */
+function NeedsARulePanel({ ruleTexts, onCreate }: { ruleTexts: RuleTextDto[]; onCreate: (name: string) => void }) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['admin-rules-needs-a-rule'],
+    queryFn: () => adminMerchantsApi.catalog({ filter: 'NEEDS_SORTING', sort: 'CUSTOMERS', page: 0, size: NEEDS_A_RULE_SIZE }),
+  });
+  const rows = data?.rows.content ?? [];
+  return (
+    <section aria-labelledby="needs-a-rule" className="bg-card border border-border rounded-xl p-4 space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="needs-a-rule" className="text-sm font-semibold text-ink">Needs a rule</h2>
+        <Link to="/merchants" className="text-xs text-muted underline hover:text-ink">All in Merchant Intelligence</Link>
+      </div>
+      <p className="text-xs text-muted">
+        Merchants where {data?.needsSortingPct ?? 20}% or more of purchases are still sorted by hand, bought from by{' '}
+        {data?.minCustomers ?? 3} or more customers, most customers first.
+      </p>
+      {isLoading ? (
+        <p className="text-sm text-muted">Loading…</p>
+      ) : error && !data ? (
+        <p className="text-sm text-danger">Couldn&apos;t load the merchants that need a rule.</p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted">No merchant needs a rule right now.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {rows.map((m) => {
+            const mentioned = ruleMentionsName(ruleTexts, m.name);
+            return (
+              <li key={m.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <span className="font-medium text-ink min-w-0 break-words">{m.name}</span>
+                <span className="text-xs text-muted">
+                  {m.customers} customers · {toSortLabel(m.toSortPurchases, m.purchases)} still to sort
+                </span>
+                {mentioned && (
+                  <span
+                    className="text-[11px] rounded-md px-1.5 py-0.5 bg-bg text-muted border border-border"
+                    title="An enabled global rule already has this name in its text. Customers' own rules and choices come first, so another rule may not help."
+                  >
+                    a rule mentions this name
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onCreate(m.name)}
+                  className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-ink border border-border rounded-lg px-2.5 py-1 hover:bg-bg"
+                >
+                  <Plus size={12} /> Create rule
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function GlobalRulesContent() {
   const queryClient = useQueryClient();
   const notify = useNotify();
-  const [showCreate, setShowCreate] = useState(false);
+  const { hasPermission } = useAdminAuth();
+  const [createInitial, setCreateInitial] = useState<CreateRuleRequest | null>(null);
   const [editing, setEditing] = useState<RuleDto | null>(null);
   const [confirmDeleteRule, setConfirmDeleteRule] = useState<RuleDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState<RuleOverviewFilter>('ALL');
+  const [sort, setSort] = useState<RuleOverviewSort>('ORDER');
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [showHelp, setShowHelp] = useState(false);
+  const today = useMemo(() => new Date(), []);
 
-  const { data: rules, isLoading, error: loadError } = useQuery({
-    queryKey: ['admin-rules', page],
-    queryFn: () => adminRulesApi.list(page, PAGE_SIZE),
+  // Search waits for a pause in typing, then starts from the first page -- only when the text
+  // really changed, so opening the page never undoes a page the admin moved to.
+  useEffect(() => {
+    const next = search.trim();
+    if (next === q) return;
+    const id = setTimeout(() => { setQ(next); setPage(0); }, SEARCH_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [search, q]);
+
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: ['admin-rules', 'overview', filter, sort, q, page],
+    queryFn: () => adminRulesApi.overview({ q: q || undefined, filter, sort, page, size: PAGE_SIZE }),
+    placeholderData: keepPreviousData,
   });
+  // The list can shrink between loads (a filter, a delete); a page past its end moves to the last page.
+  const lastPage = data ? data.rows.totalPages - 1 : 0;
+  useEffect(() => {
+    if (data && !isFetching && lastPage >= 0 && page > lastPage) setPage(lastPage);
+  }, [data, isFetching, lastPage, page]);
+  // A failed refresh keeps what is on screen; only a load with nothing to show is an error.
+  const loadError = data ? null : error;
+  const summary = data?.summary;
+  const min = data?.minCustomers ?? 3;
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['admin-rules'] });
   }
 
+  function openCreate(initial: CreateRuleRequest) {
+    setEditing(null);
+    setCreateInitial(initial);
+    setFormError(null);
+  }
+
   const createMutation = useMutation({
     mutationFn: (values: CreateRuleRequest) => adminRulesApi.create(values),
     onSuccess: () => {
-      setShowCreate(false);
+      setCreateInitial(null);
       setFormError(null);
       invalidate();
       notify.success('Rule created.');
@@ -266,20 +380,18 @@ function GlobalRulesContent() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminRulesApi.delete(id),
     onSuccess: () => {
-      // Deleting the last row on a page beyond the first would otherwise leave the admin
-      // stranded on a now-empty page -- back off to the previous one so the list they land on
-      // actually has something in it, same as Pagination.tsx never rendering "Page 2 of 1".
-      setPage((p) => (p > 0 && (rules?.content.length ?? 0) <= 1 ? p - 1 : p));
       invalidate();
       notify.success('Rule deleted.');
     },
     onError: (err: any) => notify.error(errorMessage(err, 'Failed to delete this rule.')),
   });
 
-  const columns: DataTableColumn<RuleDto>[] = [
+  const untracked = <span title={UNTRACKED_NOTE} aria-label={UNTRACKED_NOTE}>—</span>;
+
+  const columns: DataTableColumn<RuleOverviewRowDto>[] = [
     {
       header: 'Rule',
-      render: (rule) => (
+      render: ({ rule }) => (
         <div className="flex items-center gap-2">
           <ListFilter size={13} className="text-primary flex-shrink-0" />
           <span className="text-ink">
@@ -294,13 +406,41 @@ function GlobalRulesContent() {
     {
       header: 'Action',
       cellClassName: 'text-muted',
-      render: (rule) => `${rule.actionType}${rule.actionValue ? `: ${rule.actionValue}` : ''}`,
+      render: ({ rule }) => `${rule.actionType}${rule.actionValue ? `: ${rule.actionValue}` : ''}`,
     },
-    { header: 'Priority', render: (rule) => rule.priority, cellClassName: 'text-muted' },
-    { header: 'Matches', render: (rule) => rule.matchCount, cellClassName: 'text-muted' },
+    { header: 'Priority', render: ({ rule }) => rule.priority, cellClassName: 'text-muted' },
+    {
+      header: 'Sets now',
+      cellClassName: 'text-ink',
+      render: (r) => (r.tracked ? (r.transactions ?? 0).toLocaleString('en-IN') : untracked),
+    },
+    {
+      header: 'Customers',
+      cellClassName: 'text-muted',
+      render: (r) => (!r.tracked ? untracked : r.fewCustomers ? `fewer than ${min}` : (r.customers ?? 0).toLocaleString('en-IN')),
+    },
+    {
+      header: 'Last 30 days',
+      cellClassName: 'text-muted',
+      render: (r) => (r.tracked ? (r.last30 ?? 0).toLocaleString('en-IN') : untracked),
+    },
+    {
+      header: 'Last matched',
+      cellClassName: 'text-muted',
+      render: ({ rule }) => (rule.lastMatchedAt ? lastSeenLabel(localDay(rule.lastMatchedAt), today) : 'never'),
+    },
+    {
+      header: 'All time',
+      cellClassName: 'text-muted',
+      render: ({ rule }) => (
+        <span title="Every match since the rule was made, including transactions since changed or deleted">
+          {rule.matchCount.toLocaleString('en-IN')}
+        </span>
+      ),
+    },
     {
       header: 'Status',
-      render: (rule) => (
+      render: ({ rule }) => (
         <button
           type="button"
           disabled={toggleEnabledMutation.isPending}
@@ -317,12 +457,13 @@ function GlobalRulesContent() {
       header: 'Actions',
       headerClassName: 'text-right',
       cellClassName: 'text-right',
-      render: (rule) => (
+      render: ({ rule }) => (
         <div className="inline-flex items-center gap-1">
           <button
             type="button"
             title="Edit"
             onClick={() => {
+              setCreateInitial(null);
               setEditing(rule);
               setFormError(null);
             }}
@@ -344,25 +485,66 @@ function GlobalRulesContent() {
     },
   ];
 
+  const share = summary ? shareLabel(summary.setByRulesLast30, summary.allLast30) : null;
+  const loadingValue = '…';
+  const empty = q
+    ? `No global rule matches "${q}".`
+    : filter === 'SETS_NOTHING' ? 'Every rule that is on sets at least one transaction.'
+      : filter === 'OFF' ? 'No rule is switched off.' : 'No global rules yet.';
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted max-w-xl">
-          Global rules apply to every user, in priority order, after that user's own personal
-          rules, and a user's own matching rule wins. A global ASSIGN_CATEGORY rule sets the
-          category only when none of theirs match -- and then it takes precedence over what the app
-          has learned from that user's past corrections. A global MARK_INVESTMENT rule never
-          replaces a category the user chose or one their own rule set. MARK_TRANSFER, ADD_TAG and
-          MARK_SUBSCRIPTION apply from every matching rule, personal and global. Use sparingly --
-          these affect everyone.
-        </p>
-        {!showCreate && (
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard
+          icon={ListFilter}
+          label="Rules on"
+          value={isLoading ? loadingValue : summary ? summary.on : '—'}
+          hint={summary ? `${summary.off} switched off` : undefined}
+        />
+        <StatCard
+          icon={Sparkles}
+          label="Set by rules, last 30 days"
+          value={isLoading ? loadingValue : summary ? summary.setByRulesLast30.toLocaleString('en-IN') : '—'}
+          hint={summary ? `${share ?? '—'} of ${summary.allLast30.toLocaleString('en-IN')} customer transactions` : undefined}
+        />
+        <StatCard
+          icon={CircleSlash}
+          label="Rules that set nothing"
+          tone={summary && summary.setsNothing > 0 ? 'warning' : 'default'}
+          value={isLoading ? loadingValue : summary ? summary.setsNothing : '—'}
+          hint="On, but no customer transaction has its category from them today"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-xl">
           <button
             type="button"
-            onClick={() => {
-              setShowCreate(true);
-              setFormError(null);
-            }}
+            aria-expanded={showHelp}
+            aria-controls="how-rules-work"
+            onClick={() => setShowHelp((v) => !v)}
+            className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"
+          >
+            <ChevronRight size={14} className={`transition-transform ${showHelp ? 'rotate-90' : ''}`} />
+            How rules work
+          </button>
+          {showHelp && (
+            <p id="how-rules-work" className="text-sm text-muted mt-2">
+              Global rules apply to every user, in priority order, after that user's own personal
+              rules, and a user's own matching rule wins. A global ASSIGN_CATEGORY rule sets the
+              category only when none of theirs match -- and then it takes precedence over what the app
+              has learned from that user's past corrections. A global MARK_INVESTMENT rule never
+              replaces a category the user chose or one their own rule set. MARK_TRANSFER, ADD_TAG and
+              MARK_SUBSCRIPTION apply from every matching rule, personal and global, and record no
+              per-transaction decision, so they show only their all-time count. Use sparingly -- these
+              affect everyone.
+            </p>
+          )}
+        </div>
+        {!createInitial && (
+          <button
+            type="button"
+            onClick={() => openCreate(BLANK_FORM)}
             className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-on-primary text-sm font-semibold rounded-lg px-4 py-2.5 flex-shrink-0"
           >
             <Plus size={15} /> New rule
@@ -370,14 +552,15 @@ function GlobalRulesContent() {
         )}
       </div>
 
-      {showCreate && (
+      {createInitial && (
         <RuleForm
-          initial={BLANK_FORM}
+          key={createInitial.comparisonValue}
+          initial={createInitial}
           editing={false}
           submitting={createMutation.isPending}
           error={formError}
           onCancel={() => {
-            setShowCreate(false);
+            setCreateInitial(null);
             setFormError(null);
           }}
           onSubmit={(values) => createMutation.mutate(values)}
@@ -386,6 +569,7 @@ function GlobalRulesContent() {
 
       {editing && (
         <RuleForm
+          key={editing.id}
           initial={{
             field: editing.field,
             operator: editing.operator,
@@ -405,23 +589,75 @@ function GlobalRulesContent() {
         />
       )}
 
-      <DataTable
-        columns={columns}
-        rows={rules?.content ?? []}
-        keyFor={(rule) => rule.id}
-        loading={isLoading}
-        error={loadError}
-        emptyMessage="No global rules yet."
-      />
-      {rules && (
-        <Pagination
-          page={page}
-          totalPages={rules.totalPages}
-          totalElements={rules.totalElements}
-          pageSize={PAGE_SIZE}
-          onPageChange={setPage}
+      {hasPermission('MERCHANT_MANAGE') && (
+        <NeedsARulePanel
+          ruleTexts={data?.categoryRuleTexts ?? []}
+          onCreate={(name) => openCreate({ ...BLANK_FORM, comparisonValue: name })}
         />
       )}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs text-muted flex flex-col gap-1">
+          Search
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rule text or category"
+            className="border border-border rounded-lg px-2 py-1 text-sm text-ink bg-card w-52"
+          />
+        </label>
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={filter === f.value}
+              onClick={() => { setFilter(f.value); setPage(0); }}
+              className={`rounded-lg border px-2.5 py-1 text-sm ${filter === f.value
+                ? 'border-primary bg-primary/10 text-ink font-medium' : 'border-border text-muted hover:text-ink'}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <label className="text-xs text-muted flex flex-col gap-1 sm:ml-auto">
+          Sort by
+          <select
+            value={sort}
+            onChange={(e) => { setSort(e.target.value as RuleOverviewSort); setPage(0); }}
+            className="border border-border rounded-lg px-2 py-1 text-sm text-ink bg-card"
+          >
+            {SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
+
+      <div className="space-y-3">
+        <DataTable
+          columns={columns}
+          rows={data?.rows.content}
+          keyFor={(r) => r.rule.id}
+          loading={isLoading}
+          error={loadError}
+          emptyMessage={empty}
+        />
+        {data && data.rows.totalPages > 1 && (
+          <Pagination
+            page={data.rows.page}
+            totalPages={data.rows.totalPages}
+            totalElements={data.rows.totalElements}
+            pageSize={data.rows.size}
+            onPageChange={setPage}
+          />
+        )}
+        <p className="text-xs text-muted">
+          {isFetching && !isLoading ? 'Updating… ' : ''}
+          Sets now: customer transactions whose category comes from the rule today, leaving out duplicates,
+          replaced statements, deleted accounts and staff accounts. A transaction a customer re-categorised
+          no longer counts.
+        </p>
+      </div>
 
       {confirmDeleteRule && (
         <ConfirmDialog

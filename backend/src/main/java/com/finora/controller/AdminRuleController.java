@@ -7,6 +7,10 @@ import com.finora.security.CurrentUser;
 import com.finora.service.RuleEngineService;
 import com.finora.rules.RuleService;
 import jakarta.validation.Valid;
+import com.finora.dto.AdminDtos.RuleOverviewDto;
+import com.finora.dto.AdminDtos.RuleOverviewFilter;
+import com.finora.dto.AdminDtos.RuleOverviewSort;
+import com.finora.service.AdminRuleOverviewService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,11 +34,14 @@ public class AdminRuleController {
     private final RuleService ruleService;
     private final RuleEngineService ruleEngineService;
     private final CurrentUser currentUser;
+    private final AdminRuleOverviewService overviewService;
 
-    public AdminRuleController(RuleService ruleService, RuleEngineService ruleEngineService, CurrentUser currentUser) {
+    public AdminRuleController(RuleService ruleService, RuleEngineService ruleEngineService, CurrentUser currentUser,
+                               AdminRuleOverviewService overviewService) {
         this.ruleService = ruleService;
         this.ruleEngineService = ruleEngineService;
         this.currentUser = currentUser;
+        this.overviewService = overviewService;
     }
 
     @GetMapping
@@ -42,6 +49,17 @@ public class AdminRuleController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(ruleService.listGlobal(page, size));
+    }
+
+    /** Every global rule with what it sets today, a summary, and filters -- see AdminRuleOverviewService. */
+    @GetMapping("/overview")
+    public ApiResponse<RuleOverviewDto> overview(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "ALL") RuleOverviewFilter filter,
+            @RequestParam(defaultValue = "ORDER") RuleOverviewSort sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(overviewService.overview(q, filter, sort, page, size));
     }
 
     @PostMapping

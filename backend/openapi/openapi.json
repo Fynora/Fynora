@@ -12883,6 +12883,85 @@
                 }
             }
         },
+        "/api/v1/admin/rules/overview": {
+            "get": {
+                "tags": [
+                    "admin-rule-controller"
+                ],
+                "operationId": "overview_1",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "ALL",
+                            "enum": [
+                                "ALL",
+                                "ON",
+                                "OFF",
+                                "SETS_NOTHING"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "ORDER",
+                            "enum": [
+                                "ORDER",
+                                "TRANSACTIONS",
+                                "LAST_MATCHED"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 20
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseRuleOverviewDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/referrals": {
             "get": {
                 "tags": [
@@ -13595,7 +13674,7 @@
                 "tags": [
                     "admin-integrations-controller"
                 ],
-                "operationId": "overview_1",
+                "operationId": "overview_2",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -13822,7 +13901,7 @@
                 "tags": [
                     "admin-layout-intelligence-controller"
                 ],
-                "operationId": "overview_2",
+                "operationId": "overview_3",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -14601,7 +14680,7 @@
                 "tags": [
                     "admin-diagnostics-controller"
                 ],
-                "operationId": "overview_3",
+                "operationId": "overview_4",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -14641,7 +14720,7 @@
                 "tags": [
                     "admin-operational-dashboard-controller"
                 ],
-                "operationId": "overview_4",
+                "operationId": "overview_5",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -32868,6 +32947,147 @@
                     "totalPages": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseRuleOverviewDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/RuleOverviewDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PagedResponseRuleOverviewRowDto": {
+                "type": "object",
+                "properties": {
+                    "content": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RuleOverviewRowDto"
+                        }
+                    },
+                    "page": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalElements": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "RuleOverviewDto": {
+                "type": "object",
+                "properties": {
+                    "summary": {
+                        "$ref": "#/components/schemas/RuleOverviewSummaryDto"
+                    },
+                    "rows": {
+                        "$ref": "#/components/schemas/PagedResponseRuleOverviewRowDto"
+                    },
+                    "categoryRuleTexts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RuleTextDto"
+                        }
+                    },
+                    "minCustomers": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "RuleOverviewRowDto": {
+                "type": "object",
+                "properties": {
+                    "rule": {
+                        "$ref": "#/components/schemas/RuleDto"
+                    },
+                    "tracked": {
+                        "type": "boolean"
+                    },
+                    "transactions": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "customers": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "fewCustomers": {
+                        "type": "boolean"
+                    },
+                    "last30": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "RuleOverviewSummaryDto": {
+                "type": "object",
+                "properties": {
+                    "on": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "off": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "setByRulesLast30": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "allLast30": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "setsNothing": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "RuleTextDto": {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string"
+                    },
+                    "operator": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
                     }
                 }
             },

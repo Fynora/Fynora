@@ -585,4 +585,26 @@ public class AdminDtos {
     public record FeatureFlagDto(String id, String key, String description, boolean enabled, Instant updatedAt) {}
 
     public record UpdateFeatureFlagRequest(boolean enabled) {}
+
+    // --- Global Rules overview (AdminRuleOverviewService): what each global rule does today.
+
+    public enum RuleOverviewFilter { ALL, ON, OFF, SETS_NOTHING }
+
+    /** ORDER is the order the engine checks global rules in: priority, then text, then id. */
+    public enum RuleOverviewSort { ORDER, TRANSACTIONS, LAST_MATCHED }
+
+    /** One rule and what it sets today. {@code tracked} is false for rule kinds that record no
+     *  per-transaction decision (MARK_TRANSFER, ADD_TAG, MARK_SUBSCRIPTION); their live numbers are
+     *  null. {@code customers} is null and {@code fewCustomers} true when 1 or 2 customers. */
+    public record RuleOverviewRowDto(com.finora.rules.RuleDto rule, boolean tracked, Long transactions,
+                                     Long customers, boolean fewCustomers, Long last30) {}
+
+    /** {@code setsNothing}: enabled, tracked rules that set no customer transaction today. */
+    public record RuleOverviewSummaryDto(int on, int off, long setByRulesLast30, long allLast30, int setsNothing) {}
+
+    /** An enabled ASSIGN_CATEGORY rule on DESCRIPTION or MERCHANT, for "a rule mentions this name". */
+    public record RuleTextDto(String field, String operator, String value) {}
+
+    public record RuleOverviewDto(RuleOverviewSummaryDto summary, PagedResponse<RuleOverviewRowDto> rows,
+                                  List<RuleTextDto> categoryRuleTexts, int minCustomers) {}
 }
