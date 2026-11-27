@@ -1,4 +1,4 @@
-# Money with people: fixes across the whole feature
+# Money with people: fixes and new features
 
 Date: 2026-11-27. Status: draft for Sid's review. Builds on
 `docs/superpowers/specs/2026-10-18-shared-payments-and-loans-design.md` (the original design, "the 10-18
@@ -9,18 +9,21 @@ spec" below), which stays in force except where this document changes it.
 Sid pressed **Lent** on a payment to a person on the phone and got "Fynora can't tell this sender apart
 from others, so it can't keep this for them." Tracing that one message through the code showed a wider
 set of problems across Split this, Share of a bill, Lent, Paid back, Borrowed, settling up, Every month
-and recognising a person. Sid asked for one design covering fixes for every part, to be built one part
-at a time.
+and recognising a person. Sid asked for one design that fixes every part, then added ten new features
+and a Split screen with equal and unequal splits (2026-11-27), all to be built one part at a time.
 
-Real customers use the app (since 2026-10-11), so every fix has to keep figures exactly right, and older
-phone apps already installed have to keep working against the new server.
+Real customers use the app (since 2026-10-11), so every part has to keep figures exactly right, and
+older phone apps already installed have to keep working against the new server.
+
+One limit shapes every feature: Fynora learns about payments only when the user uploads a statement
+(Gmail sync is paused). Nothing reacts the moment money moves; things react when a statement comes in.
 
 ## 2. How it works today (short)
 
-- **Your answers sit beside payments, never on them.** `share_links` (a credit is someone's share of a
-  bill), `loan_entries` (lent, paid back, borrowed, repaid, paid in cash, let go) and `split_rules`
-  ("every month"). `PeopleLedger.build` reads them with the user's rows on every request and works out
-  spending, income and each person's balance. Nothing is copied into a figure.
+- **Answers sit beside payments, never on them.** `share_links` (a credit is someone's share of a bill),
+  `loan_entries` (lent, paid back, borrowed, repaid, paid in cash, let go) and `split_rules` ("every
+  month"). `PeopleLedger.build` reads them with the user's rows on every request and works out spending,
+  income and each person's balance. Nothing is copied into a figure.
 - **Which payments qualify.** Only plain rows (`reconciliationStatus == OK`: not a transfer, refund,
   reversal or investment transfer). A bill is a plain expense, a credit is plain money in.
 - **Who a person is.** `Transaction.counterpartyKey`, from `CounterpartyIdentity.keyOf`. A full UPI id
@@ -31,6 +34,9 @@ phone apps already installed have to keep working against the new server.
 - **Where identity is required.** Linking one share (`PeopleService.link`) does not check it. Lent,
   Paid back, Borrowed (`addEntry`), Every month (`addSplitRule`), the person page (`personOf`) and every
   Insights question except "Is it their share?" do.
+- **Splitting today** only links money that has already arrived. There is no way to say what someone
+  should pay before they pay (the 10-18 spec left that out on purpose; Part 7 changes this at Sid's
+  request).
 
 ## 3. Problems found
 
@@ -41,42 +47,49 @@ Traced in code on main at 33d74d1d9. Nothing was run against production data.
 | P1 | Lent is offered on any payment to a person, but the server refuses it when the id is unclear. This is what Sid hit. | `PeopleTransactionSection.tsx:90`, `PeopleModal.tsx:77` vs `PeopleService.addEntry` |
 | P2 | Same for Paid back and Borrowed on the row, and for "They owed you" / "Borrowed" after "No, it's not a share" in Insights (the share question is not limited to clear ids). | `PeopleSuggestions` SHARE_CHECK, `PeopleLookAtRow.tsx`, `PeopleQuestion.tsx` |
 | P3 | Lent, Paid back, Borrowed, Paid in cash and Let it go cannot be undone from any screen. `DELETE /people/entries/{id}` exists; nothing calls it, and the person timeline does not carry entry ids. The 10-18 spec's goal 6 says every link can be undone. | `PersonScreen.tsx`, `Person.tsx`, `PeopleDtos.TimelineItem` |
-| P4 | Paying back money you borrowed cannot be recorded. `REPAID` exists on the server and in the 10-18 spec's table; no button creates it. "Paid in cash" and "Let it go" work only when the person owes you. A "You owe Priya" balance can only be cleared by mislabelling the payment as Lent. | row screens, `PeopleService.settle` |
-| P5 | Refusals say "That doesn't fit this payment." for several different reasons: the bill is already split, it is already marked lent, it is a transfer or refund, or it is a part-answer where none is allowed. | `ErrorCode.PEOPLE_WRONG_DIRECTION` |
+| P4 | Paying back money you borrowed cannot be recorded. `REPAID` exists on the server and in the 10-18 spec's table; no button creates it. "Paid in cash" and "Let it go" work only when the person owes you. | row screens, `PeopleService.settle` |
+| P5 | Refusals say "That doesn't fit this payment." for several different reasons. | `ErrorCode.PEOPLE_WRONG_DIRECTION` |
 | P6 | The unclear-id message says "sender" even on a payment the user made. | `ErrorCode.PEOPLE_NOT_ONE_PAYEE` |
-| P7 | The row does not say what you already answered. A payment marked Lent shows the same buttons as one never answered. | row screens |
-| P8 | A share's amount cannot be chosen: the picker always links as much as fits, although the API accepts an amount. | `BillPickerModal.tsx`, `BillPickerSheet.tsx` |
-| P9 | One person with two different UPI ids (for example `rahul.sharma@okaxis` and `<phone number>@ybl`) becomes two people with two balances, and there is no way to join them. An unclear-id payment cannot be assigned to a known person either. | `CounterpartyIdentity`, no merge anywhere |
-| P10 | "Yes, paid back" in Insights saves in two separate calls (mark the earlier payment Lent, then mark this one Paid back). If the second fails, the first stays. | `PeopleLookAtRow.tsx`, `PeopleQuestion.tsx` |
+| P7 | The row does not say what you already answered. | row screens |
+| P8 | A share's amount cannot be chosen, although the API accepts one. | `BillPickerModal.tsx`, `BillPickerSheet.tsx` |
+| P9 | One person with two different UPI ids becomes two people, with no way to join them, and an unclear-id payment cannot be assigned to a known person. | `CounterpartyIdentity`, no merge anywhere |
+| P10 | "Yes, paid back" in Insights saves in two separate calls; if the second fails, the first stays. | `PeopleLookAtRow.tsx`, `PeopleQuestion.tsx` |
 
 ## 4. Goals, non-goals, anti-goals
 
 **Goals**
 1. No button that is certain to fail. Every action shown can succeed, or the screen says plainly why it
    is not offered.
-2. Every answer can be undone from where it was given or from the person page, and figures go back
-   exactly (the 10-18 spec's goal 6, finished).
-3. Both directions of a loan work end to end: lend and get paid back; borrow and pay back.
+2. Every answer can be undone, and figures go back exactly (the 10-18 spec's goal 6, finished).
+3. Both directions of a loan work end to end.
 4. When Fynora splits one person in two, the user can join them, and can say who an unclear payment was.
 5. Every refusal names its reason in plain words.
+6. Splitting a bill works the way people split in real life: equally, by amount or by parts, before or
+   after the money arrives, once or every month.
+7. People can see, name and share what is going on with each person.
 
-**Non-goals (unchanged from the 10-18 spec unless Sid decides otherwise, see D5)**
-- Typing in splits for bills that are not in the user's statements.
+**Non-goals**
+- Bills that are not in the user's statements (still out: every split starts from a statement row).
 - Cash that never touches a statement, beyond settling a balance.
 - Joining people automatically, or by AI.
+- Fynora sending anything on the user's behalf. Shared summaries and payment links are shared by the
+  user themselves.
+- Push notifications or emails for any of this (in-app only, see Part 15).
 
 **Anti-goals**
-- A merge or assignment the user did not confirm changing anyone's balance.
+- A merge, assignment or split the user did not confirm changing anyone's figures.
 - An undo that leaves a figure different from before the answer.
+- A bill counted twice: once lowered by what a friend owes, and again by the money they then send.
 - An older installed app breaking against the new server.
+- A "who owes you" list or shared summary that reads as shaming.
 
-## 5. The fixes, in seven parts
+## 5. Part A: fixes
 
 Each part is one PR (web, phone and server together), built and verified before the next starts.
 
 ### Part 1. No dead-end buttons, clear refusals (P1, P2, P5, P6, P7)
 
-**What the user sees.** On a payment row, "With people" shows only what can work:
+**What the user sees.**
 
 ```
 With people
@@ -88,130 +101,263 @@ With people
 ```
 
 **Server.**
-- New `GET /api/v1/people/transactions/{txnId}`: whether this payment's person can be tracked
-  (`identifiesOnePayee`), the person (key and label) when it can, and the user's current answer on it
-  (entry id, direction, amount) if any. Existing `personOf` and `billShares` stay for older apps.
+- New `GET /api/v1/people/transactions/{txnId}`: whether this payment's person can be tracked, the
+  person (key and label) when it can, the user's current answer on it (entry id, direction, amount), and
+  any split on it (Part 7). Existing `personOf` and `billShares` stay for older apps.
 - Each Insights suggestion carries `trackable`. "No, it's not a share" offers "They owed you" and
   "Borrowed" only when it is true; otherwise only "Something else".
-- Split `PEOPLE_WRONG_DIRECTION` into specific codes with their own messages. Proposed wording (Sid can
-  change it):
+- Split `PEOPLE_WRONG_DIRECTION` into specific codes. Proposed wording (Sid can change it):
   - already split: "This bill is already split. Undo its shares first to mark it lent."
   - already lent or repaid: "This payment is marked as lent. Undo that first to split it."
   - not plain: "This is a transfer, refund or reversal, so it isn't money with a person."
-  - wrong side: "That doesn't fit a payment in this direction." (kept for API misuse; the screens no
-    longer offer it)
+  - wrong side: "That doesn't fit a payment in this direction." (kept for API misuse)
 - New wording for `PEOPLE_NOT_ONE_PAYEE`: "Your bank didn't show who this was clearly enough, so Fynora
   can't keep track of money with them."
 - New error codes take the next free `TXN_0xx` numbers at build time.
 
-**Approaches considered.** (a) Hide the button and show one line why (picked: no dead end, and the
-reason is visible). (b) Show it greyed out with the reason on tap: more taps for the same outcome, and
-greyed controls read as broken. (c) Let it save as a one-off loan tied to that payment: fragments
-balances and cannot be paid back against; Part 5's "Who is this?" solves the same need properly.
+**Approaches considered.** (a) Hide the button and show one line why (picked). (b) Show it greyed out
+with the reason on tap: more taps, and greyed controls read as broken. (c) Save it as a one-off loan tied
+to that payment: fragments balances; Part 5's "Who is this?" solves the same need properly.
 
 ### Part 2. Undo everywhere (P3)
 
 - **Row.** "Marked as lent · ₹500 · Undo" (and the same for paid back, borrowed, repaid) calls the
   existing `DELETE /people/entries/{id}`.
 - **Person page.** Every timeline line made from an entry gets Undo: lent, paid back, borrowed, repaid,
-  paid in cash, let go. `TimelineItem` gains `entryId` (null for shares). Shares keep their existing
-  Undo on the bill; a share made by an every-month rule is undone by removing the rule, as today.
-- **Server behaviour to keep.** `deleteEntry` already restores the category a let-go changed and removes
-  a lent payment's let-gos with it. Undoing a "paid in cash" simply reopens the balance.
-- No confirmation dialog: undo is itself reversible by answering again. The screen says "Undone."
+  paid in cash, let go. `TimelineItem` gains `entryId` (null for shares). Shares keep their existing Undo
+  on the bill; a share made by an every-month rule is undone by removing the rule, as today.
+- `deleteEntry` already restores the category a let-go changed and removes a lent payment's let-gos with
+  it. Undoing "paid in cash" reopens the balance.
+- No confirmation dialog: answering again reverses an undo. The screen says "Undone."
 
 ### Part 3. Paying back what you borrowed (P4)
 
-- **Row.** On a payment to a person the user owes (balance below zero), offer "Paid them back" (`REPAID`)
-  in place of "Lent". With no debt to them, "Lent" as today.
-- **Insights.** A mirror of the payback question: a payment to someone the user owes asks "Paying back
-  what you borrowed? You owe Priya ₹500."
+- **Row.** On a payment to a person the user owes, offer "Paid them back" (`REPAID`) in place of "Lent".
+- **Insights.** Mirror of the payback question: "Paying back what you borrowed? You owe Priya ₹500."
 - **Settle when you owe.** "Paid in cash" works from either side and closes the balance to zero.
   `settle` accepts any non-zero balance. The ledger needs to know which side a cash settle closed: the
   builder picks between a new direction value and storing the side. A new value needs a migration:
   `loan_entries.direction` has a check constraint listing the six values (V281).
-- **Ledger rule (my call, for Sid to check).** `REPAID` mirrors `PAID_BACK`: it moves a balance the user
-  owes toward zero, and past zero the excess counts the other way; with nothing owed it does not touch
-  the balance (a debt Fynora never saw), and the payment still leaves spending.
-- "They let it go" for a debt the user owes is not in this part (see D2).
+- **Ledger rule (my call).** `REPAID` mirrors `PAID_BACK`: it moves a balance the user owes toward zero,
+  and past zero the excess counts the other way; with nothing owed it does not touch the balance, and the
+  payment still leaves spending.
+- "They let it go" for a debt the user owes is not included (D2).
 
-### Part 4. Choosing amounts (P8)
+### Part 4. Choosing a share's amount (P8)
 
-- **Share amount.** The picker shows an amount field filled with the most that fits (what is left of the
-  credit and of the bill). The user can lower it. `POST /people/shares` already caps and accepts it.
-- **Lent part of a payment (D3).** If Sid agrees: a payment to a person can be marked partly lent ("₹1,000
-  of this ₹2,000 was a loan"). Today `addEntry` refuses a part-answer on a bill, and the ledger drops the
-  whole bill from spending when it is lent. A part-lent bill must instead lower the bill by the lent
-  amount, the way a share does, and a bill could then carry both shares and a part-loan as long as they
-  add up to no more than the bill.
+The picker shows an amount field filled with the most that fits (what is left of the credit and of the
+bill). The user can lower it. `POST /people/shares` already caps and accepts it. (Marking part of a
+payment as lent is covered by the Split screen, Part 7.)
 
 ### Part 5. Same person (P9)
 
 Two user-confirmed tools, both undoable, both applied when the ledger reads (nothing rewritten in
 `transactions`):
 
-- **"Same person as…"** on the person page: pick another person from the user's people list. Stored as
+- **"Same person as…"** on the person page: pick another person. Stored as
   `person_aliases (user_id, key, joined_to_key)`. Every place that reads a person key (rows,
-  `loan_entries.person_key`, `split_rules.sender_key`, family settings, suggestions, labels) maps it
-  through the alias first, through one helper. The joined person shows one balance and one timeline.
-  If either id was marked Family, the joined person is family (my call: it only stops questions, it
-  never changes a figure). Undo: "Not the same person" removes the alias.
-- **"Who is this?"** on an unclear-id payment (where Part 1 shows the reason line): pick a person from the
-  list. Stored as `txn_person (user_id, txn_id, person_key)`. That payment then counts as theirs, and
-  Lent, Paid back and Borrowed become available on it. Undo removes the row.
-- Only people with a clear id can be picked as the target, so a join never lands on a weak key.
-- Suggesting likely pairs (same name, two ids) is left out at first (see D4).
+  `loan_entries.person_key`, `split_rules.sender_key`, split parts, family settings, names, suggestions,
+  the Ledger person filter) maps it through the alias first, through one helper. The joined person shows
+  one balance and one timeline. If either id was marked Family, the joined person is family (my call: it
+  only stops questions, never changes a figure). Undo: "Not the same person".
+- **"Who is this?"** on an unclear-id payment: pick a person. Stored as
+  `txn_person (user_id, txn_id, person_key)`. That payment then counts as theirs, and Lent, Paid back and
+  Borrowed become available on it. Undo removes the row.
+- **People typed in by name** (needed by the Split screen for friends who have never paid you): a key
+  `manual:<id>` with the typed name. When that friend's money later arrives under their real UPI id,
+  "Same person as…" joins them.
+- A join's target must be a clear id or a typed-in person, never a weak key.
+- No suggested pairs at first (D4).
 
 **Approaches considered.** (a) Join at read time through an alias table (picked: undoable, nothing
-rewritten, matches how the ledger already works). (b) Rewrite `counterparty_key` on the rows: not
-undoable, and the next re-import or backfill sweep would overwrite it. (c) Make `CounterpartyIdentity`
-smarter (match by name too): the 10-18 design chose over-splitting on purpose because a wrong join
-silently moves one person's money onto another, which is an anti-goal.
+rewritten). (b) Rewrite `counterparty_key` on rows: not undoable, and re-imports and backfill sweeps
+overwrite it. (c) Match by name automatically: a wrong join silently moves one person's money onto
+another, an anti-goal.
 
 ### Part 6. "Yes, paid back" in one step (P10)
 
 `POST /people/entries` accepts an optional `lentTxnId`. With it, the server marks that earlier payment
-Lent and this one Paid back in one transaction, or neither. Both apps send one call.
+Lent and this one Paid back in one transaction, or neither.
 
-### Part 7. Split with someone who hasn't paid yet (D5, only if Sid wants it)
+## 6. Part B: the Split screen
 
-Today a dinner paid to a restaurant can be split only once friends have sent money. This part would let
-the user say "Rahul owes me ₹1,000 of this bill" before he pays: a `LENT` entry whose person is a friend
-picked from the list, not the bill's payee, for part of the bill. It needs `loan_entries` to allow
-several people on one bill (today `UNIQUE (txn_id, direction)` from V281 allows one), and it moves toward the 10-18
-spec's non-goal, so it is Sid's decision.
+### Part 7. Split a bill: equally, by amount, by parts
 
-## 6. Order
+Replaces the earlier "split before a friend pays" idea and "split equally". Sid asked for unequal
+splits alongside equal ones.
 
-1, 2, 3, 6, 4, 5, then 7 if wanted. Parts 1 and 2 stop the harm (failing buttons, permanent mistakes);
-3 and 6 finish what the 10-18 spec promised; 4 and 5 add new abilities.
+**What the user sees** (from "Split this" on any plain bill):
 
-## 7. Decisions for Sid
+```
+Split ₹3,000 · Dinner, 12 Nov
+[ Equally ]  [ By amount ]  [ By parts ]
 
-| # | Question | My recommendation |
+  You       ₹1,000
+  Rahul     ₹1,200   paid ✓
+  Priya     ₹  800   waiting
+  + Add someone
+  ─────────────────
+  Total     ₹3,000 ✓
+[ Repeat every month ]           [ Save ]
+
+Money already received from someone?  Link it  >   (today's flow, kept)
+```
+
+- **Equally:** pick people; Fynora divides the bill among them and you.
+- **By amount:** type each person's amount; what nobody takes is your share.
+- **By parts:** for rent by room size (big room 2 parts, others 1); Fynora works out rupees.
+- **Add someone:** pick from your people (clear ids, or joined ones), or type a name (Part 5).
+
+**Rules.**
+- The parts cannot add up to more than the bill (less what is already linked as shares); Save stays off
+  until they fit.
+- Paise left over from dividing go to the user's share.
+- Only plain bills can be split.
+
+**What it does to figures (the core rule).**
+- Saving a split lowers the bill by what others owe, straight away, in the bill's month and category:
+  your spending is your share. Each person's balance goes up by their part, dated the bill's date. This
+  is how Lent already behaves (money owed to you is not your spending).
+- When that person's money arrives, it closes their part: it counts as paid back (leaves income,
+  balance goes down). It is **not** also a share of the bill, so the bill is lowered once, never twice.
+- Fynora suggests the link when a credit from someone in a split comes in close to what they owe
+  (within 14 days, like today's bill window). The user confirms it. The link is explicit (this credit
+  pays this part), so it works even when the credit's id differs from the part's person, for example a
+  typed-in friend paying from their UPI id; Fynora then offers "Same person as…" (Part 5) once.
+- Pays less: the rest stays owed ("Rahul owes you ₹200"). Pays more: the existing "What was the rest?"
+  question asks about the extra.
+- Let go of an unpaid part: that part goes back into the user's share of the bill, in the bill's own
+  category (my call: a dinner let go is still dinner, not a gift; today's whole-payment let-go to Gifts
+  & Donations stays for Lent).
+- Undo the split: every part goes, balances drop, and credits linked to it go back to unanswered (my
+  call: nothing stays hidden after an undo).
+- Money that arrived before any split was set still links the old way ("Link it"); a bill can carry both
+  as long as everything adds up to no more than the bill.
+
+**Every month.** "Repeat every month" saves the split as a rule: each month's matching bill (same
+category and payee, as split rules match today) is split the same way. Rent changes: edit the rule. The
+existing "Coming up" list shows whose part is due and marks it late.
+
+**Data (builder's shape, one source of truth).** A split on a bill with its mode and parts (person,
+amount, parts count), a link from a credit to the part it paid, and split rules gaining parts. Ledger
+reads them in `PeopleLedger.build` beside shares and entries. Migrations take the next free version.
+
+**Approaches considered.** (a) Expected parts that lower the bill now and close when paid (picked:
+matches Lent, and the user sees their real share immediately). (b) Lower the bill only when money
+arrives (today's shares) and show expected parts as a reminder only: the user's spending looks too high
+until everyone pays, and some never do. (c) Record each part as a Lent entry: Lent is tied to the
+bill's payee and one entry per payment (`UNIQUE (txn_id, direction)`, V281), so it cannot hold several
+friends on one restaurant bill.
+
+## 7. Part C: new features
+
+### Part 8. Rename a person
+
+The bank prints "RAHUL KUMAR S" or a cut name. On the person page, "Rename" stores a name the user
+types (a new `display_name` on `person_settings`, migration). Every label (balances, Insights,
+timeline, Split screen, shared summary) prefers it. A joined person (Part 5) uses the target's name.
+Clearing it goes back to the bank's name.
+
+### Part 9. See all payments with a person
+
+"Show all payments" on the person page opens the Ledger filtered to that person, money sent and
+received, not only what was answered. A Ledger filter by one transaction's payee already exists
+(`payeeOf`, used by Quick sort); this needs a filter by person that also follows joins and "Who is
+this?" assignments (Part 5).
+
+### Part 10. A summary you can share
+
+On the person page, "Share summary" builds text like "Rahul owes you ₹1,500: ₹1,000 dinner on 2 Nov,
+₹500 cab on 9 Nov", from the open items since the balance was last zero, plus the user's UPI payment
+link when they have saved their own UPI id (as "Ask" does today). It opens the share sheet or copies,
+like `AskForMoney`. Plain, friendly wording; no totals of other people.
+
+### Part 11. Link several shares at once
+
+The "who paid a share?" picker lets the user tick several credits and link them in one go. A new batch
+endpoint links them in one transaction, in the order shown, each capped by what is left, or none.
+
+### Part 12. Office reimbursements
+
+"Reimbursable" on a bill is a Split screen preset: one part, the whole amount (or a typed amount), owed
+by the employer. The employer is picked from earlier payers (usually a company name key) or typed in.
+While waiting, the bill shows "Reimbursable · waiting ₹2,400" and is out of spending, like a split part.
+When the payout arrives, the user links it (the picker includes credits that are not from people, for
+this preset only). "Not reimbursed" lets the part go, back into spending in its own category. Reports
+show reimbursements on their own line (Part 14).
+
+### Part 13. Due dates on loans
+
+Lent, Borrowed and each split part can carry an optional due date ("Rahul said by 5 Dec"). The settle
+question then appears the day after the due date instead of after the fixed 60 days
+(`SETTLE_AFTER_DAYS`). The person page shows "Due 5 Dec". No reminders outside the app.
+
+### Part 14. "With people" in Reports
+
+A Reports section per month: lent, paid back to you, borrowed, you paid back, shares received, split
+parts still owed, reimbursements. All from `PeopleLedger`. Verification: the builder writes down the
+identity that ties these lines to Reports' spending and income totals for a month, and checks it at
+value level for a test user who has every kind of answer.
+
+### Part 15. What came in, after an upload
+
+After a statement import finishes, Insights shows one card: what was linked automatically ("3 shares
+for October rent linked") and what is still missing ("Priya's part hasn't come yet"). It reads the
+existing expected-shares list and the rules. In-app only: no push, no email.
+
+### Part 16. Trips and events
+
+Tag several bills as one event ("Goa trip"). The event page shows the total spent, the user's own share
+across all its bills, and per person what they owe or have paid. Built on the Split screen (each bill's
+split feeds the event). Last, because it depends on everything before it.
+
+## 8. Order
+
+| Step | Parts | Why here |
+|------|-------|----------|
+| 1 | 1, 2 | Stop the harm: failing buttons and permanent mistakes |
+| 2 | 3, 6 | Finish what the 10-18 spec promised |
+| 3 | 8, 9, 10 | Small, safe, useful every day |
+| 4 | 4, 11 | Better linking of money already received |
+| 5 | 5 | Same person and typed-in people; the Split screen needs them |
+| 6 | 7 | The Split screen |
+| 7 | 12, 13 | Built on the Split screen |
+| 8 | 14, 15 | Show everything above in Reports and after uploads |
+| 9 | 16 | Trips, on top of all of it |
+
+## 9. Decisions for Sid
+
+| # | Question | Status / my recommendation |
 |---|----------|-------------------|
 | D1 | Unclear-id payments: hide Lent/Paid back/Borrowed with a reason line, or show them greyed? | Hide, with the reason line |
 | D2 | Add "They let it go" for money the user owes (it would count as income)? | Not now |
-| D3 | Allow marking part of a payment as lent (Part 4)? | Yes |
+| D3 | Marking part of a payment as lent | Covered by the Split screen (Part 7) |
 | D4 | Suggest likely same-person pairs, or only manual joining? | Manual only at first |
-| D5 | Build Part 7 (split before a friend pays)? | Decide after Parts 1–6 ship |
-| — | The proposed refusal wording in Part 1 | Sid to edit freely |
+| D5 | Split before a friend pays | Decided by Sid 2026-11-27: yes, as the Split screen |
+| D6 | Saving a split lowers the user's spending straight away (Part 7, approach a) | Yes |
+| D7 | An unpaid split part that is let go returns to the bill's own category, not Gifts | Yes |
+| D8 | A reimbursable bill is out of spending while waiting (Part 12) | Yes |
+| D9 | The proposed refusal wording (Part 1) and summary wording (Part 10) | Sid to edit freely |
 
-## 8. Constraints for every part
+## 10. Constraints for every part
 
 - Older installed apps: new fields are optional, existing endpoints keep their shape, and new error codes
   only replace a message the old app already shows as-is.
-- Figures verified at value level, not just tests: for each part, a before/after check of a test user's
-  Reports totals and person balances over a scenario that exercises the change (lend, undo; borrow,
-  repay; share with a chosen amount; join two ids, then undo).
-- Migrations (Parts 3 if needed, 5, and 7) take the next free Flyway version after fetching main.
+- Figures verified at value level, not only by tests: for each part, a before/after check of a test
+  user's Reports totals and person balances over a scenario that exercises it (lend, undo; borrow,
+  repay; split by parts, friend pays less, let go, undo; join two ids, undo; reimbursement paid and not
+  paid).
+- Migrations (Parts 3 if needed, 5, 7, 8, 13, 16) each take the next free Flyway version after fetching
+  main at build time.
 - Phone changes are JavaScript only; how they reach phones (store build or update) is Sid's call per
   release.
 - Web and phone change together in each part.
 
-## 9. Left to the builder
+## 11. Left to the builder
 
-- Exact endpoint and field names, and the response shape of the new row endpoint.
+- Exact endpoint and field names, and response shapes.
 - Whether the cash-settle side is a new direction or a stored side (Part 3).
-- Where the alias lookup helper lives, as long as every key read goes through it (Part 5).
-- Test layout, following the existing `PeopleLedgerTest`, `PeopleServiceIT` and screen tests.
+- Where the person-key helper lives, as long as every key read goes through it (Part 5).
+- Table shapes for splits, split parts, split payments and events (Parts 7, 16), within the rules above.
+- Test layout, following `PeopleLedgerTest`, `PeopleServiceIT`, `PeopleSuggestionsTest` and the screen
+  tests.
