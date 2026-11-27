@@ -1,6 +1,6 @@
 # Money with people: fixes and new features
 
-Date: 2026-11-27. Status: draft for Sid's review. Builds on
+Date: 2026-11-27. Status: decisions D1-D9 and D12 made by Sid 2026-11-27; D10 and D11 (Part 17 only) open. Builds on
 `docs/superpowers/specs/2026-10-18-shared-payments-and-loans-design.md` (the original design, "the 10-18
 spec" below), which stays in force except where this document changes it.
 
@@ -371,19 +371,19 @@ decision), and anything sent to the friend.
 
 ## 9. Decisions for Sid
 
-| # | Question | Status / my recommendation |
+| # | Question | Status |
 |---|----------|-------------------|
-| D1 | Unclear-id payments: hide Lent/Paid back/Borrowed with a reason line, or show them greyed? | Hide, with the reason line |
-| D2 | Add "They let it go" for money the user owes (it would count as income)? | Not now |
+| D1 | Unclear-id payments: hide Lent/Paid back/Borrowed with a reason line, or show them greyed? | Decided by Sid 2026-11-27: hide, with the reason line |
+| D2 | Add "They let it go" for money the user owes (it would count as income)? | Decided by Sid 2026-11-27: not now |
 | D3 | Marking part of a payment as lent | Covered by the Split screen (Part 7) |
-| D4 | Suggest likely same-person pairs, or only manual joining? | Manual only at first |
+| D4 | Suggest likely same-person pairs, or only manual joining? | Decided by Sid 2026-11-27: by hand at first |
 | D5 | Split before a friend pays | Decided by Sid 2026-11-27: yes, as the Split screen |
-| D6 | Saving a split lowers the user's spending straight away (Part 7, approach a) | Yes |
-| D7 | An unpaid split part that is let go returns to the bill's own category, not Gifts | Yes |
-| D8 | A reimbursable bill is out of spending while waiting (Part 12) | Yes |
-| D9 | The proposed refusal wording (Part 1), summary wording (Part 10) and notification wording (Part 17) | Sid to edit freely |
-| D10 | Push on a locked screen: show the friend's name and amount, or keep it general? Email: show details? | Push general; email with details |
-| D11 | Monthly "With people" email: on by default, or only if the user turns it on? | Only if turned on |
+| D6 | Saving a split lowers the user's spending straight away (Part 7, approach a) | Decided by Sid 2026-11-27: yes |
+| D7 | An unpaid split part that is let go returns to the bill's own category, not Gifts | Decided by Sid 2026-11-27: yes |
+| D8 | A reimbursable bill is out of spending while waiting (Part 12) | Decided by Sid 2026-11-27: yes |
+| D9 | The proposed refusal wording (Part 1), summary wording (Part 10) and notification wording (Part 17) | Decided by Sid 2026-11-27: proposed wording stands; edit freely during review of each PR |
+| D10 | Push on a locked screen: show the friend's name and amount, or keep it general? Email: show details? | Open. Recommendation: push general; email with details |
+| D11 | Monthly "With people" email: on by default, or only if the user turns it on? | Open. Recommendation: only if turned on |
 | D12 | Push and email for money with people at all | Decided by Sid 2026-11-27: yes |
 
 ## 10. Constraints for every part
