@@ -10,13 +10,15 @@ Sid pressed **Lent** on a payment to a person on the phone and got "Fynora can't
 from others, so it can't keep this for them." Tracing that one message through the code showed a wider
 set of problems across Split this, Share of a bill, Lent, Paid back, Borrowed, settling up, Every month
 and recognising a person. Sid asked for one design that fixes every part, then added ten new features
-and a Split screen with equal and unequal splits (2026-11-27), all to be built one part at a time.
+and a Split screen with equal and unequal splits, then push notifications and emails (all
+2026-11-27), all to be built one part at a time.
 
 Real customers use the app (since 2026-10-11), so every part has to keep figures exactly right, and
 older phone apps already installed have to keep working against the new server.
 
 One limit shapes every feature: Fynora learns about payments only when the user uploads a statement
-(Gmail sync is paused). Nothing reacts the moment money moves; things react when a statement comes in.
+(Gmail sync is paused). Nothing reacts the moment money moves; things react when a statement comes in,
+or on a date the user set.
 
 ## 2. How it works today (short)
 
@@ -72,16 +74,18 @@ Traced in code on main at 33d74d1d9. Nothing was run against production data.
 - Bills that are not in the user's statements (still out: every split starts from a statement row).
 - Cash that never touches a statement, beyond settling a balance.
 - Joining people automatically, or by AI.
-- Fynora sending anything on the user's behalf. Shared summaries and payment links are shared by the
-  user themselves.
-- Push notifications or emails for any of this (in-app only, see Part 15).
+- Fynora sending anything on the user's behalf, or contacting the friend. Shared summaries and payment
+  links are shared by the user themselves; push and email (Part 17) go only to the user.
 
 **Anti-goals**
 - A merge, assignment or split the user did not confirm changing anyone's figures.
 - An undo that leaves a figure different from before the answer.
 - A bill counted twice: once lowered by what a friend owes, and again by the money they then send.
 - An older installed app breaking against the new server.
-- A "who owes you" list or shared summary that reads as shaming.
+- A "who owes you" list, shared summary or notification that reads as shaming.
+- A notification that shows a friend's name or an amount on a locked phone screen without the user
+  choosing that (D10).
+- Notifications so frequent the user turns all of Fynora's notifications off.
 
 ## 5. Part A: fixes
 
@@ -303,13 +307,52 @@ value level for a test user who has every kind of answer.
 
 After a statement import finishes, Insights shows one card: what was linked automatically ("3 shares
 for October rent linked") and what is still missing ("Priya's part hasn't come yet"). It reads the
-existing expected-shares list and the rules. In-app only: no push, no email.
+existing expected-shares list and the rules. The same news can also arrive as a push or email (Part 17).
 
 ### Part 16. Trips and events
 
 Tag several bills as one event ("Goa trip"). The event page shows the total spent, the user's own share
 across all its bills, and per person what they owe or have paid. Built on the Split screen (each bill's
 split feeds the event). Last, because it depends on everything before it.
+
+### Part 17. Push notifications and emails
+
+Sid added this on 2026-11-27. Everything is sent only to the user, never to the friend.
+
+**Built on what exists.** The notification platform (`com.finora.notification`) already sends PUSH and
+EMAIL through an outbox and worker, with copy in `notification_templates` (one row per type and
+channel), an idempotency key per message, per-category preferences (`NotificationCategory`: SECURITY,
+FINANCIAL, MARKETING, REMINDERS), and a per-day cap for campaigns (`DailyCapStore`). This part adds new
+`NotificationType` values and template rows; it does not build a new sender.
+
+**What gets sent.** Most people news can only appear after a statement upload, because that is when
+Fynora sees new payments. The rest is date-driven and checked by a daily job.
+
+| Event | When | Channel | Category | Sent at most |
+|-------|------|---------|----------|--------------|
+| Shares came in / still missing (Part 15) | When an import finishes | Push | FINANCIAL | Once per import (keyed on the import job) |
+| An every-month share is late | Daily job, the day after it usually comes | Push | REMINDERS | Once per rule per month |
+| A loan or split part passed its due date (Part 13) | Daily job | Push | REMINDERS | Once per entry or part |
+| Someone has owed you a while (the settle question) | Daily job, at the same point Insights asks | Push | REMINDERS | Once per balance (same key Insights uses to stop asking) |
+| A reimbursement still waiting after 30 days (Part 12) | Daily job | Push | REMINDERS | Once per reimbursement |
+| Monthly "With people" summary | First days of the month | Email | FINANCIAL | Once a month (D11) |
+
+**Rules (my calls unless marked).**
+- Its own switch in notification settings, "Money with people", on top of the category switches, so
+  someone tired of loan reminders keeps statement news (the same reasoning Gate 2b used for REMINDERS).
+- At most one people push per user per day; anything else that day waits for the next, or folds into
+  the after-upload one.
+- Daily-job pushes go out in the daytime, Indian time, never at night.
+- Family people never trigger a reminder (as Insights never asks about them).
+- Tapping a push opens the right screen: the Insights card, the person page or the bill.
+- Lock-screen wording does not show a friend's name or an amount by default (D10), for example "A share
+  you were waiting for came in." The email can show details, because it goes to the user's own verified
+  address (D10 decides this too).
+- Wording is friendly and never says someone "failed to pay"; it is about the user's own money.
+- Turning the switch off stops new sends at once; nothing queued for that user goes out afterwards.
+
+**Not included.** SMS (the platform has a channel for it; cost and DLT registration make it a separate
+decision), and anything sent to the friend.
 
 ## 8. Order
 
@@ -323,7 +366,8 @@ split feeds the event). Last, because it depends on everything before it.
 | 6 | 7 | The Split screen |
 | 7 | 12, 13 | Built on the Split screen |
 | 8 | 14, 15 | Show everything above in Reports and after uploads |
-| 9 | 16 | Trips, on top of all of it |
+| 9 | 17 | Push and email, once there is news worth sending (Parts 12, 13, 15) |
+| 10 | 16 | Trips, on top of all of it |
 
 ## 9. Decisions for Sid
 
@@ -337,7 +381,10 @@ split feeds the event). Last, because it depends on everything before it.
 | D6 | Saving a split lowers the user's spending straight away (Part 7, approach a) | Yes |
 | D7 | An unpaid split part that is let go returns to the bill's own category, not Gifts | Yes |
 | D8 | A reimbursable bill is out of spending while waiting (Part 12) | Yes |
-| D9 | The proposed refusal wording (Part 1) and summary wording (Part 10) | Sid to edit freely |
+| D9 | The proposed refusal wording (Part 1), summary wording (Part 10) and notification wording (Part 17) | Sid to edit freely |
+| D10 | Push on a locked screen: show the friend's name and amount, or keep it general? Email: show details? | Push general; email with details |
+| D11 | Monthly "With people" email: on by default, or only if the user turns it on? | Only if turned on |
+| D12 | Push and email for money with people at all | Decided by Sid 2026-11-27: yes |
 
 ## 10. Constraints for every part
 
@@ -347,8 +394,10 @@ split feeds the event). Last, because it depends on everything before it.
   user's Reports totals and person balances over a scenario that exercises it (lend, undo; borrow,
   repay; split by parts, friend pays less, let go, undo; join two ids, undo; reimbursement paid and not
   paid).
-- Migrations (Parts 3 if needed, 5, 7, 8, 13, 16) each take the next free Flyway version after fetching
-  main at build time.
+- Migrations (Parts 3 if needed, 5, 7, 8, 13, 16, and 17's template rows and switch) each take the next
+  free Flyway version after fetching main at build time.
+- Each new `NotificationType` lands with its `notification_templates` rows in the same PR: a type with no
+  template row cannot render and dead-letters.
 - Phone changes are JavaScript only; how they reach phones (store build or update) is Sid's call per
   release.
 - Web and phone change together in each part.
