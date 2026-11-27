@@ -1,6 +1,6 @@
 # Money with people: fixes and new features
 
-Date: 2026-11-27. Status: decisions D1-D9 and D12 made by Sid 2026-11-27; D10 and D11 (Part 17 only) open. Builds on
+Date: 2026-11-27. Status: approved by Sid 2026-11-27, all decisions made. Builds on
 `docs/superpowers/specs/2026-10-18-shared-payments-and-loans-design.md` (the original design, "the 10-18
 spec" below), which stays in force except where this document changes it.
 
@@ -382,8 +382,8 @@ decision), and anything sent to the friend.
 | D7 | An unpaid split part that is let go returns to the bill's own category, not Gifts | Decided by Sid 2026-11-27: yes |
 | D8 | A reimbursable bill is out of spending while waiting (Part 12) | Decided by Sid 2026-11-27: yes |
 | D9 | The proposed refusal wording (Part 1), summary wording (Part 10) and notification wording (Part 17) | Decided by Sid 2026-11-27: proposed wording stands; edit freely during review of each PR |
-| D10 | Push on a locked screen: show the friend's name and amount, or keep it general? Email: show details? | Open. Recommendation: push general; email with details |
-| D11 | Monthly "With people" email: on by default, or only if the user turns it on? | Open. Recommendation: only if turned on |
+| D10 | Push on a locked screen: show the friend's name and amount, or keep it general? Email: show details? | Decided by Sid 2026-11-27: push general on the lock screen; details in the email |
+| D11 | Monthly "With people" email: on by default, or only if the user turns it on? | Decided by Sid 2026-11-27: only if the user turns it on |
 | D12 | Push and email for money with people at all | Decided by Sid 2026-11-27: yes |
 
 ## 10. Constraints for every part
