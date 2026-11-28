@@ -68,7 +68,7 @@ jest.mock('../api/endpoints', () => ({
   // Shared payments: no shares and no person unless a test says so.
   peopleApi: {
     billShares: jest.fn().mockResolvedValue([]),
-    personOf: jest.fn().mockRejectedValue(new Error('422')),
+    paymentPeople: jest.fn().mockRejectedValue(new Error('404')),
     link: jest.fn(), suggestions: jest.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: jest.fn(),
   },
 }));
@@ -2434,7 +2434,9 @@ describe('money with people, from the detail sheet', () => {
   });
 
   it('"See <person>" opens their page', async () => {
-    (peopleApi.personOf as jest.Mock).mockResolvedValueOnce({ personKey: 'vpa:flatmate.a', label: 'Flatmate A' });
+    (peopleApi.paymentPeople as jest.Mock).mockResolvedValueOnce({
+      trackable: true, person: { personKey: 'vpa:flatmate.a', label: 'Flatmate A' }, answer: null,
+    });
     transactions.search.mockResolvedValue(page([credit()]) as never);
     renderScreen();
     fireEvent.press(await screen.findByText('Flatmate share'));

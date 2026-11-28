@@ -1464,13 +1464,10 @@ export const peopleApi = {
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
   /** The To look at rows about people, and the shares expected in for Coming up. */
   suggestions: () => api.get<PeopleSuggestions>('/people/suggestions').then((r) => r.data),
-  /** The person a transaction was with; fails (422) when its payee does not name one person. */
   /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
    *  server has no such endpoint (404): the row then falls back to its own rules. */
   paymentPeople: (txnId: string) =>
     api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
-  personOf: (txnId: string) =>
-    api.get<PersonRef>(`/people/of-transaction/${txnId}`).then((r) => r.data),
   person: (personKey: string) =>
     api.get<PersonDetail>('/people/person', { params: { key: personKey } }).then((r) => r.data),
   setFamily: (personKey: string, family: boolean) =>
