@@ -56,9 +56,53 @@ class CategorySuggestionSweepServiceTest {
         }).when(transactionTemplate).executeWithoutResult(any());
 
         service = new CategorySuggestionSweepService(transactionRepository, categorizationService,
-                reconciliationService, transactionTemplate);
+                reconciliationService, transactionTemplate,
+                mock(com.finora.repository.UserMerchantCategoryResolutionRepository.class),
+                mock(MerchantLearningService.class), mock(NarrationCategoryMemory.class));
         ReflectionTestUtils.setField(service, "batchSize", 10);
         when(categorizationService.ruleSetFor(userId)).thenReturn(List.of());
+    }
+
+    /** The frozen old rule must read exactly what #2570's did, or the second phase looks at the wrong rows. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+            "UPI/ICICI Bank Credit Line/100000000001/Repayment | true",
+            "HDFC BANK CREDIT SHIELD PREMIUM                  | true",
+            "UPI/ICICI Bank Cred/100000000001/Paytm           | true",
+            "BIL/ONL/100000000001/ICICI BANK CREDIT CA/REF    | true",
+            "HDFC Credila Financial Services                  | false",
+            "HDFC BANK LTD CREDIT CARD                        | false",
+            "IDFC FIRST Bank Credit Card                      | false",
+            "SBI Card                                         | false",
+    })
+    void thePre2659IssuerRule_readsWhatTheShippedRuleRead(String narration, boolean matches) {
+        assertThat(CategorySuggestionSweepService.PRE_2659_ISSUER
+                .matcher(com.finora.util.CategoryRules.normalize(narration)).find()).isEqualTo(matches);
+    }
+
+    @Test
+    void theSecondPhase_stopsLookingOnceItFindsNothing() {
+        // Its query has no index; nothing can add a row for it once the strict rule is live.
+        service.sweep();
+        service.sweep();
+
+        verify(transactionRepository, org.mockito.Mockito.times(1))
+                .findKeywordTransfersNamingABankCredBelowSuggestionVersion(anyShort(), any());
+    }
+
+    @Test
+    void theSecondPhase_keepsLookingWhileARowFails() {
+        UUID id = UUID.randomUUID();
+        when(transactionRepository.findKeywordTransfersNamingABankCredBelowSuggestionVersion(anyShort(), any()))
+                .thenReturn(List.of(id));
+        when(transactionRepository.findById(id)).thenThrow(new IllegalStateException("database down"));
+
+        CategorySuggestionSweepService.Result first = service.sweep();
+        service.sweep();
+
+        assertThat(first.failed()).isEqualTo(1);
+        verify(transactionRepository, org.mockito.Mockito.times(2))
+                .findKeywordTransfersNamingABankCredBelowSuggestionVersion(anyShort(), any());
     }
 
     @Test
