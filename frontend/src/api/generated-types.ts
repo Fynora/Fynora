@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/{id}/counterparty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setCounterparty"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/preferences": {
         parameters: {
             query?: never;
@@ -3860,6 +3876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/quick-sort/who": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["who"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/needs-review": {
         parameters: {
             query?: never;
@@ -7011,6 +7043,7 @@ export interface components {
             pendingBankCorrection?: boolean;
             categoryManuallySet?: boolean;
             counterpartyType?: string;
+            counterpartySetByCustomer?: boolean;
             international?: boolean;
             foreignCurrency?: string;
             foreignAmount?: number;
@@ -7057,6 +7090,28 @@ export interface components {
             name?: string;
             countsAsIncome?: boolean;
             builtIn?: string;
+        };
+        CounterpartyAnswerRequest: {
+            type?: string;
+        };
+        ApiResponseCounterpartyAnswerResult: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["CounterpartyAnswerResult"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        CounterpartyAnswerResult: {
+            /** Format: int32 */
+            changed?: number;
+            remembered?: boolean;
+            /** @enum {string} */
+            type?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
         };
         PreferencesRequest: {
             ownUpiId?: string;
@@ -8037,6 +8092,8 @@ export interface components {
             kind: "PERSON_PAID" | "SHOP" | "GUESS" | "MONEY_IN";
             /** @enum {string} */
             source?: "QUICK_SORT" | "DASHBOARD";
+            /** @enum {string} */
+            who?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
         };
         AnswerResult: {
             /** Format: int32 */
@@ -10867,6 +10924,10 @@ export interface components {
             typicalLow?: number;
             typicalHigh?: number;
             recent?: components["schemas"]["Sample"][];
+            askWho?: boolean;
+            answersByWho?: {
+                [key: string]: string[];
+            };
         };
         Rest: {
             /** Format: int32 */
@@ -10884,6 +10945,41 @@ export interface components {
             description?: string;
             amount?: number;
             type?: string;
+        };
+        ApiResponseWhoBatch: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["WhoBatch"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        WhoBatch: {
+            questions?: components["schemas"]["WhoQuestion"][];
+            /** Format: int32 */
+            total?: number;
+        };
+        WhoQuestion: {
+            /** Format: uuid */
+            anchorTransactionId?: string;
+            payee?: string;
+            /** Format: int32 */
+            payments?: number;
+            total?: number;
+            /** Format: date */
+            latestDate?: string;
+            samples?: components["schemas"]["Sample"][];
+            /** Format: int32 */
+            allPayments?: number;
+            /** Format: date */
+            firstDate?: string;
+            typicalLow?: number;
+            typicalHigh?: number;
+            recent?: components["schemas"]["Sample"][];
         };
         ApiResponseListTransactionDto: {
             success?: boolean;
@@ -11293,6 +11389,13 @@ export interface components {
             biggestSpends?: components["schemas"]["BiggestSpend"][];
             dailySpend?: components["schemas"]["DailySpend"][];
             paymentMethods?: components["schemas"]["PaymentMethodAmount"][];
+            whoYouPaid?: components["schemas"]["WhoAmount"][];
+            /** Format: int32 */
+            unknownPayees?: number;
+        };
+        WhoAmount: {
+            type?: string;
+            amount?: number;
         };
         ApiResponseListReportTrendPoint: {
             success?: boolean;
@@ -16071,6 +16174,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseCountsAsDto"];
+                };
+            };
+        };
+    };
+    setCounterparty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterpartyAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCounterpartyAnswerResult"];
                 };
             };
         };
@@ -22957,6 +23086,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseBatch"];
+                };
+            };
+        };
+    };
+    who: {
+        parameters: {
+            query: {
+                month: string;
+                skip?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseWhoBatch"];
                 };
             };
         };

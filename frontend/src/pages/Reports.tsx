@@ -14,6 +14,8 @@ import { ReportStatCards } from './reportSections/ReportStatCards';
 import { ReviewNotice } from './reportSections/ReviewNotice';
 import { BiggestSpends } from './reportSections/BiggestSpends';
 import { CategoryBreakdown } from './reportSections/CategoryBreakdown';
+import { WhoYouPaid } from './reportSections/WhoYouPaid';
+import { WhoIsThisModal } from '../components/WhoIsThisModal';
 import { CategoryChanges } from './reportSections/CategoryChanges';
 import { categoryChanges } from './reportSections/changeVsMonth';
 import { PaymentMethods } from './reportSections/PaymentMethods';
@@ -78,6 +80,11 @@ function ReportBodySkeleton() {
           ))}
         </div>
       </FinoraCard>
+      {/* Who you paid: a header and one split bar. */}
+      <FinoraCard>
+        <Skeleton.Text width="w-32" className="h-3" />
+        <Skeleton.Block className="mt-3 h-2.5 w-full" />
+      </FinoraCard>
     </>
   );
 }
@@ -94,6 +101,9 @@ export default function Reports() {
   // successful months fetch -- deferring it to the effect would leave one painted frame with no
   // report and nothing claiming to be loading one.
   const [reportLoading, setReportLoading] = useState(true);
+  // "Tell us who" from the Who you paid card; closing it reloads the month so the bar moves.
+  const [tellUsWhoOpen, setTellUsWhoOpen] = useState(false);
+  const [reportReload, setReportReload] = useState(0);
   const [error, setError] = useState(false);
   const { beginRequest } = useAsyncGuard();
   // The month before is fetched only for a report whose comparison with it the server trusted: with
@@ -135,7 +145,7 @@ export default function Reports() {
     }).catch(() => {
       if (isCurrent()) { setError(true); setReportLoading(false); }
     });
-  }, [month, beginRequest]);
+  }, [month, beginRequest, reportReload]);
 
   // The page keeps showing the previous month's report while a new one loads, but the extras are
   // fetched for the NEW month. Only extras that belong to the report on screen are shown with it.
@@ -246,7 +256,12 @@ export default function Reports() {
 
           <div className="grid gap-6 lg:grid-cols-5">
             <div className={hasSide ? 'lg:col-span-3' : 'lg:col-span-5'}>
-              <CategoryBreakdown report={report} categories={extras.categories} movers={extrasForReport?.insights?.movers ?? null} />
+              <div className="space-y-6">
+                <CategoryBreakdown report={report} categories={extras.categories} movers={extrasForReport?.insights?.movers ?? null} />
+                <WhoYouPaid report={report} onTellUsWho={() => setTellUsWhoOpen(true)} />
+              </div>
+              <WhoIsThisModal month={report.month} open={tellUsWhoOpen}
+                onClose={() => { setTellUsWhoOpen(false); setReportReload((n) => n + 1); }} />
             </div>
             {hasSide && (
               <div className="space-y-6 lg:col-span-2">
