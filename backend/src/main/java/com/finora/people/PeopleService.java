@@ -403,6 +403,26 @@ public class PeopleService {
                 familyKeys(userId).contains(personKey), timeline, rules);
     }
 
+    /** A payment's row: whether its person can be tracked, who, and the loan answer already on it. A
+     *  let-go sits beside the loan it closes and is not the answer. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.PaymentPeopleDto paymentPeople(UUID userId, UUID txnId) {
+        Transaction t = owned(userId, txnId);
+        String key = t.getCounterpartyKey();
+        boolean trackable = PeopleLedger.isPlain(t) && CounterpartyIdentity.identifiesOnePayee(key);
+        PeopleDtos.PersonRefDto person = trackable
+                ? new PeopleDtos.PersonRefDto(key, labels(userId, Set.of(key)).getOrDefault(key, "Unknown"))
+                : null;
+        PeopleDtos.EntryDto answer = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
+                .filter(e -> ANSWERS.contains(e.getDirection()))
+                .findFirst().map(PeopleService::entryDto).orElse(null);
+        return new PeopleDtos.PaymentPeopleDto(trackable, person, answer);
+    }
+
+    /** The loan answers a payment can carry; cash settles and let-gos are not answers on a payment. */
+    private static final Set<LoanEntry.Direction> ANSWERS = java.util.EnumSet.of(
+            LoanEntry.Direction.LENT, LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED, LoanEntry.Direction.REPAID);
+
     @Transactional
     public void setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
         oneWriteAtATime(userId);

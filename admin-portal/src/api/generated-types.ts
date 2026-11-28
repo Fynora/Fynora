@@ -4276,6 +4276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/transactions/{txnId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peoplePaymentPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/suggestions": {
         parameters: {
             query?: never;
@@ -11443,6 +11459,27 @@ export interface components {
             since?: string;
             family?: boolean;
         };
+        ApiResponsePaymentPeopleDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PaymentPeopleDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PaymentPeopleDto: {
+            trackable?: boolean;
+            person?: components["schemas"]["PersonRefDto"];
+            answer?: components["schemas"]["EntryDto"];
+        };
+        PersonRefDto: {
+            personKey?: string;
+            label?: string;
+        };
         ApiResponsePeopleSuggestionsResult: {
             success?: boolean;
             message?: string;
@@ -11536,10 +11573,6 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
-        };
-        PersonRefDto: {
-            personKey?: string;
-            label?: string;
         };
         ApiResponseListShareDto: {
             success?: boolean;
@@ -23469,6 +23502,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListPersonDto"];
+                };
+            };
+        };
+    };
+    peoplePaymentPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePaymentPeopleDto"];
                 };
             };
         };

@@ -403,6 +403,50 @@ class PeopleServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void paymentPeopleOnAClearPayee() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        PeopleDtos.PaymentPeopleDto p = people.paymentPeople(userId, bill.getId());
+        assertThat(p.trackable()).isTrue();
+        assertThat(p.person().personKey()).isEqualTo("vpa:friend.k");
+        assertThat(p.answer()).isNull();
+    }
+
+    @Test
+    void paymentPeopleOnAnUnclearPayeeIsNotTrackable() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "cut:abc", null);
+        PeopleDtos.PaymentPeopleDto p = people.paymentPeople(userId, bill.getId());
+        assertThat(p.trackable()).isFalse();
+        assertThat(p.person()).isNull();
+    }
+
+    @Test
+    void paymentPeopleIgnoresTheLetGoBesideALoan() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.LET_GO));
+        assertThat(people.paymentPeople(userId, bill.getId()).answer().direction()).isEqualTo(LoanEntry.Direction.LENT);
+    }
+
+    @Test
+    void paymentPeopleShowsAPartAnswerAtItsAmount() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 1500, "vpa:flatmate.a", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK, new BigDecimal("500")));
+        PeopleDtos.EntryDto answer = people.paymentPeople(userId, credit.getId()).answer();
+        assertThat(answer.direction()).isEqualTo(LoanEntry.Direction.PAID_BACK);
+        assertThat(answer.amount()).isEqualByComparingTo("500");
+    }
+
+    @Test
+    void paymentPeopleOfAnotherUsersPaymentIsNotFound() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        UUID stranger = newUser();
+        assertThatThrownBy(() -> people.paymentPeople(stranger, bill.getId()))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+    }
+
+    @Test
     void lettingGoAgainAfterAPartLetGoNeverFails() {
         Transaction first = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
         people.addEntry(userId, new PeopleDtos.EntryRequest(first.getId(), LoanEntry.Direction.LENT));

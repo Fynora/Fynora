@@ -56,6 +56,13 @@ public class PeopleController {
         return ApiResponse.ok(people.personOf(currentUser.id(), txnId));
     }
 
+    /** One payment's row: whether its person can be tracked, who, and the loan answer already on
+     *  it, so the row offers only what can work. */
+    @GetMapping("/transactions/{txnId}")
+    public ApiResponse<PeopleDtos.PaymentPeopleDto> peoplePaymentPeople(@PathVariable UUID txnId) {
+        return ApiResponse.ok(people.paymentPeople(currentUser.id(), txnId));
+    }
+
     @PutMapping("/person/settings")
     public ApiResponse<Void> peoplePersonSettings(@Valid @RequestBody PeopleDtos.PersonSettingsRequest request) {
         people.setPersonSettings(currentUser.id(), request);
