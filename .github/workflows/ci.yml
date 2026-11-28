@@ -573,6 +573,13 @@ jobs:
           # existing. Missing this exact line is what actually broke this job after the org move,
           # not a missing secret -- the secret was already set when this job kept failing.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          # The action uploads its SARIF report as an artifact after EVERY scan, clean ones included
+          # (src/gitleaks.js at the SHA above; its README says only on a finding). While the repo is
+          # private that upload can hit the artifact storage quota, which failed this job and the
+          # nightly one on scans that had found no leaks (2026-11-23 to 11-27). Nothing reads the
+          # artifact, and a finding still fails the job: the exit code comes from gitleaks, not from
+          # the upload. The job summary has its own switch and stays on.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
 
   # Catches copy-pasted logic between the two web apps -- or within one of them -- before it
   # drifts into two variants of the same bug fixed in only one place. Scoped to frontend/src and

@@ -51,6 +51,8 @@ jobs:
           # without this line naming it explicitly, the same way GITHUB_TOKEN above has to be. This
           # workflow never got that fix, since it's a separate file from ci.yml's own gitleaks step.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          # No SARIF artifact -- see ci.yml's secret-scan job for why.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
 
       # Every scheduled workflow's visibility gate reads github.event.repository.private. GitHub
       # added `repository` to scheduled-run payloads on 2022-09-27 (changelog), but the
