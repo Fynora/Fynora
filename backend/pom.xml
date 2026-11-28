@@ -136,6 +136,12 @@
     <opentelemetry.version>1.68.0</opentelemetry.version>
     <log4j2.version>2.26.1</log4j2.version>
     <commons-lang3.version>3.22.0</commons-lang3.version>
+
+    <!-- How many test JVMs run the integration tests (failsafe only). One by default, which is
+         what CI uses. On a machine with spare cores and memory, add -Dit.forkCount=2: each JVM
+         starts its own Postgres, Redis and toxiproxy containers, so it needs roughly twice the
+         memory of a normal run. See failsafe's configuration below. -->
+    <it.forkCount>1</it.forkCount>
   </properties>
 
   <dependencies>
@@ -702,6 +708,12 @@
             <include>**/*IT.java</include>
           </includes>
           <reportsDirectory>${project.build.directory}/surefire-reports</reportsDirectory>
+          <!-- Opt-in parallelism by process. Inside one JVM the *IT classes run one at a time
+               (AbstractIntegrationTest is @Isolated, and stays so); a second JVM has its own
+               application context and containers, so the two cannot disturb each other through
+               them. Because this is set here, the plain -DforkCount property no longer affects
+               failsafe: use -Dit.forkCount. Unit tests (surefire) are not changed. -->
+          <forkCount>${it.forkCount}</forkCount>
           <systemPropertyVariables>
             <api.version>${docker.api.version}</api.version>
             <spring.profiles.active>test</spring.profiles.active>
