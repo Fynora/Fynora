@@ -188,6 +188,11 @@ public final class PeopleSuggestions {
             if (c == null || bill == null || bill.getCategoryId() == null) continue;
             String sender = c.getCounterpartyKey();
             if (!CounterpartyIdentity.identifiesOnePayee(sender)) continue;
+            // A rule finds next month's bill by its payee or, failing that, its merchant; with neither,
+            // PeopleService.addSplitRule refuses, so the question would be a dead end.
+            boolean billFindable = CounterpartyIdentity.identifiesOnePayee(bill.getCounterpartyKey())
+                    || (bill.getMerchant() != null && !bill.getMerchant().isBlank());
+            if (!billFindable) continue;
             boolean ruled = in.rules().stream().anyMatch(r -> r.isActive() && r.getSenderKey().equals(sender)
                     && r.getBillCategoryId().equals(bill.getCategoryId()));
             if (ruled || !sameShapeInAnotherMonth(live, c, bill)) continue;
@@ -256,10 +261,14 @@ public final class PeopleSuggestions {
      *  ones before the credit (nearest first), then after. */
     private static List<BillOption> billOptions(Input in, List<Transaction> live, Transaction credit) {
         LocalDate day = credit.getTxnDate();
+        // A bill with a loan answer on it is refused as a share's bill (PEOPLE_ALREADY_LENT), even after
+        // a let-go made it spending again.
+        Set<UUID> answered = new HashSet<>();
+        for (LoanEntry e : in.entries()) if (e.getTxnId() != null) answered.add(e.getTxnId());
         List<Transaction> candidates = live.stream()
                 .filter(PeopleLedger::isBill)
                 .filter(b -> !Objects.equals(b.getCounterpartyKey(), credit.getCounterpartyKey()))
-                .filter(b -> !in.ledger().droppedIds().contains(b.getId()))
+                .filter(b -> !in.ledger().droppedIds().contains(b.getId()) && !answered.contains(b.getId()))
                 .filter(b -> Math.abs(ChronoUnit.DAYS.between(day, b.getTxnDate())) <= BILL_WINDOW_DAYS)
                 .filter(b -> remaining(in, b).signum() > 0)
                 .sorted(Comparator
@@ -286,6 +295,9 @@ public final class PeopleSuggestions {
                 .filter(d -> !d.getTxnDate().isAfter(credit.getTxnDate())
                         && !d.getTxnDate().isBefore(credit.getTxnDate().minusDays(days)))
                 .filter(d -> !entryTxns.contains(d.getId()) && !ledger.droppedIds().contains(d.getId()))
+                // "Yes, paid back" marks this payment lent first, which the server refuses for a payment
+                // others paid shares of (PEOPLE_BILL_ALREADY_SHARED).
+                .filter(d -> ledger.sharesOf(d.getId()).isEmpty())
                 .max(Comparator.comparing(Transaction::getTxnDate))
                 .orElse(null);
     }

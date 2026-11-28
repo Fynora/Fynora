@@ -135,6 +135,30 @@ class PeopleSuggestionsTest {
         assertThat(kinds()).doesNotContain("PAYBACK_CHECK");
     }
 
+    /** "Yes, paid back" marks the earlier payment lent first; a payment others paid shares of is
+     *  refused as lent (PEOPLE_BILL_ALREADY_SHARED), so it is never the one offered. */
+    @Test
+    void paybackCheckNeverPairsWithAPaymentThatHasShares() {
+        Transaction out = debit(2000, TODAY.minusDays(30), "vpa:friend.k", null);
+        Transaction share = credit(500, TODAY.minusDays(29), "vpa:flatmate.a", null);
+        links.add(new ShareLink(USER, share.getId(), out.getId(), BigDecimal.valueOf(500)));
+        credit(2000, TODAY, "vpa:friend.k", null);
+        assertThat(build().items()).noneMatch(i -> i.kind().equals("PAYBACK_CHECK") && out.getId().equals(i.relatedTxnId()));
+    }
+
+    /** A bill with a loan answer on it is refused as a share's bill (PEOPLE_ALREADY_LENT), even once
+     *  the loan was let go and it counts as spending again, so the share question never offers it. */
+    @Test
+    void shareCheckNeverOffersABillWithALoanAnswer() {
+        Transaction lent = debit(3000, TODAY.minusDays(5), "vpa:friend.k", RENT);
+        entry(lent, LoanEntry.Direction.LENT);
+        entry(lent, LoanEntry.Direction.LET_GO);
+        Transaction rent = debit(30000, TODAY.minusDays(4), "vpa:owner.b", RENT);
+        credit(7500, TODAY.minusDays(3), "vpa:flatmate.a", RENT);
+        PeopleSuggestions.Suggestion s = build().items().stream().filter(i -> i.kind().equals("SHARE_CHECK")).findFirst().orElseThrow();
+        assertThat(s.bills()).extracting(PeopleSuggestions.BillOption::billId).contains(rent.getId()).doesNotContain(lent.getId());
+    }
+
     @Test
     void noShareCheckOnRepaymentWithAnEarlierPayment() {
         debit(500, TODAY.minusDays(20), "vpa:friend.k", TRANSFER);
@@ -339,6 +363,29 @@ class PeopleSuggestionsTest {
         assertThat(s.ackKey()).isEqualTo("vpa:flatmate.a|" + RENT);
         assertThat(s.txnId()).isEqualTo(c.getId());
         assertThat(s.relatedTxnId()).isEqualTo(bill.getId());
+    }
+
+    /** "Every month" is refused by the server when the bill names no payee and has no merchant to
+     *  match next month's bill by (PeopleService.addSplitRule), so it is not offered then. */
+    @Test
+    void everyMonthNotOfferedWhenTheBillNamesNoPayeeAndNoMerchant() {
+        Transaction bill = debit(30000, TODAY.minusDays(10), "cut:abc", RENT);
+        Transaction c = credit(7500, TODAY.minusDays(8), "vpa:flatmate.a", RENT);
+        links.add(new ShareLink(USER, c.getId(), bill.getId(), BigDecimal.valueOf(7500)));
+        debit(30000, TODAY.minusDays(40), "cut:abc", RENT);
+        credit(7500, TODAY.minusDays(38), "vpa:flatmate.a", RENT);
+        assertThat(kinds()).doesNotContain("EVERY_MONTH");
+    }
+
+    @Test
+    void everyMonthOfferedForAnUnclearPayeeWithAMerchantName() {
+        Transaction bill = debit(30000, TODAY.minusDays(10), "cut:abc", RENT);
+        bill.setMerchant("Sample Owner");
+        Transaction c = credit(7500, TODAY.minusDays(8), "vpa:flatmate.a", RENT);
+        links.add(new ShareLink(USER, c.getId(), bill.getId(), BigDecimal.valueOf(7500)));
+        debit(30000, TODAY.minusDays(40), "cut:abc", RENT);
+        credit(7500, TODAY.minusDays(38), "vpa:flatmate.a", RENT);
+        assertThat(kinds()).contains("EVERY_MONTH");
     }
 
     @Test

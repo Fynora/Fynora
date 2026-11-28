@@ -413,9 +413,14 @@ public class PeopleService {
         PeopleDtos.PersonRefDto person = trackable
                 ? new PeopleDtos.PersonRefDto(key, labels(userId, Set.of(key)).getOrDefault(key, "Unknown"))
                 : null;
-        PeopleDtos.EntryDto answer = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
-                .filter(e -> ANSWERS.contains(e.getDirection()))
-                .findFirst().map(PeopleService::entryDto).orElse(null);
+        // As the balance reads it (PeopleLedger.entryAmount): a corrected payment's amount, and no answer
+        // at all once the payment no longer fits it (a lent payment edited into money in).
+        LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
+                .filter(e -> ANSWERS.contains(e.getDirection())).findFirst().orElse(null);
+        BigDecimal amount = entry == null ? null
+                : PeopleLedger.entryAmount(entry, t, ledgers.forUser(userId).sharedFromCredit(t.getId()));
+        PeopleDtos.EntryDto answer = amount == null ? null
+                : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount);
         return new PeopleDtos.PaymentPeopleDto(trackable, person, answer);
     }
 

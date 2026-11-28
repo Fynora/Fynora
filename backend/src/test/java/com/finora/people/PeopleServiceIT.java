@@ -446,6 +446,27 @@ class PeopleServiceIT extends AbstractIntegrationTest {
                 .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
     }
 
+    /** The answer reads as the balance reads it: a lent payment corrected afterwards counts for its
+     *  corrected amount (PeopleLedger.entryAmount), so the row must not show the old one. */
+    @Test
+    void paymentPeopleFollowsACorrectedAmount() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        bill.setAmount(new BigDecimal("450"));
+        transactionRepository.save(bill);
+        assertThat(people.paymentPeople(userId, bill.getId()).answer().amount()).isEqualByComparingTo("450");
+    }
+
+    /** A lent payment since corrected into money in is no loan any more: no answer to show. */
+    @Test
+    void paymentPeopleShowsNoAnswerThePaymentNoLongerFits() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        bill.setTxnType(Transaction.Type.INCOME);
+        transactionRepository.save(bill);
+        assertThat(people.paymentPeople(userId, bill.getId()).answer()).isNull();
+    }
+
     @Test
     void lettingGoAgainAfterAPartLetGoNeverFails() {
         Transaction first = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
