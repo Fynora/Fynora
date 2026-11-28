@@ -56,7 +56,9 @@ class CategorySuggestionSweepServiceTest {
         }).when(transactionTemplate).executeWithoutResult(any());
 
         service = new CategorySuggestionSweepService(transactionRepository, categorizationService,
-                reconciliationService, transactionTemplate);
+                reconciliationService, transactionTemplate,
+                mock(com.finora.repository.UserMerchantCategoryResolutionRepository.class),
+                mock(MerchantLearningService.class), mock(NarrationCategoryMemory.class));
         ReflectionTestUtils.setField(service, "batchSize", 10);
         when(categorizationService.ruleSetFor(userId)).thenReturn(List.of());
     }

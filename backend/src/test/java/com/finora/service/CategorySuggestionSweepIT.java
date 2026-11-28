@@ -37,6 +37,7 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private UserMerchantCategoryResolutionService resolutionService;
+    @Autowired private com.finora.repository.UserMerchantCategoryResolutionRepository resolutionRepository;
 
     private UUID userId;
     private UUID accountId;
@@ -211,21 +212,35 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void aCreditLineWhosePayeeHasASavedTransfer_isLeftAlone() {
-        // Confirming an import saves the row's category for its payee as the user's own answer
-        // (ImportService -> pin), and the waterfall serves that answer before any rule. It cannot be
-        // told apart from a person's choice, so the row keeps "Transfer". In production none of the
-        // loose rows' payees had one (2026-11-28): all five were moved there by the first phase,
-        // which saves nothing.
+    void aCreditLineWhosePayeeHasASavedTransfer_isFiledAgain_andTheSavedAnswerIsGone() {
+        // Confirming an import saves the row's category for its payee as the user's own answer, and
+        // the waterfall serves it before any rule. Nobody chose "Transfer" by hand here, so it goes.
         UUID transferId = transferCategory();
         UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.EXPENSE, transferId, false);
-        resolutionService.pin(userId, reload(id).getCounterpartyKey(), Transaction.Type.EXPENSE, transferId);
+        String key = reload(id).getCounterpartyKey();
+        resolutionService.pin(userId, key, Transaction.Type.EXPENSE, transferId);
 
         drain();
 
-        Transaction t = reload(id);
-        assertThat(t.getCategoryId()).isEqualTo(transferId);
-        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+        assertThat(categoryRepository.findById(reload(id).getCategoryId()).orElseThrow().getName()).isEqualTo("Other");
+        assertThat(resolutionRepository.findByUserIdAndCounterpartyKeyAndDirection(userId, key,
+                Transaction.Type.EXPENSE)).isEmpty();
+    }
+
+    @Test
+    void anOldRuleRowAnotherKeywordFilesTransfer_keepsItsSavedAnswer() {
+        // "rtgs" is a "Transfer" keyword: the saved answer agrees with a rule, so nothing is withdrawn.
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer("RTGS/HDFC BANK CREDIT SHIELD PREMIUM/100000000001", // synthetic-ok
+                Transaction.Type.EXPENSE, transferId, false);
+        String key = reload(id).getCounterpartyKey();
+        resolutionService.pin(userId, key, Transaction.Type.EXPENSE, transferId);
+
+        drain();
+
+        assertThat(reload(id).getCategoryId()).isEqualTo(transferId);
+        assertThat(resolutionRepository.findByUserIdAndCounterpartyKeyAndDirection(userId, key,
+                Transaction.Type.EXPENSE)).isPresent();
     }
 
     @Test

@@ -305,16 +305,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     int stampSuggestionVersion(@Param("id") UUID id, @Param("version") short version);
 
     /**
-     * Debits a keyword step filed as "Transfer" on its own (no rule, not chosen by the user, not a
-     * linked own-account transfer) whose narration has "bank" then "cred" in it: the rows the issuer
-     * rule read too loosely from #2570 to #2659 may have filed (CategorySuggestionSweepService's
-     * second phase). The LIKE only narrows; the sweep tests the exact old pattern in Java.
+     * Debits filed as "Transfer" by a keyword step, or by an answer learned from one, with no rule,
+     * not chosen by the user and not a linked own-account transfer, whose narration has "bank" then
+     * "cred" in it: the rows the issuer rule read too loosely from #2570 to #2659 may have filed,
+     * directly or through what confirming one taught (CategorySuggestionSweepService's second phase).
+     * The LIKE only narrows; the sweep tests the exact old pattern in Java.
      */
     @Query("""
             SELECT t.id FROM Transaction t, Category c
             WHERE c.id = t.categoryId
               AND c.name = 'Transfer'
-              AND t.decisionSource = com.finora.entity.Transaction.DecisionSource.KEYWORD_MATCH
+              AND t.decisionSource IN (com.finora.entity.Transaction.DecisionSource.KEYWORD_MATCH,
+                                       com.finora.entity.Transaction.DecisionSource.LEARNED_PATTERN)
               AND t.decisionRuleId IS NULL
               AND t.categoryManuallySet = false
               AND t.isTransfer = false
@@ -324,6 +326,21 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             """)
     List<UUID> findKeywordTransfersNamingABankCredBelowSuggestionVersion(@Param("version") short version,
                                                                         Pageable pageable);
+
+    /**
+     * Whether the user chose this category by hand on any row of one payee (its counterparty key) or
+     * merchant: what makes a saved answer for them the user's own, not one a confirmed import taught.
+     */
+    @Query("""
+            SELECT COUNT(t) > 0 FROM Transaction t
+            WHERE t.userId = :userId
+              AND t.categoryId = :categoryId
+              AND t.categoryManuallySet = true
+              AND (t.counterpartyKey = :counterpartyKey OR t.merchantId = :merchantId)
+            """)
+    boolean anyChosenByHandForPayee(@Param("userId") UUID userId, @Param("categoryId") UUID categoryId,
+                                    @Param("counterpartyKey") String counterpartyKey,
+                                    @Param("merchantId") UUID merchantId);
 
     List<Transaction> findByUserId(UUID userId);
 

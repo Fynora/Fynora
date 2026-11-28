@@ -6,6 +6,8 @@ import com.finora.entity.CategoryRule;
 import com.finora.entity.Transaction;
 import com.finora.repository.TransactionRepository;
 import com.finora.repository.TransactionRepository.CategorySuggestionRow;
+import com.finora.repository.UserMerchantCategoryResolutionRepository;
+import com.finora.util.BankActivityCategory;
 import com.finora.util.CategoryRules;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,12 +50,22 @@ import java.util.regex.Pattern;
  * Bank Cred..." for a card bill, even with another word after it: "ICICI Bank Credit Line ...
  * Repayment" (a credit line repaid) and "HDFC BANK CREDIT SHIELD PREMIUM" (an insurance premium)
  * were filed "Transfer". Such a row is not waiting, so the first phase never sees it, and its label
- * kept it out of Insights' spending. This phase re-checks a debit only when all of these hold: a
- * keyword step filed it "Transfer" on its own, the user never chose it, it is not a linked
- * own-account transfer, and its narration matches the old rule exactly ({@link #PRE_2659_ISSUER}).
- * If the current waterfall still says "Transfer" (a real card bill, another keyword, or a saved answer
- * for the payee, which cannot be told from the user's own choice), it is only stamped. Otherwise it gets what a fresh import of it would, normally "Other" and back in the
- * review queue. The write goes through the entity, so a row linked to a card statement keeps the
+ * kept it out of Insights' spending. This phase re-checks a debit only when all of these hold: it
+ * is filed "Transfer" by a keyword step or by an answer learned from one, the user never chose it,
+ * it is not a linked own-account transfer, its narration matches the old rule exactly
+ * ({@link #PRE_2659_ISSUER}), and the strict rule does not call it a card bill.
+ *
+ * <p>Confirming an import with the rule's answer untouched saves that answer for the payee as if the
+ * user chose it, and teaches it to the merchant (ImportService), and both come before any rule. So
+ * when the waterfall answers "Transfer" from such a learned answer and no rule says "Transfer" on
+ * its own, those answers are withdrawn first (see forgetWhatTheLooseRuleTaught), unless the user
+ * chose "Transfer" by hand on a row of that payee or merchant. Then: if the waterfall still says
+ * "Transfer" (another keyword, a user's own rule, or a choice made by hand), the row is only
+ * stamped; otherwise it gets what a fresh import of it would, normally "Other" and back in the
+ * review queue. The payee's later rows, filed "Transfer" through what the first one taught, are
+ * re-filed the same way.
+ *
+ * <p>The write goes through the entity, so a row linked to a card statement keeps the
  * link's hold on its review flag (Transaction.setNeedsCategoryReview) until reconciliation, run
  * afterwards, decides the link again. It needs no raise of the version: imports never stamp it,
  * so stored rows sit at 0, and a row the first phase itself moved to "Transfer" through the loose
@@ -90,15 +102,24 @@ public class CategorySuggestionSweepService {
     private final CategorizationService categorizationService;
     private final ReconciliationService reconciliationService;
     private final TransactionTemplate transactionTemplate;
+    private final UserMerchantCategoryResolutionRepository resolutionRepository;
+    private final MerchantLearningService merchantLearningService;
+    private final NarrationCategoryMemory narrationCategoryMemory;
 
     public CategorySuggestionSweepService(TransactionRepository transactionRepository,
                                           CategorizationService categorizationService,
                                           ReconciliationService reconciliationService,
-                                          TransactionTemplate transactionTemplate) {
+                                          TransactionTemplate transactionTemplate,
+                                          UserMerchantCategoryResolutionRepository resolutionRepository,
+                                          MerchantLearningService merchantLearningService,
+                                          NarrationCategoryMemory narrationCategoryMemory) {
         this.transactionRepository = transactionRepository;
         this.categorizationService = categorizationService;
         this.reconciliationService = reconciliationService;
         this.transactionTemplate = transactionTemplate;
+        this.resolutionRepository = resolutionRepository;
+        this.merchantLearningService = merchantLearningService;
+        this.narrationCategoryMemory = narrationCategoryMemory;
     }
 
     /** Flag-gated and fixedDelay for the reasons CounterpartyBackfillSweepService.scheduledSweep gives. */
@@ -221,18 +242,26 @@ public class CategorySuggestionSweepService {
         Transaction t = transactionRepository.findById(id).orElse(null);
         // Re-read: the row may have been chosen, linked, answered or deleted since discovery.
         if (t == null || t.isCategoryManuallySet() || t.isTransfer()
-                || t.getDecisionSource() != Transaction.DecisionSource.KEYWORD_MATCH
+                || (t.getDecisionSource() != Transaction.DecisionSource.KEYWORD_MATCH
+                    && t.getDecisionSource() != Transaction.DecisionSource.LEARNED_PATTERN)
                 || t.getDecisionRuleId() != null || t.getTxnType() != Transaction.Type.EXPENSE
                 || t.getSuggestionVersion() >= version) {
             return SKIPPED;
         }
         String description = t.getDescription();
-        if (description == null || !PRE_2659_ISSUER.matcher(CategoryRules.normalize(description)).find()) {
+        // Not what the old rule read, or a card bill by the strict rule too: nothing to undo.
+        if (description == null || !PRE_2659_ISSUER.matcher(CategoryRules.normalize(description)).find()
+                || BankActivityCategory.paysCardBill(description)) {
             return transactionRepository.stampSuggestionVersion(id, version) > 0 ? STAMPED : SKIPPED;
         }
-        List<CategoryRule> rules = rulesByUser.computeIfAbsent(t.getUserId(), categorizationService::ruleSetFor);
-        CategorizationService.Suggestion s = categorizationService.suggestReadOnly(rules, t.getUserId(),
+        UUID userId = t.getUserId();
+        List<CategoryRule> rules = rulesByUser.computeIfAbsent(userId, categorizationService::ruleSetFor);
+        CategorizationService.Suggestion s = categorizationService.suggestReadOnly(rules, userId,
                 description, t.getAmount(), null, null, t.getTxnType());
+        if (TRANSFER.equals(s.category()) && forgetWhatTheLooseRuleTaught(t, s)) {
+            s = categorizationService.suggestReadOnly(rules, userId, description, t.getAmount(), null, null,
+                    t.getTxnType());
+        }
         if (TRANSFER.equals(s.category())) {
             return transactionRepository.stampSuggestionVersion(id, version) > 0 ? STAMPED : SKIPPED;
         }
@@ -249,6 +278,37 @@ public class CategorySuggestionSweepService {
         categorizationService.recordRuleMatch(s.ruleId());
         changedUser[0] = t.getUserId();
         return CHANGED;
+    }
+
+    /**
+     * When "Transfer" comes back from what a confirmed import taught -- the payee's saved answer, the
+     * merchant's learned category, or the narration's remembered one, all served before any rule --
+     * and no rule says "Transfer" on its own: withdraws those, unless the user chose "Transfer" by
+     * hand on any row of this payee or merchant. Confirming a row with the rule's answer untouched
+     * saves it exactly as a person's choice is saved (ImportService), so that hand-set row is the
+     * only evidence the answer is theirs. The merchant's learning goes as a whole: merchants are
+     * grouped loosely, and a card bill of the same bank can share one (measured locally,
+     * 2026-11-28), but such a card bill is still a "Transfer" by the rule itself. Returns whether
+     * anything was withdrawn, so the caller asks the waterfall again.
+     */
+    private boolean forgetWhatTheLooseRuleTaught(Transaction t, CategorizationService.Suggestion s) {
+        if (s.decisionSource() != Transaction.DecisionSource.LEARNED_PATTERN) return false;
+        if (TRANSFER.equals(CategoryRules.suggestCategory(t.getDescription()))) return false;
+        UUID transferId = t.getCategoryId();
+        if (transactionRepository.anyChosenByHandForPayee(t.getUserId(), transferId, t.getCounterpartyKey(),
+                t.getMerchantId())) {
+            return false;
+        }
+        boolean forgot = false;
+        if (t.getCounterpartyKey() != null) {
+            forgot |= resolutionRepository.deleteChosenAnswer(t.getUserId(), t.getCounterpartyKey(),
+                    Transaction.Type.EXPENSE, transferId) > 0;
+        }
+        if (t.getMerchantId() != null) {
+            forgot |= merchantLearningService.forgetCategory(t.getUserId(), t.getMerchantId(), transferId);
+        }
+        forgot |= narrationCategoryMemory.forget(t.getUserId(), t.getDescription(), transferId) > 0;
+        return forgot;
     }
 
     private static final String TRANSFER = "Transfer";

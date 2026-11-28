@@ -114,6 +114,15 @@ public class NarrationCategoryMemory {
                 """, userId, key, categoryId);
     }
 
+    /** Forgets the choice kept for this narration's key, if it is this category. At once, in the
+     *  caller's transaction (CategorySuggestionSweepService's second phase). */
+    public int forget(UUID userId, String description, UUID categoryId) {
+        String key = keyFor(description);
+        if (userId == null || key == null || categoryId == null) return 0;
+        return jdbc.update("DELETE FROM narration_category_memory WHERE user_id = ? AND key_hash = ? AND category_id = ?",
+                userId, key, categoryId);
+    }
+
     /** Removes every remembered choice of one user (account purge). */
     public int forgetUser(UUID userId) {
         return jdbc.update("DELETE FROM narration_category_memory WHERE user_id = ?", userId);
