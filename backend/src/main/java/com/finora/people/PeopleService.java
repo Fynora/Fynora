@@ -100,6 +100,12 @@ public class PeopleService {
     /** The Insights rows that ask about money with people, and the shares expected in (spec §6, §7). */
     @Transactional(readOnly = true)
     public PeopleSuggestions.PeopleSuggestionsResult suggestions(UUID userId) {
+        return suggestions(userId, Set.of());
+    }
+
+    /** {@code also}: the kinds from {@link PeopleSuggestions#ASKED_FOR} this app can show. */
+    @Transactional(readOnly = true)
+    public PeopleSuggestions.PeopleSuggestionsResult suggestions(UUID userId, Set<String> also) {
         List<UUID> liveAccounts = accounts.findByUserId(userId).stream().map(com.finora.entity.Account::getId).toList();
         if (liveAccounts.isEmpty()) return new PeopleSuggestions.PeopleSuggestionsResult(List.of(), List.of());
         List<Transaction> rows = transactions.findByUserIdAndAccountIdIn(userId, liveAccounts);
@@ -111,7 +117,7 @@ public class PeopleService {
                 users.findById(userId).map(com.finora.entity.User::getTimezone).orElse(null)));
         return PeopleSuggestions.build(new PeopleSuggestions.Input(ledgers.forUser(userId), rows, categoryNames, acked,
                 familyKeys(userId), splitRules.findByUserId(userId), loanEntries.findByUserId(userId),
-                ledgers.repaymentSenderKeys(userId), today, ledgers.senderKeysWithAKind(userId)));
+                ledgers.repaymentSenderKeys(userId), today, ledgers.senderKeysWithAKind(userId), also));
     }
 
     // ---- shares ----
