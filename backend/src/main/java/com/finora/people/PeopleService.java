@@ -424,6 +424,40 @@ public class PeopleService {
         return new PeopleDtos.PaymentPeopleDto(trackable, person, answer);
     }
 
+    /** At most this many ids per call: one screenful of a picker's list. */
+    static final int MAX_LINKABLE_IDS = 100;
+
+    /**
+     * Of these payments, the ones a share link can still take, with what is left of each -- the same
+     * limits {@link #link} applies, so a picker never lists one the link would refuse: a bill with a
+     * loan answer (PEOPLE_ALREADY_LENT), and a bill or a credit with nothing left
+     * (PEOPLE_NOTHING_LEFT). Another user's ids, and transfers, refunds and reversals, are left out.
+     */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.LinkableDto> linkable(UUID userId, List<UUID> ids) {
+        List<UUID> asked = ids.stream().distinct().limit(MAX_LINKABLE_IDS).toList();
+        if (asked.isEmpty()) return List.of();
+        PeopleLedger ledger = ledgers.forUser(userId);
+        Set<UUID> answered = new HashSet<>();
+        List<LoanEntry> entries = loanEntries.findByUserId(userId);
+        for (LoanEntry e : entries) if (e.getTxnId() != null) answered.add(e.getTxnId());
+        List<PeopleDtos.LinkableDto> out = new ArrayList<>();
+        for (Transaction t : byId(asked).values()) {
+            if (!userId.equals(t.getUserId())) continue;
+            BigDecimal left = null;
+            if (PeopleLedger.isBill(t) && !answered.contains(t.getId())) {
+                left = t.getAmount().subtract(ledger.sharedByBillId().getOrDefault(t.getId(), BigDecimal.ZERO));
+            } else if (PeopleLedger.isCredit(t)) {
+                BigDecimal answeredLeftover = entries.stream()
+                        .filter(e -> t.getId().equals(e.getTxnId()) && isLeftover(e, t))
+                        .map(LoanEntry::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                left = t.getAmount().subtract(ledger.sharedFromCredit(t.getId())).subtract(answeredLeftover);
+            }
+            if (left != null && left.signum() > 0) out.add(new PeopleDtos.LinkableDto(t.getId(), left));
+        }
+        return out;
+    }
+
     /** The loan answers a payment can carry; cash settles and let-gos are not answers on a payment. */
     private static final Set<LoanEntry.Direction> ANSWERS = java.util.EnumSet.of(
             LoanEntry.Direction.LENT, LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED, LoanEntry.Direction.REPAID);

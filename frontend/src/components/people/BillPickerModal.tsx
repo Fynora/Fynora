@@ -99,22 +99,41 @@ export function BillPickerModal(props: Props) {
     enabled: searching,
   });
 
-  const options: Option[] = useMemo(() => {
+  // What the search found, before asking the server which of it a link can still take.
+  const found: Option[] = useMemo(() => {
     // A transfer, refund or reversal is not spending: the server refuses a share on it, so never offer one.
     const plain = (t: Transaction) => t.id !== anchor.txnId && t.reconciliationStatus === 'OK';
     if (searching) return (searchQ.data?.content ?? []).filter(plain).map(fromTransaction);
-    if (given) {
-      return given.map((b) => ({ id: b.billId, category: b.category, payee: b.payeeLabel, date: b.date, amount: b.amount, remaining: b.remaining }));
-    }
+    if (given) return [];
     const rows = (windowQ.data?.content ?? [])
       .filter(plain)
       // A share comes from a person; a bill can be paid to anyone.
       .filter((t) => props.mode === 'bill' || t.counterpartyType === 'PERSON');
     return nearestFirst(rows.map(fromTransaction), anchor.date);
   }, [searching, searchQ.data, given, windowQ.data, anchor.txnId, anchor.date, props.mode]);
+  const foundIds = found.map((o) => o.id);
+  // A bill with a loan answer, or a bill or credit with nothing left, would be refused: leave it out,
+  // and count what is left of the rest. An older server cannot say: the list stays as found.
+  const linkableQ = useQuery({
+    queryKey: ['people', 'linkable', foundIds],
+    queryFn: () => peopleApi.linkable(foundIds),
+    enabled: foundIds.length > 0,
+    retry: false,
+  });
+  const options: Option[] = useMemo(() => {
+    // The suggested bills are already ones the link can take; a search replaces them.
+    if (given && !searching) {
+      return given.map((b) => ({ id: b.billId, category: b.category, payee: b.payeeLabel, date: b.date, amount: b.amount, remaining: b.remaining }));
+    }
+    // Nothing until the server says what the link can take, so a refused one never flashes up.
+    if (linkableQ.isPending && foundIds.length > 0) return [];
+    if (!linkableQ.data) return found;
+    const left = new Map(linkableQ.data.map((l) => [l.id, l.remaining]));
+    return found.filter((o) => left.has(o.id)).map((o) => ({ ...o, remaining: left.get(o.id) as number }));
+  }, [given, searching, found, foundIds.length, linkableQ.data, linkableQ.isPending]);
 
   const chosen = options.find((o) => o.id === chosenId) ?? options[0] ?? null;
-  const loading = searching ? searchQ.isLoading : given === null && windowQ.isLoading;
+  const loading = (searching ? searchQ.isLoading : given === null && windowQ.isLoading) || linkableQ.isLoading;
 
   async function linkChosen() {
     if (!chosen || inFlight.current) return;

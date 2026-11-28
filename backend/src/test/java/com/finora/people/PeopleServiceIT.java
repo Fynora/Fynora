@@ -20,6 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -465,6 +468,50 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         bill.setTxnType(Transaction.Type.INCOME);
         transactionRepository.save(bill);
         assertThat(people.paymentPeople(userId, bill.getId()).answer()).isNull();
+    }
+
+    /** The pickers list only what a link can take: a bill with no loan answer and something left, a
+     *  credit with something left; each with how much is left. Anything else would be refused. */
+    @Test
+    void linkableKeepsOnlyWhatALinkCanTake() {
+        Transaction open = txn(Transaction.Type.EXPENSE, 3000, "vpa:owner.b", rent.getId());
+        Transaction partShared = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.c", rent.getId());
+        Transaction fullyShared = txn(Transaction.Type.EXPENSE, 400, "vpa:owner.d", rent.getId());
+        Transaction lent = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        Transaction transfer = txn(Transaction.Type.EXPENSE, 700, "vpa:owner.e", rent.getId());
+        transfer.setReconciliationStatus(Transaction.ReconciliationStatus.TRANSFER);
+        transactionRepository.save(transfer);
+        Transaction creditA = txn(Transaction.Type.INCOME, 600, "vpa:flatmate.a", rent.getId());
+        Transaction creditB = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.b", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(creditA.getId(), partShared.getId(), new BigDecimal("250")));
+        people.link(userId, new PeopleDtos.LinkShareRequest(creditB.getId(), fullyShared.getId(), null));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+
+        Map<UUID, BigDecimal> left = new HashMap<>();
+        people.linkable(userId, List.of(open.getId(), partShared.getId(), fullyShared.getId(), lent.getId(),
+                transfer.getId(), creditA.getId(), creditB.getId())).forEach(o -> left.put(o.id(), o.remaining()));
+
+        assertThat(left).containsOnlyKeys(open.getId(), partShared.getId(), creditA.getId());
+        assertThat(left.get(open.getId())).isEqualByComparingTo("3000");
+        assertThat(left.get(partShared.getId())).isEqualByComparingTo("750");
+        assertThat(left.get(creditA.getId())).isEqualByComparingTo("350");
+    }
+
+    @Test
+    void linkableNeverListsAnotherUsersPayments() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 3000, "vpa:owner.b", rent.getId());
+        assertThat(people.linkable(newUser(), List.of(bill.getId()))).isEmpty();
+    }
+
+    /** A credit's leftover already answered (paid back, beside its shares) is not free for a link. */
+    @Test
+    void linkableTakesAnAnsweredLeftoverOffACredit() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 1500, "vpa:flatmate.a", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), new BigDecimal("800")));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK, new BigDecimal("300")));
+        assertThat(people.linkable(userId, List.of(credit.getId()))).singleElement()
+                .satisfies(o -> assertThat(o.remaining()).isEqualByComparingTo("400"));
     }
 
     @Test

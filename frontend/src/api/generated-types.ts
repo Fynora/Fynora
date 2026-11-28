@@ -4340,6 +4340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/linkable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleLinkable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/bills/{billId}/shares": {
         parameters: {
             query?: never;
@@ -11574,6 +11590,23 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        ApiResponseListLinkableDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["LinkableDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        LinkableDto: {
+            /** Format: uuid */
+            id?: string;
+            remaining?: number;
         };
         ApiResponseListShareDto: {
             success?: boolean;
@@ -23589,6 +23622,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePersonRefDto"];
+                };
+            };
+        };
+    };
+    peopleLinkable: {
+        parameters: {
+            query: {
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListLinkableDto"];
                 };
             };
         };

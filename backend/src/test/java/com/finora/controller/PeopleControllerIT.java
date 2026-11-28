@@ -177,6 +177,19 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(suggestions(user).get("items").get(0).get("trackable").asBoolean()).isTrue();
     }
 
+    @Test
+    void linkableOverHttpListsIdsWithWhatIsLeft() throws Exception {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        Transaction other = txn(createUser(), Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        ResponseEntity<String> response = get(user, "/linkable?ids=" + bill.getId() + "," + other.getId());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(response.getBody()).get("data");
+        assertThat(data).hasSize(1);
+        assertThat(data.get(0).get("id").asText()).isEqualTo(bill.getId().toString());
+        assertThat(data.get(0).get("remaining").decimalValue()).isEqualByComparingTo("3000");
+    }
+
     private JsonNode suggestions(User user) throws Exception {
         ResponseEntity<String> response = restTemplate.exchange("/api/v1/people/suggestions", HttpMethod.GET,
                 new HttpEntity<>(bearerFor(user)), String.class);

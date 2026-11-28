@@ -7,7 +7,7 @@ import { BillPickerSheet } from './BillPickerSheet';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
-  peopleApi: { link: jest.fn(), suggestions: jest.fn(), addSplitRule: jest.fn(), addEntry: jest.fn(), settle: jest.fn() },
+  peopleApi: { link: jest.fn(), suggestions: jest.fn(), addSplitRule: jest.fn(), addEntry: jest.fn(), settle: jest.fn(), linkable: jest.fn() },
   insightsApi: { acknowledge: jest.fn() },
   transactionsApi: { search: jest.fn(), updateCategory: jest.fn() },
   inflowApi: { setChoice: jest.fn() },
@@ -20,6 +20,7 @@ const suggestions = peopleApi.suggestions as jest.Mock;
 const addSplitRule = peopleApi.addSplitRule as jest.Mock;
 const acknowledge = insightsApi.acknowledge as jest.Mock;
 const search = transactionsApi.search as jest.Mock;
+const linkable = peopleApi.linkable as jest.Mock;
 
 const rentOct: BillOption = { billId: 'b-oct', category: 'Rent', payeeLabel: 'Sample Owner', date: '2026-10-01', amount: 36000, remaining: 36000 };
 const rentSep: BillOption = { billId: 'b-sep', category: 'Rent', payeeLabel: 'Sample Owner', date: '2026-09-01', amount: 36000, remaining: 36000 };
@@ -61,6 +62,8 @@ beforeEach(() => {
   addSplitRule.mockReset().mockResolvedValue({});
   acknowledge.mockReset().mockResolvedValue(undefined);
   search.mockReset().mockResolvedValue({ content: [], page: 0, size: 30, totalElements: 0, totalPages: 0 });
+  // An older server has no such endpoint: the list is then as the search returned it.
+  linkable.mockReset().mockRejectedValue(Object.assign(new Error('Not Found'), { isAxiosError: true, response: { status: 404 } }));
   (invalidateFinancialData as jest.Mock).mockReset();
 });
 
@@ -175,6 +178,63 @@ describe('BillPickerSheet: which bill', () => {
     fireEvent.press(await screen.findByRole('button', { name: /^Rent, 1 Mar/ }));
     press('Link to 1 Mar Rent');
     await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'dep'));
+  });
+});
+
+describe('BillPickerSheet: only what the link can take', () => {
+  it('leaves out a bill the link would refuse, and links one it can take', async () => {
+    search.mockResolvedValue({
+      content: [txn({ id: 'e-1', date: '2026-10-02' }), txn({ id: 'lent', date: '2026-10-03', categoryName: 'Travel' })],
+      page: 0, size: 50, totalElements: 2, totalPages: 1,
+    });
+    linkable.mockResolvedValue([{ id: 'e-1', remaining: 700 }]);
+    show({ options: null });
+    expect(await screen.findByRole('button', { name: /^Food, 2 Oct/ })).toBeTruthy();
+    expect(linkable).toHaveBeenCalledWith(expect.arrayContaining(['e-1', 'lent']));
+    expect(screen.queryByRole('button', { name: /^Travel, 3 Oct/ })).not.toBeOnTheScreen();
+    press('Link to 2 Oct Food');
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'e-1'));
+  });
+
+  it('searching leaves out what the link would refuse too', async () => {
+    search.mockResolvedValue({
+      content: [txn({ id: 'dep', date: '2026-03-01', categoryName: 'Rent', amount: 72000 }), txn({ id: 'gone', date: '2026-03-02', categoryName: 'Travel' })],
+      page: 0, size: 30, totalElements: 2, totalPages: 1,
+    });
+    linkable.mockResolvedValue([{ id: 'dep', remaining: 72000 }]);
+    show();
+    press('Something else');
+    fireEvent.changeText(screen.getByLabelText('Search your payments'), 'deposit');
+    expect(await screen.findByRole('button', { name: /^Rent, 1 Mar/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Travel, 2 Mar/ })).not.toBeOnTheScreen();
+  });
+
+  it('lists every result when the server cannot say what the link can take', async () => {
+    search.mockResolvedValue({
+      content: [txn({ id: 'e-1', date: '2026-10-02' }), txn({ id: 'e-2', date: '2026-10-03', categoryName: 'Travel' })],
+      page: 0, size: 50, totalElements: 2, totalPages: 1,
+    });
+    show({ options: null });
+    expect(await screen.findByRole('button', { name: /^Food, 2 Oct/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Travel, 3 Oct/ })).toBeTruthy();
+  });
+
+  it('a credit with nothing left is not offered as a share', async () => {
+    search.mockResolvedValue({
+      content: [
+        txn({ id: 'in-1', type: 'INCOME', date: '2026-10-04', counterpartyType: 'PERSON', merchant: 'flatmate a', amount: 9000, categoryName: 'Rent' }),
+        txn({ id: 'in-used', type: 'INCOME', date: '2026-10-05', counterpartyType: 'PERSON', merchant: 'flatmate b', amount: 4000, categoryName: 'Gifts' }),
+      ],
+      page: 0, size: 50, totalElements: 2, totalPages: 1,
+    });
+    linkable.mockResolvedValue([{ id: 'in-1', remaining: 9000 }]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <BillPickerSheet mode="credit" bill={{ txnId: 'b-oct', label: 'Sample Owner', amount: 36000, date: '2026-10-01', category: 'Rent' }} onClose={jest.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('button', { name: /^Rent, 4 Oct/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Gifts, 5 Oct/ })).not.toBeOnTheScreen();
   });
 });
 

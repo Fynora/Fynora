@@ -1427,6 +1427,12 @@ export interface PaymentPeople {
   answer: LoanEntry | null;
 }
 
+/** A payment a share link can still take, and how much of it is left. */
+export interface Linkable {
+  id: string;
+  remaining: number;
+}
+
 export interface LoanEntry {
   id: string;
   personKey: string;
@@ -1456,7 +1462,8 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<LoanEntry, GeneratedSchemas['EntryDto']>,
   FieldsOf<PersonRef, GeneratedSchemas['PersonRefDto']>,
   FieldsOf<PaymentPeople, GeneratedSchemas['PaymentPeopleDto']>,
-] = [true, true, true, true, true, true, true, true, true, true, true];
+  FieldsOf<Linkable, GeneratedSchemas['LinkableDto']>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 export const peopleApi = {
@@ -1466,6 +1473,10 @@ export const peopleApi = {
   suggestions: () => api.get<PeopleSuggestions>('/people/suggestions').then((r) => r.data),
   /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
    *  server has no such endpoint (404): the row then falls back to its own rules. */
+  /** Of these payments (at most 100), the ones a share link can still take, with what is left of each.
+   *  An older server has no such endpoint (404): a picker then lists what its search returned. */
+  linkable: (ids: string[]) =>
+    api.get<Linkable[]>('/people/linkable', { params: { ids: ids.join(',') } }).then((r) => r.data),
   paymentPeople: (txnId: string) =>
     api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
   person: (personKey: string) =>

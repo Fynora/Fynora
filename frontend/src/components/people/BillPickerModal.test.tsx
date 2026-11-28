@@ -8,7 +8,7 @@ import { BillPickerModal } from './BillPickerModal';
 
 // Every name and amount here is invented.
 vi.mock('../../api/endpoints', () => ({
-  peopleApi: { link: vi.fn(), suggestions: vi.fn(), addSplitRule: vi.fn(), addEntry: vi.fn(), settle: vi.fn() },
+  peopleApi: { link: vi.fn(), suggestions: vi.fn(), addSplitRule: vi.fn(), addEntry: vi.fn(), settle: vi.fn(), linkable: vi.fn() },
   insightsApi: { acknowledge: vi.fn() },
   transactionsApi: { search: vi.fn(), updateCategory: vi.fn() },
   inflowApi: { setChoice: vi.fn() },
@@ -21,6 +21,7 @@ const suggestions = vi.mocked(peopleApi.suggestions);
 const addSplitRule = vi.mocked(peopleApi.addSplitRule);
 const acknowledge = vi.mocked(insightsApi.acknowledge);
 const search = vi.mocked(transactionsApi.search);
+const linkable = vi.mocked(peopleApi.linkable);
 
 const rentOct: BillOption = { billId: 'b-oct', category: 'Rent', payeeLabel: 'Sample Owner', date: '2026-10-01', amount: 36000, remaining: 36000 };
 const rentSep: BillOption = { billId: 'b-sep', category: 'Rent', payeeLabel: 'Sample Owner', date: '2026-09-01', amount: 36000, remaining: 36000 };
@@ -60,6 +61,8 @@ beforeEach(() => {
   addSplitRule.mockReset().mockResolvedValue({} as never);
   acknowledge.mockReset().mockResolvedValue(undefined);
   search.mockReset().mockResolvedValue(page([]) as never);
+  // An older server has no such endpoint: the list is then as the search returned it.
+  linkable.mockReset().mockRejectedValue(Object.assign(new Error('Not Found'), { response: { status: 404 } }));
   refreshed.mockReset();
 });
 
@@ -156,6 +159,61 @@ describe('BillPickerModal: which bill', () => {
     await userEvent.click(await screen.findByRole('radio', { name: /^Rent, 1 Mar/ }));
     await press('Link to 1 Mar Rent');
     await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'dep'));
+  });
+});
+
+describe('BillPickerModal: only what the link can take', () => {
+  it('leaves out a bill the link would refuse, and counts what is left of the rest', async () => {
+    search.mockResolvedValue(page([
+      txn({ id: 'e-1', date: '2026-10-02', amount: 1200 }),
+      txn({ id: 'lent', date: '2026-10-03', categoryName: 'Travel', amount: 500 }),
+    ]) as never);
+    linkable.mockResolvedValue([{ id: 'e-1', remaining: 700 }]);
+    show({ options: null });
+    expect(await screen.findByRole('radio', { name: /^Food, 2 Oct/ })).toBeInTheDocument();
+    expect(linkable).toHaveBeenCalledWith(expect.arrayContaining(['e-1', 'lent']));
+    expect(screen.queryByRole('radio', { name: /^Travel, 3 Oct/ })).toBeNull();
+    await press('Link to 2 Oct Food');
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'e-1'));
+    expect(await screen.findByText('Your share of the 2 Oct Food is now ₹0.')).toBeInTheDocument();
+  });
+
+  it('searching leaves out what the link would refuse too', async () => {
+    search.mockResolvedValue(page([
+      txn({ id: 'dep', date: '2026-03-01', categoryName: 'Rent', amount: 72000 }),
+      txn({ id: 'gone', date: '2026-03-02', categoryName: 'Travel', amount: 300 }),
+    ]) as never);
+    linkable.mockResolvedValue([{ id: 'dep', remaining: 72000 }]);
+    show();
+    await press('Something else');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search your payments' }), 'deposit');
+    expect(await screen.findByRole('radio', { name: /^Rent, 1 Mar/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /^Travel, 2 Mar/ })).toBeNull();
+  });
+
+  it('lists every result when the server cannot say what the link can take', async () => {
+    search.mockResolvedValue(page([
+      txn({ id: 'e-1', date: '2026-10-02' }),
+      txn({ id: 'e-2', date: '2026-10-03', categoryName: 'Travel' }),
+    ]) as never);
+    show({ options: null });
+    expect(await screen.findByRole('radio', { name: /^Food, 2 Oct/ })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: /^Travel, 3 Oct/ })).toBeInTheDocument();
+  });
+
+  it('a credit with nothing left is not offered as a share', async () => {
+    search.mockResolvedValue(page([
+      txn({ id: 'in-1', type: 'INCOME', date: '2026-10-04', counterpartyType: 'PERSON', merchant: 'flatmate a', amount: 9000, categoryName: 'Rent' }),
+      txn({ id: 'in-used', type: 'INCOME', date: '2026-10-05', counterpartyType: 'PERSON', merchant: 'flatmate b', amount: 4000, categoryName: 'Rent' }),
+    ]) as never);
+    linkable.mockResolvedValue([{ id: 'in-1', remaining: 9000 }]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <BillPickerModal mode="credit" bill={{ txnId: 'b-oct', label: 'Sample Owner', amount: 36000, date: '2026-10-01', category: 'Rent' }} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('radio', { name: /flatmate a/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /flatmate b/ })).toBeNull();
   });
 });
 

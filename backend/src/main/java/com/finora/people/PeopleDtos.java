@@ -77,4 +77,8 @@ public final class PeopleDtos {
      *  {@code answer}: the loan answer the user already gave on it (lent, paid back, borrowed or
      *  repaid), or null. */
     public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer) {}
+
+    /** A payment a share link can still take, and how much of it is left: a bill with no loan answer,
+     *  or a credit, with something left after its shares (and, for a credit, its answered leftover). */
+    public record LinkableDto(UUID id, BigDecimal remaining) {}
 }
