@@ -7,13 +7,14 @@ import { PeopleTransactionSection } from './PeopleTransactionSection';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
-  peopleApi: { billShares: jest.fn(), unlink: jest.fn(), addEntry: jest.fn(), paymentPeople: jest.fn() },
+  peopleApi: { billShares: jest.fn(), unlink: jest.fn(), addEntry: jest.fn(), deleteEntry: jest.fn(), paymentPeople: jest.fn() },
 }));
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
 
 const billShares = peopleApi.billShares as jest.Mock;
 const unlink = peopleApi.unlink as jest.Mock;
 const addEntry = peopleApi.addEntry as jest.Mock;
+const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 const paymentPeople = peopleApi.paymentPeople as jest.Mock;
 
 function txn(overrides: Partial<Transaction> = {}): Transaction {
@@ -51,6 +52,7 @@ beforeEach(() => {
   billShares.mockReset().mockResolvedValue([]);
   unlink.mockReset().mockResolvedValue(undefined);
   addEntry.mockReset().mockResolvedValue({});
+  deleteEntry.mockReset().mockResolvedValue(undefined);
   paymentPeople.mockReset().mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: null });
   (invalidateFinancialData as jest.Mock).mockReset();
 });
@@ -204,5 +206,44 @@ describe('PeopleTransactionSection: money from a person', () => {
     show(txn({ type: 'INCOME', counterpartyType: 'BUSINESS' }));
     expect(screen.queryByRole('button', { name: 'Share of a bill' })).toBeNull();
     expect(screen.queryByText('Shared with people')).toBeNull();
+  });
+});
+
+describe('PeopleTransactionSection: undoing an answer', () => {
+  const lentAnswer = { id: 'e1', personKey: 'vpa:friend.k', txnId: 'b-oct', direction: 'LENT', amount: 500 };
+
+  it('offers Undo beside the answer and says Undone', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    await waitFor(() => expect(deleteEntry).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('Undone.')).toBeTruthy();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+  });
+
+  it("offers Undo on an answer even when the payer can't be told apart", async () => {
+    paymentPeople.mockResolvedValue({ trackable: false, person: null, answer: lentAnswer });
+    show(txn());
+    expect(await screen.findByRole('button', { name: 'Undo marked as lent' })).toBeTruthy();
+  });
+
+  it('a second Undo tap while saving does nothing', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    deleteEntry.mockReturnValue(new Promise(() => {}));
+    show(txn());
+    const undo = await screen.findByRole('button', { name: 'Undo marked as lent' });
+    fireEvent.press(undo);
+    fireEvent.press(undo);
+    expect(deleteEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed Undo keeps the answer and shows the error', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    deleteEntry.mockRejectedValueOnce(refused('That answer could not be undone.'));
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    expect(await screen.findByText('That answer could not be undone.')).toBeTruthy();
+    expect(screen.getByText('Marked as lent · ₹500')).toBeTruthy();
+    expect(screen.queryByText('Undone.')).not.toBeOnTheScreen();
   });
 });

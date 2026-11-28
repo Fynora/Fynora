@@ -152,9 +152,23 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
         </View>
       ) : null}
       {answer ? (
-        <Text style={[typography.bodyM, styles.answer, { color: c.ink }]}>
-          {`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${fmtCurrency(answer.amount)}`}
-        </Text>
+        // Undo needs no identity check, so it shows even on a payment Fynora can't tell apart.
+        <View style={[styles.shareRow, styles.answer]}>
+          <Text style={[typography.bodyM, styles.shareText, { color: c.ink }]}>
+            {`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${fmtCurrency(answer.amount)}`}
+          </Text>
+          <Pressable
+            onPress={() => void save(() => peopleApi.deleteEntry(answer.id), 'Undone.')}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo ${(ANSWER_WORDS[answer.direction] ?? 'the answer').toLowerCase()}`}
+            accessibilityState={{ disabled: busy }}
+            hitSlop={8}
+            style={[styles.undo, busy && styles.disabled]}
+          >
+            <Text style={[typography.labelS, { color: c.primary }]}>Undo</Text>
+          </Pressable>
+        </View>
       ) : null}
       <View>
         {actions.map(({ label, icon, go }) => (
