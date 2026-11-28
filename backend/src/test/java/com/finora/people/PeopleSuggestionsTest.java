@@ -38,6 +38,8 @@ class PeopleSuggestionsTest {
     private final Set<String> family = new HashSet<>();
     private final Set<String> repaymentKeys = new HashSet<>();
     private final Set<String> kindSenderKeys = new HashSet<>();
+    /** The new kinds this app asks for (Part 3): empty is an older app. */
+    private final Set<String> also = new HashSet<>();
     private final Map<UUID, String> categories = new HashMap<>(Map.of(
             RENT, "Rent", FOOD, "Food", REPAY, "Friend Repayment", TRANSFER, "Personal Transfer"));
 
@@ -75,7 +77,7 @@ class PeopleSuggestionsTest {
     private PeopleSuggestions.PeopleSuggestionsResult build() {
         PeopleLedger ledger = PeopleLedger.build(rows, links, rules, entries, repaymentKeys);
         return PeopleSuggestions.build(new PeopleSuggestions.Input(ledger, rows, categories, acks, family,
-                rules, entries, repaymentKeys, TODAY, kindSenderKeys));
+                rules, entries, repaymentKeys, TODAY, kindSenderKeys, also));
     }
 
     private List<String> kinds() {
@@ -418,5 +420,66 @@ class PeopleSuggestionsTest {
     void atMostFive() {
         for (int i = 0; i < 8; i++) credit(500, TODAY.minusDays(i + 1), "vpa:friend." + i, REPAY);
         assertThat(build().items()).hasSize(5);
+    }
+
+    // ---- the user owes: repaying and settling (Part 3) ----
+
+    private Transaction borrowed(int amount, LocalDate date) {
+        Transaction c = credit(amount, date, "vpa:friend.k", null);
+        entry(c, LoanEntry.Direction.BORROWED);
+        return c;
+    }
+
+    @Test
+    void repayCheckReplacesLentCheckWhenTheUserOwes() {
+        also.addAll(Set.of("REPAY_CHECK", "SETTLE_OWED"));
+        borrowed(500, TODAY.minusDays(40));
+        Transaction out = debit(300, TODAY.minusDays(35), "vpa:friend.k", null);
+        assertThat(build().items()).singleElement().satisfies(s -> {
+            assertThat(s.kind()).isEqualTo("REPAY_CHECK");
+            assertThat(s.txnId()).isEqualTo(out.getId());
+            assertThat(s.owed()).isEqualByComparingTo("500");
+        });
+    }
+
+    /** Paying back needs no month's wait to see whether money comes back, as "lent?" does. */
+    @Test
+    void repayCheckNeedsNoWait() {
+        also.add("REPAY_CHECK");
+        borrowed(500, TODAY.minusDays(10));
+        debit(500, TODAY.minusDays(2), "vpa:friend.k", null);
+        assertThat(kinds()).containsExactly("REPAY_CHECK");
+    }
+
+    /** An older app does not know the new kinds and would crash on one: it gets today's questions. */
+    @Test
+    void newKindsOnlyWhenAsked() {
+        borrowed(500, TODAY.minusDays(61));
+        debit(300, TODAY.minusDays(35), "vpa:friend.k", null);
+        assertThat(kinds()).containsExactly("LENT_CHECK");
+    }
+
+    @Test
+    void settleOwedAfterTheWait() {
+        also.add("SETTLE_OWED");
+        borrowed(500, TODAY.minusDays(10));
+        assertThat(kinds()).isEmpty();
+        rows.clear();
+        entries.clear();
+        borrowed(500, TODAY.minusDays(61));
+        assertThat(build().items()).singleElement().satisfies(s -> {
+            assertThat(s.kind()).isEqualTo("SETTLE_OWED");
+            assertThat(s.owed()).isEqualByComparingTo("500");
+            assertThat(s.personKey()).isEqualTo("vpa:friend.k");
+        });
+    }
+
+    @Test
+    void noRepayOrSettleQuestionsAboutFamily() {
+        also.addAll(Set.of("REPAY_CHECK", "SETTLE_OWED"));
+        family.add("vpa:friend.k");
+        borrowed(500, TODAY.minusDays(61));
+        debit(300, TODAY.minusDays(2), "vpa:friend.k", null);
+        assertThat(kinds()).isEmpty();
     }
 }

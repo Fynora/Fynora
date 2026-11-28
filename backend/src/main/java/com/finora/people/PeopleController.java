@@ -15,7 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** Shared payments and loans (docs/superpowers/specs/2026-10-18-shared-payments-and-loans-design.md). */
@@ -40,8 +42,12 @@ public class PeopleController {
 
     /** Rows for Insights' To look at, and the shares expected in for Coming up. */
     @GetMapping("/suggestions")
-    public ApiResponse<PeopleSuggestions.PeopleSuggestionsResult> peopleSuggestions() {
-        return ApiResponse.ok(people.suggestions(currentUser.id()));
+    public ApiResponse<PeopleSuggestions.PeopleSuggestionsResult> peopleSuggestions(
+            @RequestParam(required = false) Set<String> also) {
+        // Only kinds this server knows to hold back; anything else in the list is ignored.
+        Set<String> asked = new HashSet<>(also == null ? Set.of() : also);
+        asked.retainAll(PeopleSuggestions.ASKED_FOR);
+        return ApiResponse.ok(people.suggestions(currentUser.id(), asked));
     }
 
     @GetMapping("/person")

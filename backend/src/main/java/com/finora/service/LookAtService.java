@@ -63,7 +63,13 @@ public class LookAtService {
 
     /** The rows for a month whose insights are already built, in rules order. */
     public List<LookAtRowDto> rows(UUID userId, InsightsService.Built built) {
-        return rowsWithAll(userId, built).shown();
+        return rows(userId, built, Set.of());
+    }
+
+    /** {@code also}: the people kinds from {@link PeopleSuggestions#ASKED_FOR} the app can show (an older
+     *  app has no screen for them, and one it does not know breaks its Insights page). */
+    public List<LookAtRowDto> rows(UUID userId, InsightsService.Built built, Set<String> also) {
+        return rowsWithAll(userId, built, also).shown();
     }
 
     /** {@code shown}: the rows the user sees. {@code all}: the same rows before "Got it" took any away
@@ -73,12 +79,16 @@ public class LookAtService {
 
     /** Both lists for a month whose insights are already built: the sources are read once. */
     public Rows rowsWithAll(UUID userId, InsightsService.Built built) {
+        return rowsWithAll(userId, built, Set.of());
+    }
+
+    private Rows rowsWithAll(UUID userId, InsightsService.Built built, Set<String> also) {
         Set<String> acks = acknowledgementService.list(userId).stream()
                 .map(LookAtService::ackEntry).collect(Collectors.toSet());
         List<RecurringDto> recurring = recurringService.detectForUser(userId);
         // The groups just detected, not a second detection run: it would read every row again.
         List<ChangedAmountDto> changed = recurringAnswerService.changedAmounts(userId, recurring);
-        List<PeopleSuggestions.Suggestion> people = peopleService.suggestions(userId).items();
+        List<PeopleSuggestions.Suggestion> people = peopleService.suggestions(userId, also).items();
         return new Rows(build(built.dto(), recurring, changed, acks, people, built.baselineMonths()),
                 build(built.dto(), recurring, changed, Set.of(), people, built.baselineMonths()));
     }

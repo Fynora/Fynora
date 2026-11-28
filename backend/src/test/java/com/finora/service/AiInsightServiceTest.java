@@ -136,7 +136,8 @@ class AiInsightServiceTest {
         when(insightsService.build(userId, null)).thenReturn(newest);
         when(insightsService.buildDetailed(eq(userId), any())).thenReturn(
                 new InsightsService.Built(newest, Map.of(), new BigDecimal("40000"), List.of(), null));
-        when(lookAtService.rows(eq(userId), any(InsightsService.Built.class))).thenReturn(List.of(
+        // lookAt reads the rows with the people kinds the app asked for (People Part 3).
+        when(lookAtService.rows(eq(userId), any(InsightsService.Built.class), org.mockito.ArgumentMatchers.anySet())).thenReturn(List.of(
                 runningHigh("Food", "2026-09"),
                 LookAtRowDto.cardStatement(new InsightsDto.UnlinkedCardBills("2026-09", BigDecimal.ONE, 1, null, null), "2026-09")));
         when(generator.generate(eq(userId), eq("STORY"), any(), anyBoolean(), anyString()))

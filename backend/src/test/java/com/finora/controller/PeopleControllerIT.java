@@ -19,6 +19,7 @@ import org.springframework.http.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -187,6 +188,80 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(refused.getBody()).contains("TXN_017")
                 .contains("This money is linked as a share of a bill. Undo that share first, or answer only what's left.");
+    }
+
+    /** Settling in cash what the user owes, over HTTP; the payment row carries the balance. */
+    @Test
+    void settleCashWhenOwingOverHttp() throws Exception {
+        User user = createUser();
+        Transaction borrowed = txn(user, Transaction.Type.INCOME, 500, "vpa:friend.k");
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + borrowed.getId() + "\",\"direction\":\"BORROWED\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 200, "vpa:friend.k");
+        JsonNode row = mapper.readTree(get(user, "/transactions/" + bill.getId()).getBody()).get("data");
+        assertThat(row.get("owedToUser").decimalValue()).isEqualByComparingTo("-500");
+
+        assertThat(post(user, "/settle", "{\"personKey\":\"vpa:friend.k\",\"how\":\"CASH\"}").getStatusCode().is2xxSuccessful()).isTrue();
+        JsonNode person = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data");
+        assertThat(person.get("owedToUser").decimalValue()).isEqualByComparingTo("0");
+    }
+
+    /** The new questions go only to an app that asks for them (an older app would crash on them), and
+     *  "Got it" on each saves. Dated today, so the 90-day question window never ages this test out. */
+    @Test
+    void newKindsOnlyForAnAppThatAsks() throws Exception {
+        User user = createUser();
+        Transaction borrowed = txn(user, Transaction.Type.INCOME, 500, "vpa:friend.k");
+        borrowed.setTxnDate(LocalDate.now());
+        borrowed.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        transactionRepository.save(borrowed);
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + borrowed.getId() + "\",\"direction\":\"BORROWED\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Transaction repaid = txn(user, Transaction.Type.EXPENSE, 300, "vpa:friend.k");
+        repaid.setTxnDate(LocalDate.now());
+        repaid.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        transactionRepository.save(repaid);
+
+        assertThat(suggestions(user).get("items").findValuesAsText("kind")).doesNotContain("REPAY_CHECK", "SETTLE_OWED");
+        JsonNode asked = mapper.readTree(get(user, "/suggestions?also=REPAY_CHECK,SETTLE_OWED,SOMETHING_ELSE").getBody())
+                .get("data").get("items");
+        assertThat(asked.findValuesAsText("kind")).contains("REPAY_CHECK");
+
+        for (String kind : List.of("REPAY_CHECK", "SETTLE_OWED")) {
+            String key = kind.equals("REPAY_CHECK") ? repaid.getId().toString() : "vpa:friend.k|x";
+            assertThat(restTemplate.exchange("/api/v1/insights/acknowledgements", HttpMethod.POST, new HttpEntity<>(
+                    "{\"kind\":\"" + kind + "\",\"itemKey\":\"" + key + "\"}", bearerFor(user)), String.class)
+                    .getStatusCode().is2xxSuccessful()).isTrue();
+        }
+        JsonNode after = mapper.readTree(get(user, "/suggestions?also=REPAY_CHECK").getBody()).get("data").get("items");
+        assertThat(after.findValuesAsText("kind")).doesNotContain("REPAY_CHECK");
+    }
+
+    /** Insights' "To look at" on the web reads /insights/look-at, not /people/suggestions: it takes the
+     *  same opt-in, and without it sends what it always did. */
+    @Test
+    void lookAtCarriesTheNewKindsOnlyForAnAppThatAsks() throws Exception {
+        User user = createUser();
+        Transaction borrowed = txn(user, Transaction.Type.INCOME, 500, "vpa:friend.k");
+        borrowed.setTxnDate(LocalDate.now());
+        borrowed.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        transactionRepository.save(borrowed);
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + borrowed.getId() + "\",\"direction\":\"BORROWED\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Transaction repaid = txn(user, Transaction.Type.EXPENSE, 300, "vpa:friend.k");
+        repaid.setTxnDate(LocalDate.now());
+        repaid.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        transactionRepository.save(repaid);
+
+        assertThat(lookAtKinds(user, "")).doesNotContain("REPAY_CHECK");
+        assertThat(lookAtKinds(user, "?also=REPAY_CHECK,SETTLE_OWED")).contains("REPAY_CHECK");
+    }
+
+    private List<String> lookAtKinds(User user, String query) throws Exception {
+        ResponseEntity<String> response = restTemplate.exchange("/api/v1/insights/look-at" + query, HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(response.getBody()).get("data").get("rows").findValuesAsText("kind");
     }
 
     @Test

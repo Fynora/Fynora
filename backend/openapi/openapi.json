@@ -10754,6 +10754,20 @@
                     "people-controller"
                 ],
                 "operationId": "peopleSuggestions",
+                "parameters": [
+                    {
+                        "name": "also",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "uniqueItems": true
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -11143,6 +11157,18 @@
                         "required": false,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "also",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "uniqueItems": true
                         }
                     }
                 ],
@@ -21172,7 +21198,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED"
                     },
                     "itemKey": {
                         "type": "string",
@@ -21253,7 +21279,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED"
                     },
                     "itemKey": {
                         "type": "string",
@@ -28466,6 +28492,9 @@
                         "$ref": "#/components/schemas/EntryDto"
                     },
                     "shared": {
+                        "type": "number"
+                    },
+                    "owedToUser": {
                         "type": "number"
                     }
                 }

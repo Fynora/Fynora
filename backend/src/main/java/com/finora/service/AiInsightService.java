@@ -276,8 +276,13 @@ public class AiInsightService {
      *  stored story's order (rows marked "Got it" since are dropped, new rows appended). Never calls
      *  the model. */
     public LookAt lookAt(UUID userId, String month) {
+        return lookAt(userId, month, Set.of());
+    }
+
+    /** {@code also}: the people kinds the app can show (see {@link LookAtService#rows(UUID, InsightsService.Built, Set)}). */
+    public LookAt lookAt(UUID userId, String month, Set<String> also) {
         InsightsService.Built built = insightsService.buildDetailed(userId, month);
-        List<LookAtRowDto> rules = lookAtService.rows(userId, built);
+        List<LookAtRowDto> rules = lookAtService.rows(userId, built, also);
         String plan = planOf(userId);
         String reportingMonth = built.dto().reportingMonth();
         if (!wantsOrder(plan) || reportingMonth == null || !guard.aiConsentGiven(userId)) return new LookAt(rules, false);

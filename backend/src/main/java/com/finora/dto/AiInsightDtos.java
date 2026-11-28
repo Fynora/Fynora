@@ -35,7 +35,8 @@ public final class AiInsightDtos {
     /** A running-high row by its "Got it" kind and key, as GET /look-at gave them. */
     public record WhyRequest(
             @NotNull @Pattern(regexp = "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING"
-                    + "|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK") String kind,
+                    + "|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK"
+                + "|REPAY_CHECK|SETTLE_OWED") String kind,
             @NotBlank @Size(max = 300) String itemKey,
             @Pattern(regexp = MONTH_PATTERN) String month) {}
 

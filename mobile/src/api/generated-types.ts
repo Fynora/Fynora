@@ -11595,6 +11595,7 @@ export interface components {
             person?: components["schemas"]["PersonRefDto"];
             answer?: components["schemas"]["EntryDto"];
             shared?: number;
+            owedToUser?: number;
         };
         PersonRefDto: {
             personKey?: string;
@@ -23719,7 +23720,9 @@ export interface operations {
     };
     peopleSuggestions: {
         parameters: {
-            query?: never;
+            query?: {
+                also?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -24017,6 +24020,7 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                also?: string[];
             };
             header?: never;
             path?: never;

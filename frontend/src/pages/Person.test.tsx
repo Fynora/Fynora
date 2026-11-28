@@ -8,7 +8,7 @@ import Person from './Person';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
-  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn() },
+  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn() },
 }));
 const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
@@ -17,6 +17,7 @@ const person = vi.mocked(peopleApi.person);
 const setFamily = vi.mocked(peopleApi.setFamily);
 const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
+const settle = vi.mocked(peopleApi.settle);
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -45,6 +46,7 @@ beforeEach(() => {
   setFamily.mockReset().mockResolvedValue(undefined);
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
+  settle.mockReset().mockResolvedValue(undefined);
   refreshed.mockReset();
 });
 
@@ -159,3 +161,38 @@ describe('Person: undoing a history line', () => {
     expect(screen.queryByText('Undone.')).toBeNull();
   });
 });
+
+describe('Person: settling up here, without waiting for Insights', () => {
+  it('when they owe the user: paid in cash, or let it go', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Settled in cash.');
+    expect(refreshed).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Let it go' }));
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'LET_GO'));
+  });
+
+  it('when the user owes them: paid them in cash, and no let it go', async () => {
+    person.mockResolvedValue(detail({ owedToUser: -800 }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid them in cash' }));
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    expect(screen.queryByRole('button', { name: 'Let it go' })).toBeNull();
+  });
+
+  it('offers nothing to settle when all is settled', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 0, timeline: [] }));
+    show();
+    expect(await screen.findByText('All settled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /cash|let it go/i })).toBeNull();
+  });
+
+  it('says why when the server refuses', async () => {
+    settle.mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 422, data: { message: 'Nothing is owed here.' } } }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing is owed here.');
+  });
+});
+

@@ -78,8 +78,10 @@ public final class PeopleDtos {
      *  who the payment was with, so it can carry a loan answer. {@code person}: who, when it can.
      *  {@code answer}: the loan answer the user already gave on it (lent, paid back, borrowed or
      *  repaid), or null. {@code shared}: how much of this money in is already someone's share of a bill
-     *  (zero for a payment out); only what is left beside it can be answered. */
-    public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared) {}
+     *  (zero for a payment out); only what is left beside it can be answered. {@code owedToUser}: the
+     *  person's balance (positive: they owe the user; negative: the user owes them), zero when untracked. */
+    public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared,
+                                   BigDecimal owedToUser) {}
 
     /** A payment a share link can still take, and how much of it is left: a bill with no loan answer,
      *  or a credit, with something left after its shares (and, for a credit, its answered leftover). */
