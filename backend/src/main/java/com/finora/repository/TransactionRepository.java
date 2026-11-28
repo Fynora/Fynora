@@ -17,6 +17,10 @@ import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID> {
 
+    /** Rows marked as paying a card statement (Transaction.cardBillLinked), for ReconciliationService
+     *  to unmark the ones whose link is gone, wherever they fall in the run's date window. */
+    List<Transaction> findByUserIdAndCardBillLinkedTrue(UUID userId);
+
     /** {@code [accountId, latest transaction date on or before onOrBefore]} for each of these accounts
      *  that has one. Budgets use it to say how far a customer's statements reach. */
     @Query("SELECT t.accountId, MAX(t.txnDate) FROM Transaction t WHERE t.userId = :userId "

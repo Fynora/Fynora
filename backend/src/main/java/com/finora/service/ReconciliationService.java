@@ -1519,6 +1519,8 @@ public class ReconciliationService {
         // run that writes nothing new. writtenEdges is what changedSomething below actually needs.
         List<TransactionRelationship> writtenEdges = pendingEdges.isEmpty()
                 ? List.of() : transactionGraphService.linkAll(pendingEdges);
+        // After every edge this run wrote, rejected or released: the card-bill marks follow the live links.
+        syncCardBillLinks(userId, all);
 
         // Emitted only now that this run's own writes above have both actually executed without
         // throwing -- see matchedTransferRelationshipFlags' own comment on why this is deferred
@@ -2130,6 +2132,11 @@ public class ReconciliationService {
      */
     private static boolean hasCardPaymentEvidence(Transaction t, String thisCardLast4, boolean exactAmount) {
         if (namesCard(t, thisCardLast4)) return true;
+        // Whatever BankActivityCategory reads as a card bill -- and so files as "Transfer" -- is as
+        // much a card payment here as the phrases below: "UPI/ICICI Bank Cred/...", net banking's
+        // ".../ICICI BANK CREDIT CA/...". Without this, those bills never linked unless paid to the
+        // exact amount through a "cred" rail, and stayed in spending beside the card's own purchases.
+        if (com.finora.util.BankActivityCategory.paysCardBill(t.getDescription())) return true;
         // Each phrase must start a word: "cc payment" is not evidence inside "acc payment".
         String normalized = " " + CategoryRules.normalize(t.getDescription()) + " ";
         if (CARD_PAYMENT_PHRASES.stream().anyMatch(phrase -> normalized.contains(" " + phrase))) return true;
@@ -2179,6 +2186,34 @@ public class ReconciliationService {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /**
+     * Marks each payment by whether a live CC_PAYMENT link from it pays a card statement
+     * (Transaction.setCardBillLinked), so a card bill out of spending stops waiting for a category
+     * and gets the flag back when its link goes. The links are read here, after the run's own
+     * writes, with the same test ccPaymentFromTransactionIds uses for spending (not rejected, not
+     * superseded). A marked row outside this run's rows is included, so a windowed run that drops a
+     * link elsewhere still unmarks it.
+     */
+    private void syncCardBillLinks(UUID userId, List<Transaction> all) {
+        Set<UUID> live = new java.util.HashSet<>();
+        for (TransactionRelationship edge
+                : transactionGraphService.edgesOfType(userId, TransactionRelationship.RelationshipType.CC_PAYMENT)) {
+            if (edge.getStatus() != TransactionRelationship.Status.REJECTED) live.add(edge.getFromTransactionId());
+        }
+        Map<UUID, Transaction> rows = new java.util.LinkedHashMap<>();
+        for (Transaction t : all) rows.put(t.getId(), t);
+        for (Transaction t : transactionRepository.findByUserIdAndCardBillLinkedTrue(userId)) rows.putIfAbsent(t.getId(), t);
+        List<UUID> toFlip = rows.values().stream()
+                .filter(t -> t.isCardBillLinked() != live.contains(t.getId())).map(Transaction::getId).toList();
+        if (toFlip.isEmpty()) return;
+        // Read again rather than reusing the run's copies: a caller with no transaction open gets
+        // detached copies back from the saveAll above, and saving the stale ones would fail the
+        // version check. Inside a transaction these are the same managed rows.
+        List<Transaction> changed = transactionRepository.findAllById(toFlip);
+        for (Transaction t : changed) t.setCardBillLinked(live.contains(t.getId()));
+        transactionRepository.saveAll(changed);
     }
 
     /**

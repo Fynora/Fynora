@@ -235,6 +235,17 @@ public class Transaction extends BaseEntity {
     @Column(name = "review_cleared_by_transfer", nullable = false)
     private boolean reviewClearedByTransfer = false;
 
+    // V340. Whether a live CC_PAYMENT link from this row pays a card statement -- such a row is out
+    // of spending, like a linked transfer (TransactionGraphService.ccPaymentFromTransactionIds).
+    // Kept by ReconciliationService at the end of every run; see setCardBillLinked.
+    @Column(name = "card_bill_linked", nullable = false)
+    private boolean cardBillLinked = false;
+
+    // V340. True when linking this row to a card statement (setCardBillLinked) is what cleared
+    // needsCategoryReview, so an unlink gives back exactly that flag, as reviewClearedByTransfer does.
+    @Column(name = "review_cleared_by_card_bill_link", nullable = false)
+    private boolean reviewClearedByCardBillLink = false;
+
     // Plan 6, Track B -- see V204's migration comment. Distinct from needsCategoryReview: this
     // means "the bank's own reported value for this row may have changed or the row may have
     // vanished on a later re-fetch," never "the category guess is unconfirmed." Set only by
@@ -475,6 +486,26 @@ public class Transaction extends BaseEntity {
         isTransfer = transfer;
     }
     public boolean isReviewClearedByTransfer() { return reviewClearedByTransfer; }
+    public boolean isCardBillLinked() { return cardBillLinked; }
+    /**
+     * Linking a card bill to the card statement it pays takes it out of spending, so a waiting row
+     * stops waiting, as {@link #setTransfer} does for a transfer; unlinking puts back the flag the
+     * link took, unless the user has chosen a category by hand since. Only ReconciliationService
+     * calls this, from the live CC_PAYMENT links at the end of each run.
+     */
+    public void setCardBillLinked(boolean linked) {
+        if (linked && !cardBillLinked && needsCategoryReview && !isTransfer) {
+            needsCategoryReview = false;
+            reviewClearedByCardBillLink = true;
+        } else if (!linked && cardBillLinked && reviewClearedByCardBillLink) {
+            reviewClearedByCardBillLink = false;
+            cardBillLinked = false;
+            setNeedsCategoryReview(!categoryManuallySet);
+            return;
+        }
+        cardBillLinked = linked;
+    }
+    public boolean isReviewClearedByCardBillLink() { return reviewClearedByCardBillLink; }
     public UUID getTransferPairId() { return transferPairId; }
     public void setTransferPairId(UUID transferPairId) { this.transferPairId = transferPairId; }
     public java.time.Instant getTransferRejectedAt() { return transferRejectedAt; }
@@ -489,13 +520,21 @@ public class Transaction extends BaseEntity {
     public void setSource(Source source) { this.source = source; }
     public boolean isNeedsCategoryReview() { return needsCategoryReview; }
     /**
-     * A linked transfer never waits for a category (see {@link #setTransfer}). A caller that decides
-     * the flag again while the row is linked -- a statement refresh re-reading corrected text, say --
-     * has its decision held in {@code reviewClearedByTransfer} and applied when the row is unlinked.
+     * A linked transfer, or a card bill linked to its card statement, never waits for a category (see
+     * {@link #setTransfer}, {@link #setCardBillLinked}). A caller that decides the flag again while the
+     * row is linked -- a statement refresh re-reading corrected text, say --
+     * has its decision held in {@code reviewClearedByTransfer} (or {@code reviewClearedByCardBillLink})
+     * and applied when the row is unlinked.
      */
     public void setNeedsCategoryReview(boolean needsCategoryReview) {
         if (isTransfer) {
             this.reviewClearedByTransfer = needsCategoryReview;
+            this.needsCategoryReview = false;
+            return;
+        }
+        // The same for a card bill linked to its card statement (setCardBillLinked).
+        if (cardBillLinked) {
+            this.reviewClearedByCardBillLink = needsCategoryReview;
             this.needsCategoryReview = false;
             return;
         }
