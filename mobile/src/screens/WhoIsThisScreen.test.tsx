@@ -19,10 +19,12 @@ function who(n: number): WhoQuestion {
   };
 }
 
+const goBack = jest.fn();
+
 function renderScreen() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <WhoIsThisScreen route={{ key: 'w', name: 'WhoIsThis', params: { month: '2026-11' } }} />
+      <WhoIsThisScreen route={{ key: 'w', name: 'WhoIsThis', params: { month: '2026-11' } }} navigation={{ goBack }} />
     </QueryClientProvider>
   );
 }
@@ -64,6 +66,15 @@ describe('WhoIsThisScreen', () => {
     await screen.findByText('SAMPLE PAYEE 2');
     fireEvent.press(screen.getByRole('button', { name: 'Bank' }));
     expect(await screen.findByText("That's everyone for this month.")).toBeOnTheScreen();
+  });
+
+  it('offers Done at the end, which goes back to the report', async () => {
+    tx.quickSortWho.mockResolvedValue({ questions: [who(1)], total: 1 });
+    renderScreen();
+    await screen.findByText('SAMPLE PAYEE 1');
+    fireEvent.press(screen.getByRole('button', { name: 'Not sure' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Done' }));
+    expect(goBack).toHaveBeenCalled();
   });
 
   it("shows the payee's pattern without calling its payments waiting", async () => {

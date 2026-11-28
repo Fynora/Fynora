@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RouteProp } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { transactionsApi } from '../api/endpoints';
-import { Card, EmptyState, SectionHeading } from '../components/Card';
+import { Button } from '../components/Button';
+import { Card, EmptyState } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { QuickSortPattern } from '../components/QuickSortPattern';
 import { WhoStep } from '../components/WhoStep';
@@ -31,12 +31,15 @@ function asPatternQuestion(w: WhoQuestion): QuickSortQuestion {
 /**
  * "Tell us who" (who-is-this design, section 8.2) -- the web's WhoIsThisModal as a screen: the
  * month's payees nothing says who they are, one at a time, asking only who. An answer saves at
- * once; Not sure moves on for this visit only.
+ * once; Not sure moves on for this visit only. The title and back button come from the stack's
+ * native header (AppTabs), and Done at the end goes back too, so the screen is never a dead end.
  */
-export function WhoIsThisScreen({ route }: { route: RouteProp<MoreStackParamList, 'WhoIsThis'> }) {
+export function WhoIsThisScreen({ route, navigation }: {
+  route: RouteProp<MoreStackParamList, 'WhoIsThis'>;
+  navigation: { goBack: () => void };
+}) {
   const c = useTheme();
   const tabBar = useTabBarSpace();
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { month } = route.params;
   const [index, setIndex] = useState(0);
@@ -69,9 +72,8 @@ export function WhoIsThisScreen({ route }: { route: RouteProp<MoreStackParamList
   return (
     <GlassScreen style={styles.glassRoot}>
       <ScrollView
-        contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md, paddingBottom: spacing.lg }], tabBar)}
+        contentContainerStyle={padForTabBar([styles.content, { paddingTop: spacing.md, paddingBottom: spacing.lg }], tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}>
-        <SectionHeading title="Tell us who" />
         {whoQ.isError ? <EmptyState message={toUserMessage(whoQ.error, "Couldn't load the payees.")} /> : null}
         {current ? (
           <Card>
@@ -87,8 +89,9 @@ export function WhoIsThisScreen({ route }: { route: RouteProp<MoreStackParamList
             <WhoStep value={undefined} onPick={(w) => void pick(w)} disabled={saving} />
           </Card>
         ) : questions ? (
-          <View>
+          <View style={styles.done}>
             <Text style={[styles.body, { color: c.ink }]}>That's everyone for this month.</Text>
+            <Button label="Done" variant="secondary" onPress={() => navigation.goBack()} />
           </View>
         ) : null}
         {error ? <Text style={[styles.small, { color: c.dangerInk }]}>{error}</Text> : null}
@@ -102,5 +105,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.md, gap: spacing.sm },
   payee: { fontSize: 17, fontWeight: '600', marginTop: 4 },
   body: { fontSize: 14 },
+  done: { gap: spacing.md },
   small: { fontSize: 12 },
 });
