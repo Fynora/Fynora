@@ -1300,6 +1300,13 @@ export interface BillShare {
   amount: number;
   fromRule: boolean;
 }
+/** What a sum of raw rows takes out to count spending as Reports do: a payment in `notSpending` counts
+ *  nothing (lent, or paid back to someone, and not let go); a bill in `sharedByBill` counts its amount
+ *  less that much (others' shares). Keyed by transaction id. */
+export interface SpendingAdjustments {
+  notSpending: string[];
+  sharedByBill: Record<string, number>;
+}
 /** The person on the other side of one transaction. */
 export interface PersonRef {
   personKey: string;
@@ -1344,7 +1351,8 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<PersonRef, GeneratedSchemas['PersonRefDto']>,
   FieldsOf<PaymentPeople, GeneratedSchemas['PaymentPeopleDto']>,
   FieldsOf<Linkable, GeneratedSchemas['LinkableDto']>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true];
+  FieldsOf<SpendingAdjustments, GeneratedSchemas['SpendingAdjustmentsDto']>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 export const peopleApi = {
@@ -1358,6 +1366,8 @@ export const peopleApi = {
    *  An older server has no such endpoint (404): a picker then lists what its search returned. */
   linkable: (ids: string[]) =>
     api.get<Linkable[]>('/people/linkable', { params: { ids: ids.join(',') } }).then((r) => r.data),
+  /** An older server has no such endpoint: the caller then adds up the rows as they are. */
+  spendingAdjustments: () => api.get<SpendingAdjustments>('/people/spending-adjustments').then((r) => r.data),
   paymentPeople: (txnId: string) =>
     api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
   person: (personKey: string) =>

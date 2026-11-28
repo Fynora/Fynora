@@ -4340,6 +4340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/spending-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleSpendingAdjustments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/person": {
         parameters: {
             query?: never;
@@ -11652,6 +11668,24 @@ export interface components {
             bills?: components["schemas"]["BillOption"][];
             owed?: number;
             trackable?: boolean;
+        };
+        ApiResponseSpendingAdjustmentsDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["SpendingAdjustmentsDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        SpendingAdjustmentsDto: {
+            notSpending?: string[];
+            sharedByBill?: {
+                [key: string]: number;
+            };
         };
         ApiResponsePersonDetailDto: {
             success?: boolean;
@@ -23733,6 +23767,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePeopleSuggestionsResult"];
+                };
+            };
+        };
+    };
+    peopleSpendingAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSpendingAdjustmentsDto"];
                 };
             };
         };

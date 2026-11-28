@@ -13,6 +13,8 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Requests and responses of /api/v1/people (spec §7). */
@@ -83,5 +85,11 @@ public final class PeopleDtos {
 
     /** A payment a share link can still take, and how much of it is left: a bill with no loan answer,
      *  or a credit, with something left after its shares (and, for a credit, its answered leftover). */
+    /** What a client summing raw rows subtracts to count spending as Reports do (ReportRows): a payment
+     *  in {@code notSpending} counts nothing (lent, or paid back to someone, and not let go); a bill in
+     *  {@code sharedByBill} counts its amount less that much (others' shares, and what came back of a
+     *  let-go loan). Other payments count in full. */
+    public record SpendingAdjustmentsDto(Set<UUID> notSpending, Map<UUID, BigDecimal> sharedByBill) {}
+
     public record LinkableDto(UUID id, BigDecimal remaining) {}
 }

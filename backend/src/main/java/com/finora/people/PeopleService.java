@@ -435,6 +435,13 @@ public class PeopleService {
      * loan answer (PEOPLE_ALREADY_LENT), and a bill or a credit with nothing left
      * (PEOPLE_NOTHING_LEFT). Another user's ids, and transfers, refunds and reversals, are left out.
      */
+    /** The people answers a raw sum of rows must take out to match Reports (see the DTO). */
+    @Transactional(readOnly = true)
+    public PeopleDtos.SpendingAdjustmentsDto spendingAdjustments(UUID userId) {
+        PeopleLedger ledger = ledgers.forUser(userId);
+        return new PeopleDtos.SpendingAdjustmentsDto(ledger.droppedIds(), ledger.sharedByBillId());
+    }
+
     @Transactional(readOnly = true)
     public List<PeopleDtos.LinkableDto> linkable(UUID userId, List<UUID> ids) {
         List<UUID> asked = ids.stream().distinct().limit(MAX_LINKABLE_IDS).toList();

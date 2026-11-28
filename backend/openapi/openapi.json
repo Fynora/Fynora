@@ -10768,6 +10768,26 @@
                 }
             }
         },
+        "/api/v1/people/spending-adjustments": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleSpendingAdjustments",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSpendingAdjustmentsDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/person": {
             "get": {
                 "tags": [
@@ -28620,6 +28640,53 @@
                     },
                     "trackable": {
                         "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseSpendingAdjustmentsDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/SpendingAdjustmentsDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "SpendingAdjustmentsDto": {
+                "type": "object",
+                "properties": {
+                    "notSpending": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "uniqueItems": true
+                    },
+                    "sharedByBill": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "number"
+                        }
                     }
                 }
             },

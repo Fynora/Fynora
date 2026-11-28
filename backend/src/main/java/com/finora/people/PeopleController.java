@@ -71,6 +71,12 @@ public class PeopleController {
         return ApiResponse.ok(people.linkable(currentUser.id(), ids));
     }
 
+    /** What the web Ledger's summary subtracts from its own sum of rows so its spending matches Reports. */
+    @GetMapping("/spending-adjustments")
+    public ApiResponse<PeopleDtos.SpendingAdjustmentsDto> peopleSpendingAdjustments() {
+        return ApiResponse.ok(people.spendingAdjustments(currentUser.id()));
+    }
+
     @PutMapping("/person/settings")
     public ApiResponse<Void> peoplePersonSettings(@Valid @RequestBody PeopleDtos.PersonSettingsRequest request) {
         people.setPersonSettings(currentUser.id(), request);
