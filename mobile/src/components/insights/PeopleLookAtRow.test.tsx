@@ -186,6 +186,44 @@ describe('PeopleLookAtRow: settle it', () => {
   });
 });
 
+describe('PeopleLookAtRow: paying back what you borrowed?', () => {
+  const repay = suggestion({ kind: 'REPAY_CHECK', label: 'Friend K', personKey: 'vpa:friend.k', amount: 500, date: '2026-10-03', owed: 800, category: null });
+
+  it('names what the user owes, and records the payment as paid back to them', async () => {
+    show(repay);
+    expect(screen.getByText('₹500 to Friend K on 3 Oct.')).toBeTruthy();
+    expect(screen.getByText('Paying back what you borrowed? You owe Friend K ₹800.')).toBeTruthy();
+    press('Yes, paid back');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'REPAID'));
+  });
+
+  it('"Something else" only acknowledges', () => {
+    const { onAck } = show(repay);
+    press('Something else: Friend K');
+    expect(onAck).toHaveBeenCalledTimes(1);
+    expect(addEntry).not.toHaveBeenCalled();
+  });
+});
+
+describe('PeopleLookAtRow: settle what you owe', () => {
+  const owe = suggestion({ kind: 'SETTLE_OWED', txnId: null, ackKey: 'vpa:friend.k|e1', personKey: 'vpa:friend.k', label: 'Friend K', amount: 500, owed: 500, date: '2026-10-06' });
+
+  it('says how much the user owes and for how long, and settles in cash', async () => {
+    show(owe);
+    expect(screen.getByText('You owe Friend K ₹500, 60 days.')).toBeTruthy();
+    press('Paid them in cash');
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    expect(screen.queryByRole('button', { name: 'Let it go' })).not.toBeOnTheScreen();
+  });
+
+  it('"Keep it open" acknowledges', () => {
+    const { onAck } = show(owe);
+    press('Keep it open: Friend K');
+    expect(onAck).toHaveBeenCalledTimes(1);
+    expect(settle).not.toHaveBeenCalled();
+  });
+});
+
 describe('PeopleLookAtRow: every month?', () => {
   it('makes a rule from this credit and the bill it was linked to', async () => {
     show(suggestion({ kind: 'EVERY_MONTH', relatedTxnId: 'bill-1' }));

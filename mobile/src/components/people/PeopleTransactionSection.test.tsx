@@ -289,3 +289,34 @@ describe('PeopleTransactionSection: money that is already a share of a bill', ()
     expect(screen.queryByText(/share of a bill, so/)).not.toBeOnTheScreen();
   });
 });
+
+describe('PeopleTransactionSection: paying back someone the user owes', () => {
+  const person = { personKey: 'vpa:friend.k', label: 'Friend K' };
+
+  it('offers "Paid them back" in place of Lent on a payment to someone the user owes', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, owedToUser: -500 });
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid them back' }));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('b-oct', 'REPAID'));
+    expect(screen.queryByRole('button', { name: 'Lent' })).not.toBeOnTheScreen();
+  });
+
+  it('still offers Lent when nobody is owed, or they owe the user', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, owedToUser: 200 });
+    show(txn());
+    expect(await screen.findByRole('button', { name: 'Lent' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Paid them back' })).not.toBeOnTheScreen();
+  });
+
+  it('shows neither loan button once the payment is answered either way', async () => {
+    paymentPeople.mockResolvedValue({
+      trackable: true, person, owedToUser: 0,
+      answer: { id: 'e1', personKey: 'vpa:friend.k', txnId: 'b-oct', direction: 'REPAID', amount: 500 },
+    });
+    show(txn());
+    expect(await screen.findByText('Marked as paid back to them · ₹500')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Lent' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Paid them back' })).not.toBeOnTheScreen();
+  });
+});
+
