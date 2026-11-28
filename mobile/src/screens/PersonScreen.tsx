@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RouteProp } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type PersonTimelineItem } from '../api/endpoints';
@@ -66,6 +66,8 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
       hapticSuccess();
       invalidateFinancialData(queryClient);
       setSaved(done);
+      // The button pressed may be gone after the refresh (an Undo is): say the outcome out loud.
+      if (done) AccessibilityInfo.announceForAccessibility(done);
     } catch (err) {
       hapticError();
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));

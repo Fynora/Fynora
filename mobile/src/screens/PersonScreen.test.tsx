@@ -1,3 +1,4 @@
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PersonDetail } from '../api/endpoints';
@@ -141,6 +142,15 @@ describe('PersonScreen: undoing a history line', () => {
     await waitFor(() => expect(deleteEntry).toHaveBeenCalledWith('e1'));
     expect(await screen.findByText('Undone.')).toBeTruthy();
     expect(invalidateFinancialData).toHaveBeenCalled();
+  });
+
+  it('says Undone out loud to a screen reader, since the line it undid goes away', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    person.mockResolvedValue(withIds);
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' }));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Undone.'));
+    announce.mockRestore();
   });
 
   it('a second Undo tap while saving does nothing', async () => {

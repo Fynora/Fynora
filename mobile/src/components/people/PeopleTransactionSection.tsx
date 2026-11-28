@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi } from '../../api/endpoints';
@@ -75,6 +75,8 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       hapticSuccess();
       invalidateFinancialData(queryClient);
       setSaved(done);
+      // The button pressed may be gone after the refresh (an Undo is): say the outcome out loud.
+      if (done) AccessibilityInfo.announceForAccessibility(done);
     } catch (err) {
       hapticError();
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));

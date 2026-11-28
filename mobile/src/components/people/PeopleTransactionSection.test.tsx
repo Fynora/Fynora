@@ -1,3 +1,4 @@
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type BillShare } from '../../api/endpoints';
@@ -219,6 +220,15 @@ describe('PeopleTransactionSection: undoing an answer', () => {
     await waitFor(() => expect(deleteEntry).toHaveBeenCalledWith('e1'));
     expect(await screen.findByText('Undone.')).toBeTruthy();
     expect(invalidateFinancialData).toHaveBeenCalled();
+  });
+
+  it('says Undone out loud to a screen reader, since the Undo button it pressed goes away', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Undone.'));
+    announce.mockRestore();
   });
 
   it("offers Undo on an answer even when the payer can't be told apart", async () => {
