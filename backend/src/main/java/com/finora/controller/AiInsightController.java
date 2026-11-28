@@ -47,8 +47,12 @@ public class AiInsightController {
     }
 
     @GetMapping("/look-at")
-    public ApiResponse<AiInsightDtos.LookAtDto> lookAt(@RequestParam(required = false) String month) {
-        AiInsightService.LookAt lookAt = aiInsightService.lookAt(currentUser.id(), validMonth(month));
+    public ApiResponse<AiInsightDtos.LookAtDto> lookAt(@RequestParam(required = false) String month,
+                                                       @RequestParam(required = false) java.util.Set<String> also) {
+        // Only the people kinds this server holds back from apps that do not ask (People Part 3).
+        java.util.Set<String> asked = new java.util.HashSet<>(also == null ? java.util.Set.of() : also);
+        asked.retainAll(com.finora.people.PeopleSuggestions.ASKED_FOR);
+        AiInsightService.LookAt lookAt = aiInsightService.lookAt(currentUser.id(), validMonth(month), asked);
         return ApiResponse.ok(new AiInsightDtos.LookAtDto(lookAt.rows(), lookAt.orderedByAi()));
     }
 

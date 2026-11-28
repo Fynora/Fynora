@@ -237,6 +237,33 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(after.findValuesAsText("kind")).doesNotContain("REPAY_CHECK");
     }
 
+    /** Insights' "To look at" on the web reads /insights/look-at, not /people/suggestions: it takes the
+     *  same opt-in, and without it sends what it always did. */
+    @Test
+    void lookAtCarriesTheNewKindsOnlyForAnAppThatAsks() throws Exception {
+        User user = createUser();
+        Transaction borrowed = txn(user, Transaction.Type.INCOME, 500, "vpa:friend.k");
+        borrowed.setTxnDate(LocalDate.now());
+        borrowed.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        transactionRepository.save(borrowed);
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + borrowed.getId() + "\",\"direction\":\"BORROWED\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Transaction repaid = txn(user, Transaction.Type.EXPENSE, 300, "vpa:friend.k");
+        repaid.setTxnDate(LocalDate.now());
+        repaid.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        transactionRepository.save(repaid);
+
+        assertThat(lookAtKinds(user, "")).doesNotContain("REPAY_CHECK");
+        assertThat(lookAtKinds(user, "?also=REPAY_CHECK,SETTLE_OWED")).contains("REPAY_CHECK");
+    }
+
+    private List<String> lookAtKinds(User user, String query) throws Exception {
+        ResponseEntity<String> response = restTemplate.exchange("/api/v1/insights/look-at" + query, HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(response.getBody()).get("data").get("rows").findValuesAsText("kind");
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();

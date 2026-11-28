@@ -1322,7 +1322,9 @@ export const aiInsightsApi = {
     api.post<AiStory>('/insights/story', { month }).then((r) => r.data),
   /** "To look at", in the order to show it. */
   lookAt: (month?: string) =>
-    api.get<LookAtResponse>('/insights/look-at', { params: month ? { month } : {} }).then((r) => r.data),
+    // `also`: the people kinds this build has a screen for, held back from an app that does not ask.
+    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: 'REPAY_CHECK,SETTLE_OWED' } })
+      .then((r) => r.data),
   /** "Why?" on a running-high row, by the row's "Got it" kind and key. Idempotent per row. */
   why: (kind: AckKind, itemKey: string, month?: string) =>
     api.post<AiWhy>('/insights/look-at/why', { kind, itemKey, month }).then((r) => r.data),

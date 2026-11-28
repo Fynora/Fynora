@@ -1190,7 +1190,9 @@ export const aiInsightsApi = {
     api.post<AiStory>('/insights/story', { month }).then((r) => r.data),
   /** "To look at", in the order to show it, less what was marked "Got it". Never calls the model. */
   lookAt: (month?: string) =>
-    api.get<LookAtResponse>('/insights/look-at', { params: month ? { month } : {} }).then((r) => r.data),
+    // `also`: the people kinds this build has a screen for, held back from an app that does not ask.
+    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: 'REPAY_CHECK,SETTLE_OWED' } })
+      .then((r) => r.data),
   /** Thumbs on an AI text: null clears it; a reason goes only with NOT_HELPFUL. */
   feedback: (id: string, rating: AiFeedbackRating | null, reason: AiFeedbackReason | null) =>
     api.patch<void>(`/insights/ai-texts/${id}/feedback`, { rating, reason }).then(() => undefined),
