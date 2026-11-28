@@ -28301,6 +28301,9 @@
                     },
                     "owed": {
                         "type": "number"
+                    },
+                    "trackable": {
+                        "type": "boolean"
                     }
                 }
             },

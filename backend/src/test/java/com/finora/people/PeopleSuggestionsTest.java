@@ -94,6 +94,24 @@ class PeopleSuggestionsTest {
     }
 
     @Test
+    void shareCheckFromAnUnclearSenderIsNotTrackable() {
+        debit(30000, TODAY.minusDays(5), "vpa:owner.b", RENT);
+        credit(7500, TODAY.minusDays(3), "cut:abc", RENT);
+        PeopleSuggestions.Suggestion s = build().items().get(0);
+        assertThat(s.kind()).isEqualTo("SHARE_CHECK");
+        assertThat(s.trackable()).isFalse();
+    }
+
+    @Test
+    void shareCheckFromAClearSenderIsTrackable() {
+        debit(30000, TODAY.minusDays(5), "vpa:owner.b", RENT);
+        credit(7500, TODAY.minusDays(3), "vpa:friend.k", RENT);
+        PeopleSuggestions.Suggestion s = build().items().get(0);
+        assertThat(s.kind()).isEqualTo("SHARE_CHECK");
+        assertThat(s.trackable()).isTrue();
+    }
+
+    @Test
     void shareCheckOnRepaymentWithNoEarlierPayment() {
         credit(500, TODAY.minusDays(2), "vpa:friend.k", REPAY);
         assertThat(kinds()).containsExactly("SHARE_CHECK");

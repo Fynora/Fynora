@@ -54,9 +54,19 @@ public final class PeopleSuggestions {
             "SHARE_CHECK", "LEFTOVER_CHECK", "PAYBACK_CHECK", "EVERY_MONTH", "ALWAYS_PERSON", "LENT_CHECK", "SETTLE");
 
     /** {@code relatedTxnId}: the earlier payment a PAYBACK_CHECK would mark as lent, or the bill an
-     *  EVERY_MONTH rule is made from. {@code owed}: what the person owes, when they owe. */
+     *  EVERY_MONTH rule is made from. {@code owed}: what the person owes, when they owe.
+     *  {@code trackable}: Fynora can tell who {@code personKey} is, so a loan answer ("they owed you",
+     *  "borrowed") can be saved; a share question can be asked of anyone, so it is false there when the
+     *  sender's id is unclear. */
     public record Suggestion(String kind, String ackKey, UUID txnId, UUID relatedTxnId, String personKey, String label,
-                             BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed) {}
+                             BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed,
+                             boolean trackable) {
+        public Suggestion(String kind, String ackKey, UUID txnId, UUID relatedTxnId, String personKey, String label,
+                          BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed) {
+            this(kind, ackKey, txnId, relatedTxnId, personKey, label, amount, date, category, bills, owed,
+                    CounterpartyIdentity.identifiesOnePayee(personKey));
+        }
+    }
 
     public record BillOption(UUID billId, String category, String payeeLabel, LocalDate date, BigDecimal amount,
                              BigDecimal remaining) {}

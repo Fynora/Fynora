@@ -11531,6 +11531,7 @@ export interface components {
             category?: string;
             bills?: components["schemas"]["BillOption"][];
             owed?: number;
+            trackable?: boolean;
         };
         ApiResponsePersonDetailDto: {
             success?: boolean;
