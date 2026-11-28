@@ -1237,6 +1237,8 @@ export interface PeopleSuggestion {
   bills: BillOption[];
   /** What the person owes the user, when they owe. */
   owed: number | null;
+  /** Fynora can tell who this is, so a loan answer can be saved. An older server omits it: treat as true. */
+  trackable?: boolean;
 }
 export interface ExpectedShare {
   personKey: string;
@@ -1291,6 +1293,13 @@ export interface PersonRef {
   personKey: string;
   label: string;
 }
+/** One payment's row: whether its person can be tracked, who, and the loan answer already on it. */
+export interface PaymentPeople {
+  trackable: boolean;
+  person: PersonRef | null;
+  answer: LoanEntry | null;
+}
+
 export interface LoanEntry {
   id: string;
   personKey: string;
@@ -1312,7 +1321,8 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<BillShare, GeneratedSchemas['ShareDto']>,
   FieldsOf<LoanEntry, GeneratedSchemas['EntryDto']>,
   FieldsOf<PersonRef, GeneratedSchemas['PersonRefDto']>,
-] = [true, true, true, true, true, true, true, true, true, true];
+  FieldsOf<PaymentPeople, GeneratedSchemas['PaymentPeopleDto']>,
+] = [true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 export const peopleApi = {
@@ -1321,6 +1331,10 @@ export const peopleApi = {
   /** The To look at rows about people, and the shares expected in for Coming up. */
   suggestions: () => api.get<PeopleSuggestions>('/people/suggestions').then((r) => r.data),
   /** The person a transaction was with; fails (422) when its payee does not name one person. */
+  /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
+   *  server has no such endpoint (404): the row then falls back to its own rules. */
+  paymentPeople: (txnId: string) =>
+    api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
   personOf: (txnId: string) =>
     api.get<PersonRef>(`/people/of-transaction/${txnId}`).then((r) => r.data),
   person: (personKey: string) =>

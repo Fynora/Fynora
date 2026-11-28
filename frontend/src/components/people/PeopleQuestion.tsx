@@ -90,7 +90,8 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       line = `${amount} from ${label}${on}.` + (item.category ? ` You filed it under ${item.category}.` : '');
       if (notAShare) {
         question = 'What was it, then?';
-        choices = [...owedOrBorrowed(), gotIt('Something else')];
+        // A loan answer needs a sender Fynora can tell apart; an older server sends no flag.
+        choices = [...(item.trackable !== false ? owedOrBorrowed() : []), gotIt('Something else')];
       } else {
         question = 'Is it their share of a bill you paid?';
         choices = [
