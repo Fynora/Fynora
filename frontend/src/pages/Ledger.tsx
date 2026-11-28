@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import transactionsHero from '../assets/hero/transactions-hero.webp';
 import {
-  transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi,
+  transactionsApi, categoriesApi, accountsApi, budgetsApi, onboardingApi, dashboardApi, peopleApi,
   type TransactionFilters, type UpdateTransactionPayload, type TransactionExplanation, type CategoryScope,
 } from '../api/endpoints';
 import { AskOnceCard } from '../components/AskOnceCard';
@@ -492,16 +492,27 @@ export default function Ledger() {
   const rawBudgetPct = budgetLimit > 0 ? Math.round((budgetSpend / budgetLimit) * 100) : 0;
   const budgetPct = Math.min(100, rawBudgetPct);
 
+  // Money with people, as Reports count it (ReportRows): a lent or paid-back payment is not spending,
+  // and a bill others paid shares of is spending only for the user's part. Without it this card kept
+  // counting a payment This Month had already left out. An older server has no such call: the rows
+  // are then added up as they are.
+  const { data: peopleAdjust } = useQuery({
+    queryKey: ['people', 'spending-adjustments'], queryFn: () => peopleApi.spendingAdjustments(), retry: false,
+  });
+
   const { totalSpend, topCategory, topCategoriesBySpend, dailySpend, dailyCount } = useMemo(() => {
     const totals = new Map<string, { id: string; name: string; spend: number }>();
     const byDate = new Map<string, { spend: number; count: number }>();
+    const notSpending = new Set(peopleAdjust?.notSpending ?? []);
+    const shared = peopleAdjust?.sharedByBill ?? {};
+    const spentOf = (t: Transaction) =>
+      !isSpending(t) || notSpending.has(t.id) ? 0 : Math.max(0, t.amount - (shared[t.id] ?? 0));
     let spend = 0;
     for (const t of kpiPage?.content ?? []) {
       const cur = totals.get(t.categoryId) ?? { id: t.categoryId, name: t.categoryName, spend: 0 };
-      if (isSpending(t)) {
-        cur.spend += t.amount;
-        spend += t.amount;
-      }
+      const counted = spentOf(t);
+      cur.spend += counted;
+      spend += counted;
       totals.set(t.categoryId, cur);
 
       // Real daily buckets from the same already-fetched window -- powers the KPI cards' small
@@ -510,7 +521,7 @@ export default function Ledger() {
       // SAME data the cards' big numbers already summarize, not a separate claim about the past.
       const dayCur = byDate.get(t.date) ?? { spend: 0, count: 0 };
       dayCur.count += 1;
-      if (isSpending(t)) dayCur.spend += t.amount;
+      dayCur.spend += counted;
       byDate.set(t.date, dayCur);
     }
     const bySpend = [...totals.values()].sort((a, b) => b.spend - a.spend);
@@ -526,7 +537,7 @@ export default function Ledger() {
       dailySpend: orderedDates.map((d) => byDate.get(d)!.spend),
       dailyCount: orderedDates.map((d) => byDate.get(d)!.count),
     };
-  }, [kpiPage]);
+  }, [kpiPage, peopleAdjust]);
 
   const categoryChips = useMemo(() => {
     const totals = new Map<string, { id: string; name: string; count: number }>();

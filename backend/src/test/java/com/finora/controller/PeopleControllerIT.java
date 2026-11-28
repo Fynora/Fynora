@@ -190,6 +190,32 @@ class PeopleControllerIT extends AbstractIntegrationTest {
                 .contains("This money is linked as a share of a bill. Undo that share first, or answer only what's left.");
     }
 
+    /** What the web Ledger's Total Spent card subtracts so it counts spending as Reports do: a lent
+     *  payment counts nothing, a shared bill counts only the user's part. */
+    @Test
+    void spendingAdjustmentsNameTheLentPaymentAndTheSharedPart() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 500, "vpa:friend.k");
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + lent.getId() + "\",\"direction\":\"LENT\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 900, "vpa:cafe.x");
+        Transaction credit = txn(user, Transaction.Type.INCOME, 300, "vpa:flatmate.a");
+        assertThat(post(user, "/shares", "{\"creditId\":\"" + credit.getId() + "\",\"billId\":\"" + bill.getId() + "\"}")
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JsonNode data = mapper.readTree(get(user, "/spending-adjustments").getBody()).get("data");
+        assertThat(mapper.convertValue(data.get("notSpending"), java.util.List.class)).contains(lent.getId().toString());
+        assertThat(data.get("sharedByBill").get(bill.getId().toString()).decimalValue()).isEqualByComparingTo("300");
+        assertThat(data.get("sharedByBill").has(lent.getId().toString())).isFalse();
+    }
+
+    @Test
+    void spendingAdjustmentsAreEmptyForAUserWithNoPeopleAnswers() throws Exception {
+        JsonNode data = mapper.readTree(get(createUser(), "/spending-adjustments").getBody()).get("data");
+        assertThat(data.get("notSpending").size()).isZero();
+        assertThat(data.get("sharedByBill").size()).isZero();
+    }
+
     /** Settling in cash what the user owes, over HTTP; the payment row carries the balance. */
     @Test
     void settleCashWhenOwingOverHttp() throws Exception {

@@ -50,6 +50,7 @@ vi.mock('../api/endpoints', () => ({
     billShares: vi.fn().mockResolvedValue([]),
     paymentPeople: vi.fn().mockRejectedValue(new Error('404')),
     link: vi.fn(), suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: vi.fn(),
+    spendingAdjustments: vi.fn().mockResolvedValue({ notSpending: [], sharedByBill: {} }),
   },
   insightsApi: { acknowledge: vi.fn() },
 }));
@@ -1016,6 +1017,42 @@ describe('Ledger — KPI row and category chips', () => {
 
     expect(await screen.findByText('₹1,000')).toBeInTheDocument();
     expect(screen.queryByText('₹2,100')).not.toBeInTheDocument();
+  });
+
+  // Found in the People Part 3 tap-through: a payment marked "paid back to them" left This Month but
+  // stayed in Total Spent. Money with people counts as Reports count it: a lent or paid-back payment
+  // counts nothing, a bill others paid shares of counts only the user's part.
+  it('leaves money with people out of Total Spent, as Reports do', async () => {
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
+      content: [
+        txn({ id: 'lent', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK' }),
+        txn({ id: 'shared', amount: 900, type: 'EXPENSE', reconciliationStatus: 'OK' }),
+        txn({ id: 'plain', amount: 450, type: 'EXPENSE', reconciliationStatus: 'OK' }),
+      ],
+      page: 0, size: 10, totalElements: 3, totalPages: 1,
+    });
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(peopleApi.spendingAdjustments).mockResolvedValueOnce({ notSpending: ['lent'], sharedByBill: { shared: 300 } });
+    renderLedger();
+
+    // 0 + (900 - 300) + 450.
+    expect(await screen.findByText('₹1,050')).toBeInTheDocument();
+    expect(screen.queryByText('₹2,350')).not.toBeInTheDocument();
+  });
+
+  it('adds up the rows as before when the server has no people figures (an older server)', async () => {
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
+      content: [
+        txn({ id: 'lent', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK' }),
+        txn({ id: 'plain', amount: 450, type: 'EXPENSE', reconciliationStatus: 'OK' }),
+      ],
+      page: 0, size: 10, totalElements: 2, totalPages: 1,
+    });
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(peopleApi.spendingAdjustments).mockRejectedValueOnce(new Error('404'));
+    renderLedger();
+
+    expect(await screen.findByText('₹1,450')).toBeInTheDocument();
   });
 
   // Found testing the screens: with no budget the card read "₹0 · 0% of budget" in a month with spending.
