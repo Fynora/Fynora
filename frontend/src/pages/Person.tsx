@@ -34,18 +34,21 @@ export default function Person() {
   const refreshFigures = useInvalidateMoneyFigures();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey), enabled: !!personKey });
   const [failed, setFailed] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
 
-  async function save(write: () => Promise<unknown>) {
+  async function save(write: () => Promise<unknown>, done: string | null = null) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
+    setSaved(null);
     try {
       await write();
       refreshFigures();
       void queryClient.invalidateQueries({ queryKey: ['people'] });
+      setSaved(done);
     } catch (err) {
       setFailed(serverMessage(err, "Couldn't save that. Try again."));
     } finally {
@@ -84,12 +87,27 @@ export default function Person() {
             <FinoraCard>
               <SectionHeader title="History" />
               <ul>
-                {p.timeline.map((item, i) => (
-                  <li key={`${item.date}-${item.kind}-${item.txnId ?? i}`} className="flex items-center gap-3 text-sm border-b border-dashed py-2 last:border-b-0">
-                    <span className="w-14 text-2xs text-muted">{dayMonth(item.date)}</span>
-                    <span className="flex-1 text-ink">{describe(item)}</span>
-                  </li>
-                ))}
+                {p.timeline.map((item, i) => {
+                  const entryId = item.entryId;
+                  return (
+                    <li key={entryId ?? `${item.date}-${item.kind}-${item.txnId ?? i}`} className="flex items-center gap-3 text-sm border-b border-dashed py-2 last:border-b-0">
+                      <span className="w-14 text-2xs text-muted">{dayMonth(item.date)}</span>
+                      <span className="flex-1 text-ink">{describe(item)}</span>
+                      {/* A share has no entry: it is undone on its bill. An older server sends no ids. */}
+                      {entryId && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void save(() => peopleApi.deleteEntry(entryId), 'Undone.')}
+                          aria-label={`Undo ${describe(item).toLowerCase()}`}
+                          className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                        >
+                          Undo
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </FinoraCard>
           )}
@@ -132,6 +150,7 @@ export default function Person() {
               </span>
             </label>
           </FinoraCard>
+          {saved && <p role="status" className="text-success text-xs">{saved}</p>}
           {failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
         </>
       )}

@@ -8,7 +8,7 @@ import Person from './Person';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
-  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn() },
+  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn() },
 }));
 const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
@@ -16,6 +16,7 @@ vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () 
 const person = vi.mocked(peopleApi.person);
 const setFamily = vi.mocked(peopleApi.setFamily);
 const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
+const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -43,6 +44,7 @@ beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
   setFamily.mockReset().mockResolvedValue(undefined);
   removeSplitRule.mockReset().mockResolvedValue(undefined);
+  deleteEntry.mockReset().mockResolvedValue(undefined);
   refreshed.mockReset();
 });
 
@@ -110,5 +112,50 @@ describe('Person', () => {
     person.mockRejectedValue(new Error('offline'));
     show();
     expect(await screen.findByText("Couldn't load this person. Try again later.")).toBeInTheDocument();
+  });
+});
+
+describe('Person: undoing a history line', () => {
+  const withIds = detail({
+    timeline: [
+      { date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1' },
+      { date: '2026-09-10', kind: 'SHARE', amount: 300, txnId: 'c1', entryId: null },
+      { date: '2026-09-20', kind: 'CASH_SETTLED', amount: 2000, txnId: null, entryId: 'e2' },
+      { date: '2026-09-21', kind: 'LET_GO', amount: 700, txnId: 't3', entryId: 'e3' },
+    ],
+  });
+
+  it('every entry line has Undo, and a share line has none', async () => {
+    person.mockResolvedValue(withIds);
+    show();
+    expect(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo settled in cash ₹2,000' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo let go ₹700' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /their share of a bill/i })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Undo / })).toHaveLength(3);
+  });
+
+  it('Undo calls deleteEntry, refreshes, and says Undone', async () => {
+    person.mockResolvedValue(withIds);
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' }));
+    await waitFor(() => expect(deleteEntry).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Undone.');
+    expect(refreshed).toHaveBeenCalled();
+  });
+
+  it('no Undo without an entry id (an older server)', async () => {
+    show();
+    expect(await screen.findByText('You lent ₹2,000')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+  });
+
+  it('a failed Undo shows the error and says nothing was undone', async () => {
+    person.mockResolvedValue(withIds);
+    deleteEntry.mockRejectedValueOnce(new Error('network'));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(screen.queryByText('Undone.')).toBeNull();
   });
 });
