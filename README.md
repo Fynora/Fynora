@@ -151,6 +151,11 @@ and backend on their own ports, deliberately not the pair you already have runni
 business outcomes rather than renderings: the question is not "did the screen show something" but
 "did the user's decision survive the whole system". See [e2e/README.md](e2e/README.md).
 
+**Faster backend runs on your own machine:** `./mvnw verify -Dit.forkCount=2` runs the integration
+tests in two processes instead of one, each with its own database containers. It needs roughly twice
+the memory, so use it only when nothing else heavy is running; a busy machine can push the
+timing-sensitive tests over their limits. The default is one process, and CI uses the default.
+
 **One hazard worth knowing:** two Maven builds sharing one `backend/target/` will delete and rewrite
 each other's class files mid-run. Locally that looks like an intermittently red build with a
 different failing set each time, and it passes in isolation. If you see that shape, check for
