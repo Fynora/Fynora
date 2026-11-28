@@ -380,4 +380,78 @@ class PeopleLedgerTest {
         PeopleLedger l = build(List.of(), List.of(new SplitRule(USER, "cut:abc", RENT, OWNER, null)), List.of(), Set.of());
         assertThat(l.sharedByBillId()).isEmpty();
     }
+
+    // ---- the user owes: repaying and settling in cash (Part 3) ----
+
+    private Transaction toFriend(int amount, LocalDate date) { return row(Transaction.Type.EXPENSE, amount, date, FRIEND, null); }
+    private Transaction fromFriend(int amount, LocalDate date) { return row(Transaction.Type.INCOME, amount, date, FRIEND, null); }
+    private static LoanEntry cashFromUser(int amount) {
+        LoanEntry e = entry(null, LoanEntry.Direction.CASH_SETTLED, amount);
+        e.setCashFromUser(true);
+        return e;
+    }
+    private BigDecimal owed(PeopleLedger l) {
+        PeopleLedger.Balance b = l.balances().get(FRIEND);
+        return b == null ? BigDecimal.ZERO : b.owedToUser();
+    }
+
+    @Test
+    void repaidMovesWhatTheUserOwesTowardZero() {
+        Transaction borrowed = fromFriend(500, d(10, 1));
+        Transaction repaid = toFriend(300, d(10, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(borrowed, LoanEntry.Direction.BORROWED, 500),
+                entry(repaid, LoanEntry.Direction.REPAID, 300)), Set.of());
+        assertThat(owed(l)).isEqualByComparingTo("-200");
+        assertThat(l.droppedIds()).contains(repaid.getId());
+    }
+
+    @Test
+    void repaidPastWhatIsOwedFlipsTheBalance() {
+        Transaction borrowed = fromFriend(500, d(10, 1));
+        Transaction repaid = toFriend(700, d(10, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(borrowed, LoanEntry.Direction.BORROWED, 500),
+                entry(repaid, LoanEntry.Direction.REPAID, 700)), Set.of());
+        assertThat(owed(l)).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void repaidWithNothingOwedLeavesTheBalanceAlone() {
+        Transaction repaid = toFriend(400, d(10, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(repaid, LoanEntry.Direction.REPAID, 400)), Set.of());
+        assertThat(l.balances()).isEmpty();
+        assertThat(l.droppedIds()).contains(repaid.getId());
+    }
+
+    @Test
+    void repaidWhileTheyOweTheUserLeavesTheBalanceAlone() {
+        Transaction lent = toFriend(500, d(10, 1));
+        Transaction repaid = toFriend(200, d(10, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(lent, LoanEntry.Direction.LENT, 500),
+                entry(repaid, LoanEntry.Direction.REPAID, 200)), Set.of());
+        assertThat(owed(l)).isEqualByComparingTo("500");
+    }
+
+    @Test
+    void cashFromUserClosesWhatTheUserOwes() {
+        Transaction borrowed = fromFriend(500, d(10, 1));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(borrowed, LoanEntry.Direction.BORROWED, 500),
+                cashFromUser(500)), Set.of());
+        assertThat(l.balances()).isEmpty();
+    }
+
+    @Test
+    void cashFromUserNeverCrossesZero() {
+        Transaction borrowed = fromFriend(500, d(10, 1));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(borrowed, LoanEntry.Direction.BORROWED, 500),
+                cashFromUser(800)), Set.of());
+        assertThat(l.balances()).isEmpty();
+    }
+
+    @Test
+    void cashFromUserIgnoredWhenNothingOwed() {
+        Transaction lent = toFriend(500, d(10, 1));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(lent, LoanEntry.Direction.LENT, 500),
+                cashFromUser(200)), Set.of());
+        assertThat(owed(l)).isEqualByComparingTo("500");
+    }
 }
