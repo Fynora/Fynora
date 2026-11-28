@@ -41,14 +41,22 @@ public enum ErrorCode {
 
     // Shared payments and loans (com.finora.people) -- each message is shown to the user as-is.
     PEOPLE_NOT_ONE_PAYEE("TXN_007", HttpStatus.UNPROCESSABLE_ENTITY,
-            "Fynora can't tell this sender apart from others, so it can't keep this for them."),
-    PEOPLE_WRONG_DIRECTION("TXN_008", HttpStatus.UNPROCESSABLE_ENTITY, "That doesn't fit this payment."),
+            "Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them."),
+    // Kept for a request no screen sends any more (a credit and a bill the wrong way round, a part
+    // answer with no shares beside it): each case a screen can reach has its own code below.
+    PEOPLE_WRONG_DIRECTION("TXN_008", HttpStatus.UNPROCESSABLE_ENTITY, "That doesn't fit a payment in this direction."),
     PEOPLE_NOTHING_LEFT("TXN_009", HttpStatus.UNPROCESSABLE_ENTITY, "Nothing is left of this bill or this payment to link."),
     PEOPLE_NOTHING_OWED("TXN_010", HttpStatus.UNPROCESSABLE_ENTITY, "Nothing is owed here."),
     PEOPLE_BILL_HAS_NO_CATEGORY("TXN_011", HttpStatus.UNPROCESSABLE_ENTITY,
             "Give this bill a category first, so Fynora knows which bills to link every month."),
     PEOPLE_MORE_THAN_LEFT("TXN_012", HttpStatus.UNPROCESSABLE_ENTITY,
             "That's more than is left of this payment after the bills it's linked to."),
+    PEOPLE_BILL_ALREADY_SHARED("TXN_014", HttpStatus.UNPROCESSABLE_ENTITY,
+            "This bill is already split. Undo its shares first to mark it lent."),
+    PEOPLE_ALREADY_LENT("TXN_015", HttpStatus.UNPROCESSABLE_ENTITY,
+            "This payment is marked as lent. Undo that first to split it."),
+    PEOPLE_NOT_PLAIN("TXN_016", HttpStatus.UNPROCESSABLE_ENTITY,
+            "This is a transfer, refund or reversal, so it isn't money with a person."),
     /** See {@code ReportableDates}: one row typed with a wrong year took over every money screen. */
     TXN_DATE_IN_FUTURE("TXN_013", HttpStatus.BAD_REQUEST,
             "That date is in the future. Check the year and try again."),

@@ -80,6 +80,21 @@ describe('PeopleQuestion: a share of a bill', () => {
     await press('Borrowed');
     await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', undefined));
   });
+
+  it('"No, it\'s not a share" from an unclear sender offers only Something else', async () => {
+    show(suggestion({ trackable: false }));
+    await press("No, it's not a share");
+    expect(screen.queryByRole('button', { name: 'They owed you' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Borrowed' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Something else: Flatmate A' })).toBeInTheDocument();
+  });
+
+  it('an older server\'s suggestion without trackable still offers both', async () => {
+    show(suggestion({ trackable: undefined }));
+    await press("No, it's not a share");
+    expect(screen.getByRole('button', { name: 'They owed you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Borrowed' })).toBeInTheDocument();
+  });
 });
 
 describe('PeopleQuestion: the rest of a credit', () => {
@@ -201,11 +216,11 @@ describe('PeopleQuestion: always for this person?', () => {
 
 describe('PeopleQuestion: a failed answer', () => {
   it('says why, in the server\'s words, when the server refuses the answer', async () => {
-    addEntry.mockRejectedValueOnce(refused("Fynora can't tell this sender apart from others, so it can't keep this for them."));
+    addEntry.mockRejectedValueOnce(refused("Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them."));
     show(suggestion());
     await press("No, it's not a share");
     await press('They owed you');
-    expect(await screen.findByText("Fynora can't tell this sender apart from others, so it can't keep this for them.")).toBeInTheDocument();
+    expect(await screen.findByText("Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them.")).toBeInTheDocument();
   });
 
   it('says so, refreshes nothing and tells nobody it was answered, and lets the user try again', async () => {

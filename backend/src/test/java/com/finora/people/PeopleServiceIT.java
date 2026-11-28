@@ -20,6 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -359,7 +362,7 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
         people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
         assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_BILL_ALREADY_SHARED));
     }
 
     /** A transfer, refund or reversal is not spending: a share against it would take the credit out of
@@ -371,19 +374,144 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         transactionRepository.save(transfer);
         Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
         assertThatThrownBy(() -> people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), transfer.getId(), null)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
         assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(transfer.getId(), LoanEntry.Direction.LENT)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
 
         Transaction refund = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
         refund.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
         transactionRepository.save(refund);
         Transaction bill = txn(Transaction.Type.EXPENSE, 4000, "vpa:owner.b", rent.getId());
         assertThatThrownBy(() -> people.link(userId, new PeopleDtos.LinkShareRequest(refund.getId(), bill.getId(), null)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
         assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(refund.getId(), LoanEntry.Direction.PAID_BACK)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
         assertThat(people.billShares(userId, transfer.getId())).isEmpty();
+    }
+
+    @Test
+    void splittingALentBillIsRefusedAsAlreadyLent() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 4000, "vpa:friend.k", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        assertThatThrownBy(() -> people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_ALREADY_LENT));
+    }
+
+    @Test
+    void refusalMessagesNameTheirReason() {
+        assertThat(ErrorCode.PEOPLE_NOT_ONE_PAYEE.defaultMessage()).doesNotContain("sender");
+        assertThat(ErrorCode.PEOPLE_BILL_ALREADY_SHARED.defaultMessage())
+                .isEqualTo("This bill is already split. Undo its shares first to mark it lent.");
+    }
+
+    @Test
+    void paymentPeopleOnAClearPayee() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        PeopleDtos.PaymentPeopleDto p = people.paymentPeople(userId, bill.getId());
+        assertThat(p.trackable()).isTrue();
+        assertThat(p.person().personKey()).isEqualTo("vpa:friend.k");
+        assertThat(p.answer()).isNull();
+    }
+
+    @Test
+    void paymentPeopleOnAnUnclearPayeeIsNotTrackable() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "cut:abc", null);
+        PeopleDtos.PaymentPeopleDto p = people.paymentPeople(userId, bill.getId());
+        assertThat(p.trackable()).isFalse();
+        assertThat(p.person()).isNull();
+    }
+
+    @Test
+    void paymentPeopleIgnoresTheLetGoBesideALoan() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.LET_GO));
+        assertThat(people.paymentPeople(userId, bill.getId()).answer().direction()).isEqualTo(LoanEntry.Direction.LENT);
+    }
+
+    @Test
+    void paymentPeopleShowsAPartAnswerAtItsAmount() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 1500, "vpa:flatmate.a", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK, new BigDecimal("500")));
+        PeopleDtos.EntryDto answer = people.paymentPeople(userId, credit.getId()).answer();
+        assertThat(answer.direction()).isEqualTo(LoanEntry.Direction.PAID_BACK);
+        assertThat(answer.amount()).isEqualByComparingTo("500");
+    }
+
+    @Test
+    void paymentPeopleOfAnotherUsersPaymentIsNotFound() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        UUID stranger = newUser();
+        assertThatThrownBy(() -> people.paymentPeople(stranger, bill.getId()))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+    }
+
+    /** The answer reads as the balance reads it: a lent payment corrected afterwards counts for its
+     *  corrected amount (PeopleLedger.entryAmount), so the row must not show the old one. */
+    @Test
+    void paymentPeopleFollowsACorrectedAmount() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        bill.setAmount(new BigDecimal("450"));
+        transactionRepository.save(bill);
+        assertThat(people.paymentPeople(userId, bill.getId()).answer().amount()).isEqualByComparingTo("450");
+    }
+
+    /** A lent payment since corrected into money in is no loan any more: no answer to show. */
+    @Test
+    void paymentPeopleShowsNoAnswerThePaymentNoLongerFits() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        bill.setTxnType(Transaction.Type.INCOME);
+        transactionRepository.save(bill);
+        assertThat(people.paymentPeople(userId, bill.getId()).answer()).isNull();
+    }
+
+    /** The pickers list only what a link can take: a bill with no loan answer and something left, a
+     *  credit with something left; each with how much is left. Anything else would be refused. */
+    @Test
+    void linkableKeepsOnlyWhatALinkCanTake() {
+        Transaction open = txn(Transaction.Type.EXPENSE, 3000, "vpa:owner.b", rent.getId());
+        Transaction partShared = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.c", rent.getId());
+        Transaction fullyShared = txn(Transaction.Type.EXPENSE, 400, "vpa:owner.d", rent.getId());
+        Transaction lent = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        Transaction transfer = txn(Transaction.Type.EXPENSE, 700, "vpa:owner.e", rent.getId());
+        transfer.setReconciliationStatus(Transaction.ReconciliationStatus.TRANSFER);
+        transactionRepository.save(transfer);
+        Transaction creditA = txn(Transaction.Type.INCOME, 600, "vpa:flatmate.a", rent.getId());
+        Transaction creditB = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.b", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(creditA.getId(), partShared.getId(), new BigDecimal("250")));
+        people.link(userId, new PeopleDtos.LinkShareRequest(creditB.getId(), fullyShared.getId(), null));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+
+        Map<UUID, BigDecimal> left = new HashMap<>();
+        people.linkable(userId, List.of(open.getId(), partShared.getId(), fullyShared.getId(), lent.getId(),
+                transfer.getId(), creditA.getId(), creditB.getId())).forEach(o -> left.put(o.id(), o.remaining()));
+
+        assertThat(left).containsOnlyKeys(open.getId(), partShared.getId(), creditA.getId());
+        assertThat(left.get(open.getId())).isEqualByComparingTo("3000");
+        assertThat(left.get(partShared.getId())).isEqualByComparingTo("750");
+        assertThat(left.get(creditA.getId())).isEqualByComparingTo("350");
+    }
+
+    @Test
+    void linkableNeverListsAnotherUsersPayments() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 3000, "vpa:owner.b", rent.getId());
+        assertThat(people.linkable(newUser(), List.of(bill.getId()))).isEmpty();
+    }
+
+    /** A credit's leftover already answered (paid back, beside its shares) is not free for a link. */
+    @Test
+    void linkableTakesAnAnsweredLeftoverOffACredit() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 1500, "vpa:flatmate.a", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), new BigDecimal("800")));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK, new BigDecimal("300")));
+        assertThat(people.linkable(userId, List.of(credit.getId()))).singleElement()
+                .satisfies(o -> assertThat(o.remaining()).isEqualByComparingTo("400"));
     }
 
     @Test

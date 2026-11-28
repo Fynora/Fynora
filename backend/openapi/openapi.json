@@ -10636,6 +10636,37 @@
                 }
             }
         },
+        "/api/v1/people/transactions/{txnId}": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peoplePaymentPeople",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePaymentPeopleDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/suggestions": {
             "get": {
                 "tags": [
@@ -10711,6 +10742,42 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponsePersonRefDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/linkable": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleLinkable",
+                "parameters": [
+                    {
+                        "name": "ids",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "maxItems": 100,
+                            "minItems": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListLinkableDto"
                                 }
                             }
                         }
@@ -28081,6 +28148,59 @@
                     }
                 }
             },
+            "ApiResponsePaymentPeopleDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PaymentPeopleDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PaymentPeopleDto": {
+                "type": "object",
+                "properties": {
+                    "trackable": {
+                        "type": "boolean"
+                    },
+                    "person": {
+                        "$ref": "#/components/schemas/PersonRefDto"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/EntryDto"
+                    }
+                }
+            },
+            "PersonRefDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    }
+                }
+            },
             "ApiResponsePeopleSuggestionsResult": {
                 "type": "object",
                 "properties": {
@@ -28217,6 +28337,9 @@
                     },
                     "owed": {
                         "type": "number"
+                    },
+                    "trackable": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -28328,14 +28451,46 @@
                     }
                 }
             },
-            "PersonRefDto": {
+            "ApiResponseListLinkableDto": {
                 "type": "object",
                 "properties": {
-                    "personKey": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
                         "type": "string"
                     },
-                    "label": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LinkableDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
                         "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "LinkableDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "remaining": {
+                        "type": "number"
                     }
                 }
             },

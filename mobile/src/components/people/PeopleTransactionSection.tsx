@@ -30,6 +30,11 @@ function dayMonth(date: string): string {
  * payment to a person can be marked lent; money from a person can be a share of a bill, paid back or
  * borrowed. A transfer, refund or card payment is none of these, and shows nothing.
  */
+/** The loan answer already on a payment, as its section says it. */
+const ANSWER_WORDS: Record<string, string> = {
+  LENT: 'Marked as lent', PAID_BACK: 'Marked as paid back', BORROWED: 'Marked as borrowed', REPAID: 'Marked as paid back to them',
+};
+
 export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSplit, onOpenPerson }: Props) {
   const c = useTheme();
   const queryClient = useQueryClient();
@@ -48,10 +53,11 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
     enabled: isBill,
     retry: false,
   });
-  // A payee key that does not name one person has no page: the call fails and the link stays away.
-  const personQ = useQuery({
-    queryKey: ['people', 'of', t.id],
-    queryFn: () => peopleApi.personOf(t.id),
+  // Whether Fynora can tell who this payment was with, who, and what the user already answered on it.
+  // An older server has no such endpoint: the section then offers what it always did.
+  const rowQ = useQuery({
+    queryKey: ['people', 'payment', t.id],
+    queryFn: () => peopleApi.paymentPeople(t.id),
     enabled: plain && t.counterpartyType === 'PERSON',
     retry: false,
   });
@@ -79,24 +85,41 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   }
 
   const shares = sharesQ.data ?? [];
-  const personKey = personQ.data?.personKey;
+  const row = rowQ.data;
+  const person = row?.person ?? null;
+  const answer = row?.answer ?? null;
+  // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
+  // server's failure brings back today's rules.
+  const canAnswer = row ? row.trackable : rowQ.isError;
+  const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
+  const notAnswered = (direction: string) => answer?.direction !== direction;
   const cameBack = shares.reduce((sum, s) => sum + s.amount, 0);
   const amount = Math.abs(t.amount);
 
   // `then`: another sheet or page. `write`: an answer saved here, with what to say once saved.
   type Go = { then: () => void } | { write: () => Promise<unknown>; done: string };
   const actions: { label: string; icon: keyof typeof Ionicons.glyphMap; go: Go }[] = [
-    ...(isBill ? [{ label: 'Split this', icon: 'people-outline' as const, go: { then: onSplit } }] : []),
-    ...(isBill && t.counterpartyType === 'PERSON'
+    // A lent bill is not a shared bill (the server refuses the link).
+    ...(isBill && !lentOrRepaid ? [{ label: 'Split this', icon: 'people-outline' as const, go: { then: onSplit } }] : []),
+    // A bill with shares is not a loan (the server refuses it).
+    ...(isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && notAnswered('LENT')
       ? [{ label: 'Lent', icon: 'arrow-up-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'LENT'), done: 'Saved as lent.' } }]
       : []),
-    ...(fromPerson ? [
-      { label: 'Share of a bill', icon: 'receipt-outline' as const, go: { then: onShareOfABill } },
-      { label: 'Paid back', icon: 'arrow-down-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'PAID_BACK'), done: 'Saved as paid back.' } },
-      { label: 'Borrowed', icon: 'swap-vertical-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'BORROWED'), done: 'Saved as borrowed.' } },
-    ] : []),
-    ...(personQ.data ? [{ label: `See ${personQ.data.label}`, icon: 'person-outline' as const, go: { then: () => onOpenPerson(personKey as string) } }] : []),
+    ...(fromPerson ? [{ label: 'Share of a bill', icon: 'receipt-outline' as const, go: { then: onShareOfABill } }] : []),
+    ...(fromPerson && canAnswer && notAnswered('PAID_BACK')
+      ? [{ label: 'Paid back', icon: 'arrow-down-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'PAID_BACK'), done: 'Saved as paid back.' } }]
+      : []),
+    ...(fromPerson && canAnswer && notAnswered('BORROWED')
+      ? [{ label: 'Borrowed', icon: 'swap-vertical-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'BORROWED'), done: 'Saved as borrowed.' } }]
+      : []),
+    ...(person ? [{ label: `See ${person.label}`, icon: 'person-outline' as const, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
+  // Fynora can't tell who this was with: say so where the loan answers would be.
+  const unclear = row?.trackable === false
+    ? (fromPerson
+      ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
+      : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+    : null;
 
   return (
     <View style={styles.section}>
@@ -128,6 +151,11 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           ))}
         </View>
       ) : null}
+      {answer ? (
+        <Text style={[typography.bodyM, styles.answer, { color: c.ink }]}>
+          {`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${fmtCurrency(answer.amount)}`}
+        </Text>
+      ) : null}
       <View>
         {actions.map(({ label, icon, go }) => (
           <Pressable
@@ -145,6 +173,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           </Pressable>
         ))}
       </View>
+      {unclear ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{unclear}</Text> : null}
       {saved ? <Text style={[typography.bodyS, styles.status, { color: c.successInk }]}>{saved}</Text> : null}
       {failed ? (
         <Text accessibilityRole="alert" style={[typography.bodyS, styles.status, { color: c.dangerInk }]}>
@@ -168,4 +197,5 @@ const styles = StyleSheet.create({
   actionLabel: { fontSize: 15, flex: 1 },
   disabled: { opacity: 0.5 },
   status: { marginTop: spacing.xs },
+  answer: { marginBottom: spacing.xs },
 });

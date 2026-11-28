@@ -121,13 +121,11 @@ public class PeopleService {
         oneWriteAtATime(userId);
         Transaction credit = owned(userId, req.creditId());
         Transaction bill = owned(userId, req.billId());
-        if (!PeopleLedger.isCredit(credit) || !PeopleLedger.isBill(bill)) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
-        }
+        refuseUnlessCreditAndBill(credit, bill);
         // One answer per payment: a bill already marked lent or repaid is not a shared bill, and a
         // credit's earlier "paid back" or "borrowed" gives way to the share.
         if (!loanEntries.findByUserIdAndTxnId(userId, bill.getId()).isEmpty()) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+            throw new ApiException(ErrorCode.PEOPLE_ALREADY_LENT);
         }
         // A whole-credit answer gives way to the share; a leftover answer (part of the credit,
         // beside its shares) stays, and what it covers is not free for this link.
@@ -170,6 +168,13 @@ public class PeopleService {
         });
     }
 
+    /** A transfer, refund or reversal on either side says so; a credit and a bill the wrong way round
+     *  is a request no screen sends. */
+    private static void refuseUnlessCreditAndBill(Transaction credit, Transaction bill) {
+        if (!PeopleLedger.isPlain(credit) || !PeopleLedger.isPlain(bill)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
+        if (!PeopleLedger.isCredit(credit) || !PeopleLedger.isBill(bill)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+    }
+
     /** An answer on part of a credit: the leftover beside its shares. */
     private static boolean isLeftover(LoanEntry e, Transaction credit) {
         return (e.getDirection() == LoanEntry.Direction.PAID_BACK || e.getDirection() == LoanEntry.Direction.BORROWED)
@@ -196,7 +201,7 @@ public class PeopleService {
         Transaction t = owned(userId, req.txnId());
         // A transfer, refund or reversal is no loan and no repayment (and isBill below would read a
         // paired expense as money in).
-        if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+        if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
         boolean out = PeopleLedger.isBill(t);
         boolean fits = switch (req.direction()) {
             case LENT, REPAID -> out;
@@ -209,7 +214,7 @@ public class PeopleService {
         // One answer per payment. A bill other people paid shares of is not a loan; a credit's
         // share links give way to the new answer; any earlier answer on this payment is replaced.
         if (out && !shareLinks.findByUserIdAndBillTxnId(userId, t.getId()).isEmpty()) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+            throw new ApiException(ErrorCode.PEOPLE_BILL_ALREADY_SHARED);
         }
         BigDecimal amount = t.getAmount();
         if (req.amount() != null) {
@@ -317,9 +322,7 @@ public class PeopleService {
         oneWriteAtATime(userId);
         Transaction credit = owned(userId, req.creditId());
         Transaction bill = owned(userId, req.billId());
-        if (!PeopleLedger.isCredit(credit) || !PeopleLedger.isBill(bill)) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
-        }
+        refuseUnlessCreditAndBill(credit, bill);
         if (!CounterpartyIdentity.identifiesOnePayee(credit.getCounterpartyKey())) {
             throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
         }
@@ -399,6 +402,65 @@ public class PeopleService {
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
                 familyKeys(userId).contains(personKey), timeline, rules);
     }
+
+    /** A payment's row: whether its person can be tracked, who, and the loan answer already on it. A
+     *  let-go sits beside the loan it closes and is not the answer. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.PaymentPeopleDto paymentPeople(UUID userId, UUID txnId) {
+        Transaction t = owned(userId, txnId);
+        String key = t.getCounterpartyKey();
+        boolean trackable = PeopleLedger.isPlain(t) && CounterpartyIdentity.identifiesOnePayee(key);
+        PeopleDtos.PersonRefDto person = trackable
+                ? new PeopleDtos.PersonRefDto(key, labels(userId, Set.of(key)).getOrDefault(key, "Unknown"))
+                : null;
+        // As the balance reads it (PeopleLedger.entryAmount): a corrected payment's amount, and no answer
+        // at all once the payment no longer fits it (a lent payment edited into money in).
+        LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
+                .filter(e -> ANSWERS.contains(e.getDirection())).findFirst().orElse(null);
+        BigDecimal amount = entry == null ? null
+                : PeopleLedger.entryAmount(entry, t, ledgers.forUser(userId).sharedFromCredit(t.getId()));
+        PeopleDtos.EntryDto answer = amount == null ? null
+                : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount);
+        return new PeopleDtos.PaymentPeopleDto(trackable, person, answer);
+    }
+
+    /** At most this many ids per call: one screenful of a picker's list. */
+    static final int MAX_LINKABLE_IDS = 100;
+
+    /**
+     * Of these payments, the ones a share link can still take, with what is left of each -- the same
+     * limits {@link #link} applies, so a picker never lists one the link would refuse: a bill with a
+     * loan answer (PEOPLE_ALREADY_LENT), and a bill or a credit with nothing left
+     * (PEOPLE_NOTHING_LEFT). Another user's ids, and transfers, refunds and reversals, are left out.
+     */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.LinkableDto> linkable(UUID userId, List<UUID> ids) {
+        List<UUID> asked = ids.stream().distinct().limit(MAX_LINKABLE_IDS).toList();
+        if (asked.isEmpty()) return List.of();
+        PeopleLedger ledger = ledgers.forUser(userId);
+        Set<UUID> answered = new HashSet<>();
+        List<LoanEntry> entries = loanEntries.findByUserId(userId);
+        for (LoanEntry e : entries) if (e.getTxnId() != null) answered.add(e.getTxnId());
+        List<PeopleDtos.LinkableDto> out = new ArrayList<>();
+        for (Transaction t : byId(asked).values()) {
+            if (!userId.equals(t.getUserId())) continue;
+            BigDecimal left = null;
+            if (PeopleLedger.isBill(t) && !answered.contains(t.getId())) {
+                left = t.getAmount().subtract(ledger.sharedByBillId().getOrDefault(t.getId(), BigDecimal.ZERO));
+            } else if (PeopleLedger.isCredit(t)) {
+                BigDecimal answeredLeftover = entries.stream()
+                        .filter(e -> t.getId().equals(e.getTxnId()) && isLeftover(e, t))
+                        .map(LoanEntry::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                left = t.getAmount().subtract(ledger.sharedFromCredit(t.getId())).subtract(answeredLeftover);
+            }
+            if (left != null && left.signum() > 0) out.add(new PeopleDtos.LinkableDto(t.getId(), left));
+        }
+        return out;
+    }
+
+    /** The loan answers a payment can carry; cash settles and let-gos are not answers on a payment. */
+    private static final Set<LoanEntry.Direction> ANSWERS = java.util.EnumSet.of(
+            LoanEntry.Direction.LENT, LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED, LoanEntry.Direction.REPAID);
 
     @Transactional
     public void setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {

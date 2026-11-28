@@ -56,6 +56,21 @@ public class PeopleController {
         return ApiResponse.ok(people.personOf(currentUser.id(), txnId));
     }
 
+    /** One payment's row: whether its person can be tracked, who, and the loan answer already on
+     *  it, so the row offers only what can work. */
+    @GetMapping("/transactions/{txnId}")
+    public ApiResponse<PeopleDtos.PaymentPeopleDto> peoplePaymentPeople(@PathVariable UUID txnId) {
+        return ApiResponse.ok(people.paymentPeople(currentUser.id(), txnId));
+    }
+
+    /** Of these payments, the ones a share link can still take and what is left of each, so a picker
+     *  lists only what the link would accept. At most 100 ids. */
+    @GetMapping("/linkable")
+    public ApiResponse<List<PeopleDtos.LinkableDto>> peopleLinkable(
+            @RequestParam @jakarta.validation.constraints.Size(max = PeopleService.MAX_LINKABLE_IDS) List<UUID> ids) {
+        return ApiResponse.ok(people.linkable(currentUser.id(), ids));
+    }
+
     @PutMapping("/person/settings")
     public ApiResponse<Void> peoplePersonSettings(@Valid @RequestBody PeopleDtos.PersonSettingsRequest request) {
         people.setPersonSettings(currentUser.id(), request);

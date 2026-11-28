@@ -84,6 +84,21 @@ describe('PeopleLookAtRow: a share of a bill', () => {
     press('Borrowed');
     await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', undefined));
   });
+
+  it('"No, it\'s not a share" from an unclear sender offers only Something else', () => {
+    show(suggestion({ trackable: false }));
+    press("No, it's not a share");
+    expect(screen.queryByRole('button', { name: 'They owed you' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Borrowed' })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Something else: Flatmate A' })).toBeTruthy();
+  });
+
+  it('an older server\'s suggestion without trackable still offers both', () => {
+    show(suggestion({ trackable: undefined }));
+    press("No, it's not a share");
+    expect(screen.getByRole('button', { name: 'They owed you' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Borrowed' })).toBeTruthy();
+  });
 });
 
 describe('PeopleLookAtRow: the rest of a credit', () => {
@@ -217,11 +232,11 @@ describe('PeopleLookAtRow: once answered', () => {
 
 describe('PeopleLookAtRow: a failed answer', () => {
   it('says why, in the server\'s words, when the server refuses the answer', async () => {
-    addEntry.mockRejectedValueOnce(refused("Fynora can't tell this sender apart from others, so it can't keep this for them."));
+    addEntry.mockRejectedValueOnce(refused("Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them."));
     show(suggestion());
     press("No, it's not a share");
     press('They owed you');
-    expect(await screen.findByText("Fynora can't tell this sender apart from others, so it can't keep this for them.")).toBeTruthy();
+    expect(await screen.findByText("Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them.")).toBeTruthy();
   });
 
   it('says so, refreshes nothing, and lets the user try again', async () => {

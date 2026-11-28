@@ -48,7 +48,7 @@ vi.mock('../api/endpoints', () => ({
   // Shared payments: no shares and no person unless a test says so.
   peopleApi: {
     billShares: vi.fn().mockResolvedValue([]),
-    personOf: vi.fn().mockRejectedValue(new Error('422')),
+    paymentPeople: vi.fn().mockRejectedValue(new Error('404')),
     link: vi.fn(), suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: vi.fn(),
   },
   insightsApi: { acknowledge: vi.fn() },
@@ -1807,7 +1807,9 @@ describe('Ledger — money with people', () => {
 
   it('"See <person>" opens their page', async () => {
     const user = userEvent.setup();
-    vi.mocked(peopleApi.personOf).mockResolvedValueOnce({ personKey: 'vpa:flatmate.a', label: 'Flatmate A' });
+    vi.mocked(peopleApi.paymentPeople).mockResolvedValueOnce({
+      trackable: true, person: { personKey: 'vpa:flatmate.a', label: 'Flatmate A' }, answer: null,
+    });
     renderWithWhere();
     await user.click(await screen.findByRole('button', { name: 'Money with people: Flatmate share' }));
     await user.click(await screen.findByRole('button', { name: 'See Flatmate A' }));

@@ -107,7 +107,8 @@ export function PeopleLookAtRow({
         + (item.category ? ` You filed it under ${item.category}.` : '');
       if (notAShare) {
         question = 'What was it, then?';
-        chips = [...owedOrBorrowed(), gotIt('Something else')];
+        // A loan answer needs a sender Fynora can tell apart; an older server sends no flag.
+        chips = [...(item.trackable !== false ? owedOrBorrowed() : []), gotIt('Something else')];
       } else {
         question = 'Is it their share of a bill you paid?';
         chips = [

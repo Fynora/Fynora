@@ -18,6 +18,11 @@ interface Props {
   onOpenPerson: (personKey: string) => void;
 }
 
+/** The loan answer already on a payment, as its row says it. */
+const ANSWER_WORDS: Record<string, string> = {
+  LENT: 'Marked as lent', PAID_BACK: 'Marked as paid back', BORROWED: 'Marked as borrowed', REPAID: 'Marked as paid back to them',
+};
+
 /** Whether a row has anything to say about money with people: any plain expense (a bill can be split),
  *  or plain money from a person. A transfer, refund or card payment is none of these. */
 export function qualifiesForPeople(t: Transaction): boolean {
@@ -43,9 +48,11 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const fromPerson = t.type === 'INCOME' && t.counterpartyType === 'PERSON';
   // An older server has no such endpoint: the shares are then simply not shown.
   const sharesQ = useQuery({ queryKey: ['people', 'bill', t.id], queryFn: () => peopleApi.billShares(t.id), enabled: isBill, retry: false });
-  // A payee key that does not name one person has no page: the call fails and the link stays away.
-  const personQ = useQuery({
-    queryKey: ['people', 'of', t.id], queryFn: () => peopleApi.personOf(t.id), enabled: t.counterpartyType === 'PERSON', retry: false,
+  // Whether Fynora can tell who this payment was with, who, and what the user already answered on it.
+  // An older server has no such endpoint: the row then offers what it always did.
+  const rowQ = useQuery({
+    queryKey: ['people', 'payment', t.id], queryFn: () => peopleApi.paymentPeople(t.id),
+    enabled: t.counterpartyType === 'PERSON', retry: false,
   });
 
   async function save(write: () => Promise<unknown>, done: string | null) {
@@ -69,21 +76,38 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const shares = sharesQ.data ?? [];
   const cameBack = shares.reduce((sum, s) => sum + s.amount, 0);
   const amount = Math.abs(t.amount);
-  const personKey = personQ.data?.personKey;
+  const row = rowQ.data;
+  const person = row?.person ?? null;
+  const answer = row?.answer ?? null;
+  // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
+  // server's failure brings back today's rules.
+  const canAnswer = row ? row.trackable : rowQ.isError;
+  const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
+  const notAnswered = (direction: string) => answer?.direction !== direction;
 
   type Go = { then: () => void } | { write: () => Promise<unknown>; done: string };
   const actions: { label: string; go: Go }[] = [
-    ...(isBill ? [{ label: 'Split this', go: { then: onSplit } }] : []),
-    ...(isBill && t.counterpartyType === 'PERSON'
+    // A lent bill is not a shared bill (the server refuses the link).
+    ...(isBill && !lentOrRepaid ? [{ label: 'Split this', go: { then: onSplit } }] : []),
+    // A bill with shares is not a loan (the server refuses it).
+    ...(isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && notAnswered('LENT')
       ? [{ label: 'Lent', go: { write: () => peopleApi.addEntry(t.id, 'LENT'), done: 'Saved as lent.' } }]
       : []),
-    ...(fromPerson ? [
-      { label: 'Share of a bill', go: { then: onShareOfABill } },
-      { label: 'Paid back', go: { write: () => peopleApi.addEntry(t.id, 'PAID_BACK'), done: 'Saved as paid back.' } },
-      { label: 'Borrowed', go: { write: () => peopleApi.addEntry(t.id, 'BORROWED'), done: 'Saved as borrowed.' } },
-    ] : []),
-    ...(personQ.data ? [{ label: `See ${personQ.data.label}`, go: { then: () => onOpenPerson(personKey as string) } }] : []),
+    ...(fromPerson ? [{ label: 'Share of a bill', go: { then: onShareOfABill } }] : []),
+    ...(fromPerson && canAnswer && notAnswered('PAID_BACK')
+      ? [{ label: 'Paid back', go: { write: () => peopleApi.addEntry(t.id, 'PAID_BACK'), done: 'Saved as paid back.' } }]
+      : []),
+    ...(fromPerson && canAnswer && notAnswered('BORROWED')
+      ? [{ label: 'Borrowed', go: { write: () => peopleApi.addEntry(t.id, 'BORROWED'), done: 'Saved as borrowed.' } }]
+      : []),
+    ...(person ? [{ label: `See ${person.label}`, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
+  // Fynora can't tell who this was with: say so where the loan answers would be.
+  const unclear = row?.trackable === false
+    ? (fromPerson
+      ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
+      : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+    : null;
 
   return (
     <>
@@ -136,6 +160,9 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
             </div>
           )}
 
+          {answer && (
+            <p className="text-sm font-medium text-ink mb-2">{`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${rupees(answer.amount)}`}</p>
+          )}
           <div className="flex flex-wrap gap-2">
             {actions.map(({ label, go }) => (
               <Button
@@ -149,6 +176,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
               </Button>
             ))}
           </div>
+          {unclear && <p className="text-xs text-muted mt-2">{unclear}</p>}
           {saved && <p role="status" className="text-success text-xs mt-2">{saved}</p>}
           {failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
         </div>

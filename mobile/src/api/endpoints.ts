@@ -1364,6 +1364,8 @@ export interface PeopleSuggestion {
   bills: BillOption[];
   /** What the person owes the user, when they owe. */
   owed: number | null;
+  /** Fynora can tell who this is, so a loan answer can be saved. An older server omits it: treat as true. */
+  trackable?: boolean;
 }
 export interface ExpectedShare {
   personKey: string;
@@ -1418,6 +1420,19 @@ export interface PersonRef {
   personKey: string;
   label: string;
 }
+/** One payment's row: whether its person can be tracked, who, and the loan answer already on it. */
+export interface PaymentPeople {
+  trackable: boolean;
+  person: PersonRef | null;
+  answer: LoanEntry | null;
+}
+
+/** A payment a share link can still take, and how much of it is left. */
+export interface Linkable {
+  id: string;
+  remaining: number;
+}
+
 export interface LoanEntry {
   id: string;
   personKey: string;
@@ -1446,7 +1461,9 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<BillShare, GeneratedSchemas['ShareDto']>,
   FieldsOf<LoanEntry, GeneratedSchemas['EntryDto']>,
   FieldsOf<PersonRef, GeneratedSchemas['PersonRefDto']>,
-] = [true, true, true, true, true, true, true, true, true, true];
+  FieldsOf<PaymentPeople, GeneratedSchemas['PaymentPeopleDto']>,
+  FieldsOf<Linkable, GeneratedSchemas['LinkableDto']>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 export const peopleApi = {
@@ -1454,9 +1471,14 @@ export const peopleApi = {
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
   /** The To look at rows about people, and the shares expected in for Coming up. */
   suggestions: () => api.get<PeopleSuggestions>('/people/suggestions').then((r) => r.data),
-  /** The person a transaction was with; fails (422) when its payee does not name one person. */
-  personOf: (txnId: string) =>
-    api.get<PersonRef>(`/people/of-transaction/${txnId}`).then((r) => r.data),
+  /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
+   *  server has no such endpoint (404): the row then falls back to its own rules. */
+  /** Of these payments (at most 100), the ones a share link can still take, with what is left of each.
+   *  An older server has no such endpoint (404): a picker then lists what its search returned. */
+  linkable: (ids: string[]) =>
+    api.get<Linkable[]>('/people/linkable', { params: { ids: ids.join(',') } }).then((r) => r.data),
+  paymentPeople: (txnId: string) =>
+    api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
   person: (personKey: string) =>
     api.get<PersonDetail>('/people/person', { params: { key: personKey } }).then((r) => r.data),
   setFamily: (personKey: string, family: boolean) =>
