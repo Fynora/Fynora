@@ -121,13 +121,11 @@ public class PeopleService {
         oneWriteAtATime(userId);
         Transaction credit = owned(userId, req.creditId());
         Transaction bill = owned(userId, req.billId());
-        if (!PeopleLedger.isCredit(credit) || !PeopleLedger.isBill(bill)) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
-        }
+        refuseUnlessCreditAndBill(credit, bill);
         // One answer per payment: a bill already marked lent or repaid is not a shared bill, and a
         // credit's earlier "paid back" or "borrowed" gives way to the share.
         if (!loanEntries.findByUserIdAndTxnId(userId, bill.getId()).isEmpty()) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+            throw new ApiException(ErrorCode.PEOPLE_ALREADY_LENT);
         }
         // A whole-credit answer gives way to the share; a leftover answer (part of the credit,
         // beside its shares) stays, and what it covers is not free for this link.
@@ -170,6 +168,13 @@ public class PeopleService {
         });
     }
 
+    /** A transfer, refund or reversal on either side says so; a credit and a bill the wrong way round
+     *  is a request no screen sends. */
+    private static void refuseUnlessCreditAndBill(Transaction credit, Transaction bill) {
+        if (!PeopleLedger.isPlain(credit) || !PeopleLedger.isPlain(bill)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
+        if (!PeopleLedger.isCredit(credit) || !PeopleLedger.isBill(bill)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+    }
+
     /** An answer on part of a credit: the leftover beside its shares. */
     private static boolean isLeftover(LoanEntry e, Transaction credit) {
         return (e.getDirection() == LoanEntry.Direction.PAID_BACK || e.getDirection() == LoanEntry.Direction.BORROWED)
@@ -196,7 +201,7 @@ public class PeopleService {
         Transaction t = owned(userId, req.txnId());
         // A transfer, refund or reversal is no loan and no repayment (and isBill below would read a
         // paired expense as money in).
-        if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+        if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
         boolean out = PeopleLedger.isBill(t);
         boolean fits = switch (req.direction()) {
             case LENT, REPAID -> out;
@@ -209,7 +214,7 @@ public class PeopleService {
         // One answer per payment. A bill other people paid shares of is not a loan; a credit's
         // share links give way to the new answer; any earlier answer on this payment is replaced.
         if (out && !shareLinks.findByUserIdAndBillTxnId(userId, t.getId()).isEmpty()) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+            throw new ApiException(ErrorCode.PEOPLE_BILL_ALREADY_SHARED);
         }
         BigDecimal amount = t.getAmount();
         if (req.amount() != null) {
@@ -317,9 +322,7 @@ public class PeopleService {
         oneWriteAtATime(userId);
         Transaction credit = owned(userId, req.creditId());
         Transaction bill = owned(userId, req.billId());
-        if (!PeopleLedger.isCredit(credit) || !PeopleLedger.isBill(bill)) {
-            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
-        }
+        refuseUnlessCreditAndBill(credit, bill);
         if (!CounterpartyIdentity.identifiesOnePayee(credit.getCounterpartyKey())) {
             throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
         }

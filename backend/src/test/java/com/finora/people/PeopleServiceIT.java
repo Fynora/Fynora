@@ -359,7 +359,7 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
         people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
         assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_BILL_ALREADY_SHARED));
     }
 
     /** A transfer, refund or reversal is not spending: a share against it would take the credit out of
@@ -371,19 +371,35 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         transactionRepository.save(transfer);
         Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
         assertThatThrownBy(() -> people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), transfer.getId(), null)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
         assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(transfer.getId(), LoanEntry.Direction.LENT)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
 
         Transaction refund = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
         refund.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
         transactionRepository.save(refund);
         Transaction bill = txn(Transaction.Type.EXPENSE, 4000, "vpa:owner.b", rent.getId());
         assertThatThrownBy(() -> people.link(userId, new PeopleDtos.LinkShareRequest(refund.getId(), bill.getId(), null)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
         assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(refund.getId(), LoanEntry.Direction.PAID_BACK)))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
         assertThat(people.billShares(userId, transfer.getId())).isEmpty();
+    }
+
+    @Test
+    void splittingALentBillIsRefusedAsAlreadyLent() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 4000, "vpa:friend.k", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
+        people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT));
+        assertThatThrownBy(() -> people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_ALREADY_LENT));
+    }
+
+    @Test
+    void refusalMessagesNameTheirReason() {
+        assertThat(ErrorCode.PEOPLE_NOT_ONE_PAYEE.defaultMessage()).doesNotContain("sender");
+        assertThat(ErrorCode.PEOPLE_BILL_ALREADY_SHARED.defaultMessage())
+                .isEqualTo("This bill is already split. Undo its shares first to mark it lent.");
     }
 
     @Test
