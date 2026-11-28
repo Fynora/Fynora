@@ -1332,13 +1332,89 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
 
         assertThat(bundle.transactions()).hasSize(2);
         assertThat(bundle.transactions()).anySatisfy(t -> {
-            assertThat(t.description()).isEqualTo("Big Bazaar");
-            assertThat(t.categoryName()).isEqualTo("Groceries");
+            assertThat(t.transaction().description()).isEqualTo("Big Bazaar");
+            assertThat(t.transaction().categoryName()).isEqualTo("Groceries");
         });
         assertThat(bundle.transactions()).anySatisfy(t -> {
-            assertThat(t.description()).isEqualTo("Cash withdrawal");
-            assertThat(t.categoryName()).isEqualTo("Uncategorized");
+            assertThat(t.transaction().description()).isEqualTo("Cash withdrawal");
+            assertThat(t.transaction().categoryName()).isEqualTo("Uncategorized");
         });
+    }
+
+    /** Deleting an account leaves its transactions in place, and this export hands them all over.
+     *  A statement imported into an account that was then deleted, and imported again into another,
+     *  is in transactions.json twice -- so each row says whether its account was deleted, and a
+     *  reader adding up the file alone can leave those out. */
+    @Test
+    void buildBundle_transactions_markRowsOfADeletedAccount() {
+        Account active = new Account();
+        ReflectionTestUtils.setField(active, "id", UUID.randomUUID());
+        active.setUserId(userId);
+        active.setAccountType(Account.Type.SAVINGS);
+        active.setName("Active Savings");
+
+        Account deleted = new Account();
+        ReflectionTestUtils.setField(deleted, "id", UUID.randomUUID());
+        deleted.setUserId(userId);
+        deleted.setAccountType(Account.Type.SAVINGS);
+        deleted.setName("Closed Account");
+        deleted.setDeletedAt(Instant.now());
+        when(accountRepository.findByUserIdIncludingDeleted(userId)).thenReturn(List.of(active, deleted));
+
+        Transaction kept = exportedRow(active.getId(), "Kept row");
+        Transaction orphaned = exportedRow(deleted.getId(), "Row of a deleted account");
+        Transaction noAccount = exportedRow(null, "Row with no account");
+        when(transactionRepository.findByUserId(userId)).thenReturn(List.of(kept, orphaned, noAccount));
+
+        DataExportService.ExportBundle bundle = service.buildBundle(userId, "correct-password", null, null);
+
+        assertThat(bundle.transactions()).hasSize(3);
+        assertThat(bundle.transactions()).filteredOn(t -> t.accountDeleted())
+                .extracting(t -> t.transaction().id()).containsExactly(orphaned.getId());
+    }
+
+    /** The marker is one more field on each row, beside the ones the file always had -- a reader of
+     *  an older export finds every field where it was. */
+    @Test
+    void writeZip_transactions_keepEveryFieldAtTheTopLevelAndAddTheMarker() throws IOException {
+        Account deleted = new Account();
+        ReflectionTestUtils.setField(deleted, "id", UUID.randomUUID());
+        deleted.setUserId(userId);
+        deleted.setAccountType(Account.Type.SAVINGS);
+        deleted.setName("Closed Account");
+        deleted.setDeletedAt(Instant.now());
+        when(accountRepository.findByUserIdIncludingDeleted(userId)).thenReturn(List.of(deleted));
+        Transaction orphaned = exportedRow(deleted.getId(), "Row of a deleted account");
+        Transaction noAccount = exportedRow(null, "Row with no account");
+        when(transactionRepository.findByUserId(userId)).thenReturn(List.of(orphaned, noAccount));
+
+        DataExportService.ExportBundle bundle = service.buildBundle(userId, "correct-password", null, null);
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode rows = mapper.readTree(writeZipAndReadEntries(bundle).get("transactions.json"));
+
+        assertThat(rows).hasSize(2);
+        JsonNode first = rows.get(0);
+        assertThat(first.has("transaction")).isFalse();
+        assertThat(first.get("id").asText()).isEqualTo(orphaned.getId().toString());
+        assertThat(first.get("accountId").asText()).isEqualTo(deleted.getId().toString());
+        assertThat(first.get("description").asText()).isEqualTo("Row of a deleted account");
+        assertThat(first.get("categoryName").asText()).isEqualTo("Uncategorized");
+        assertThat(first.get("accountDeleted").isBoolean()).isTrue();
+        assertThat(first.get("accountDeleted").asBoolean()).isTrue();
+        assertThat(rows.get(1).get("accountDeleted").isBoolean()).isTrue();
+        assertThat(rows.get(1).get("accountDeleted").asBoolean()).isFalse();
+    }
+
+    private Transaction exportedRow(UUID accountId, String description) {
+        Transaction t = new Transaction();
+        ReflectionTestUtils.setField(t, "id", UUID.randomUUID());
+        t.setUserId(userId);
+        t.setAccountId(accountId);
+        t.setTxnDate(LocalDate.of(2026, 7, 10));
+        t.setAmount(BigDecimal.valueOf(500));
+        t.setTxnType(Transaction.Type.EXPENSE);
+        t.setDescription(description);
+        return t;
     }
 
     /** net_worth_history.json's field mapping -- catches an argument-order mistake between

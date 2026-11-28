@@ -105,6 +105,21 @@ public final class DataExportDto {
      */
     public record AccountExportEntry(com.finora.accounts.AccountDto account, boolean deleted, Instant deletedAt) {}
 
+    /**
+     * transactions.json entries -- a {@code TransactionDto} plus whether the account it belongs to
+     * was deleted. Deleting an account leaves its transactions in place, and this export includes
+     * them, so a statement imported into an account that was later deleted and then imported again
+     * into another account appears twice in the file. Without this a reader adding up
+     * transactions.json has to join every row to accounts.json to find that out.
+     *
+     * <p>Unwrapped, so every field of the transaction stays at the top level of the row where it
+     * has always been and {@code accountDeleted} is one more field beside them. False for a row
+     * with no account.
+     */
+    public record TransactionExportEntry(
+            @com.fasterxml.jackson.annotation.JsonUnwrapped com.finora.transactions.TransactionDto transaction,
+            boolean accountDeleted) {}
+
     /** goals.json entries -- pairs {@code GoalDto} with the deleted marker that reading via
      *  {@code GoalRepository.findByUserIdIncludingDeleted} (to mirror the purge's own scope,
      *  which includes soft-deleted goals) requires, the same treatment {@code AccountExportEntry}

@@ -9,6 +9,7 @@ import com.finora.dto.DataExportDto.AccountAggregatorLinkExportDto;
 import com.finora.dto.DataExportDto.AccountExportEntry;
 import com.finora.dto.DataExportDto.InflowKindExportDto;
 import com.finora.dto.DataExportDto.PaymentInflowChoiceExportDto;
+import com.finora.dto.DataExportDto.TransactionExportEntry;
 import com.finora.dto.DataExportDto.SenderInflowRuleExportDto;
 import com.finora.dto.DataExportDto.ChatConversationExportDto;
 import com.finora.dto.DataExportDto.ChatMessageExportDto;
@@ -483,8 +484,16 @@ public class DataExportService {
         Map<UUID, String> categoryNames = userCategories.stream()
                 .collect(Collectors.toMap(Category::getId, Category::getName));
         List<Transaction> userTransactions = transactionRepository.findByUserId(userId);
-        List<TransactionDto> transactions = userTransactions.stream()
-                .map(t -> TransactionDto.from(t, categoryNames.getOrDefault(t.getCategoryId(), "Uncategorized")))
+        // Rows of a deleted account are exported too (deleting an account does not delete them), so
+        // each row says so -- see TransactionExportEntry.
+        Set<UUID> deletedAccountIds = accountEntities.stream()
+                .filter(a -> a.getDeletedAt() != null)
+                .map(Account::getId)
+                .collect(Collectors.toSet());
+        List<TransactionExportEntry> transactions = userTransactions.stream()
+                .map(t -> new TransactionExportEntry(
+                        TransactionDto.from(t, categoryNames.getOrDefault(t.getCategoryId(), "Uncategorized")),
+                        t.getAccountId() != null && deletedAccountIds.contains(t.getAccountId())))
                 .toList();
 
         // Plan 2: the user's own answers about money coming in. TransactionDto carries no kind, so a
@@ -1052,7 +1061,7 @@ public class DataExportService {
     private Manifest buildManifest(ExportBundle bundle) {
         List<ManifestEntry> included = List.of(
                 new ManifestEntry("accounts.json", "Your bank/card/investment/loan accounts.", bundle.accounts().size()),
-                new ManifestEntry("transactions.json", "Every transaction on your ledger.", bundle.transactions().size()),
+                new ManifestEntry("transactions.json", "Every transaction on your ledger, including those of accounts you deleted -- accountDeleted says which.", bundle.transactions().size()),
                 new ManifestEntry("budgets.json", "Your monthly category budgets.", bundle.budgets().size()),
                 new ManifestEntry("goals.json", "Your savings goals.", bundle.goals().size()),
                 new ManifestEntry("goal_contributions.json", "Every contribution you've made toward a savings goal.", bundle.goalContributions().size()),
@@ -1194,7 +1203,7 @@ public class DataExportService {
      *  loading full {@code StatementImport} entities at all; see this class's own doc comment). */
     public record ExportBundle(
             UUID userId, String email,
-            List<AccountExportEntry> accounts, List<TransactionDto> transactions, List<BudgetDto> budgets,
+            List<AccountExportEntry> accounts, List<TransactionExportEntry> transactions, List<BudgetDto> budgets,
             List<GoalExportEntry> goals, List<GoalContributionExportDto> goalContributions,
             List<CategoryDto> categories, List<RuleDto> categoryRules,
             List<RelationshipDto> relationships, List<NetWorthSnapshotExportDto> netWorthSnapshots,
