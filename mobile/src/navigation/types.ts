@@ -51,6 +51,8 @@ export type MoreStackParamList = {
   // Plan 2: "Money not counted yet" -- the credits left out of income, one row per sender. Opened
   // from the Dashboard banner and Reports with the period they show; no params means this month.
   MoneyReview: { start: string; end: string } | undefined;
+  /** "Tell us who" from Reports' Who you paid card (who-is-this design, 8.2). */
+  WhoIsThis: { month: string };
   // Shared payments and loans: one person's balance, history and rules. Opened from Insights'
   // With people and from a transaction's details; the key is the server's payee key.
   Person: { personKey: string };

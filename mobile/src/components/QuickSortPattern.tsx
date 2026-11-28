@@ -16,9 +16,11 @@ function rupees(n: number) {
  * carries no pattern, so callers keep their own fallback line. Key it on the question so a new question
  * starts closed. "See all" shows only when {@code onSeeAll} is given (the Import screen has nowhere to go).
  */
-export function QuickSortPattern({ question, onSeeAll }: {
+export function QuickSortPattern({ question, onSeeAll, showWaiting = true }: {
   question: QuickSortQuestion;
   onSeeAll?: (question: QuickSortQuestion) => void;
+  /** false where the payee's rows may already be sorted ("Tell us who"), so "N waiting" would be wrong */
+  showWaiting?: boolean;
 }) {
   const c = useTheme();
   const [open, setOpen] = useState(false);
@@ -42,7 +44,7 @@ export function QuickSortPattern({ question, onSeeAll }: {
         </View>
       </Pressable>
       {/* What one answer files: the waiting payments, which the line above no longer counts. */}
-      <Text style={[styles.row, { color: c.mutedInk }]}>{question.payments} waiting · {rupees(question.total)}</Text>
+      {showWaiting ? <Text style={[styles.row, { color: c.mutedInk }]}>{question.payments} waiting · {rupees(question.total)}</Text> : null}
       {open ? (
         <View style={styles.list}>
           {recent.map((s) => (

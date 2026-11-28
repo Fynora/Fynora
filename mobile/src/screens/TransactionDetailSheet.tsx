@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Button } from '../components/Button';
 import { MerchantLogo } from '../components/MerchantLogo';
 import { PeopleTransactionSection } from '../components/people/PeopleTransactionSection';
-import { counterpartyLabel } from '../lib/counterpartyLabel';
+import { CounterpartyChangeRow } from '../components/CounterpartyChangeRow';
 import { fmtDate, fmtForeignAmount, fmtStatementBalance } from '../lib/format';
 import { rowTitle } from '../lib/ledgerRows';
 import { reconciliationBadge } from '../lib/reconciliationBadge';
@@ -70,7 +70,6 @@ export function TransactionDetailSheet({
   // EditTransactionSheet already uses for its own `saving` guard, closes the race instead of
   // just patching around it.
   const busy = deleting || unmarking;
-  const cp = counterpartyLabel(t.counterpartyType, t.type);
   const badge = reconciliationBadge(t.reconciliationStatus);
   const badgeColors = badge ? {
     danger: { bg: c.dangerBg, fg: c.dangerInk },
@@ -170,7 +169,8 @@ export function TransactionDetailSheet({
               <InfoRow label="Category" value={t.categoryName} />
               <InfoRow label="Date" value={fmtDate(t.date) ?? t.date} />
               {t.paymentMethod ? <InfoRow label="Payment Method" value={t.paymentMethod} /> : null}
-              {cp ? <InfoRow label="Counterparty" value={cp.full} /> : null}
+              <CounterpartyChangeRow transactionId={t.id} direction={t.type} counterpartyType={t.counterpartyType}
+                setByCustomer={t.counterpartySetByCustomer ?? false} />
               {/* The statement's own domestic/international split, with the original-currency
                   amount when it printed one (GST and FX-markup rows print none). */}
               {t.international ? (

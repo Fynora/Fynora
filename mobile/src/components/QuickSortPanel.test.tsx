@@ -411,3 +411,80 @@ describe('QuickSortPanel', () => {
     expect(screen.queryByTestId('quick-sort-payoff')).toBeNull();
   });
 });
+
+describe('QuickSortPanel who step', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    tx.quickSortAnswer.mockResolvedValue({ filed: 1 });
+  });
+
+  const unknownPayee = (over: Partial<QuickSortQuestion> = {}) => question({
+    kind: 'GUESS', currentCategory: null, askWho: true, answers: ['Groceries', 'Dining'],
+    answersByWho: { PERSON: ['Personal Transfer', 'Rent'], BUSINESS: ['Groceries', 'Shopping'], FINANCIAL_INSTITUTION: ['Loan EMI'] },
+    ...over,
+  });
+
+  it('asks who the payee is first when the server asks for it', async () => {
+    tx.quickSort.mockResolvedValue(batch([unknownPayee()]));
+    renderPanel();
+    expect(await screen.findByText('Who is this?')).toBeOnTheScreen();
+  });
+
+  it('shows no who step when the server does not ask for it', async () => {
+    tx.quickSort.mockResolvedValue(batch([question()]));
+    renderPanel();
+    await screen.findByText('SAMPLE STORE');
+    expect(screen.queryByText('Who is this?')).not.toBeOnTheScreen();
+  });
+
+  it('picking Person swaps the answers to the person list and asks the person question', async () => {
+    tx.quickSort.mockResolvedValue(batch([unknownPayee({ kind: 'SHOP' })]));
+    renderPanel();
+    fireEvent.press(await screen.findByRole('button', { name: 'Person' }));
+    expect(screen.getByText('Rent')).toBeOnTheScreen();
+    expect(screen.queryByText('Groceries')).not.toBeOnTheScreen();
+    expect(screen.getByText('What was this person paid for?')).toBeOnTheScreen();
+  });
+
+  it('sends the who answer with the category', async () => {
+    tx.quickSort.mockResolvedValue(batch([unknownPayee()]));
+    renderPanel();
+    fireEvent.press(await screen.findByRole('button', { name: 'Shop' }));
+    fireEvent.press(screen.getByText('Shopping'));
+    await waitFor(() => expect(tx.quickSortAnswer).toHaveBeenCalledWith('txn-1', 'Shopping', 'GUESS', undefined, 'BUSINESS'));
+  });
+
+  it('Not sure keeps the first list and sends no who', async () => {
+    tx.quickSort.mockResolvedValue(batch([unknownPayee()]));
+    renderPanel();
+    fireEvent.press(await screen.findByRole('button', { name: 'Not sure' }));
+    fireEvent.press(screen.getByText('Dining'));
+    await waitFor(() => expect(tx.quickSortAnswer).toHaveBeenCalledWith('txn-1', 'Dining', 'GUESS', undefined, null));
+  });
+
+  it('starts the next question with no who picked', async () => {
+    tx.quickSort.mockResolvedValue(batch([unknownPayee(), unknownPayee({ id: 'q2', anchorTransactionId: 'txn-2', payee: 'NEXT PAYEE' })]));
+    renderPanel();
+    fireEvent.press(await screen.findByRole('button', { name: 'Person' }));
+    fireEvent.press(screen.getByText('Rent'));
+    await screen.findByText('NEXT PAYEE');
+    expect(screen.getByRole('button', { name: 'Person' })).not.toBeSelected();
+    expect(screen.getByText('Groceries')).toBeOnTheScreen();
+  });
+
+  it('keeps the money-in question after a who is picked', async () => {
+    tx.quickSort.mockResolvedValue(batch([unknownPayee({ kind: 'MONEY_IN', answersByWho: {} })]));
+    renderPanel();
+    fireEvent.press(await screen.findByRole('button', { name: 'Person' }));
+    expect(screen.getByText('What was this money?')).toBeOnTheScreen();
+    expect(screen.queryByText('What was this person paid for?')).not.toBeOnTheScreen();
+  });
+
+  it("keeps Fynora's guess on a guessed question after a who is picked", async () => {
+    tx.quickSort.mockResolvedValue(batch([unknownPayee({ currentCategory: 'Personal Transfer', answers: ['Personal Transfer', 'Groceries'] })]));
+    renderPanel();
+    fireEvent.press(await screen.findByRole('button', { name: 'Person' }));
+    expect(screen.getByText('Fynora thinks: Personal Transfer')).toBeOnTheScreen();
+    expect(screen.getByText('Correct')).toBeOnTheScreen();
+  });
+});

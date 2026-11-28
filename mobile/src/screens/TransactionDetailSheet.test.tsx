@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TransactionDetailSheet } from './TransactionDetailSheet';
 import { MerchantLogo, logoDevUrl } from '../components/MerchantLogo';
 import type { Transaction } from '../types';
@@ -65,12 +66,15 @@ function callbacks() {
 function renderSheet(transaction: Transaction = TXN, overrides: Partial<{ unmarking: boolean; deleting: boolean }> = {}) {
   const cb = callbacks();
   render(
-    <TransactionDetailSheet
-      transaction={transaction}
-      unmarking={overrides.unmarking ?? false}
-      deleting={overrides.deleting ?? false}
-      {...cb}
-    />
+    // The "Paid to" row's Change refreshes cached data, so the sheet sits under a query client as in the app.
+    <QueryClientProvider client={new QueryClient()}>
+      <TransactionDetailSheet
+        transaction={transaction}
+        unmarking={overrides.unmarking ?? false}
+        deleting={overrides.deleting ?? false}
+        {...cb}
+      />
+    </QueryClientProvider>
   );
   return cb;
 }
@@ -81,7 +85,9 @@ describe('TransactionDetailSheet', () => {
   it('asks Logo.dev only by the row\'s address, never with a name or narration', () => {
     const looked = (t: Transaction) => {
       const { unmount } = render(
-        <TransactionDetailSheet transaction={t} unmarking={false} deleting={false} {...callbacks()} />
+        <QueryClientProvider client={new QueryClient()}>
+          <TransactionDetailSheet transaction={t} unmarking={false} deleting={false} {...callbacks()} />
+        </QueryClientProvider>
       );
       const url = lookedUp(screen.UNSAFE_getByType(MerchantLogo).props);
       unmount();
