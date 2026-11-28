@@ -365,4 +365,16 @@ class CounterpartyClassifierTest {
         assertThat(PersonToPersonTransferDetector.hasMerchantAcquirerMarker("UPI/DR/100000000013/RAVI KUM/SBIN/bajajpay/"))  // synthetic-ok
                 .isFalse();
     }
+
+    // 2026-11-27: a credit card named as the payee is its issuer; "SBI Card" was typed PERSON.
+    @Test
+    void aCreditCardNamedAsThePayee_isTheIssuer_notAPerson() {
+        for (String narration : new String[] {
+                "UPI/SBI Card/100000000001/Sent using Paytm",
+                "UPI/ICICI Bank Cred/100000000001/Sent using Paytm",
+                "UPI/BOBCARD/100000000001/Payment"}) {
+            assertThat(CounterpartyClassifier.classify(narration)).as(narration)
+                    .isEqualTo(CounterpartyType.FINANCIAL_INSTITUTION);
+        }
+    }
 }

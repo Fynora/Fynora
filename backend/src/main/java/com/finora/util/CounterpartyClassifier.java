@@ -133,7 +133,12 @@ public final class CounterpartyClassifier {
     // 13: brand words added to CategoryRules (2026-10-05), which MerchantIdentityLookup reads as
     //    known merchants. Measured on the corpus (1,969 rows): 24 rows of those brands UNKNOWN ->
     //    BUSINESS, no other type change, no key changes. Bumped so the backfill re-types stored rows.
-    public static final short VERSION = 13;
+    // 14: a credit card named as the payee (2026-11-27, BankActivityCategory.namesCardIssuer): "SBI
+    //    Card", "ICICI Bank Cred..." is the card issuer, never a person -- "SBI Card" is two words and
+    //    was typed PERSON, so its bills became "Personal Transfer". Measured on the corpus (1,969
+    //    rows): no type or category changes (it has no such payee). Bumped so the backfill re-types
+    //    stored rows.
+    public static final short VERSION = 14;
 
     /**
      * Bank-generated activity, where the counterparty is the institution itself. These words are
@@ -210,6 +215,8 @@ public final class CounterpartyClassifier {
         int markerStart = PersonToPersonTransferDetector.transferMarkerStart(text);
 
         if (FINANCIAL_MECHANISM.matcher(text).find()) return CounterpartyType.FINANCIAL_INSTITUTION;
+        // A credit card named as the payee is its issuer, however name-like ("SBI Card").
+        if (BankActivityCategory.namesCardIssuer(text)) return CounterpartyType.FINANCIAL_INSTITUTION;
         if (namesGovernmentBody(text)) return CounterpartyType.GOVERNMENT;
         if (matchesOutsideIssuerPrefix(FINANCIAL_ENTITY, text, markerStart)) return CounterpartyType.FINANCIAL_INSTITUTION;
 

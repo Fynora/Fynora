@@ -93,7 +93,11 @@ public class CategorizationService {
     //    "... INSTALLMENTS INTEREST" is "Fees/Interest" (BankActivityCategory, 2026-10-14).
     // 8: a card bill named by its issuing bank ("<issuer> Bank Cred...", paid through Paytm or ICICI
     //    net banking) is "Transfer" (BankActivityCategory, 2026-11-15).
-    public static final short SUGGESTION_VERSION = 8;
+    // 9: the listed issuers' full names ("IDFC FIRST Bank", "Citibank", "Bank of Baroda", ...) and card
+    //    companies ("SBI Card", "BOBCARD") are card bills too, and "SBI Card" is no longer read as a
+    //    person; a cut "... Bank Credit" followed by another word ("Credit Line") no longer is one
+    //    (BankActivityCategory, 2026-11-27).
+    public static final short SUGGESTION_VERSION = 9;
 
     /** {@code Suggestion.source()} for a Trusted shared-corpus row (spec §5/§9). */
     public static final String SHARED_CORPUS_SOURCE = "shared_corpus";

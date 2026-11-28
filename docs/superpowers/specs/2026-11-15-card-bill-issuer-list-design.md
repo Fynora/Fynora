@@ -138,3 +138,29 @@ Two gaps, measured with reconciliation against a card statement on real Postgres
 
 Not changed: issuers missing from the list, and narrations the list may catch that are not card
 bills (credit lines, insurance). Whether either occurs in production was not established.
+
+## Follow-up 2 (2026-11-27, Sid: "do this" on the two gaps left above)
+
+- **Not a card bill when a cut name is followed by another word.** A cut payee ("Cred", "Credit",
+  "Credit Ca") ends the name, so "ICICI Bank Credit Line" (a credit line repaid) and "HDFC Bank Credit
+  Shield" (an insurance premium) are no longer read as card bills. The whole "Credit Card(s)" may be
+  followed by anything. "Further word" means in the same field: a hyphen or slash starts the next
+  field of a net-banking layout ("... CREDIT CA-NETBANK, MUM-..."), so this one test reads the
+  narration with its punctuation kept (no-break spaces count as spaces), and a bank's "Ltd" may sit
+  before the product. Found in review: read on the normalized text, the hyphen was gone and such a
+  net-banking card bill stopped matching.
+- **The listed issuers by their printed names**: "IDFC FIRST Bank", "Citibank", "Bank of Baroda",
+  "Union Bank of India", "Punjab National Bank", "AU Small Finance Bank"; and the card companies two
+  of them bill through, "SBI Card" ("SBI Cards and Payment Services") and "BOBCARD". A debit card's
+  own line ("ATM ... SBI CARD", "POS ...") is never one.
+- **"SBI Card" is no longer a person.** It is two words, so the person-to-person detector and the
+  counterparty classifier read it as a name, and its bills became "Personal Transfer". Both now read
+  a credit card named as the payee as its issuer (`BankActivityCategory.namesCardIssuer`).
+  `CounterpartyClassifier.VERSION` 13 → 14 (the backfill re-types stored rows) and
+  `SUGGESTION_VERSION` 8 → 9 (the sweep re-files waiting rows).
+- Measured on the real corpus (34 PDFs, 1,969 rows), before vs after: no category, counterparty
+  type or card-bill reading changes; it holds none of these names. The positive cases rest on
+  synthetic tests.
+- Not changed: a row already filed "Transfer" by the old, looser rule keeps it. The sweep re-files
+  only rows still on "Other" or the person guess; whether any such row exists in production was not
+  established.

@@ -530,4 +530,12 @@ class PersonToPersonTransferDetectorTest {
         // An initial followed by a surname starting with O is not care of.
         assertThat(PersonToPersonTransferDetector.withoutCareOf("RAHUL C OBEROI")).isEqualTo("RAHUL C OBEROI");
     }
+
+    // 2026-11-27: "SBI Card" is two words, but a card bill, not a person.
+    @Test
+    void aCreditCardNamedAsThePayee_isNotAPersonsTransfer() {
+        assertThat(PersonToPersonTransferDetector.isNamedIndividualTransfer("UPI/SBI Card/100000000001/Sent using Paytm"))
+                .isFalse();
+        assertThat(PersonToPersonTransferDetector.isNamedIndividualTransfer("UPI/BOBCARD/100000000001/Payment")).isFalse();
+    }
 }

@@ -250,8 +250,10 @@ class CategorizationServiceTest {
         when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
         when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of());
 
+        // "SBI Card" too (2026-11-27): it read as a person's name, and became "Personal Transfer".
         for (String narration : List.of("UPI/ICICI Bank Cred/100000000001/Sent using Paytm",
-                "BIL/100000000001/ICICI BANK CREDIT CA/100000000002")) {
+                "BIL/100000000001/ICICI BANK CREDIT CA/100000000002",
+                "UPI/SBI Card/100000000001/Sent using Paytm")) {
             var suggestion = categorizationService.suggest(userId, narration, null, null, Transaction.Type.EXPENSE);
             assertThat(suggestion.category()).as(narration).isEqualTo("Transfer");
             var staged = categorizationService.suggestReadOnly(List.of(), userId, narration, null, null, null,
