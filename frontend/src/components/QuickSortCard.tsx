@@ -5,7 +5,8 @@ import { transactionsApi } from '../api/endpoints';
 import { CategoryCombobox } from './CategoryCombobox';
 import { CategoryCreateEditPanel } from './CategoryCreateEditPanel';
 import { Link } from 'react-router-dom';
-import type { QuickSortBatch, QuickSortKind, QuickSortQuestion } from '../types';
+import type { CounterpartyWho, QuickSortBatch, QuickSortKind, QuickSortQuestion } from '../types';
+import { WhoStep } from './WhoStep';
 import { formatDate } from '../utils/date';
 import { trackNavigation } from '../lib/trackNavigation';
 import { patternLine } from '../lib/payeePattern';
@@ -25,6 +26,13 @@ const PROMPT: Record<QuickSortKind, string> = {
   SHOP: 'What kind of shop is this?',
   GUESS: '',
   MONEY_IN: 'What was this money?',
+};
+
+/** The question once "Who is this?" is answered (who-is-this design, 8.1). */
+const WHO_PROMPT: Record<CounterpartyWho, string> = {
+  PERSON: 'What was this person paid for?',
+  BUSINESS: 'What kind of shop is this?',
+  FINANCIAL_INSTITUTION: 'What was this payment to the bank for?',
 };
 
 /** Query keys every review card refreshes after a category change. */
@@ -75,6 +83,8 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
   // "Stop asking about these" taken for this batch's rest: that money left the queue unsorted, and
   // the rest is no longer offered. Questions skipped earlier are still waiting.
   const [restStopped, setRestStopped] = useState(false);
+  // "Who is this?" for the current question: undefined until picked, null for Not sure.
+  const [who, setWho] = useState<CounterpartyWho | null | undefined>(undefined);
 
   function load(skip: number, first = false) {
     (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
@@ -121,16 +131,34 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
     for (const key of AFFECTED_QUERIES) void queryClient.invalidateQueries({ queryKey: [key] });
   }
 
+  /** The answers to offer: the list for the picked who, else the question's own list. */
+  function answersFor(q: QuickSortQuestion): string[] {
+    return (q.askWho && who && q.answersByWho?.[who]) || q.answers;
+  }
+
+  /** The question to ask: the picked who's, else the kind's. */
+  function promptFor(q: QuickSortQuestion): string {
+    // Money received keeps its own question ("paid for" would ask about money the customer got), and
+    // a guess keeps "Fynora thinks: ...", which its Correct button confirms.
+    if (q.askWho && who && q.kind !== 'MONEY_IN' && q.kind !== 'GUESS') return WHO_PROMPT[who];
+    return q.kind === 'GUESS' ? `Fynora thinks: ${q.currentCategory}` : PROMPT[q.kind];
+  }
+
   async function answer(q: QuickSortQuestion, category: string) {
     setSaving(true);
     setError(null);
+    // Sent only for a question that asked who, so a question without the step answers exactly as before.
+    const whoArg = q.askWho ? [who ?? null] as const : [] as const;
     try {
       const result = await (dashboard
-        ? transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind, 'DASHBOARD')
-        : transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind));
+        ? transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind, 'DASHBOARD', ...whoArg)
+        : q.askWho
+          ? transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind, undefined, ...whoArg)
+          : transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind));
       setPayoff(payoffLine(result, category, q.payee, fmt));
       setAnsweredInBatch((n) => n + q.total);
       setIndex((i) => i + 1);
+      setWho(undefined);
       setShowMore(false);
       setCreating(null);
       refreshViews();
@@ -145,6 +173,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
     setPayoff(null);
     setSkipped((n) => n + 1);
     setIndex((i) => i + 1);
+    setWho(undefined);
     setShowMore(false);
     setError(null);
   }
@@ -210,8 +239,9 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
                 </p>
               )}
             </div>
+            {current.askWho && <WhoStep value={who} onPick={setWho} disabled={saving} />}
             <p className="text-sm text-ink">
-              {current.kind === 'GUESS' ? `Fynora thinks: ${current.currentCategory}` : PROMPT[current.kind]}
+              {promptFor(current)}
             </p>
             <div className="flex flex-wrap gap-2">
               {current.kind === 'GUESS' && current.currentCategory && (
@@ -221,7 +251,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
                   Correct
                 </button>
               )}
-              {current.answers
+              {answersFor(current)
                 .filter((a) => !(current.kind === 'GUESS' && a === current.currentCategory))
                 .map((a) => (
                   <button key={a} type="button" disabled={saving}
@@ -307,8 +337,9 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
             )}
           </div>
 
+          {current.askWho && <WhoStep value={who} onPick={setWho} disabled={saving} />}
           <p className="text-sm text-ink">
-            {current.kind === 'GUESS' ? `Fynora thinks: ${current.currentCategory}` : PROMPT[current.kind]}
+            {promptFor(current)}
           </p>
 
           <div className="flex flex-wrap gap-2">
@@ -319,7 +350,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
                 Correct
               </button>
             )}
-            {current.answers
+            {answersFor(current)
               .filter((a) => !(current.kind === 'GUESS' && a === current.currentCategory))
               .map((a) => (
                 <button key={a} type="button" disabled={saving}

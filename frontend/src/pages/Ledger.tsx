@@ -17,6 +17,7 @@ import { CategoryCombobox } from '../components/CategoryCombobox';
 import { CategoryCreateEditPanel } from '../components/CategoryCreateEditPanel';
 import { MerchantGroupReviewCard } from '../components/MerchantGroupReviewCard';
 import { CounterpartyGroupReviewCard } from '../components/CounterpartyGroupReviewCard';
+import { CounterpartyChange } from '../components/CounterpartyChange';
 import { QuickSortCard } from '../components/QuickSortCard';
 import { MerchantLogo } from '../components/MerchantLogo';
 import { BankLogo } from '../components/BankLogo';
@@ -1682,6 +1683,11 @@ function EditTransactionModal({
             <div className="col-span-2">
               <label htmlFor="edit-txn-merchant" className="block text-2xs uppercase text-muted mb-1">Merchant</label>
               <input id="edit-txn-merchant" value={merchant} onChange={(e) => setMerchant(e.target.value)} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full" />
+            </div>
+            <div className="col-span-2">
+              <CounterpartyChange transactionId={transaction.id} direction={transaction.type}
+                counterpartyType={transaction.counterpartyType}
+                setByCustomer={transaction.counterpartySetByCustomer ?? false} />
             </div>
             <div>
               <label htmlFor="edit-txn-amount" className="block text-2xs uppercase text-muted mb-1">Amount</label>

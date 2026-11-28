@@ -11,6 +11,7 @@ import type {
 
   Account, AccountStatementGroup, BankCorrectionHistoryEntry, BankInfo, Budget, CounterpartyGroup, DashboardRangeSummary, DashboardRangeType,
   DashboardSummary, DetectedAccountInfo, Goal,
+  CounterpartyAnswerResult, CounterpartyAnswerType, CounterpartyWho, WhoBatch,
   ImportSummary, MerchantGroup, QuickSortBatch, QuickSortKind, QuickSortSource, ReimportResult, StagedAccountSection, StagedRow, StatementSummary, SupersedeResult, Transaction,
   WorkspaceSettings, WorkspaceSummary, UnparseableRow, VerificationReport, TimelineEvent, GoalMomentum, Wrapped,
 } from '../types';
@@ -336,10 +337,18 @@ export const transactionsApi = {
     api.get<QuickSortBatch>('/transactions/quick-sort', {
       params: { skip, ...(preview ? { preview } : {}), ...(source ? { source } : {}) },
     }).then((r) => r.data),
-  quickSortAnswer: (anchorTransactionId: string, category: string, kind: QuickSortKind, source?: QuickSortSource) =>
+  // who: the "Who is this?" answer, sent only when one was picked ("Not sure" sends none).
+  quickSortAnswer: (anchorTransactionId: string, category: string, kind: QuickSortKind, source?: QuickSortSource,
+    who?: CounterpartyWho | null) =>
     api.post<QuickSortAnswerResult>('/transactions/quick-sort/answer',
-      { anchorTransactionId, category, kind, ...(source ? { source } : {}) })
+      { anchorTransactionId, category, kind, ...(source ? { source } : {}), ...(who ? { who } : {}) })
       .then((r) => r.data),
+  // "Tell us who" from the Reports card: the month's payees nothing says who they are.
+  quickSortWho: (month: string, skip = 0) =>
+    api.get<WhoBatch>('/transactions/quick-sort/who', { params: { month, skip } }).then((r) => r.data),
+  // Sets who a payee is, or with null goes back to the automatic answer (CounterpartyAnswerService).
+  setCounterparty: (id: string, type: CounterpartyAnswerType | null) =>
+    api.put<CounterpartyAnswerResult>(`/transactions/${id}/counterparty`, { type }).then((r) => r.data),
   quickSortMore: () => api.post('/transactions/quick-sort/more', {}),
   // The server takes at most 2,000 ids per request, so a large backlog goes in chunks.
   quickSortKeepRest: async (transactionIds: string[]) => {
@@ -1420,6 +1429,12 @@ export const fynChatApi = {
     api.patch<void>(`/fyn/chat/messages/${messageId}/feedback`, { feedback }).then(() => undefined),
 };
 
+export interface WhoAmount {
+  /** A CounterpartyType name; one this build does not know is shown as "Not sure". */
+  type: string;
+  amount: number;
+}
+
 export interface ReportData {
   month: string;
   income: number;
@@ -1459,6 +1474,12 @@ export interface ReportData {
    *  as `categories`. Worked out from the account type and the statement wording, so
    *  `UNIDENTIFIED` is spending whose wording names no method. Optional: an older server omits it. */
   paymentMethods?: PaymentMethodAmount[];
+  /** "Who you paid": the `categories` total split by who was on the other side, in the order
+   *  PERSON, BUSINESS, FINANCIAL_INSTITUTION, GOVERNMENT, UNKNOWN; parts add up to the categories'
+   *  total and none is negative. Optional: an older server omits it. */
+  whoYouPaid?: WhoAmount[];
+  /** How many payees "Tell us who" would list for this month. Optional: an older server omits it. */
+  unknownPayees?: number;
 }
 export interface PaymentMethodAmount {
   /** UPI, CARD, BANK_TRANSFER, CASH, CHEQUE, AUTO_DEBIT, WALLET or UNIDENTIFIED; a newer server may

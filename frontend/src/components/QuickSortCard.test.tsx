@@ -611,3 +611,85 @@ describe('QuickSortCard on the Dashboard', () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });
+
+describe('QuickSortCard who step', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(transactionsApi.quickSort).mockReset();
+    vi.mocked(transactionsApi.quickSortAnswer).mockReset().mockResolvedValue({ filed: 1 });
+    vi.mocked(categoriesApi.list).mockResolvedValue([] as any);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
+  });
+
+  const unknownPayee = (over: Partial<QuickSortQuestion> = {}) => question({
+    kind: 'GUESS', currentCategory: null, askWho: true, answers: ['Groceries', 'Dining'],
+    answersByWho: { PERSON: ['Personal Transfer', 'Rent'], BUSINESS: ['Groceries', 'Shopping'], FINANCIAL_INSTITUTION: ['Loan EMI'] },
+    ...over,
+  });
+
+  it('asks who the payee is first when the server asks for it', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([unknownPayee()]));
+    renderCard();
+    expect(await screen.findByRole('group', { name: 'Who is this?' })).toBeInTheDocument();
+  });
+
+  it('shows no who step when the server does not ask for it', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([question()]));
+    renderCard();
+    await screen.findByText('SAMPLE STORE');
+    expect(screen.queryByRole('group', { name: 'Who is this?' })).not.toBeInTheDocument();
+  });
+
+  it('picking Person swaps the answers to the person list and asks the person question', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([unknownPayee({ kind: 'SHOP' })]));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Person' }));
+    expect(screen.getByRole('button', { name: 'Rent' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Groceries' })).not.toBeInTheDocument();
+    expect(screen.getByText('What was this person paid for?')).toBeInTheDocument();
+  });
+
+  it('sends the who answer with the category', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([unknownPayee()]));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Shop' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Shopping' }));
+    await waitFor(() => expect(transactionsApi.quickSortAnswer).toHaveBeenCalledWith(
+      'txn-1', 'Shopping', 'GUESS', undefined, 'BUSINESS'));
+  });
+
+  it('Not sure keeps the first list and sends no who', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([unknownPayee()]));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Not sure' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Dining' }));
+    await waitFor(() => expect(transactionsApi.quickSortAnswer).toHaveBeenCalledWith(
+      'txn-1', 'Dining', 'GUESS', undefined, null));
+  });
+
+  it('starts the next question with no who picked', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([unknownPayee(), unknownPayee({ id: 'q2', anchorTransactionId: 'txn-2', payee: 'NEXT PAYEE' })]));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Person' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Rent' }));
+    await screen.findByText('NEXT PAYEE');
+    expect(screen.getByRole('button', { name: 'Person' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Groceries' })).toBeInTheDocument();
+  });
+
+  it('keeps the money-in question after a who is picked', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([unknownPayee({ kind: 'MONEY_IN', answersByWho: {} })]));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Person' }));
+    expect(screen.getByText('What was this money?')).toBeInTheDocument();
+    expect(screen.queryByText('What was this person paid for?')).not.toBeInTheDocument();
+  });
+
+  it("keeps Fynora's guess on a guessed question after a who is picked", async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([unknownPayee({ currentCategory: 'Personal Transfer', answers: ['Personal Transfer', 'Groceries'] })]));
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Person' }));
+    expect(screen.getByText('Fynora thinks: Personal Transfer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Correct' })).toBeInTheDocument();
+  });
+});
