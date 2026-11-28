@@ -11578,6 +11578,8 @@ export interface components {
             amount?: number;
             /** Format: uuid */
             txnId?: string;
+            /** Format: uuid */
+            entryId?: string;
         };
         ApiResponsePersonRefDto: {
             success?: boolean;

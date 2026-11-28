@@ -386,13 +386,13 @@ public class PeopleService {
             BigDecimal amount = PeopleLedger.entryAmount(e, t, t == null ? BigDecimal.ZERO : ledger.sharedFromCredit(t.getId()));
             if (amount == null) continue;
             LocalDate date = t != null ? t.getTxnDate() : e.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
-            timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId()));
+            timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId(), e.getId()));
         }
         Map<UUID, Transaction> credits = byId(ledger.allShares().stream().map(PeopleLedger.Share::creditId).toList());
         for (PeopleLedger.Share s : ledger.allShares()) {
             Transaction c = credits.get(s.creditId());
             if (c != null && personKey.equals(c.getCounterpartyKey())) {
-                timeline.add(new PeopleDtos.TimelineItem(c.getTxnDate(), "SHARE", s.amount(), c.getId()));
+                timeline.add(new PeopleDtos.TimelineItem(c.getTxnDate(), "SHARE", s.amount(), c.getId(), null));
             }
         }
         timeline.sort(Comparator.comparing(PeopleDtos.TimelineItem::date));

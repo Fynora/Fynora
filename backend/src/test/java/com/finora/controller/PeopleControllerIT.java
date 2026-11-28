@@ -149,6 +149,21 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(row.get("answer").get("id").asText()).isNotBlank();
     }
 
+    /** The person page's history line carries its answer's id, and deleting by that id undoes it. */
+    @Test
+    void aPersonTimelineLineCarriesItsEntryIdAndUndoesByIt() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 500, "vpa:friend.k");
+        JsonNode entry = mapper.readTree(post(user, "/entries", "{\"txnId\":\"" + lent.getId() + "\",\"direction\":\"LENT\"}").getBody()).get("data");
+        JsonNode line = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("timeline").get(0);
+        assertThat(line.get("entryId").asText()).isEqualTo(entry.get("id").asText());
+
+        assertThat(restTemplate.exchange("/api/v1/people/entries/" + line.get("entryId").asText(), HttpMethod.DELETE,
+                new HttpEntity<>(bearerFor(user)), String.class).getStatusCode().is2xxSuccessful()).isTrue();
+        JsonNode after = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data");
+        assertThat(after.get("timeline").size()).isZero();
+    }
+
     @Test
     void aPaymentRowOfAnotherUsersPaymentIs404() {
         Transaction bill = txn(createUser(), Transaction.Type.EXPENSE, 500, "vpa:friend.k");

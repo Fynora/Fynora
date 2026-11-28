@@ -55,7 +55,9 @@ public final class PeopleDtos {
     public record PersonDto(String personKey, String label, BigDecimal owedToUser, LocalDate since, boolean family) {}
 
     /** {@code kind}: a loan entry's direction, or SHARE for a share they paid toward a bill. */
-    public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId) {}
+    /** One line of a person's history. {@code entryId}: the loan entry it shows, which undoes it; null
+     *  for a share (undone on its bill). */
+    public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {}
 
     public record PersonDetailDto(String personKey, String label, BigDecimal owedToUser, LocalDate since,
                                   boolean family, List<TimelineItem> timeline, List<SplitRuleDto> rules) {}

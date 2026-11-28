@@ -1267,6 +1267,9 @@ export interface PersonTimelineItem {
   kind: LoanDirection | 'SHARE';
   amount: number;
   txnId: string | null;
+  /** The loan entry this line shows, which Undo deletes. Null for a share (undone on its bill);
+   *  missing from an older server. */
+  entryId?: string | null;
 }
 export interface SplitRule {
   id: string;

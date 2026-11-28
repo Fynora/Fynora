@@ -28420,6 +28420,10 @@
                     "txnId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "entryId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },

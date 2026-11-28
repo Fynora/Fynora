@@ -675,6 +675,58 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(detail.timeline()).singleElement().satisfies(i -> assertThat(i.kind()).isEqualTo("LENT"));
     }
 
+    /** Each history line made from an answer carries that answer's id, so the person page can undo it;
+     *  a share line has none (it is undone on its bill). */
+    @Test
+    void timelineEntryLinesCarryTheirEntryId() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.CASH));
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+
+        List<PeopleDtos.TimelineItem> timeline = people.person(userId, "vpa:friend.k").timeline();
+
+        assertThat(timeline).filteredOn(i -> i.kind().equals("LENT")).singleElement()
+                .satisfies(i -> assertThat(i.entryId()).isEqualTo(entryId(lent.getId(), LoanEntry.Direction.LENT)));
+        assertThat(timeline).filteredOn(i -> i.kind().equals("CASH_SETTLED")).singleElement()
+                .satisfies(i -> assertThat(i.entryId()).isNotNull());
+        assertThat(timeline).filteredOn(i -> i.kind().equals("SHARE")).singleElement()
+                .satisfies(i -> assertThat(i.entryId()).isNull());
+    }
+
+    /** Undoing the lent line by its id also takes its let-go line, and the payment's category comes back. */
+    @Test
+    void undoLentFromTimelineRemovesItsLetGoLine() {
+        Transaction lent = letGoOfAShoppingLoan();
+        List<PeopleDtos.TimelineItem> before = people.person(userId, "vpa:neha.r").timeline();
+        assertThat(before).extracting(PeopleDtos.TimelineItem::kind).containsExactlyInAnyOrder("LENT", "LET_GO");
+        UUID lentLine = before.stream().filter(i -> i.kind().equals("LENT")).findFirst().orElseThrow().entryId();
+
+        people.deleteEntry(userId, lentLine);
+
+        PeopleDtos.PersonDetailDto after = people.person(userId, "vpa:neha.r");
+        assertThat(after.timeline()).isEmpty();
+        assertThat(after.owedToUser()).isEqualByComparingTo("0");
+        assertThat(categoryName(lent.getId())).isEqualTo("Shopping");
+    }
+
+    /** Undoing "paid in cash" by its line's id reopens the balance. */
+    @Test
+    void undoCashSettledFromTimelineReopensTheBalance() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.CASH));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("0");
+        UUID cashLine = people.person(userId, "vpa:friend.k").timeline().stream()
+                .filter(i -> i.kind().equals("CASH_SETTLED")).findFirst().orElseThrow().entryId();
+
+        people.deleteEntry(userId, cashLine);
+
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("2000");
+    }
+
     @Test
     void ownUpiIdIsSaved() {
         people.setPreferences(userId, new PeopleDtos.PreferencesRequest("someone@upi"));
