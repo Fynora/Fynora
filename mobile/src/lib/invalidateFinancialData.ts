@@ -52,6 +52,8 @@ export const FINANCIAL_QUERY_KEYS = [
   // rows and a merchant's rows are disjoint sets, but resolving either can be the last thing
   // keeping a THIRD, unrelated counterparty group's own count meaningful on screen).
   'needs-review-by-counterparty',
+  // "Tell us who": the month's unknown payees, which any counterparty answer changes.
+  'quick-sort-who',
   // Unfinished (staged, not yet confirmed) imports. Confirming one consumes it, so the "continue a
   // previous import" list on the Import screen is stale the moment an import lands -- and that list
   // is on a DIFFERENT step than the confirm that empties it, which is exactly the case this

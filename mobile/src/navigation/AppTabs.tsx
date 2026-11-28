@@ -17,6 +17,7 @@ import { ImportScreen } from '../screens/import/ImportScreen';
 import { MoreScreen } from '../screens/MoreScreen';
 import { CategoryReviewScreen } from '../screens/CategoryReviewScreen';
 import { MoneyReviewScreen } from '../screens/MoneyReviewScreen';
+import { WhoIsThisScreen } from '../screens/WhoIsThisScreen';
 import { PersonScreen } from '../screens/PersonScreen';
 import { GmailReviewScreen } from '../screens/GmailReviewScreen';
 import { AdvancedReportsScreen } from '../screens/AdvancedReportsScreen';
@@ -74,6 +75,9 @@ function MoreNavigator() {
       {/* Header hidden: the screen renders its own title, same as MoreHome/Accounts above. */}
       <MoreStack.Screen name="CategoryReview" component={CategoryReviewScreen} options={{ headerShown: false }} />
       <MoreStack.Screen name="MoneyReview" component={MoneyReviewScreen} options={{ headerShown: false }} />
+      {/* Header shown: the screen renders no title of its own, and the header's back button is
+          the way back to Reports mid-list (Done covers the end). */}
+      <MoreStack.Screen name="WhoIsThis" component={WhoIsThisScreen} options={{ title: 'Tell us who' }} />
       <MoreStack.Screen name="Person" component={PersonScreen} options={{ title: '' }} />
       <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false }} />
       <MoreStack.Screen name="Statements" component={StatementHistoryScreen} options={{ headerShown: false }} />

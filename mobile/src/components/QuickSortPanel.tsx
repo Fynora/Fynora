@@ -16,7 +16,15 @@ import {
   DASHBOARD_QUESTION_LIMIT, DASHBOARD_QUICK_SORT_KEY, isHiddenToday, notNowValue,
 } from '../lib/dashboardQuickSort';
 import { spacing, useTheme } from '../theme';
-import type { QuickSortBatch, QuickSortKind, QuickSortQuestion } from '../types';
+import type { CounterpartyWho, QuickSortBatch, QuickSortKind, QuickSortQuestion } from '../types';
+import { WhoStep } from './WhoStep';
+
+/** The question once "Who is this?" is answered -- the web's WHO_PROMPT. */
+const WHO_PROMPT: Record<CounterpartyWho, string> = {
+  PERSON: 'What was this person paid for?',
+  BUSINESS: 'What kind of shop is this?',
+  FINANCIAL_INSTITUTION: 'What was this payment to the bank for?',
+};
 
 const PROMPT: Record<QuickSortKind, string> = {
   PERSON_PAID: 'What was this person paid for?',
@@ -72,6 +80,8 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   // it also says what the answer filed and whether Fynora remembers the payee, and it stays above
   // "All sorted" and the Dashboard ending. Cleared by anything that is not a saved answer.
   const [lastSaved, setLastSaved] = useState<string | null>(null);
+  // "Who is this?" for the current question: undefined until picked, null for Not sure.
+  const [who, setWho] = useState<CounterpartyWho | null | undefined>(undefined);
 
   function load(skip: number, first: boolean) {
     (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
@@ -144,17 +154,35 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     ? Math.max(0, Math.min(100, Math.floor(((sortedBefore + answeredInBatch) / everWaiting) * 100)))
     : 0;
 
+  /** The answers to offer: the list for the picked who, else the question's own list. */
+  function answersFor(q: QuickSortQuestion): string[] {
+    return (q.askWho && who && q.answersByWho?.[who]) || q.answers;
+  }
+
+  /** The question to ask: the picked who's, else the kind's. */
+  function promptFor(q: QuickSortQuestion): string {
+    // Money received keeps its own question ("paid for" would ask about money the customer got), and
+    // a guess keeps "Fynora thinks: ...", which its Correct button confirms.
+    if (q.askWho && who && q.kind !== 'MONEY_IN' && q.kind !== 'GUESS') return WHO_PROMPT[who];
+    return q.kind === 'GUESS' ? `Fynora thinks: ${q.currentCategory}` : PROMPT[q.kind];
+  }
+
   async function answer(q: QuickSortQuestion, category: string) {
     setSaving(true);
     setError(null);
     setLastSaved(null);
+    // Sent only for a question that asked who, so a question without the step answers exactly as before.
+    const whoArg = q.askWho ? [who ?? null] as const : [] as const;
     try {
       const result = await (dashboard
-        ? transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind, 'DASHBOARD')
-        : transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind));
+        ? transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind, 'DASHBOARD', ...whoArg)
+        : q.askWho
+          ? transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind, undefined, ...whoArg)
+          : transactionsApi.quickSortAnswer(q.anchorTransactionId, category, q.kind));
       hapticSuccess();
       setAnsweredInBatch((n) => n + q.total);
       setIndex((i) => i + 1);
+      setWho(undefined);
       const line = payoffLine(result, category, q.payee, fmtCurrency);
       setLastSaved(line);
       // Announced here, once: iOS ignores accessibilityLiveRegion, and both would say it twice on Android.
@@ -171,6 +199,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   function skip() {
     setSkipped((n) => n + 1);
     setIndex((i) => i + 1);
+    setWho(undefined);
     setError(null);
     setLastSaved(null);
   }
@@ -257,14 +286,15 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
                 {current.payments} {current.payments === 1 ? 'payment' : 'payments'} · {fmtCurrency(current.total)}
               </Text>
             )}
+            {current.askWho ? <WhoStep value={who} onPick={setWho} disabled={saving} /> : null}
             <Text style={[styles.body, { color: c.ink }]}>
-              {current.kind === 'GUESS' ? `Fynora thinks: ${current.currentCategory}` : PROMPT[current.kind]}
+              {promptFor(current)}
             </Text>
             <View style={styles.chips} testID="quick-sort-answers">
               {current.kind === 'GUESS' && current.currentCategory
                 ? chip('Correct', () => void answer(current, current.currentCategory!))
                 : null}
-              {current.answers
+              {answersFor(current)
                 .filter((a) => !(current.kind === 'GUESS' && a === current.currentCategory))
                 .map((a) => chip(a, () => void answer(current, a)))}
               {chip(current.kind === 'GUESS' ? 'Change' : 'More…', () => setPickerOpen(true))}
@@ -337,14 +367,15 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
           {current.largeOneOff ? (
             <Text style={[styles.badge, { color: c.ink, backgroundColor: c.border }]}>Large one-off payment</Text>
           ) : null}
+          {current.askWho ? <WhoStep value={who} onPick={setWho} disabled={saving} /> : null}
           <Text style={[styles.body, { color: c.ink }]}>
-            {current.kind === 'GUESS' ? `Fynora thinks: ${current.currentCategory}` : PROMPT[current.kind]}
+            {promptFor(current)}
           </Text>
           <View style={styles.chips} testID="quick-sort-answers">
             {current.kind === 'GUESS' && current.currentCategory
               ? chip('Correct', () => void answer(current, current.currentCategory!), true)
               : null}
-            {current.answers
+            {answersFor(current)
               .filter((a) => !(current.kind === 'GUESS' && a === current.currentCategory))
               .map((a) => chip(a, () => void answer(current, a)))}
             {chip(current.kind === 'GUESS' ? 'Change' : 'More…', () => setPickerOpen(true))}

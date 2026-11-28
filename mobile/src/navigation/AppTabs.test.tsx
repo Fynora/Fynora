@@ -80,6 +80,7 @@ jest.mock('../screens/import/ImportScreen', () => ({ ImportScreen: () => null })
 jest.mock('../screens/MoreScreen', () => ({ MoreScreen: () => null }));
 jest.mock('../screens/CategoryReviewScreen', () => ({ CategoryReviewScreen: () => null }));
 jest.mock('../screens/MoneyReviewScreen', () => ({ MoneyReviewScreen: () => null }));
+jest.mock('../screens/WhoIsThisScreen', () => ({ WhoIsThisScreen: () => null }));
 jest.mock('../screens/PersonScreen', () => ({ PersonScreen: () => null }));
 jest.mock('../screens/GmailReviewScreen', () => ({ GmailReviewScreen: () => null }));
 jest.mock('../screens/AdvancedReportsScreen', () => ({ AdvancedReportsScreen: () => null }));
