@@ -304,6 +304,27 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             """)
     int stampSuggestionVersion(@Param("id") UUID id, @Param("version") short version);
 
+    /**
+     * Debits a keyword step filed as "Transfer" on its own (no rule, not chosen by the user, not a
+     * linked own-account transfer) whose narration has "bank" then "cred" in it: the rows the issuer
+     * rule read too loosely from #2570 to #2659 may have filed (CategorySuggestionSweepService's
+     * second phase). The LIKE only narrows; the sweep tests the exact old pattern in Java.
+     */
+    @Query("""
+            SELECT t.id FROM Transaction t, Category c
+            WHERE c.id = t.categoryId
+              AND c.name = 'Transfer'
+              AND t.decisionSource = com.finora.entity.Transaction.DecisionSource.KEYWORD_MATCH
+              AND t.decisionRuleId IS NULL
+              AND t.categoryManuallySet = false
+              AND t.isTransfer = false
+              AND t.txnType = com.finora.entity.Transaction.Type.EXPENSE
+              AND LOWER(t.description) LIKE '%bank%cred%'
+              AND t.suggestionVersion < :version
+            """)
+    List<UUID> findKeywordTransfersNamingABankCredBelowSuggestionVersion(@Param("version") short version,
+                                                                        Pageable pageable);
+
     List<Transaction> findByUserId(UUID userId);
 
     /** Every other row from one payee in one direction, on the given accounts -- what "apply to all

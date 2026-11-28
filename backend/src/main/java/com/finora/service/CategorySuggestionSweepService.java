@@ -6,6 +6,7 @@ import com.finora.entity.CategoryRule;
 import com.finora.entity.Transaction;
 import com.finora.repository.TransactionRepository;
 import com.finora.repository.TransactionRepository.CategorySuggestionRow;
+import com.finora.util.CategoryRules;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Re-checks rows still waiting for review against the current suggestion rules.
@@ -40,6 +42,23 @@ import java.util.UUID;
  * a re-checked row gets exactly what a fresh import of it would. It never calls the AI model.
  * A row the rules still cannot place is only stamped.
  *
+ * <h2>Second phase: what the loose issuer rule filed as "Transfer"</h2>
+ *
+ * <p>From #2570 (2026-11-15) to #2659 (2026-11-28) the card-bill issuer rule took any "&lt;issuer&gt;
+ * Bank Cred..." for a card bill, even with another word after it: "ICICI Bank Credit Line ...
+ * Repayment" (a credit line repaid) and "HDFC BANK CREDIT SHIELD PREMIUM" (an insurance premium)
+ * were filed "Transfer". Such a row is not waiting, so the first phase never sees it, and its label
+ * kept it out of Insights' spending. This phase re-checks a debit only when all of these hold: a
+ * keyword step filed it "Transfer" on its own, the user never chose it, it is not a linked
+ * own-account transfer, and its narration matches the old rule exactly ({@link #PRE_2659_ISSUER}).
+ * If the current waterfall still says "Transfer" (a real card bill, another keyword, or a saved answer
+ * for the payee, which cannot be told from the user's own choice), it is only stamped. Otherwise it gets what a fresh import of it would, normally "Other" and back in the
+ * review queue. The write goes through the entity, so a row linked to a card statement keeps the
+ * link's hold on its review flag (Transaction.setNeedsCategoryReview) until reconciliation, run
+ * afterwards, decides the link again. It needs no raise of the version: imports never stamp it,
+ * so stored rows sit at 0, and a row the first phase itself moved to "Transfer" through the loose
+ * rule carries 8 (version 9 shipped with the strict rule).
+ *
  * <h2>Shape</h2>
  *
  * <p>Same as {@link CounterpartyBackfillSweepService}: no job table, a discovery predicate a done
@@ -58,6 +77,14 @@ public class CategorySuggestionSweepService {
     /** Per row: one read-only suggestion (a few indexed reads) and one single-row UPDATE. */
     @Value("${app.category-suggestion-sweep.batch-size:500}")
     private int batchSize;
+
+    /**
+     * Set once the second phase finds nothing left (and nothing failed), for the life of this
+     * process. Its query has no index to ride, unlike the first phase's, so running it every pass
+     * would scan the table forever for nothing. Nothing can add a row for it: the loose rule is gone,
+     * so every later import is filed by the strict one. A restart scans once more.
+     */
+    private volatile boolean looseTransfersDrained;
 
     private final TransactionRepository transactionRepository;
     private final CategorizationService categorizationService;
@@ -94,7 +121,12 @@ public class CategorySuggestionSweepService {
         short version = CategorizationService.SUGGESTION_VERSION;
         List<CategorySuggestionRow> candidates = transactionRepository
                 .findWaitingRowsBelowSuggestionVersion(version, PageRequest.of(0, batchSize));
-        if (candidates.isEmpty()) return new Result(0, 0, 0, 0, true);
+        List<UUID> looseTransfers = looseTransfersDrained ? List.of() : transactionRepository
+                .findKeywordTransfersNamingABankCredBelowSuggestionVersion(version, PageRequest.of(0, batchSize));
+        if (candidates.isEmpty() && looseTransfers.isEmpty()) {
+            looseTransfersDrained = true;
+            return new Result(0, 0, 0, 0, true);
+        }
 
         int[] counts = new int[4]; // changed, stamped, skipped, failed
         Set<UUID> changedUsers = new LinkedHashSet<>();
@@ -118,6 +150,22 @@ public class CategorySuggestionSweepService {
                 log.error("Category suggestion re-check failed for transaction {}: {}", row.getId(), e.toString());
             }
         }
+        int failedBeforeLoose = counts[FAILED];
+        for (UUID id : looseTransfers) {
+            try {
+                transactionTemplate.executeWithoutResult(tx -> {
+                    UUID[] changedUser = new UUID[1];
+                    int outcome = recheckLooseTransfer(id, version, rulesByUser, changedUser);
+                    counts[outcome]++;
+                    if (outcome == CHANGED) changedUsers.add(changedUser[0]);
+                });
+            } catch (RuntimeException e) {
+                BackgroundJobReport.itemFailed(e);
+                counts[FAILED]++;
+                log.error("Card-bill \"Transfer\" re-check failed for transaction {}: {}", id, e.toString());
+            }
+        }
+        if (looseTransfers.size() < batchSize && counts[FAILED] == failedBeforeLoose) looseTransfersDrained = true;
 
         // A new category can change what reconciliation concludes (an investment's exclusion, a card
         // bill), and nothing else re-runs it until the user next imports or edits. One transaction
@@ -131,7 +179,7 @@ public class CategorySuggestionSweepService {
             }
         }
 
-        boolean drained = candidates.size() < batchSize && counts[3] == 0;
+        boolean drained = candidates.size() < batchSize && looseTransfers.size() < batchSize && counts[3] == 0;
         return new Result(counts[0], counts[1], counts[2], counts[3], drained);
     }
 
@@ -157,6 +205,53 @@ public class CategorySuggestionSweepService {
         categorizationService.recordRuleMatch(s.ruleId());
         return CHANGED;
     }
+
+    /**
+     * The issuer rule as #2570 shipped it, read on the normalized narration as it was: any word may
+     * follow the cut name. Frozen here only to find what it filed; BankActivityCategory holds the
+     * current rule. Copied from 2ddfaf55a.
+     */
+    static final Pattern PRE_2659_ISSUER = Pattern.compile(
+            "\\b(?:icici|hdfc|sbi|axis|idfc|yes|kotak|indusind|rbl|federal|hsbc|citi|idbi|canara|pnb|union|bob)"
+                    + " bank cred(?:i(?:t(?: c(?:a(?:r(?:d)?)?)?)?)?)?\\b");
+
+    /** Re-checks one row the loose issuer rule may have filed "Transfer"; see the class comment. */
+    private int recheckLooseTransfer(UUID id, short version, Map<UUID, List<CategoryRule>> rulesByUser,
+                                     UUID[] changedUser) {
+        Transaction t = transactionRepository.findById(id).orElse(null);
+        // Re-read: the row may have been chosen, linked, answered or deleted since discovery.
+        if (t == null || t.isCategoryManuallySet() || t.isTransfer()
+                || t.getDecisionSource() != Transaction.DecisionSource.KEYWORD_MATCH
+                || t.getDecisionRuleId() != null || t.getTxnType() != Transaction.Type.EXPENSE
+                || t.getSuggestionVersion() >= version) {
+            return SKIPPED;
+        }
+        String description = t.getDescription();
+        if (description == null || !PRE_2659_ISSUER.matcher(CategoryRules.normalize(description)).find()) {
+            return transactionRepository.stampSuggestionVersion(id, version) > 0 ? STAMPED : SKIPPED;
+        }
+        List<CategoryRule> rules = rulesByUser.computeIfAbsent(t.getUserId(), categorizationService::ruleSetFor);
+        CategorizationService.Suggestion s = categorizationService.suggestReadOnly(rules, t.getUserId(),
+                description, t.getAmount(), null, null, t.getTxnType());
+        if (TRANSFER.equals(s.category())) {
+            return transactionRepository.stampSuggestionVersion(id, version) > 0 ? STAMPED : SKIPPED;
+        }
+        Category category = categorizationService.resolveOrCreateCategory(t.getUserId(), s.category());
+        boolean needsReview = categorizationService.needsCategoryReview(t.getUserId(),
+                CategorizationService.isUnconfirmedGuess(s.source(), s.category()), s.confidence());
+        t.setCategoryId(category.getId());
+        t.setDecisionSource(s.decisionSource());
+        t.setDecisionRuleId(s.ruleId());
+        t.setDecisionConfidence(s.confidence());
+        t.setNeedsCategoryReview(needsReview);
+        t.setSuggestionVersion(version);
+        transactionRepository.save(t);
+        categorizationService.recordRuleMatch(s.ruleId());
+        changedUser[0] = t.getUserId();
+        return CHANGED;
+    }
+
+    private static final String TRANSFER = "Transfer";
 
     /** The waterfall still ends on one of the two unresolved guesses: nothing better to write. */
     private static boolean isStillAGuess(CategorizationService.Suggestion s) {

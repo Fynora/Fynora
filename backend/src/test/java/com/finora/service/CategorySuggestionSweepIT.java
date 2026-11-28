@@ -36,6 +36,7 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
     @Autowired private AccountRepository accountRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private CategoryRepository categoryRepository;
+    @Autowired private UserMerchantCategoryResolutionService resolutionService;
 
     private UUID userId;
     private UUID accountId;
@@ -62,6 +63,9 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         otherId = categoryRepository.save(other).getId();
 
         ReflectionTestUtils.setField(sweepService, "batchSize", 500);
+        // The bean outlives a test; a pass that drained the second phase in an earlier test would
+        // otherwise stop it from seeing this one's rows.
+        ReflectionTestUtils.setField(sweepService, "looseTransfersDrained", false);
     }
 
     @Test
@@ -127,6 +131,181 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         assertThat(t.getCategoryId()).isEqualTo(otherId);
         assertThat(t.isNeedsCategoryReview()).isTrue();
         assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+    }
+
+    // ---- Second phase: debits the loose issuer rule (#2570 to #2659) filed "Transfer" ----
+
+    private static final String CREDIT_LINE = "UPI/ICICI Bank Credit Line/100000000001/Repayment"; // synthetic-ok
+    private static final String CARD_BILL = "UPI/ICICI Bank Cred/100000000001/Paytm"; // synthetic-ok
+
+    @Test
+    void aCreditLineTheLooseRuleFiledTransfer_isFiledAgain_andWaitsForTheUser() {
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.EXPENSE, transferId, false);
+        long versionBefore = reload(id).getVersion();
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(categoryRepository.findById(t.getCategoryId()).orElseThrow().getName()).isEqualTo("Other");
+        assertThat(t.getDecisionSource()).isEqualTo(Transaction.DecisionSource.MERCHANT_DEFAULT);
+        assertThat(t.isNeedsCategoryReview()).isTrue();
+        assertThat(t.isCategoryManuallySet()).isFalse();
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+        // Another device must learn of the new category (ChangeStampService).
+        assertThat(t.getVersion()).isGreaterThan(versionBefore);
+    }
+
+    @Test
+    void aCreditLineTheEarlierReCheckFiledTransfer_isFiledAgain() {
+        // The first phase at version 8 (the loose rule's version; 9 shipped with the strict rule) could
+        // itself have moved a waiting "Other" row to "Transfer", and stamped it 8.
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.EXPENSE, transferId, false,
+                t -> t.setSuggestionVersion((short) 8));
+
+        drain();
+
+        assertThat(categoryRepository.findById(reload(id).getCategoryId()).orElseThrow().getName()).isEqualTo("Other");
+    }
+
+    @Test
+    void aRealCardBill_staysTransfer_andIsOnlyStamped() {
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CARD_BILL, Transaction.Type.EXPENSE, transferId, false);
+        long versionBefore = reload(id).getVersion();
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(t.getCategoryId()).isEqualTo(transferId);
+        assertThat(t.isNeedsCategoryReview()).isFalse();
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+        assertThat(t.getVersion()).isEqualTo(versionBefore);
+    }
+
+    @Test
+    void anOldRuleRowAnotherKeywordStillFilesTransfer_staysTransfer() {
+        // "rtgs" is in the keyword table's "Transfer" list, a step before the bank's own activity.
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer("RTGS/HDFC BANK CREDIT SHIELD PREMIUM/100000000001", // synthetic-ok
+                Transaction.Type.EXPENSE, transferId, false);
+
+        drain();
+
+        assertThat(reload(id).getCategoryId()).isEqualTo(transferId);
+    }
+
+    @Test
+    void aTransferTheOldRuleNeverMatched_isOnlyStamped() {
+        // "Ltd" between the bank and the product: the old rule never read this, so it did not file it.
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer("NEFT DR-HDFC0XXXXXX-HDFC BANK LTD CREDIT LINE-100000000001", // synthetic-ok
+                Transaction.Type.EXPENSE, transferId, false);
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(t.getCategoryId()).isEqualTo(transferId);
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+    }
+
+    @Test
+    void aCreditLineWhosePayeeHasASavedTransfer_isLeftAlone() {
+        // Confirming an import saves the row's category for its payee as the user's own answer
+        // (ImportService -> pin), and the waterfall serves that answer before any rule. It cannot be
+        // told apart from a person's choice, so the row keeps "Transfer". In production none of the
+        // loose rows' payees had one (2026-11-28): all five were moved there by the first phase,
+        // which saves nothing.
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.EXPENSE, transferId, false);
+        resolutionService.pin(userId, reload(id).getCounterpartyKey(), Transaction.Type.EXPENSE, transferId);
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(t.getCategoryId()).isEqualTo(transferId);
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+    }
+
+    @Test
+    void aCreditLineTheUserChoseAsTransfer_isNeverTouched() {
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.EXPENSE, transferId, true);
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(t.getCategoryId()).isEqualTo(transferId);
+        assertThat(t.getSuggestionVersion()).isZero();
+    }
+
+    @Test
+    void aLinkedOwnAccountTransfer_isNeverTouched() {
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.EXPENSE, transferId, false, t -> t.setTransfer(true));
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(t.getCategoryId()).isEqualTo(transferId);
+        assertThat(t.getSuggestionVersion()).isZero();
+    }
+
+    @Test
+    void aCredit_isNeverTouched() {
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.INCOME, transferId, false);
+
+        drain();
+
+        assertThat(reload(id).getCategoryId()).isEqualTo(transferId);
+        assertThat(reload(id).getSuggestionVersion()).isZero();
+    }
+
+    @Test
+    void aCreditLineMarkedAsALinkedCardBill_isFiledAgain_andWaitsOnceReconciliationDropsTheMark() {
+        // The mark with no card statement behind it: the reconciliation the sweep runs afterwards
+        // unmarks it (syncCardBillLinks), and the review decision held while marked is applied.
+        UUID transferId = transferCategory();
+        UUID id = seedTransfer(CREDIT_LINE, Transaction.Type.EXPENSE, transferId, false,
+                t -> t.setCardBillLinked(true));
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(categoryRepository.findById(t.getCategoryId()).orElseThrow().getName()).isEqualTo("Other");
+        assertThat(t.isCardBillLinked()).isFalse();
+        assertThat(t.isNeedsCategoryReview()).isTrue();
+    }
+
+    private UUID transferCategory() {
+        Category transfer = new Category();
+        transfer.setUserId(userId);
+        transfer.setName("Transfer");
+        return categoryRepository.save(transfer).getId();
+    }
+
+    private UUID seedTransfer(String description, Transaction.Type type, UUID transferId, boolean chosen) {
+        return seedTransfer(description, type, transferId, chosen, t -> { });
+    }
+
+    private UUID seedTransfer(String description, Transaction.Type type, UUID transferId, boolean chosen,
+                              java.util.function.Consumer<Transaction> extra) {
+        Transaction t = new Transaction();
+        t.setUserId(userId);
+        t.setAccountId(accountId);
+        t.setCategoryId(transferId);
+        t.setTxnDate(LocalDate.now());
+        t.setAmount(BigDecimal.valueOf(812));
+        t.setTxnType(type);
+        t.setDescription(description);
+        t.applyCounterpartyTyping(description);
+        t.setDecisionSource(Transaction.DecisionSource.KEYWORD_MATCH);
+        t.setNeedsCategoryReview(false);
+        t.setCategoryManuallySet(chosen);
+        extra.accept(t);
+        return transactionRepository.save(t).getId();
     }
 
     private void drain() {

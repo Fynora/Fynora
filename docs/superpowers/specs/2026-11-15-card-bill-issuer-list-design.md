@@ -164,3 +164,35 @@ bills (credit lines, insurance). Whether either occurs in production was not est
 - Not changed: a row already filed "Transfer" by the old, looser rule keeps it. The sweep re-files
   only rows still on "Other" or the person guess; whether any such row exists in production was not
   established.
+
+## Follow-up 3 (2026-11-28, Sid: "Yes, fix it" on the last item above)
+
+- **Rows the loose rule filed "Transfer" are filed again.** `CategorySuggestionSweepService` has a
+  second phase. It looks at debits a keyword step filed "Transfer" on its own: no rule, not chosen by
+  the user, not a linked own-account transfer, and "bank" then "cred" in the narration. A row whose
+  narration the old rule matched (frozen as `PRE_2659_ISSUER`, copied from #2570) is put through the
+  current waterfall:
+  - if it still gives "Transfer" (a real card bill, or another keyword such as "rtgs"), the row is
+    only stamped;
+  - otherwise it gets what a fresh import would, normally "Other", back in the review queue.
+- The write goes through the entity, so a row marked as a linked card bill keeps that mark's hold on
+  its review flag. The reconciliation the sweep runs afterwards for each changed user then decides
+  the link again; with no card-payment evidence left, it drops the mark and gives the review back.
+- `SUGGESTION_VERSION` stays 9. Imports never stamp the version, so stored rows sit at 0. The rows
+  the first phase moved to "Transfer" through the loose rule carry 8, because 9 shipped together
+  with the strict rule. Both are below 9.
+- The phase stops looking once a pass finds nothing left and nothing failed, until the next
+  restart. Unlike the first phase's, its query has no partial index to ride, so it would otherwise
+  scan the table every 5 minutes for nothing. No new row can need it: every import after #2659 is
+  filed by the strict rule.
+- The corpus needs no new run. Its staged categories were identical under the old and new rules
+  (Follow-up 2), so no corpus row is both filed "Transfer" by the old rule and refused by the new one.
+- Not changed: a row whose payee has a saved answer of "Transfer" stays "Transfer". Confirming an
+  import saves each row's category for its payee as the user's own answer, and merchant learning
+  records it too. Both come before any rule, and neither can be told from a person's choice. A
+  local probe confirmed a loose row the way the old review screen sent it: both answers were saved,
+  and the row was only stamped.
+- Production, 2026-11-28, counts only (Sid ran the queries): 5 such rows, 1 customer, all filed by
+  the keyword step at `suggestion_version` 8. So the first phase moved all five to "Transfer", and it
+  saves nothing for the payee. No saved payee answer and no merchant learning of "Transfer" exists
+  for them, so this phase re-files all five.
