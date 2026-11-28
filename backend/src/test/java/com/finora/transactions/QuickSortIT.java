@@ -249,6 +249,66 @@ class QuickSortIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void answeringWithWhoStampsTheTypeThenFilesTheCategory() throws Exception {
+        category(user.getId(), "Groceries");
+        UUID a = seed(user.getId(), accountId, "vpa:samplewho", 100);
+        UUID b = seed(user.getId(), accountId, "vpa:samplewho", 100);
+        for (UUID id : List.of(a, b)) {
+            Transaction t = reload(id);
+            t.setCounterpartyType(CounterpartyType.UNKNOWN);
+            transactionRepository.save(t);
+        }
+
+        JsonNode answer = data(post("/api/v1/transactions/quick-sort/answer",
+                "{\"anchorTransactionId\":\"" + a + "\",\"category\":\"Groceries\",\"kind\":\"SHOP\",\"who\":\"BUSINESS\"}", user));
+
+        assertThat(answer.get("filed").asInt()).isEqualTo(2);
+        for (UUID id : List.of(a, b)) {
+            Transaction t = reload(id);
+            assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyType.BUSINESS);
+            assertThat(t.isCounterpartyTypeSetByCustomer()).isTrue();
+            assertThat(t.isNeedsCategoryReview()).isFalse();
+        }
+    }
+
+    @Test
+    void answeringWithoutWhoLeavesTheTypeAlone() throws Exception {
+        // An app build older than the who step sends no "who".
+        UUID a = seed(user.getId(), accountId, "vpa:samplenowho", 100);
+
+        data(post("/api/v1/transactions/quick-sort/answer",
+                "{\"anchorTransactionId\":\"" + a + "\",\"category\":\"Personal Transfer\",\"kind\":\"SHOP\"}", user));
+
+        Transaction t = reload(a);
+        assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(t.isCounterpartyTypeSetByCustomer()).isFalse();
+        assertThat(t.isNeedsCategoryReview()).isFalse();
+    }
+
+    @Test
+    void getWhoReturnsTheUnknownPayeesForTheMonth() throws Exception {
+        UUID known = seed(user.getId(), accountId, "vpa:sampleknown", 100);
+        UUID unknownA = seed(user.getId(), accountId, "vpa:sampleunknown", 300);
+        UUID unknownB = seed(user.getId(), accountId, "vpa:sampleunknown", 200);
+        for (UUID id : List.of(unknownA, unknownB)) {
+            Transaction t = reload(id);
+            t.setCounterpartyType(CounterpartyType.UNKNOWN);
+            transactionRepository.save(t);
+        }
+        String month = java.time.YearMonth.from(reload(known).getTxnDate()).toString();
+
+        JsonNode who = data(restTemplate.exchange("/api/v1/transactions/quick-sort/who?month=" + month,
+                HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class));
+
+        assertThat(who.get("total").asInt()).isEqualTo(1);
+        JsonNode q = who.get("questions").get(0);
+        assertThat(q.get("payments").asInt()).isEqualTo(2);
+        assertThat(q.get("total").decimalValue()).isEqualByComparingTo("500");
+        assertThat(q.get("anchorTransactionId").asText()).isIn(unknownA.toString(), unknownB.toString());
+        assertThat(q.has("counterpartyKey")).isFalse();
+    }
+
+    @Test
     void answerWithoutSourceStillFilesThePayee() throws Exception {
         // An app build older than the Dashboard questions sends no source.
         seed(user.getId(), accountId, "vpa:samplea", 100);

@@ -61,7 +61,7 @@ class AiSortServiceTest {
         Transaction t = new Transaction();
         t.setUserId(userId);
         t.setDescription(narration);
-        t.applyCounterpartyTyping(narration);
+        t.applyCounterpartyTyping(narration, com.finora.util.CounterpartyAnswers.NONE);
         t.setAmount(BigDecimal.valueOf(500));
         t.setTxnType(Transaction.Type.EXPENSE);
         t.setTxnDate(LocalDate.of(2026, 11, 10));

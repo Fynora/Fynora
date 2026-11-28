@@ -259,6 +259,47 @@
                 }
             }
         },
+        "/api/v1/transactions/{id}/counterparty": {
+            "put": {
+                "tags": [
+                    "transaction-controller"
+                ],
+                "operationId": "setCounterparty",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CounterpartyAnswerRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseCounterpartyAnswerResult"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/preferences": {
             "get": {
                 "tags": [
@@ -9951,6 +9992,46 @@
                 }
             }
         },
+        "/api/v1/transactions/quick-sort/who": {
+            "get": {
+                "tags": [
+                    "quick-sort-controller"
+                ],
+                "operationId": "who",
+                "parameters": [
+                    {
+                        "name": "month",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "skip",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseWhoBatch"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/transactions/needs-review": {
             "get": {
                 "tags": [
@@ -16085,6 +16166,9 @@
                     "counterpartyType": {
                         "type": "string"
                     },
+                    "counterpartySetByCustomer": {
+                        "type": "boolean"
+                    },
                     "international": {
                         "type": "boolean"
                     },
@@ -16210,6 +16294,64 @@
                     },
                     "builtIn": {
                         "type": "string"
+                    }
+                }
+            },
+            "CounterpartyAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ApiResponseCounterpartyAnswerResult": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/CounterpartyAnswerResult"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "CounterpartyAnswerResult": {
+                "type": "object",
+                "properties": {
+                    "changed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "remembered": {
+                        "type": "boolean"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "PERSON",
+                            "BUSINESS",
+                            "FINANCIAL_INSTITUTION",
+                            "GOVERNMENT",
+                            "UNKNOWN"
+                        ]
                     }
                 }
             },
@@ -18904,6 +19046,16 @@
                         "enum": [
                             "QUICK_SORT",
                             "DASHBOARD"
+                        ]
+                    },
+                    "who": {
+                        "type": "string",
+                        "enum": [
+                            "PERSON",
+                            "BUSINESS",
+                            "FINANCIAL_INSTITUTION",
+                            "GOVERNMENT",
+                            "UNKNOWN"
                         ]
                     }
                 },
@@ -26570,6 +26722,18 @@
                         "items": {
                             "$ref": "#/components/schemas/Sample"
                         }
+                    },
+                    "askWho": {
+                        "type": "boolean"
+                    },
+                    "answersByWho": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             },
@@ -26615,6 +26779,98 @@
                     },
                     "type": {
                         "type": "string"
+                    }
+                }
+            },
+            "ApiResponseWhoBatch": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/WhoBatch"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "WhoBatch": {
+                "type": "object",
+                "properties": {
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhoQuestion"
+                        }
+                    },
+                    "total": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "WhoQuestion": {
+                "type": "object",
+                "properties": {
+                    "anchorTransactionId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "payee": {
+                        "type": "string"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "total": {
+                        "type": "number"
+                    },
+                    "latestDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "samples": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Sample"
+                        }
+                    },
+                    "allPayments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "firstDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "typicalLow": {
+                        "type": "number"
+                    },
+                    "typicalHigh": {
+                        "type": "number"
+                    },
+                    "recent": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Sample"
+                        }
                     }
                 }
             },
@@ -27680,6 +27936,27 @@
                         "items": {
                             "$ref": "#/components/schemas/PaymentMethodAmount"
                         }
+                    },
+                    "whoYouPaid": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhoAmount"
+                        }
+                    },
+                    "unknownPayees": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "WhoAmount": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
                     }
                 }
             },

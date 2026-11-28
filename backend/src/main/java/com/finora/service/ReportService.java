@@ -169,7 +169,71 @@ public class ReportService {
                 unresolvedInflow, incomeByKind,
                 txnsForTotals.size(), FlowTotals.unresolvedInflowCount(txnsForTotals, flow), comparison,
                 coverage == null || coverage.completeFor(month),
-                savings.pct(), savings.gateReason(), biggestSpends, dailySpend, paymentMethods);
+                savings.pct(), savings.gateReason(), biggestSpends, dailySpend, paymentMethods,
+                whoYouPaid(txns, spend, byCategory, categoriesById),
+                unknownPayees == null ? 0 : unknownPayees.forMonth(userId, month).size());
+    }
+
+    /** "Tell us who"'s payees, for the card's count; setter-injected like ReportRows, so unit tests
+     *  that build this service by hand need no change. Unset counts none. */
+    private com.finora.transactions.UnknownPayees unknownPayees;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setUnknownPayees(com.finora.transactions.UnknownPayees unknownPayees) {
+        this.unknownPayees = unknownPayees;
+    }
+
+    private static final List<com.finora.util.CounterpartyType> WHO_ORDER = List.of(
+            com.finora.util.CounterpartyType.PERSON, com.finora.util.CounterpartyType.BUSINESS,
+            com.finora.util.CounterpartyType.FINANCIAL_INSTITUTION, com.finora.util.CounterpartyType.GOVERNMENT,
+            com.finora.util.CounterpartyType.UNKNOWN);
+
+    /**
+     * "Who you paid" (who-is-this design, section 9.1), from the category list's own rows and amounts:
+     * each category the list keeps shares its netted amount across counterparty types in proportion
+     * to its purchases, so the parts add up to the list's total exactly and none can be negative.
+     * A refund carries no reliable "who", so it reduces a category's parts in proportion rather than
+     * the type its own narration reads as. Rounded to the paisa, the remainder going to the largest
+     * part of that category.
+     */
+    private static List<ReportDto.WhoAmount> whoYouPaid(List<Transaction> txns, RefundNetting spend,
+                                                        Map<String, BigDecimal> byCategory,
+                                                        Map<UUID, Category> categoriesById) {
+        Map<String, Map<com.finora.util.CounterpartyType, BigDecimal>> purchasesByCategory = new java.util.HashMap<>();
+        for (Transaction t : txns) {
+            if (!spend.countsAsSpend(t) || t.getTxnType() != Transaction.Type.EXPENSE) continue;
+            BigDecimal amount = spend.spendAmount(t);
+            if (amount.signum() <= 0) continue;
+            String category = categoriesById.containsKey(t.getCategoryId())
+                    ? categoriesById.get(t.getCategoryId()).getName() : "Uncategorized";
+            purchasesByCategory.computeIfAbsent(category, k -> new java.util.EnumMap<>(com.finora.util.CounterpartyType.class))
+                    .merge(t.getCounterpartyType(), amount, BigDecimal::add);
+        }
+        Map<com.finora.util.CounterpartyType, BigDecimal> totals = new java.util.EnumMap<>(com.finora.util.CounterpartyType.class);
+        byCategory.forEach((category, kept) -> {
+            Map<com.finora.util.CounterpartyType, BigDecimal> purchases = purchasesByCategory.get(category);
+            if (purchases == null || purchases.isEmpty()) {
+                totals.merge(com.finora.util.CounterpartyType.UNKNOWN, kept, BigDecimal::add);
+                return;
+            }
+            BigDecimal bought = purchases.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal shared = BigDecimal.ZERO;
+            com.finora.util.CounterpartyType largest = null;
+            for (var e : purchases.entrySet()) {
+                BigDecimal share = kept.multiply(e.getValue()).divide(bought, 2, java.math.RoundingMode.HALF_EVEN);
+                totals.merge(e.getKey(), share, BigDecimal::add);
+                shared = shared.add(share);
+                if (largest == null || e.getValue().compareTo(purchases.get(largest)) > 0) largest = e.getKey();
+            }
+            BigDecimal remainder = kept.setScale(2, java.math.RoundingMode.HALF_EVEN).subtract(shared);
+            if (remainder.signum() != 0) totals.merge(largest, remainder, BigDecimal::add);
+        });
+        List<ReportDto.WhoAmount> parts = new java.util.ArrayList<>();
+        for (com.finora.util.CounterpartyType type : WHO_ORDER) {
+            BigDecimal amount = totals.get(type);
+            if (amount != null && amount.signum() > 0) parts.add(new ReportDto.WhoAmount(type.name(), amount));
+        }
+        return parts;
     }
 
     /**

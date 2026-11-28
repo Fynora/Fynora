@@ -875,7 +875,24 @@ public class DataExportService {
                 notifications, notificationPreferences, timeline, transactionLinks, statementExcludedRows,
                 merchantCategoryVotes, statementRefreshRuns, activityDays, spendingTracking, importFunnelDays,
                 activationAnswers, insightAcknowledgements, signupSource, invitePrompt, aiInsights, sharedPayments,
-                termsAcceptances, notificationPreferenceHistory, suspensionOf(user));
+                termsAcceptances, notificationPreferenceHistory, suspensionOf(user), counterpartyAnswersOf(userId));
+    }
+
+    /** The customer's "who is this?" answers; setter-injected so the unit tests that build this
+     *  service by hand need no change. Unset exports none. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
+    private List<com.finora.dto.DataExportDto.CounterpartyAnswerExportDto> counterpartyAnswersOf(UUID userId) {
+        if (counterpartyAnswerRepository == null) return List.of();
+        return counterpartyAnswerRepository.findByUserId(userId).stream()
+                .map(a -> new com.finora.dto.DataExportDto.CounterpartyAnswerExportDto(a.getId(), a.getCounterpartyKey(),
+                        a.getCounterpartyType().name(), a.getCreatedAt(), a.getUpdatedAt()))
+                .toList();
     }
 
     /** Privacy workstream 10: a suspended customer may download their data, and the suspension is
@@ -937,6 +954,7 @@ public class DataExportService {
             writeJsonEntry(zos, "merchant_category_corrections.json", bundle.merchantCategoryResolutions());
             writeJsonEntry(zos, "money_kinds.json", bundle.inflowKinds());
             writeJsonEntry(zos, "remembered_senders.json", bundle.senderInflowRules());
+            writeJsonEntry(zos, "counterparty_answers.json", bundle.counterpartyAnswers());
             writeJsonEntry(zos, "payment_kind_choices.json", bundle.paymentInflowChoices());
             writeJsonEntry(zos, "saved_statement_passwords.json", bundle.savedStatementPasswords());
             writeJsonEntry(zos, "feature_views.json", bundle.featureViews());
@@ -1095,6 +1113,7 @@ public class DataExportService {
                 new ManifestEntry("merchant_category_corrections.json", "Merchant-to-category mappings Fyn learned or you corrected.", bundle.merchantCategoryResolutions().size()),
                 new ManifestEntry("money_kinds.json", "The kinds you give money coming in (built-in and your own), and whether each counts as income.", bundle.inflowKinds().size()),
                 new ManifestEntry("remembered_senders.json", "Senders you told Finora how to treat every payment from.", bundle.senderInflowRules().size()),
+                new ManifestEntry("counterparty_answers.json", "Payees you told Finora who they are (a person, a shop, a bank or the government).", bundle.counterpartyAnswers().size()),
                 new ManifestEntry("payment_kind_choices.json", "Kinds you chose for a single payment.", bundle.paymentInflowChoices().size()),
                 new ManifestEntry("saved_statement_passwords.json", "Statements you let Finora keep the password for, and when you agreed -- never the password itself.", bundle.savedStatementPasswords().size()),
                 new ManifestEntry("feature_views.json", "How many times you've opened each tracked feature, and when you last did -- the count behind the Billing page's usage tile.", bundle.featureViews().size()),
@@ -1243,7 +1262,8 @@ public class DataExportService {
             com.finora.people.PeopleData.PeopleExport sharedPayments,
             List<com.finora.dto.DataExportDto.TermsAcceptanceExportDto> termsAcceptances,
             List<com.finora.dto.DataExportDto.NotificationPreferenceChangeExportDto> notificationPreferenceHistory,
-            List<com.finora.dto.DataExportDto.SuspensionExportDto> suspension
+            List<com.finora.dto.DataExportDto.SuspensionExportDto> suspension,
+            List<com.finora.dto.DataExportDto.CounterpartyAnswerExportDto> counterpartyAnswers
     ) {}
 
     /** An {@code imports/} entry to write: just enough for {@link #writeZip} to re-fetch the row

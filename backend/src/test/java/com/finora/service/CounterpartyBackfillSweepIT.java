@@ -297,6 +297,56 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
         assertThat(reload(neighbour).getCounterpartyClassifierVersion()).isEqualTo(CounterpartyClassifier.VERSION);
     }
 
+    // --- the customer's answer (who-is-this design, section 7) --------------------------------
+
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Test
+    void aFlaggedRowBelowTheCurrentVersionIsNeverRetyped() {
+        UUID id = seedUntyped("UPI-SUNIL VERMA-sampleuser@ybl-REF89");
+        jdbcTemplate.update("""
+                UPDATE transactions SET counterparty_type = 'GOVERNMENT', counterparty_type_set_by_customer = true,
+                       counterparty_classifier_version = ? WHERE id = ?""", (short) (CounterpartyClassifier.VERSION - 1), id);
+
+        drain();
+
+        Transaction row = reload(id);
+        assertThat(row.getCounterpartyType()).isEqualTo(CounterpartyType.GOVERNMENT);
+        assertThat(row.isCounterpartyTypeSetByCustomer()).isTrue();
+        assertThat(row.getCounterpartyClassifierVersion()).isEqualTo((short) (CounterpartyClassifier.VERSION - 1));
+    }
+
+    @Test
+    void aRowRekeyedOntoAnAnsweredKeyTakesTheAnswer() {
+        String narration = "UPI-SUNIL VERMA-sampleuser@ybl-REF90";
+        com.finora.util.CounterpartyTyping auto = com.finora.util.CounterpartyTyping.of(narration);
+        jdbcTemplate.update("INSERT INTO user_counterparty_answers (user_id, counterparty_key, counterparty_type) VALUES (?, ?, 'GOVERNMENT')",
+                userId, auto.key());
+        UUID id = seedUntyped(narration);
+
+        drain();
+
+        Transaction row = reload(id);
+        assertThat(row.getCounterpartyType()).isEqualTo(CounterpartyType.GOVERNMENT);
+        assertThat(row.isCounterpartyTypeSetByCustomer()).isTrue();
+        assertThat(row.getCounterpartyKey()).isEqualTo(auto.key());
+    }
+
+    @Test
+    void aRowFlaggedBetweenDiscoveryAndWriteIsNotOverwritten() {
+        UUID id = seedUntyped("UPI-SUNIL VERMA-sampleuser@ybl-REF91");
+        jdbcTemplate.update("UPDATE transactions SET counterparty_type = 'GOVERNMENT', counterparty_type_set_by_customer = true WHERE id = ?", id);
+
+        Integer updated = new org.springframework.transaction.support.TransactionTemplate(transactionManager).execute(s ->
+                transactionRepository.applyCounterpartyTyping(id, CounterpartyType.PERSON, "vpa:sampleuser",
+                        CounterpartyClassifier.VERSION, false));
+
+        assertThat(updated).isZero();
+        assertThat(reload(id).getCounterpartyType()).isEqualTo(CounterpartyType.GOVERNMENT);
+    }
+
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     // --- helpers -----------------------------------------------------------------------------
 
     /**

@@ -40,6 +40,12 @@ public class QuickSortController {
         return ApiResponse.ok(batch);
     }
 
+    /** "Tell us who" from the Reports card: payees nothing says who they are, for {@code month} (YYYY-MM). */
+    @GetMapping("/who")
+    public ApiResponse<QuickSortDto.WhoBatch> who(@RequestParam String month, @RequestParam(defaultValue = "0") int skip) {
+        return ApiResponse.ok(quickSortService.whoBatch(currentUser.id(), java.time.YearMonth.parse(month), Math.max(skip, 0)));
+    }
+
     @PostMapping("/answer")
     public ApiResponse<QuickSortDto.AnswerResult> answer(@Valid @RequestBody QuickSortDto.AnswerRequest request) {
         return ApiResponse.ok(quickSortService.answer(currentUser.id(), request));

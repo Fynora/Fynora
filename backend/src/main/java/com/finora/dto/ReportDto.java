@@ -53,9 +53,19 @@ public record ReportDto(
          * UNIDENTIFIED is the spending whose wording names no method; it is listed, not hidden, so
          * a client can say how much of the month the other rows cover. Empty when nothing was spent.
          * A method whose refunds exceed its purchases is dropped, as a category is. */
-        List<PaymentMethodAmount> paymentMethods
+        List<PaymentMethodAmount> paymentMethods,
+        /* "Who you paid" (who-is-this design, section 9.1): the category list's total, split by who was
+         * on the other side. Each category the list shows shares its amount across counterparty types
+         * in proportion to its purchases, so the parts always add up to the category list's total and
+         * none is negative. Order: PERSON, BUSINESS, FINANCIAL_INSTITUTION, GOVERNMENT, UNKNOWN; a type
+         * with nothing is left out. Empty when nothing was spent. */
+        List<WhoAmount> whoYouPaid,
+        /* How many payees "Tell us who" would list for this month (UnknownPayees). */
+        int unknownPayees
 ) {
     public record CategoryAmount(String category, BigDecimal amount) {}
+    /** @param type a CounterpartyType name. A client shows a type it does not know under "Not sure". */
+    public record WhoAmount(String type, BigDecimal amount) {}
     /** @param method a PaymentMethod name: UPI, CARD, BANK_TRANSFER, CASH, CHEQUE, AUTO_DEBIT, WALLET
      *                or UNIDENTIFIED. A client shows a code it does not know under a generic label. */
     public record PaymentMethodAmount(String method, BigDecimal amount) {}

@@ -119,6 +119,14 @@ public class Transaction extends BaseEntity {
     private Short counterpartyClassifierVersion;
 
     /**
+     * True when {@link #counterpartyType} is the customer's own answer, not the classifier's (V341).
+     * Every writer leaves a flagged type alone -- see {@link #applyCounterpartyTyping} and the
+     * backfill sweep's query -- the same role {@link #categoryManuallySet} plays for the category.
+     */
+    @Column(name = "counterparty_type_set_by_customer", nullable = false)
+    private boolean counterpartyTypeSetByCustomer;
+
+    /**
      * Which revision of the category-suggestion rules last examined this row
      * ({@link com.finora.service.CategorizationService#SUGGESTION_VERSION}). 0 for a row never
      * re-checked, including every new row: the sweep re-checks a waiting row once even when it was
@@ -437,13 +445,35 @@ public class Transaction extends BaseEntity {
      * backfill sweep uses -- so a row cannot be typed one way at import, another way when created by
      * hand, and a third way when backfilled. See that class for why the shared piece is a value
      * object rather than this method.
+     *
+     * <p>The customer's answer wins (who-is-this design, section 7):
+     * <ol>
+     *   <li>a saved answer for the derived key types the row and flags it;</li>
+     *   <li>otherwise a flagged row whose key did not change keeps its type -- a one-row answer on a
+     *       key too weak to save an answer for;</li>
+     *   <li>otherwise the derived type, and the flag clears.</li>
+     * </ol>
+     *
+     * @param answers the user's saved answers, loaded once by the caller; {@link
+     *                com.finora.util.CounterpartyAnswers#NONE} when there are none to consult
      */
-    public void applyCounterpartyTyping(String description) {
+    public void applyCounterpartyTyping(String description, com.finora.util.CounterpartyAnswers answers) {
         com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
-        this.counterpartyType = typing.type();
+        var answered = answers.forKey(typing.key());
+        boolean keyUnchanged = java.util.Objects.equals(this.counterpartyKey, typing.key());
+        if (answered.isPresent()) {
+            this.counterpartyType = answered.get();
+            this.counterpartyTypeSetByCustomer = true;
+        } else if (!(this.counterpartyTypeSetByCustomer && keyUnchanged)) {
+            this.counterpartyType = typing.type();
+            this.counterpartyTypeSetByCustomer = false;
+        }
         this.counterpartyKey = typing.key();
         this.counterpartyClassifierVersion = typing.version();
     }
+
+    public boolean isCounterpartyTypeSetByCustomer() { return counterpartyTypeSetByCustomer; }
+    public void setCounterpartyTypeSetByCustomer(boolean v) { this.counterpartyTypeSetByCustomer = v; }
 
     public UUID getMerchantId() { return merchantId; }
     public void setMerchantId(UUID merchantId) { this.merchantId = merchantId; }

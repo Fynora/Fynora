@@ -1102,7 +1102,7 @@ class TransactionServiceTest {
         // and a stale counterparty would be permanent.
         UUID txnId = UUID.randomUUID();
         Transaction existing = ownedTransaction(txnId, userId);
-        existing.applyCounterpartyTyping("UPI-PAYTMQR281005-mer@paytm-REF91");
+        existing.applyCounterpartyTyping("UPI-PAYTMQR281005-mer@paytm-REF91", com.finora.util.CounterpartyAnswers.NONE);
         assertThat(existing.getCounterpartyType()).isEqualTo(com.finora.util.CounterpartyType.BUSINESS);
         when(transactionRepository.findById(txnId)).thenReturn(Optional.of(existing));
 
@@ -1120,7 +1120,7 @@ class TransactionServiceTest {
         // and must not cause a re-derivation that could differ from what is stored.
         UUID txnId = UUID.randomUUID();
         Transaction existing = ownedTransaction(txnId, userId);
-        existing.applyCounterpartyTyping("UPI-PAYTMQR281005-mer@paytm-REF93");
+        existing.applyCounterpartyTyping("UPI-PAYTMQR281005-mer@paytm-REF93", com.finora.util.CounterpartyAnswers.NONE);
         when(transactionRepository.findById(txnId)).thenReturn(Optional.of(existing));
 
         var req = new TransactionDto.UpdateRequest(null, null, null, null, null, null,
