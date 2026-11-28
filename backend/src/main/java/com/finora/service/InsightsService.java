@@ -480,8 +480,12 @@ public class InsightsService {
         RefundNetting spend = refunds.withUnlinkedOffsets(reportable, inflowChoices.contextFor(userId, accounts, categories));
         List<Transaction> txns = reportable.stream().filter(spend::countsAsSpend).toList();
 
+        // No spending at all is "nothing yet" only when nothing was answered either: a user whose every
+        // payment out is money lent (or paid back) has data, and sees that month as a quiet one.
+        String answeredMonth = null;
         if (txns.stream().noneMatch(t -> t.getTxnType() == Transaction.Type.EXPENSE)) {
-            return Optional.empty();
+            answeredMonth = reportRows.latestMonthWithPeopleAnswers(userId, all);
+            if (answeredMonth == null) return Optional.empty();
         }
 
         Map<UUID, Category> categoriesById = categories.stream()
@@ -491,7 +495,8 @@ public class InsightsService {
         // that empty month the one these insights describe.
         List<String> months = txns.stream().filter(t -> t.getTxnType() == Transaction.Type.EXPENSE)
                 .map(t -> YearMonth.from(t.getTxnDate()).toString()).distinct().sorted().toList();
-        String currentMonth = requestedMonth != null ? requestedMonth : months.get(months.size() - 1);
+        String currentMonth = requestedMonth != null ? requestedMonth
+                : months.isEmpty() ? answeredMonth : months.get(months.size() - 1);
         boolean reportingMonthIsCurrent =
                 currentMonth.equals(YearMonth.now(UserZone.forUser(userRepository, userId)).toString());
         // Generalized from a `months.size() > 1 ? months.subList(...) : List.of()` index-based

@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PeopleServiceIT extends AbstractIntegrationTest {
 
     @Autowired private PeopleService people;
+    @Autowired private com.finora.service.InsightsService insightsService;
     @Autowired private ReportService reportService;
     @Autowired private com.finora.inflow.InflowKindService inflowKindService;
     @Autowired private UserRepository userRepository;
@@ -129,6 +130,73 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         Transaction credit = txn(Transaction.Type.INCOME, 500, "cut:abc", null);
         assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK)))
                 .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_ONE_PAYEE));
+    }
+
+    /** A user whose only expense is a payment answered as lent has data: Insights shows that month
+     *  as a quiet one (nothing spent), not "Upload or add transactions", and names the month so the
+     *  apps show it rather than their empty screen. */
+    @Test
+    void insightsShowAQuietMonthWhenEveryExpenseIsLent() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+
+        com.finora.dto.InsightsDto insights = insightsService.build(userId, null);
+
+        assertThat(insights.sentences()).noneMatch(s -> s.contains("Upload or add transactions"));
+        assertThat(insights.sentences()).anyMatch(s -> s.contains("total spend was ₹0 across 0 categories"));
+        assertThat(insights.reportingMonth()).isEqualTo(month.toString());
+    }
+
+    /** Paying back what the user borrowed is not spending either: the same quiet month, not the prompt. */
+    @Test
+    void insightsShowAQuietMonthWhenEveryExpenseIsPayingBack() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 800, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+        Transaction repaid = txn(Transaction.Type.EXPENSE, 800, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(repaid.getId(), LoanEntry.Direction.REPAID));
+
+        com.finora.dto.InsightsDto insights = insightsService.build(userId, null);
+
+        assertThat(insights.sentences()).noneMatch(s -> s.contains("Upload or add transactions"));
+        assertThat(insights.reportingMonth()).isEqualTo(month.toString());
+    }
+
+    /** A month the user picks is shown as that month, quiet, even when their only expense (lent) is in
+     *  another month. */
+    @Test
+    void insightsShowAPickedMonthQuietlyWhenEveryExpenseIsLent() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        String earlier = month.minusMonths(2).toString();
+
+        com.finora.dto.InsightsDto insights = insightsService.build(userId, earlier);
+
+        assertThat(insights.sentences()).noneMatch(s -> s.contains("Upload or add transactions"));
+        assertThat(insights.reportingMonth()).isEqualTo(earlier);
+    }
+
+    /** The same for a bill the user's share covers in full: the flatmate paid it all back. */
+    @Test
+    void insightsShowAQuietMonthWhenEveryBillIsFullyShared() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:flatmate.a", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+
+        com.finora.dto.InsightsDto insights = insightsService.build(userId, null);
+
+        assertThat(insights.sentences()).noneMatch(s -> s.contains("Upload or add transactions"));
+        assertThat(insights.reportingMonth()).isEqualTo(month.toString());
+    }
+
+    /** With no expenses at all, the prompt to upload stays: nothing here was answered. */
+    @Test
+    void insightsStillPromptAnUploadWithNoExpensesAtAll() {
+        txn(Transaction.Type.INCOME, 5000, "vpa:friend.k", null);
+
+        com.finora.dto.InsightsDto insights = insightsService.build(userId, null);
+
+        assertThat(insights.sentences()).containsExactly("Upload or add transactions to see spending insights.");
+        assertThat(insights.reportingMonth()).isNull();
     }
 
     @Test

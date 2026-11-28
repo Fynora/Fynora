@@ -60,6 +60,18 @@ public class ReportRows {
         return RefundNetting.reportable(dated, excluded);
     }
 
+    /** The newest month ({@code yyyy-MM}) holding a payment out that the user answered as money with
+     *  people (lent, or paying back what they borrowed), so it is in no figure; {@code null} if none.
+     *  A user whose every expense is such an answer still has a month to show, a quiet one. */
+    public String latestMonthWithPeopleAnswers(UUID userId, Collection<Transaction> rows) {
+        Set<UUID> dropped = ledger(userId).droppedIds();
+        if (dropped.isEmpty()) return null;
+        return notInTheFuture(userId, rows).stream()
+                .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && dropped.contains(t.getId()))
+                .map(t -> java.time.YearMonth.from(t.getTxnDate()).toString())
+                .max(String::compareTo).orElse(null);
+    }
+
     /** {@link RefundNetting#from} over {@code refundSource}, with the shares netted off their bills. A
      *  refund dated in the future offsets nothing yet: it is left out like any other such row. */
     public RefundNetting netting(UUID userId, Collection<Transaction> refundSource) {

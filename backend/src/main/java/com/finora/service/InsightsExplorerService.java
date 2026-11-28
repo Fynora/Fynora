@@ -59,8 +59,8 @@ public class InsightsExplorerService {
                 topMerchant(currentMonthTxns, pipeline.refunds())));
     }
 
-    /** {@code currentMonthTxns} always has at least one row -- {@code currentMonth} is by
-     *  construction the month of the newest transaction in the pipeline's reportable set. */
+    /** {@code currentMonthTxns} can be empty: a user whose every payment out is money lent still
+     *  gets that month (a quiet one), and the total is then zero across no categories. */
     private InsightsExplorerDto.TotalSpend totalSpend(List<Transaction> currentMonthTxns,
                                                         Map<UUID, Category> categoriesById, RefundNetting refunds) {
         List<InsightsExplorerDto.TracedTransaction> traced = currentMonthTxns.stream()
