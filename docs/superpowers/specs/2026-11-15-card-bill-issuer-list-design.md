@@ -144,7 +144,11 @@ bills (credit lines, insurance). Whether either occurs in production was not est
 - **Not a card bill when a cut name is followed by another word.** A cut payee ("Cred", "Credit",
   "Credit Ca") ends the name, so "ICICI Bank Credit Line" (a credit line repaid) and "HDFC Bank Credit
   Shield" (an insurance premium) are no longer read as card bills. The whole "Credit Card(s)" may be
-  followed by anything.
+  followed by anything. "Further word" means in the same field: a hyphen or slash starts the next
+  field of a net-banking layout ("... CREDIT CA-NETBANK, MUM-..."), so this one test reads the
+  narration with its punctuation kept (no-break spaces count as spaces), and a bank's "Ltd" may sit
+  before the product. Found in review: read on the normalized text, the hyphen was gone and such a
+  net-banking card bill stopped matching.
 - **The listed issuers by their printed names**: "IDFC FIRST Bank", "Citibank", "Bank of Baroda",
   "Union Bank of India", "Punjab National Bank", "AU Small Finance Bank"; and the card companies two
   of them bill through, "SBI Card" ("SBI Cards and Payment Services") and "BOBCARD". A debit card's

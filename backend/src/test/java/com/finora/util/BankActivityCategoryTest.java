@@ -314,6 +314,23 @@ class BankActivityCategoryTest {
         }
     }
 
+    // Review of the follow-up: a further word is one in the same field. A hyphen or slash starts the
+    // next field of a net-banking layout ("-NETBANK, MUM-"), which says nothing about the payee; and a
+    // bank's name may carry "Ltd" before the product.
+    @Test
+    void aCutNameEndingItsField_isStillACardBill_andABanksLtdIsSkipped() {
+        for (String narration : new String[] {
+                "NEFT DR-UTIB0XXXXXX-AXIS BANK CREDIT CA-NETBANK, MUM-100000000001-BILL",
+                "IMPS-100000000001-ICICI BANK CRED-SAMPLE BRANCH",
+                "NEFT DR-HDFC0XXXXXX-HDFC BANK LTD CREDIT CARD-NETBANK-100000000001",
+                // A no-break space between the words, as a PDF can print it; a hyphenated card company.
+                "UPI/ICICI\u00A0Bank\u00A0Cred/100000000001/Sent using Paytm",
+                "UPI/SBI-CARD/100000000001/Payment"}) {
+            assertThat(BankActivityCategory.paysCardBill(narration)).as(narration).isTrue();
+            assertThat(of(narration, EXPENSE)).as(narration).isEqualTo("Transfer");
+        }
+    }
+
     // Follow-up 2026-11-27: a cut name ends the payee, so a further word means another product.
     @Test
     void issuerCardBill_aCutFollowedByAnotherWord_isNotOne() {

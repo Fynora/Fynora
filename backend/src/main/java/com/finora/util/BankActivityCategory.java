@@ -101,14 +101,17 @@ public final class BankActivityCategory {
      * Spec docs/superpowers/specs/2026-11-15-card-bill-issuer-list-design.md.
      *
      * <p>2026-11-27 (follow-up, Sid: "do this"): a cut name is the end of the payee, so no other word
-     * may follow it -- "ICICI Bank Credit Line" (a credit line repaid) and "HDFC Bank Credit Shield"
-     * (an insurance premium) are not card bills, while the whole "Credit Card" may be followed by
-     * anything. And the listed banks by the names they print in full: "IDFC FIRST Bank", "Citibank",
-     * "Bank of Baroda", "Union Bank of India", "Punjab National Bank", "AU Small Finance Bank".
+     * may follow it in the same field -- "ICICI Bank Credit Line" (a credit line repaid) and "HDFC
+     * Bank Credit Shield" (an insurance premium) are not card bills, while the whole "Credit Card"
+     * may be followed by anything. A hyphen or slash starts the next field ("... CREDIT CA-NETBANK,
+     * MUM-..." in a net-banking layout), so this reads the narration with its punctuation kept, not
+     * the normalized text, where that hyphen is gone. The bank's name may carry "Ltd". And the listed
+     * banks by the names they print in full: "IDFC FIRST Bank", "Citibank", "Bank of Baroda", "Union
+     * Bank of India", "Punjab National Bank", "AU Small Finance Bank".
      */
     // "<issuer> Bank ..." for these; the three after them print the bank's name without that form.
     private static final String ISSUER_BANK = "(?:icici|hdfc|sbi|axis|idfc|idfc first|yes|kotak|indusind|rbl|federal"
-            + "|hsbc|citi|idbi|canara|pnb|punjab national|union|bob|au|au small finance) bank";
+            + "|hsbc|citi|idbi|canara|pnb|punjab national|union|bob|au|au small finance) bank(?: ltd| limited)?";
     private static final Pattern ISSUER_CARD_BILL = Pattern.compile(
             "\\b(?:" + ISSUER_BANK + "|bank of baroda|union bank of india|citibank)"
                     + " (?:credit cards?\\b|cred(?:i(?:t(?: c(?:a(?:r)?)?)?)?)?(?![a-z])(?! [a-z]))");
@@ -117,7 +120,7 @@ public final class BankActivityCategory {
      * are run by "SBI Card" ("SBI Cards and Payment Services", UPI "sbicard"), Bank of Baroda's by
      * "BOBCARD". A bare "card" is never enough: these names, not the word, are the evidence.
      */
-    private static final Pattern CARD_COMPANY = Pattern.compile("\\b(?:sbi ?cards?|bob ?card)\\b");
+    private static final Pattern CARD_COMPANY = Pattern.compile("\\b(?:sbi[ -]?cards?|bob[ -]?card)\\b");
     // A debit card's own line ("ATM WDL ... SBI CARD", "POS ... DEBIT CARD") names the card used, not a bill.
     private static final Pattern DEBIT_CARD_USE = Pattern.compile("\\b(?:atm|pos|debit card)\\b");
     private static final Pattern MASKED_CARD_NUMBER = Pattern.compile("\\b\\d{4,6}[Xx*]{4,8}\\d{4}\\b");
@@ -200,20 +203,24 @@ public final class BankActivityCategory {
 
     private static boolean namesCardBillPaid(String normalized, String description) {
         return CARD_BILL_PAID.matcher(normalized).find()
-                || namesCardIssuer(normalized)
+                || namesCardIssuer(description)
                 || (NET_BANKING_BILL_PAY.matcher(normalized).find() && MASKED_CARD_NUMBER.matcher(description).find());
     }
 
     /**
-     * Whether normalized text names a credit card itself as the payee -- an issuer's card ("ICICI Bank
-     * Cred...") or a card company ("SBI Card"). Only a card is ever paid under such a name, so
-     * CounterpartyClassifier and PersonToPersonTransferDetector read it as the card issuer, never a
-     * person: "SBI Card" is two words, and was taken for someone's name.
+     * Whether a narration, or its payee part, names a credit card itself as the payee -- an issuer's
+     * card ("ICICI Bank Cred...") or a card company ("SBI Card"). Only a card is ever paid under such
+     * a name, so CounterpartyClassifier and PersonToPersonTransferDetector read it as the card issuer,
+     * never a person: "SBI Card" is two words, and was taken for someone's name. Takes the raw text:
+     * the issuer test needs its field separators (see ISSUER_CARD_BILL).
      */
-    public static boolean namesCardIssuer(String normalized) {
-        return normalized != null
-                && (ISSUER_CARD_BILL.matcher(normalized).find()
-                        || (CARD_COMPANY.matcher(normalized).find() && !DEBIT_CARD_USE.matcher(normalized).find()));
+    public static boolean namesCardIssuer(String text) {
+        if (text == null || text.isBlank()) return false;
+        // Lower case and single spaces, punctuation kept: "-" and "/" still end a field.
+        // \p{Z} too: a PDF can print a no-break space between the words of a name.
+        String fields = text.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s\\p{Z}_]+", " ");
+        return ISSUER_CARD_BILL.matcher(fields).find()
+                || (CARD_COMPANY.matcher(fields).find() && !DEBIT_CARD_USE.matcher(CategoryRules.normalize(text)).find());
     }
 
     /** Whether {@code text} -- a narration, or a field of one -- reads as one of the bank's interest credits. */

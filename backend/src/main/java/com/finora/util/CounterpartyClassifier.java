@@ -216,7 +216,7 @@ public final class CounterpartyClassifier {
 
         if (FINANCIAL_MECHANISM.matcher(text).find()) return CounterpartyType.FINANCIAL_INSTITUTION;
         // A credit card named as the payee is its issuer, however name-like ("SBI Card").
-        if (BankActivityCategory.namesCardIssuer(CategoryRules.normalize(text))) return CounterpartyType.FINANCIAL_INSTITUTION;
+        if (BankActivityCategory.namesCardIssuer(text)) return CounterpartyType.FINANCIAL_INSTITUTION;
         if (namesGovernmentBody(text)) return CounterpartyType.GOVERNMENT;
         if (matchesOutsideIssuerPrefix(FINANCIAL_ENTITY, text, markerStart)) return CounterpartyType.FINANCIAL_INSTITUTION;
 

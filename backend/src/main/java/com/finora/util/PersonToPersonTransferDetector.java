@@ -375,7 +375,7 @@ public final class PersonToPersonTransferDetector {
         // A fee paid to the state, however person-shaped its payee line (a portal's own 3-word name).
         if (CounterpartyClassifier.namesGovernmentBody(text)) return false;
         // A credit card named as the payee ("SBI Card", "ICICI Bank Cred..."): a card bill, not a person.
-        if (BankActivityCategory.namesCardIssuer(CategoryRules.normalize(text))) return false;
+        if (BankActivityCategory.namesCardIssuer(text)) return false;
 
         Matcher marker = TRANSFER_MARKER.matcher(text);
         if (!marker.find()) return false;
