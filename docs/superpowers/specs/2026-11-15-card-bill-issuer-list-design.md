@@ -116,3 +116,25 @@ payments in each reader. Every reader then agrees, including the Ledger badge.
 ## Left to the builder
 
 - Where exactly the pattern sits in `BankActivityCategory`, and the test layout.
+
+## Follow-up (2026-11-27, break-test of #2570; Sid: "Fix 1 and 2")
+
+Two gaps, measured with reconciliation against a card statement on real Postgres:
+
+1. **An issuer-named bill could not link to the card statement it pays.** Reconciliation's card-payment
+   evidence (`ReconciliationService.hasCardPaymentEvidence`) did not know these shapes. Paytm's
+   "UPI/ICICI Bank Cred/..." linked only when paid to the exact amount (through the "cred" rail);
+   a part payment, net banking's ".../ICICI BANK CREDIT CA/..." and "<issuer> Bank Credit Card"
+   never linked. An unlinked bill stays in spending, so with the card statement imported the month
+   was counted twice while the row read "Transfer". Now whatever `BankActivityCategory.paysCardBill`
+   reads as a card bill is card-payment evidence, as strong as "credit card payment". The other
+   conditions are unchanged: the bill's window, the amount rules, and with two cards a part payment
+   must name its card.
+2. **A bill linked to its card statement kept "needs review".** The flag-clearing above covered
+   own-account transfers (`setTransfer`), not CC_PAYMENT links. `Transaction.setCardBillLinked` now
+   does the same for them, kept by reconciliation at the end of every run from the live links (the
+   same test spending uses). Migration V340 adds `card_bill_linked` and
+   `review_cleared_by_card_bill_link` and marks the rows already linked.
+
+Not changed: issuers missing from the list, and narrations the list may catch that are not card
+bills (credit lines, insurance). Whether either occurs in production was not established.
