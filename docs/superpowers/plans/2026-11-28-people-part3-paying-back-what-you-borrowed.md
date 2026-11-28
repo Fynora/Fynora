@@ -15,7 +15,7 @@
 - Older installed apps: new fields optional, endpoints keep their shape. **Older apps must never receive a suggestion kind they don't know:** in both apps `PeopleQuestion` / `PeopleLookAtRow` switch on `kind` with no default, so `choices.map` throws on an unknown kind and takes down Insights.
 - "They let it go" for a debt the user owes is not included (D2).
 - Ledger rule (spec): `REPAID` mirrors `PAID_BACK`. It moves a balance the user owes toward zero, and past zero the excess counts the other way. With nothing owed it does not touch the balance. The payment still leaves spending.
-- Migration takes the next free Flyway version after fetching main at build time (V341 at planning, on main 560847536).
+- Migration takes the next free Flyway version after fetching main at build time (V341 at planning; renumbered V342 because open PR #2663 took V341).
 - Web and phone change together. Phone changes are JavaScript only.
 - Figures verified at value level: borrow → repay → balance and spending before/after; settle in cash when owing.
 - Commit scopes: backend / web / mobile / shared. Subjects lower-case. No AI trailer.
@@ -33,7 +33,7 @@
 ### Task 1: Ledger rules (backend)
 
 **Files:**
-- Create: `backend/src/main/resources/db/migration/V341__loan_entry_cash_side_and_repay_kinds.sql`
+- Create: `backend/src/main/resources/db/migration/V342__loan_entry_cash_side_and_repay_kinds.sql`
 - Modify: `backend/src/main/java/com/finora/entity/LoanEntry.java`, `backend/src/main/java/com/finora/people/PeopleLedger.java`, `backend/src/main/java/com/finora/people/PeopleData.java` (export gains `cashFromUser`)
 - Test: `backend/src/test/java/com/finora/people/PeopleLedgerTest.java`
 
