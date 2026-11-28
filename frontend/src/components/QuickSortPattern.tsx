@@ -16,7 +16,9 @@ function rupees(n: number) {
  * carries no pattern, so callers keep their own fallback line. Key it on the question so a new question
  * starts closed.
  */
-export function QuickSortPattern({ question }: { question: QuickSortQuestion }) {
+/** @param showWaiting false where the payee's rows may already be sorted ("Tell us who"), so
+ *  "N waiting" would be wrong */
+export function QuickSortPattern({ question, showWaiting = true }: { question: QuickSortQuestion; showWaiting?: boolean }) {
   const [open, setOpen] = useState(false);
   const line = patternLine(question);
   if (!line) return null;
@@ -30,7 +32,7 @@ export function QuickSortPattern({ question }: { question: QuickSortQuestion }) 
         <ChevronDown size={12} aria-hidden="true" className={open ? 'rotate-180' : undefined} />
       </button>
       {/* What one answer files: the waiting payments, which the line above no longer counts. */}
-      <p>{question.payments} waiting · {rupees(question.total)}</p>
+      {showWaiting && <p>{question.payments} waiting · {rupees(question.total)}</p>}
       {open && (
         <div className="mt-1 space-y-1">
           <ul className="space-y-0.5">

@@ -245,6 +245,36 @@ public class MerchantLearningService {
         return new LearningResult(learningRepository.findByUserIdAndMerchantId(userId, merchantId), undoEntry);
     }
 
+    /**
+     * Withdraws one category from a merchant's learned distribution: the pair is deleted and the
+     * rest re-weighted, as {@link #undo} does when a count reaches zero. For a learning the engine
+     * made, not a person: CategorySuggestionSweepService's second phase calls it for the "Transfer"
+     * a confirmed import taught from the loose card-bill rule (#2570 to #2659). Recorded as UNDONE
+     * with the category it removed. Returns whether there was such a pair.
+     */
+    @Transactional
+    public boolean forgetCategory(UUID userId, UUID merchantId, UUID categoryId) {
+        List<MerchantCategoryLearning> pairs = learningRepository.findByUserIdAndMerchantId(userId, merchantId);
+        Optional<MerchantCategoryLearning> target = pairs.stream()
+                .filter(p -> p.getCategoryId().equals(categoryId))
+                .findFirst();
+        if (target.isEmpty()) return false;
+        pairs.remove(target.get());
+        learningRepository.delete(target.get());
+        recomputeAndSave(pairs);
+
+        MerchantLearningAudit entry = new MerchantLearningAudit();
+        entry.setMerchantId(merchantId);
+        entry.setUserId(userId);
+        entry.setAction(MerchantLearningAudit.Action.UNDONE);
+        entry.setPreviousCategoryId(categoryId);
+        entry.setNewCategoryId(null);
+        auditRepository.save(entry);
+        auditService.record(userId, "MERCHANT_LEARNING_WITHDRAWN", "Merchant", merchantId,
+                Map.of("reason", "taught by the loose card-bill rule"));
+        return true;
+    }
+
     public List<MerchantCategoryLearning> distributionFor(UUID userId, UUID merchantId) {
         return learningRepository.findByUserIdAndMerchantId(userId, merchantId);
     }

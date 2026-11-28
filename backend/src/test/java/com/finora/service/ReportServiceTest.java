@@ -1252,4 +1252,117 @@ class ReportServiceTest {
         assertThat(reportService.trend(userId, null, 6)).isEmpty();
         verify(transactionRepository, never()).findByUserIdAndTxnDateBetweenAndAccountIdIn(any(), any(), any(), any());
     }
+
+    // ---- "Who you paid" (who-is-this design, section 9.1): the category list's rows, split by who ----
+
+    private final java.util.Map<String, UUID> whoCategoryIds = new java.util.HashMap<>();
+
+    private UUID whoCategory(String name) {
+        return whoCategoryIds.computeIfAbsent(name, n -> {
+            com.finora.entity.Category c = new com.finora.entity.Category();
+            UUID id = UUID.randomUUID();
+            ReflectionTestUtils.setField(c, "id", id);
+            c.setUserId(userId);
+            c.setName(n);
+            List<com.finora.entity.Category> all = new java.util.ArrayList<>(categoryRepository.findByUserId(userId));
+            all.add(c);
+            when(categoryRepository.findByUserId(any())).thenReturn(all);
+            return id;
+        });
+    }
+
+    private Transaction paid(String amount, String category, com.finora.util.CounterpartyType who) {
+        Transaction t = purchase(amount, LocalDate.of(2026, 7, 15), "Payee", null);
+        t.setCategoryId(whoCategory(category));
+        t.setCounterpartyType(who);
+        return t;
+    }
+
+    private Transaction refunded(String amount, String category) {
+        Transaction t = unlinkedRefund(amount);
+        t.setCategoryId(whoCategory(category));
+        return t;
+    }
+
+    private static BigDecimal sum(List<ReportDto.WhoAmount> parts) {
+        return parts.stream().map(ReportDto.WhoAmount::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal categoriesTotal(ReportDto report) {
+        return report.categories().stream().map(ReportDto.CategoryAmount::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal part(ReportDto report, String type) {
+        return report.whoYouPaid().stream().filter(w -> w.type().equals(type)).map(ReportDto.WhoAmount::amount)
+                .findFirst().orElse(null);
+    }
+
+    @Test
+    void whoYouPaidTotalsTheCategoryTotal() {
+        ReportDto report = reportOf(
+                paid("500.00", "Rent", com.finora.util.CounterpartyType.PERSON),
+                paid("300.00", "Groceries", com.finora.util.CounterpartyType.BUSINESS),
+                paid("200.00", "Rent", com.finora.util.CounterpartyType.UNKNOWN));
+
+        assertThat(sum(report.whoYouPaid())).isEqualByComparingTo(categoriesTotal(report));
+        assertThat(report.whoYouPaid()).extracting(ReportDto.WhoAmount::type).containsExactly("PERSON", "BUSINESS", "UNKNOWN");
+        assertThat(part(report, "PERSON")).isEqualByComparingTo("500.00");
+        assertThat(part(report, "BUSINESS")).isEqualByComparingTo("300.00");
+        assertThat(part(report, "UNKNOWN")).isEqualByComparingTo("200.00");
+    }
+
+    @Test
+    void aCategoryCancelledByRefundsIsLeftOutOfBoth() {
+        ReportDto report = reportOf(
+                paid("500.00", "Rent", com.finora.util.CounterpartyType.PERSON),
+                paid("100.00", "Electronics", com.finora.util.CounterpartyType.BUSINESS),
+                refunded("300.00", "Electronics"));
+
+        assertThat(report.categories()).extracting(ReportDto.CategoryAmount::category).containsExactly("Rent");
+        assertThat(report.whoYouPaid()).extracting(ReportDto.WhoAmount::type).containsExactly("PERSON");
+        assertThat(sum(report.whoYouPaid())).isEqualByComparingTo(categoriesTotal(report));
+    }
+
+    @Test
+    void aRefundInAMixedCategoryReducesItsPartsInProportionAndNoPartGoesNegative() {
+        ReportDto report = reportOf(
+                paid("600.00", "Shopping", com.finora.util.CounterpartyType.PERSON),
+                paid("200.00", "Shopping", com.finora.util.CounterpartyType.BUSINESS),
+                refunded("400.00", "Shopping"));
+
+        assertThat(categoriesTotal(report)).isEqualByComparingTo("400.00");
+        assertThat(part(report, "PERSON")).isEqualByComparingTo("300.00");
+        assertThat(part(report, "BUSINESS")).isEqualByComparingTo("100.00");
+        assertThat(report.whoYouPaid()).allSatisfy(w -> assertThat(w.amount().signum()).isPositive());
+    }
+
+    @Test
+    void anUnevenSplitStillTotalsToThePaisa() {
+        ReportDto report = reportOf(
+                paid("100.00", "Shopping", com.finora.util.CounterpartyType.PERSON),
+                paid("200.00", "Shopping", com.finora.util.CounterpartyType.BUSINESS),
+                refunded("200.00", "Shopping"));
+
+        assertThat(categoriesTotal(report)).isEqualByComparingTo("100.00");
+        assertThat(sum(report.whoYouPaid())).isEqualByComparingTo("100.00");
+        assertThat(report.whoYouPaid()).allSatisfy(w -> assertThat(w.amount().scale()).isLessThanOrEqualTo(2));
+    }
+
+    @Test
+    void governmentIsLeftOutWhenNothingWentToIt() {
+        ReportDto report = reportOf(paid("500.00", "Rent", com.finora.util.CounterpartyType.PERSON));
+
+        assertThat(report.whoYouPaid()).extracting(ReportDto.WhoAmount::type).containsExactly("PERSON");
+    }
+
+    @Test
+    void unknownPayeesCountsTheWhoOnlyList() {
+        com.finora.transactions.UnknownPayees unknownPayees = mock(com.finora.transactions.UnknownPayees.class);
+        when(unknownPayees.forMonth(eq(userId), eq(java.time.YearMonth.of(2026, 7)))).thenReturn(List.of(
+                new com.finora.transactions.UnknownPayees.Group("vpa:samplea", List.of(), BigDecimal.ONE, BigDecimal.ONE, LocalDate.of(2026, 7, 2)),
+                new com.finora.transactions.UnknownPayees.Group("vpa:sampleb", List.of(), BigDecimal.ONE, BigDecimal.ONE, LocalDate.of(2026, 7, 3))));
+        reportService.setUnknownPayees(unknownPayees);
+
+        assertThat(reportOf(paid("10.00", "Rent", com.finora.util.CounterpartyType.UNKNOWN)).unknownPayees()).isEqualTo(2);
+    }
 }

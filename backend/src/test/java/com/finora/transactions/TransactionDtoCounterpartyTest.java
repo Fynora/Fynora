@@ -73,7 +73,7 @@ class TransactionDtoCounterpartyTest {
         t.setAmount(BigDecimal.valueOf(486));
         t.setTxnType(type);
         t.setTags(List.of());
-        t.applyCounterpartyTyping(description);
+        t.applyCounterpartyTyping(description, com.finora.util.CounterpartyAnswers.NONE);
         assertThat(t.getCounterpartyType()).isNotEqualTo(CounterpartyType.UNKNOWN);
         return t;
     }

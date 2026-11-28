@@ -95,6 +95,22 @@ public class CounterpartyBackfillSweepService {
         this.reconciliationService = reconciliationService;
     }
 
+    /** The customer's "who is this?" answers; setter-injected so the unit test that builds this
+     *  sweep by hand needs no change. Unset means no answers to consult. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
+    private com.finora.util.CounterpartyAnswers answersFor(UUID userId,
+                                                          java.util.Map<UUID, com.finora.util.CounterpartyAnswers> cache) {
+        if (counterpartyAnswerRepository == null) return com.finora.util.CounterpartyAnswers.NONE;
+        return cache.computeIfAbsent(userId, u ->
+                com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(u)));
+    }
+
     /**
      * The scheduled trigger. Flag-gated like every other sweep in this codebase, for the reason
      * BH-058 was about: a background thread rewriting rows mid-test is cross-test pollution.
@@ -143,14 +159,18 @@ public class CounterpartyBackfillSweepService {
 
         int[] counts = new int[3]; // typed, skipped, failed -- an array because the lambda closes over it
         Set<UUID> retypedUsers = new LinkedHashSet<>();
+        java.util.Map<UUID, com.finora.util.CounterpartyAnswers> answersByUser = new java.util.HashMap<>();
         transactionTemplate.executeWithoutResult(tx -> {
             for (CounterpartyBackfillRow row : candidates) {
                 try {
                     CounterpartyTyping typing = CounterpartyTyping.of(row.getDescription());
+                    // A row re-keyed onto a payee the customer answered takes that answer.
+                    var answered = answersFor(row.getUserId(), answersByUser).forKey(typing.key());
+                    com.finora.util.CounterpartyType type = answered.orElse(typing.type());
                     int updated = transactionRepository.applyCounterpartyTyping(
-                            row.getId(), typing.type(), typing.key(), typing.version());
+                            row.getId(), type, typing.key(), typing.version(), answered.isPresent());
                     if (updated > 0) counts[0]++; else counts[1]++;
-                    if (updated > 0 && row.getCounterpartyType() != typing.type()) retypedUsers.add(row.getUserId());
+                    if (updated > 0 && row.getCounterpartyType() != type) retypedUsers.add(row.getUserId());
                     // A remembered sender (Plan 2) is keyed on the old key; without this, every
                     // payment from that sender would silently drop back to "not counted".
                     String oldKey = row.getCounterpartyKey();

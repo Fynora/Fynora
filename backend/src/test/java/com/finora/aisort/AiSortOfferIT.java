@@ -202,7 +202,7 @@ class AiSortOfferIT extends AbstractIntegrationTest {
         t.setAmount(BigDecimal.valueOf(amount));
         t.setTxnType(type);
         t.setDescription(narration);
-        t.applyCounterpartyTyping(narration);
+        t.applyCounterpartyTyping(narration, com.finora.util.CounterpartyAnswers.NONE);
         t.setNeedsCategoryReview(waiting);
         transactions.save(t);
     }

@@ -56,11 +56,17 @@ public final class QuickSortDto {
      * @param typicalLow          "usually" low end in whole rupees (see PayeePattern); null for one payment
      * @param typicalHigh         "usually" high end in whole rupees; null for one payment
      * @param recent              the latest of those payments, newest first, at most 10; empty for "row:"
+     * @param askWho              true when the client asks "Who is this?" first: nothing says who the
+     *                            payee is and the customer has not said (who-is-this design, 8.1)
+     * @param answersByWho        the answer list to show once a who is picked, keyed PERSON, BUSINESS and
+     *                            FINANCIAL_INSTITUTION; {@code answers} stays the list for "Not sure".
+     *                            Empty when {@code askWho} is false or the question is money received.
      */
     public record Question(String id, UUID anchorTransactionId, Kind kind, String payee, int payments,
                            BigDecimal total, LocalDate latestDate, boolean largeOneOff, String currentCategory,
                            List<String> answers, List<Sample> samples, Integer allPayments, LocalDate firstDate,
-                           BigDecimal typicalLow, BigDecimal typicalHigh, List<Sample> recent) {}
+                           BigDecimal typicalLow, BigDecimal typicalHigh, List<Sample> recent,
+                           boolean askWho, java.util.Map<String, List<String>> answersByWho) {}
 
     public record Sample(UUID id, LocalDate date, String description, BigDecimal amount, String type) {}
 
@@ -72,11 +78,14 @@ public final class QuickSortDto {
      *
      * @param source where it was asked; absent from an app build older than the Dashboard questions,
      *               which counts as {@link Source#QUICK_SORT}
+     * @param who    the customer's "Who is this?" answer, saved before the category is filed; absent
+     *               for "Not sure" and from app builds older than the who step
      */
     public record AnswerRequest(@jakarta.validation.constraints.NotNull UUID anchorTransactionId,
                                 @jakarta.validation.constraints.NotBlank String category,
                                 @jakarta.validation.constraints.NotNull Kind kind,
-                                Source source) {
+                                Source source,
+                                com.finora.util.CounterpartyType who) {
 
         /** {@link #source()}, with an absent one counted as the full Quick sort. */
         public Source sourceOrDefault() {
@@ -95,6 +104,23 @@ public final class QuickSortDto {
      *                   exactly when the key names one payee. A "row:" question remembers nothing.
      */
     public record AnswerResult(int filed, java.math.BigDecimal amount, boolean remembered) {}
+
+    /**
+     * "Tell us who": one page of payees nothing says who they are (who-is-this design, 8.2).
+     *
+     * @param total how many such payees the month has in all, not just this page
+     */
+    public record WhoBatch(List<WhoQuestion> questions, int total) {}
+
+    /**
+     * One payee to ask "Who is this?" about, with no category question after it. The answer is sent
+     * to {@code PUT /transactions/{anchorTransactionId}/counterparty}.
+     *
+     * @param total money paid to the payee in the month
+     */
+    public record WhoQuestion(UUID anchorTransactionId, String payee, int payments, BigDecimal total,
+                              LocalDate latestDate, List<Sample> samples, Integer allPayments, LocalDate firstDate,
+                              BigDecimal typicalLow, BigDecimal typicalHigh, List<Sample> recent) {}
 
     /** "Stop asking about these": the rest's ids from the batch. Capped so one request stays bounded. */
     public record KeepRestRequest(@jakarta.validation.constraints.NotNull

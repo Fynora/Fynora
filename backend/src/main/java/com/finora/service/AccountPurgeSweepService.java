@@ -327,6 +327,15 @@ public class AccountPurgeSweepService {
     private final NarrationCategoryMemory narrationCategoryMemory;
     private final PhoneVerificationProvider phoneVerificationProvider;
 
+    /** The customer's "who is this?" answers (V341); setter-injected so the tests that build this
+     *  sweep by hand need no change. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
     public AccountPurgeSweepService(UserRepository userRepository,
                                      GmailConnectionService gmailConnectionService,
                                      GmailConnectionRepository gmailConnectionRepository,
@@ -901,6 +910,8 @@ public class AccountPurgeSweepService {
             // fire; same explicit-delete pattern as every table below. Rules first (they reference a
             // kind), kinds after the transactions that referenced them are gone.
             senderInflowRuleRepository.hardDeleteByUserId(userId);
+            // Who-is-this design: the customer's "who is this?" answers go with the account.
+            if (counterpartyAnswerRepository != null) counterpartyAnswerRepository.hardDeleteByUserId(userId);
             inflowKindRepository.hardDeleteByUserId(userId);
             // Bugs-and-gaps pass: from_transaction_id/to_transaction_id are deliberately not FKs
             // (see this table's own migration comment) and user_id carries no FK either, so the

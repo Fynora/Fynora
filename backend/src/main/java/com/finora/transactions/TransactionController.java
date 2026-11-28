@@ -23,17 +23,33 @@ public class TransactionController {
     private final TransactionSourceService sourceService;
     private final TransactionGroupingService transactionGroupingService;
     private final CurrentUser currentUser;
+    private final CounterpartyAnswerService counterpartyAnswerService;
 
     public TransactionController(TransactionService transactionService,
                                   TransactionExplanationService explanationService,
                                   TransactionSourceService sourceService,
                                   TransactionGroupingService transactionGroupingService,
-                                  CurrentUser currentUser) {
+                                  CurrentUser currentUser,
+                                  CounterpartyAnswerService counterpartyAnswerService) {
         this.transactionService = transactionService;
         this.explanationService = explanationService;
         this.sourceService = sourceService;
         this.transactionGroupingService = transactionGroupingService;
         this.currentUser = currentUser;
+        this.counterpartyAnswerService = counterpartyAnswerService;
+    }
+
+    /** "Who is this?" from the transaction: sets who the payee is, or with a null type goes back to
+     *  the automatic answer. See CounterpartyAnswerService for what one answer reaches. */
+    @PutMapping("/{id}/counterparty")
+    public ApiResponse<CounterpartyAnswerService.CounterpartyAnswerResult> setCounterparty(
+            @PathVariable UUID id, @RequestBody TransactionDto.CounterpartyAnswerRequest body) {
+        if (body == null || body.type() == null) {
+            return ApiResponse.ok(counterpartyAnswerService.reset(currentUser.id(), id));
+        }
+        com.finora.util.CounterpartyType type = com.finora.util.EnumParsing.parse(
+                com.finora.util.CounterpartyType.class, body.type(), "type");
+        return ApiResponse.ok(counterpartyAnswerService.answer(currentUser.id(), id, type));
     }
 
     /** Backs the Ledger page's filter bar — every query param is optional. */

@@ -82,6 +82,19 @@ public class StatementRefreshService {
 
     private static final Logger log = LoggerFactory.getLogger(StatementRefreshService.class);
 
+    /** The customer's "who is this?" answers; setter-injected for the same reason as ImportService's. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
+    private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
+        return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
+    }
+
     private final StatementImportRepository statementImportRepository;
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
@@ -294,12 +307,14 @@ public class StatementRefreshService {
                         || f.field() == StatementRefreshDiff.Field.TYPE || f.field() == StatementRefreshDiff.Field.DATE))
                 .map(StatementRefreshDiff.Changed::transactionId)
                 .toList());
+        // Loaded once for the run: a re-read row of a payee the customer answered keeps that answer.
+        com.finora.util.CounterpartyAnswers counterpartyAnswers = counterpartyAnswers(userId);
         for (StatementRefreshDiff.Changed changed : diff.changed()) {
             Transaction t = transactionRepository.findById(changed.transactionId()).orElse(null);
             if (t == null) continue;
             StagedRow staged = fresh.staged().get(changed.fresh());
             Transaction saved = transactionService.correctFromStatement(t,
-                    row -> applyCorrections(userId, row, changed.changes(), changed.fresh(), staged));
+                    row -> applyCorrections(userId, row, changed.changes(), changed.fresh(), staged, counterpartyAnswers));
             run.changed(saved, changed.changes());
         }
 
@@ -320,7 +335,7 @@ public class StatementRefreshService {
                 run.skippedAsDuplicate(staged);
                 continue;
             }
-            Transaction t = newRow(userId, statement, staged, source, rules);
+            Transaction t = newRow(userId, statement, staged, source, rules, counterpartyAnswers);
             t.setRowOrdinal(nextOrdinal++);
             run.added(transactionService.insertFromStatement(t, statement));
             inserted++;
@@ -367,7 +382,8 @@ public class StatementRefreshService {
     }
 
     /** The corrected fields, onto the row. Only fields the diff reported -- it already left out any the user edited. */
-    private void applyCorrections(UUID userId, Transaction t, List<FieldChange> changes, FreshRow fresh, StagedRow staged) {
+    private void applyCorrections(UUID userId, Transaction t, List<FieldChange> changes, FreshRow fresh, StagedRow staged,
+                                  com.finora.util.CounterpartyAnswers counterpartyAnswers) {
         Set<Transaction.EditableField> edited = t.getUserEditedFields();
         boolean recategorize = false;
         boolean relabel = false;
@@ -387,7 +403,7 @@ public class StatementRefreshService {
                 case REFERENCE_NUMBER -> t.setReferenceNumber(fresh.referenceNumber());
                 case DESCRIPTION -> {
                     t.setDescription(fresh.description());
-                    t.applyCounterpartyTyping(fresh.description());
+                    t.applyCounterpartyTyping(fresh.description(), counterpartyAnswers);
                     if (!edited.contains(Transaction.EditableField.MERCHANT)) {
                         t.setMerchantId(categorizationService.resolveMerchantId(userId, fresh.description()));
                     }
@@ -439,14 +455,15 @@ public class StatementRefreshService {
      * "not a duplicate" decision.
      */
     private Transaction newRow(UUID userId, StatementImport statement, StagedRow row, Transaction.Source source,
-                               List<com.finora.entity.CategoryRule> rules) {
+                               List<com.finora.entity.CategoryRule> rules,
+                               com.finora.util.CounterpartyAnswers counterpartyAnswers) {
         Transaction t = new Transaction();
         t.setUserId(userId);
         t.setAccountId(statement.getAccountId());
         t.setStatementImportId(statement.getId());
         applyCategoryDecision(userId, t, row);
         t.setMerchantId(categorizationService.resolveMerchantId(userId, row.description()));
-        t.applyCounterpartyTyping(row.description());
+        t.applyCounterpartyTyping(row.description(), counterpartyAnswers);
         t.setTxnDate(row.date());
         t.setDescription(row.description());
         t.setAmount(row.amount());

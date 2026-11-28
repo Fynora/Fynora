@@ -84,6 +84,21 @@ public class ImportService {
 
     private static final Logger log = LoggerFactory.getLogger(ImportService.class);
 
+    /** The customer's "who is this?" answers. Setter-injected, like AdvancedReportService's
+     *  ReportRows, so the many unit tests that build this service by hand need no change; unset
+     *  means no answers to consult. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
+    private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
+        return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
+    }
+
     /** One merchant-learning confirmation a confirmed row earned, held until the statement import
      *  row exists to attribute it to. Both ids are already resolved by the row loop, so queueing
      *  costs no extra lookups. */
@@ -1592,6 +1607,8 @@ public class ImportService {
         // Kept, not just counted: a statement refresh must recognise a row the user left out rather
         // than add it back as "new" -- see StatementProvenanceRecorder.
         List<ConfirmedRow> excludedRows = new ArrayList<>();
+        // Loaded once for the whole statement: a payee the customer already answered arrives answered.
+        com.finora.util.CounterpartyAnswers counterpartyAnswers = counterpartyAnswers(userId);
         for (ConfirmedRow row : request.rows()) {
             if (!row.include()) { skipped++; excludedRows.add(row); continue; }
             if ("INCOME".equals(row.type())) {
@@ -1641,7 +1658,7 @@ public class ImportService {
             // cannot be typed one way at import, another when created by hand, and a third when
             // backfilled; the divergence #743's review found between suggest() and
             // suggestReadOnly() is exactly what that structure is protecting against.
-            t.applyCounterpartyTyping(row.description());
+            t.applyCounterpartyTyping(row.description(), counterpartyAnswers);
             // Collected, not applied. Applying merchant learning here is what Bug 02 was: one
             // confirmation per row, inside this transaction, where a single lost race against
             // UNIQUE(user_id, merchant_id, category_id) rolled back every transaction in a

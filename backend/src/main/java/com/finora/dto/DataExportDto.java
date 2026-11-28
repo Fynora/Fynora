@@ -507,6 +507,11 @@ public final class DataExportDto {
     public record SenderInflowRuleExportDto(UUID id, String senderKey, UUID inflowKindId, String kindName,
                                             java.time.Instant updatedAt) {}
 
+    /** Who-is-this design (2026-11-28): the customer's own answer to "who is this?" for one payee.
+     *  {@code counterpartyKey} is the key Finora derives from the payment narration. */
+    public record CounterpartyAnswerExportDto(UUID id, String counterpartyKey, String counterpartyType,
+                                              java.time.Instant createdAt, java.time.Instant updatedAt) {}
+
     /** Plan 2: a kind the user chose for one payment on its own. */
     public record PaymentInflowChoiceExportDto(UUID transactionId, UUID inflowKindId, String kindName) {}
 }

@@ -13,6 +13,7 @@ import { SkeletonCard, SkeletonGroup } from '../components/skeletons/Skeletons';
 import { OptionPickerModal } from '../components/OptionPickerModal';
 import { BiggestSpends } from '../components/reportSections/BiggestSpends';
 import { CategoryBreakdown } from '../components/reportSections/CategoryBreakdown';
+import { WhoYouPaid } from '../components/reportSections/WhoYouPaid';
 import { CategoryChanges } from '../components/reportSections/CategoryChanges';
 import { PaymentMethods } from '../components/reportSections/PaymentMethods';
 import { MerchantsCard } from '../components/reportSections/MerchantsCard';
@@ -335,6 +336,10 @@ export function ReportsScreen() {
               const { dateFrom, dateTo } = monthDateRange(report.month);
               openTransactions({ categoryName: category, dateFrom, dateTo, label: `${category} · ${monthLabel(report.month)}` });
             }}
+          />
+          <WhoYouPaid
+            report={report}
+            onTellUsWho={() => moreNav().navigate('WhoIsThis', { month: report.month })}
           />
           <Observations items={observations} />
           <CategoryChanges changes={changes} priorName={priorName} />

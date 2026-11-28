@@ -236,6 +236,44 @@ class StatementRefreshIT extends AbstractIntegrationTest {
         assertThat(balance(i)).isEqualByComparingTo("-950.00");
     }
 
+    /** Saves a "who is this?" answer that differs from what the classifier says for {@code narration}. */
+    private com.finora.util.CounterpartyType answerDifferently(Imported i, String narration) {
+        com.finora.util.CounterpartyTyping auto = com.finora.util.CounterpartyTyping.of(narration);
+        com.finora.util.CounterpartyType answer = auto.type() == com.finora.util.CounterpartyType.GOVERNMENT
+                ? com.finora.util.CounterpartyType.PERSON : com.finora.util.CounterpartyType.GOVERNMENT;
+        jdbcTemplate.update("INSERT INTO user_counterparty_answers (user_id, counterparty_key, counterparty_type) VALUES (?, ?, ?)",
+                i.userId(), auto.key(), answer.name());
+        return answer;
+    }
+
+    @Test
+    void aRowReadAgainForAnAnsweredPayee_arrivesAnswered() throws Exception {
+        Imported i = importStatement();
+        com.finora.util.CounterpartyType answer = answerDifferently(i, "SAMPLE PHARMACY");
+        jdbcTemplate.update("DELETE FROM transactions WHERE id = ?", row(i, "SAMPLE PHARMACY").getId());
+        moveBalance(i, "80.00");
+
+        StatementRefreshOutcome outcome = refreshService.refresh(i.userId(), i.id(), null);
+
+        assertThat(outcome.rowsAdded()).isEqualTo(1);
+        Transaction readAgain = row(i, "SAMPLE PHARMACY");
+        assertThat(readAgain.getCounterpartyType()).isEqualTo(answer);
+        assertThat(readAgain.isCounterpartyTypeSetByCustomer()).isTrue();
+    }
+
+    @Test
+    void aCorrectedNarrationForAnAnsweredPayee_takesTheAnswer() throws Exception {
+        Imported i = importStatement();
+        com.finora.util.CounterpartyType answer = answerDifferently(i, "SAMPLE CAFE");
+        jdbcTemplate.update("UPDATE transactions SET description = 'SAMPLE CAF' WHERE id = ?", row(i, "SAMPLE CAFE").getId());
+
+        refreshService.refresh(i.userId(), i.id(), null);
+
+        Transaction corrected = row(i, "SAMPLE CAFE");
+        assertThat(corrected.getCounterpartyType()).isEqualTo(answer);
+        assertThat(corrected.isCounterpartyTypeSetByCustomer()).isTrue();
+    }
+
     @Test
     void aFieldTheUserEdited_keepsTheirValue_whileTheParsersOtherCorrectionsApply() throws Exception {
         Imported i = importStatement();

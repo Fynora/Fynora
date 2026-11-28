@@ -47,7 +47,7 @@ class CounterpartyWiringTest {
 
         // What the two live write paths write, computed the way they compute it.
         Transaction t = new Transaction();
-        t.applyCounterpartyTyping(description);
+        t.applyCounterpartyTyping(description, CounterpartyAnswers.NONE);
 
         assertThat(t.getCounterpartyType()).isEqualTo(backfill.type());
         assertThat(t.getCounterpartyKey()).isEqualTo(backfill.key());
@@ -62,7 +62,7 @@ class CounterpartyWiringTest {
         // split "no key" into two distinct groups in the GROUP BY the review query runs, so the
         // conversion has to happen at the single shared derivation and not per caller.
         Transaction t = new Transaction();
-        t.applyCounterpartyTyping(description);
+        t.applyCounterpartyTyping(description, CounterpartyAnswers.NONE);
 
         assertThat(CounterpartyTyping.of(description).key()).isNull();
         assertThat(t.getCounterpartyKey()).isNull();
@@ -74,7 +74,7 @@ class CounterpartyWiringTest {
         // backfill has never reached, or the sweep would re-discover every new transaction forever
         // and the review UX could not tell an exhausted row from an untouched one.
         Transaction t = new Transaction();
-        t.applyCounterpartyTyping("UPI/REF78/UPI");   // the least informative input there is
+        t.applyCounterpartyTyping("UPI/REF78/UPI", CounterpartyAnswers.NONE);   // the least informative input there is
 
         assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyType.UNKNOWN);
         assertThat(t.getCounterpartyKey()).isNull();
@@ -90,5 +90,63 @@ class CounterpartyWiringTest {
 
         assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyType.UNKNOWN);
         assertThat(t.getCounterpartyClassifierVersion()).isNull();
+    }
+
+    // ---- The customer's answer (who-is-this design, section 7) ----
+
+    private static final String PERSON_NARRATION = "UPI-SUNIL VERMA-sampleuser@ybl-REF71";
+    private static final String OTHER_PAYEE_NARRATION = "NEFT-ACME MANUFACTURING PVT LTD-REF73";
+
+    @org.junit.jupiter.api.Test
+    void aSavedAnswerForTheDerivedKeyWinsAndSetsTheFlag() {
+        String key = CounterpartyTyping.of(PERSON_NARRATION).key();
+        Transaction t = new Transaction();
+
+        t.applyCounterpartyTyping(PERSON_NARRATION,
+                new CounterpartyAnswers(java.util.Map.of(key, CounterpartyType.BUSINESS)));
+
+        assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(t.getCounterpartyKey()).isEqualTo(key);
+        assertThat(t.getCounterpartyClassifierVersion()).isEqualTo(CounterpartyClassifier.VERSION);
+        assertThat(t.isCounterpartyTypeSetByCustomer()).isTrue();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aFlaggedRowKeepsItsTypeWhenTheKeyIsUnchanged() {
+        Transaction t = new Transaction();
+        t.applyCounterpartyTyping(PERSON_NARRATION, CounterpartyAnswers.NONE);
+        t.setCounterpartyType(CounterpartyType.GOVERNMENT);
+        t.setCounterpartyTypeSetByCustomer(true);
+
+        t.applyCounterpartyTyping(PERSON_NARRATION, CounterpartyAnswers.NONE);
+
+        assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyType.GOVERNMENT);
+        assertThat(t.isCounterpartyTypeSetByCustomer()).isTrue();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aFlaggedRowMovedToAnotherKeyFallsBackToTheAutomaticType() {
+        Transaction t = new Transaction();
+        t.applyCounterpartyTyping(PERSON_NARRATION, CounterpartyAnswers.NONE);
+        t.setCounterpartyType(CounterpartyType.GOVERNMENT);
+        t.setCounterpartyTypeSetByCustomer(true);
+
+        t.applyCounterpartyTyping(OTHER_PAYEE_NARRATION, CounterpartyAnswers.NONE);
+
+        CounterpartyTyping derived = CounterpartyTyping.of(OTHER_PAYEE_NARRATION);
+        assertThat(t.getCounterpartyType()).isEqualTo(derived.type());
+        assertThat(t.getCounterpartyKey()).isEqualTo(derived.key());
+        assertThat(t.isCounterpartyTypeSetByCustomer()).isFalse();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", PERSON_NARRATION, OTHER_PAYEE_NARRATION, "SB INT CREDIT", "UPI/REF76/UPI"})
+    void noAnswerAndNoFlagMatchesTheBackfillDerivation(String description) {
+        Transaction t = new Transaction();
+        t.applyCounterpartyTyping(description, CounterpartyAnswers.NONE);
+
+        assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyTyping.of(description).type());
+        assertThat(t.isCounterpartyTypeSetByCustomer()).isFalse();
     }
 }

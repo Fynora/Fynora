@@ -97,6 +97,8 @@ public class CategorizationService {
     //    companies ("SBI Card", "BOBCARD") are card bills too, and "SBI Card" is no longer read as a
     //    person; a cut "... Bank Credit" followed by another word ("Credit Line") no longer is one
     //    (BankActivityCategory, 2026-11-27).
+    // Not raised for the second phase (2026-11-28): it finds its rows without that. See
+    // CategorySuggestionSweepService.
     public static final short SUGGESTION_VERSION = 9;
 
     /** {@code Suggestion.source()} for a Trusted shared-corpus row (spec §5/§9). */

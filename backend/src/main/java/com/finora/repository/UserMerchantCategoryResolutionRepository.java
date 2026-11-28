@@ -126,4 +126,14 @@ public interface UserMerchantCategoryResolutionRepository extends JpaRepository<
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM UserMerchantCategoryResolution r WHERE r.userId = :userId")
     int deleteByUserId(@Param("userId") UUID userId);
+
+    /** Deletes the saved answer the user is taken to have chosen for one payee and direction, if it
+     *  is this category (CategorySuggestionSweepService's second phase). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM UserMerchantCategoryResolution r WHERE r.userId = :userId "
+            + "AND r.counterpartyKey = :counterpartyKey AND r.direction = :direction "
+            + "AND r.categoryId = :categoryId AND r.chosenByUser = true")
+    int deleteChosenAnswer(@Param("userId") UUID userId, @Param("counterpartyKey") String counterpartyKey,
+                           @Param("direction") com.finora.entity.Transaction.Type direction,
+                           @Param("categoryId") UUID categoryId);
 }

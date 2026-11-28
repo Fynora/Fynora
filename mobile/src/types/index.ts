@@ -126,6 +126,9 @@ export interface Transaction {
   // server's backfill has reached it. Both mean "nothing known about the counterparty" and both
   // render as nothing at all.
   counterpartyType: CounterpartyType;
+  // True when counterpartyType is the customer's own "Who is this?" answer. Optional: an older
+  // server does not send it, and absent means false. Mirrors frontend/src/types/index.ts.
+  counterpartySetByCustomer?: boolean;
   // True when the transaction's own statement printed it as an international transaction. False
   // for manual entries and for statements that make no domestic/international split. Mirrors
   // frontend/src/types/index.ts.
@@ -849,6 +852,46 @@ export interface QuickSortQuestion {
   typicalHigh?: number | null;
   /** The latest of those payments, newest first, at most 10. */
   recent?: QuickSortSample[];
+  /** Ask "Who is this?" first (who-is-this design, 8.1). Absent from an older server. */
+  askWho?: boolean;
+  /** The answer list once a who is picked; `answers` stays the list for "Not sure". */
+  answersByWho?: Partial<Record<CounterpartyWho, string[]>>;
+}
+
+/** The three answers the Quick sort "Who is this?" step offers (government only under Change).
+ *  Mirrors frontend/src/types/index.ts. */
+export type CounterpartyWho = 'PERSON' | 'BUSINESS' | 'FINANCIAL_INSTITUTION';
+/** Every type a customer can set from Change. */
+export type CounterpartyAnswerType = CounterpartyWho | 'GOVERNMENT';
+
+export interface CounterpartyAnswerResult {
+  changed: number;
+  /** True when the answer was saved for the payee's other and future payments. */
+  remembered: boolean;
+  /** This payment's type afterwards; after Use automatic only the server knows it. */
+  type?: CounterpartyType;
+}
+
+/** One payee "Tell us who" asks about, with no category question after it. */
+export interface WhoQuestion {
+  anchorTransactionId: string;
+  payee: string;
+  payments: number;
+  /** Money paid to the payee in the month. */
+  total: number;
+  latestDate: string;
+  samples: QuickSortSample[];
+  allPayments?: number | null;
+  firstDate?: string | null;
+  typicalLow?: number | null;
+  typicalHigh?: number | null;
+  recent?: QuickSortSample[];
+}
+
+export interface WhoBatch {
+  questions: WhoQuestion[];
+  /** How many such payees the month has in all. */
+  total: number;
 }
 
 export interface QuickSortRest {
