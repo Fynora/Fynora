@@ -81,6 +81,20 @@ export default function Person() {
               {p.owedToUser > 0 ? `Owes you ${rupees(p.owedToUser)}` : p.owedToUser < 0 ? `You owe ${rupees(-p.owedToUser)}` : 'All settled'}
             </p>
             {p.owedToUser !== 0 && p.since && <p className="text-xs text-muted">{`Open since ${dayMonth(p.since)}`}</p>}
+            {p.owedToUser !== 0 && (
+              // Settling here, any time: Insights only asks after the balance has been open 60 days.
+              // "Let it go" is only for what they owe the user (D2).
+              <div className="flex flex-wrap gap-2 mt-3">
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void save(() => peopleApi.settle(personKey, 'CASH'), 'Settled in cash.')}>
+                  {p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'}
+                </Button>
+                {p.owedToUser > 0 && (
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => void save(() => peopleApi.settle(personKey, 'LET_GO'), 'Let go.')}>
+                    Let it go
+                  </Button>
+                )}
+              </div>
+            )}
           </FinoraCard>
 
           {p.timeline.length > 0 && (

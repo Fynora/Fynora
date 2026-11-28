@@ -145,6 +145,26 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       ];
       break;
     }
+    case 'REPAY_CHECK':
+      Icon = ArrowUpRight;
+      line = `${amount} to ${label}${on}.`;
+      question = item.owed != null ? `Paying back what you borrowed? You owe ${label} ${rupees(item.owed)}.` : 'Paying back what you borrowed?';
+      choices = [
+        { text: 'Yes, paid back', primary: true, write: () => peopleApi.addEntry(txnId, 'REPAID') },
+        gotIt('Something else'),
+      ];
+      break;
+    case 'SETTLE_OWED': {
+      Icon = Hourglass;
+      const days = item.date ? daysBetween(item.date, today) : null;
+      line = `You owe ${label} ${rupees(item.owed ?? item.amount)}${days != null ? `, ${days} days` : ''}.`;
+      // "They let it go" is not offered for what the user owes (D2).
+      choices = [
+        { text: 'Paid them in cash', primary: true, write: () => peopleApi.settle(item.personKey, 'CASH') },
+        gotIt('Keep it open'),
+      ];
+      break;
+    }
     case 'EVERY_MONTH':
       Icon = Repeat;
       line = `${label} sent a share in other months too. Link their ${item.category ?? 'bill'} shares every month?`;

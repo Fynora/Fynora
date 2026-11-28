@@ -7,7 +7,7 @@ import { PersonScreen } from './PersonScreen';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../api/endpoints', () => ({
-  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn() },
+  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn() },
 }));
 jest.mock('../lib/invalidateFinancialData', () => ({
   ...jest.requireActual('../lib/invalidateFinancialData'),
@@ -19,6 +19,7 @@ const person = peopleApi.person as jest.Mock;
 const setFamily = peopleApi.setFamily as jest.Mock;
 const removeSplitRule = peopleApi.removeSplitRule as jest.Mock;
 const deleteEntry = peopleApi.deleteEntry as jest.Mock;
+const settle = peopleApi.settle as jest.Mock;
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -46,6 +47,7 @@ beforeEach(() => {
   setFamily.mockReset().mockResolvedValue(undefined);
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
+  settle.mockReset().mockResolvedValue(undefined);
   (invalidateFinancialData as jest.Mock).mockReset();
 });
 
@@ -180,3 +182,31 @@ describe('PersonScreen: undoing a history line', () => {
     expect(screen.queryByText('Undone.')).not.toBeOnTheScreen();
   });
 });
+
+describe('PersonScreen: settling up here, without waiting for Insights', () => {
+  it('when they owe the user: paid in cash, or let it go', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    expect(await screen.findByText('Settled in cash.')).toBeTruthy();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Let it go' }));
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'LET_GO'));
+  });
+
+  it('when the user owes them: paid them in cash, and no let it go', async () => {
+    person.mockResolvedValue(detail({ owedToUser: -800 }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid them in cash' }));
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('vpa:friend.k', 'CASH'));
+    expect(screen.queryByRole('button', { name: 'Let it go' })).not.toBeOnTheScreen();
+  });
+
+  it('offers nothing to settle when all is settled', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 0, timeline: [] }));
+    show();
+    expect(await screen.findByText('All settled')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /cash|let it go/i })).not.toBeOnTheScreen();
+  });
+});
+

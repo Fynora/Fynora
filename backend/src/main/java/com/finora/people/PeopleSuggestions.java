@@ -51,10 +51,12 @@ public final class PeopleSuggestions {
             "friend repayment", "personal transfer", "other", "transfer", "salary", "uncategorized");
     private static final Pattern SHARE_WORDS = Pattern.compile("(?i)\\b(rent|share|split|trip|dinner|lunch|bill)\\b");
     private static final List<String> ORDER = List.of(
-            "SHARE_CHECK", "LEFTOVER_CHECK", "PAYBACK_CHECK", "EVERY_MONTH", "ALWAYS_PERSON", "LENT_CHECK", "SETTLE");
+            "SHARE_CHECK", "LEFTOVER_CHECK", "PAYBACK_CHECK", "REPAY_CHECK", "EVERY_MONTH", "ALWAYS_PERSON", "LENT_CHECK",
+            "SETTLE", "SETTLE_OWED");
 
     /** {@code relatedTxnId}: the earlier payment a PAYBACK_CHECK would mark as lent, or the bill an
-     *  EVERY_MONTH rule is made from. {@code owed}: what the person owes, when they owe.
+     *  EVERY_MONTH rule is made from. {@code owed}: what the person owes, when they owe; on REPAY_CHECK
+     *  and SETTLE_OWED, what the user owes them (positive).
      *  {@code trackable}: Fynora can tell who {@code personKey} is, so a loan answer ("they owed you",
      *  "borrowed") can be saved; a share question can be asked of anyone, so it is false there when the
      *  sender's id is unclear. */
@@ -75,11 +77,25 @@ public final class PeopleSuggestions {
 
     public record PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected) {}
 
-    /** {@code acknowledged}: "KIND|ackKey" for every row the user marked "Got it". */
+    /** {@code acknowledged}: "KIND|ackKey" for every row the user marked "Got it". {@code also}: the
+     *  kinds from {@link #ASKED_FOR} the app said it can show; an older app sends none, and gets none,
+     *  because it has no screen for them. */
     public record Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
                         Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
                         Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
-                        Set<String> kindSenderKeys) {}
+                        Set<String> kindSenderKeys, Set<String> also) {
+        public Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
+                     Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
+                     Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
+                     Set<String> kindSenderKeys) {
+            this(ledger, rows, categoryNames, acknowledged, familyKeys, rules, entries, repaymentKeys, today,
+                    kindSenderKeys, Set.of());
+        }
+    }
+
+    /** Kinds sent only to an app that asks for them (Part 3): in both apps the question row has no
+     *  screen for a kind it does not know, and an unknown one breaks the whole Insights page. */
+    public static final Set<String> ASKED_FOR = Set.of("REPAY_CHECK", "SETTLE_OWED");
 
     private PeopleSuggestions() {}
 
@@ -153,6 +169,15 @@ public final class PeopleSuggestions {
             if (category != null && !NOT_SPENDING.contains(category.toLowerCase(Locale.ROOT))
                     && FlowClassifier.categoryIsTheUsersChoice(d)) continue;
             long age = ChronoUnit.DAYS.between(d.getTxnDate(), in.today());
+            // B'. paying back what the user borrowed? Asked in place of "lent?" to someone the user owes,
+            // and at once: there is nothing to wait for.
+            PeopleLedger.Balance balance = in.ledger().balances().get(key);
+            if (in.also().contains("REPAY_CHECK") && balance != null && balance.owedToUser().signum() < 0) {
+                if (age > ASK_WITHIN_DAYS) continue;
+                items.add(new Suggestion("REPAY_CHECK", d.getId().toString(), d.getId(), null, key, label(d),
+                        d.getAmount(), d.getTxnDate(), category, List.of(), balance.owedToUser().negate()));
+                continue;
+            }
             if (age < LENT_AFTER_DAYS || age > ASK_WITHIN_DAYS) continue;
             boolean cameBack = live.stream().anyMatch(c -> PeopleLedger.isCredit(c) && key.equals(c.getCounterpartyKey())
                     && c.getTxnDate().isAfter(d.getTxnDate())
@@ -169,12 +194,16 @@ public final class PeopleSuggestions {
             if (seen == null || createdAt(e).isAfter(createdAt(seen))) newestEntry.put(e.getPersonKey(), e);
         }
         for (PeopleLedger.Balance b : in.ledger().balances().values()) {
-            if (b.owedToUser().signum() <= 0 || b.since() == null || in.familyKeys().contains(b.personKey())) continue;
+            if (b.owedToUser().signum() == 0 || b.since() == null || in.familyKeys().contains(b.personKey())) continue;
+            // E'. the user owes them: paid in cash? Only for an app that can show it.
+            boolean userOwes = b.owedToUser().signum() < 0;
+            if (userOwes && !in.also().contains("SETTLE_OWED")) continue;
             if (ChronoUnit.DAYS.between(b.since(), in.today()) < SETTLE_AFTER_DAYS) continue;
             LoanEntry newest = newestEntry.get(b.personKey());
             String ack = b.personKey() + "|" + (newest == null ? "" : newest.getId());
-            items.add(new Suggestion("SETTLE", ack, null, null, b.personKey(), labelOfKey(live, b.personKey()),
-                    b.owedToUser(), b.since(), null, List.of(), b.owedToUser()));
+            BigDecimal open = b.owedToUser().abs();
+            items.add(new Suggestion(userOwes ? "SETTLE_OWED" : "SETTLE", ack, null, null, b.personKey(),
+                    labelOfKey(live, b.personKey()), open, b.since(), null, List.of(), open));
         }
 
         // F. every month?
@@ -226,7 +255,8 @@ public final class PeopleSuggestions {
                 .filter(s -> !in.acknowledged().contains(s.kind() + "|" + s.ackKey()))
                 .sorted(Comparator.comparing((Suggestion s) -> ORDER.indexOf(s.kind()))
                         .thenComparing(Suggestion::date, Comparator.nullsLast(Comparator.reverseOrder())))
-                .filter(s -> !s.kind().equals("LENT_CHECK") || lentShown[0]++ < MAX_LENT_CHECKS)
+                // A payment-out question either way: "lent?" and "paying back?" share the cap.
+                .filter(s -> !(s.kind().equals("LENT_CHECK") || s.kind().equals("REPAY_CHECK")) || lentShown[0]++ < MAX_LENT_CHECKS)
                 .limit(MAX_ITEMS)
                 .toList();
         return new PeopleSuggestionsResult(shown, expected(in, byId));

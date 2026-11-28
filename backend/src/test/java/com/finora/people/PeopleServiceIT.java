@@ -330,7 +330,8 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         people.addEntry(userId, new PeopleDtos.EntryRequest(out.getId(), LoanEntry.Direction.REPAID));
         assertThat(people.person(userId, "vpa:friend.k").timeline()).singleElement()
                 .satisfies(i -> assertThat(i.kind()).isEqualTo("REPAID"));
-        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("1000");
+        // Paying back with nothing owed moves no balance (spec Part 3; REPAID used to count like LENT).
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -793,5 +794,69 @@ class PeopleServiceIT extends AbstractIntegrationTest {
     void ownUpiIdIsSaved() {
         people.setPreferences(userId, new PeopleDtos.PreferencesRequest("someone@upi"));
         assertThat(people.preferences(userId).ownUpiId()).isEqualTo("someone@upi");
+    }
+
+    // ---- the user owes: repaying and settling in cash (Part 3) ----
+
+    /** Borrowed 500, then paid it back: nobody owes anything, and paying it back is not spending. */
+    @Test
+    void borrowThenRepayClosesTheBalanceAndRepayingIsNotSpending() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("-500");
+        BigDecimal before = monthSpend();
+        Transaction repaid = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        assertThat(monthSpend()).isEqualByComparingTo(before.add(BigDecimal.valueOf(500)));
+
+        people.addEntry(userId, new PeopleDtos.EntryRequest(repaid.getId(), LoanEntry.Direction.REPAID));
+
+        assertThat(people.people(userId)).isEmpty();
+        assertThat(monthSpend()).isEqualByComparingTo(before);
+    }
+
+    @Test
+    void settleInCashWhenTheUserOwesClosesIt() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.CASH));
+
+        assertThat(people.people(userId)).isEmpty();
+        assertThat(people.person(userId, "vpa:friend.k").timeline()).filteredOn(i -> i.kind().equals("CASH_SETTLED"))
+                .singleElement().satisfies(i -> assertThat(i.amount()).isEqualByComparingTo("500"));
+    }
+
+    /** "They let it go" for what the user owes is not offered (D2): the server refuses it too. */
+    @Test
+    void letGoWhenTheUserOwesIsRefused() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+        assertThatThrownBy(() -> people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.LET_GO)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOTHING_OWED));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("-500");
+    }
+
+    @Test
+    void undoCashFromUserReopensWhatTheUserOwes() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.CASH));
+        UUID cash = people.person(userId, "vpa:friend.k").timeline().stream()
+                .filter(i -> i.kind().equals("CASH_SETTLED")).findFirst().orElseThrow().entryId();
+
+        people.deleteEntry(userId, cash);
+
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("-500");
+    }
+
+    @Test
+    void paymentPeopleSaysWhatThePersonIsOwed() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+        Transaction bill = txn(Transaction.Type.EXPENSE, 200, "vpa:friend.k", null);
+        assertThat(people.paymentPeople(userId, bill.getId()).owedToUser()).isEqualByComparingTo("-500");
+
+        Transaction unclear = txn(Transaction.Type.EXPENSE, 200, "cut:abc", null);
+        assertThat(people.paymentPeople(userId, unclear.getId()).owedToUser()).isEqualByComparingTo("0");
     }
 }

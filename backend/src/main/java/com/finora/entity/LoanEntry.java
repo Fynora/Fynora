@@ -68,6 +68,11 @@ public class LoanEntry {
     @Column(name = "let_go_category_id")
     private UUID letGoCategoryId;
 
+    /** A CASH_SETTLED entry's side: true when the user paid them in cash (closing what the user owed),
+     *  false when they paid the user (closing what they owed). Unused on every other direction. */
+    @Column(name = "cash_from_user", nullable = false)
+    private boolean cashFromUser;
+
     protected LoanEntry() {}
 
     public LoanEntry(UUID userId, String personKey, UUID txnId, Direction direction, BigDecimal amount) {
@@ -106,4 +111,6 @@ public class LoanEntry {
     }
 
     public UUID getLetGoCategoryId() { return letGoCategoryId; }
+    public boolean isCashFromUser() { return cashFromUser; }
+    public void setCashFromUser(boolean cashFromUser) { this.cashFromUser = cashFromUser; }
 }

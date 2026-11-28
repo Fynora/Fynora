@@ -164,6 +164,28 @@ export function PeopleLookAtRow({
       ];
       break;
     }
+    case 'REPAY_CHECK':
+      icon = 'arrow-up';
+      line = `${amount} to ${label}${item.date ? ` on ${dayMonth(item.date)}` : ''}.`;
+      question = item.owed != null
+        ? `Paying back what you borrowed? You owe ${label} ${fmtCurrency(item.owed)}.`
+        : 'Paying back what you borrowed?';
+      chips = [
+        { text: 'Yes, paid back', primary: true, write: (() => peopleApi.addEntry(txnId, 'REPAID')) },
+        gotIt('Something else'),
+      ];
+      break;
+    case 'SETTLE_OWED': {
+      icon = 'hourglass-outline';
+      const days = item.date ? daysBetween(item.date, today) : null;
+      line = `You owe ${label} ${fmtCurrency(item.owed ?? item.amount)}${days != null ? `, ${days} days` : ''}.`;
+      // "They let it go" is not offered for what the user owes (D2).
+      chips = [
+        { text: 'Paid them in cash', primary: true, write: (() => peopleApi.settle(item.personKey, 'CASH')) },
+        gotIt('Keep it open'),
+      ];
+      break;
+    }
     case 'EVERY_MONTH':
       icon = 'repeat';
       line = `${label} sent a share in other months too. Link their ${item.category ?? 'bill'} shares every month?`;

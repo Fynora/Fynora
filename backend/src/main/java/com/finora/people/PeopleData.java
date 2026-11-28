@@ -25,8 +25,10 @@ public class PeopleData {
     public record ShareExport(UUID creditTransactionId, UUID billTransactionId, BigDecimal amount, Instant createdAt) {}
     public record SplitRuleExport(String senderKey, UUID billCategoryId, String billPayeeKey, String billMerchant,
                                   Instant createdAt, Instant removedAt) {}
+    /** {@code cashFromUser}: on a CASH_SETTLED entry, whether the user paid them (true) or they paid the
+     *  user (false). */
     public record LoanEntryExport(String personKey, UUID transactionId, LoanEntry.Direction direction,
-                                  BigDecimal amount, Instant createdAt) {}
+                                  BigDecimal amount, Instant createdAt, boolean cashFromUser) {}
     public record PersonExport(String personKey, boolean family) {}
 
     /** shared_payments.json. */
@@ -72,7 +74,7 @@ public class PeopleData {
                                 r.getBillMerchant(), r.getCreatedAt(), r.getRemovedAt())).toList(),
                 loanEntries.findByUserId(userId).stream()
                         .map(e -> new LoanEntryExport(e.getPersonKey(), e.getTxnId(), e.getDirection(), e.getAmount(),
-                                e.getCreatedAt())).toList(),
+                                e.getCreatedAt(), e.isCashFromUser())).toList(),
                 personSettings.findByUserId(userId).stream()
                         .map(p -> new PersonExport(p.getPersonKey(), p.isFamily())).toList(),
                 preferences.findById(userId).map(PeoplePreference::getOwnUpiId).orElse(null));

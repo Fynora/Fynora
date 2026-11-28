@@ -170,13 +170,18 @@ public final class PeopleLedger {
                 // with nothing owed it is a debt Fynora never saw ("they owed you"), not money the user
                 // owes -- or, when the user let a loan of theirs go, that loan coming back after all.
                 case PAID_BACK -> Cap.WHILE_OWED;
+                // Its mirror (spec Part 3): paying back moves only a balance the user owes, and past it
+                // the excess flips; with nothing owed it is a debt Fynora never saw.
+                case REPAID -> Cap.WHILE_OWING;
                 // "Paid in cash" and the part of a let-go no lent payment carries close what is owed and
                 // never more: a repayment the user marks later, dated before them, already closed it.
-                case CASH_SETTLED -> Cap.TO_ZERO;
+                case CASH_SETTLED -> e.isCashFromUser() ? Cap.UP_TO_ZERO : Cap.TO_ZERO;
                 case LET_GO -> t == null ? Cap.TO_ZERO : Cap.NONE;
                 default -> Cap.NONE;
             };
-            BigDecimal signed = signed(e.getDirection(), amount);
+            // The user paying them in cash closes what the user owes: the other way from their paying.
+            BigDecimal signed = e.getDirection() == LoanEntry.Direction.CASH_SETTLED && e.isCashFromUser()
+                    ? amount : signed(e.getDirection(), amount);
             events.add(new Event(e.getPersonKey(), when, signed, cap,
                     e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId()));
         }
@@ -252,7 +257,15 @@ public final class PeopleLedger {
 
     /** How far money back may move a balance. TO_ZERO: only bring a positive balance to zero (the
      *  repayment rule). WHILE_OWED: only while one is owed, then in full, so the excess flips it. */
-    private enum Cap { NONE, TO_ZERO, WHILE_OWED }
+    private enum Cap {
+        NONE, TO_ZERO, WHILE_OWED,
+        /** The mirrors, for a balance the user owes: only while it is below zero, then up to zero only. */
+        UP_TO_ZERO,
+        /** Only while the user owes, then in full, so the excess flips it. */
+        WHILE_OWING;
+
+        boolean whileUserOwes() { return this == UP_TO_ZERO || this == WHILE_OWING; }
+    }
 
     /** One movement of a person's balance. {@code letGo}: a let-go entry, on lent payment {@code txnId}
      *  (null for the part no lent payment carries). */
@@ -277,7 +290,10 @@ public final class PeopleLedger {
         for (Event e : events) byPerson.computeIfAbsent(e.personKey(), k -> new ArrayList<>()).add(e);
         Map<String, Balance> out = new LinkedHashMap<>();
         byPerson.forEach((person, list) -> {
-            list.sort(Comparator.comparing(Event::date).thenComparing(e -> -e.amount().signum()));
+            // Same day: what opens a balance (lent, borrowed) before what closes one, so a loan and its
+            // repayment on one day meet; then money out before money in, as before.
+            list.sort(Comparator.comparing(Event::date).thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0 : 1)
+                    .thenComparing(e -> -e.amount().signum()));
             // Open amounts on each side: what they owe the user (+) and what the user owes them (-).
             Deque<Object[]> open = new ArrayDeque<>(); // {LocalDate date, BigDecimal amount}, one sign at a time
             // Let-go seen so far that money back could still take back: {Event, BigDecimal left}.
@@ -285,7 +301,10 @@ public final class PeopleLedger {
             BigDecimal total = BigDecimal.ZERO;
             for (Event e : list) {
                 BigDecimal amount = e.amount();
-                if (e.cap() != Cap.NONE && total.signum() <= 0) {
+                if (e.cap().whileUserOwes()) {
+                    if (total.signum() >= 0) continue;
+                    if (e.cap() == Cap.UP_TO_ZERO) amount = amount.min(total.negate());
+                } else if (e.cap() != Cap.NONE && total.signum() <= 0) {
                     if (e.cap() == Cap.WHILE_OWED) reclaim(amount.abs(), letGoLeft, reclaimed);
                     continue;
                 }

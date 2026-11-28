@@ -266,7 +266,8 @@ class LookAtServiceTest {
         List<RecurringDto> groups = List.of(recurring(RecurringDto.QuestionState.NEEDS_ANSWER));
         org.mockito.Mockito.when(recurringService.detectForUser(userId)).thenReturn(groups);
         org.mockito.Mockito.when(answers.changedAmounts(userId, groups)).thenReturn(List.of());
-        org.mockito.Mockito.when(people.suggestions(userId))
+        // rowsWithAll asks for no extra people kinds (People Part 3's `also` is empty for AI facts).
+        org.mockito.Mockito.when(people.suggestions(org.mockito.ArgumentMatchers.eq(userId), org.mockito.ArgumentMatchers.anySet()))
                 .thenReturn(new com.finora.people.PeopleSuggestions.PeopleSuggestionsResult(List.of(), List.of()));
         org.mockito.Mockito.when(acks.list(userId)).thenReturn(List.of());
         LookAtService service = new LookAtService(org.mockito.Mockito.mock(InsightsService.class), recurringService,

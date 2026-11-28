@@ -16,7 +16,7 @@ import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import type { MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
-import { spacing, typography, useTheme } from '../theme';
+import { radius, spacing, typography, useTheme } from '../theme';
 
 function dayMonth(date: string): string {
   return withSep(fromLocalDateString(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
@@ -109,6 +109,28 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
             </Text>
             {p.owedToUser !== 0 && p.since ? (
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`Open since ${dayMonth(p.since)}`}</Text>
+            ) : null}
+            {p.owedToUser !== 0 ? (
+              // Settling here, any time: Insights only asks after the balance has been open 60 days.
+              // "Let it go" is only for what they owe the user (D2).
+              <View style={styles.settleRow}>
+                {[
+                  { text: p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash', how: 'CASH' as const, done: 'Settled in cash.' },
+                  ...(p.owedToUser > 0 ? [{ text: 'Let it go', how: 'LET_GO' as const, done: 'Let go.' }] : []),
+                ].map((a) => (
+                  <Pressable
+                    key={a.how}
+                    onPress={() => void save(() => peopleApi.settle(personKey, a.how), a.done)}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={a.text}
+                    accessibilityState={{ disabled: busy }}
+                    style={[styles.settle, { borderColor: c.border }, busy && styles.disabled]}
+                  >
+                    <Text style={[typography.labelM, { color: c.ink }]}>{a.text}</Text>
+                  </Pressable>
+                ))}
+              </View>
             ) : null}
 
             {p.timeline.length > 0 ? (
@@ -217,4 +239,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   remove: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.5 },
+  settleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
+  // 44pt minimum touch target (Apple HIG).
+  settle: { minHeight: 44, paddingHorizontal: spacing.md, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });
