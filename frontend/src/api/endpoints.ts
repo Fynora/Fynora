@@ -1210,7 +1210,9 @@ export interface InsightAcknowledgement {
 
 /** The To look at rows about people (spec §6 A-G); each is also the "Got it" kind (V281). */
 export type PeopleSuggestionKind =
-  | 'SHARE_CHECK' | 'LEFTOVER_CHECK' | 'PAYBACK_CHECK' | 'EVERY_MONTH' | 'ALWAYS_PERSON' | 'LENT_CHECK' | 'SETTLE';
+  | 'SHARE_CHECK' | 'LEFTOVER_CHECK' | 'PAYBACK_CHECK' | 'EVERY_MONTH' | 'ALWAYS_PERSON' | 'LENT_CHECK' | 'SETTLE'
+  // Sent only because suggestions() asks for them (`also`): an app without a screen for a kind never gets it.
+  | 'REPAY_CHECK' | 'SETTLE_OWED';
 export interface BillOption {
   billId: string;
   category: string | null;
@@ -1304,6 +1306,9 @@ export interface PaymentPeople {
   /** How much of this money in is already someone's share of a bill; only the rest can be answered.
    *  Missing from an older server. */
   shared?: number;
+  /** The person's balance: positive, they owe the user; negative, the user owes them. Missing from an
+   *  older server. */
+  owedToUser?: number;
 }
 
 /** A payment a share link can still take, and how much of it is left. */
@@ -1342,7 +1347,10 @@ export const peopleApi = {
   /** Everyone with an open balance, both directions. */
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
   /** The To look at rows about people, and the shares expected in for Coming up. */
-  suggestions: () => api.get<PeopleSuggestions>('/people/suggestions').then((r) => r.data),
+  // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED); the server holds them back
+  // from an app that does not ask. Every caller shares the ['people', 'suggestions'] cache, so all ask alike.
+  suggestions: () =>
+    api.get<PeopleSuggestions>('/people/suggestions', { params: { also: 'REPAY_CHECK,SETTLE_OWED' } }).then((r) => r.data),
   /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
    *  server has no such endpoint (404): the row then falls back to its own rules. */
   /** Of these payments (at most 100), the ones a share link can still take, with what is left of each.

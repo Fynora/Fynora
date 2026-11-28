@@ -84,6 +84,10 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const canAnswer = row ? row.trackable : rowQ.isError;
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
+  // A payment out that can carry a loan answer, not yet answered either way.
+  const payOut = isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && !lentOrRepaid;
+  // The user owes this person: paying them is paying back (an older server sends no balance).
+  const owesThem = (row?.owedToUser ?? 0) < 0;
   // Money in that is already someone's share of a bill: only what is left beside the shares can be
   // answered (the server refuses the whole, which would have deleted the shares). An older server
   // sends no figure: the whole payment, as before.
@@ -98,9 +102,13 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const actions: { label: string; go: Go }[] = [
     // A lent bill is not a shared bill (the server refuses the link).
     ...(isBill && !lentOrRepaid ? [{ label: 'Split this', go: { then: onSplit } }] : []),
-    // A bill with shares is not a loan (the server refuses it).
-    ...(isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && notAnswered('LENT')
+    // A bill with shares is not a loan (the server refuses it). Once answered either way, the answer
+    // line and its Undo say it; to someone the user owes, it is a repayment, not a loan (Part 3).
+    ...(payOut && !owesThem
       ? [{ label: 'Lent', go: { write: () => peopleApi.addEntry(t.id, 'LENT'), done: 'Saved as lent.' } }]
+      : []),
+    ...(payOut && owesThem
+      ? [{ label: 'Paid them back', go: { write: () => peopleApi.addEntry(t.id, 'REPAID'), done: 'Saved as paid back to them.' } }]
       : []),
     ...(fromPerson ? [{ label: 'Share of a bill', go: { then: onShareOfABill } }] : []),
     ...(fromPerson && canAnswer && !allShared && notAnswered('PAID_BACK')
