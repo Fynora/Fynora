@@ -294,6 +294,41 @@ class BankActivityCategoryTest {
         }
     }
 
+    // Follow-up 2026-11-27: the listed issuers by the names they print in full, and the card companies
+    // two of them bill through.
+    @Test
+    void aCardBillNamedByTheIssuersFullNameOrCardCompany_isTransfer() {
+        for (String narration : new String[] {
+                "UPI/IDFC FIRST Bank Credit Card/100000000001/Payment",
+                "BIL/100000000001/CITIBANK CREDIT CARD/100000000002",
+                "UPI/Bank of Baroda Credit Card/100000000001/Payment",
+                "UPI/Union Bank of India Cred/100000000001/Payment",
+                "UPI/Punjab National Bank Credit/100000000001/Payment",
+                "UPI/AU Small Finance Bank Credit Card/100000000001/Payment",
+                "UPI/ICICI Bank Credit Cards/100000000001/Payment",
+                "UPI/SBI Card/100000000001/Sent using Paytm",
+                "UPI-SBI CARDS AND PAYMENT SERVICES-SBICARD@SAMPLE-100000000001-BILL",
+                "UPI/BOBCARD/100000000001/Payment"}) {
+            assertThat(of(narration, EXPENSE)).as(narration).isEqualTo("Transfer");
+            assertThat(BankActivityCategory.paysCardBill(narration)).as(narration).isTrue();
+        }
+    }
+
+    // Follow-up 2026-11-27: a cut name ends the payee, so a further word means another product.
+    @Test
+    void issuerCardBill_aCutFollowedByAnotherWord_isNotOne() {
+        for (String narration : new String[] {
+                "UPI/ICICI Bank Credit Line/100000000001/Repayment",
+                "HDFC BANK CREDIT SHIELD PREMIUM 100000000001",
+                "UPI/Axis Bank Credit Limit/100000000001/Payment"}) {
+            assertThat(BankActivityCategory.paysCardBill(narration)).as(narration).isFalse();
+            assertThat(of(narration, EXPENSE)).as(narration).isNotEqualTo("Transfer");
+        }
+        // A debit card's own line names the card used, not a bill.
+        assertThat(BankActivityCategory.paysCardBill("ATM WDL 100000000001 SBI CARD SAMPLE BRANCH")).isFalse();
+        assertThat(BankActivityCategory.paysCardBill("POS 100000000001 SBI CARD SAMPLE STORE")).isFalse();
+    }
+
     @Test
     void issuerCardBill_notCaught() {
         // An education-loan company: "credila" is not the start of "credit card".
