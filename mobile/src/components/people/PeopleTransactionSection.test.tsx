@@ -1,3 +1,4 @@
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type BillShare } from '../../api/endpoints';
@@ -7,13 +8,14 @@ import { PeopleTransactionSection } from './PeopleTransactionSection';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
-  peopleApi: { billShares: jest.fn(), unlink: jest.fn(), addEntry: jest.fn(), paymentPeople: jest.fn() },
+  peopleApi: { billShares: jest.fn(), unlink: jest.fn(), addEntry: jest.fn(), deleteEntry: jest.fn(), paymentPeople: jest.fn() },
 }));
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
 
 const billShares = peopleApi.billShares as jest.Mock;
 const unlink = peopleApi.unlink as jest.Mock;
 const addEntry = peopleApi.addEntry as jest.Mock;
+const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 const paymentPeople = peopleApi.paymentPeople as jest.Mock;
 
 function txn(overrides: Partial<Transaction> = {}): Transaction {
@@ -51,6 +53,7 @@ beforeEach(() => {
   billShares.mockReset().mockResolvedValue([]);
   unlink.mockReset().mockResolvedValue(undefined);
   addEntry.mockReset().mockResolvedValue({});
+  deleteEntry.mockReset().mockResolvedValue(undefined);
   paymentPeople.mockReset().mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: null });
   (invalidateFinancialData as jest.Mock).mockReset();
 });
@@ -204,5 +207,85 @@ describe('PeopleTransactionSection: money from a person', () => {
     show(txn({ type: 'INCOME', counterpartyType: 'BUSINESS' }));
     expect(screen.queryByRole('button', { name: 'Share of a bill' })).toBeNull();
     expect(screen.queryByText('Shared with people')).toBeNull();
+  });
+});
+
+describe('PeopleTransactionSection: undoing an answer', () => {
+  const lentAnswer = { id: 'e1', personKey: 'vpa:friend.k', txnId: 'b-oct', direction: 'LENT', amount: 500 };
+
+  it('offers Undo beside the answer and says Undone', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    await waitFor(() => expect(deleteEntry).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('Undone.')).toBeTruthy();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+  });
+
+  it('says Undone out loud to a screen reader, since the Undo button it pressed goes away', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Undone.'));
+    announce.mockRestore();
+  });
+
+  it("offers Undo on an answer even when the payer can't be told apart", async () => {
+    paymentPeople.mockResolvedValue({ trackable: false, person: null, answer: lentAnswer });
+    show(txn());
+    expect(await screen.findByRole('button', { name: 'Undo marked as lent' })).toBeTruthy();
+  });
+
+  it('a second Undo tap while saving does nothing', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    deleteEntry.mockReturnValue(new Promise(() => {}));
+    show(txn());
+    const undo = await screen.findByRole('button', { name: 'Undo marked as lent' });
+    fireEvent.press(undo);
+    fireEvent.press(undo);
+    expect(deleteEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed Undo keeps the answer and shows the error', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    deleteEntry.mockRejectedValueOnce(refused('That answer could not be undone.'));
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    expect(await screen.findByText('That answer could not be undone.')).toBeTruthy();
+    expect(screen.getByText('Marked as lent · ₹500')).toBeTruthy();
+    expect(screen.queryByText('Undone.')).not.toBeOnTheScreen();
+  });
+});
+
+describe('PeopleTransactionSection: money that is already a share of a bill', () => {
+  const credit = txn({ id: 'c-a', type: 'INCOME', amount: 9000, date: '2026-10-04', categoryName: 'Friend Repayment' });
+  const person = { personKey: 'vpa:friend.k', label: 'Friend K' };
+
+  it('answers only the part left beside the share, and says so', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, shared: 3000 });
+    show(credit);
+    expect(await screen.findByText('₹3,000 of this is a share of a bill, so Paid back and Borrowed are for the other ₹6,000.')).toBeTruthy();
+    press('Paid back');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'PAID_BACK', 6000));
+    press('Borrowed');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'BORROWED', 6000));
+  });
+
+  it('offers no Paid back or Borrowed when all of it is shared, and says why', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, shared: 9000 });
+    show(credit);
+    expect(await screen.findByText('All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Paid back' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Borrowed' })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Share of a bill' })).toBeTruthy();
+  });
+
+  it('answers the whole payment when nothing is shared, or the server is older', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null });
+    show(credit);
+    fireEvent.press(await screen.findByRole('button', { name: 'Paid back' }));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'PAID_BACK'));
+    expect(screen.queryByText(/share of a bill, so/)).not.toBeOnTheScreen();
   });
 });

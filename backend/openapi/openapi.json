@@ -28187,6 +28187,9 @@
                     },
                     "answer": {
                         "$ref": "#/components/schemas/EntryDto"
+                    },
+                    "shared": {
+                        "type": "number"
                     }
                 }
             },
@@ -28418,6 +28421,10 @@
                         "type": "number"
                     },
                     "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "entryId": {
                         "type": "string",
                         "format": "uuid"
                     }

@@ -149,6 +149,21 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(row.get("answer").get("id").asText()).isNotBlank();
     }
 
+    /** The person page's history line carries its answer's id, and deleting by that id undoes it. */
+    @Test
+    void aPersonTimelineLineCarriesItsEntryIdAndUndoesByIt() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 500, "vpa:friend.k");
+        JsonNode entry = mapper.readTree(post(user, "/entries", "{\"txnId\":\"" + lent.getId() + "\",\"direction\":\"LENT\"}").getBody()).get("data");
+        JsonNode line = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("timeline").get(0);
+        assertThat(line.get("entryId").asText()).isEqualTo(entry.get("id").asText());
+
+        assertThat(restTemplate.exchange("/api/v1/people/entries/" + line.get("entryId").asText(), HttpMethod.DELETE,
+                new HttpEntity<>(bearerFor(user)), String.class).getStatusCode().is2xxSuccessful()).isTrue();
+        JsonNode after = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data");
+        assertThat(after.get("timeline").size()).isZero();
+    }
+
     @Test
     void aPaymentRowOfAnotherUsersPaymentIs404() {
         Transaction bill = txn(createUser(), Transaction.Type.EXPENSE, 500, "vpa:friend.k");
@@ -156,6 +171,24 @@ class PeopleControllerIT extends AbstractIntegrationTest {
     }
 
     /** The sentence the apps show as-is when a loan answer is refused for an unclear payee. */
+    /** Money that is someone's share of a bill: the row says how much is shared, and a whole answer is
+     *  refused in plain words instead of deleting the share. */
+    @Test
+    void sharedMoneyIsReportedAndAWholeAnswerIsRefused() throws Exception {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 900, "vpa:cafe.x");
+        Transaction credit = txn(user, Transaction.Type.INCOME, 1000, "vpa:friend.k");
+        assertThat(post(user, "/shares", "{\"creditId\":\"" + credit.getId() + "\",\"billId\":\"" + bill.getId()
+                + "\",\"amount\":300}").getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode row = mapper.readTree(get(user, "/transactions/" + credit.getId()).getBody()).get("data");
+        assertThat(row.get("shared").decimalValue()).isEqualByComparingTo("300");
+
+        ResponseEntity<String> refused = post(user, "/entries", "{\"txnId\":\"" + credit.getId() + "\",\"direction\":\"PAID_BACK\"}");
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(refused.getBody()).contains("TXN_017")
+                .contains("This money is linked as a share of a bill. Undo that share first, or answer only what's left.");
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();

@@ -1,3 +1,4 @@
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PersonDetail } from '../api/endpoints';
@@ -6,7 +7,7 @@ import { PersonScreen } from './PersonScreen';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../api/endpoints', () => ({
-  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn() },
+  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn() },
 }));
 jest.mock('../lib/invalidateFinancialData', () => ({
   ...jest.requireActual('../lib/invalidateFinancialData'),
@@ -17,6 +18,7 @@ jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.f
 const person = peopleApi.person as jest.Mock;
 const setFamily = peopleApi.setFamily as jest.Mock;
 const removeSplitRule = peopleApi.removeSplitRule as jest.Mock;
+const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -43,6 +45,7 @@ beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
   setFamily.mockReset().mockResolvedValue(undefined);
   removeSplitRule.mockReset().mockResolvedValue(undefined);
+  deleteEntry.mockReset().mockResolvedValue(undefined);
   (invalidateFinancialData as jest.Mock).mockReset();
 });
 
@@ -110,5 +113,70 @@ describe('PersonScreen', () => {
     person.mockRejectedValue(new Error('offline'));
     show();
     expect(await screen.findByText("Couldn't load this. Pull down to try again.")).toBeTruthy();
+  });
+});
+
+describe('PersonScreen: undoing a history line', () => {
+  const withIds = detail({
+    timeline: [
+      { date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1' },
+      { date: '2026-09-10', kind: 'SHARE', amount: 300, txnId: 'c1', entryId: null },
+      { date: '2026-09-20', kind: 'CASH_SETTLED', amount: 2000, txnId: null, entryId: 'e2' },
+      { date: '2026-09-21', kind: 'LET_GO', amount: 700, txnId: 't3', entryId: 'e3' },
+    ],
+  });
+
+  it('every entry line has Undo, and a share line has none', async () => {
+    person.mockResolvedValue(withIds);
+    show();
+    expect(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo settled in cash ₹2,000' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo let go ₹700' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Undo / })).toHaveLength(3);
+  });
+
+  it('Undo calls deleteEntry, refreshes, and says Undone', async () => {
+    person.mockResolvedValue(withIds);
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' }));
+    await waitFor(() => expect(deleteEntry).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('Undone.')).toBeTruthy();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+  });
+
+  it('says Undone out loud to a screen reader, since the line it undid goes away', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    person.mockResolvedValue(withIds);
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' }));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Undone.'));
+    announce.mockRestore();
+  });
+
+  it('a second Undo tap while saving does nothing', async () => {
+    person.mockResolvedValue(withIds);
+    deleteEntry.mockReturnValue(new Promise(() => {}));
+    show();
+    const undo = await screen.findByRole('button', { name: 'Undo you lent ₹2,000' });
+    fireEvent.press(undo);
+    fireEvent.press(screen.getByRole('button', { name: 'Undo let go ₹700' }));
+    expect(deleteEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('no Undo without an entry id (an older server)', async () => {
+    show();
+    expect(await screen.findByText('You lent ₹2,000')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Undo / })).not.toBeOnTheScreen();
+  });
+
+  it('a failed Undo shows the error and says nothing was undone', async () => {
+    person.mockResolvedValue(withIds);
+    deleteEntry.mockRejectedValueOnce(Object.assign(new Error('x'), {
+      isAxiosError: true, response: { status: 500, data: { message: 'That could not be undone.' } },
+    }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('Undone.')).not.toBeOnTheScreen();
   });
 });

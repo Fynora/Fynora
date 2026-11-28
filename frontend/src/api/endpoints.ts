@@ -1267,6 +1267,9 @@ export interface PersonTimelineItem {
   kind: LoanDirection | 'SHARE';
   amount: number;
   txnId: string | null;
+  /** The loan entry this line shows, which Undo deletes. Null for a share (undone on its bill);
+   *  missing from an older server. */
+  entryId?: string | null;
 }
 export interface SplitRule {
   id: string;
@@ -1298,6 +1301,9 @@ export interface PaymentPeople {
   trackable: boolean;
   person: PersonRef | null;
   answer: LoanEntry | null;
+  /** How much of this money in is already someone's share of a bill; only the rest can be answered.
+   *  Missing from an older server. */
+  shared?: number;
 }
 
 /** A payment a share link can still take, and how much of it is left. */

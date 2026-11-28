@@ -84,6 +84,15 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const canAnswer = row ? row.trackable : rowQ.isError;
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
+  // Money in that is already someone's share of a bill: only what is left beside the shares can be
+  // answered (the server refuses the whole, which would have deleted the shares). An older server
+  // sends no figure: the whole payment, as before.
+  const shared = fromPerson ? row?.shared ?? 0 : 0;
+  const leftover = Math.round((amount - shared) * 100) / 100;
+  const allShared = shared > 0 && leftover <= 0;
+  const part = shared > 0 && leftover > 0 ? leftover : undefined;
+  const answerWith = (direction: 'PAID_BACK' | 'BORROWED') =>
+    part === undefined ? peopleApi.addEntry(t.id, direction) : peopleApi.addEntry(t.id, direction, part);
 
   type Go = { then: () => void } | { write: () => Promise<unknown>; done: string };
   const actions: { label: string; go: Go }[] = [
@@ -94,11 +103,11 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
       ? [{ label: 'Lent', go: { write: () => peopleApi.addEntry(t.id, 'LENT'), done: 'Saved as lent.' } }]
       : []),
     ...(fromPerson ? [{ label: 'Share of a bill', go: { then: onShareOfABill } }] : []),
-    ...(fromPerson && canAnswer && notAnswered('PAID_BACK')
-      ? [{ label: 'Paid back', go: { write: () => peopleApi.addEntry(t.id, 'PAID_BACK'), done: 'Saved as paid back.' } }]
+    ...(fromPerson && canAnswer && !allShared && notAnswered('PAID_BACK')
+      ? [{ label: 'Paid back', go: { write: () => answerWith('PAID_BACK'), done: 'Saved as paid back.' } }]
       : []),
-    ...(fromPerson && canAnswer && notAnswered('BORROWED')
-      ? [{ label: 'Borrowed', go: { write: () => peopleApi.addEntry(t.id, 'BORROWED'), done: 'Saved as borrowed.' } }]
+    ...(fromPerson && canAnswer && !allShared && notAnswered('BORROWED')
+      ? [{ label: 'Borrowed', go: { write: () => answerWith('BORROWED'), done: 'Saved as borrowed.' } }]
       : []),
     ...(person ? [{ label: `See ${person.label}`, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
@@ -107,6 +116,10 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
     ? (fromPerson
       ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
       : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+    : null;
+  const sharedLine = !canAnswer ? null
+    : part !== undefined ? `${rupees(shared)} of this is a share of a bill, so Paid back and Borrowed are for the other ${rupees(leftover)}.`
+    : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'
     : null;
 
   return (
@@ -161,7 +174,19 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
           )}
 
           {answer && (
-            <p className="text-sm font-medium text-ink mb-2">{`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${rupees(answer.amount)}`}</p>
+            // Undo needs no identity check, so it shows even on a payment Fynora can't tell apart.
+            <div className="flex items-center gap-3 mb-2">
+              <p className="flex-1 text-sm font-medium text-ink">{`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${rupees(answer.amount)}`}</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void save(() => peopleApi.deleteEntry(answer.id), 'Undone.')}
+                aria-label={`Undo ${(ANSWER_WORDS[answer.direction] ?? 'the answer').toLowerCase()}`}
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Undo
+              </button>
+            </div>
           )}
           <div className="flex flex-wrap gap-2">
             {actions.map(({ label, go }) => (
@@ -177,6 +202,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
             ))}
           </div>
           {unclear && <p className="text-xs text-muted mt-2">{unclear}</p>}
+          {sharedLine && <p className="text-xs text-muted mt-2">{sharedLine}</p>}
           {saved && <p role="status" className="text-success text-xs mt-2">{saved}</p>}
           {failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
         </div>

@@ -8,7 +8,7 @@ import { PeopleModal, qualifiesForPeople } from './PeopleModal';
 
 // Every name and amount here is invented.
 vi.mock('../../api/endpoints', () => ({
-  peopleApi: { billShares: vi.fn(), unlink: vi.fn(), addEntry: vi.fn(), paymentPeople: vi.fn() },
+  peopleApi: { billShares: vi.fn(), unlink: vi.fn(), addEntry: vi.fn(), deleteEntry: vi.fn(), paymentPeople: vi.fn() },
 }));
 const refreshed = vi.fn();
 vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
@@ -16,6 +16,7 @@ vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: 
 const billShares = vi.mocked(peopleApi.billShares);
 const unlink = vi.mocked(peopleApi.unlink);
 const addEntry = vi.mocked(peopleApi.addEntry);
+const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const paymentPeople = vi.mocked(peopleApi.paymentPeople);
 
 function txn(overrides: Partial<Transaction> = {}): Transaction {
@@ -46,6 +47,7 @@ beforeEach(() => {
   billShares.mockReset().mockResolvedValue([]);
   unlink.mockReset().mockResolvedValue(undefined);
   addEntry.mockReset().mockResolvedValue({} as never);
+  deleteEntry.mockReset().mockResolvedValue(undefined);
   paymentPeople.mockReset().mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: null });
   refreshed.mockReset();
 });
@@ -186,5 +188,76 @@ describe('PeopleModal: money from a person', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Borrowed' }));
     expect(await screen.findByText("Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them.")).toBeInTheDocument();
     expect(refreshed).not.toHaveBeenCalled();
+  });
+});
+
+describe('undoing an answer', () => {
+  const lentAnswer = { id: 'e1', personKey: 'vpa:friend.k', txnId: 'b-oct', direction: 'LENT' as const, amount: 500 };
+
+  it('offers Undo beside the answer and says Undone', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    show(txn());
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    await waitFor(() => expect(deleteEntry).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('Undone.')).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalled();
+  });
+
+  it("offers Undo on an answer even when the payer can't be told apart", async () => {
+    paymentPeople.mockResolvedValue({ trackable: false, person: null, answer: lentAnswer });
+    show(txn());
+    expect(await screen.findByRole('button', { name: 'Undo marked as lent' })).toBeInTheDocument();
+  });
+
+  it('a second Undo tap while saving does nothing', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    deleteEntry.mockReturnValue(new Promise(() => {}));
+    show(txn());
+    const undo = await screen.findByRole('button', { name: 'Undo marked as lent' });
+    await userEvent.click(undo);
+    await userEvent.click(undo);
+    expect(deleteEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed Undo keeps the answer and shows the error', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: lentAnswer });
+    deleteEntry.mockRejectedValueOnce(new Error('network'));
+    show(txn());
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo marked as lent' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(screen.getByText('Marked as lent · ₹500')).toBeInTheDocument();
+    expect(screen.queryByText('Undone.')).toBeNull();
+  });
+});
+
+describe('money that is already a share of a bill', () => {
+  const credit = txn({ id: 'c-a', type: 'INCOME', amount: 9000, date: '2026-10-04', categoryName: 'Friend Repayment' });
+  const person = { personKey: 'vpa:friend.k', label: 'Friend K' };
+
+  it('answers only the part left beside the share, and says so', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, shared: 3000 });
+    show(credit);
+    expect(await screen.findByText('₹3,000 of this is a share of a bill, so Paid back and Borrowed are for the other ₹6,000.')).toBeInTheDocument();
+    await press('Paid back');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'PAID_BACK', 6000));
+    await press('Borrowed');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'BORROWED', 6000));
+  });
+
+  it('offers no Paid back or Borrowed when all of it is shared, and says why', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, shared: 9000 });
+    show(credit);
+    expect(await screen.findByText('All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Paid back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Borrowed' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Share of a bill' })).toBeInTheDocument();
+  });
+
+  it('answers the whole payment when nothing is shared, or the server is older', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null });
+    show(credit);
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid back' }));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'PAID_BACK'));
+    expect(screen.queryByText(/share of a bill, so/)).toBeNull();
   });
 });

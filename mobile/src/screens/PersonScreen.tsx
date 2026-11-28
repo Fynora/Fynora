@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RouteProp } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type PersonTimelineItem } from '../api/endpoints';
@@ -51,21 +51,29 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
   const { personKey } = route.params;
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey) });
   const [failed, setFailed] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
 
-  async function save(write: () => Promise<unknown>) {
+  async function save(write: () => Promise<unknown>, done: string | null = null) {
     if (inFlight.current) return;
     inFlight.current = true;
+    setBusy(true);
     setFailed(null);
+    setSaved(null);
     try {
       await write();
       hapticSuccess();
       invalidateFinancialData(queryClient);
+      setSaved(done);
+      // The button pressed may be gone after the refresh (an Undo is): say the outcome out loud.
+      if (done) AccessibilityInfo.announceForAccessibility(done);
     } catch (err) {
       hapticError();
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));
     } finally {
       inFlight.current = false;
+      setBusy(false);
     }
   }
 
@@ -107,15 +115,32 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
               <View style={styles.section}>
                 <SectionHeading title="History" />
                 <Card>
-                  {p.timeline.map((item, i) => (
-                    <View
-                      key={`${item.date}-${item.kind}-${item.txnId ?? i}`}
-                      style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
-                    >
-                      <Text style={[typography.bodyS, styles.date, { color: c.mutedInk }]}>{dayMonth(item.date)}</Text>
-                      <Text style={[typography.bodyM, styles.grow, { color: c.ink }]}>{describe(item)}</Text>
-                    </View>
-                  ))}
+                  {p.timeline.map((item, i) => {
+                    const entryId = item.entryId;
+                    return (
+                      <View
+                        key={entryId ?? `${item.date}-${item.kind}-${item.txnId ?? i}`}
+                        style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
+                      >
+                        <Text style={[typography.bodyS, styles.date, { color: c.mutedInk }]}>{dayMonth(item.date)}</Text>
+                        <Text style={[typography.bodyM, styles.grow, { color: c.ink }]}>{describe(item)}</Text>
+                        {/* A share has no entry: it is undone on its bill. An older server sends no ids. */}
+                        {entryId ? (
+                          <Pressable
+                            onPress={() => void save(() => peopleApi.deleteEntry(entryId), 'Undone.')}
+                            disabled={busy}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Undo ${describe(item).toLowerCase()}`}
+                            accessibilityState={{ disabled: busy }}
+                            hitSlop={8}
+                            style={[styles.remove, busy && styles.disabled]}
+                          >
+                            <Text style={[typography.labelS, { color: c.primary }]}>Undo</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    );
+                  })}
                 </Card>
               </View>
             ) : null}
@@ -170,6 +195,7 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
                 </View>
               </Card>
             </View>
+            {saved ? <Text style={[typography.bodyS, { color: c.successInk }]}>{saved}</Text> : null}
             {failed ? (
               <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text>
             ) : null}
@@ -190,4 +216,5 @@ const styles = StyleSheet.create({
   date: { width: 52 },
   grow: { flex: 1 },
   remove: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.5 },
 });

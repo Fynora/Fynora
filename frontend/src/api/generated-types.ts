@@ -11491,6 +11491,7 @@ export interface components {
             trackable?: boolean;
             person?: components["schemas"]["PersonRefDto"];
             answer?: components["schemas"]["EntryDto"];
+            shared?: number;
         };
         PersonRefDto: {
             personKey?: string;
@@ -11578,6 +11579,8 @@ export interface components {
             amount?: number;
             /** Format: uuid */
             txnId?: string;
+            /** Format: uuid */
+            entryId?: string;
         };
         ApiResponsePersonRefDto: {
             success?: boolean;

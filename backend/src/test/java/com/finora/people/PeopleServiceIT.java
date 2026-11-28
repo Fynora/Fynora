@@ -347,10 +347,11 @@ class PeopleServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void markingAShareCreditPaidBackDropsTheShare() {
+    void aShareCreditIsMarkedPaidBackOnceItsShareIsUndone() {
         Transaction bill = txn(Transaction.Type.EXPENSE, 4000, "vpa:owner.b", rent.getId());
         Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:friend.k", null);
         people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+        people.unlink(userId, credit.getId(), bill.getId());
         people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK));
         assertThat(people.billShares(userId, bill.getId())).isEmpty();
         assertThat(monthSpend()).isEqualByComparingTo("4000");
@@ -412,6 +413,52 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(p.trackable()).isTrue();
         assertThat(p.person().personKey()).isEqualTo("vpa:friend.k");
         assertThat(p.answer()).isNull();
+    }
+
+    /** Answering the whole of money that is someone's share of a bill used to delete the share, and an
+     *  undo could not bring it back: now it is refused, and the share stays. */
+    @Test
+    void aWholeAnswerOnMoneyLinkedAsAShareIsRefusedAndTheShareStays() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+
+        for (LoanEntry.Direction d : List.of(LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED)) {
+            assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), d)))
+                    .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED));
+        }
+        assertThat(people.billShares(userId, bill.getId())).hasSize(1);
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId())).isEmpty();
+    }
+
+    /** What is left beside the shares can be answered, and undoing it leaves the shares as they were. */
+    @Test
+    void theLeftoverBesideASharedCreditIsAnsweredAndUndoneWithoutTouchingTheShare() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:friend.k", null);
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), new BigDecimal("300")));
+
+        PeopleDtos.EntryDto answer = people.addEntry(userId,
+                new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.BORROWED, new BigDecimal("700")));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("-700");
+
+        people.deleteEntry(userId, answer.id());
+
+        assertThat(people.billShares(userId, bill.getId())).singleElement()
+                .satisfies(s -> assertThat(s.amount()).isEqualByComparingTo("300"));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("0");
+    }
+
+    /** The row learns how much of the money is already someone's share, so it answers only the rest. */
+    @Test
+    void paymentPeopleSaysHowMuchOfTheMoneyIsShared() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:friend.k", null);
+        assertThat(people.paymentPeople(userId, credit.getId()).shared()).isEqualByComparingTo("0");
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), new BigDecimal("300")));
+
+        assertThat(people.paymentPeople(userId, credit.getId()).shared()).isEqualByComparingTo("300");
+        assertThat(people.paymentPeople(userId, bill.getId()).shared()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -673,6 +720,73 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(detail.family()).isTrue();
         assertThat(detail.owedToUser()).isEqualByComparingTo("2000");
         assertThat(detail.timeline()).singleElement().satisfies(i -> assertThat(i.kind()).isEqualTo("LENT"));
+    }
+
+    /** Each history line made from an answer carries that answer's id, so the person page can undo it;
+     *  a share line has none (it is undone on its bill). */
+    @Test
+    void timelineEntryLinesCarryTheirEntryId() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.CASH));
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+
+        List<PeopleDtos.TimelineItem> timeline = people.person(userId, "vpa:friend.k").timeline();
+
+        assertThat(timeline).filteredOn(i -> i.kind().equals("LENT")).singleElement()
+                .satisfies(i -> assertThat(i.entryId()).isEqualTo(entryId(lent.getId(), LoanEntry.Direction.LENT)));
+        assertThat(timeline).filteredOn(i -> i.kind().equals("CASH_SETTLED")).singleElement()
+                .satisfies(i -> assertThat(i.entryId()).isNotNull());
+        assertThat(timeline).filteredOn(i -> i.kind().equals("SHARE")).singleElement()
+                .satisfies(i -> assertThat(i.entryId()).isNull());
+    }
+
+    /** Undoing the lent line by its id also takes its let-go line, and the payment's category comes back. */
+    @Test
+    void undoLentFromTimelineRemovesItsLetGoLine() {
+        Transaction lent = letGoOfAShoppingLoan();
+        List<PeopleDtos.TimelineItem> before = people.person(userId, "vpa:neha.r").timeline();
+        assertThat(before).extracting(PeopleDtos.TimelineItem::kind).containsExactlyInAnyOrder("LENT", "LET_GO");
+        UUID lentLine = before.stream().filter(i -> i.kind().equals("LENT")).findFirst().orElseThrow().entryId();
+
+        people.deleteEntry(userId, lentLine);
+
+        PeopleDtos.PersonDetailDto after = people.person(userId, "vpa:neha.r");
+        assertThat(after.timeline()).isEmpty();
+        assertThat(after.owedToUser()).isEqualByComparingTo("0");
+        assertThat(categoryName(lent.getId())).isEqualTo("Shopping");
+    }
+
+    /** Undoing a lent payment by its line's id counts it as spending again, and the person owes nothing. */
+    @Test
+    void undoLentFromTimelineCountsItAsSpendingAgain() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        BigDecimal before = monthSpend();
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        assertThat(monthSpend()).isEqualByComparingTo(before.subtract(BigDecimal.valueOf(2000)));
+        UUID lentLine = people.person(userId, "vpa:friend.k").timeline().get(0).entryId();
+
+        people.deleteEntry(userId, lentLine);
+
+        assertThat(monthSpend()).isEqualByComparingTo(before);
+        assertThat(people.people(userId)).isEmpty();
+    }
+
+    /** Undoing "paid in cash" by its line's id reopens the balance. */
+    @Test
+    void undoCashSettledFromTimelineReopensTheBalance() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.CASH));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("0");
+        UUID cashLine = people.person(userId, "vpa:friend.k").timeline().stream()
+                .filter(i -> i.kind().equals("CASH_SETTLED")).findFirst().orElseThrow().entryId();
+
+        people.deleteEntry(userId, cashLine);
+
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("2000");
     }
 
     @Test
