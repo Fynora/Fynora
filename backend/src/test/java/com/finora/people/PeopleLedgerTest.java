@@ -225,6 +225,31 @@ class PeopleLedgerTest {
         assertThat(l.creditDecision(back)).isNotNull();
     }
 
+    /** "Paid in cash" at 1 am in India is 7:30 pm the day before in UTC. It belongs to the user's own
+     *  day: dated by UTC it fell before a payment made earlier that same night, so it closed nothing. */
+    @Test
+    void cashSettleIsDatedByTheUsersDayNotUtc() {
+        Transaction lent = toFriend(500, d(11, 29));
+        LoanEntry cash = entry(null, LoanEntry.Direction.CASH_SETTLED, 500);
+        org.springframework.test.util.ReflectionTestUtils.setField(cash, "createdAt",
+                java.time.Instant.parse("2026-11-28T19:30:00Z"));
+        PeopleLedger l = PeopleLedger.build(rows, List.of(), List.of(),
+                List.of(entry(lent, LoanEntry.Direction.LENT, 500), cash), Set.of(), java.time.ZoneId.of("Asia/Kolkata"));
+        assertThat(owed(l)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void entryDayUsesThePaymentDateOrTheUsersDay() {
+        LoanEntry cash = entry(null, LoanEntry.Direction.CASH_SETTLED, 500);
+        org.springframework.test.util.ReflectionTestUtils.setField(cash, "createdAt",
+                java.time.Instant.parse("2026-11-28T19:30:00Z"));
+        assertThat(PeopleLedger.entryDay(cash, null, java.time.ZoneId.of("Asia/Kolkata"))).isEqualTo(d(11, 29));
+        assertThat(PeopleLedger.entryDay(cash, null, java.time.ZoneOffset.UTC)).isEqualTo(d(11, 28));
+        Transaction lent = toFriend(500, d(11, 2));
+        assertThat(PeopleLedger.entryDay(entry(lent, LoanEntry.Direction.LENT, 500), lent,
+                java.time.ZoneId.of("Asia/Kolkata"))).isEqualTo(d(11, 2));
+    }
+
     /** A cash settle still closes only its own amount when more was lent after it was made. */
     @Test
     void cashSettleClosesNoMoreThanItsAmount() {

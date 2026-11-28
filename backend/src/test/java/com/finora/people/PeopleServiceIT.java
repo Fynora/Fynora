@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PeopleServiceIT extends AbstractIntegrationTest {
 
     @Autowired private PeopleService people;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private ReportService reportService;
     @Autowired private com.finora.inflow.InflowKindService inflowKindService;
     @Autowired private UserRepository userRepository;
@@ -721,6 +722,33 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(detail.family()).isTrue();
         assertThat(detail.owedToUser()).isEqualByComparingTo("2000");
         assertThat(detail.timeline()).singleElement().satisfies(i -> assertThat(i.kind()).isEqualTo("LENT"));
+    }
+
+    /** "Paid in cash" saved at 1 am in India (7:30 pm the day before in UTC) shows on the person page
+     *  under the user's own day; a user whose zone is UTC sees the UTC day. */
+    @Test
+    void cashSettleHistoryLineIsDatedByTheUsersZone() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:friend.k", PeopleDtos.SettleHow.CASH));
+        jdbc.update("UPDATE loan_entries SET created_at = ? WHERE user_id = ? AND direction = 'CASH_SETTLED'",
+                java.sql.Timestamp.from(java.time.Instant.parse("2026-11-28T19:30:00Z")), userId);
+
+        setZone("Asia/Kolkata");
+        assertThat(cashLineDate()).isEqualTo(java.time.LocalDate.of(2026, 11, 29));
+        setZone("UTC");
+        assertThat(cashLineDate()).isEqualTo(java.time.LocalDate.of(2026, 11, 28));
+    }
+
+    private void setZone(String zone) {
+        User u = userRepository.findById(userId).orElseThrow();
+        u.setTimezone(zone);
+        userRepository.save(u);
+    }
+
+    private java.time.LocalDate cashLineDate() {
+        return people.person(userId, "vpa:friend.k").timeline().stream()
+                .filter(i -> i.kind().equals("CASH_SETTLED")).findFirst().orElseThrow().date();
     }
 
     /** Each history line made from an answer carries that answer's id, so the person page can undo it;

@@ -9,7 +9,6 @@ import com.finora.util.CounterpartyIdentity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -98,6 +97,20 @@ public final class PeopleLedger {
     public static PeopleLedger build(Collection<Transaction> rows, Collection<ShareLink> links,
                                      Collection<SplitRule> rules, Collection<LoanEntry> entries,
                                      Set<String> repaymentSenderKeys) {
+        return build(rows, links, rules, entries, repaymentSenderKeys, com.finora.util.UserZone.DEFAULT);
+    }
+
+    /** The day an entry counts on: its payment's date, or for an entry with no payment ("paid in cash",
+     *  a let-go's remainder) the day it was saved, in the user's own zone. */
+    public static LocalDate entryDay(LoanEntry e, Transaction t, java.time.ZoneId zone) {
+        if (t != null) return t.getTxnDate();
+        return e.getCreatedAt() == null ? LocalDate.now(zone) : e.getCreatedAt().atZone(zone).toLocalDate();
+    }
+
+    /** {@code zone} is the user's: an entry with no payment is dated by the day it was saved there. */
+    public static PeopleLedger build(Collection<Transaction> rows, Collection<ShareLink> links,
+                                     Collection<SplitRule> rules, Collection<LoanEntry> entries,
+                                     Set<String> repaymentSenderKeys, java.time.ZoneId zone) {
         Map<UUID, Transaction> live = new HashMap<>();
         for (Transaction t : rows) {
             if (t.getId() != null && isLive(t)) live.put(t.getId(), t);
@@ -163,8 +176,7 @@ public final class PeopleLedger {
             Transaction t = e.getTxnId() == null ? null : live.get(e.getTxnId());
             BigDecimal amount = entryAmount(e, t, t == null ? BigDecimal.ZERO : sharedFromCredit.getOrDefault(t.getId(), BigDecimal.ZERO));
             if (amount == null) continue;
-            LocalDate when = t != null ? t.getTxnDate()
-                    : e.getCreatedAt() == null ? LocalDate.now(ZoneOffset.UTC) : e.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
+            LocalDate when = entryDay(e, t, zone);
             Cap cap = switch (e.getDirection()) {
                 // Money back moves only a balance they owe: past it, it flips (more back than lent), but
                 // with nothing owed it is a debt Fynora never saw ("they owed you"), not money the user

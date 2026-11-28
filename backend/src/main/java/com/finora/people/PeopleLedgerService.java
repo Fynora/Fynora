@@ -40,11 +40,12 @@ public class PeopleLedgerService {
     private final SenderInflowRuleRepository senderRules;
     private final AccountRepository accounts;
     private final TransactionRepository transactions;
+    private final com.finora.repository.UserRepository users;
 
     public PeopleLedgerService(ShareLinkRepository shareLinks, SplitRuleRepository splitRules,
                                LoanEntryRepository loanEntries, InflowKindRepository inflowKinds,
                                SenderInflowRuleRepository senderRules, AccountRepository accounts,
-                               TransactionRepository transactions) {
+                               TransactionRepository transactions, com.finora.repository.UserRepository users) {
         this.shareLinks = shareLinks;
         this.splitRules = splitRules;
         this.loanEntries = loanEntries;
@@ -52,6 +53,7 @@ public class PeopleLedgerService {
         this.senderRules = senderRules;
         this.accounts = accounts;
         this.transactions = transactions;
+        this.users = users;
     }
 
     @Transactional(readOnly = true)
@@ -81,7 +83,9 @@ public class PeopleLedgerService {
         accounts.findByUserId(userId).forEach(a -> liveAccounts.add(a.getId()));
         List<Transaction> live = rows.values().stream()
                 .filter(t -> userId.equals(t.getUserId()) && liveAccounts.contains(t.getAccountId())).toList();
-        return PeopleLedger.build(live, links, rules, entries, repaymentKeys);
+        // "Paid in cash" has no payment: it counts on the day the user saved it, in their own zone.
+        return PeopleLedger.build(live, links, rules, entries, repaymentKeys,
+                com.finora.util.UserZone.forUser(users, userId));
     }
 
     /** Every sender the user gave a kind (any kind): what their money is, the user already said. */
