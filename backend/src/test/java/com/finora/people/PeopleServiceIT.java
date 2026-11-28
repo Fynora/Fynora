@@ -712,6 +712,21 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(categoryName(lent.getId())).isEqualTo("Shopping");
     }
 
+    /** Undoing a lent payment by its line's id counts it as spending again, and the person owes nothing. */
+    @Test
+    void undoLentFromTimelineCountsItAsSpendingAgain() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        BigDecimal before = monthSpend();
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        assertThat(monthSpend()).isEqualByComparingTo(before.subtract(BigDecimal.valueOf(2000)));
+        UUID lentLine = people.person(userId, "vpa:friend.k").timeline().get(0).entryId();
+
+        people.deleteEntry(userId, lentLine);
+
+        assertThat(monthSpend()).isEqualByComparingTo(before);
+        assertThat(people.people(userId)).isEmpty();
+    }
+
     /** Undoing "paid in cash" by its line's id reopens the balance. */
     @Test
     void undoCashSettledFromTimelineReopensTheBalance() {

@@ -54,9 +54,9 @@ public final class PeopleDtos {
     /** Positive {@code owedToUser}: they owe the user; negative: the user owes them. */
     public record PersonDto(String personKey, String label, BigDecimal owedToUser, LocalDate since, boolean family) {}
 
-    /** {@code kind}: a loan entry's direction, or SHARE for a share they paid toward a bill. */
-    /** One line of a person's history. {@code entryId}: the loan entry it shows, which undoes it; null
-     *  for a share (undone on its bill). */
+    /** One line of a person's history. {@code kind}: a loan entry's direction, or SHARE for a share they
+     *  paid toward a bill. {@code entryId}: the loan entry it shows, which undoes it; null for a share
+     *  (undone on its bill). */
     public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {}
 
     public record PersonDetailDto(String personKey, String label, BigDecimal owedToUser, LocalDate since,
