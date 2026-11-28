@@ -347,10 +347,11 @@ class PeopleServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void markingAShareCreditPaidBackDropsTheShare() {
+    void aShareCreditIsMarkedPaidBackOnceItsShareIsUndone() {
         Transaction bill = txn(Transaction.Type.EXPENSE, 4000, "vpa:owner.b", rent.getId());
         Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:friend.k", null);
         people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+        people.unlink(userId, credit.getId(), bill.getId());
         people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK));
         assertThat(people.billShares(userId, bill.getId())).isEmpty();
         assertThat(monthSpend()).isEqualByComparingTo("4000");
@@ -412,6 +413,52 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(p.trackable()).isTrue();
         assertThat(p.person().personKey()).isEqualTo("vpa:friend.k");
         assertThat(p.answer()).isNull();
+    }
+
+    /** Answering the whole of money that is someone's share of a bill used to delete the share, and an
+     *  undo could not bring it back: now it is refused, and the share stays. */
+    @Test
+    void aWholeAnswerOnMoneyLinkedAsAShareIsRefusedAndTheShareStays() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+
+        for (LoanEntry.Direction d : List.of(LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED)) {
+            assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), d)))
+                    .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED));
+        }
+        assertThat(people.billShares(userId, bill.getId())).hasSize(1);
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId())).isEmpty();
+    }
+
+    /** What is left beside the shares can be answered, and undoing it leaves the shares as they were. */
+    @Test
+    void theLeftoverBesideASharedCreditIsAnsweredAndUndoneWithoutTouchingTheShare() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:friend.k", null);
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), new BigDecimal("300")));
+
+        PeopleDtos.EntryDto answer = people.addEntry(userId,
+                new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.BORROWED, new BigDecimal("700")));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("-700");
+
+        people.deleteEntry(userId, answer.id());
+
+        assertThat(people.billShares(userId, bill.getId())).singleElement()
+                .satisfies(s -> assertThat(s.amount()).isEqualByComparingTo("300"));
+        assertThat(people.person(userId, "vpa:friend.k").owedToUser()).isEqualByComparingTo("0");
+    }
+
+    /** The row learns how much of the money is already someone's share, so it answers only the rest. */
+    @Test
+    void paymentPeopleSaysHowMuchOfTheMoneyIsShared() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, "vpa:friend.k", null);
+        assertThat(people.paymentPeople(userId, credit.getId()).shared()).isEqualByComparingTo("0");
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), new BigDecimal("300")));
+
+        assertThat(people.paymentPeople(userId, credit.getId()).shared()).isEqualByComparingTo("300");
+        assertThat(people.paymentPeople(userId, bill.getId()).shared()).isEqualByComparingTo("0");
     }
 
     @Test

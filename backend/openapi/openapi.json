@@ -28187,6 +28187,9 @@
                     },
                     "answer": {
                         "$ref": "#/components/schemas/EntryDto"
+                    },
+                    "shared": {
+                        "type": "number"
                     }
                 }
             },

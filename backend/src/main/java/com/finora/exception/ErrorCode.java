@@ -57,6 +57,8 @@ public enum ErrorCode {
             "This payment is marked as lent. Undo that first to split it."),
     PEOPLE_NOT_PLAIN("TXN_016", HttpStatus.UNPROCESSABLE_ENTITY,
             "This is a transfer, refund or reversal, so it isn't money with a person."),
+    PEOPLE_CREDIT_ALREADY_SHARED("TXN_017", HttpStatus.UNPROCESSABLE_ENTITY,
+            "This money is linked as a share of a bill. Undo that share first, or answer only what's left."),
     /** See {@code ReportableDates}: one row typed with a wrong year took over every money screen. */
     TXN_DATE_IN_FUTURE("TXN_013", HttpStatus.BAD_REQUEST,
             "That date is in the future. Check the year and try again."),

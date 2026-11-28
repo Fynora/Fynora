@@ -97,6 +97,15 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const notAnswered = (direction: string) => answer?.direction !== direction;
   const cameBack = shares.reduce((sum, s) => sum + s.amount, 0);
   const amount = Math.abs(t.amount);
+  // Money in that is already someone's share of a bill: only what is left beside the shares can be
+  // answered (the server refuses the whole, which would have deleted the shares). An older server
+  // sends no figure: the whole payment, as before.
+  const shared = fromPerson ? row?.shared ?? 0 : 0;
+  const leftover = Math.round((amount - shared) * 100) / 100;
+  const allShared = shared > 0 && leftover <= 0;
+  const part = shared > 0 && leftover > 0 ? leftover : undefined;
+  const answerWith = (direction: 'PAID_BACK' | 'BORROWED') =>
+    part === undefined ? peopleApi.addEntry(t.id, direction) : peopleApi.addEntry(t.id, direction, part);
 
   // `then`: another sheet or page. `write`: an answer saved here, with what to say once saved.
   type Go = { then: () => void } | { write: () => Promise<unknown>; done: string };
@@ -108,11 +117,11 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       ? [{ label: 'Lent', icon: 'arrow-up-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'LENT'), done: 'Saved as lent.' } }]
       : []),
     ...(fromPerson ? [{ label: 'Share of a bill', icon: 'receipt-outline' as const, go: { then: onShareOfABill } }] : []),
-    ...(fromPerson && canAnswer && notAnswered('PAID_BACK')
-      ? [{ label: 'Paid back', icon: 'arrow-down-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'PAID_BACK'), done: 'Saved as paid back.' } }]
+    ...(fromPerson && canAnswer && !allShared && notAnswered('PAID_BACK')
+      ? [{ label: 'Paid back', icon: 'arrow-down-outline' as const, go: { write: () => answerWith('PAID_BACK'), done: 'Saved as paid back.' } }]
       : []),
-    ...(fromPerson && canAnswer && notAnswered('BORROWED')
-      ? [{ label: 'Borrowed', icon: 'swap-vertical-outline' as const, go: { write: () => peopleApi.addEntry(t.id, 'BORROWED'), done: 'Saved as borrowed.' } }]
+    ...(fromPerson && canAnswer && !allShared && notAnswered('BORROWED')
+      ? [{ label: 'Borrowed', icon: 'swap-vertical-outline' as const, go: { write: () => answerWith('BORROWED'), done: 'Saved as borrowed.' } }]
       : []),
     ...(person ? [{ label: `See ${person.label}`, icon: 'person-outline' as const, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
@@ -121,6 +130,10 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
     ? (fromPerson
       ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
       : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+    : null;
+  const sharedLine = !canAnswer ? null
+    : part !== undefined ? `${fmtCurrency(shared)} of this is a share of a bill, so Paid back and Borrowed are for the other ${fmtCurrency(leftover)}.`
+    : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'
     : null;
 
   return (
@@ -190,6 +203,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
         ))}
       </View>
       {unclear ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{unclear}</Text> : null}
+      {sharedLine ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{sharedLine}</Text> : null}
       {saved ? <Text style={[typography.bodyS, styles.status, { color: c.successInk }]}>{saved}</Text> : null}
       {failed ? (
         <Text accessibilityRole="alert" style={[typography.bodyS, styles.status, { color: c.dangerInk }]}>

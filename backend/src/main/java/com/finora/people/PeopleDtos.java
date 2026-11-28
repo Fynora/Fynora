@@ -77,8 +77,9 @@ public final class PeopleDtos {
     /** What one payment's row needs to offer only what can work. {@code trackable}: Fynora can tell
      *  who the payment was with, so it can carry a loan answer. {@code person}: who, when it can.
      *  {@code answer}: the loan answer the user already gave on it (lent, paid back, borrowed or
-     *  repaid), or null. */
-    public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer) {}
+     *  repaid), or null. {@code shared}: how much of this money in is already someone's share of a bill
+     *  (zero for a payment out); only what is left beside it can be answered. */
+    public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared) {}
 
     /** A payment a share link can still take, and how much of it is left: a bill with no loan answer,
      *  or a credit, with something left after its shares (and, for a credit, its answered leftover). */

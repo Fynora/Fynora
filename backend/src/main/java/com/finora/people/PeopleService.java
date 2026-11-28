@@ -226,8 +226,10 @@ public class PeopleService {
             if (shared.signum() == 0) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
             if (req.amount().compareTo(t.getAmount().subtract(shared)) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
             amount = req.amount();
-        } else if (!out) {
-            shareLinks.deleteAll(shareLinks.findByUserIdAndCreditTxnId(userId, t.getId()));
+        } else if (!out && ledgers.forUser(userId).sharedFromCredit(t.getId()).signum() > 0) {
+            // The whole of money that is someone's share of a bill: answering it used to delete the
+            // share, which an undo of the answer could not bring back. Only the leftover can be answered.
+            throw new ApiException(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED);
         }
         loanEntries.deleteAll(loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
                 .filter(e -> e.getDirection() != req.direction()).toList());
@@ -417,11 +419,11 @@ public class PeopleService {
         // at all once the payment no longer fits it (a lent payment edited into money in).
         LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
                 .filter(e -> ANSWERS.contains(e.getDirection())).findFirst().orElse(null);
-        BigDecimal amount = entry == null ? null
-                : PeopleLedger.entryAmount(entry, t, ledgers.forUser(userId).sharedFromCredit(t.getId()));
+        BigDecimal shared = PeopleLedger.isCredit(t) ? ledgers.forUser(userId).sharedFromCredit(t.getId()) : BigDecimal.ZERO;
+        BigDecimal amount = entry == null ? null : PeopleLedger.entryAmount(entry, t, shared);
         PeopleDtos.EntryDto answer = amount == null ? null
                 : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount);
-        return new PeopleDtos.PaymentPeopleDto(trackable, person, answer);
+        return new PeopleDtos.PaymentPeopleDto(trackable, person, answer, shared);
     }
 
     /** At most this many ids per call: one screenful of a picker's list. */

@@ -229,3 +229,35 @@ describe('undoing an answer', () => {
     expect(screen.queryByText('Undone.')).toBeNull();
   });
 });
+
+describe('money that is already a share of a bill', () => {
+  const credit = txn({ id: 'c-a', type: 'INCOME', amount: 9000, date: '2026-10-04', categoryName: 'Friend Repayment' });
+  const person = { personKey: 'vpa:friend.k', label: 'Friend K' };
+
+  it('answers only the part left beside the share, and says so', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, shared: 3000 });
+    show(credit);
+    expect(await screen.findByText('₹3,000 of this is a share of a bill, so Paid back and Borrowed are for the other ₹6,000.')).toBeInTheDocument();
+    await press('Paid back');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'PAID_BACK', 6000));
+    await press('Borrowed');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'BORROWED', 6000));
+  });
+
+  it('offers no Paid back or Borrowed when all of it is shared, and says why', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null, shared: 9000 });
+    show(credit);
+    expect(await screen.findByText('All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Paid back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Borrowed' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Share of a bill' })).toBeInTheDocument();
+  });
+
+  it('answers the whole payment when nothing is shared, or the server is older', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person, answer: null });
+    show(credit);
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid back' }));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('c-a', 'PAID_BACK'));
+    expect(screen.queryByText(/share of a bill, so/)).toBeNull();
+  });
+});

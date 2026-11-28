@@ -11491,6 +11491,7 @@ export interface components {
             trackable?: boolean;
             person?: components["schemas"]["PersonRefDto"];
             answer?: components["schemas"]["EntryDto"];
+            shared?: number;
         };
         PersonRefDto: {
             personKey?: string;

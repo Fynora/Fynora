@@ -1428,6 +1428,9 @@ export interface PaymentPeople {
   trackable: boolean;
   person: PersonRef | null;
   answer: LoanEntry | null;
+  /** How much of this money in is already someone's share of a bill; only the rest can be answered.
+   *  Missing from an older server. */
+  shared?: number;
 }
 
 /** A payment a share link can still take, and how much of it is left. */
