@@ -270,19 +270,25 @@ public class PeopleService {
         });
     }
 
-    /** CASH: the open balance was paid back outside the bank. LET_GO: it never will be -- each lent
+    /** CASH: the open balance was paid back outside the bank, by whichever side owed it. LET_GO (only
+     *  for what they owe the user): it never will be -- each lent
      *  payment still open is re-filed under Gifts & Donations and counts as spending for what never
      *  came back, newest first (the oldest were repaid first). */
     @Transactional
     public void settle(UUID userId, PeopleDtos.SettleRequest req) {
         oneWriteAtATime(userId);
         PeopleLedger.Balance balance = ledgers.forUser(userId).balances().get(req.personKey());
-        if (balance == null || balance.owedToUser().signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
+        if (balance == null || balance.owedToUser().signum() == 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
         BigDecimal open = balance.owedToUser();
         if (req.how() == PeopleDtos.SettleHow.CASH) {
-            loanEntries.save(new LoanEntry(userId, req.personKey(), null, LoanEntry.Direction.CASH_SETTLED, open));
+            // Either side (spec Part 3): what they owe, or what the user owes them, paid in cash.
+            LoanEntry cash = new LoanEntry(userId, req.personKey(), null, LoanEntry.Direction.CASH_SETTLED, open.abs());
+            cash.setCashFromUser(open.signum() < 0);
+            loanEntries.save(cash);
             return;
         }
+        // "They let it go" for what the user owes is not offered (D2).
+        if (open.signum() < 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
         List<LoanEntry> entries = loanEntries.findByUserIdAndPersonKey(userId, req.personKey());
         Map<UUID, BigDecimal> alreadyGone = new HashMap<>();
         for (LoanEntry e : entries) {
@@ -419,11 +425,14 @@ public class PeopleService {
         // at all once the payment no longer fits it (a lent payment edited into money in).
         LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
                 .filter(e -> ANSWERS.contains(e.getDirection())).findFirst().orElse(null);
-        BigDecimal shared = PeopleLedger.isCredit(t) ? ledgers.forUser(userId).sharedFromCredit(t.getId()) : BigDecimal.ZERO;
+        PeopleLedger ledger = ledgers.forUser(userId);
+        BigDecimal shared = PeopleLedger.isCredit(t) ? ledger.sharedFromCredit(t.getId()) : BigDecimal.ZERO;
+        PeopleLedger.Balance balance = trackable ? ledger.balances().get(key) : null;
         BigDecimal amount = entry == null ? null : PeopleLedger.entryAmount(entry, t, shared);
         PeopleDtos.EntryDto answer = amount == null ? null
                 : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount);
-        return new PeopleDtos.PaymentPeopleDto(trackable, person, answer, shared);
+        return new PeopleDtos.PaymentPeopleDto(trackable, person, answer, shared,
+                balance == null ? BigDecimal.ZERO : balance.owedToUser());
     }
 
     /** At most this many ids per call: one screenful of a picker's list. */

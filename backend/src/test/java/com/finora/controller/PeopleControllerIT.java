@@ -189,6 +189,22 @@ class PeopleControllerIT extends AbstractIntegrationTest {
                 .contains("This money is linked as a share of a bill. Undo that share first, or answer only what's left.");
     }
 
+    /** Settling in cash what the user owes, over HTTP; the payment row carries the balance. */
+    @Test
+    void settleCashWhenOwingOverHttp() throws Exception {
+        User user = createUser();
+        Transaction borrowed = txn(user, Transaction.Type.INCOME, 500, "vpa:friend.k");
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + borrowed.getId() + "\",\"direction\":\"BORROWED\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 200, "vpa:friend.k");
+        JsonNode row = mapper.readTree(get(user, "/transactions/" + bill.getId()).getBody()).get("data");
+        assertThat(row.get("owedToUser").decimalValue()).isEqualByComparingTo("-500");
+
+        assertThat(post(user, "/settle", "{\"personKey\":\"vpa:friend.k\",\"how\":\"CASH\"}").getStatusCode().is2xxSuccessful()).isTrue();
+        JsonNode person = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data");
+        assertThat(person.get("owedToUser").decimalValue()).isEqualByComparingTo("0");
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();

@@ -290,7 +290,10 @@ public final class PeopleLedger {
         for (Event e : events) byPerson.computeIfAbsent(e.personKey(), k -> new ArrayList<>()).add(e);
         Map<String, Balance> out = new LinkedHashMap<>();
         byPerson.forEach((person, list) -> {
-            list.sort(Comparator.comparing(Event::date).thenComparing(e -> -e.amount().signum()));
+            // Same day: what opens a balance (lent, borrowed) before what closes one, so a loan and its
+            // repayment on one day meet; then money out before money in, as before.
+            list.sort(Comparator.comparing(Event::date).thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0 : 1)
+                    .thenComparing(e -> -e.amount().signum()));
             // Open amounts on each side: what they owe the user (+) and what the user owes them (-).
             Deque<Object[]> open = new ArrayDeque<>(); // {LocalDate date, BigDecimal amount}, one sign at a time
             // Let-go seen so far that money back could still take back: {Event, BigDecimal left}.

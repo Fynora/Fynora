@@ -454,4 +454,24 @@ class PeopleLedgerTest {
                 cashFromUser(200)), Set.of());
         assertThat(owed(l)).isEqualByComparingTo("500");
     }
+
+    /** Borrowed and paid back on the same day: the borrowing opens the debt before the repayment closes it. */
+    @Test
+    void sameDayBorrowAndRepayCloses() {
+        Transaction repaid = toFriend(500, d(10, 5));
+        Transaction borrowed = fromFriend(500, d(10, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(repaid, LoanEntry.Direction.REPAID, 500),
+                entry(borrowed, LoanEntry.Direction.BORROWED, 500)), Set.of());
+        assertThat(l.balances()).isEmpty();
+    }
+
+    /** The mirror, which already held: lent and paid back on the same day. */
+    @Test
+    void sameDayLendAndPaidBackCloses() {
+        Transaction back = fromFriend(500, d(10, 5));
+        Transaction lent = toFriend(500, d(10, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(back, LoanEntry.Direction.PAID_BACK, 500),
+                entry(lent, LoanEntry.Direction.LENT, 500)), Set.of());
+        assertThat(l.balances()).isEmpty();
+    }
 }
