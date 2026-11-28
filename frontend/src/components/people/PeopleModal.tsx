@@ -161,7 +161,19 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
           )}
 
           {answer && (
-            <p className="text-sm font-medium text-ink mb-2">{`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${rupees(answer.amount)}`}</p>
+            // Undo needs no identity check, so it shows even on a payment Fynora can't tell apart.
+            <div className="flex items-center gap-3 mb-2">
+              <p className="flex-1 text-sm font-medium text-ink">{`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${rupees(answer.amount)}`}</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void save(() => peopleApi.deleteEntry(answer.id), 'Undone.')}
+                aria-label={`Undo ${(ANSWER_WORDS[answer.direction] ?? 'the answer').toLowerCase()}`}
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Undo
+              </button>
+            </div>
           )}
           <div className="flex flex-wrap gap-2">
             {actions.map(({ label, go }) => (
