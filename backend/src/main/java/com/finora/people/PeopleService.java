@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -394,12 +393,13 @@ public class PeopleService {
         List<PeopleDtos.TimelineItem> timeline = new ArrayList<>();
         List<LoanEntry> entries = loanEntries.findByUserIdAndPersonKey(userId, personKey);
         Map<UUID, Transaction> rows = byId(entries.stream().map(LoanEntry::getTxnId).filter(java.util.Objects::nonNull).toList());
+        java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : rows.get(e.getTxnId());
             // As the balance reads it: a corrected payment's amount, nothing for one that no longer fits.
             BigDecimal amount = PeopleLedger.entryAmount(e, t, t == null ? BigDecimal.ZERO : ledger.sharedFromCredit(t.getId()));
             if (amount == null) continue;
-            LocalDate date = t != null ? t.getTxnDate() : e.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
+            LocalDate date = PeopleLedger.entryDay(e, t, zone);
             timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId(), e.getId()));
         }
         Map<UUID, Transaction> credits = byId(ledger.allShares().stream().map(PeopleLedger.Share::creditId).toList());
