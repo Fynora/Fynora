@@ -191,10 +191,16 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         UUID transferId = transferCategory();
         UUID id = seedTransfer("RTGS/HDFC BANK CREDIT SHIELD PREMIUM/100000000001", // synthetic-ok
                 Transaction.Type.EXPENSE, transferId, false);
+        Transaction before = reload(id);
 
         drain();
 
-        assertThat(reload(id).getCategoryId()).isEqualTo(transferId);
+        Transaction t = reload(id);
+        assertThat(t.getCategoryId()).isEqualTo(transferId);
+        // Only stamped: nothing the user sees changed, so the row is not written (no sync to devices).
+        assertThat(t.getDecisionSource()).isEqualTo(Transaction.DecisionSource.KEYWORD_MATCH);
+        assertThat(t.getVersion()).isEqualTo(before.getVersion());
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
     }
 
     @Test

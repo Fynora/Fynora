@@ -187,12 +187,25 @@ bills (credit lines, insurance). Whether either occurs in production was not est
   filed by the strict rule.
 - The corpus needs no new run. Its staged categories were identical under the old and new rules
   (Follow-up 2), so no corpus row is both filed "Transfer" by the old rule and refused by the new one.
-- Not changed: a row whose payee has a saved answer of "Transfer" stays "Transfer". Confirming an
-  import saves each row's category for its payee as the user's own answer, and merchant learning
-  records it too. Both come before any rule, and neither can be told from a person's choice. A
-  local probe confirmed a loose row the way the old review screen sent it: both answers were saved,
-  and the row was only stamped.
+- **What a confirmed loose row taught is withdrawn too** (Sid: "do this", option "Repair those
+  rows"). Confirming an import with the rule's answer untouched saves it as the payee's answer, as
+  if the user chose it, and teaches it to the merchant (or, for a row naming nobody, remembers the
+  narration). All of these come before any rule. A local probe confirmed a loose row the way the old
+  review screen sent it: both answers were saved, and the first version of this phase only stamped
+  the row.
+  - When the waterfall's "Transfer" is such a learned answer and no keyword says "Transfer" on its
+    own, the phase withdraws the payee's saved "Transfer", the merchant's learned "Transfer"
+    (`MerchantLearningService.forgetCategory`, audited as UNDONE) and the remembered narration. Then
+    it asks the waterfall again.
+  - It never does so where the user chose "Transfer" by hand on any row of that payee or merchant,
+    where a user's or global rule gives the "Transfer", or where the strict rule calls the row a card
+    bill.
+  - The merchant's learning goes as a whole. Merchants are grouped loosely: measured locally, a card
+    bill of the same bank joined the credit line's merchant, and both confirmations taught it
+    "Transfer". Such a card bill keeps its own payee answer and is still a "Transfer" by the rule.
+  - The payee's later rows, filed "Transfer" through those answers (LEARNED_PATTERN), are found and
+    re-filed too.
 - Production, 2026-11-28, counts only (Sid ran the queries): 5 such rows, 1 customer, all filed by
   the keyword step at `suggestion_version` 8. So the first phase moved all five to "Transfer", and it
   saves nothing for the payee. No saved payee answer and no merchant learning of "Transfer" exists
-  for them, so this phase re-files all five.
+  for them, so this phase re-files all five, with or without the withdrawal above.

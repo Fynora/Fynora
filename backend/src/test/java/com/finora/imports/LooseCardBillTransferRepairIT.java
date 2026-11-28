@@ -52,6 +52,7 @@ class LooseCardBillTransferRepairIT extends AbstractIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private com.finora.repository.CategoryRuleRepository ruleRepository;
 
     private UUID userId;
     private UUID accountId;
@@ -141,6 +142,51 @@ class LooseCardBillTransferRepairIT extends AbstractIntegrationTest {
                 String.class, userId)).containsExactly("Transfer");
         assertThat(suggest(CARD_BILL).category()).isEqualTo("Transfer");
         assertThat(com.finora.util.BankActivityCategory.paysCardBill(CARD_BILL)).isTrue();
+    }
+
+    @Test
+    void aLooseRowAKeywordStillFilesTransfer_keepsWhatItTaught() throws Exception {
+        // "rtgs" is a "Transfer" keyword, but the merchant's learned "Transfer" is served first; a rule
+        // agrees with it, so nothing is withdrawn.
+        String rtgs = "RTGS/HDFC BANK CREDIT SHIELD PREMIUM/100000000001"; // synthetic-ok
+        confirm(row(rtgs, 1, "Transfer", "rule"));
+        Transaction before = only(rtgs);
+        assertThat(learnedFor(before)).containsExactly("Transfer");
+        assertThat(suggest(rtgs).decisionSource()).isEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
+
+        drain();
+
+        assertThat(categoryName(only(rtgs))).isEqualTo("Transfer");
+        assertThat(learnedFor(before)).containsExactly("Transfer");
+    }
+
+    @Test
+    void aPayeeTheUsersOwnRuleFilesTransfer_keepsWhatItTaught() throws Exception {
+        confirm(row(CREDIT_LINE, 1, "Transfer", "rule"));
+        // Later the user writes a rule of their own: credit line repayments are transfers.
+        com.finora.entity.CategoryRule rule = new com.finora.entity.CategoryRule();
+        rule.setUserId(userId);
+        rule.setScope(com.finora.entity.CategoryRule.Scope.USER);
+        rule.setField(com.finora.entity.CategoryRule.Field.DESCRIPTION);
+        rule.setOperator(com.finora.entity.CategoryRule.Operator.CONTAINS);
+        rule.setComparisonValue("credit line");
+        rule.setActionType(com.finora.entity.CategoryRule.ActionType.ASSIGN_CATEGORY);
+        rule.setActionValue("Transfer");
+        ruleRepository.save(rule);
+        assertThat(suggest(CREDIT_LINE).decisionSource()).isEqualTo(Transaction.DecisionSource.USER_RULE);
+
+        drain();
+
+        assertThat(categoryName(only(CREDIT_LINE))).isEqualTo("Transfer");
+        assertThat(savedAnswers()).containsExactly("Transfer");
+        assertThat(merchantLearned()).containsExactly("Transfer");
+    }
+
+    /** Categories the row's merchant has learned. */
+    private List<String> learnedFor(Transaction t) {
+        return jdbc.queryForList("SELECT c.name FROM merchant_category_learning l JOIN categories c "
+                + "ON c.id = l.category_id WHERE l.user_id = ? AND l.merchant_id = ?", String.class, userId,
+                t.getMerchantId());
     }
 
     private ConfirmedRow row(String description, int day, String category, String source) {
