@@ -24020,6 +24020,7 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                also?: string[];
             };
             header?: never;
             path?: never;

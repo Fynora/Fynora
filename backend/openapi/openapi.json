@@ -11158,6 +11158,18 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "also",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "uniqueItems": true
+                        }
                     }
                 ],
                 "responses": {
