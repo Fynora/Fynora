@@ -10,6 +10,7 @@ import com.finora.repository.CategoryRepository;
 import com.finora.repository.TransactionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.util.BankActivityCategory;
+import com.finora.util.CounterpartyAnswers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -321,7 +322,7 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         t.setAmount(BigDecimal.valueOf(812));
         t.setTxnType(type);
         t.setDescription(description);
-        t.applyCounterpartyTyping(description);
+        t.applyCounterpartyTyping(description, CounterpartyAnswers.NONE);
         t.setDecisionSource(Transaction.DecisionSource.KEYWORD_MATCH);
         t.setNeedsCategoryReview(false);
         t.setCategoryManuallySet(chosen);
