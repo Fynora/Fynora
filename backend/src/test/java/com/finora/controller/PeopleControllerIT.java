@@ -127,6 +127,56 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(suggestions(user).get("items")).isEmpty();
     }
 
+    /** The JSON the apps read for one payment's row, field for field: an unclear payee is not
+     *  trackable and names no one; a clear one names the person and, once answered, the answer. */
+    @Test
+    void aPaymentRowSaysWhetherItsPersonCanBeTrackedAndWhatWasAnswered() throws Exception {
+        User user = createUser();
+        Transaction unclear = txn(user, Transaction.Type.EXPENSE, 500, "masked:1234@ybl");
+        JsonNode row = mapper.readTree(get(user, "/transactions/" + unclear.getId()).getBody()).get("data");
+        assertThat(row.get("trackable").asBoolean()).isFalse();
+        assertThat(row.get("person").isNull()).isTrue();
+        assertThat(row.get("answer").isNull()).isTrue();
+
+        Transaction clear = txn(user, Transaction.Type.EXPENSE, 500, "vpa:friend.k");
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + clear.getId() + "\",\"direction\":\"LENT\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        row = mapper.readTree(get(user, "/transactions/" + clear.getId()).getBody()).get("data");
+        assertThat(row.get("trackable").asBoolean()).isTrue();
+        assertThat(row.get("person").get("personKey").asText()).isEqualTo("vpa:friend.k");
+        assertThat(row.get("answer").get("direction").asText()).isEqualTo("LENT");
+        assertThat(row.get("answer").get("amount").decimalValue()).isEqualByComparingTo("500");
+        assertThat(row.get("answer").get("id").asText()).isNotBlank();
+    }
+
+    @Test
+    void aPaymentRowOfAnotherUsersPaymentIs404() {
+        Transaction bill = txn(createUser(), Transaction.Type.EXPENSE, 500, "vpa:friend.k");
+        assertThat(get(createUser(), "/transactions/" + bill.getId()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    /** The sentence the apps show as-is when a loan answer is refused for an unclear payee. */
+    @Test
+    void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
+        User user = createUser();
+        Transaction credit = txn(user, Transaction.Type.INCOME, 1000, "cut:abc");
+        JsonNode body = mapper.readTree(post(user, "/entries",
+                "{\"txnId\":\"" + credit.getId() + "\",\"direction\":\"PAID_BACK\"}").getBody());
+        assertThat(body.toString()).contains("TXN_007")
+                .contains("Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them.");
+    }
+
+    @Test
+    void suggestionsSayWhetherTheirPersonCanBeTracked() throws Exception {
+        User user = createUser();
+        Transaction credit = txn(user, Transaction.Type.INCOME, 800, "vpa:friend.k");
+        credit.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        credit.setTxnDate(LocalDate.now().minusDays(1));
+        credit.setDescription("UPI/vpa:friend.k/dinner share");
+        transactionRepository.save(credit);
+        assertThat(suggestions(user).get("items").get(0).get("trackable").asBoolean()).isTrue();
+    }
+
     private JsonNode suggestions(User user) throws Exception {
         ResponseEntity<String> response = restTemplate.exchange("/api/v1/people/suggestions", HttpMethod.GET,
                 new HttpEntity<>(bearerFor(user)), String.class);
