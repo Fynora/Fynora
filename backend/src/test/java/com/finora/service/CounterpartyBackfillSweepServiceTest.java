@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyShort;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -77,7 +78,7 @@ class CounterpartyBackfillSweepServiceTest {
         given(List.of(
                 row(person, "UPI-SUNIL VERMA-sampleuser@ybl-REF61"),
                 row(business, "UPI-PAYTMQR281005-mer@paytm-REF62")));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         var result = service.sweep();
 
@@ -87,9 +88,9 @@ class CounterpartyBackfillSweepServiceTest {
         // individual. Pinned here so a regression in the classifier shows up as a backfill that
         // writes the wrong answer, not just as a unit-test failure one layer away.
         verify(transactionRepository).applyCounterpartyTyping(
-                person, CounterpartyType.PERSON, "vpa:sampleuser", CounterpartyClassifier.VERSION);
+                person, CounterpartyType.PERSON, "vpa:sampleuser", CounterpartyClassifier.VERSION, false);
         verify(transactionRepository).applyCounterpartyTyping(
-                business, CounterpartyType.BUSINESS, "vpa:mer", CounterpartyClassifier.VERSION);
+                business, CounterpartyType.BUSINESS, "vpa:mer", CounterpartyClassifier.VERSION, false);
     }
 
     @Test
@@ -110,7 +111,7 @@ class CounterpartyBackfillSweepServiceTest {
         // work done -- counting it as typed would overstate progress in the one number an operator
         // watching a backfill actually reads.
         given(List.of(row(UUID.randomUUID(), "UPI-ACME-acme@ybl-REF63")));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(0);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(0);
 
         var result = service.sweep();
 
@@ -128,9 +129,9 @@ class CounterpartyBackfillSweepServiceTest {
         UUID poison = UUID.randomUUID();
         UUID healthy = UUID.randomUUID();
         given(List.of(row(poison, "POISON"), row(healthy, "UPI-ACME-acme@ybl-REF64")));
-        when(transactionRepository.applyCounterpartyTyping(eq(poison), any(), any(), anyShort()))
+        when(transactionRepository.applyCounterpartyTyping(eq(poison), any(), any(), anyShort(), anyBoolean()))
                 .thenThrow(new IllegalStateException("boom"));
-        when(transactionRepository.applyCounterpartyTyping(eq(healthy), any(), any(), anyShort()))
+        when(transactionRepository.applyCounterpartyTyping(eq(healthy), any(), any(), anyShort(), anyBoolean()))
                 .thenReturn(1);
 
         var result = service.sweep();
@@ -138,7 +139,7 @@ class CounterpartyBackfillSweepServiceTest {
         assertThat(result.failed()).isEqualTo(1);
         assertThat(result.typed()).isEqualTo(1);
         verify(transactionRepository).applyCounterpartyTyping(
-                eq(healthy), any(), any(), eq(CounterpartyClassifier.VERSION));
+                eq(healthy), any(), any(), eq(CounterpartyClassifier.VERSION), eq(false));
     }
 
     @Test
@@ -148,7 +149,7 @@ class CounterpartyBackfillSweepServiceTest {
         // next pass -- the one number an operator uses to decide the backfill is done.
         UUID poison = UUID.randomUUID();
         given(List.of(row(poison, "POISON")));   // batchSize is 3, so this page is short
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort()))
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean()))
                 .thenThrow(new IllegalStateException("boom"));
 
         var result = service.sweep();
@@ -160,7 +161,7 @@ class CounterpartyBackfillSweepServiceTest {
     @Test
     void aShortPageWithNoFailuresIsDrained() {
         given(List.of(row(UUID.randomUUID(), "UPI-ACME-acme@ybl-REF69")));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         assertThat(service.sweep().drained()).isTrue();
     }
@@ -173,7 +174,7 @@ class CounterpartyBackfillSweepServiceTest {
 
         assertThat(result.drained()).isTrue();
         assertThat(result.typed()).isZero();
-        verify(transactionRepository, never()).applyCounterpartyTyping(any(), any(), any(), anyShort());
+        verify(transactionRepository, never()).applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean());
     }
 
     @Test
@@ -184,7 +185,7 @@ class CounterpartyBackfillSweepServiceTest {
                 row(UUID.randomUUID(), "UPI-A-a@ybl-REF65"),
                 row(UUID.randomUUID(), "UPI-B-b@ybl-REF66"),
                 row(UUID.randomUUID(), "UPI-C-c@ybl-REF67")));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         assertThat(service.sweep().drained()).isFalse();
     }
@@ -196,24 +197,24 @@ class CounterpartyBackfillSweepServiceTest {
         // the table.
         UUID blank = UUID.randomUUID();
         given(List.of(row(blank, null)));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         var result = service.sweep();
 
         assertThat(result.typed()).isEqualTo(1);
         verify(transactionRepository).applyCounterpartyTyping(
-                blank, CounterpartyType.UNKNOWN, null, CounterpartyClassifier.VERSION);
+                blank, CounterpartyType.UNKNOWN, null, CounterpartyClassifier.VERSION, false);
     }
 
     @Test
     void theStampedVersionIsAlwaysTheOneTheClassifierReports() {
         given(List.of(row(UUID.randomUUID(), "NEFT-ACME LTD-REF68")));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         service.sweep();
 
         ArgumentCaptor<Short> version = ArgumentCaptor.forClass(Short.class);
-        verify(transactionRepository).applyCounterpartyTyping(any(), any(), any(), version.capture());
+        verify(transactionRepository).applyCounterpartyTyping(any(), any(), any(), version.capture(), anyBoolean());
         assertThat(version.getValue()).isEqualTo(CounterpartyClassifier.VERSION);
     }
 
@@ -226,7 +227,7 @@ class CounterpartyBackfillSweepServiceTest {
         given(List.of(
                 row(UUID.randomUUID(), "NEFT-ACME LTD-REF70", user, CounterpartyType.PERSON),
                 row(UUID.randomUUID(), "NEFT-ACME LTD-REF71", user, CounterpartyType.UNKNOWN)));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         service.sweep();
 
@@ -235,7 +236,7 @@ class CounterpartyBackfillSweepServiceTest {
         // the typing transaction it would read rows the bulk update has not yet committed, and one
         // failure would roll the whole batch's typing back with it.
         InOrder order = inOrder(transactionRepository, reconciliationService);
-        order.verify(transactionRepository, times(2)).applyCounterpartyTyping(any(), any(), any(), anyShort());
+        order.verify(transactionRepository, times(2)).applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean());
         order.verify(reconciliationService).reconcileForUser(user);
         verify(transactionTemplate, times(2)).executeWithoutResult(any());
     }
@@ -245,7 +246,7 @@ class CounterpartyBackfillSweepServiceTest {
         // A version bump re-types every row; most come out the same, and reconciling every user in
         // the table for nothing would turn a cheap backfill into a full reconciliation of everyone.
         given(List.of(row(UUID.randomUUID(), "NEFT-ACME LTD-REF72", UUID.randomUUID(), CounterpartyType.BUSINESS)));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         service.sweep();
 
@@ -262,7 +263,7 @@ class CounterpartyBackfillSweepServiceTest {
                 com.finora.util.CounterpartyClassifier.classify(narration));
         when(keyed.getCounterpartyKey()).thenReturn("name:samplena");
         given(List.of(keyed));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         service.sweep();
 
@@ -288,7 +289,7 @@ class CounterpartyBackfillSweepServiceTest {
         CounterpartyBackfillRow cutRow = row(UUID.randomUUID(), cut, user, com.finora.util.CounterpartyClassifier.classify(cut));
         when(cutRow.getCounterpartyKey()).thenReturn("vpa:sampleqr1111111");
         given(List.of(wholeRow, cutRow));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
 
         service.sweep();
 
@@ -301,7 +302,7 @@ class CounterpartyBackfillSweepServiceTest {
     @Test
     void aRowThatVanishedTriggersNoReconciliation() {
         given(List.of(row(UUID.randomUUID(), "NEFT-ACME LTD-REF73", UUID.randomUUID(), CounterpartyType.PERSON)));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(0);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(0);
 
         service.sweep();
 
@@ -315,7 +316,7 @@ class CounterpartyBackfillSweepServiceTest {
         given(List.of(
                 row(UUID.randomUUID(), "NEFT-ACME LTD-REF74", failing, CounterpartyType.PERSON),
                 row(UUID.randomUUID(), "NEFT-ACME LTD-REF75", next, CounterpartyType.PERSON)));
-        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort())).thenReturn(1);
+        when(transactionRepository.applyCounterpartyTyping(any(), any(), any(), anyShort(), anyBoolean())).thenReturn(1);
         doThrow(new IllegalStateException("boom")).when(reconciliationService).reconcileForUser(failing);
 
         var result = service.sweep();

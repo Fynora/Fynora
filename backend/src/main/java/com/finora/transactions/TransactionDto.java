@@ -51,6 +51,9 @@ public record TransactionDto(
          * yet" are the same absence of information.
          */
         String counterpartyType,
+        /** True when {@link #counterpartyType} is the customer's own "who is this?" answer rather
+         *  than the classifier's (V341). A client shows "You said" and offers "Use automatic". */
+        boolean counterpartySetByCustomer,
         /** True when the transaction's own statement printed it as an international transaction
          *  -- see {@code Transaction.international}. */
         boolean international,
@@ -94,6 +97,7 @@ public record TransactionDto(
                 // from narration text, and putting it on the wire invites a client to render it as
                 // a resolved identity. Grouping by it stays a server-side concern.
                 t.getCounterpartyType().name(),
+                t.isCounterpartyTypeSetByCustomer(),
                 t.isInternational(), t.getForeignCurrency(), t.getForeignAmount(),
                 t.isTransfer() && t.getTransferPairId() == null,
                 t.getReferenceNumber(), t.getBalanceAfter(),
@@ -101,6 +105,10 @@ public record TransactionDto(
                 t.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON ? null
                         : com.finora.util.MerchantBrands.domainFor(t.getMerchant()));
     }
+
+    /** Body of {@code PUT /transactions/{id}/counterparty}: PERSON, BUSINESS, FINANCIAL_INSTITUTION or
+     *  GOVERNMENT, or null for "use automatic". */
+    public record CounterpartyAnswerRequest(String type) {}
 
     // Bug fix: neither request record had any Bean Validation at all, and TransactionController's
     // create()/update() didn't even apply @Valid -- description (VARCHAR(500)) could only fail

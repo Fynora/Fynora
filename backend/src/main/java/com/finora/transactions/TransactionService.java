@@ -46,6 +46,19 @@ import java.util.stream.Collectors;
 @Service
 public class TransactionService {
 
+    /** The customer's "who is this?" answers; setter-injected for the same reason as ImportService's. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
+    private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
+        return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
+    }
+
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final AccountRepository accountRepository;
@@ -408,7 +421,7 @@ public class TransactionService {
         // engine or from the user typing one in, and the manual branch is the one a careful user
         // exercises most. Shares one derivation with the import path and the backfill sweep --
         // see CounterpartyTyping; CounterpartyWiringTest pins that agreement rather than trusting it.
-        t.applyCounterpartyTyping(req.description());
+        t.applyCounterpartyTyping(req.description(), counterpartyAnswers(userId));
         requireAmountWithinBounds(req.amount());
         t.setAmount(req.amount());
         t.setTxnType(com.finora.util.EnumParsing.parse(Transaction.Type.class, req.type(), "type"));
@@ -719,7 +732,7 @@ public class TransactionService {
             // never revisit it either, so the stale answer becomes permanent. Corrected here rather
             // than left to the sweep, since a user who has just retyped a description is the person
             // most likely to look at the result immediately.
-            t.applyCounterpartyTyping(req.description());
+            t.applyCounterpartyTyping(req.description(), counterpartyAnswers(userId));
         }
         if (req.merchant() != null) t.setMerchant(req.merchant());
         if (req.amount() != null) {

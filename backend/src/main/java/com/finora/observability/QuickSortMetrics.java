@@ -37,6 +37,17 @@ public class QuickSortMetrics {
                 .increment();
     }
 
+    /** A "Who is this?" step was answered with {@code type} (PERSON, BUSINESS, FINANCIAL_INSTITUTION or
+     *  GOVERNMENT) -- who-is-this design, 2026-11-28. "Not sure" sends nothing, so it is not counted. */
+    public void whoAnswered(String type, QuickSortDto.Source source) {
+        Counter.builder("finora.quick_sort.who_answered")
+                .description("A Quick sort who-is-this step was answered")
+                .tag("type", type)
+                .tag("source", sourceTag(source))
+                .register(registry)
+                .increment();
+    }
+
     /**
      * A question whose row the AI filed (AI_FALLBACK) was answered: {@code kept} when the customer chose
      * the AI's category, else changed. How AI sorting after an import is judged (spec

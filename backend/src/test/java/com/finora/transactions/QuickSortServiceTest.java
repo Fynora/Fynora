@@ -69,7 +69,8 @@ class QuickSortServiceTest {
         com.finora.service.InflowChoiceService inflowChoices = mock(com.finora.service.InflowChoiceService.class);
         when(inflowChoices.contextFor(eq(userId), any(), any())).thenReturn(flow);
         service = new QuickSortService(transactionRepository, accountRepository, categoryRepository,
-                mock(TransactionService.class), mock(com.finora.observability.QuickSortMetrics.class), inflowChoices);
+                mock(TransactionService.class), mock(com.finora.observability.QuickSortMetrics.class), inflowChoices,
+                mock(CounterpartyAnswerService.class), mock(UnknownPayees.class));
         ReflectionTestUtils.setField(service, "coverageTarget", new BigDecimal("0.80"));
         ReflectionTestUtils.setField(service, "maxQuestions", 10);
     }
@@ -330,6 +331,46 @@ class QuickSortServiceTest {
         for (int i = 0; i < 5; i++) shop("vpa:a", 10);
 
         assertThat(service.batch(userId, 0).questions().get(0).samples()).hasSize(3);
+    }
+
+    // ---- "Who is this?" step (who-is-this design, section 8.1) ----
+
+    @Test
+    void anUnknownUnflaggedAnchorAsksWho() {
+        row("vpa:samplewho", 100, Transaction.DecisionSource.KEYWORD_MATCH, CounterpartyType.UNKNOWN);
+
+        QuickSortDto.Question q = service.batch(userId, 0).questions().get(0);
+
+        assertThat(q.askWho()).isTrue();
+    }
+
+    @Test
+    void aFlaggedOrTypedAnchorDoesNotAskWho() {
+        Transaction flagged = row("vpa:sampleflagged", 200, Transaction.DecisionSource.KEYWORD_MATCH, CounterpartyType.UNKNOWN);
+        flagged.setCounterpartyTypeSetByCustomer(true);
+        shop("vpa:sampleshop", 100);
+
+        assertThat(service.batch(userId, 0).questions()).allSatisfy(q -> assertThat(q.askWho()).isFalse());
+    }
+
+    @Test
+    void answersByWhoOffersPersonShopAndBankLists() {
+        for (String name : List.of("Loan EMI", "Insurance", "Cash Withdrawal")) category(name);
+        row("vpa:samplewho", 100, Transaction.DecisionSource.KEYWORD_MATCH, CounterpartyType.UNKNOWN);
+
+        Map<String, List<String>> byWho = service.batch(userId, 0).questions().get(0).answersByWho();
+
+        assertThat(byWho).containsOnlyKeys("PERSON", "BUSINESS", "FINANCIAL_INSTITUTION");
+        assertThat(byWho.get("PERSON")).contains("Personal Transfer");
+        assertThat(byWho.get("BUSINESS")).contains("Groceries");
+        assertThat(byWho.get("FINANCIAL_INSTITUTION")).containsExactly("Loan EMI", "Insurance", "Transfer", "Cash Withdrawal");
+    }
+
+    @Test
+    void noAnswersByWhoWhenTheStepIsNotAsked() {
+        shop("vpa:sampleshop", 100);
+
+        assertThat(service.batch(userId, 0).questions().get(0).answersByWho()).isEmpty();
     }
 
     private Transaction shop(String key, double amount) {

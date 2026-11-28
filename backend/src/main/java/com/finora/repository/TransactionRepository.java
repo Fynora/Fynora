@@ -129,16 +129,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * and that is the behaviour wanted: typing a row the user cannot see is wasted work, and if one
      * is ever restored it re-enters this query still carrying a NULL version.
      *
-     * <p><b>When a user-facing correction for counterparty exists, it needs its own exclusion
-     * here</b> -- the same role {@code category_manually_set} plays for the category columns. A
-     * version comparison alone will happily overwrite a human's answer.
+     * <p><b>A row whose type the customer set is never a candidate</b> ({@code
+     * counterpartyTypeSetByCustomer}, V341) -- the same role {@code category_manually_set} plays for
+     * the category columns. A version comparison alone would happily overwrite a human's answer.
      */
     @Query("""
             SELECT t.id AS id, t.description AS description, t.userId AS userId, t.counterpartyKey AS counterpartyKey,
                    t.counterpartyType AS counterpartyType
             FROM Transaction t
-            WHERE t.counterpartyClassifierVersion IS NULL
-               OR t.counterpartyClassifierVersion < :version
+            WHERE (t.counterpartyClassifierVersion IS NULL
+                   OR t.counterpartyClassifierVersion < :version)
+              AND t.counterpartyTypeSetByCustomer = false
             """)
     List<CounterpartyBackfillRow> findRowsNeedingCounterpartyTyping(@Param("version") short version,
                                                                      Pageable pageable);
@@ -152,21 +153,29 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * a user editing their transaction, and it must not lose a race against someone who genuinely
      * is editing it.
      *
-     * @return 1 when the row was updated, 0 when it no longer matches (deleted between the
-     *         discovery query and this write) -- the caller counts that as skipped, not failed
+     * <p>Never writes a row the customer has typed: one flagged between the discovery query and
+     * this write is left alone.
+     *
+     * @param setByCustomer true when {@code type} is the customer's saved answer for {@code key}
+     * @return 1 when the row was updated, 0 when it no longer matches (deleted, or typed by the
+     *         customer, between the discovery query and this write) -- the caller counts that as
+     *         skipped, not failed
      */
     @Modifying
     @Query("""
             UPDATE Transaction t
             SET t.counterpartyType = :type,
                 t.counterpartyKey = :key,
-                t.counterpartyClassifierVersion = :version
+                t.counterpartyClassifierVersion = :version,
+                t.counterpartyTypeSetByCustomer = :setByCustomer
             WHERE t.id = :id
+              AND t.counterpartyTypeSetByCustomer = false
             """)
     int applyCounterpartyTyping(@Param("id") UUID id,
                                  @Param("type") com.finora.util.CounterpartyType type,
                                  @Param("key") String key,
-                                 @Param("version") short version);
+                                 @Param("version") short version,
+                                 @Param("setByCustomer") boolean setByCustomer);
 
     /**
      * Quick sort's "Stop asking about these": the rows keep their category and leave the review
@@ -191,6 +200,37 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             """)
     int stampQuickSorted(@Param("userId") UUID userId, @Param("ids") java.util.Collection<UUID> ids,
                          @Param("at") java.time.Instant at);
+
+    /**
+     * Stamps the customer's "who is this?" answer on every one of their rows with this payee key on
+     * a live account, both directions (who-is-this design, section 6). A bulk update, so two answers
+     * for one payee at once serialise on the row locks and the later wins, rather than one losing
+     * an optimistic-lock race. Bumps {@code version}: the type is something the customer sees
+     * (ChangeStampService).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Transaction t
+            SET t.counterpartyType = :type, t.counterpartyTypeSetByCustomer = true,
+                t.version = t.version + 1, t.updatedAt = :at
+            WHERE t.userId = :userId AND t.counterpartyKey = :key AND t.accountId IN :accountIds
+            """)
+    int stampCounterpartyAnswer(@Param("userId") UUID userId, @Param("key") String key,
+                                @Param("type") com.finora.util.CounterpartyType type,
+                                @Param("accountIds") java.util.Collection<UUID> accountIds,
+                                @Param("at") java.time.Instant at);
+
+    /** The same stamp on one row only -- for a payee key too weak to carry an answer to others. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Transaction t
+            SET t.counterpartyType = :type, t.counterpartyTypeSetByCustomer = true,
+                t.version = t.version + 1, t.updatedAt = :at
+            WHERE t.userId = :userId AND t.id = :id
+            """)
+    int stampCounterpartyAnswerOnRow(@Param("userId") UUID userId, @Param("id") UUID id,
+                                     @Param("type") com.finora.util.CounterpartyType type,
+                                     @Param("at") java.time.Instant at);
 
     /**
      * The money Quick sort has filed for the user: rows it stamped that are no longer waiting, on
@@ -1029,6 +1069,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     /** Every live row with this sender, for undoing a sender-wide "what was it" answer. */
     List<Transaction> findByUserIdAndCounterpartyKey(UUID userId, String counterpartyKey);
+
+    /** The user's rows on these accounts that nothing says who the payee is, and the customer has not
+     *  said either, but which carry a key -- the candidates "Tell us who" lists (UnknownPayees). */
+    @Query("""
+            SELECT t FROM Transaction t
+            WHERE t.userId = :userId AND t.accountId IN :accountIds
+              AND t.counterpartyType = com.finora.util.CounterpartyType.UNKNOWN
+              AND t.counterpartyTypeSetByCustomer = false
+              AND t.counterpartyKey IS NOT NULL
+            """)
+    List<Transaction> findUnknownTypedRowsWithKey(@Param("userId") UUID userId,
+                                                  @Param("accountIds") java.util.Collection<UUID> accountIds);
 
     Optional<Transaction> findFirstByUserIdAndCounterpartyKeyOrderByTxnDateDesc(UUID userId, String counterpartyKey);
 

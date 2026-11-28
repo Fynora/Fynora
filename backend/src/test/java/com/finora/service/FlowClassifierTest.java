@@ -151,7 +151,7 @@ class FlowClassifierTest {
                     "UPI/CR/600011112222/SUNITA RAO/HDFC/sunita.rao@okhdfc/" + note,
                     "UPI-SUNITA RAO-sunita.rao@okhdfc-HDFC0XXXXXX-600011112222-" + note}) {
                 Transaction t = credit(narration);
-                t.applyCounterpartyTyping(narration);
+                t.applyCounterpartyTyping(narration, com.finora.util.CounterpartyAnswers.NONE);
                 assertThat(t.getCounterpartyType()).as("precondition: %s", narration).isEqualTo(CounterpartyType.PERSON);
                 assertThat(savings(t)).as(narration)
                         .isEqualTo(new FlowDecision(FlowClass.UNRESOLVED, FlowReason.PERSON_INFLOW));
@@ -173,7 +173,7 @@ class FlowClassifierTest {
                     "UPI/CR/600011112222/SUNITA RAO/HDFC/sunita.rao@okhdfc/" + c[0],
                     "UPI-SUNITA RAO-sunita.rao@okhdfc-HDFC0XXXXXX-600011112222-" + c[0]}) {
                 Transaction t = credit(narration);
-                t.applyCounterpartyTyping(narration);
+                t.applyCounterpartyTyping(narration, com.finora.util.CounterpartyAnswers.NONE);
                 assertThat(t.getCounterpartyType()).as("precondition: %s", narration).isEqualTo(CounterpartyType.PERSON);
                 assertThat(savings(t)).as(narration).isEqualTo(c[1]);
             }

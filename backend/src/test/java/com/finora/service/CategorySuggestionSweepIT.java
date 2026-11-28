@@ -345,7 +345,7 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         t.setAmount(BigDecimal.valueOf(812));
         t.setTxnType(type);
         t.setDescription(description);
-        t.applyCounterpartyTyping(description);
+        t.applyCounterpartyTyping(description, com.finora.util.CounterpartyAnswers.NONE);
         t.setDecisionSource(Transaction.DecisionSource.MERCHANT_DEFAULT);
         t.setNeedsCategoryReview(waiting);
         t.setCategoryManuallySet(chosen);

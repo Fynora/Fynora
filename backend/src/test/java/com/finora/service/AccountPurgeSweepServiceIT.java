@@ -243,6 +243,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private TimelineEventRepository timelineEventRepository;
     @Autowired private com.finora.repository.InflowKindRepository inflowKindRepository;
     @Autowired private com.finora.repository.SenderInflowRuleRepository senderInflowRuleRepository;
+    @Autowired private com.finora.repository.UserCounterpartyAnswerRepository userCounterpartyAnswerRepository;
     // Not passed to the service constructor -- fixture setup and assertions only, the same role
     // roleRepository already plays below.
     @Autowired private SupportTicketAttachmentRepository supportTicketAttachmentRepository;
@@ -314,6 +315,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 passwordEncoder, transactionTemplate,
                 auditLogRepository, emailProvider, adminAlerts, statementSendCodeRepository, narrationCategoryMemory,
                 phoneVerificationProvider);
+        built.setCounterpartyAnswerRepository(userCounterpartyAnswerRepository);
         ReflectionTestUtils.setField(built, "sweepEnabled", true);
         ReflectionTestUtils.setField(built, "retentionHours", 0);
         ReflectionTestUtils.setField(built, "batchSize", 200);
@@ -385,6 +387,18 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
      * The Insights "Got it" record (V277). Its ON DELETE CASCADE never fires here either, since the
      * purge anonymizes the users row; it needs its own explicit delete.
      */
+    /** Who-is-this design, section 10: the customer's "who is this?" answers go with the account. */
+    @Test
+    @Transactional
+    void purgeDeletesCounterpartyAnswers() {
+        userCounterpartyAnswerRepository.upsert(userId, "vpa:samplepayee", "BUSINESS");
+        assertThat(userCounterpartyAnswerRepository.findByUserId(userId)).hasSize(1);
+
+        sweepAndAssertOwnUserPurged();
+        entityManager.clear();
+        assertThat(userCounterpartyAnswerRepository.findByUserId(userId)).isEmpty();
+    }
+
     @Test
     @Transactional
     void purgeDeletesInsightAcknowledgements() {

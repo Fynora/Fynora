@@ -56,6 +56,9 @@ public class QuickSortService {
             List.of("Personal Transfer", "Friend Repayment", "Groceries", "Transport", "Rent");
     static final List<String> SHOP_DEFAULTS = List.of("Groceries", "Dining", "Shopping", "Transport", "Health");
     static final List<String> MONEY_IN_DEFAULTS = List.of("Friend Repayment", "Salary", "Gifts & Donations", "Transfer");
+    /** What money paid to a bank or other financial institution is most often for (who-is-this
+     *  design, 8.1). Names checked against DefaultCategories. */
+    static final List<String> BANK_DEFAULTS = List.of("Loan EMI", "Insurance", "Transfer", "Cash Withdrawal");
     static final int MAX_ANSWERS = 5;
     static final int MAX_SAMPLES = 3;
 
@@ -71,16 +74,21 @@ public class QuickSortService {
     private final TransactionService transactionService;
     private final QuickSortMetrics metrics;
     private final com.finora.service.InflowChoiceService inflowChoices;
+    private final CounterpartyAnswerService counterpartyAnswerService;
+    private final UnknownPayees unknownPayees;
 
     public QuickSortService(TransactionRepository transactionRepository, AccountRepository accountRepository,
                             CategoryRepository categoryRepository, TransactionService transactionService,
-                            QuickSortMetrics metrics, com.finora.service.InflowChoiceService inflowChoices) {
+                            QuickSortMetrics metrics, com.finora.service.InflowChoiceService inflowChoices,
+                            CounterpartyAnswerService counterpartyAnswerService, UnknownPayees unknownPayees) {
+        this.unknownPayees = unknownPayees;
         this.transactionRepository = transactionRepository;
         this.accountRepository = accountRepository;
         this.categoryRepository = categoryRepository;
         this.transactionService = transactionService;
         this.metrics = metrics;
         this.inflowChoices = inflowChoices;
+        this.counterpartyAnswerService = counterpartyAnswerService;
     }
 
     /**
@@ -95,6 +103,12 @@ public class QuickSortService {
      */
     @Transactional
     public QuickSortDto.AnswerResult answer(UUID userId, QuickSortDto.AnswerRequest req) {
+        // "Who is this?" first, so the payee's rows carry the customer's answer before the category
+        // is filed. Its bulk stamp clears the persistence context, so the anchor is read after it.
+        if (req.who() != null && req.who() != com.finora.util.CounterpartyType.UNKNOWN) {
+            counterpartyAnswerService.answer(userId, req.anchorTransactionId(), req.who());
+            metrics.whoAnswered(req.who().name(), req.sourceOrDefault());
+        }
         Transaction anchor = OwnershipGuard.requireOwned(transactionRepository.findById(req.anchorTransactionId()),
                 Transaction::getUserId, userId, "Transaction");
         boolean onePayee = CounterpartyIdentity.identifiesOnePayee(anchor.getCounterpartyKey());
@@ -241,11 +255,69 @@ public class QuickSortService {
                         t.getTxnType().name()))
                 .toList();
         boolean largeOneOff = g.rows.size() == 1 && anchor.getAmount().abs().compareTo(LARGE_ONE_OFF) >= 0;
+        boolean askWho = anchor.getCounterpartyType() == com.finora.util.CounterpartyType.UNKNOWN
+                && !anchor.isCounterpartyTypeSetByCustomer();
+        Map<String, List<String>> answersByWho = askWho && kind != QuickSortDto.Kind.MONEY_IN
+                ? answersByWho(userId, anchor.getTxnType(), categoryNames, ownChoices) : Map.of();
         return new QuickSortDto.Question(g.id, anchor.getId(), kind, PayeeLabel.of(anchor, "Unknown payee"),
                 g.rows.size(), g.total, anchor.getTxnDate(), largeOneOff, current, offered, samples,
                 pattern == null ? null : pattern.payments(), pattern == null ? null : pattern.firstDate(),
                 pattern == null ? null : pattern.typicalLow(), pattern == null ? null : pattern.typicalHigh(),
-                pattern == null ? List.of() : pattern.recent());
+                pattern == null ? List.of() : pattern.recent(), askWho, answersByWho);
+    }
+
+    /** "Tell us who": a page of the month's unknown payees, ranked as UnknownPayees ranks them. */
+    @Transactional(readOnly = true)
+    public QuickSortDto.WhoBatch whoBatch(UUID userId, java.time.YearMonth month, int skip) {
+        List<UnknownPayees.Group> groups = unknownPayees.forMonth(userId, month);
+        int start = Math.min(Math.max(skip, 0), groups.size());
+        int end = Math.min(start + maxQuestions, groups.size());
+        List<QuickSortDto.WhoQuestion> questions = new ArrayList<>();
+        for (UnknownPayees.Group g : groups.subList(start, end)) {
+            Transaction anchor = g.rows().get(0);
+            PayeePattern pattern = PayeePattern.of(g.rows());
+            List<QuickSortDto.Sample> samples = g.rows().stream().limit(MAX_SAMPLES)
+                    .map(t -> new QuickSortDto.Sample(t.getId(), t.getTxnDate(), t.getDescription(), t.getAmount(),
+                            t.getTxnType().name()))
+                    .toList();
+            questions.add(new QuickSortDto.WhoQuestion(anchor.getId(), PayeeLabel.of(anchor, "Unknown payee"),
+                    g.rows().size(), g.monthOut(), g.latest(), samples, pattern.payments(), pattern.firstDate(),
+                    pattern.typicalLow(), pattern.typicalHigh(), pattern.recent()));
+        }
+        return new QuickSortDto.WhoBatch(questions, groups.size());
+    }
+
+    /**
+     * The answer list for each "Who is this?" answer (who-is-this design, 8.1), built the way the
+     * question's own list is: the customer's own picks for payees of that kind, then the defaults --
+     * a person keeps the two answers that guess nothing first, as PERSON_PAID does.
+     */
+    private Map<String, List<String>> answersByWho(UUID userId, Transaction.Type direction, Map<UUID, String> categoryNames,
+                                                   Map<String, List<String>> ownChoices) {
+        Map<String, List<String>> byWho = new LinkedHashMap<>();
+        for (com.finora.util.CounterpartyType who : List.of(com.finora.util.CounterpartyType.PERSON,
+                com.finora.util.CounterpartyType.BUSINESS, com.finora.util.CounterpartyType.FINANCIAL_INSTITUTION)) {
+            List<String> own = ownChoices.computeIfAbsent(who + "|" + direction, k ->
+                    transactionRepository.countManualChoicesByCategory(userId, who, direction)
+                            .stream().map(c -> categoryNames.get(c.getCategoryId())).filter(n -> n != null).toList());
+            Set<String> answers = new LinkedHashSet<>();
+            List<String> defaults = switch (who) {
+                case PERSON -> PERSON_DEFAULTS;
+                case BUSINESS -> SHOP_DEFAULTS;
+                default -> BANK_DEFAULTS;
+            };
+            if (who == com.finora.util.CounterpartyType.PERSON) {
+                List<String> neutral = PERSON_DEFAULTS.subList(0, 2).stream().filter(categoryNames::containsValue).toList();
+                answers.addAll(neutral);
+                own.stream().filter(categoryNames::containsValue).filter(n -> !neutral.contains(n))
+                        .limit(MAX_ANSWERS - neutral.size()).forEach(answers::add);
+            } else {
+                answers.addAll(own);
+            }
+            answers.addAll(defaults);
+            byWho.put(who.name(), answers.stream().filter(categoryNames::containsValue).limit(MAX_ANSWERS).toList());
+        }
+        return byWho;
     }
 
     /**

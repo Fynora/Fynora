@@ -1251,7 +1251,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 b.subscriptionOrders(), b.referrals(), b.referralCode(), b.referralRewards(), b.wallet(),
                 b.notifications(), b.notificationPreferences(), b.timeline(), b.transactionLinks(),
                 b.statementExcludedRows(), b.merchantCategoryVotes(), b.statementRefreshRuns(), b.activityDays(),
-                b.spendingTracking(), b.importFunnelDays(), b.activationAnswers(), b.insightAcknowledgements(), b.signupSource(), b.invitePrompt(), b.aiInsights(), b.sharedPayments(), b.termsAcceptances(), b.notificationPreferenceHistory(), b.suspension());
+                b.spendingTracking(), b.importFunnelDays(), b.activationAnswers(), b.insightAcknowledgements(), b.signupSource(), b.invitePrompt(), b.aiInsights(), b.sharedPayments(), b.termsAcceptances(), b.notificationPreferenceHistory(), b.suspension(), b.counterpartyAnswers());
     }
 
     private ImportJob job(String fileName, String contentHash, String objectKey) {
@@ -1580,6 +1580,27 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         assertThat(bundle.paymentInflowChoices()).singleElement().satisfies(c -> {
             assertThat(c.transactionId()).isEqualTo(chosen.getId());
             assertThat(c.kindName()).isEqualTo("Rent from tenant");
+        });
+    }
+
+    /** Who-is-this design, section 10: the customer's "who is this?" answers are their data. */
+    @Test
+    void buildBundle_includesCounterpartyAnswers() {
+        com.finora.repository.UserCounterpartyAnswerRepository answers =
+                org.mockito.Mockito.mock(com.finora.repository.UserCounterpartyAnswerRepository.class);
+        com.finora.entity.UserCounterpartyAnswer answer = new com.finora.entity.UserCounterpartyAnswer();
+        ReflectionTestUtils.setField(answer, "id", UUID.randomUUID());
+        answer.setUserId(userId);
+        answer.setCounterpartyKey("vpa:samplepayee");
+        answer.setCounterpartyType(com.finora.util.CounterpartyType.BUSINESS);
+        when(answers.findByUserId(userId)).thenReturn(List.of(answer));
+        service.setCounterpartyAnswerRepository(answers);
+
+        DataExportService.ExportBundle bundle = service.buildBundle(userId, "correct-password", null, null);
+
+        assertThat(bundle.counterpartyAnswers()).singleElement().satisfies(a -> {
+            assertThat(a.counterpartyKey()).isEqualTo("vpa:samplepayee");
+            assertThat(a.counterpartyType()).isEqualTo("BUSINESS");
         });
     }
 
@@ -1998,6 +2019,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("gmailConnectionRepository.deleteByUserId", "gmail_connection.json"),
                 Map.entry("transactionRepository.hardDeleteByUserId", "transactions.json"),
                 Map.entry("senderInflowRuleRepository.hardDeleteByUserId", "remembered_senders.json"),
+                Map.entry("counterpartyAnswerRepository.hardDeleteByUserId", "counterparty_answers.json"),
                 Map.entry("inflowKindRepository.hardDeleteByUserId", "money_kinds.json"),
                 Map.entry("transactionRelationshipRepository.deleteByUserId", "transaction_links.json"),
                 Map.entry("statementImportRepository.deleteExcludedRowsOfUser", "statement_excluded_rows.json"),
