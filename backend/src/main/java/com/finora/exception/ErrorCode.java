@@ -61,7 +61,7 @@ public enum ErrorCode {
             "This money is linked as a share of a bill. Undo that share first, or answer only what's left."),
     PEOPLE_NOT_THE_SAME_PERSON("TXN_018", HttpStatus.UNPROCESSABLE_ENTITY, "That earlier payment went to someone else."),
     PEOPLE_ALREADY_ANSWERED("TXN_019", HttpStatus.UNPROCESSABLE_ENTITY,
-            "One of these payments was answered another way since this was asked. Nothing was changed."),
+            "This was answered another way since the question was asked. Nothing was changed."),
     /** See {@code ReportableDates}: one row typed with a wrong year took over every money screen. */
     TXN_DATE_IN_FUTURE("TXN_013", HttpStatus.BAD_REQUEST,
             "That date is in the future. Check the year and try again."),

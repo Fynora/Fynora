@@ -204,7 +204,14 @@ public class PeopleService {
     public PeopleDtos.EntryDto addEntry(UUID userId, PeopleDtos.EntryRequest req) {
         oneWriteAtATime(userId);
         Transaction t = owned(userId, req.txnId());
-        if (req.lentTxnId() == null) return entryDto(answer(userId, t, req.direction(), req.amount()));
+        if (req.lentTxnId() == null) {
+            // An Insights question was asked while this payment had no answer; one given since is the
+            // user's, and the question's answer must not quietly replace it.
+            if (Boolean.TRUE.equals(req.fromQuestion()) && answeredOtherwise(userId, t, req.direction())) {
+                throw new ApiException(ErrorCode.PEOPLE_ALREADY_ANSWERED);
+            }
+            return entryDto(answer(userId, t, req.direction(), req.amount()));
+        }
         // "Yes, paid back" (spec Part 6): the earlier payment out becomes the loan this pays back. Both
         // answers are saved in this one transaction, so a refusal of either leaves neither.
         if (req.direction() != LoanEntry.Direction.PAID_BACK || req.lentTxnId().equals(req.txnId())) {

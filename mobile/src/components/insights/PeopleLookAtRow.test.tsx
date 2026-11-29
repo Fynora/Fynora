@@ -166,10 +166,10 @@ describe('PeopleLookAtRow: paying back?', () => {
   });
 
   it('a refusal from the server shows its sentence and reloads the questions, so a stale one cannot stay a dead end', async () => {
-    addEntry.mockRejectedValue(refused('One of these payments was answered another way since this was asked. Nothing was changed.'));
+    addEntry.mockRejectedValue(refused('This was answered another way since the question was asked. Nothing was changed.'));
     show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
     press('Yes, paid back');
-    expect(await screen.findByText('One of these payments was answered another way since this was asked. Nothing was changed.')).toBeTruthy();
+    expect(await screen.findByText('This was answered another way since the question was asked. Nothing was changed.')).toBeTruthy();
     expect(refreshed).toHaveBeenCalledTimes(1);
   });
 

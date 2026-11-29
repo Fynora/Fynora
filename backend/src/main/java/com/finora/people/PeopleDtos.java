@@ -38,13 +38,22 @@ public final class PeopleDtos {
                                @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount,
                                /** With PAID_BACK only: the earlier payment out that this pays back. Both are
                                 *  answered together (that one Lent, this one Paid back), or neither is. */
-                               UUID lentTxnId) {
+                               UUID lentTxnId,
+                               /** True from an Insights question, which is only asked while the payment has no
+                                *  answer: one given since (another tab, the person page) is the user's, so this
+                                *  is refused rather than replacing it. Unset, as from the payment row or the
+                                *  person page, an answer replaces the earlier one -- that is how it changes. */
+                               Boolean fromQuestion) {
         public EntryRequest(UUID txnId, LoanEntry.Direction direction) {
-            this(txnId, direction, null, null);
+            this(txnId, direction, null, null, null);
         }
 
         public EntryRequest(UUID txnId, LoanEntry.Direction direction, BigDecimal amount) {
-            this(txnId, direction, amount, null);
+            this(txnId, direction, amount, null, null);
+        }
+
+        public EntryRequest(UUID txnId, LoanEntry.Direction direction, BigDecimal amount, UUID lentTxnId) {
+            this(txnId, direction, amount, lentTxnId, null);
         }
     }
 

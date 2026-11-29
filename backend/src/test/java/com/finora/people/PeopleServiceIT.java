@@ -305,6 +305,33 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId())).hasSize(1);
     }
 
+    /** Any answer to an Insights question (fromQuestion) was asked while the payment had none: one given
+     *  since, in another tab or on the person page, is the user's and is not replaced. The same answer
+     *  again is fine, and without the flag (the payment row, the person page) an answer still changes. */
+    @Test
+    void anAnswerFromAQuestionNeverReplacesAnotherAnswer() {
+        Transaction credit = txn(Transaction.Type.INCOME, 700, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.BORROWED));
+
+        assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(),
+                LoanEntry.Direction.PAID_BACK, null, null, true)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_ALREADY_ANSWERED));
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId()))
+                .extracting(LoanEntry::getDirection).containsExactly(LoanEntry.Direction.BORROWED);
+
+        assertThat(people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(),
+                LoanEntry.Direction.BORROWED, null, null, true)).direction()).isEqualTo(LoanEntry.Direction.BORROWED);
+
+        Transaction lent = txn(Transaction.Type.EXPENSE, 300, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.REPAID));
+        assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(),
+                LoanEntry.Direction.LENT, null, null, true)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_ALREADY_ANSWERED));
+
+        assertThat(people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK))
+                .direction()).isEqualTo(LoanEntry.Direction.PAID_BACK);
+    }
+
     @Test
     void lentTxnForAnotherPersonIsRefused() {
         Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:other.p", null);

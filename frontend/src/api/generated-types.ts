@@ -8710,6 +8710,7 @@ export interface components {
             amount?: number;
             /** Format: uuid */
             lentTxnId?: string;
+            fromQuestion?: boolean;
         };
         ApiResponseEntryDto: {
             success?: boolean;

@@ -163,10 +163,10 @@ describe('PeopleQuestion: paying back?', () => {
 
   it('a refusal from the server shows its sentence and reloads the questions, so a stale one cannot stay a dead end', async () => {
     addEntry.mockRejectedValue({ response: { data: { errorCode: 'TXN_019',
-      message: 'One of these payments was answered another way since this was asked. Nothing was changed.' } } });
+      message: 'This was answered another way since the question was asked. Nothing was changed.' } } });
     show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
     await press('Yes, paid back');
-    expect(await screen.findByText('One of these payments was answered another way since this was asked. Nothing was changed.')).toBeInTheDocument();
+    expect(await screen.findByText('This was answered another way since the question was asked. Nothing was changed.')).toBeInTheDocument();
     expect(refreshed).toHaveBeenCalledTimes(1);
   });
 
