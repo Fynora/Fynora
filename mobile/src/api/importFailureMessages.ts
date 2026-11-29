@@ -175,11 +175,16 @@ export function isStatementRefusal(code: string | null | undefined): boolean {
 export const UNREAD_LAYOUT_TITLE = "We'd like to take a closer look";
 /** Shown with the offer to keep the password and send the statement through the queue. */
 export const UNREAD_LAYOUT_REVIEW_MESSAGE =
-  "This statement uses a layout Fynora hasn't learned yet. Keep the password and send it to our " +
-  "team. We'll review it and let you know when it's ready to import.";
+  "Our team gives statements like this one a personal check, so every transaction comes through " +
+  "right. Keep the password and send it to us, and we'll let you know when it's ready to import.";
 /** The consent the offer's button gives, said where the button is. */
 export const UNREAD_LAYOUT_REVIEW_CONSENT =
   'The password is stored encrypted, only for this statement. Remove it any time in Settings → Data.';
-/** Where the offer cannot be made (this deployment keeps no passwords, or has no queue). */
+/**
+ * Where the offer cannot be made: this deployment keeps no passwords or has no queue, or the app
+ * could not learn that it can (its availability check failed or had not answered yet). Nothing was
+ * kept, so this promises no review: trying again lets the check answer and the offer appear.
+ */
 export const UNREAD_LAYOUT_MESSAGE =
-  "This statement uses a layout Fynora hasn't learned yet, so its transactions weren't imported.";
+  "We couldn't import this statement's transactions this time. Please try again in a moment. If " +
+  "it still doesn't work, contact support and we'll help.";
