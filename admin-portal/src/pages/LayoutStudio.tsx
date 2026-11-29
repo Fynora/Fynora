@@ -18,6 +18,7 @@ import type {
 import {
   GLOSSARY, describeBank, describeFailure, describeReason, describeRefusal, describeStatementType, isPasswordFailure,
 } from './layoutStudioTerms';
+import { describeClient } from '../lib/clientLabel';
 
 /** Rows per page in the analyses table. */
 const PAGE_SIZE = 20;
@@ -222,6 +223,17 @@ function AnalysisDetailPanel({ reference }: { reference: string }) {
         <DetailRow label="File type" value={analysis.sourceFormat ?? '—'} />
         {failed && <DetailRow label="Failure code" value={analysis.failureCode ?? '—'} mono />}
         {refused && <DetailRow label="Refusal code" value={analysis.failureCode ?? '—'} mono />}
+        {analysis.reviewOfferedAt && (
+          <DetailRow
+            label="Offered: send to our team"
+            value={analysis.reviewOfferAcceptedAt
+              ? `Taken: sent ${formatWhen(analysis.reviewOfferAcceptedAt)}`
+              : 'Not taken'}
+            note={`Offered ${formatWhen(analysis.reviewOfferedAt)}`
+              + `${analysis.reviewOfferClient ? ` in the ${describeClient(analysis.reviewOfferClient)}` : ''}`
+              + ': keep the password and send the statement to the team for review.'}
+          />
+        )}
         <DetailRow
           label="Transactions found"
           value={analysis.rowCount == null ? 'Never measured' : analysis.rowCount.toLocaleString()}

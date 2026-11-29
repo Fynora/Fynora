@@ -71,6 +71,9 @@ function trace(over: Partial<Trace> = {}): Trace {
       identityChecked: true,
       bankName: 'HDFC Bank',
       statementType: 'SAVINGS',
+      reviewOfferedAt: null,
+      reviewOfferClient: null,
+      reviewOfferAcceptedAt: null,
     },
     job: {
       status: 'COMPLETED',
@@ -483,5 +486,44 @@ describe('Import Trace — access', () => {
 
     expect(screen.queryByRole('button', { name: /trace/i })).not.toBeInTheDocument();
     expect(adminImportTraceApi.byAnalysis).not.toHaveBeenCalled();
+  });
+});
+
+// Backend V343: a locked statement Fynora could not read, sent where nothing is kept, is offered
+// "keep the password and send it to our team". Whether that offer was made, and taken, is the
+// only way to tell a customer who never saw it from one who declined it.
+describe('Import Trace — the send-to-our-team offer', () => {
+  const failed = (offeredAt: string | null, acceptedAt: string | null) => trace({
+    analysis: {
+      ...trace().analysis!, outcome: 'FAILED', failureCode: 'IMPORT_NO_TRANSACTIONS_FOUND', rowCount: 0,
+      reviewOfferedAt: offeredAt, reviewOfferClient: offeredAt ? 'MOBILE_ANDROID 1.2.2' : null,
+      reviewOfferAcceptedAt: acceptedAt,
+    },
+  });
+
+  it('shows an offer that was made and not taken', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(failed('2026-11-29T06:04:08Z', null));
+    await traceFor();
+
+    expect(await screen.findByText('Offered: send to our team')).toBeInTheDocument();
+    expect(screen.getByText('Sent to the team')).toBeInTheDocument();
+    expect(screen.getByText('Not taken')).toBeInTheDocument();
+    expect(screen.getByText('Android app 1.2.2')).toBeInTheDocument();
+  });
+
+  it('shows when the customer took it', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(failed('2026-11-29T06:04:08Z', '2026-11-29T06:05:00Z'));
+    await traceFor();
+
+    expect(await screen.findByText('Sent to the team')).toBeInTheDocument();
+    expect(screen.queryByText('Not taken')).not.toBeInTheDocument();
+  });
+
+  it('says nothing when no offer was recorded -- an older row cannot say it was not made', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(failed(null, null));
+    await traceFor();
+
+    expect(await screen.findByText('Rows extracted')).toBeInTheDocument();
+    expect(screen.queryByText('Offered: send to our team')).not.toBeInTheDocument();
   });
 });

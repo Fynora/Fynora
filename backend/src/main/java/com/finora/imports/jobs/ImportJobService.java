@@ -80,6 +80,7 @@ public class ImportJobService {
     private final StatementOriginalViewRepository originalViews;
     private final com.finora.imports.blanked.LayoutUploadBlankedCopyRepository blankedCopies;
     private final ImportJobReviewStates reviewStates;
+    private final com.finora.imports.analysis.StatementAnalysisRecorder analysisRecorder;
 
     @org.springframework.beans.factory.annotation.Value("${app.import.queue.enabled:false}")
     private boolean queueEnabled;
@@ -94,7 +95,9 @@ public class ImportJobService {
                              com.finora.imports.passwords.StatementPasswordService statementPasswordService,
                              StatementOriginalViewRepository originalViews,
                              com.finora.imports.blanked.LayoutUploadBlankedCopyRepository blankedCopies,
-                             ImportJobReviewStates reviewStates) {
+                             ImportJobReviewStates reviewStates,
+                             com.finora.imports.analysis.StatementAnalysisRecorder analysisRecorder) {
+        this.analysisRecorder = analysisRecorder;
         this.reviewStates = reviewStates;
         this.jobStore = jobStore;
         this.repository = repository;
@@ -220,13 +223,25 @@ public class ImportJobService {
         // Default propagation, so this still joins a caller's transaction if one ever exists --
         // which is the guarantee ImportJobStore.enqueue's own comment depends on, and it is
         // unchanged.
-        return transactionTemplate.execute(status -> {
+        ImportJob queued = transactionTemplate.execute(status -> {
             ImportJob job = enqueueStoredUpload(userId, file.getOriginalFilename(), address, sourceFormat, stored.encryptionKeyId());
             // Also when the same file was already queued: the job returned is that one, and its
             // worker needs the password just the same.
             if (savedPassword != null) statementPasswordService.saveForJob(userId, job.getId(), savedPassword);
             return job;
         });
+        // V343: a password kept for these bytes is what the synchronous path's review offer asks
+        // for. After the commit, so a queueing that rolled back records nothing; caught, because a
+        // diagnostic must never fail an upload that was accepted.
+        if (savedPassword != null) {
+            try {
+                analysisRecorder.stampReviewOfferAccepted(userId, address.hash());
+            } catch (RuntimeException stampFailed) {
+                org.slf4j.LoggerFactory.getLogger(ImportJobService.class).warn(
+                        "Could not record a review offer as accepted for job {}", queued.getId(), stampFailed);
+            }
+        }
+        return queued;
     }
 
     /** Where {@link #store} put an upload: the ORIGINAL bytes' hash with the storage layer's key,
