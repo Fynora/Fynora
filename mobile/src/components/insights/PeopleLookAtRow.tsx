@@ -54,6 +54,12 @@ function daysBetween(from: string, to: string): number {
  * moves spending and income; "Got it" and the "not now" answers go through the screen's own
  * acknowledgement, which hides the row at once. Nothing here changes a figure until tapped.
  */
+/** A refusal with the server's own error code, not a dropped connection. */
+function refusedByServer(err: unknown): boolean {
+  const code = (err as { response?: { data?: { errorCode?: unknown } } } | null)?.response?.data?.errorCode;
+  return typeof code === 'string' && code.length > 0;
+}
+
 export function PeopleLookAtRow({
   item, today, paidBackKindId, onAck, onPickBill, onAsk, onOpenPayment, onAnswered,
 }: Props) {
@@ -84,6 +90,9 @@ export function PeopleLookAtRow({
       hapticError();
       // The server's own sentence when it refuses (a sender it cannot tell apart, nothing left).
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      // The server refused because things changed since this question was asked (answered in another
+      // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
+      if (refusedByServer(err)) invalidateFinancialData(queryClient);
     } finally {
       saving.current = false;
       setBusy(false);

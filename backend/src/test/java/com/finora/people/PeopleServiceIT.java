@@ -276,6 +276,35 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(paidBackWith(back, lent).lentEntryId()).isEqualTo(entryId(lent.getId(), LoanEntry.Direction.LENT));
     }
 
+    /** The same for the repayment itself: answered Borrowed in another tab while the question was on
+     *  screen, one request must not turn it into Paid back (nor answer the earlier payment). */
+    @Test
+    void repaymentWithAnotherAnswerIsNotOverwritten() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 900, "vpa:friend.k", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 900, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.BORROWED));
+
+        assertThatThrownBy(() -> paidBackWith(credit, lent))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_ALREADY_ANSWERED));
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId()))
+                .extracting(LoanEntry::getDirection).containsExactly(LoanEntry.Direction.BORROWED);
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, lent.getId())).isEmpty();
+    }
+
+    /** A retry after a timeout the server had already saved: the same answers again, accepted, one each. */
+    @Test
+    void retryAfterBothWereSavedIsAccepted() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 400, "vpa:friend.k", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 400, "vpa:friend.k", null);
+        paidBackWith(credit, lent);
+
+        PeopleDtos.EntryDto again = paidBackWith(credit, lent);
+
+        assertThat(again.lentEntryId()).isNotNull();
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, lent.getId())).hasSize(1);
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId())).hasSize(1);
+    }
+
     @Test
     void lentTxnForAnotherPersonIsRefused() {
         Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:other.p", null);

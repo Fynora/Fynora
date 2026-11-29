@@ -161,6 +161,23 @@ describe('PeopleQuestion: paying back?', () => {
     expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0'], ['t-0', 'LENT']]);
   });
 
+  it('a refusal from the server shows its sentence and reloads the questions, so a stale one cannot stay a dead end', async () => {
+    addEntry.mockRejectedValue({ response: { data: { errorCode: 'TXN_019',
+      message: 'One of these payments was answered another way since this was asked. Nothing was changed.' } } });
+    show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    await press('Yes, paid back');
+    expect(await screen.findByText('One of these payments was answered another way since this was asked. Nothing was changed.')).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+  });
+
+  it('a network failure does not reload the questions', async () => {
+    addEntry.mockRejectedValue(new Error('Network Error'));
+    show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    await press('Yes, paid back');
+    expect(await screen.findByText("Couldn't save that. Try again.")).toBeInTheDocument();
+    expect(refreshed).not.toHaveBeenCalled();
+  });
+
   it('when the one request is refused, nothing else is sent', async () => {
     addEntry.mockRejectedValue(new Error('refused'));
     const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));

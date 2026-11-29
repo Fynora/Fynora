@@ -216,16 +216,21 @@ public class PeopleService {
         if (lent.getCounterpartyKey() == null || !lent.getCounterpartyKey().equals(t.getCounterpartyKey())) {
             throw new ApiException(ErrorCode.PEOPLE_NOT_THE_SAME_PERSON);
         }
-        // Asked about while it had no answer; answered another way since (another tab, the person page):
-        // that answer is the user's, and this one request must not quietly turn it into Lent.
-        if (loanEntries.findByUserIdAndTxnId(userId, lent.getId()).stream()
-                .anyMatch(e -> e.getDirection() != LoanEntry.Direction.LENT)) {
+        // Asked about while neither had an answer; one was answered another way since (another tab, the
+        // person page): that answer is the user's, and this one request must not quietly replace it. The
+        // same answers again (a retry after a timeout) are fine.
+        if (answeredOtherwise(userId, lent, LoanEntry.Direction.LENT)
+                || answeredOtherwise(userId, t, LoanEntry.Direction.PAID_BACK)) {
             throw new ApiException(ErrorCode.PEOPLE_ALREADY_ANSWERED);
         }
         LoanEntry lentEntry = answer(userId, lent, LoanEntry.Direction.LENT, null);
         LoanEntry paidBack = answer(userId, t, LoanEntry.Direction.PAID_BACK, req.amount());
         return new PeopleDtos.EntryDto(paidBack.getId(), paidBack.getPersonKey(), paidBack.getTxnId(),
                 paidBack.getDirection(), paidBack.getAmount(), lentEntry.getId());
+    }
+
+    private boolean answeredOtherwise(UUID userId, Transaction t, LoanEntry.Direction expected) {
+        return loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream().anyMatch(e -> e.getDirection() != expected);
     }
 
     /** One answer on one payment, replacing any earlier answer on it; refused where it doesn't fit. */

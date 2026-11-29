@@ -43,6 +43,12 @@ interface Choice {
  * the app's own row (mobile/src/components/insights/PeopleLookAtRow.tsx). Nothing here changes a
  * figure until clicked; "Got it" and the "not now" answers go through the page's acknowledgement.
  */
+/** A refusal with the server's own error code, not a dropped connection. */
+function refusedByServer(err: unknown): boolean {
+  const code = (err as { response?: { data?: { errorCode?: unknown } } } | null)?.response?.data?.errorCode;
+  return typeof code === 'string' && code.length > 0;
+}
+
 export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, onPickBill, onAsk, onOpenPayment, onAnswered }: Props) {
   const refreshFigures = useInvalidateMoneyFigures();
   const [busy, setBusy] = useState(false);
@@ -68,6 +74,9 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       onAnswered?.();
     } catch (err) {
       setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      // The server refused because things changed since this question was asked (answered in another
+      // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
+      if (refusedByServer(err)) refreshFigures();
     } finally {
       saving.current = false;
       setBusy(false);
