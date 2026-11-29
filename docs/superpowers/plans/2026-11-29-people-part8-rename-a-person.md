@@ -22,15 +22,14 @@
 - The AI fact sheets carry no person labels today (checked: `AiInsightMonthSheetBuilder` and `AiInsightRowSheetBuilder` use totals and ids only). This part must not add any.
 - Commit subjects are lowercase, with scope backend/web/mobile/docs, and no AI trailer. Use `npx node@22`; phone jest needs `NODE_OPTIONS=--experimental-vm-modules`.
 - Regenerate `backend/openapi/openapi.json` and the three `generated-types.ts` files after the DTO changes.
-- **Out of scope:**
-  - A joined person (Part 5) taking the target's name: Part 5 isn't built.
-  - The Split screen and the shared summary (Parts 7 and 10) don't exist yet; they will read the same label rule when they do.
-  - The Transactions list still shows the merchant as printed. The spec names only people labels.
+- **Also in scope (Sid, 2026-11-29: "make this in scope"):**
+  - **The Transactions list and payment details.** A payment to a renamed person shows the name: `TransactionDto.personName`, and both apps' `rowTitle` prefers it. The bank's narration stays in the payment details.
+  - **Parts 5, 7 and 10 can't miss it.** One resolver, `PersonNames`, is the only place a person's label is made. `PersonLabelGuardTest` fails if code in `com.finora.people` (where the Split screen and summary will live) calls `PayeeLabel.of` anywhere else. The spec's Part 5, 7 and 10 sections gain a line saying a joined person, the Split screen and the summary read their labels from `PersonNames`. Part 5's "a joined person uses the target's name" becomes a single change in `PersonNames` when Part 5 lands.
 
 ## Review Focus
 
 1. **A whitespace-only name** clears it rather than saving "   ". A 61-character name is refused, and so are emoji-only names with control characters; the saved name is exactly what was typed, trimmed.
-2. **One person, one label everywhere:** the balances list, person page title, payment row's person, a share chip and an Insights question all read the new name right after Rename. None of them keeps showing the bank's name.
+2. **One person, one label everywhere:** the balances list, person page title, payment row's person, a share chip, an Insights question, the Transactions list row, the Dashboard's recent payments and the payment details sheet all read the new name right after Rename. None of them keeps showing the bank's name.
 3. **Rename for someone with no settings row yet** (most people) creates the row without changing `family`. Rename for a family person keeps them family.
 4. **Clearing** goes back to the newest bank name (`PayeeLabel` of the newest payment). The person page then stops showing "Bank name: …".
 5. **Data rights:** the name is in the user's data export (`PersonExport.displayName`) and is removed with the account (the existing `deleteByUserId`). It is never logged.
@@ -70,6 +69,23 @@
 - [ ] **Step 5: `PeopleSuggestionsTest`**: an `Input` with `names = {key: "Rahul"}` → the item's label is "Rahul". Without names, unchanged.
 - [ ] **Step 6: Run** the people ITs, `PeopleSuggestionsTest`, `PeopleLedgerTest`. Expected: PASS. Regenerate the spec and types. Commit `feat(backend): rename a person, and every people label uses the name`.
 
+### Task 1b: Server — one resolver, the Transactions list, and the guard
+
+**Files:**
+- Create: `people/PersonNames.java` (`@Service`). Methods:
+  - `Map<String, String> namesFor(UUID userId)`: the user's names by key;
+  - `String label(Transaction t, Map<String, String> names)`: the name, else `PayeeLabel.of(t, "Unknown")`.
+
+  `PeopleService.labels`, the share DTOs and `PeopleSuggestions.label` all go through it.
+- Modify: `transactions/TransactionDto.java` (+ `String personName`, null unless the payee has a name), `TransactionService` (the list page, the single-payment read and search fill it from one `namesFor` call per request), and the Dashboard's recent transactions if they use `TransactionDto` (check while building).
+- Create test: `backend/src/test/java/com/finora/people/PersonLabelGuardTest.java`. It scans `src/main/java/com/finora/people/**/*.java` and fails on any `PayeeLabel.of(` outside `PersonNames.java`, the same way `ReportRowsGuardTest` works.
+- Modify: the spec, Parts 5, 7 and 10, adding one line each on reading labels from `PersonNames`.
+
+- [ ] **Step 1: Failing tests:**
+  - `TransactionServiceIT` (or `PeopleServiceIT`) `renamedPersonNamesTheirPayments`: a rename, then the transactions list item for his payment has `personName` "Rahul", and someone else's payment has null.
+  - `PersonLabelGuardTest`, red against today's `PeopleService` and `PeopleSuggestions`.
+- [ ] **Step 2: Implement.** Run the people ITs, the transaction ITs and the guard. Expected: PASS. Regenerate the spec. Commit `feat(backend): renamed people name their payments, through one label rule`.
+
 ### Task 2: Web — Rename on the person page
 
 **Files:**
@@ -83,7 +99,8 @@
   - `Cancel leaves it unchanged`: no call.
   - `a refused save shows the server's sentence`.
 - [ ] **Step 2: Run** `npx node@22 node_modules/.bin/vitest run src/pages/Person.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement** the edit next to the title. Enter saves and Escape cancels. The input has a visible label "Name". Run vitest, `tsc -b` and eslint. Commit `feat(web): rename a person on their page`.
+- [ ] **Step 3: Implement** the edit next to the title. Enter saves and Escape cancels. The input has a visible label "Name".
+- [ ] **Step 4: `rowTitle` prefers `personName`:** a test in `rowTitle.test.ts` ("a renamed person's payment shows the name, not the narration"), plus `Transaction.personName?: string | null` in `src/types/index.ts`. Run vitest, `tsc -b` and eslint. Commit `feat(web): rename a person on their page, and their payments show it`.
 
 ### Task 3: Phone — the same
 
@@ -91,7 +108,7 @@
 
 - [ ] **Step 1:** The same four tests in RNTL. The edit is a `TextInput` with `maxLength={60}` and `accessibilityLabel="Name"`, plus Save and Cancel. The result is announced (`AccessibilityInfo.announceForAccessibility`), as other saves on this screen are.
 - [ ] **Step 2: Run** `NODE_OPTIONS=--experimental-vm-modules npx node@22 node_modules/.bin/jest src/screens/PersonScreen.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Then run jest, `tsc --noEmit` and eslint. Commit `feat(mobile): rename a person on their page`.
+- [ ] **Step 3: Implement.** `ledgerRows.rowTitle` prefers `personName`, with a test in `ledgerRows.test.ts`, and the `Transaction` type gains `personName`. Then run jest, `tsc --noEmit` and eslint. Commit `feat(mobile): rename a person on their page, and their payments show it`.
 
 ### Task 4: Whole-branch checks
 
