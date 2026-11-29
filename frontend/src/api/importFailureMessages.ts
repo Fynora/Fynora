@@ -209,7 +209,11 @@ export const UNREAD_LAYOUT_REVIEW_MESSAGE =
 /** The consent the offer's button gives, said where the button is. */
 export const UNREAD_LAYOUT_REVIEW_CONSENT =
   'The password is stored encrypted, only for this statement. Remove it any time in Settings → Data.';
-/** Where the offer cannot be made (this deployment keeps no passwords, or has no queue). */
+/**
+ * Where the offer cannot be made: this deployment keeps no passwords or has no queue, or the app
+ * could not learn that it can (its availability check failed or had not answered yet). Nothing was
+ * kept, so this promises no review: trying again lets the check answer and the offer appear.
+ */
 export const UNREAD_LAYOUT_MESSAGE =
-  "We couldn't import this statement's transactions this time. Statements like this one need a " +
-  "personal check from our team.";
+  "We couldn't import this statement's transactions this time. Please try again in a moment. If " +
+  "it still doesn't work, contact support and we'll help.";

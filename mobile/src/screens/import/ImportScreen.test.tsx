@@ -2659,8 +2659,26 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered(false));
       await uploadWithPasswordNotKept();
 
-      expect(await screen.findByText(/couldn't import this statement's transactions this time/)).toBeTruthy();
+      expect(await screen.findByText(/couldn't import this statement's transactions this time\. Please try again in a moment\. If it still doesn't work, contact support/)).toBeTruthy();
       expect(screen.queryByTestId('unread-layout-review-offer')).toBeNull();
+    });
+
+    // The availability query failing (a network blip) also leaves the app unable to make the offer.
+    // Nothing was kept, so the message must point somewhere real rather than promise a review.
+    it('says to try again or contact support when the availability check failed', async () => {
+      api.importJobs.availability.mockRejectedValue(new Error('network'));
+      api.import.stagePdf.mockRejectedValue(unreadStatement(true));
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ImportScreen />
+        </QueryClientProvider>,
+      );
+      await uploadWithPasswordNotKept();
+
+      expect(await screen.findByText(/Please try again in a moment\. If it still doesn't work, contact support/)).toBeTruthy();
+      expect(screen.queryByTestId('unread-layout-review-offer')).toBeNull();
+      expect(screen.queryByText(/personal check/)).toBeNull();
     });
 
     it('does not offer to keep it where the server cannot', async () => {

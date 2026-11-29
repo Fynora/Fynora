@@ -2988,8 +2988,24 @@ describe('Import — queued imports', () => {
 
       await pickAndUploadPdf(user, pdfFile(), 'SYNTH1234');
 
-      expect(await screen.findByText(/couldn't import this statement's transactions this time/)).toBeInTheDocument();
+      expect(await screen.findByText(/couldn't import this statement's transactions this time\. Please try again in a moment\. If it still doesn't work, contact support/)).toBeInTheDocument();
       expect(screen.queryByTestId('unread-layout-review-offer')).not.toBeInTheDocument();
+    });
+
+    // The availability check failing (a network blip) also leaves the app unable to make the offer.
+    // Nothing was kept, so the message must point somewhere real rather than promise a review.
+    it('says to try again or contact support when the availability check failed', async () => {
+      vi.mocked(importJobsApi.availability).mockReset().mockRejectedValue(new Error('network'));
+      vi.mocked(importApi.stagePdf).mockReset().mockRejectedValue(unreadStatement(true));
+      const user = userEvent.setup();
+      renderImport();
+      await waitFor(() => expect(importJobsApi.availability).toHaveBeenCalled());
+
+      await pickAndUploadPdf(user, pdfFile(), 'SYNTH1234');
+
+      expect(await screen.findByText(/Please try again in a moment\. If it still doesn't work, contact support/)).toBeInTheDocument();
+      expect(screen.queryByTestId('unread-layout-review-offer')).not.toBeInTheDocument();
+      expect(screen.queryByText(/personal check/)).not.toBeInTheDocument();
     });
 
     it('does not offer to keep it where the server cannot', async () => {
