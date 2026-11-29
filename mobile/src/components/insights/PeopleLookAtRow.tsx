@@ -143,10 +143,16 @@ export function PeopleLookAtRow({
         {
           text: 'Yes, paid back',
           primary: true,
-          // The second form (spec §6 C): the earlier payment becomes the loan this pays back.
+          // The second form (spec §6 C): the earlier payment becomes the loan this pays back. One
+          // request saves both or neither (spec Part 6); an older server ignores lentTxnId and says so
+          // by leaving lentEntryId out, and then the earlier payment is answered on its own as before.
           write: (async () => {
-            if (item.relatedTxnId) await peopleApi.addEntry(item.relatedTxnId, 'LENT');
-            await peopleApi.addEntry(txnId, 'PAID_BACK');
+            if (!item.relatedTxnId) {
+              await peopleApi.addEntry(txnId, 'PAID_BACK');
+              return;
+            }
+            const saved = await peopleApi.addEntry(txnId, 'PAID_BACK', undefined, item.relatedTxnId);
+            if (!saved?.lentEntryId) await peopleApi.addEntry(item.relatedTxnId, 'LENT');
           }),
         },
         gotIt('Something else'),
