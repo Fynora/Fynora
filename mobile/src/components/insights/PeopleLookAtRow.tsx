@@ -54,6 +54,17 @@ function daysBetween(from: string, to: string): number {
  * moves spending and income; "Got it" and the "not now" answers go through the screen's own
  * acknowledgement, which hides the row at once. Nothing here changes a figure until tapped.
  */
+/** Every answer here is to a question asked while the payment had none: the server refuses it
+ *  rather than replace an answer given since (another tab, the person page). */
+const ask = (txnId: string, direction: 'LENT' | 'PAID_BACK' | 'BORROWED' | 'REPAID', amount?: number, lentTxnId?: string) =>
+  peopleApi.addEntry(txnId, direction, amount, lentTxnId, true);
+
+/** A refusal with the server's own error code, not a dropped connection. */
+function refusedByServer(err: unknown): boolean {
+  const code = (err as { response?: { data?: { errorCode?: unknown } } } | null)?.response?.data?.errorCode;
+  return typeof code === 'string' && code.length > 0;
+}
+
 export function PeopleLookAtRow({
   item, today, paidBackKindId, onAck, onPickBill, onAsk, onOpenPayment, onAnswered,
 }: Props) {
@@ -84,6 +95,9 @@ export function PeopleLookAtRow({
       hapticError();
       // The server's own sentence when it refuses (a sender it cannot tell apart, nothing left).
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      // The server refused because things changed since this question was asked (answered in another
+      // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
+      if (refusedByServer(err)) invalidateFinancialData(queryClient);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -92,8 +106,8 @@ export function PeopleLookAtRow({
 
   const gotIt = (text = 'Got it'): Chip => ({ text, name: `${text}: ${label}`, onPress: onAck });
   const owedOrBorrowed = (part?: number): Chip[] => [
-    { text: 'They owed you', write: (() => peopleApi.addEntry(txnId, 'PAID_BACK', part)) },
-    { text: 'Borrowed', write: (() => peopleApi.addEntry(txnId, 'BORROWED', part)) },
+    { text: 'They owed you', write: (() => ask(txnId, 'PAID_BACK', part)) },
+    { text: 'Borrowed', write: (() => ask(txnId, 'BORROWED', part)) },
   ];
 
   let icon: keyof typeof Ionicons.glyphMap = 'arrow-down';
@@ -128,7 +142,7 @@ export function PeopleLookAtRow({
       line = `${amount} to ${label}${item.date ? ` on ${dayMonth(item.date)}` : ''}. Nothing back yet.`;
       question = 'What was it?';
       chips = [
-        { text: `Lent to ${label}`, primary: true, write: (() => peopleApi.addEntry(txnId, 'LENT')) },
+        { text: `Lent to ${label}`, primary: true, write: (() => ask(txnId, 'LENT')) },
         { text: 'Paid for something', onPress: () => { onOpenPayment(item); onAck(); } },
         { text: 'Gift', write: (async () => { await transactionsApi.updateCategory(txnId, GIFT_CATEGORY, 'ONLY_THIS'); onAck(); }) },
         gotIt(),
@@ -143,10 +157,16 @@ export function PeopleLookAtRow({
         {
           text: 'Yes, paid back',
           primary: true,
-          // The second form (spec §6 C): the earlier payment becomes the loan this pays back.
+          // The second form (spec §6 C): the earlier payment becomes the loan this pays back. One
+          // request saves both or neither (spec Part 6); an older server ignores lentTxnId and says so
+          // by leaving lentEntryId out, and then the earlier payment is answered on its own as before.
           write: (async () => {
-            if (item.relatedTxnId) await peopleApi.addEntry(item.relatedTxnId, 'LENT');
-            await peopleApi.addEntry(txnId, 'PAID_BACK');
+            if (!item.relatedTxnId) {
+              await ask(txnId, 'PAID_BACK');
+              return;
+            }
+            const saved = await ask(txnId, 'PAID_BACK', undefined, item.relatedTxnId);
+            if (!saved?.lentEntryId) await ask(item.relatedTxnId, 'LENT');
           }),
         },
         gotIt('Something else'),
@@ -171,7 +191,7 @@ export function PeopleLookAtRow({
         ? `Paying back what you borrowed? You owe ${label} ${fmtCurrency(item.owed)}.`
         : 'Paying back what you borrowed?';
       chips = [
-        { text: 'Yes, paid back', primary: true, write: (() => peopleApi.addEntry(txnId, 'REPAID')) },
+        { text: 'Yes, paid back', primary: true, write: (() => ask(txnId, 'REPAID')) },
         gotIt('Something else'),
       ];
       break;

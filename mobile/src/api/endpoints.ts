@@ -1461,6 +1461,9 @@ export interface LoanEntry {
   txnId: string | null;
   direction: LoanDirection;
   amount: number;
+  /** Set when the request named a lentTxnId and the server saved that Lent answer with this one; an
+   *  older server ignores lentTxnId and leaves this out. */
+  lentEntryId?: string | null;
 }
 
 // Every field above exists on the server's schema of the same shape.
@@ -1516,8 +1519,12 @@ export const peopleApi = {
   billShares: (billId: string) => api.get<BillShare[]>(`/people/bills/${billId}/shares`).then((r) => r.data),
   /** Without an amount: the payment's full amount. With one: only the part of a credit left over
    *  after its shares. */
-  addEntry: (txnId: string, direction: 'LENT' | 'PAID_BACK' | 'BORROWED' | 'REPAID', amount?: number) =>
-    api.post<LoanEntry>('/people/entries', { txnId, direction, amount }).then((r) => r.data),
+  /** lentTxnId, with PAID_BACK only: the earlier payment out this pays back, answered Lent in the same
+   *  request (both or neither). fromQuestion: an Insights question's answer, refused rather than
+   *  replacing an answer given since the question was asked (an older server ignores it). */
+  addEntry: (txnId: string, direction: 'LENT' | 'PAID_BACK' | 'BORROWED' | 'REPAID', amount?: number, lentTxnId?: string,
+    fromQuestion?: boolean) =>
+    api.post<LoanEntry>('/people/entries', { txnId, direction, amount, lentTxnId, fromQuestion }).then((r) => r.data),
   deleteEntry: (id: string) => api.delete<void>(`/people/entries/${id}`).then(() => undefined),
   settle: (personKey: string, how: 'CASH' | 'LET_GO') =>
     api.post<void>('/people/settle', { personKey, how }).then(() => undefined),

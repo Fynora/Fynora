@@ -73,7 +73,7 @@ describe('PeopleLookAtRow: a share of a bill', () => {
     press("No, it's not a share");
     expect(screen.getByText('What was it, then?')).toBeTruthy();
     press('They owed you');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK', undefined));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK', undefined, undefined, true));
     await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
     expectHaptics({ success: 1 });
   });
@@ -82,7 +82,7 @@ describe('PeopleLookAtRow: a share of a bill', () => {
     show(suggestion());
     press("No, it's not a share");
     press('Borrowed');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', undefined));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', undefined, undefined, true));
   });
 
   it('"No, it\'s not a share" from an unclear sender offers only Something else', () => {
@@ -107,7 +107,7 @@ describe('PeopleLookAtRow: the rest of a credit', () => {
     expect(screen.getByText("₹500 of Flatmate A's payment on 4 Oct is left after the bills it paid toward.")).toBeTruthy();
     expect(screen.getByText('What was the rest?')).toBeTruthy();
     press('Borrowed');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', 500));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', 500, undefined, true));
   });
 });
 
@@ -119,7 +119,7 @@ describe('PeopleLookAtRow: lent?', () => {
     expect(screen.getByText('₹2,000 to Friend K on 3 Sep. Nothing back yet.')).toBeTruthy();
     expect(screen.getByText('What was it?')).toBeTruthy();
     press('Lent to Friend K');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'LENT'));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'LENT', undefined, undefined, true));
   });
 
   it('"Paid for something" opens the payment and is not asked again', () => {
@@ -144,16 +144,49 @@ describe('PeopleLookAtRow: paying back?', () => {
     expect(screen.getByText('₹1,500 from Friend K on 20 Sep.')).toBeTruthy();
     expect(screen.getByText('Paying back what you lent? Friend K owes you ₹2,000.')).toBeTruthy();
     press('Yes, paid back');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK'));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK', undefined, undefined, true));
     expect(addEntry).toHaveBeenCalledTimes(1);
   });
 
-  it('marks the earlier payment lent first, then this one paid back, when nothing was recorded yet', async () => {
-    show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+  it('saves the earlier payment as lent and this one as paid back in one request (spec Part 6)', async () => {
+    addEntry.mockResolvedValue({ lentEntryId: 'e-0' });
+    const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
     expect(screen.getByText('Paying back what you lent?')).toBeTruthy();
     press('Yes, paid back');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledTimes(2));
-    expect(addEntry.mock.calls).toEqual([['t-0', 'LENT'], ['t-1', 'PAID_BACK']]);
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0', true]]);
+  });
+
+  it('on an older server that ignored the earlier payment, still answers it lent', async () => {
+    addEntry.mockResolvedValue({});
+    const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    press('Yes, paid back');
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0', true], ['t-0', 'LENT', undefined, undefined, true]]);
+  });
+
+  it('a refusal from the server shows its sentence and reloads the questions, so a stale one cannot stay a dead end', async () => {
+    addEntry.mockRejectedValue(refused('This was answered another way since the question was asked. Nothing was changed.'));
+    show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    press('Yes, paid back');
+    expect(await screen.findByText('This was answered another way since the question was asked. Nothing was changed.')).toBeTruthy();
+    expect(refreshed).toHaveBeenCalledTimes(1);
+  });
+
+  it('a network failure does not reload the questions', async () => {
+    addEntry.mockRejectedValue(new Error('Network Error'));
+    show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    press('Yes, paid back');
+    expect(await screen.findByText("Couldn't save that. Try again.")).toBeTruthy();
+    expect(refreshed).not.toHaveBeenCalled();
+  });
+
+  it('when the one request is refused, nothing else is sent', async () => {
+    addEntry.mockRejectedValue(new Error('refused'));
+    const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    press('Yes, paid back');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledTimes(1));
+    expect(onAnswered).not.toHaveBeenCalled();
   });
 
   it('"Something else" only acknowledges', () => {
@@ -194,7 +227,7 @@ describe('PeopleLookAtRow: paying back what you borrowed?', () => {
     expect(screen.getByText('₹500 to Friend K on 3 Oct.')).toBeTruthy();
     expect(screen.getByText('Paying back what you borrowed? You owe Friend K ₹800.')).toBeTruthy();
     press('Yes, paid back');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'REPAID'));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'REPAID', undefined, undefined, true));
   });
 
   it('"Something else" only acknowledges', () => {
