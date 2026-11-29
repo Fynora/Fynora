@@ -83,6 +83,22 @@ public class ClientIdentity {
         }
     }
 
+    /**
+     * The platform the client named, or empty when it named none or one this build does not know.
+     * Unlike {@link #platform()}, which reads both as {@link ClientPlatform#WEB} because a support
+     * request must be grouped somewhere: a record of which app a customer actually used must not
+     * call an old phone build (from before the header, 2026-09-04) the web.
+     */
+    public java.util.Optional<ClientPlatform> declaredPlatform() {
+        String raw = header(PLATFORM_HEADER);
+        if (raw == null) return java.util.Optional.empty();
+        try {
+            return java.util.Optional.of(ClientPlatform.valueOf(raw.trim().toUpperCase()));
+        } catch (IllegalArgumentException e) {
+            return java.util.Optional.empty();
+        }
+    }
+
     /** The client's build identifier, or null when absent, blank, or implausibly long. */
     public String appVersion() {
         String raw = header(VERSION_HEADER);

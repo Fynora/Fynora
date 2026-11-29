@@ -82,6 +82,9 @@ const PARSED: StatementAnalysisDto = {
   identityChecked: true,
   bankName: 'HDFC Bank',
   statementType: 'SAVINGS',
+  reviewOfferedAt: null,
+  reviewOfferClient: null,
+  reviewOfferAcceptedAt: null,
 };
 
 /** A document that never opened -- no fingerprint, and a row count that was never measured. */
@@ -103,6 +106,9 @@ const LOCKED: StatementAnalysisDto = {
   identityChecked: false,
   bankName: null,
   statementType: null,
+  reviewOfferedAt: null,
+  reviewOfferClient: null,
+  reviewOfferAcceptedAt: null,
 };
 
 const DETAIL: StatementAnalysisDetailDto = {
@@ -177,6 +183,26 @@ describe('LayoutStudio', () => {
     const section = history.closest('section');
     expect(within(section as HTMLElement).getByText('12')).toBeInTheDocument();
     expect(within(section as HTMLElement).getByText('11')).toBeInTheDocument();
+  });
+
+  // Backend V343: whether a failed locked upload was offered "send it to our team", and taken.
+  it('shows the send-to-our-team offer on a failed upload, and whether it was taken', async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminStatementAnalysisApi.byReference).mockResolvedValue({
+      ...ENCRYPTED_DETAIL,
+      analysis: {
+        ...LOCKED, failureCode: 'IMPORT_NO_TRANSACTIONS_FOUND', layoutFingerprint: 'FP-1-7A91D3C2', rowCount: 0,
+        reviewOfferedAt: '2026-11-29T06:04:08Z', reviewOfferClient: 'MOBILE_IOS 1.0.0', reviewOfferAcceptedAt: null,
+      },
+    });
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'SA-20260806-0146' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText('Offered: send to our team')).toBeInTheDocument();
+    expect(within(drawer).getByText('Not taken')).toBeInTheDocument();
+    expect(within(drawer).getByText(/in the iPhone app 1\.0\.0/)).toBeInTheDocument();
   });
 
   // Backend V267 (Gate 1 spec §5.1): an upload refused before the engine read it is a third

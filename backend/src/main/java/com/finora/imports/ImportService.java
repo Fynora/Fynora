@@ -359,9 +359,9 @@ public class ImportService {
      * bookkeeping failure masking a parse failure would turn a diagnosable problem into a
      * mysterious one, which is the opposite of what this table is for.
      */
-    private void recordParseFailure(UUID userId, String fileName, String sourceFormat, byte[] fileContent,
-                                     String fingerprint, RuntimeException failure, long startedAtMs,
-                                     ParseDiagnostics diagnostics) {
+    private String recordParseFailure(UUID userId, String fileName, String sourceFormat, byte[] fileContent,
+                                       String fingerprint, RuntimeException failure, long startedAtMs,
+                                       ParseDiagnostics diagnostics) {
         String code = ErrorCode.failureCodeOf(failure);
         try {
             // Which file this was (V265): the same hash a confirmed statement_imports row of these
@@ -377,9 +377,29 @@ public class ImportService {
             if (layoutReviewService != null) {
                 layoutReviewService.onStagingFailed(fingerprint, sourceFormat, reference, failure);
             }
+            return reference;
         } catch (RuntimeException recordingFailed) {
             log.error("Could not record the failed analysis for {} -- the parse failure itself is "
                     + "being rethrown and is the one that matters.", LogSanitizer.sanitize(fileName), recordingFailed);
+            return null;
+        }
+    }
+
+    /**
+     * V343: records that this failed upload was offered "keep the password and send it to our
+     * team", when it meets the rule both apps use to show that offer (importFailureMessages.ts
+     * {@code isUnreadStatementLayout}, and {@code isPdf && password && savePasswordOffered} at the
+     * call site): a statement Fynora could not read, a password given, and a queue here that keeps
+     * passwords ({@code reviewOfferAvailable}). Diagnostic only: caught, never replaces the failure.
+     */
+    private void stampReviewOfferIfMade(String reference, String password, ReviewOffer reviewOffer,
+                                        RuntimeException failure) {
+        if (reference == null || reviewOffer == null || password == null || password.isEmpty()) return;
+        if (!ExtractionCheck.isUnreadStatementLayout(failure)) return;
+        try {
+            analysisRecorder.stampReviewOffered(reference, reviewOffer.client());
+        } catch (RuntimeException stampFailed) {
+            log.warn("Could not record the review offer on {}", reference, stampFailed);
         }
     }
 
@@ -406,13 +426,35 @@ public class ImportService {
      * a single ConfirmRequest/DetectedAccountInfo genuinely can't represent N accounts at once.
      */
     public PdfStagingSessionResponse parseAndStagePdfWithSession(UUID userId, MultipartFile file, String password) throws IOException {
-        return parseAndStagePdfWithSession(
-                userId, StatementUpload.safeFileName(file, "statement.pdf"), file.getBytes(), password);
+        return parseAndStagePdfWithSession(userId, file, password, null);
     }
 
-    /** Filename + raw bytes, for the asynchronous worker — see the CSV counterpart above. */
+    /**
+     * The "keep the password and send it to our team" offer an app makes for an unread statement on
+     * the synchronous path, as far as the server can know it (V343): present only when this
+     * deployment's queue keeps passwords ({@code ImportJobService.availability().savePasswordAvailable()},
+     * what the apps read). {@code client} is the app and build the failure goes back to, e.g.
+     * "MOBILE_ANDROID 1.2.2"; null when it did not say.
+     */
+    public record ReviewOffer(String client) {}
+
+    /** As above, for {@code POST /import/pdf/stage}. {@code reviewOffer}: null when no offer can be made. */
+    public PdfStagingSessionResponse parseAndStagePdfWithSession(UUID userId, MultipartFile file, String password,
+                                                                  ReviewOffer reviewOffer) throws IOException {
+        return parseAndStagePdfWithSession(userId, StatementUpload.safeFileName(file, "statement.pdf"),
+                file.getBytes(), password, reviewOffer);
+    }
+
+    /** Filename + raw bytes, for the asynchronous worker — see the CSV counterpart above. The worker
+     *  never makes the review offer: the queue holds an unread statement itself. */
     public PdfStagingSessionResponse parseAndStagePdfWithSession(UUID userId, String fileName, byte[] fileContent,
                                                                   String password) throws IOException {
+        return parseAndStagePdfWithSession(userId, fileName, fileContent, password, (ReviewOffer) null);
+    }
+
+    private PdfStagingSessionResponse parseAndStagePdfWithSession(UUID userId, String fileName, byte[] fileContent,
+                                                                   String password, ReviewOffer reviewOffer)
+            throws IOException {
         // Same duplicate-upload protection as the CSV path above -- see that method's own comment
         // and ImportSessionService.findLiveSessionByContentHash. Checked ahead of opening the
         // document at all, so a duplicate re-upload of a password-protected PDF needs no password:
@@ -504,8 +546,9 @@ public class ImportService {
             // parser outright rather than be cleanly rejected, so this is the path where the gap
             // mattered most -- the documents that most needed a fingerprint recorded were exactly
             // the ones that recorded nothing.
-            recordParseFailure(userId, fileName, "PDF", fileContent, fingerprint, e,
+            String reference = recordParseFailure(userId, fileName, "PDF", fileContent, fingerprint, e,
                     startedAtMs, diagnostics);
+            stampReviewOfferIfMade(reference, password, reviewOffer, e);
             throw e;
         }
     }

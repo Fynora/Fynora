@@ -24823,6 +24823,17 @@
                     },
                     "statementType": {
                         "type": "string"
+                    },
+                    "reviewOfferedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "reviewOfferClient": {
+                        "type": "string"
+                    },
+                    "reviewOfferAcceptedAt": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             },

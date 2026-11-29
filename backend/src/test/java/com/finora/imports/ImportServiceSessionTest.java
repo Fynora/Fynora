@@ -161,7 +161,7 @@ class ImportServiceSessionTest {
                 .hasMessageContaining("could not find a transaction table")
                 // "Never lose information": the text we DID recover is reported alongside the
                 // failure, so this is diagnosable without the original file.
-                .hasMessageContaining("3 line(s) of text were recovered");
+                .hasMessageContaining("3 line(s) of text could not be read as transactions");
 
         // findLiveSessionByContentHash IS called now (the duplicate-upload pre-check runs
         // before parsing even starts) -- what must still never happen is a session actually

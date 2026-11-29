@@ -586,16 +586,12 @@ public class ImportJobWorker {
      * no admin visibility at all.
      */
     private static boolean carriesRecoveredEvidence(Throwable cause) {
-        if (!(cause instanceof ApiException api)) return false;
-        ErrorCode code = api.getCode();
-        if (code != ErrorCode.IMPORT_NO_HEADER_DETECTED && code != ErrorCode.IMPORT_NO_TRANSACTIONS_FOUND) {
-            return false;
-        }
         // looksLikeAStatement, not recoveredLines: that count is non-zero for any document with text
         // in it (measured 2026-09-20 on an invoice, a bill, a salary slip, a T&C page and a resume --
         // every one had some), so it held the wrong file and the parser gap alike. See
-        // ExtractionCheck.MIN_TRANSACTION_SHAPED_LINES.
-        return Boolean.TRUE.equals(api.getDetails().get("looksLikeAStatement"));
+        // ExtractionCheck.MIN_TRANSACTION_SHAPED_LINES. The same rule decides the synchronous
+        // path's review offer, so it lives in one place.
+        return com.finora.imports.ExtractionCheck.isUnreadStatementLayout(cause);
     }
 
     /**

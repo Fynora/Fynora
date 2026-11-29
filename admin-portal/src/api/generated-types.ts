@@ -10191,6 +10191,11 @@ export interface components {
             identityChecked?: boolean;
             bankName?: string;
             statementType?: string;
+            /** Format: date-time */
+            reviewOfferedAt?: string;
+            reviewOfferClient?: string;
+            /** Format: date-time */
+            reviewOfferAcceptedAt?: string;
         };
         ApiResponseAnalysisDetail: {
             success?: boolean;

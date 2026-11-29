@@ -1450,6 +1450,14 @@ export interface StatementAnalysisDto {
   bankName: string | null;
   /** Identified product types, comma-joined, e.g. "SAVINGS,FIXED_DEPOSIT". */
   statementType: string | null;
+  /** Backend V343: this failed upload was offered "keep the password and send it to our team".
+   *  Null when it was not, or the row predates V343. */
+  reviewOfferedAt: string | null;
+  /** Backend V343: the app and build the offer went to, e.g. "MOBILE_ANDROID 1.2.2". Phone builds
+   *  before 2026-10-04 lack the offer, so this says whether the customer could have seen it. */
+  reviewOfferClient: string | null;
+  /** Backend V343: the same file was then queued with its password kept. */
+  reviewOfferAcceptedAt: string | null;
 }
 
 export interface StatementAnalysisDetailDto {
