@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { RouteProp } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type PersonTimelineItem } from '../api/endpoints';
@@ -83,6 +83,17 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
   }
 
   const p = personQ.data;
+
+  // Rename (people spec Part 8): null while not editing, else what is in the Name field. A refused
+  // name keeps the field open with what was typed; a saved one closes it.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  function saveName(name: string | null) {
+    const done = name && name.trim() ? 'Name saved.' : "Back to the bank's name.";
+    void save(async () => {
+      await peopleApi.renamePerson(personKey, name);
+      setNameDraft(null);
+    }, done);
+  }
   const balance = !p ? '' : p.owedToUser > 0 ? `Owes you ${fmtCurrency(p.owedToUser)}`
     : p.owedToUser < 0 ? `You owe ${fmtCurrency(-p.owedToUser)}` : 'All settled';
 
@@ -101,7 +112,70 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
           </Card>
         ) : (
           <>
-            <Text style={[typography.screenTitle, { color: c.ink }]} accessibilityRole="header">{p.label}</Text>
+            {nameDraft === null ? (
+              <View style={styles.titleRow}>
+                <Text style={[typography.screenTitle, styles.grow, { color: c.ink }]} accessibilityRole="header">{p.label}</Text>
+                <Pressable
+                  onPress={() => { setFailed(null); setNameDraft(p.label); }}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Rename"
+                  style={[styles.settle, { borderColor: c.border }, busy && styles.disabled]}
+                >
+                  <Text style={[typography.labelM, { color: c.ink }]}>Rename</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View>
+                <Text style={[typography.labelS, { color: c.mutedInk }]}>Name</Text>
+                <TextInput
+                  value={nameDraft}
+                  onChangeText={setNameDraft}
+                  maxLength={60}
+                  autoFocus
+                  accessibilityLabel="Name"
+                  returnKeyType="done"
+                  onSubmitEditing={() => saveName(nameDraft)}
+                  style={[typography.bodyM, styles.nameInput, { color: c.ink, borderColor: c.border }]}
+                />
+                <View style={styles.settleRow}>
+                  <Pressable
+                    onPress={() => saveName(nameDraft)}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Save name"
+                    accessibilityState={{ disabled: busy }}
+                    style={[styles.settle, { borderColor: c.border }, busy && styles.disabled]}
+                  >
+                    <Text style={[typography.labelM, { color: c.ink }]}>Save name</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => { setNameDraft(null); setFailed(null); }}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel"
+                    accessibilityState={{ disabled: busy }}
+                    style={[styles.settle, { borderColor: c.border }, busy && styles.disabled]}
+                  >
+                    <Text style={[typography.labelM, { color: c.ink }]}>Cancel</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            {p.bankLabel ? (
+              <View style={styles.titleRow}>
+                <Text style={[typography.bodyS, styles.grow, { color: c.mutedInk }]}>{`Bank name: ${p.bankLabel}`}</Text>
+                <Pressable
+                  onPress={() => saveName(null)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Use the bank's name"
+                  style={[styles.remove, busy && styles.disabled]}
+                >
+                  <Text style={[typography.labelS, { color: c.primary }]}>{"Use the bank's name"}</Text>
+                </Pressable>
+              </View>
+            ) : null}
             <Text
               style={[typography.numberM, styles.balance, { color: p.owedToUser > 0 ? c.successInk : p.owedToUser < 0 ? c.dangerInk : c.ink }]}
             >
@@ -242,4 +316,6 @@ const styles = StyleSheet.create({
   settleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   // 44pt minimum touch target (Apple HIG).
   settle: { minHeight: 44, paddingHorizontal: spacing.md, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  nameInput: { minHeight: 44, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md, marginTop: spacing.xs },
 });

@@ -7,7 +7,7 @@ import { PersonScreen } from './PersonScreen';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../api/endpoints', () => ({
-  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn() },
+  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn() },
 }));
 jest.mock('../lib/invalidateFinancialData', () => ({
   ...jest.requireActual('../lib/invalidateFinancialData'),
@@ -20,6 +20,7 @@ const setFamily = peopleApi.setFamily as jest.Mock;
 const removeSplitRule = peopleApi.removeSplitRule as jest.Mock;
 const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 const settle = peopleApi.settle as jest.Mock;
+const renamePerson = peopleApi.renamePerson as jest.Mock;
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -48,6 +49,7 @@ beforeEach(() => {
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   (invalidateFinancialData as jest.Mock).mockReset();
 });
 
@@ -210,3 +212,54 @@ describe('PersonScreen: settling up here, without waiting for Insights', () => {
   });
 });
 
+
+describe('PersonScreen: rename (people spec Part 8)', () => {
+  it('Rename opens a Name field with the current label, and Save stores what was typed and says so', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field.props.value).toBe('Friend K');
+    expect(field.props.maxLength).toBe(60);
+    fireEvent.changeText(field, 'Kiran');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Kiran'));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Name saved.'));
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('Cancel closes the field without saving', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(renamePerson).not.toHaveBeenCalled();
+  });
+
+  it("while renamed, it shows the bank's name and offers to go back to it", async () => {
+    person.mockResolvedValue(detail({ label: 'Kiran', bankLabel: 'FRIEND K SAMPLE' }));
+    show();
+    expect(await screen.findByText('Kiran')).toBeTruthy();
+    expect(screen.getByText('Bank name: FRIEND K SAMPLE')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: "Use the bank's name" }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', null));
+  });
+
+  it('with no name given, there is no bank-name line', async () => {
+    show();
+    await screen.findByText('Friend K');
+    expect(screen.queryByText(/Bank name:/)).toBeNull();
+  });
+
+  it("a refused name shows the server's sentence and keeps the field open", async () => {
+    renamePerson.mockRejectedValue(Object.assign(new Error('refused'), {
+      isAxiosError: true, response: { status: 400, data: { message: 'Use up to 60 characters, all of them ones you can see.', errorCode: 'TXN_020' } },
+    }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeTruthy();
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+  });
+});

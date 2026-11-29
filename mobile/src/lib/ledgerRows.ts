@@ -164,7 +164,10 @@ function printedTitle(description: string, merchant: string): string {
  * transactions too. See the design document for the order of the rules and what was measured
  * (docs/superpowers/specs/2026-10-11-mobile-transactions-redesign-design.md, "Row title").
  */
-export function rowTitle(t: Pick<Transaction, 'description' | 'merchant'>): string {
+export function rowTitle(t: Pick<Transaction, 'description' | 'merchant'> & { personName?: string | null }): string {
+  // People spec Part 8: the name the user gave the person on the other side, exactly as they typed it.
+  const given = (t.personName ?? '').trim();
+  if (given) return given;
   const description = (t.description ?? '').trim();
   const merchant = (t.merchant ?? '').trim();
   return softenCapitals(merchant ? printedTitle(description, merchant) : description || 'Transaction');
