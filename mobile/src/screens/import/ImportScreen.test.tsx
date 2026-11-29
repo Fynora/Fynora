@@ -2659,7 +2659,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered(false));
       await uploadWithPasswordNotKept();
 
-      expect(await screen.findByText(/hasn't learned yet, so its transactions weren't imported/)).toBeTruthy();
+      expect(await screen.findByText(/couldn't import this statement's transactions this time/)).toBeTruthy();
       expect(screen.queryByTestId('unread-layout-review-offer')).toBeNull();
     });
 

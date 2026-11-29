@@ -2988,7 +2988,7 @@ describe('Import — queued imports', () => {
 
       await pickAndUploadPdf(user, pdfFile(), 'SYNTH1234');
 
-      expect(await screen.findByText(/hasn't learned yet, so its transactions weren't imported/)).toBeInTheDocument();
+      expect(await screen.findByText(/couldn't import this statement's transactions this time/)).toBeInTheDocument();
       expect(screen.queryByTestId('unread-layout-review-offer')).not.toBeInTheDocument();
     });
 
