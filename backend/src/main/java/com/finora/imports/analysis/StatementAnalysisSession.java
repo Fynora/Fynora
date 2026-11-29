@@ -214,6 +214,19 @@ public class StatementAnalysisSession {
     @Column(name = "latest_month_imported_at", insertable = false, updatable = false)
     private Instant latestMonthImportedAt;
 
+    /** V343: this failed upload was offered "keep the password and send it to our team". Stamped by
+     *  {@code StatementAnalysisSessionRepository.stampReviewOffered}, never through this entity. */
+    @Column(name = "review_offered_at", insertable = false, updatable = false)
+    private Instant reviewOfferedAt;
+
+    /** V343: the app and build that failure went back to, e.g. "MOBILE_ANDROID 1.2.2". */
+    @Column(name = "review_offer_client", insertable = false, updatable = false)
+    private String reviewOfferClient;
+
+    /** V343: the same file was then queued with its password kept. See V343's own comment. */
+    @Column(name = "review_offer_accepted_at", insertable = false, updatable = false)
+    private Instant reviewOfferAcceptedAt;
+
     protected StatementAnalysisSession() {
         // JPA
     }
@@ -368,4 +381,7 @@ public class StatementAnalysisSession {
     public Instant getFreeLimitRefusedAt() { return freeLimitRefusedAt; }
     public Instant getConfirmedAt() { return confirmedAt; }
     public Instant getLatestMonthImportedAt() { return latestMonthImportedAt; }
+    public Instant getReviewOfferedAt() { return reviewOfferedAt; }
+    public String getReviewOfferClient() { return reviewOfferClient; }
+    public Instant getReviewOfferAcceptedAt() { return reviewOfferAcceptedAt; }
 }

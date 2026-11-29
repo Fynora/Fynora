@@ -89,7 +89,15 @@ public class StatementAnalysisReportService {
             /** The bank the engine recognised, e.g. "HDFC Bank". Never a file name. */
             String bankName,
             /** Identified product types, comma-joined, e.g. "SAVINGS,FIXED_DEPOSIT". */
-            String statementType
+            String statementType,
+            /** V343: a failed upload offered "keep the password and send it to our team". Null when
+             *  it was not (or the row predates V343). */
+            Instant reviewOfferedAt,
+            /** V343: the app and build the offer went to, e.g. "MOBILE_ANDROID 1.2.2". Phone builds
+             *  before 2026-10-04 lack the offer, so this is what says whether it could be seen. */
+            String reviewOfferClient,
+            /** V343: the same file was then queued with its password kept. Null otherwise. */
+            Instant reviewOfferAcceptedAt
     ) {}
 
     /**
@@ -330,7 +338,10 @@ public class StatementAnalysisReportService {
                 session.getCreatedAt(),
                 session.isIdentityChecked(),
                 session.getBankName(),
-                session.getStatementType());
+                session.getStatementType(),
+                session.getReviewOfferedAt(),
+                session.getReviewOfferClient(),
+                session.getReviewOfferAcceptedAt());
     }
 
     /**

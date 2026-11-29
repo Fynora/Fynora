@@ -83,7 +83,7 @@ class ExplicitZeroActivityPdfPreviewGeneratorIT extends AbstractIntegrationTest 
                 .satisfies(e -> {
                     assertThat(e.getCode()).isEqualTo(ErrorCode.IMPORT_NO_TRANSACTIONS_FOUND);
                     assertThat(e.getMessage()).containsIgnoringCase("could not read");
-                    assertThat(e.getMessage()).contains("1 line(s) of text were recovered");
+                    assertThat(e.getMessage()).contains("1 line(s) of text could not be read as transactions");
                 });
     }
 }

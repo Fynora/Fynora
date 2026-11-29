@@ -104,6 +104,30 @@ public interface StatementAnalysisSessionRepository extends JpaRepository<Statem
             nativeQuery = true)
     int stampLatestMonthImported(@Param("sessionId") UUID sessionId, @Param("now") Instant now);
 
+    /** V343: this failed upload was offered review (keep the password, send it to the team). Once. */
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying
+    @Query(value = "UPDATE statement_analysis_sessions SET review_offered_at = :now, review_offer_client = :client "
+            + "WHERE reference = :reference AND review_offered_at IS NULL",
+            nativeQuery = true)
+    int stampReviewOffered(@Param("reference") String reference, @Param("now") Instant now,
+                           @Param("client") String client);
+
+    /**
+     * V343: the customer queued a file with its password kept. Every upload of those same bytes by
+     * the same customer that was offered review since {@code offeredSince}, and not yet marked
+     * accepted, is marked now: each was an offer for this one file.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying
+    @Query(value = "UPDATE statement_analysis_sessions SET review_offer_accepted_at = :now "
+            + "WHERE user_id = :userId AND content_hash = :contentHash "
+            + "AND review_offered_at IS NOT NULL AND review_offered_at >= :offeredSince "
+            + "AND review_offer_accepted_at IS NULL",
+            nativeQuery = true)
+    int stampReviewOfferAccepted(@Param("userId") UUID userId, @Param("contentHash") String contentHash,
+                                 @Param("offeredSince") Instant offeredSince, @Param("now") Instant now);
+
     /**
      * The reference counter, from a database sequence rather than a count of existing rows.
      *

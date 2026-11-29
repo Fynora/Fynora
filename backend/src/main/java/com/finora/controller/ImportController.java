@@ -38,13 +38,16 @@ public class ImportController {
     private final StagingTrustGate stagingTrustGate;
     private final com.finora.imports.analysis.UploadRefusalLog uploadRefusalLog;
     private final com.finora.support.ClientIdentity clientIdentity;
+    private final com.finora.imports.jobs.ImportJobService importJobService;
 
     public ImportController(ImportService importService, ImportSessionService importSessionService,
                              ImportConcurrencyLimiter concurrencyLimiter, CurrentUser currentUser,
                              StatementAnalysisRecorder analysisRecorder, UploadScanGate uploadScanGate,
                              StagingTrustGate stagingTrustGate,
                              com.finora.imports.analysis.UploadRefusalLog uploadRefusalLog,
-                             com.finora.support.ClientIdentity clientIdentity) {
+                             com.finora.support.ClientIdentity clientIdentity,
+                             com.finora.imports.jobs.ImportJobService importJobService) {
+        this.importJobService = importJobService;
         this.clientIdentity = clientIdentity;
         this.uploadRefusalLog = uploadRefusalLog;
         this.uploadScanGate = uploadScanGate;
@@ -54,6 +57,20 @@ public class ImportController {
         this.concurrencyLimiter = concurrencyLimiter;
         this.currentUser = currentUser;
         this.analysisRecorder = analysisRecorder;
+    }
+
+    /**
+     * V343: whether an unread statement refused here gets the apps' "keep the password and send it
+     * to our team" offer -- they make it when GET /import/jobs/availability says passwords can be
+     * kept -- and which app and build would show it.
+     */
+    private ImportService.ReviewOffer reviewOffer() {
+        if (!importJobService.availability().savePasswordAvailable()) return null;
+        String version = clientIdentity.appVersion();
+        // UNKNOWN, not WEB, when the app did not say: a phone build older than the platform header
+        // is exactly the one that may lack the offer.
+        String platform = clientIdentity.declaredPlatform().map(Enum::name).orElse("UNKNOWN");
+        return new ImportService.ReviewOffer(platform + (version == null ? "" : " " + version));
     }
 
     // ADR-0002: staging now persists the reviewed-later state server-side, so a dropped session
@@ -124,7 +141,7 @@ public class ImportController {
         // its staged rows (HeldStatement.lockedWithoutPassword).
         PdfStagingSessionResponse staged = gated("PDF", userId, () -> stagingTrustGate.check(
                 userId, StatementUpload.safeFileName(file, "statement.pdf"), file.getBytes(),
-                importService.parseAndStagePdfWithSession(userId, file, password)));
+                importService.parseAndStagePdfWithSession(userId, file, password, reviewOffer())));
         // Every section of a composite statement, as confirm-multi judges them. See FreePlanLimitNotice.
         return ResponseEntity.ok(ApiResponse.ok(staged.withFreePlanLimit(
                 importService.freePlanLimitNotice(userId,

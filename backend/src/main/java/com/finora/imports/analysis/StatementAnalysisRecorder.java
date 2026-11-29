@@ -90,6 +90,33 @@ public class StatementAnalysisRecorder {
         }
     }
 
+    /** How long after an offer queuing the same file still counts as taking it (V343). */
+    static final java.time.Duration REVIEW_OFFER_WINDOW = java.time.Duration.ofDays(1);
+
+    /**
+     * Records that the failed upload {@code reference} was offered review: keep the password and
+     * send the statement to the team (V343), and the app and build it went back to. Its own
+     * transaction, for the reason {@link #stamp} gives; the caller catches what this throws.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void stampReviewOffered(String reference, String client) {
+        if (reference == null) return;
+        repository.stampReviewOffered(reference, java.time.Instant.now(), client);
+    }
+
+    /**
+     * Records that {@code userId} queued the file {@code contentHash} with its password kept, on
+     * every upload of it offered review within {@link #REVIEW_OFFER_WINDOW} (V343).
+     *
+     * @return how many offered uploads were marked
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int stampReviewOfferAccepted(UUID userId, String contentHash) {
+        if (userId == null || contentHash == null) return 0;
+        java.time.Instant now = java.time.Instant.now();
+        return repository.stampReviewOfferAccepted(userId, contentHash, now.minus(REVIEW_OFFER_WINDOW), now);
+    }
+
     /** @return the reference of the recorded session, or null if recording failed. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public String recordParsed(UUID userId, StatementAnalysisSession.Source source, String fileName,

@@ -453,7 +453,7 @@ class ImportJobWorkerTest {
         when(importService.parseAndStageWithSession(any(), any(), any()))
                 .thenThrow(new ApiException(ErrorCode.IMPORT_NO_HEADER_DETECTED.defaultStatus(),
                         ErrorCode.IMPORT_NO_HEADER_DETECTED,
-                        "Finora could not find a transaction table anywhere in this statement. 8 line(s) of text were recovered.",
+                        "Finora could not find a transaction table anywhere in this statement. 8 line(s) of text could not be read as transactions.",
                         java.util.Map.of("recoveredLines", 8, "transactionShapedLines", 0,
                                 "looksLikeAStatement", false)));
 

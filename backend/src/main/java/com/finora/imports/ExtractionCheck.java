@@ -126,7 +126,7 @@ public final class ExtractionCheck {
             throw new ApiException(ErrorCode.IMPORT_NO_ACTIVITY_IN_PERIOD,
                     ErrorCode.IMPORT_NO_ACTIVITY_IN_PERIOD.defaultMessage()
                             + (recoveredLines > 0
-                            ? " " + recoveredLines + " line(s) of text were recovered and recorded for review."
+                            ? " " + recoveredLines + " line(s) of text could not be read as transactions."
                             : ""));
         }
 
@@ -149,7 +149,7 @@ public final class ExtractionCheck {
                         ? "Finora found a transaction table in this statement but could not read any transactions from it."
                         : "Finora could not find a transaction table anywhere in this statement.")
                         + (recoveredLines > 0
-                        ? " " + recoveredLines + " line(s) of text were recovered and recorded for review."
+                        ? " " + recoveredLines + " line(s) of text could not be read as transactions."
                         : ""),
                 // ImportJobWorker.carriesRecoveredEvidence reads looksLikeAStatement to tell "the
                 // wrong file" (an invoice, a bill, a résumé, a T&C page -- FAIL_FAST, the user's own
@@ -169,6 +169,22 @@ public final class ExtractionCheck {
                         "transactionShapedLines", transactionShaped,
                         "ledgerHeader", ledgerHeader,
                         "looksLikeAStatement", transactionShaped >= MIN_TRANSACTION_SHAPED_LINES || ledgerHeader));
+    }
+
+    /**
+     * Whether {@code failure} is a statement Fynora could not read rather than the wrong file: no
+     * transactions read (or no table found), yet {@code looksLikeAStatement}. The queue holds such a
+     * file for the team (ImportJobWorker); on the synchronous path, which keeps nothing, both apps
+     * instead offer to keep the password and send it through the queue ({@code
+     * isUnreadStatementLayout} in each app's importFailureMessages.ts). One rule for all three.
+     */
+    public static boolean isUnreadStatementLayout(Throwable failure) {
+        if (!(failure instanceof ApiException api)) return false;
+        ErrorCode code = api.getCode();
+        if (code != ErrorCode.IMPORT_NO_HEADER_DETECTED && code != ErrorCode.IMPORT_NO_TRANSACTIONS_FOUND) {
+            return false;
+        }
+        return api.getDetails() != null && Boolean.TRUE.equals(api.getDetails().get("looksLikeAStatement"));
     }
 
     private static final java.util.Set<String> DATE_WORDS = java.util.Set.of("date");

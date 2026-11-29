@@ -7,6 +7,7 @@ import { adminImportTraceApi, adminStatementAnalysisApi } from '../api/endpoints
 import { BALANCE_MISMATCH_KEYS, BalanceMismatchList, balanceMismatchShapes } from '../components/BalanceMismatchList';
 import type { ImportTrace, ImportTraceFinding, ImportTraceStage } from '../types';
 import { withSep } from '../lib/withSep';
+import { describeClient } from '../lib/clientLabel';
 
 /**
  * One import, end to end — Milestone 2's sixth success criterion.
@@ -209,6 +210,18 @@ function TraceView({ trace }: { trace: ImportTrace }) {
             <Field label="Unanchored rows" value={analysis.unanchoredRowCount} />
             {analysis.failureCode && (
               <Field label="Failure code" value={<span className="text-danger">{analysis.failureCode}</span>} />
+            )}
+            {/* Shown only when made: a row from before it was recorded cannot say it was not. */}
+            {analysis.reviewOfferedAt && (
+              <>
+                <Field label="Offered: send to our team" value={timestamp(analysis.reviewOfferedAt)} />
+                {/* Phone builds before 4 Oct 2026 had no offer: the build says whether it was seen. */}
+                <Field label="Offered in" value={describeClient(analysis.reviewOfferClient) ?? 'Not recorded'} />
+                <Field
+                  label="Sent to the team"
+                  value={analysis.reviewOfferAcceptedAt ? timestamp(analysis.reviewOfferAcceptedAt) : 'Not taken'}
+                />
+              </>
             )}
           </div>
         )}
