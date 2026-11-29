@@ -42,7 +42,7 @@ public class AdminUserAnalyticsController {
     @GetMapping("/top-merchants")
     public ApiResponse<List<AnalyticsDto.TopMerchant>> topMerchants(@PathVariable UUID userId,
                                                                       @RequestParam(required = false) String month) {
-        return ApiResponse.ok(analyticsService.topMerchants(userId, parseMonth(month)));
+        return ApiResponse.ok(analyticsService.topMerchantsAsBankNames(userId, parseMonth(month)));
     }
 
     @GetMapping("/trend")

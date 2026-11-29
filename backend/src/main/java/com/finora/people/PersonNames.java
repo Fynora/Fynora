@@ -41,6 +41,26 @@ public class PersonNames {
         return given != null ? given : bankLabel(t);
     }
 
+    /**
+     * The name the user gave the one person a group of payments went to (a merchant in Reports, the
+     * top merchant in Insights); null when they gave none, or the payments went to more than one person.
+     */
+    public static String givenName(java.util.Collection<Transaction> payments, Map<String, String> names) {
+        if (names.isEmpty() || payments.isEmpty()) return null;
+        String key = null;
+        for (Transaction t : payments) {
+            String k = t.getCounterpartyKey();
+            if (k == null || (key != null && !key.equals(k))) return null;
+            key = k;
+        }
+        return names.get(key);
+    }
+
+    /** Null-safe for services that take {@code PersonNames} by setter (their unit tests leave it unset). */
+    public static Map<String, String> namesOrNone(PersonNames personNames, UUID userId) {
+        return personNames == null ? Map.of() : personNames.namesFor(userId);
+    }
+
     /** The bank's name for them, ignoring any name the user gave: the person page shows it beside theirs. */
     public static String bankLabel(Transaction t) {
         return t == null ? "Unknown" : PayeeLabel.of(t, "Unknown");

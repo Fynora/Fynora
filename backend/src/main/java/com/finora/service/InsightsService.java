@@ -36,6 +36,14 @@ import java.util.Locale;
  */
 @Service
 public class InsightsService {
+    /** People Part 8: the names the user gave people; setter-injected so hand-built instances keep working. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
 
     /** Below this, month-to-month variance in a category is more likely to be ordinary noise
      *  than a genuine trend worth surfacing -- gates both the mover sentences and the budget
@@ -315,11 +323,14 @@ public class InsightsService {
         // Collectors.groupingBy as the DashboardService/BudgetService category-grouping bugs.
         // moverTxns, not txns: a card bill is paid to the card (or a bill-paying app), not spent at a
         // merchant, so it never answers "who did you spend the most with".
+        // People Part 8: a person the user renamed is named (and totalled) under that name.
+        Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
         Map<String, BigDecimal> merchantTotals = moverTxns.stream()
                 .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE) // a refund is not a merchant's spend
                 .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(currentMonth))
                 .collect(Collectors.groupingBy(
-                        t -> Optional.ofNullable(t.getMerchant()).filter(s -> !s.isBlank())
+                        t -> Optional.ofNullable(t.getCounterpartyKey()).map(givenNames::get)
+                                .or(() -> Optional.ofNullable(t.getMerchant()).filter(s -> !s.isBlank()))
                                 .or(() -> Optional.ofNullable(t.getDescription()).filter(s -> !s.isBlank()))
                                 .orElse(UNKNOWN_MERCHANT),
                         Collectors.reducing(BigDecimal.ZERO, refunds::reportableAmount, BigDecimal::add)));

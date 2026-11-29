@@ -457,6 +457,21 @@ class PeopleServiceIT extends AbstractIntegrationTest {
                 });
     }
 
+    /** A renamed person you spend with is named that way in Insights' top merchant and in Reports'
+     *  biggest purchases (Sid, 2026-11-29: "add it"). */
+    @Test
+    void aRenamedPersonIsNamedInTopMerchantAndBiggestSpends() {
+        Transaction paid = txn(Transaction.Type.EXPENSE, 4000, "vpa:rahul.k", null);
+        paid.setMerchant("rahul kumar s");
+        transactionRepository.save(paid);
+        rename("vpa:rahul.k", "Rahul");
+
+        assertThat(insightsService.build(userId, month.toString()).sentences())
+                .anyMatch(s -> s.contains("top merchant") && s.contains("\"Rahul\""));
+        assertThat(reportService.forMonth(userId, month.toString()).biggestSpends())
+                .anySatisfy(b -> assertThat(b.label()).isEqualTo("Rahul"));
+    }
+
     @Test
     void lentIsNotSpendingAndSettleCashClosesTheBalance() {
         Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);

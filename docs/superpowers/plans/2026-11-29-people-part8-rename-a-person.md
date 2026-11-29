@@ -26,6 +26,8 @@
   - **The Transactions list and payment details.** A payment to a renamed person shows the name: `TransactionDto.personName`, and both apps' `rowTitle` prefers it. The bank's narration stays in the payment details.
   - **Parts 5, 7 and 10 can't miss it.** One resolver, `PersonNames`, is the only place a person's label is made. `PersonLabelGuardTest` fails if code in `com.finora.people` (where the Split screen and summary will live) calls `PayeeLabel.of` anywhere else. The spec's Part 5, 7 and 10 sections gain a line saying a joined person, the Split screen and the summary read their labels from `PersonNames`. Part 5's "a joined person uses the target's name" becomes a single change in `PersonNames` when Part 5 lands.
 
+- **Merchant names too (Sid, 2026-11-29: "add it"):** Insights' top-merchant sentence, Reports' biggest purchases, Reports' top merchants and Advanced Reports' merchant rows show the name when every payment in the group went to one renamed person (`PersonNames.givenName`). The admin view of a customer's merchants keeps the bank's names (`topMerchantsAsBankNames`). No merchant name reaches the AI story or Ask Fyn (checked: Fyn reads category totals only).
+
 ## Review Focus
 
 1. **A whitespace-only name** clears it rather than saving "   ". A 61-character name is refused, and so are emoji-only names with control characters; the saved name is exactly what was typed, trimmed.
