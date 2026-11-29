@@ -144,12 +144,29 @@ describe('PeopleQuestion: paying back?', () => {
     expect(addEntry).toHaveBeenCalledTimes(1);
   });
 
-  it('marks the earlier payment lent first, then this one paid back, when nothing was recorded yet', async () => {
-    show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+  it('saves the earlier payment as lent and this one as paid back in one request (spec Part 6)', async () => {
+    addEntry.mockResolvedValue({ lentEntryId: 'e-0' } as never);
+    const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
     expect(screen.getByText('Paying back what you lent?')).toBeInTheDocument();
     await press('Yes, paid back');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledTimes(2));
-    expect(addEntry.mock.calls).toEqual([['t-0', 'LENT'], ['t-1', 'PAID_BACK']]);
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0']]);
+  });
+
+  it('on an older server that ignored the earlier payment, still answers it lent', async () => {
+    addEntry.mockResolvedValue({} as never);
+    const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    await press('Yes, paid back');
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0'], ['t-0', 'LENT']]);
+  });
+
+  it('when the one request is refused, nothing else is sent', async () => {
+    addEntry.mockRejectedValue(new Error('refused'));
+    const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
+    await press('Yes, paid back');
+    await waitFor(() => expect(addEntry).toHaveBeenCalledTimes(1));
+    expect(onAnswered).not.toHaveBeenCalled();
   });
 
   it('"Something else" only acknowledges', async () => {
