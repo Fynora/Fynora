@@ -59,6 +59,29 @@ export default function Person() {
 
   const p = personQ.data;
 
+  // Rename (people spec Part 8): null while not editing, else what is in the Name field.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  async function saveName(name: string | null) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setFailed(null);
+    setSaved(null);
+    try {
+      await peopleApi.renamePerson(personKey, name);
+      refreshFigures();
+      void queryClient.invalidateQueries({ queryKey: ['people'] });
+      setNameDraft(null);
+      setSaved(name && name.trim() ? 'Name saved.' : "Back to the bank's name.");
+    } catch (err) {
+      // The field stays open with what was typed, so it can be fixed.
+      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6 max-w-2xl">
       <Link to="/app/insights" onClick={() => trackNavigation('insights', 'contextual')} className="inline-flex items-center gap-1 text-xs font-medium text-primary">
@@ -76,7 +99,44 @@ export default function Person() {
       ) : (
         <>
           <FinoraCard>
-            <h1 className="text-xl font-semibold text-ink">{p.label}</h1>
+            {nameDraft === null ? (
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="text-xl font-semibold text-ink">{p.label}</h1>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setFailed(null); setNameDraft(p.label); }}>
+                  Rename
+                </Button>
+              </div>
+            ) : (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => { e.preventDefault(); void saveName(nameDraft); }}
+              >
+                <label className="flex flex-col gap-1 text-xs text-muted">
+                  Name
+                  <input
+                    autoFocus
+                    value={nameDraft}
+                    maxLength={60}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null); setFailed(null); } }}
+                    className="rounded-md border border-border bg-surface px-3 py-1.5 text-base text-ink"
+                  />
+                </label>
+                <Button size="sm" type="submit" disabled={busy}>Save name</Button>
+                <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => { setNameDraft(null); setFailed(null); }}>
+                  Cancel
+                </Button>
+              </form>
+            )}
+            {p.bankLabel && (
+              <p className="text-xs text-muted mt-1">
+                {`Bank name: ${p.bankLabel}`}
+                {' '}
+                <button type="button" className="text-primary font-medium" disabled={busy} onClick={() => void saveName(null)}>
+                  Use the bank&apos;s name
+                </button>
+              </p>
+            )}
             <p className={`text-lg font-semibold mt-1 ${p.owedToUser > 0 ? 'text-success' : p.owedToUser < 0 ? 'text-danger' : 'text-ink'}`}>
               {p.owedToUser > 0 ? `Owes you ${rupees(p.owedToUser)}` : p.owedToUser < 0 ? `You owe ${rupees(-p.owedToUser)}` : 'All settled'}
             </p>

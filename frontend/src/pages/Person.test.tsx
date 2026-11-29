@@ -8,7 +8,7 @@ import Person from './Person';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
-  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn() },
+  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn() },
 }));
 const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
@@ -18,6 +18,7 @@ const setFamily = vi.mocked(peopleApi.setFamily);
 const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const settle = vi.mocked(peopleApi.settle);
+const renamePerson = vi.mocked(peopleApi.renamePerson);
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -47,6 +48,7 @@ beforeEach(() => {
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   refreshed.mockReset();
 });
 
@@ -196,3 +198,55 @@ describe('Person: settling up here, without waiting for Insights', () => {
   });
 });
 
+
+describe('Person: rename (people spec Part 8)', () => {
+  it('Rename opens a Name field with the current label, and Save stores what was typed', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field).toHaveValue('Friend K');
+    expect(field).toHaveAttribute('maxLength', '60');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Kiran');
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Kiran'));
+    expect(refreshed).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+  });
+
+  it('Enter saves and Escape cancels without saving', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '{Escape}');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(renamePerson).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' S{Enter}');
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Friend K S'));
+  });
+
+  it('while renamed, it shows the bank\'s name and offers to go back to it', async () => {
+    person.mockResolvedValue(detail({ label: 'Kiran', bankLabel: 'FRIEND K SAMPLE' }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'Kiran' })).toBeInTheDocument();
+    expect(screen.getByText('Bank name: FRIEND K SAMPLE')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: "Use the bank's name" }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', null));
+  });
+
+  it('with no name given, there is no bank-name line and no way back to offer', async () => {
+    show();
+    await screen.findByRole('heading', { name: 'Friend K' });
+    expect(screen.queryByText(/Bank name:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Use the bank's name" })).not.toBeInTheDocument();
+  });
+
+  it('a refused name shows the server\'s sentence and keeps the field open', async () => {
+    renamePerson.mockRejectedValue({ response: { data: { errorCode: 'TXN_020', message: 'Use up to 60 characters, all of them ones you can see.' } } });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+  });
+});
