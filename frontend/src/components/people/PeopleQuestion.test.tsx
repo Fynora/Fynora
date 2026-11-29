@@ -69,7 +69,7 @@ describe('PeopleQuestion: a share of a bill', () => {
     await press("No, it's not a share");
     expect(screen.getByText('What was it, then?')).toBeInTheDocument();
     await press('They owed you');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK', undefined));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK', undefined, undefined, true));
     await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
     expect(onAnswered).toHaveBeenCalledTimes(1);
   });
@@ -78,7 +78,7 @@ describe('PeopleQuestion: a share of a bill', () => {
     show(suggestion());
     await press("No, it's not a share");
     await press('Borrowed');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', undefined));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', undefined, undefined, true));
   });
 
   it('"No, it\'s not a share" from an unclear sender offers only Something else', async () => {
@@ -103,7 +103,7 @@ describe('PeopleQuestion: the rest of a credit', () => {
     expect(screen.getByText("₹500 of Flatmate A's payment on 4 Oct is left after the bills it paid toward.")).toBeInTheDocument();
     expect(screen.getByText('What was the rest?')).toBeInTheDocument();
     await press('Borrowed');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', 500));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'BORROWED', 500, undefined, true));
   });
 });
 
@@ -115,7 +115,7 @@ describe('PeopleQuestion: lent?', () => {
     expect(screen.getByText('₹2,000 to Friend K on 3 Sep. Nothing back yet.')).toBeInTheDocument();
     expect(screen.getByText('What was it?')).toBeInTheDocument();
     await press('Lent to Friend K');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'LENT'));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'LENT', undefined, undefined, true));
   });
 
   it('"Paid for something" opens the payment and is not asked again', async () => {
@@ -140,7 +140,7 @@ describe('PeopleQuestion: paying back?', () => {
     expect(screen.getByText('₹1,500 from Friend K on 20 Sep.')).toBeInTheDocument();
     expect(screen.getByText('Paying back what you lent? Friend K owes you ₹2,000.')).toBeInTheDocument();
     await press('Yes, paid back');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK'));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'PAID_BACK', undefined, undefined, true));
     expect(addEntry).toHaveBeenCalledTimes(1);
   });
 
@@ -150,7 +150,7 @@ describe('PeopleQuestion: paying back?', () => {
     expect(screen.getByText('Paying back what you lent?')).toBeInTheDocument();
     await press('Yes, paid back');
     await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
-    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0']]);
+    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0', true]]);
   });
 
   it('on an older server that ignored the earlier payment, still answers it lent', async () => {
@@ -158,7 +158,7 @@ describe('PeopleQuestion: paying back?', () => {
     const { onAnswered } = show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
     await press('Yes, paid back');
     await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
-    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0'], ['t-0', 'LENT']]);
+    expect(addEntry.mock.calls).toEqual([['t-1', 'PAID_BACK', undefined, 't-0', true], ['t-0', 'LENT', undefined, undefined, true]]);
   });
 
   it('a refusal from the server shows its sentence and reloads the questions, so a stale one cannot stay a dead end', async () => {
@@ -224,7 +224,7 @@ describe('PeopleQuestion: paying back what you borrowed?', () => {
     expect(screen.getByText('₹500 to Friend K on 3 Oct.')).toBeInTheDocument();
     expect(screen.getByText('Paying back what you borrowed? You owe Friend K ₹800.')).toBeInTheDocument();
     await press('Yes, paid back');
-    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'REPAID'));
+    await waitFor(() => expect(addEntry).toHaveBeenCalledWith('t-1', 'REPAID', undefined, undefined, true));
   });
 
   it('"Something else" only acknowledges', async () => {
