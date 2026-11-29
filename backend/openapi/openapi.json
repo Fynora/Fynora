@@ -20762,6 +20762,10 @@
                         "type": "number",
                         "maximum": 999999999999.99,
                         "minimum": 0.01
+                    },
+                    "lentTxnId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 },
                 "required": [
@@ -20824,6 +20828,10 @@
                     },
                     "amount": {
                         "type": "number"
+                    },
+                    "lentEntryId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },

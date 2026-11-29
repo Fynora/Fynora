@@ -200,6 +200,89 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(insights.reportingMonth()).isNull();
     }
 
+    // ---- Part 6: "Yes, paid back" in one step ----
+
+    private PeopleDtos.EntryDto paidBackWith(Transaction credit, Transaction lent) {
+        return people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK, null,
+                lent.getId()));
+    }
+
+    @Test
+    void paidBackWithLentTxnSavesBothInOneStep() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 2000, "vpa:friend.k", null);
+
+        PeopleDtos.EntryDto saved = paidBackWith(credit, lent);
+
+        assertThat(saved.direction()).isEqualTo(LoanEntry.Direction.PAID_BACK);
+        assertThat(saved.lentEntryId()).isEqualTo(entryId(lent.getId(), LoanEntry.Direction.LENT));
+        assertThat(entryId(credit.getId(), LoanEntry.Direction.PAID_BACK)).isEqualTo(saved.id());
+        assertThat(people.people(userId)).isEmpty();
+    }
+
+    @Test
+    void paidBackAloneCarriesNoLentEntry() {
+        Transaction credit = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        assertThat(people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK, null))
+                .lentEntryId()).isNull();
+    }
+
+    /** The paid-back half is refused (the credit is a bill's share): the lent answer must not stay. */
+    @Test
+    void paidBackRefusedKeepsNoLentAnswer() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", rent.getId());
+        Transaction credit = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
+
+        assertThatThrownBy(() -> paidBackWith(credit, lent))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED));
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, lent.getId())).isEmpty();
+    }
+
+    /** The lent half is refused (that payment is a bill other people paid shares of): neither is saved. */
+    @Test
+    void lentHalfRefusedSavesNeither() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", rent.getId());
+        Transaction share = txn(Transaction.Type.INCOME, 500, "vpa:flatmate.a", rent.getId());
+        people.link(userId, new PeopleDtos.LinkShareRequest(share.getId(), lent.getId(), null));
+        Transaction credit = txn(Transaction.Type.INCOME, 2000, "vpa:friend.k", null);
+
+        assertThatThrownBy(() -> paidBackWith(credit, lent))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_BILL_ALREADY_SHARED));
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId())).isEmpty();
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, lent.getId())).isEmpty();
+    }
+
+    @Test
+    void lentTxnForAnotherPersonIsRefused() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:other.p", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 2000, "vpa:friend.k", null);
+
+        assertThatThrownBy(() -> paidBackWith(credit, lent))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_THE_SAME_PERSON));
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId())).isEmpty();
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, lent.getId())).isEmpty();
+    }
+
+    @Test
+    void lentTxnMustBeMoneyOutAndOnlyWithPaidBack() {
+        Transaction credit = txn(Transaction.Type.INCOME, 2000, "vpa:friend.k", null);
+        Transaction otherCredit = txn(Transaction.Type.INCOME, 2000, "vpa:friend.k", null);
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+
+        assertThatThrownBy(() -> paidBackWith(credit, otherCredit))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+        assertThatThrownBy(() -> paidBackWith(credit, credit))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+        assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(),
+                LoanEntry.Direction.BORROWED, null, lent.getId())))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+        for (Transaction t : List.of(credit, otherCredit, lent)) {
+            assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, t.getId())).isEmpty();
+        }
+    }
+
     @Test
     void lentIsNotSpendingAndSettleCashClosesTheBalance() {
         Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);

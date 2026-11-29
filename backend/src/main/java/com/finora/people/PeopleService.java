@@ -204,11 +204,31 @@ public class PeopleService {
     public PeopleDtos.EntryDto addEntry(UUID userId, PeopleDtos.EntryRequest req) {
         oneWriteAtATime(userId);
         Transaction t = owned(userId, req.txnId());
+        if (req.lentTxnId() == null) return entryDto(answer(userId, t, req.direction(), req.amount()));
+        // "Yes, paid back" (spec Part 6): the earlier payment out becomes the loan this pays back. Both
+        // answers are saved in this one transaction, so a refusal of either leaves neither.
+        if (req.direction() != LoanEntry.Direction.PAID_BACK || req.lentTxnId().equals(req.txnId())) {
+            throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+        }
+        Transaction lent = owned(userId, req.lentTxnId());
+        if (!PeopleLedger.isPlain(lent)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
+        if (!PeopleLedger.isBill(lent)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+        if (lent.getCounterpartyKey() == null || !lent.getCounterpartyKey().equals(t.getCounterpartyKey())) {
+            throw new ApiException(ErrorCode.PEOPLE_NOT_THE_SAME_PERSON);
+        }
+        LoanEntry lentEntry = answer(userId, lent, LoanEntry.Direction.LENT, null);
+        LoanEntry paidBack = answer(userId, t, LoanEntry.Direction.PAID_BACK, req.amount());
+        return new PeopleDtos.EntryDto(paidBack.getId(), paidBack.getPersonKey(), paidBack.getTxnId(),
+                paidBack.getDirection(), paidBack.getAmount(), lentEntry.getId());
+    }
+
+    /** One answer on one payment, replacing any earlier answer on it; refused where it doesn't fit. */
+    private LoanEntry answer(UUID userId, Transaction t, LoanEntry.Direction direction, BigDecimal requestedAmount) {
         // A transfer, refund or reversal is no loan and no repayment (and isBill below would read a
         // paired expense as money in).
         if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
         boolean out = PeopleLedger.isBill(t);
-        boolean fits = switch (req.direction()) {
+        boolean fits = switch (direction) {
             case LENT, REPAID -> out;
             case PAID_BACK, BORROWED -> !out;
             case CASH_SETTLED, LET_GO -> false;
@@ -222,28 +242,28 @@ public class PeopleService {
             throw new ApiException(ErrorCode.PEOPLE_BILL_ALREADY_SHARED);
         }
         BigDecimal amount = t.getAmount();
-        if (req.amount() != null) {
+        if (requestedAmount != null) {
             // Only part of the payment: on a credit, the part left over after the bills it is linked
             // to, which keeps its share links.
             BigDecimal shared = out ? BigDecimal.ZERO : ledgers.forUser(userId).sharedFromCredit(t.getId());
             // Only the leftover beside a credit's shares can be answered in part: anywhere else the
             // rest of the payment would read as answered too.
             if (shared.signum() == 0) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
-            if (req.amount().compareTo(t.getAmount().subtract(shared)) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
-            amount = req.amount();
+            if (requestedAmount.compareTo(t.getAmount().subtract(shared)) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
+            amount = requestedAmount;
         } else if (!out && ledgers.forUser(userId).sharedFromCredit(t.getId()).signum() > 0) {
             // The whole of money that is someone's share of a bill: answering it used to delete the
             // share, which an undo of the answer could not bring back. Only the leftover can be answered.
             throw new ApiException(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED);
         }
         loanEntries.deleteAll(loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
-                .filter(e -> e.getDirection() != req.direction()).toList());
+                .filter(e -> e.getDirection() != direction).toList());
         loanEntries.flush();
         // One statement, so a double tap cannot race into the (txn, direction) unique key.
-        loanEntries.upsert(userId, person, t.getId(), req.direction().name(), amount);
+        loanEntries.upsert(userId, person, t.getId(), direction.name(), amount);
         LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
-                .filter(e -> e.getDirection() == req.direction()).findFirst().orElseThrow();
-        return entryDto(entry);
+                .filter(e -> e.getDirection() == direction).findFirst().orElseThrow();
+        return entry;
     }
 
     @Transactional
@@ -436,7 +456,7 @@ public class PeopleService {
         PeopleLedger.Balance balance = trackable ? ledger.balances().get(key) : null;
         BigDecimal amount = entry == null ? null : PeopleLedger.entryAmount(entry, t, shared);
         PeopleDtos.EntryDto answer = amount == null ? null
-                : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount);
+                : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount, null);
         return new PeopleDtos.PaymentPeopleDto(trackable, person, answer, shared,
                 balance == null ? BigDecimal.ZERO : balance.owedToUser());
     }
@@ -542,6 +562,6 @@ public class PeopleService {
     }
 
     private static PeopleDtos.EntryDto entryDto(LoanEntry e) {
-        return new PeopleDtos.EntryDto(e.getId(), e.getPersonKey(), e.getTxnId(), e.getDirection(), e.getAmount());
+        return new PeopleDtos.EntryDto(e.getId(), e.getPersonKey(), e.getTxnId(), e.getDirection(), e.getAmount(), null);
     }
 }

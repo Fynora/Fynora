@@ -8708,6 +8708,8 @@ export interface components {
             /** @enum {string} */
             direction: "LENT" | "PAID_BACK" | "BORROWED" | "REPAID" | "CASH_SETTLED" | "LET_GO";
             amount?: number;
+            /** Format: uuid */
+            lentTxnId?: string;
         };
         ApiResponseEntryDto: {
             success?: boolean;
@@ -8730,6 +8732,8 @@ export interface components {
             /** @enum {string} */
             direction?: "LENT" | "PAID_BACK" | "BORROWED" | "REPAID" | "CASH_SETTLED" | "LET_GO";
             amount?: number;
+            /** Format: uuid */
+            lentEntryId?: string;
         };
         SpendingTrackingRequest: {
             method?: string;

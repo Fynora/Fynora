@@ -35,13 +35,24 @@ public final class PeopleDtos {
     public record EntryRequest(@NotNull UUID txnId, @NotNull LoanEntry.Direction direction,
                                @DecimalMin("0.01")
                                @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Amount" + MoneyLimits.TOO_LARGE)
-                               @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount) {
+                               @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount,
+                               /** With PAID_BACK only: the earlier payment out that this pays back. Both are
+                                *  answered together (that one Lent, this one Paid back), or neither is. */
+                               UUID lentTxnId) {
         public EntryRequest(UUID txnId, LoanEntry.Direction direction) {
-            this(txnId, direction, null);
+            this(txnId, direction, null, null);
+        }
+
+        public EntryRequest(UUID txnId, LoanEntry.Direction direction, BigDecimal amount) {
+            this(txnId, direction, amount, null);
         }
     }
 
-    public record EntryDto(UUID id, String personKey, UUID txnId, LoanEntry.Direction direction, BigDecimal amount) {}
+    /** {@code lentEntryId}: the Lent answer saved with this one when the request named a
+     *  {@code lentTxnId}; null otherwise. An app that sent one and gets null back is talking to an
+     *  older server that ignored it. */
+    public record EntryDto(UUID id, String personKey, UUID txnId, LoanEntry.Direction direction, BigDecimal amount,
+                           UUID lentEntryId) {}
 
     public enum SettleHow { CASH, LET_GO }
 

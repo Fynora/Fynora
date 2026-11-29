@@ -290,6 +290,30 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         return mapper.readTree(response.getBody()).get("data").get("rows").findValuesAsText("kind");
     }
 
+    /** "Yes, paid back" over HTTP: one request answers both payments, and says so with lentEntryId. */
+    @Test
+    void paidBackWithLentTxnOverHttp() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        Transaction credit = txn(user, Transaction.Type.INCOME, 700, "vpa:friend.k");
+
+        ResponseEntity<String> both = post(user, "/entries", "{\"txnId\":\"" + credit.getId()
+                + "\",\"direction\":\"PAID_BACK\",\"lentTxnId\":\"" + lent.getId() + "\"}");
+        assertThat(both.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(both.getBody()).get("data").get("lentEntryId").isNull()).isFalse();
+        JsonNode lentRow = mapper.readTree(get(user, "/transactions/" + lent.getId()).getBody()).get("data");
+        assertThat(lentRow.get("answer").get("direction").asText()).isEqualTo("LENT");
+
+        Transaction alone = txn(user, Transaction.Type.INCOME, 100, "vpa:friend.k");
+        ResponseEntity<String> one = post(user, "/entries", "{\"txnId\":\"" + alone.getId() + "\",\"direction\":\"BORROWED\"}");
+        assertThat(mapper.readTree(one.getBody()).get("data").get("lentEntryId").isNull()).isTrue();
+
+        ResponseEntity<String> refused = post(user, "/entries", "{\"txnId\":\"" + alone.getId()
+                + "\",\"direction\":\"PAID_BACK\",\"lentTxnId\":\"" + txn(user, Transaction.Type.EXPENSE, 50, "vpa:other.p").getId() + "\"}");
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(refused.getBody()).contains("TXN_018").contains("That earlier payment went to someone else.");
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();
