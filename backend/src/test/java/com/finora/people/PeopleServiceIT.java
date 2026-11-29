@@ -254,6 +254,28 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, lent.getId())).isEmpty();
     }
 
+    /** The question was on screen while the user answered that earlier payment some other way: one
+     *  request must not quietly replace their answer with Lent. Already Lent is fine (a second tap). */
+    @Test
+    void earlierPaymentWithAnotherAnswerIsNotOverwritten() {
+        Transaction borrowed = txn(Transaction.Type.INCOME, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(borrowed.getId(), LoanEntry.Direction.BORROWED));
+        Transaction repaid = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(repaid.getId(), LoanEntry.Direction.REPAID));
+        Transaction credit = txn(Transaction.Type.INCOME, 2000, "vpa:friend.k", null);
+
+        assertThatThrownBy(() -> paidBackWith(credit, repaid))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_ALREADY_ANSWERED));
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, repaid.getId()))
+                .extracting(LoanEntry::getDirection).containsExactly(LoanEntry.Direction.REPAID);
+        assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, credit.getId())).isEmpty();
+
+        Transaction lent = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        Transaction back = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        assertThat(paidBackWith(back, lent).lentEntryId()).isEqualTo(entryId(lent.getId(), LoanEntry.Direction.LENT));
+    }
+
     @Test
     void lentTxnForAnotherPersonIsRefused() {
         Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:other.p", null);

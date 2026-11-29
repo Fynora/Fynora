@@ -24,7 +24,8 @@
 2. **The lent half is refused** (that bill is shared, `TXN_014`; not a plain payment, `TXN_016`): the paid-back half is not saved either.
 3. **`lentTxnId` belongs to another person, is the same payment, is money in, or comes with a direction other than PAID_BACK:** refused before anything is written.
 4. **New app, older server** (no `lentEntryId` in the reply): the app still saves LENT, as today.
-5. **Double tap:** two concurrent requests end with one LENT and one PAID_BACK, not duplicates (`oneWriteAtATime` plus the upsert).
+5. **A stale question:** the earlier payment was answered another way while the question was on screen. Refused with `TXN_019`; the user's answer stays. Found in the gap pass. Already-Lent is accepted.
+6. **Double tap:** two concurrent requests end with one LENT and one PAID_BACK, not duplicates (`oneWriteAtATime` plus the upsert).
 
 ---
 

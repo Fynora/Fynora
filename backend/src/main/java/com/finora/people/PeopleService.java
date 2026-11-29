@@ -216,6 +216,12 @@ public class PeopleService {
         if (lent.getCounterpartyKey() == null || !lent.getCounterpartyKey().equals(t.getCounterpartyKey())) {
             throw new ApiException(ErrorCode.PEOPLE_NOT_THE_SAME_PERSON);
         }
+        // Asked about while it had no answer; answered another way since (another tab, the person page):
+        // that answer is the user's, and this one request must not quietly turn it into Lent.
+        if (loanEntries.findByUserIdAndTxnId(userId, lent.getId()).stream()
+                .anyMatch(e -> e.getDirection() != LoanEntry.Direction.LENT)) {
+            throw new ApiException(ErrorCode.PEOPLE_ALREADY_ANSWERED);
+        }
         LoanEntry lentEntry = answer(userId, lent, LoanEntry.Direction.LENT, null);
         LoanEntry paidBack = answer(userId, t, LoanEntry.Direction.PAID_BACK, req.amount());
         return new PeopleDtos.EntryDto(paidBack.getId(), paidBack.getPersonKey(), paidBack.getTxnId(),
