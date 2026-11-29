@@ -345,6 +345,29 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("bankLabel").isNull()).isTrue();
     }
 
+    /** Part 8 in the Transactions list: a renamed person's payments carry the name (personName), other
+     *  payments carry none, and an edit's reply keeps it so the row does not flip back to the bank's name. */
+    @Test
+    void renamedPersonNamesTheirPaymentsInTheTransactionsList() throws Exception {
+        User user = createUser();
+        Transaction theirs = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        Transaction other = txn(user, Transaction.Type.EXPENSE, 90, "vpa:shop.z");
+        assertThat(rename(user, "vpa:friend.k", "Kiran").getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JsonNode content = mapper.readTree(restTemplate.exchange("/api/v1/transactions?size=50", HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class).getBody()).get("data").get("content");
+        java.util.Map<String, JsonNode> byId = new java.util.HashMap<>();
+        content.forEach(n -> byId.put(n.get("id").asText(), n));
+        assertThat(byId.get(theirs.getId().toString()).get("personName").asText()).isEqualTo("Kiran");
+        assertThat(byId.get(other.getId().toString()).get("personName").isNull()).isTrue();
+
+        ResponseEntity<String> edited = restTemplate.exchange("/api/v1/transactions/" + theirs.getId() + "/category",
+                HttpMethod.PATCH, new HttpEntity<>("{\"category\":\"Gifts & Donations\",\"applyTo\":\"ONLY_THIS\"}",
+                        bearerFor(user)), String.class);
+        assertThat(edited.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(edited.getBody()).get("data").get("personName").asText()).isEqualTo("Kiran");
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();

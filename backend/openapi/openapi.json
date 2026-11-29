@@ -378,6 +378,36 @@
                 }
             }
         },
+        "/api/v1/people/person/name": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRenamePerson",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PersonNameRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePersonRefDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification-preferences": {
             "get": {
                 "tags": [
@@ -16238,6 +16268,9 @@
                     },
                     "logoDomain": {
                         "type": "string"
+                    },
+                    "personName": {
+                        "type": "string"
                     }
                 }
             },
@@ -16487,6 +16520,63 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "PersonNameRequest": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "displayName": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "personKey"
+                ]
+            },
+            "ApiResponsePersonRefDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PersonRefDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PersonRefDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
                     }
                 }
             },
@@ -28541,17 +28631,6 @@
                     }
                 }
             },
-            "PersonRefDto": {
-                "type": "object",
-                "properties": {
-                    "personKey": {
-                        "type": "string"
-                    },
-                    "label": {
-                        "type": "string"
-                    }
-                }
-            },
             "ApiResponsePeopleSuggestionsResult": {
                 "type": "object",
                 "properties": {
@@ -28799,6 +28878,9 @@
                         "items": {
                             "$ref": "#/components/schemas/SplitRuleDto"
                         }
+                    },
+                    "bankLabel": {
+                        "type": "string"
                     }
                 }
             },
@@ -28822,34 +28904,6 @@
                     "entryId": {
                         "type": "string",
                         "format": "uuid"
-                    }
-                }
-            },
-            "ApiResponsePersonRefDto": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/PersonRefDto"
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
                     }
                 }
             },

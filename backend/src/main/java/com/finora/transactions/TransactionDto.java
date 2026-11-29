@@ -84,7 +84,10 @@ public record TransactionDto(
          *  {@link com.finora.util.MerchantBrands}: null for a merchant label that is not a listed
          *  brand, for a payment to a person, and for a row with no merchant label. The apps never
          *  send a name or narration to Logo.dev. */
-        String logoDomain
+        String logoDomain,
+        /** People Part 8: the name the user gave the person on the other side ("Rahul"), shown in place
+         *  of the bank's narration as the row's title; null when they gave none or it is not a person. */
+        String personName
 ) {
     public static TransactionDto from(Transaction t, String categoryName) {
         return new TransactionDto(t.getId(), t.getAccountId(), t.getCategoryId(), categoryName, t.getTxnDate(),
@@ -103,7 +106,16 @@ public record TransactionDto(
                 t.getReferenceNumber(), t.getBalanceAfter(),
                 com.finora.util.BankActivityCategory.isCardInstalment(t.getDescription(), t.getTxnType()),
                 t.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON ? null
-                        : com.finora.util.MerchantBrands.domainFor(t.getMerchant()));
+                        : com.finora.util.MerchantBrands.domainFor(t.getMerchant()),
+                null);
+    }
+
+    /** This row with the user's name for its person (or null). */
+    public TransactionDto withPersonName(String name) {
+        return new TransactionDto(id, accountId, categoryId, categoryName, date, description, merchant, paymentMethod,
+                amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
+                categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
+                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, name);
     }
 
     /** Body of {@code PUT /transactions/{id}/counterparty}: PERSON, BUSINESS, FINANCIAL_INSTITUTION or
