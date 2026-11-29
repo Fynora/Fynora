@@ -19,7 +19,6 @@ import com.finora.repository.TransactionRepository;
 import com.finora.transactions.TransactionDto;
 import com.finora.transactions.TransactionService;
 import com.finora.util.CounterpartyIdentity;
-import com.finora.util.PayeeLabel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +59,7 @@ public class PeopleService {
     private final com.finora.repository.InsightAcknowledgementRepository acknowledgements;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.finora.repository.CategoryRuleRepository categoryRules;
+    private final PersonNames personNames;
 
     public PeopleService(ShareLinkRepository shareLinks, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
                          PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
@@ -68,7 +68,7 @@ public class PeopleService {
                          com.finora.repository.AccountRepository accounts, com.finora.repository.UserRepository users,
                          com.finora.repository.InsightAcknowledgementRepository acknowledgements,
                          org.springframework.jdbc.core.JdbcTemplate jdbc,
-                         com.finora.repository.CategoryRuleRepository categoryRules) {
+                         com.finora.repository.CategoryRuleRepository categoryRules, PersonNames personNames) {
         this.shareLinks = shareLinks;
         this.splitRules = splitRules;
         this.loanEntries = loanEntries;
@@ -83,6 +83,7 @@ public class PeopleService {
         this.acknowledgements = acknowledgements;
         this.jdbc = jdbc;
         this.categoryRules = categoryRules;
+        this.personNames = personNames;
     }
 
     /**
@@ -116,7 +117,8 @@ public class PeopleService {
                 users.findById(userId).map(com.finora.entity.User::getTimezone).orElse(null)));
         return PeopleSuggestions.build(new PeopleSuggestions.Input(ledgers.forUser(userId), rows, categoryNames, acked,
                 familyKeys(userId), splitRules.findByUserId(userId), loanEntries.findByUserId(userId),
-                ledgers.repaymentSenderKeys(userId), today, ledgers.senderKeysWithAKind(userId), also));
+                ledgers.repaymentSenderKeys(userId), today, ledgers.senderKeysWithAKind(userId), also,
+                personNames.namesFor(userId)));
     }
 
     // ---- shares ----
@@ -153,7 +155,7 @@ public class PeopleService {
         if (amount.signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_LEFT);
         // One statement, so a double tap cannot race into the (credit, bill) unique key.
         shareLinks.upsert(userId, credit.getId(), bill.getId(), amount);
-        return new PeopleDtos.ShareDto(credit.getId(), bill.getId(), PayeeLabel.of(credit, "Unknown"),
+        return new PeopleDtos.ShareDto(credit.getId(), bill.getId(), PersonNames.label(credit, personNames.namesFor(userId)),
                 credit.getTxnDate(), amount, false);
     }
 
@@ -191,9 +193,10 @@ public class PeopleService {
         owned(userId, billId);
         List<PeopleLedger.Share> shares = ledgers.forUser(userId).sharesOf(billId);
         Map<UUID, Transaction> credits = byId(shares.stream().map(PeopleLedger.Share::creditId).toList());
+        Map<String, String> names = personNames.namesFor(userId);
         return shares.stream().map(s -> {
             Transaction c = credits.get(s.creditId());
-            return new PeopleDtos.ShareDto(s.creditId(), billId, c == null ? "Unknown" : PayeeLabel.of(c, "Unknown"),
+            return new PeopleDtos.ShareDto(s.creditId(), billId, PersonNames.label(c, names),
                     c == null ? null : c.getTxnDate(), s.amount(), s.fromRule());
         }).toList();
     }
@@ -452,7 +455,7 @@ public class PeopleService {
                 .filter(r -> r.isActive() && r.getSenderKey().equals(personKey)).map(this::ruleDto).toList();
         return new PeopleDtos.PersonDetailDto(personKey, labels(userId, Set.of(personKey)).getOrDefault(personKey, "Unknown"),
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
-                familyKeys(userId).contains(personKey), timeline, rules);
+                familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null);
     }
 
     /** A payment's row: whether its person can be tracked, who, and the loan answer already on it. A
@@ -530,6 +533,20 @@ public class PeopleService {
         personSettings.upsert(userId, req.personKey(), req.family());
     }
 
+    /** Part 8: the name to call someone. Blank or null goes back to the bank's. */
+    @Transactional
+    public PeopleDtos.PersonRefDto renamePerson(UUID userId, PeopleDtos.PersonNameRequest req) {
+        if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        String name = req.displayName() == null ? null : req.displayName().strip();
+        if (name != null && name.isEmpty()) name = null;
+        if (name != null && (name.length() > 60 || name.codePoints().anyMatch(Character::isISOControl))) {
+            throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
+        }
+        oneWriteAtATime(userId);
+        personSettings.upsertDisplayName(userId, req.personKey(), name);
+        return new PeopleDtos.PersonRefDto(req.personKey(), labels(userId, Set.of(req.personKey())).getOrDefault(req.personKey(), "Unknown"));
+    }
+
     @Transactional(readOnly = true)
     public PeopleDtos.PreferencesDto preferences(UUID userId) {
         return new PeopleDtos.PreferencesDto(preferences.findById(userId).map(PeoplePreference::getOwnUpiId).orElse(null));
@@ -557,9 +574,19 @@ public class PeopleService {
             Transaction seen = newest.get(t.getCounterpartyKey());
             if (seen == null || t.getTxnDate().isAfter(seen.getTxnDate())) newest.put(t.getCounterpartyKey(), t);
         }
+        Map<String, String> names = personNames.namesFor(userId);
         Map<String, String> out = new HashMap<>();
-        newest.forEach((k, t) -> out.put(k, PayeeLabel.of(t, "Unknown")));
+        newest.forEach((k, t) -> out.put(k, PersonNames.label(t, names)));
+        // Named but with no payment left (all deleted): the name still answers for them.
+        for (String k : keys) if (names.containsKey(k)) out.put(k, names.get(k));
         return out;
+    }
+
+    /** The bank's name for one person (the newest payment's), whatever the user calls them; null with no payment. */
+    private String bankLabel(UUID userId, String key) {
+        return transactions.findByUserIdAndCounterpartyKeyIn(userId, Set.of(key)).stream()
+                .max(java.util.Comparator.comparing(Transaction::getTxnDate))
+                .map(PersonNames::bankLabel).orElse(null);
     }
 
     private Transaction owned(UUID userId, UUID txnId) {

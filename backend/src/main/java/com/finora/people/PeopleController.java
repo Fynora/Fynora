@@ -89,6 +89,13 @@ public class PeopleController {
         return ApiResponse.ok(null, "Saved");
     }
 
+    /** People spec Part 8: the name to call someone; blank or null goes back to the bank's. Kept apart
+     *  from /person/settings so an older app's family switch can never clear a name. */
+    @PutMapping("/person/name")
+    public ApiResponse<PeopleDtos.PersonRefDto> peopleRenamePerson(@Valid @RequestBody PeopleDtos.PersonNameRequest request) {
+        return ApiResponse.ok(people.renamePerson(currentUser.id(), request), "Saved");
+    }
+
     /** Link a credit to a bill as someone's share of it. */
     @PostMapping("/shares")
     public ApiResponse<PeopleDtos.ShareDto> peopleLinkShare(@Valid @RequestBody PeopleDtos.LinkShareRequest request) {

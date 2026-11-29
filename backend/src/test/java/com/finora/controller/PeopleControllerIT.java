@@ -314,6 +314,37 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(refused.getBody()).contains("TXN_018").contains("That earlier payment went to someone else.");
     }
 
+    private ResponseEntity<String> rename(User user, String key, String name) {
+        String body = "{\"personKey\":\"" + key + "\",\"displayName\":" + (name == null ? "null" : "\"" + name + "\"") + "}";
+        return restTemplate.exchange("/api/v1/people/person/name", HttpMethod.PUT, new HttpEntity<>(body, bearerFor(user)), String.class);
+    }
+
+    /** People Part 8 over HTTP: a name is saved and answered with the label now in force; too long is a
+     *  400 with its sentence; blank goes back to the bank's name; the person page says both names. */
+    @Test
+    void renameOverHttp() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + lent.getId() + "\",\"direction\":\"LENT\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        String bankName = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("label").asText();
+
+        ResponseEntity<String> saved = rename(user, "vpa:friend.k", "Kiran");
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(saved.getBody()).get("data").get("label").asText()).isEqualTo("Kiran");
+        JsonNode page = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data");
+        assertThat(page.get("label").asText()).isEqualTo("Kiran");
+        assertThat(page.get("bankLabel").asText()).isEqualTo(bankName);
+
+        ResponseEntity<String> tooLong = rename(user, "vpa:friend.k", "x".repeat(61));
+        assertThat(tooLong.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(tooLong.getBody()).contains("TXN_020").contains("Use up to 60 characters, all of them ones you can see.");
+
+        ResponseEntity<String> cleared = rename(user, "vpa:friend.k", "  ");
+        assertThat(mapper.readTree(cleared.getBody()).get("data").get("label").asText()).isEqualTo(bankName);
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("bankLabel").isNull()).isTrue();
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();

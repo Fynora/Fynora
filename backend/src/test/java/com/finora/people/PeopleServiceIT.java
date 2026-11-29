@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PeopleServiceIT extends AbstractIntegrationTest {
 
     @Autowired private PeopleService people;
+    @Autowired private PeopleData peopleData;
     @Autowired private com.finora.service.InsightsService insightsService;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private ReportService reportService;
@@ -359,6 +360,101 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         for (Transaction t : List.of(credit, otherCredit, lent)) {
             assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, t.getId())).isEmpty();
         }
+    }
+
+    // ---- Part 8: rename a person ----
+
+    private Transaction named(Transaction.Type type, int amount, String key, String merchant) {
+        Transaction t = txn(type, amount, key, null);
+        t.setMerchant(merchant);
+        t.setTxnDate(java.time.LocalDate.now());
+        return transactionRepository.save(t);
+    }
+
+    private void rename(String key, String name) {
+        people.renamePerson(userId, new PeopleDtos.PersonNameRequest(key, name));
+    }
+
+    /** The name the user gives replaces the bank's in every people label: the list, the page, a
+     *  payment's person, a share, an Insights question. The page also keeps the bank's name. */
+    @Test
+    void renameShowsEverywhere() {
+        Transaction lent = named(Transaction.Type.EXPENSE, 2000, "vpa:rahul.k", "RAHUL KUMAR S");
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        Transaction back = named(Transaction.Type.INCOME, 500, "vpa:rahul.k", "RAHUL KUMAR S");
+        String bankName = people.person(userId, "vpa:rahul.k").label();
+
+        rename("vpa:rahul.k", "Rahul");
+
+        assertThat(people.people(userId)).extracting(PeopleDtos.PersonDto::label).containsExactly("Rahul");
+        PeopleDtos.PersonDetailDto page = people.person(userId, "vpa:rahul.k");
+        assertThat(page.label()).isEqualTo("Rahul");
+        assertThat(page.bankLabel()).isEqualTo(bankName);
+        assertThat(people.paymentPeople(userId, lent.getId()).person().label()).isEqualTo("Rahul");
+        assertThat(people.suggestions(userId).items()).filteredOn(i -> "vpa:rahul.k".equals(i.personKey()))
+                .isNotEmpty().allSatisfy(i -> assertThat(i.label()).isEqualTo("Rahul"));
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", rent.getId());
+        Transaction share = named(Transaction.Type.INCOME, 300, "vpa:rahul.k", "RAHUL KUMAR S");
+        share.setCategoryId(rent.getId());
+        transactionRepository.save(share);
+        assertThat(people.link(userId, new PeopleDtos.LinkShareRequest(share.getId(), bill.getId(), null)).label())
+                .isEqualTo("Rahul");
+        assertThat(back.getId()).isNotNull();
+    }
+
+    @Test
+    void clearingGoesBackToTheBankName() {
+        Transaction lent = named(Transaction.Type.EXPENSE, 2000, "vpa:rahul.k", "RAHUL KUMAR S");
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        String bankName = people.person(userId, "vpa:rahul.k").label();
+        rename("vpa:rahul.k", "Rahul");
+
+        rename("vpa:rahul.k", "   ");
+
+        PeopleDtos.PersonDetailDto page = people.person(userId, "vpa:rahul.k");
+        assertThat(page.label()).isEqualTo(bankName);
+        assertThat(page.bankLabel()).isNull();
+        assertThat(jdbc.queryForObject("SELECT display_name FROM person_settings WHERE user_id = ? AND person_key = ?",
+                String.class, userId, "vpa:rahul.k")).isNull();
+    }
+
+    @Test
+    void renameKeepsFamilyAndCreatesARowWithoutIt() {
+        people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest("vpa:mom.k", true));
+        rename("vpa:mom.k", "Mom");
+        assertThat(people.familyKeys(userId)).contains("vpa:mom.k");
+
+        rename("vpa:new.p", "Neha");
+        assertThat(people.familyKeys(userId)).doesNotContain("vpa:new.p");
+        assertThat(jdbc.queryForObject("SELECT display_name FROM person_settings WHERE user_id = ? AND person_key = ?",
+                String.class, userId, "vpa:new.p")).isEqualTo("Neha");
+    }
+
+    @Test
+    void renameRefusesAKeyThatIsNotOnePerson() {
+        assertThatThrownBy(() -> rename("cut:abc", "Someone"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_ONE_PAYEE));
+    }
+
+    @Test
+    void renameRefusesControlCharactersAndTooLong() {
+        assertThatThrownBy(() -> rename("vpa:rahul.k", "Ra\u0007hul"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NAME_NOT_ALLOWED));
+        assertThatThrownBy(() -> rename("vpa:rahul.k", "x".repeat(61)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NAME_NOT_ALLOWED));
+        rename("vpa:rahul.k", "  " + "x".repeat(60) + "  ");
+        assertThat(jdbc.queryForObject("SELECT display_name FROM person_settings WHERE user_id = ? AND person_key = ?",
+                String.class, userId, "vpa:rahul.k")).isEqualTo("x".repeat(60));
+    }
+
+    @Test
+    void exportCarriesTheName() {
+        rename("vpa:rahul.k", "Rahul");
+        assertThat(peopleData.exportFor(userId).people())
+                .anySatisfy(p -> {
+                    assertThat(p.personKey()).isEqualTo("vpa:rahul.k");
+                    assertThat(p.displayName()).isEqualTo("Rahul");
+                });
     }
 
     @Test

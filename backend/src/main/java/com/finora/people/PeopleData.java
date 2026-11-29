@@ -29,7 +29,7 @@ public class PeopleData {
      *  user (false). */
     public record LoanEntryExport(String personKey, UUID transactionId, LoanEntry.Direction direction,
                                   BigDecimal amount, Instant createdAt, boolean cashFromUser) {}
-    public record PersonExport(String personKey, boolean family) {}
+    public record PersonExport(String personKey, boolean family, String displayName) {}
 
     /** shared_payments.json. */
     public record PeopleExport(List<ShareExport> shares, List<SplitRuleExport> splitRules,
@@ -76,7 +76,7 @@ public class PeopleData {
                         .map(e -> new LoanEntryExport(e.getPersonKey(), e.getTxnId(), e.getDirection(), e.getAmount(),
                                 e.getCreatedAt(), e.isCashFromUser())).toList(),
                 personSettings.findByUserId(userId).stream()
-                        .map(p -> new PersonExport(p.getPersonKey(), p.isFamily())).toList(),
+                        .map(p -> new PersonExport(p.getPersonKey(), p.isFamily(), p.getDisplayName())).toList(),
                 preferences.findById(userId).map(PeoplePreference::getOwnUpiId).orElse(null));
     }
 }
