@@ -24,7 +24,7 @@
 2. **The lent half is refused** (that bill is shared, `TXN_014`; not a plain payment, `TXN_016`): the paid-back half is not saved either.
 3. **`lentTxnId` belongs to another person, is the same payment, is money in, or comes with a direction other than PAID_BACK:** refused before anything is written.
 4. **New app, older server** (no `lentEntryId` in the reply): the app still saves LENT, as today.
-5. **A stale question:** either payment was answered another way while the question was on screen. Refused with `TXN_019`; the user's answer stays, and both apps reload the questions on a server refusal so the stale one is replaced. Found in the gap passes. The same answers again (a retry) are accepted.
+5. **A stale question:** either payment was answered another way while the question was on screen. Refused with `TXN_019`; the user's answer stays, and both apps reload the questions on a server refusal so the stale one is replaced. Found in the gap passes. The same answers again (a retry) are accepted. Every Insights question's answer now sends `fromQuestion: true` (Sid asked: also the single-payment answers), so none replaces an answer given since; the payment row and person page still replace, which is how an answer changes.
 6. **Double tap:** two concurrent requests end with one LENT and one PAID_BACK, not duplicates (`oneWriteAtATime` plus the upsert).
 
 ---

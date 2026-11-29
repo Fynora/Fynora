@@ -1520,9 +1520,11 @@ export const peopleApi = {
   /** Without an amount: the payment's full amount. With one: only the part of a credit left over
    *  after its shares. */
   /** lentTxnId, with PAID_BACK only: the earlier payment out this pays back, answered Lent in the same
-   *  request (both or neither). */
-  addEntry: (txnId: string, direction: 'LENT' | 'PAID_BACK' | 'BORROWED' | 'REPAID', amount?: number, lentTxnId?: string) =>
-    api.post<LoanEntry>('/people/entries', { txnId, direction, amount, lentTxnId }).then((r) => r.data),
+   *  request (both or neither). fromQuestion: an Insights question's answer, refused rather than
+   *  replacing an answer given since the question was asked (an older server ignores it). */
+  addEntry: (txnId: string, direction: 'LENT' | 'PAID_BACK' | 'BORROWED' | 'REPAID', amount?: number, lentTxnId?: string,
+    fromQuestion?: boolean) =>
+    api.post<LoanEntry>('/people/entries', { txnId, direction, amount, lentTxnId, fromQuestion }).then((r) => r.data),
   deleteEntry: (id: string) => api.delete<void>(`/people/entries/${id}`).then(() => undefined),
   settle: (personKey: string, how: 'CASH' | 'LET_GO') =>
     api.post<void>('/people/settle', { personKey, how }).then(() => undefined),
