@@ -172,47 +172,24 @@ ACCEPTED = [
     # override), and this check then stopped reporting the advisory for mobile.
 
     Accepted(
-        "GHSA-3g3m-2fjr-6pw4",
-        {"mobile"},
-        "glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal",
-        "The shipped copy is glob 13.0.6. As re-read from the lockfile on 2026-11-22 (audit D-01), "
-        "its only non-dev parent is @sentry/bundler-plugins 10.78.0 (`^13.0.6`), pinned by "
-        "@sentry/react-native; the Expo packages that declared `^13.0.0` on 2026-10-31 no longer "
-        "depend on glob at all. The patch is glob 14.0.2, a major. @sentry/bundler-plugins 11.16.0 "
-        "declares `^14.0.3`, but the newest @sentry/react-native (8.36.0, checked 2026-11-22) still "
-        "pins 10.78.0. The plugin runs while the app is built, on the developer's own project "
-        "files, not on input from an app user. The advisory is about a search cancelled through an "
-        "AbortSignal; the plugin's one call into glob passes none, and nothing in its build "
-        "mentions AbortSignal or AbortController. Measured 2026-10-31 and again 2026-11-22: `npx "
-        "expo export --platform android --platform ios --source-maps` on this lockfile, then a "
-        "read of each sourcemap's `sources` list (every module in the bundle: 2554 files for "
-        "Android, 2550 for iOS) found no file under glob or @sentry/bundler-plugins, while "
-        "react-native, expo, @sentry/core and @sentry/react-native, searched the same way, were "
-        "found, so the check does see packages. The other glob copies (10.5.0, 7.2.3) are jest "
-        "and test-exclude, dev-only.",
-        "When an @sentry/react-native release pins an @sentry/bundler-plugins that declares glob "
-        "^14.0.2 or later, update the lockfile and delete this entry. Re-check at once if app "
-        "code, or a runtime part of a package the app bundles, starts importing glob: repeat the "
-        "sourcemap search above. An npm override to glob 14 is the alternative; it puts a major "
-        "version under the build tools, which `expo export` can exercise but a native prebuild or "
-        "EAS build, which this repo cannot run locally, cannot be checked against.",
-    ),
-    Accepted(
         "GHSA-g3hv-75wg-m249",
         {"mobile"},
         "minimatch: potential denial of service via globparts amplification",
-        "The shipped copies are minimatch 10.2.6, under @expo/fingerprint 0.21.10 (declared "
-        "`^10.2.6`) and under glob 13 (`^10.2.2`, above). The patch is minimatch 11.0.1, a major "
-        "its parents do not accept: 0.21.10 is the newest @expo/fingerprint (checked 2026-11-22). "
+        "The shipped copy is minimatch 10.2.6, under @expo/fingerprint 0.21.10 (declared "
+        "`^10.2.6`). The patch is minimatch 11.0.1, a major its parent does not accept: 0.21.10 "
+        "was the newest @expo/fingerprint when checked on 2026-11-22. (The copy under "
+        "@sentry/bundler-plugins is patched since 2026-12-01: mobile/package.json overrides that "
+        "plugin's glob to ^14.0.6. Drop the override once its own range reaches that.) "
         "@expo/fingerprint uses minimatch in one file (utils/Path.js), to match file paths "
         "against a list of ignore paths; where every such list comes from was not traced. Measured "
-        "2026-10-31 and again 2026-11-22 (audit D-01) by the same sourcemap search as the glob "
-        "entry: no file under minimatch or @expo/fingerprint is in the Android or the iOS bundle. "
+        "2026-10-31 and again 2026-11-22 (audit D-01) with `npx expo export --platform android "
+        "--platform ios --source-maps`, then a read of each sourcemap's `sources` list: no file under "
+        "minimatch or @expo/fingerprint is in the Android or the iOS bundle. "
         "The other copies are under jest, eslint, typescript-eslint and test-exclude, all marked "
         "dev in the lockfile.",
-        "When @expo/fingerprint and glob declare minimatch ^11.0.1 or later, update the lockfile "
+        "When @expo/fingerprint declares minimatch ^11.0.1 or later, update the lockfile "
         "and delete this entry. Re-check at once if app code, or a runtime part of a package the "
-        "app bundles, starts importing minimatch: repeat the sourcemap search above.",
+        "app bundles, starts importing minimatch: repeat that search.",
     ),
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to

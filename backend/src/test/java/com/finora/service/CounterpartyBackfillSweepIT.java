@@ -302,18 +302,301 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Test
-    void aFlaggedRowBelowTheCurrentVersionIsNeverRetyped() {
-        UUID id = seedUntyped("UPI-SUNIL VERMA-sampleuser@ybl-REF89");
-        jdbcTemplate.update("""
-                UPDATE transactions SET counterparty_type = 'GOVERNMENT', counterparty_type_set_by_customer = true,
-                       counterparty_classifier_version = ? WHERE id = ?""", (short) (CounterpartyClassifier.VERSION - 1), id);
+    void aFlaggedRowIsRekeyedButKeepsItsType() {
+        UUID id = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF89", "name:old sunil");
+        typedByCustomer(id, "GOVERNMENT");
 
         drain();
 
         Transaction row = reload(id);
         assertThat(row.getCounterpartyType()).isEqualTo(CounterpartyType.GOVERNMENT);
         assertThat(row.isCounterpartyTypeSetByCustomer()).isTrue();
-        assertThat(row.getCounterpartyClassifierVersion()).isEqualTo((short) (CounterpartyClassifier.VERSION - 1));
+        assertThat(row.getCounterpartyKey()).isEqualTo("vpa:sampleuser");
+        assertThat(row.getCounterpartyClassifierVersion()).isEqualTo(CounterpartyClassifier.VERSION);
+    }
+
+    @Test
+    void aFlaggedRowRekeyedOntoAKeyWithItsOwnAnswerTakesThatAnswer() {
+        UUID id = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF89", "name:old sunil");
+        typedByCustomer(id, "GOVERNMENT");
+        answered("name:old sunil", "GOVERNMENT");
+        answered("vpa:sampleuser", "BUSINESS");
+
+        drain();
+
+        assertThat(reload(id).getCounterpartyType()).isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(reload(id).isCounterpartyTypeSetByCustomer()).isTrue();
+        assertThat(answerFor("vpa:sampleuser")).contains(CounterpartyType.BUSINESS);
+    }
+
+    /** Payee joins design, section 9: what the customer said about a payee follows its new key. */
+    @Test
+    void aSavedAnswerFollowsItsRowsToTheirNewKey() {
+        UUID id = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF94", "name:old sunil");
+        typedByCustomer(id, "BUSINESS");
+        answered("name:old sunil", "BUSINESS");
+
+        drain();
+
+        assertThat(answerFor("vpa:sampleuser")).contains(CounterpartyType.BUSINESS);
+    }
+
+    @Test
+    void aRowImportedBeforeTheSweepTakesTheCarriedAnswer() {
+        UUID old = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF95", "name:old sunil");
+        typedByCustomer(old, "BUSINESS");
+        answered("name:old sunil", "BUSINESS");
+        UUID fresh = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF96", "vpa:sampleuser");
+        jdbcTemplate.update("UPDATE transactions SET counterparty_type = 'PERSON', counterparty_classifier_version = ? WHERE id = ?",
+                CounterpartyClassifier.VERSION, fresh);
+
+        drain();
+
+        assertThat(reload(fresh).getCounterpartyType()).isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(reload(fresh).isCounterpartyTypeSetByCustomer()).isTrue();
+    }
+
+    @Test
+    void nothingIsCarriedToAKeyThatNamesNoOne() {
+        UUID id = seedTypedWithOldKey("UPI/DR/111111111112/SAMPLE S/YESB/sampleqr1111111/", "name:old sunil");
+        typedByCustomer(id, "BUSINESS");
+        answered("name:old sunil", "BUSINESS");
+        UUID loan = loan(id, "name:old sunil", "PAID_BACK", "486");
+
+        drain();
+
+        assertThat(reload(id).getCounterpartyKey()).startsWith("cut:");
+        assertThat(reload(id).getCounterpartyType()).isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(answerFor(reload(id).getCounterpartyKey())).isEmpty();
+        assertThat(personOf(loan)).isEqualTo("name:old sunil");
+    }
+
+    /** A gateway's own id is many shops: what was once said about it is not said of each of them. */
+    @Test
+    void whatWasSaidAboutAKeyThatMixesStrangersIsNotSpreadToEachOfThem() {
+        UUID id = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF114", "vpa:pg.razorpay");
+        answered("vpa:pg.razorpay", "BUSINESS");
+        family("vpa:pg.razorpay", true);
+        UUID cash = loan(null, "vpa:pg.razorpay", "CASH_SETTLED", "10");
+
+        drain();
+
+        assertThat(reload(id).getCounterpartyKey()).isEqualTo("vpa:sampleuser");
+        assertThat(reload(id).getCounterpartyType()).isEqualTo(CounterpartyType.PERSON);
+        assertThat(answerFor("vpa:sampleuser")).isEmpty();
+        assertThat(familyOf("vpa:sampleuser")).isEmpty();
+        assertThat(personOf(cash)).isEqualTo("vpa:pg.razorpay");
+    }
+
+    @Test
+    void aFamilyMarkFollowsItsRowsToTheirNewKey_andTheNewKeysOwnIsKept() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF97", "name:old sunil");
+        family("name:old sunil", true);
+        seedTypedWithOldKey("UPI-ASHA VERMA-ashauser@ybl-REF98", "name:old asha");
+        family("name:old asha", true);
+        family("vpa:ashauser", false);
+
+        drain();
+
+        assertThat(familyOf("vpa:sampleuser")).containsExactly(true);
+        assertThat(familyOf("vpa:ashauser")).containsExactly(false);
+    }
+
+    @Test
+    void aLoanFollowsItsPayment_andACashSettlementWaitsForTheLastLiveRow() {
+        UUID moved = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF99", "name:old sunil");
+        // Still under the old key and current, so the sweep leaves it: the old key is not empty yet.
+        UUID stays = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF100", "name:old sunil");
+        jdbcTemplate.update("UPDATE transactions SET counterparty_classifier_version = ? WHERE id = ?",
+                CounterpartyClassifier.VERSION, stays);
+        UUID loan = loan(moved, "name:old sunil", "PAID_BACK", "486");
+        UUID cash = loan(null, "name:old sunil", "CASH_SETTLED", "10");
+
+        drain();
+
+        assertThat(personOf(loan)).isEqualTo("vpa:sampleuser");
+        assertThat(personOf(cash)).isEqualTo("name:old sunil");
+
+        jdbcTemplate.update("UPDATE transactions SET counterparty_classifier_version = 1 WHERE id = ?", stays);
+        drain();
+
+        assertThat(personOf(cash)).isEqualTo("vpa:sampleuser");
+    }
+
+    @Test
+    void aDeletedRowDoesNotHoldTheOldKey_andSplitRulesMoveBothTheirKeys() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF101", "name:old sunil");
+        UUID deleted = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF102", "name:old sunil");
+        jdbcTemplate.update("UPDATE transactions SET deleted_at = now() WHERE id = ?", deleted);
+        UUID cash = loan(null, "name:old sunil", "CASH_SETTLED", "10");
+        UUID category = newCategory("Rent");
+        UUID bySender = splitRule("name:old sunil", "name:someone else", category);
+        UUID byBill = splitRule("name:someone else", "name:old sunil", category);
+
+        drain();
+
+        assertThat(personOf(cash)).isEqualTo("vpa:sampleuser");
+        assertThat(jdbcTemplate.queryForMap("SELECT sender_key, bill_payee_key FROM split_rules WHERE id = ?", bySender))
+                .containsEntry("sender_key", "vpa:sampleuser").containsEntry("bill_payee_key", "name:someone else");
+        assertThat(jdbcTemplate.queryForMap("SELECT sender_key, bill_payee_key FROM split_rules WHERE id = ?", byBill))
+                .containsEntry("sender_key", "name:someone else").containsEntry("bill_payee_key", "vpa:sampleuser");
+    }
+
+    @Test
+    void oneOldKeySplittingInTwoMovesToTheKeyWithMoreRows_tiesToTheSmallerKey() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF103", "name:old pair");
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF104", "name:old pair");
+        seedTypedWithOldKey("UPI-ASHA VERMA-ashauser@ybl-REF105", "name:old pair");
+        UUID cash = loan(null, "name:old pair", "CASH_SETTLED", "10");
+        seedTypedWithOldKey("UPI-MEERA VERMA-meerauser@ybl-REF106", "name:old tie");
+        seedTypedWithOldKey("UPI-RAVI VERMA-raviuser@ybl-REF107", "name:old tie");
+        UUID tie = loan(null, "name:old tie", "CASH_SETTLED", "10");
+
+        drain();
+
+        assertThat(personOf(cash)).isEqualTo("vpa:sampleuser");
+        assertThat(personOf(tie)).isEqualTo("vpa:meerauser");
+    }
+
+    @Autowired private com.finora.people.PeopleLedgerService peopleLedgers;
+
+    @Test
+    void balancesAreTheSameBeforeAndAfterARekey() {
+        UUID lent = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF108", "name:old sunil");
+        jdbcTemplate.update("UPDATE transactions SET txn_type = 'EXPENSE', amount = 1000, txn_date = txn_date - 5 WHERE id = ?", lent);
+        UUID back = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF109", "name:old sunil");
+        jdbcTemplate.update("UPDATE transactions SET amount = 400, txn_date = txn_date - 2 WHERE id = ?", back);
+        loan(lent, "name:old sunil", "LENT", "1000");
+        loan(back, "name:old sunil", "PAID_BACK", "400");
+        loan(null, "name:old sunil", "CASH_SETTLED", "100");
+        var before = peopleLedgers.forUser(userId).balances();
+        assertThat(before).containsOnlyKeys("name:old sunil");
+        assertThat(before.get("name:old sunil").owedToUser()).isEqualByComparingTo("500");
+
+        drain();
+
+        var after = peopleLedgers.forUser(userId).balances();
+        assertThat(after).containsOnlyKeys("vpa:sampleuser");
+        assertThat(after.get("vpa:sampleuser").owedToUser()).isEqualByComparingTo("500");
+        assertThat(after.get("vpa:sampleuser").since()).isEqualTo(before.get("name:old sunil").since());
+    }
+
+    @Test
+    void aSavedRecurringAnswerKnowsItsPayeeByTheNewKeyToo() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF110", "name:old sunil");
+        UUID rule = payeeRule("one", "key:name:old sunil");
+        // Another answer already holds this payee's new key: one payee, one answer.
+        seedTypedWithOldKey("UPI-ASHA VERMA-ashauser@ybl-REF111", "name:old asha");
+        UUID loses = payeeRule("two", "key:name:old asha");
+        payeeRule("three", "key:vpa:ashauser");
+
+        drain();
+
+        assertThat(aliasesOf(rule)).containsExactly("key:name:old sunil", "key:vpa:sampleuser");
+        assertThat(aliasesOf(loses)).containsExactly("key:name:old asha");
+    }
+
+    @Test
+    void aQuestionAlreadyAnsweredAboutAPersonIsNotAskedAgain() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF112", "name:old sunil");
+        acknowledged("ALWAYS_PERSON", "name:old sunil");
+        acknowledged("EVERY_MONTH", "name:old sunil|category-1");
+        acknowledged("ALWAYS_PERSON", "name:old sunil kumar");
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForList("SELECT kind || '=' || item_key FROM insight_acknowledgements WHERE user_id = ?",
+                String.class, userId)).containsExactlyInAnyOrder(
+                "ALWAYS_PERSON=name:old sunil", "EVERY_MONTH=name:old sunil|category-1", "ALWAYS_PERSON=name:old sunil kumar",
+                "ALWAYS_PERSON=vpa:sampleuser", "EVERY_MONTH=vpa:sampleuser|category-1");
+    }
+
+    @Test
+    void anotherCustomersDataUnderTheSameKeyIsNotTouched() {
+        UUID mine = userId;
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF113", "name:old sunil");
+        User other = new User();
+        other.setEmail("counterparty-backfill-other-" + UUID.randomUUID() + "@example.com");
+        other.setPasswordHash("irrelevant-for-this-test");
+        other.setFullName("Other User");
+        userId = userRepository.save(other).getId();
+        answered("name:old sunil", "BUSINESS");
+        family("name:old sunil", true);
+        UUID cash = loan(null, "name:old sunil", "CASH_SETTLED", "10");
+        acknowledged("ALWAYS_PERSON", "name:old sunil");
+
+        drain();
+
+        assertThat(answerFor("vpa:sampleuser")).isEmpty();
+        assertThat(familyOf("vpa:sampleuser")).isEmpty();
+        assertThat(personOf(cash)).isEqualTo("name:old sunil");
+        assertThat(jdbcTemplate.queryForList("SELECT item_key FROM insight_acknowledgements WHERE user_id = ?", String.class, userId))
+                .containsExactly("name:old sunil");
+        userId = mine;
+        assertThat(answerFor("vpa:sampleuser")).isEmpty();
+    }
+
+    private void typedByCustomer(UUID id, String type) {
+        jdbcTemplate.update("UPDATE transactions SET counterparty_type = ?, counterparty_type_set_by_customer = true WHERE id = ?", type, id);
+    }
+
+    private void answered(String key, String type) {
+        jdbcTemplate.update("INSERT INTO user_counterparty_answers (user_id, counterparty_key, counterparty_type) VALUES (?, ?, ?)",
+                userId, key, type);
+    }
+
+    private java.util.Optional<CounterpartyType> answerFor(String key) {
+        return jdbcTemplate.queryForList("SELECT counterparty_type FROM user_counterparty_answers WHERE user_id = ? AND counterparty_key = ?",
+                String.class, userId, key).stream().map(CounterpartyType::valueOf).findFirst();
+    }
+
+    private void family(String key, boolean family) {
+        jdbcTemplate.update("INSERT INTO person_settings (user_id, person_key, family) VALUES (?, ?, ?)", userId, key, family);
+    }
+
+    private java.util.List<Boolean> familyOf(String key) {
+        return jdbcTemplate.queryForList("SELECT family FROM person_settings WHERE user_id = ? AND person_key = ?", Boolean.class, userId, key);
+    }
+
+    private UUID loan(UUID txnId, String key, String direction, String amount) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO loan_entries (id, user_id, person_key, txn_id, direction, amount) VALUES (?, ?, ?, ?, ?, ?)",
+                id, userId, key, txnId, direction, new BigDecimal(amount));
+        return id;
+    }
+
+    private String personOf(UUID loanId) {
+        return jdbcTemplate.queryForObject("SELECT person_key FROM loan_entries WHERE id = ?", String.class, loanId);
+    }
+
+    private UUID splitRule(String sender, String billPayee, UUID category) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO split_rules (id, user_id, sender_key, bill_category_id, bill_payee_key) VALUES (?, ?, ?, ?, ?)",
+                id, userId, sender, category, billPayee);
+        return id;
+    }
+
+    @Autowired private com.finora.repository.CategoryRuleRepository categoryRuleRepository;
+
+    private UUID payeeRule(String label, String alias) {
+        com.finora.entity.CategoryRule r = new com.finora.entity.CategoryRule();
+        r.setUserId(userId);
+        r.setScope(com.finora.entity.CategoryRule.Scope.USER);
+        r.setField(com.finora.entity.CategoryRule.Field.PAYEE);
+        r.setOperator(com.finora.entity.CategoryRule.Operator.EQUALS);
+        r.setComparisonValue(label);
+        r.setActionType(com.finora.entity.CategoryRule.ActionType.ASSIGN_CATEGORY);
+        r.setActionValue("Rent");
+        r.setPayeeAliases(java.util.List.of(alias));
+        return categoryRuleRepository.save(r).getId();
+    }
+
+    private java.util.List<String> aliasesOf(UUID ruleId) {
+        return categoryRuleRepository.findById(ruleId).orElseThrow().getPayeeAliases();
+    }
+
+    private void acknowledged(String kind, String itemKey) {
+        jdbcTemplate.update("INSERT INTO insight_acknowledgements (user_id, kind, item_key) VALUES (?, ?, ?)", userId, kind, itemKey);
     }
 
     @Test
