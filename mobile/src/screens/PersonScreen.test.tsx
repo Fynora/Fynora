@@ -1,4 +1,4 @@
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, ScrollView } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PersonDetail } from '../api/endpoints';
@@ -258,6 +258,7 @@ describe('PersonScreen: rename (people spec Part 8)', () => {
     }));
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Friend K bad');
     fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
     expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeTruthy();
     expect(screen.getByLabelText('Name')).toBeTruthy();
@@ -277,5 +278,35 @@ describe('PersonScreen: rename (people spec Part 8)', () => {
     view.rerender(at('vpa:two'));
     expect(await screen.findByText('Second P')).toBeTruthy();
     expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('saving without a change sends nothing and says nothing', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), ' Friend K ');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(renamePerson).not.toHaveBeenCalled();
+  });
+
+  it("says it went back when the server kept the bank's name", async () => {
+    renamePerson.mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Friend K' });
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), '\u200B');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText("Back to the bank's name.")).toBeTruthy();
+  });
+
+  it('lets one tap reach Save and Cancel while the keyboard is open', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Rename' });
+    expect(screen.UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  it('never lets the keyboard correct a name', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    expect(screen.getByLabelText('Name').props).toMatchObject({ autoCorrect: false, spellCheck: false, autoCapitalize: 'words' });
   });
 });

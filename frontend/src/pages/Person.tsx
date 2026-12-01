@@ -80,11 +80,12 @@ function PersonPage({ personKey }: { personKey: string }) {
     setFailed(null);
     setSaved(null);
     try {
-      await peopleApi.renamePerson(personKey, name);
+      const kept = await peopleApi.renamePerson(personKey, name);
       refreshFigures();
       void queryClient.invalidateQueries({ queryKey: ['people'] });
       setNameDraft(null);
-      setSaved(name && name.trim() ? 'Name saved.' : "Back to the bank's name.");
+      // The server keeps the bank's name for one with nothing to see in it.
+      setSaved(name !== null && kept.label === name.trim() ? 'Name saved.' : "Back to the bank's name.");
     } catch (err) {
       // The field stays open with what was typed, so it can be fixed.
       setFailed(serverMessage(err, "Couldn't save that. Try again."));
@@ -121,7 +122,10 @@ function PersonPage({ personKey }: { personKey: string }) {
             ) : (
               <form
                 className="flex flex-wrap items-end gap-2"
-                onSubmit={(e) => { e.preventDefault(); void saveName(nameDraft); }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (nameDraft.trim() === p.label) { setNameDraft(null); setFailed(null); } else void saveName(nameDraft);
+                }}
               >
                 <label className="flex flex-col gap-1 text-xs text-muted">
                   Name
@@ -129,6 +133,10 @@ function PersonPage({ personKey }: { personKey: string }) {
                     autoFocus
                     value={nameDraft}
                     maxLength={60}
+                    // Someone else's name: never corrected, nor filled in with the user's own.
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
                     onChange={(e) => setNameDraft(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null); setFailed(null); } }}
                     className="rounded-md border border-border bg-surface px-3 py-1.5 text-base text-ink"

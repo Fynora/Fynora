@@ -245,6 +245,7 @@ describe('Person: rename (people spec Part 8)', () => {
     renamePerson.mockRejectedValue({ response: { data: { errorCode: 'TXN_020', message: 'Use up to 60 characters, all of them ones you can see.' } } });
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' bad');
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
     expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeInTheDocument();
     expect(screen.getByLabelText('Name')).toBeInTheDocument();
@@ -272,5 +273,32 @@ describe('Person: rename (people spec Part 8)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
     await userEvent.type(screen.getByLabelText('Name'), '{Escape}');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rename' })).toHaveFocus());
+  });
+
+  it('saving without a change sends nothing and says nothing', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '  {Enter}');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(renamePerson).not.toHaveBeenCalled();
+    expect(screen.queryByText('Name saved.')).not.toBeInTheDocument();
+  });
+
+  it('says it went back when the server kept the bank\'s name', async () => {
+    renamePerson.mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Friend K' });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), '\u200B{Enter}');
+    expect(await screen.findByText("Back to the bank's name.")).toBeInTheDocument();
+  });
+
+  it('never lets the browser correct or fill in a name', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field).toHaveAttribute('autocomplete', 'off');
+    expect(field).toHaveAttribute('autocorrect', 'off');
+    expect(field).toHaveAttribute('spellcheck', 'false');
   });
 });

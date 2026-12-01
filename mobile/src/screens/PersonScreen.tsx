@@ -59,6 +59,7 @@ function PersonPage({ personKey }: { personKey: string }) {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
 
+  /** `done`: what to say when it is saved; a write that only knows afterwards returns it. */
   async function save(write: () => Promise<unknown>, done: string | null = null) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -66,12 +67,13 @@ function PersonPage({ personKey }: { personKey: string }) {
     setFailed(null);
     setSaved(null);
     try {
-      await write();
+      const result = await write();
+      const outcome = done ?? (typeof result === 'string' ? result : null);
       hapticSuccess();
       invalidateFinancialData(queryClient);
-      setSaved(done);
+      setSaved(outcome);
       // The button pressed may be gone after the refresh (an Undo is): say the outcome out loud.
-      if (done) AccessibilityInfo.announceForAccessibility(done);
+      if (outcome) AccessibilityInfo.announceForAccessibility(outcome);
     } catch (err) {
       hapticError();
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));
@@ -92,11 +94,17 @@ function PersonPage({ personKey }: { personKey: string }) {
   // name keeps the field open with what was typed; a saved one closes it.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   function saveName(name: string | null) {
-    const done = name && name.trim() ? 'Name saved.' : "Back to the bank's name.";
-    void save(async () => {
-      await peopleApi.renamePerson(personKey, name);
+    if (name !== null && name.trim() === p?.label) { // unchanged: nothing to save
       setNameDraft(null);
-    }, done);
+      setFailed(null);
+      return;
+    }
+    void save(async () => {
+      const kept = await peopleApi.renamePerson(personKey, name);
+      setNameDraft(null);
+      // The server keeps the bank's name for one with nothing to see in it.
+      return name !== null && kept.label === name.trim() ? 'Name saved.' : "Back to the bank's name.";
+    });
   }
   const balance = !p ? '' : p.owedToUser > 0 ? `Owes you ${fmtCurrency(p.owedToUser)}`
     : p.owedToUser < 0 ? `You owe ${fmtCurrency(-p.owedToUser)}` : 'All settled';
@@ -105,6 +113,8 @@ function PersonPage({ personKey }: { personKey: string }) {
     <GlassScreen style={styles.root}>
       <ScrollView
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
+        // One tap reaches Save name and Cancel with the keyboard open, instead of only closing it.
+        keyboardShouldPersistTaps="handled"
         scrollIndicatorInsets={{ bottom: tabBar }}
         refreshControl={<AppRefreshControl refreshing={personQ.isRefetching} onRefresh={refresh} tintColor={c.primary} />}
       >
@@ -117,7 +127,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         ) : (
           <>
             {nameDraft === null ? (
-              <View style={styles.titleRow}>
+              <View key="title" style={styles.titleRow}>
                 <Text style={[typography.screenTitle, styles.grow, { color: c.ink }]} accessibilityRole="header">{p.label}</Text>
                 <Pressable
                   onPress={() => { setFailed(null); setNameDraft(p.label); }}
@@ -130,13 +140,18 @@ function PersonPage({ personKey }: { personKey: string }) {
                 </Pressable>
               </View>
             ) : (
-              <View>
+              // Its own key: reusing the title's view left "Name" announced as a heading.
+              <View key="rename" style={styles.renameForm}>
                 <Text style={[typography.labelS, { color: c.mutedInk }]}>Name</Text>
                 <TextInput
                   value={nameDraft}
                   onChangeText={setNameDraft}
                   maxLength={60}
                   autoFocus
+                  // A name is not a word to correct: "Bhai" became "dost".
+                  autoCorrect={false}
+                  spellCheck={false}
+                  autoCapitalize="words"
                   accessibilityLabel="Name"
                   returnKeyType="done"
                   onSubmitEditing={() => saveName(nameDraft)}
@@ -321,5 +336,6 @@ const styles = StyleSheet.create({
   // 44pt minimum touch target (Apple HIG).
   settle: { minHeight: 44, paddingHorizontal: spacing.md, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  renameForm: { marginBottom: spacing.sm },
   nameInput: { minHeight: 44, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md, marginTop: spacing.xs },
 });
