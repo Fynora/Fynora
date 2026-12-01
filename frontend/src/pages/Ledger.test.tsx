@@ -1752,6 +1752,20 @@ describe('Ledger — everything with one person (the person page)', () => {
     expect(searched().every((r) => r.personOf === ROW && r.payeeOf === undefined)).toBe(true);
   });
 
+  // Arriving from the person's page: their name was below the fold, under a question about someone else.
+  it('is the title of the page, with no question about anyone else above the list', async () => {
+    renderLedger(entry);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Payments with RAVI K' })).toBeInTheDocument();
+    expect(screen.getAllByText('Payments with RAVI K')).toHaveLength(1);
+    expect(screen.queryByTestId('quick-sort-card')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'See all waiting payments' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
+    expect(await screen.findByTestId('quick-sort-card')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /tells a story/ })).toBeInTheDocument();
+  });
+
   it('is named by what the person is called now', async () => {
     vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
     renderLedger(entry);

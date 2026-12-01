@@ -637,6 +637,16 @@ export default function Ledger() {
     setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir }));
   }
 
+  const showEveryone = (
+    <button
+      type="button"
+      onClick={() => setFilters((f) => ({ ...f, payeeOf: undefined, personOf: undefined, page: 0 }))}
+      className="text-sm text-primary underline"
+    >
+      Show everyone&apos;s payments
+    </button>
+  );
+
   return (
     <div className="space-y-5">
       {/* Page header -- eyebrow + headline, plus the hero illustration (a real asset now:
@@ -646,12 +656,22 @@ export default function Ledger() {
       <div className="flex items-start justify-between gap-6">
         <div className="max-w-md">
           <p className="text-2xs font-semibold uppercase tracking-widest text-muted mb-1">Transactions</p>
-          <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">
-            Every transaction <span className="text-primary">tells a story</span>
-          </h1>
-          <p className="text-sm text-muted mt-1">Search, categorize, and understand your spending better.</p>
+          {filters.personOf ? (
+            // Arrived from a person's page, so the page says whose payments these are.
+            <>
+              <h1 className="text-2xl md:text-3xl font-bold text-ink font-display break-words">{payeeHeading}</h1>
+              {showEveryone}
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">
+                Every transaction <span className="text-primary">tells a story</span>
+              </h1>
+              <p className="text-sm text-muted mt-1">Search, categorize, and understand your spending better.</p>
+            </>
+          )}
         </div>
-        <div className="hidden lg:flex items-center gap-3 flex-shrink-0">
+        <div className={filters.personOf ? 'hidden' : 'hidden lg:flex items-center gap-3 flex-shrink-0'}>
           <img src={transactionsHero} alt="" className="w-72 xl:w-80 h-auto flex-shrink-0" />
           <div className="bg-card border border-border rounded-xl2 shadow-card px-4 py-3 flex items-start gap-2 w-40 flex-shrink-0">
             <Sparkles size={15} className="text-primary flex-shrink-0 mt-0.5" />
@@ -759,23 +779,28 @@ export default function Ledger() {
       )}
 
       {/* Quick sort first: a few payee questions, biggest money first. The full per-row review
-          lists stay one click away, so nothing waiting becomes unreachable. */}
-      <QuickSortCard />
-      <div>
-        <button
-          type="button"
-          className="text-sm text-muted underline"
-          aria-expanded={showAllWaiting}
-          onClick={() => setShowAllWaiting((v) => !v)}
-        >
-          {showAllWaiting ? 'Hide waiting payments' : 'See all waiting payments'}
-        </button>
-      </div>
-      {showAllWaiting && (
+          lists stay one click away, so nothing waiting becomes unreachable. Not on a person's payments:
+          they are questions about other people, above the list that was asked for. */}
+      {!filters.personOf && (
         <>
-          <MerchantGroupReviewCard />
-          <CounterpartyGroupReviewCard />
-          <AskOnceCard />
+          <QuickSortCard />
+          <div>
+            <button
+              type="button"
+              className="text-sm text-muted underline"
+              aria-expanded={showAllWaiting}
+              onClick={() => setShowAllWaiting((v) => !v)}
+            >
+              {showAllWaiting ? 'Hide waiting payments' : 'See all waiting payments'}
+            </button>
+          </div>
+          {showAllWaiting && (
+            <>
+              <MerchantGroupReviewCard />
+              <CounterpartyGroupReviewCard />
+              <AskOnceCard />
+            </>
+          )}
         </>
       )}
 
@@ -860,16 +885,10 @@ export default function Ledger() {
           </div>
         </div>
 
-        {(filters.payeeOf || filters.personOf) && (
+        {filters.payeeOf && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium text-ink">{payeeHeading}</span>
-            <button
-              type="button"
-              onClick={() => setFilters((f) => ({ ...f, payeeOf: undefined, personOf: undefined, page: 0 }))}
-              className="text-primary underline"
-            >
-              Show everyone&apos;s payments
-            </button>
+            {showEveryone}
           </div>
         )}
 
