@@ -110,6 +110,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
         /** The type it carries now -- a changed type can change what reconciliation decides (a
          *  refund is linked by name only for an organisation), so the sweep re-reconciles that user. */
         com.finora.util.CounterpartyType getCounterpartyType();
+        /** The customer said who this payee is (V341): such a row gets its new key, never a new
+         *  derived type -- see {@link #rekeyCustomerTyped}. */
+        boolean getSetByCustomer();
     }
 
     /**
@@ -129,17 +132,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * and that is the behaviour wanted: typing a row the user cannot see is wasted work, and if one
      * is ever restored it re-enters this query still carrying a NULL version.
      *
-     * <p><b>A row whose type the customer set is never a candidate</b> ({@code
-     * counterpartyTypeSetByCustomer}, V341) -- the same role {@code category_manually_set} plays for
-     * the category columns. A version comparison alone would happily overwrite a human's answer.
+     * <p><b>A row whose type the customer set</b> ({@code counterpartyTypeSetByCustomer}, V341) is a
+     * candidate for its KEY only, and is written by {@link #rekeyCustomerTyped}: its type is a
+     * human's answer. Left out altogether, it kept the old key while the payee's new payments got the
+     * new one, and the customer was asked again about a payee they had answered.
      */
     @Query("""
             SELECT t.id AS id, t.description AS description, t.userId AS userId, t.counterpartyKey AS counterpartyKey,
-                   t.counterpartyType AS counterpartyType
+                   t.counterpartyType AS counterpartyType, t.counterpartyTypeSetByCustomer AS setByCustomer
             FROM Transaction t
             WHERE (t.counterpartyClassifierVersion IS NULL
                    OR t.counterpartyClassifierVersion < :version)
-              AND t.counterpartyTypeSetByCustomer = false
             """)
     List<CounterpartyBackfillRow> findRowsNeedingCounterpartyTyping(@Param("version") short version,
                                                                      Pageable pageable);
@@ -176,6 +179,22 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                  @Param("key") String key,
                                  @Param("version") short version,
                                  @Param("setByCustomer") boolean setByCustomer);
+
+    /**
+     * The same write for a row whose type the customer set: its key and version, never its type.
+     * Silent, as {@link #applyCounterpartyTyping} is, and for the same reasons.
+     *
+     * @return 0 when the row is gone or the customer went back to the automatic answer meanwhile; the
+     *         next pass finds it as an ordinary row
+     */
+    @Modifying
+    @Query("""
+            UPDATE Transaction t
+            SET t.counterpartyKey = :key, t.counterpartyClassifierVersion = :version
+            WHERE t.id = :id
+              AND t.counterpartyTypeSetByCustomer = true
+            """)
+    int rekeyCustomerTyped(@Param("id") UUID id, @Param("key") String key, @Param("version") short version);
 
     /**
      * Quick sort's "Stop asking about these": the rows keep their category and leave the review

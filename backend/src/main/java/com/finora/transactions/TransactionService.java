@@ -725,6 +725,7 @@ public class TransactionService {
         recordUserEdits(t, req);
         if (req.date() != null) t.setTxnDate(req.date());
         if (req.description() != null) {
+            boolean narrationChanged = !req.description().equals(t.getDescription());
             t.setDescription(req.description());
             // The counterparty is DERIVED from the narration, so editing the narration has to
             // re-derive it. Without this the row keeps whoever the old description named, and --
@@ -732,7 +733,13 @@ public class TransactionService {
             // never revisit it either, so the stale answer becomes permanent. Corrected here rather
             // than left to the sweep, since a user who has just retyped a description is the person
             // most likely to look at the result immediately.
-            t.applyCounterpartyTyping(req.description(), counterpartyAnswers(userId));
+            //
+            // Only when it changed, or was never typed. A row typed under an older key rule belongs to
+            // the sweep, which takes what the customer said about the payee along to the new key;
+            // re-keyed here by an edit of something else, it would leave that behind.
+            if (narrationChanged || t.getCounterpartyClassifierVersion() == null) {
+                t.applyCounterpartyTyping(req.description(), counterpartyAnswers(userId));
+            }
         }
         if (req.merchant() != null) t.setMerchant(req.merchant());
         if (req.amount() != null) {
