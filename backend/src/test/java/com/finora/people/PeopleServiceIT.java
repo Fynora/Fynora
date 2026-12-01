@@ -365,6 +365,41 @@ class PeopleServiceIT extends AbstractIntegrationTest {
 
     // ---- Part 8: rename a person ----
 
+    /** People Part 9: which payment the person page's "Show all payments" is asked from. */
+    @Test
+    void aPersonsPageNamesTheirNewestPaymentInAnAccountTheUserStillHas() {
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isNull();
+        Transaction older = txn(Transaction.Type.EXPENSE, 100, "vpa:friend.k", null);
+        older.setTxnDate(month.atDay(1).minusDays(9));
+        transactionRepository.save(older);
+        txn(Transaction.Type.EXPENSE, 100, "vpa:other.k", null);
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isEqualTo(older.getId());
+        Transaction newest = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isEqualTo(newest.getId());
+
+        // A closed account's payments are not on the list, so they are not a way to it either.
+        Account closing = new Account();
+        closing.setUserId(userId);
+        closing.setName("Closing");
+        closing.setAccountType(Account.Type.SAVINGS);
+        closing.setBalance(BigDecimal.ONE);
+        UUID closingId = accountRepository.save(closing).getId();
+        Transaction inClosing = txn(Transaction.Type.EXPENSE, 100, "vpa:friend.k", null);
+        inClosing.setAccountId(closingId);
+        inClosing.setTxnDate(month.atDay(2));
+        transactionRepository.save(inClosing);
+        accountRepository.deleteById(closingId);
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isEqualTo(newest.getId());
+
+        transactionRepository.deleteById(older.getId());
+        transactionRepository.deleteById(newest.getId());
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isNull();
+
+        // A key that can hold several people: the list would be empty, so there is no way to it.
+        txn(Transaction.Type.EXPENSE, 100, "cut:abc", null);
+        assertThat(people.person(userId, "cut:abc").paymentTxnId()).isNull();
+    }
+
     private Transaction named(Transaction.Type type, int amount, String key, String merchant) {
         Transaction t = txn(type, amount, key, null);
         t.setMerchant(merchant);

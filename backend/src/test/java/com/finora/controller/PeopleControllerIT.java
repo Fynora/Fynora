@@ -459,6 +459,24 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(data.get("label").asText()).isNotBlank();
     }
 
+    /** People Part 9, over HTTP: the person page's own answer opens the list of everything with them. */
+    @Test
+    void aPersonsPageOpensEveryPaymentWithThem() throws Exception {
+        User user = createUser();
+        Transaction sent = txn(user, Transaction.Type.EXPENSE, 2000, "vpa:friend.k");
+        Transaction received = txn(user, Transaction.Type.INCOME, 500, "vpa:friend.k");
+        txn(user, Transaction.Type.EXPENSE, 900, "vpa:other.k");
+
+        String from = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("paymentTxnId").asText();
+        ResponseEntity<String> list = restTemplate.exchange("/api/v1/transactions?personOf=" + from, HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class);
+
+        assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        mapper.readTree(list.getBody()).get("data").get("content").forEach(t -> ids.add(t.get("id").asText()));
+        assertThat(ids).containsExactlyInAnyOrder(sent.getId().toString(), received.getId().toString());
+    }
+
     @Test
     void aWeakKeyNamesNoPersonAndAnotherUsersTransactionIs404() {
         User user = createUser();

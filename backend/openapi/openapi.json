@@ -2476,6 +2476,15 @@
                             "type": "string",
                             "format": "uuid"
                         }
+                    },
+                    {
+                        "name": "personOf",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "responses": {
@@ -28881,6 +28890,10 @@
                     },
                     "bankLabel": {
                         "type": "string"
+                    },
+                    "paymentTxnId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },

@@ -77,10 +77,12 @@ public class TransactionController {
             @RequestParam(required = false) UUID after,
             // Only the payments to this transaction's payee that Quick sort's "See all N" counts.
             // See TransactionDto.FilterRequest.
-            @RequestParam(required = false) UUID payeeOf
+            @RequestParam(required = false) UUID payeeOf,
+            // Every payment with this transaction's person, both ways. See TransactionDto.FilterRequest.
+            @RequestParam(required = false) UUID personOf
     ) {
         var filter = new TransactionDto.FilterRequest(accountId, categoryId, type, status, dateFrom, dateTo,
-                amountMin, amountMax, keyword, page, size, sortField, sortDir, international, after, payeeOf);
+                amountMin, amountMax, keyword, page, size, sortField, sortDir, international, after, payeeOf, personOf);
         return ApiResponse.ok(transactionService.search(currentUser.id(), filter));
     }
 

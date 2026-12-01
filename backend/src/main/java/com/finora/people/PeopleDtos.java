@@ -82,10 +82,11 @@ public final class PeopleDtos {
     public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {}
 
     /** {@code bankLabel}: the bank's name for them while the user has given one (label is then the user's);
-     *  null otherwise. */
+     *  null otherwise. {@code paymentTxnId}: their newest payment in an account the user still has, for the
+     *  list of every payment with them (TransactionDto.FilterRequest {@code personOf}); null with none. */
     public record PersonDetailDto(String personKey, String label, BigDecimal owedToUser, LocalDate since,
                                   boolean family, List<TimelineItem> timeline, List<SplitRuleDto> rules,
-                                  String bankLabel) {}
+                                  String bankLabel, UUID paymentTxnId) {}
 
     public record PersonSettingsRequest(@NotBlank @Size(max = 200) String personKey, boolean family) {}
 
