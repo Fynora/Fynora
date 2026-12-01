@@ -111,7 +111,7 @@ Keep `aRowFlaggedBetweenDiscoveryAndWriteIsNotOverwritten` unchanged. Add `aFlag
 
 **Files:** Modify `backend/src/main/java/com/finora/transactions/TransactionService.java:727`; test `CounterpartyAnswerWritersIT.java`.
 
-- [ ] **Step 1: Failing test** `savingAnEditWithTheSameNarrationKeepsAWeakKeysOneRowAnswer`: flagged row with stored key `name:old sunil` and an older version; update with the same description and a new note; type, flag and key unchanged. Keep the existing test that a changed narration re-derives.
+- [ ] **Step 1: Failing test** `savingAnEditWithTheSameNarrationKeepsTheCustomersAnswer`: flagged row with stored key `name:old sunil` and an older version; update with the same description and a new note; type, flag and key unchanged. Keep the existing test that a changed narration re-derives.
 - [ ] **Step 2: Run** `-Dit.test=CounterpartyAnswerWritersIT`. Expected: FAIL (flag cleared).
 - [ ] **Step 3: Implement:** call `applyCounterpartyTyping` only when the description differs from the stored one. Say in the comment that the sweep owns a key-rule change.
 - [ ] **Step 4: Run.** Expected: PASS.
