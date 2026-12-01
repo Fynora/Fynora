@@ -300,6 +300,12 @@ export function LedgerScreen() {
     }
   }
 
+  const everything = route.params?.everything;
+  if (everything !== undefined && everything !== consumedNonce) {
+    setConsumedNonce(everything);
+    clearAllFilters();
+  }
+
   // Loaded lazily: only fetched once, cheap, and the picker needs it the instant a row is tapped.
   const { data: categories = [], isPending: categoriesPending } = useQuery({
     queryKey: ['categories'],

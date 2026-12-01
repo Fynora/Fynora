@@ -226,7 +226,8 @@ export type AppTabParamList = {
   Home: { openAddTransaction?: boolean; nonce?: number } | undefined;
   // Params only ever set when arriving via a drill-through (Track C/C4); a normal tap on the
   // Transactions tab carries none and the screen shows everything, as always.
-  Transactions: { filters: LedgerDrillThroughFilters } | undefined;
+  // `everything` (a per-arrival nonce): every payment, whatever an earlier visit narrowed the tab to.
+  Transactions: { filters?: LedgerDrillThroughFilters; everything?: number } | undefined;
   // Params only ever set when arriving from "Re-import" on the Statement History screen; a normal
   // tap on the Import tab carries none and the screen starts at its upload step as always.
   Import:

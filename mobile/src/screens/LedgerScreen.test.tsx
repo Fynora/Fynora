@@ -22,7 +22,7 @@ import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 
 // Controllable stand-in for useRoute, same pattern ImportScreen.test.tsx uses for its own
 // reimport-arrival params (Track C/C4).
-let mockRouteParams: { filters?: LedgerDrillThroughFilters } | undefined;
+let mockRouteParams: { filters?: LedgerDrillThroughFilters; everything?: number } | undefined;
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: mockRouteParams }),
@@ -1122,6 +1122,39 @@ describe('drill-through filters (Track C/C4)', () => {
     await read('Bablu', Date.now() + 1000);
     expect(screen.getByLabelText('Clear filter: Payments to Bablu')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Clear filter: Payments to RAVI K')).toBeNull();
+  });
+
+  // Home's search and "See all" mean every payment: still narrowed to the last person, a search said
+  // a payment did not exist. A tap on the tab itself keeps the list as it was left.
+  it('arriving for everything drops what an earlier visit left on, once', async () => {
+    transactions.search.mockResolvedValue(page([]) as never);
+    mockRouteParams = { filters: filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: 1 }) };
+    const view = renderScreen();
+    const again = () => view.rerender(
+      <QueryClientProvider client={lastQueryClient}>
+        <ToastProvider>
+          <LedgerScreen />
+        </ToastProvider>
+      </QueryClientProvider>
+    );
+    await screen.findByLabelText('Clear filter: Payments with Ravi');
+    openFilters();
+    fireEvent.press(screen.getByLabelText('Show only international transactions'));
+    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
+
+    mockRouteParams = { everything: 2 };
+    again();
+
+    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ personOf: undefined, international: undefined })
+    ));
+    expect(screen.queryByLabelText('Clear filter: Payments with Ravi')).toBeNull();
+
+    // The same params stay on the tab: they are not a new arrival.
+    openFilters();
+    fireEvent.press(screen.getByLabelText('Show only international transactions'));
+    again();
+    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({ international: true })));
   });
 
   describe('everything with one person, from the person page', () => {

@@ -339,7 +339,7 @@ describe('Person: show all payments (people spec Part 9)', () => {
     );
     await userEvent.click(await screen.findByRole('link', { name: 'Show all payments' }));
 
-    expect(await screen.findByText('landed /app/transactions?person=txn-9 {"payee":"Friend K","incoming":false,"both":true}')).toBeInTheDocument();
+    expect(await screen.findByText('landed /app/transactions?person=txn-9 {"payee":"Friend K","incoming":false}')).toBeInTheDocument();
   });
 
   it('is not offered with no payment to show, or by an older server, which would list everyone', async () => {

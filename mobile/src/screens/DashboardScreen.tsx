@@ -507,15 +507,15 @@ export function DashboardScreen() {
         {/* Phase 5 (Low-Priority Polish). Ledger's own search box (LedgerScreen.tsx) already
             works -- "one tap away via Transactions tab" -- this is purely a shorter path to it
             from the screen people actually open first, not a second search implementation. No
-            query to seed: whoever taps this hasn't typed anything yet, so a plain navigate is
-            the whole job, same as every other tab-bar tap. */}
+            query to seed: whoever taps this hasn't typed anything yet. It asks for everything: the
+            tab keeps what an earlier visit narrowed it to, and a search must not look only there. */}
         <Pressable
           onPress={() => {
             trackNavSearch();
             // The destination as well as the search itself -- see the same pair in web's
             // TopBar.runSearch. Counting only the search leaves Transactions undercounted.
             trackNavigation('transactions', 'search');
-            navigation.navigate('Transactions');
+            navigation.navigate('Transactions', { everything: Date.now() });
           }}
           hitSlop={10}
           accessibilityRole="button"
@@ -736,7 +736,7 @@ export function DashboardScreen() {
           actionLabel={recentTxns.length > 0 ? 'See all' : undefined}
           actionAccessibilityLabel="See all transactions"
           onAction={recentTxns.length > 0
-            ? () => { trackNavigation('transactions', 'contextual'); navigation.navigate('Transactions'); }
+            ? () => { trackNavigation('transactions', 'contextual'); navigation.navigate('Transactions', { everything: Date.now() }); }
             : undefined}
         />
         <View style={styles.cardBody}>

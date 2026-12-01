@@ -632,7 +632,14 @@ export default function Ledger() {
     }
   }
 
+  /** The person or payee goes from the address too: left there, a reload or Back from someone's page
+   *  brought them back. */
+  function leavePayeeAddress() {
+    if (urlFilters.payeeOf || urlFilters.personOf) void navigate('/app/transactions');
+  }
+
   function clearFilters() {
+    leavePayeeAddress();
     setKeywordInput('');
     setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir }));
   }
@@ -640,7 +647,10 @@ export default function Ledger() {
   const showEveryone = (
     <button
       type="button"
-      onClick={() => setFilters((f) => ({ ...f, payeeOf: undefined, personOf: undefined, page: 0 }))}
+      onClick={() => {
+        setFilters((f) => ({ ...f, payeeOf: undefined, personOf: undefined, page: 0 }));
+        leavePayeeAddress();
+      }}
       className="text-sm text-primary underline"
     >
       Show everyone&apos;s payments
@@ -753,7 +763,8 @@ export default function Ledger() {
           </KpiEntrance>
           <KpiEntrance index={3} reduceMotion={prefersReducedMotion}>
             <KpiCard
-              label="This Month"
+              // Never narrowed by the list: under a person's name it read as the month with them.
+              label={filters.personOf ? 'This Month (everyone)' : 'This Month'}
               value={fmt(monthSpend)}
               icon={PiggyBank}
               iconBg="bg-accent-blue-bg"

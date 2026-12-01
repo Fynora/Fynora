@@ -1733,7 +1733,7 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
 describe('Ledger — everything with one person (the person page)', () => {
   const ROW = '5f0c1a2b-0000-4000-8000-000000000002';
   const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
-  const entry = { pathname: '/app/transactions', search: `?person=${ROW}`, state: { payee: 'RAVI K', both: true } };
+  const entry = { pathname: '/app/transactions', search: `?person=${ROW}`, state: { payee: 'RAVI K' } };
 
   beforeEach(() => {
     vi.mocked(peopleApi.personOf).mockReset().mockRejectedValue(new Error('404'));
@@ -1787,6 +1787,35 @@ describe('Ledger — everything with one person (the person page)', () => {
 
     expect(screen.queryByText('Payments with RAVI K')).not.toBeInTheDocument();
     await waitFor(() => expect(searched()[searched().length - 1]?.personOf).toBeUndefined());
+  });
+
+  // Left in the address, the person came back on a reload, or on Back from someone's page.
+  it.each(["Show everyone's payments", 'Clear all filters'])('%s takes the person out of the address, and Back returns to them', async (name) => {
+    function Where() {
+      const l = useLocation();
+      const navigate = useNavigate();
+      return <button type="button" onClick={() => void navigate(-1)}>{`at ${l.pathname}${l.search}`}</button>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[entry]}><Where /><Ledger /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Payments with RAVI K');
+    await userEvent.click(name === 'Clear all filters' ? screen.getByTitle(name) : screen.getByRole('button', { name }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'at /app/transactions' }));
+    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
+    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ personOf: ROW }));
+  });
+
+  it('says that This Month still counts everyone', async () => {
+    renderLedger(entry);
+    await screen.findByText('Payments with RAVI K');
+    expect(await screen.findByText('This Month (everyone)')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
+    expect(await screen.findByText('This Month')).toBeInTheDocument();
   });
 
   // The page stays mounted between its own links, so the list must follow the address: a search from

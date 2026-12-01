@@ -168,7 +168,7 @@ function PersonPage({ personKey }: { personKey: string }) {
             {p.paymentTxnId && (
               <Link
                 to={`/app/transactions?person=${encodeURIComponent(p.paymentTxnId)}`}
-                state={{ payee: p.label, incoming: false, both: true } satisfies SeeAllState}
+                state={{ payee: p.label, incoming: false } satisfies SeeAllState}
                 onClick={() => trackNavigation('transactions', 'contextual')}
                 className="inline-block mt-2 text-sm font-medium text-primary underline"
               >

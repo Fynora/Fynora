@@ -691,7 +691,7 @@ describe('search entry point (Phase 5)', () => {
     renderScreen();
     fireEvent.press(await screen.findByLabelText('Search transactions'));
 
-    expect(navigate).toHaveBeenCalledWith('Transactions');
+    expect(navigate).toHaveBeenCalledWith('Transactions', { everything: expect.any(Number) });
   });
 });
 
@@ -1839,7 +1839,7 @@ describe('Recent Transactions rows (card redesign)', () => {
     navigate.mockClear();
     renderScreen();
     fireEvent.press(await screen.findByRole('button', { name: 'See all transactions' }));
-    expect(navigate).toHaveBeenCalledWith('Transactions');
+    expect(navigate).toHaveBeenCalledWith('Transactions', { everything: expect.any(Number) });
   });
 
   it('does not offer See all when there is nothing more to see', async () => {

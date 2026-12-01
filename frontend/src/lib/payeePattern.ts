@@ -47,6 +47,4 @@ export function seeAllHref(anchorTransactionId: string): string {
 export interface SeeAllState {
   payee: string;
   incoming: boolean;
-  /** Sent and received: "with" the person (the person page's Show all payments). */
-  both?: boolean;
 }
