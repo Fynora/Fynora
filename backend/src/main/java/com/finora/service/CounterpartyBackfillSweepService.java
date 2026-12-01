@@ -104,6 +104,15 @@ public class CounterpartyBackfillSweepService {
         this.counterpartyAnswerRepository = repository;
     }
 
+    /** Setter-injected for the same reason. Unset means nothing beyond the two repositories above is
+     *  carried to a new key. */
+    private PayeeKeyCarry carry;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCarry(PayeeKeyCarry carry) {
+        this.carry = carry;
+    }
+
     private com.finora.util.CounterpartyAnswers answersFor(UUID userId,
                                                           java.util.Map<UUID, com.finora.util.CounterpartyAnswers> cache) {
         if (counterpartyAnswerRepository == null) return com.finora.util.CounterpartyAnswers.NONE;
@@ -161,31 +170,61 @@ public class CounterpartyBackfillSweepService {
         Set<UUID> retypedUsers = new LinkedHashSet<>();
         java.util.Map<UUID, com.finora.util.CounterpartyAnswers> answersByUser = new java.util.HashMap<>();
         transactionTemplate.executeWithoutResult(tx -> {
+            // (user, old key) -> the new keys its rows took in this pass.
+            java.util.Map<Payee, java.util.Set<String>> rekeyed = new java.util.LinkedHashMap<>();
             for (CounterpartyBackfillRow row : candidates) {
                 try {
                     CounterpartyTyping typing = CounterpartyTyping.of(row.getDescription());
+                    String oldKey = row.getCounterpartyKey();
+                    // Nothing the customer said is taken to a key that names no one (a cut UPI id,
+                    // say): it is never read there, and would only be clutter.
+                    boolean movesToAPayee = oldKey != null && !oldKey.isBlank() && typing.key() != null
+                            && !typing.key().equals(oldKey)
+                            && com.finora.util.CounterpartyIdentity.identifiesOnePayee(typing.key());
+                    // The answer first, so this row and the rest of the page read it on the new key.
+                    if (movesToAPayee && carry != null && carry.answer(row.getUserId(), oldKey, typing.key())) {
+                        answersByUser.remove(row.getUserId());
+                        retypedUsers.add(row.getUserId());
+                    }
                     // A row re-keyed onto a payee the customer answered takes that answer.
                     var answered = answersFor(row.getUserId(), answersByUser).forKey(typing.key());
                     com.finora.util.CounterpartyType type = answered.orElse(typing.type());
-                    int updated = transactionRepository.applyCounterpartyTyping(
-                            row.getId(), type, typing.key(), typing.version(), answered.isPresent());
+                    int updated;
+                    if (row.getSetByCustomer()) {
+                        // The customer's own type stays, unless the payee it now belongs to has an
+                        // answer of its own: one payee, one answer.
+                        updated = transactionRepository.rekeyCustomerTyped(row.getId(), typing.key(), typing.version());
+                        type = answered.orElse(row.getCounterpartyType());
+                        if (updated > 0 && type != row.getCounterpartyType()) {
+                            transactionRepository.stampCounterpartyAnswerOnRow(
+                                    row.getUserId(), row.getId(), type, java.time.Instant.now());
+                        }
+                    } else {
+                        updated = transactionRepository.applyCounterpartyTyping(
+                                row.getId(), type, typing.key(), typing.version(), answered.isPresent());
+                    }
                     if (updated > 0) counts[0]++; else counts[1]++;
                     if (updated > 0 && row.getCounterpartyType() != type) retypedUsers.add(row.getUserId());
                     // A remembered sender (Plan 2) is keyed on the old key; without this, every
                     // payment from that sender would silently drop back to "not counted".
-                    String oldKey = row.getCounterpartyKey();
                     if (updated > 0 && oldKey != null && !oldKey.isBlank() && typing.key() != null
                             && !typing.key().equals(oldKey)) {
                         // A new key can change what reconciliation concludes too: the user's own
                         // UPI id is only recognised once it is read whole (rule 2a').
                         retypedUsers.add(row.getUserId());
-                        // Not to a key that names no one (a cut UPI id, say): a sender rule or a
-                        // learned category there is never read, and would only be clutter.
-                        if (com.finora.util.CounterpartyIdentity.identifiesOnePayee(typing.key())) {
+                        if (movesToAPayee) {
                             senderInflowRuleRepository.carryToNewKey(row.getUserId(), oldKey, typing.key());
                             // Same for a learned category (a user's correction or the AI resolution
                             // cache): left behind, the sender's next import loses what the user taught.
                             categoryResolutionRepository.carryToNewKey(row.getUserId(), oldKey, typing.key());
+                            if (carry != null) {
+                                carry.loansOfPayment(row.getUserId(), row.getId(), oldKey, typing.key());
+                                // Once per pair of keys and pass: these copy, so once is enough.
+                                if (rekeyed.computeIfAbsent(new Payee(row.getUserId(), oldKey), k -> new java.util.TreeSet<>())
+                                        .add(typing.key())) {
+                                    carry.settings(row.getUserId(), oldKey, typing.key());
+                                }
+                            }
                         }
                     }
                 } catch (RuntimeException e) {
@@ -199,6 +238,7 @@ public class CounterpartyBackfillSweepService {
                             row.getId(), e.toString());
                 }
             }
+            if (carry != null) rekeyed.forEach((payee, newKeys) -> carry.theRestOnceEmpty(payee.userId(), payee.key(), newKeys));
         });
 
         // A new type can change what reconciliation concludes -- a merchant's credit typed PERSON is
@@ -232,6 +272,8 @@ public class CounterpartyBackfillSweepService {
         boolean drained = candidates.size() < batchSize && counts[2] == 0;
         return new Result(counts[0], counts[1], counts[2], drained);
     }
+
+    private record Payee(UUID userId, String key) {}
 
     /**
      * @param typed   rows given a counterparty answer by this pass
