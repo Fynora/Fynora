@@ -620,7 +620,7 @@ describe('money with people', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Who owes me? 2 people' }));
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 900 }));
     fireEvent.press(screen.getByRole('button', { name: 'Friend K owes you ₹500' }));
-    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:friend.k' } });
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:friend.k' }, initial: false });
   });
 
   it('shows the shares expected in under Coming up', async () => {

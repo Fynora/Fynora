@@ -2508,7 +2508,7 @@ describe('money with people, from the detail sheet', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('Flatmate share'));
     fireEvent.press(await screen.findByRole('button', { name: 'See Flatmate A' }));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' } });
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' }, initial: false });
     await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
   });
 });

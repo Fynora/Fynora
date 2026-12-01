@@ -360,7 +360,9 @@ export function InsightsScreen() {
   // Not tracked: a person's page is not a navigation-taxonomy destination, and trackNavigation
   // drops anything outside it.
   function openPerson(personKey: string) {
-    navigation.navigate('More', { screen: 'Person', params: { personKey } });
+    // initial: false keeps the More menu underneath when the tab was never opened: without it the
+    // person is the stack's only screen, with no way back to the menu.
+    navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
   }
 
   // "Paid for something": that day's payments, to give this one a category. By date alone: the

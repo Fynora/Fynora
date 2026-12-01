@@ -897,7 +897,9 @@ export function LedgerScreen() {
           onSplit={() => { setViewingDetail(null); setPickingShare({ mode: 'credit', transaction: viewingDetail }); }}
           onOpenPerson={(personKey) => {
             setViewingDetail(null);
-            navigation.navigate('More', { screen: 'Person', params: { personKey } });
+            // initial: false keeps the More menu underneath when the tab was never opened: without it the
+            // person is the stack's only screen, with no way back to the menu.
+            navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
           }}
         />
       ) : null}
