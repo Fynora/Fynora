@@ -86,10 +86,12 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   const [who, setWho] = useState<CounterpartyWho | null | undefined>(undefined);
 
   function load(skip: number, first: boolean) {
+    // From when it was asked, not answered: a rename in between is newer than these names.
+    const askedAt = Date.now();
     (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
       .then((b) => {
         setBatch(b);
-        setLoadedAt(Date.now());
+        setLoadedAt(askedAt);
         setIndex(0);
         setAnsweredInBatch(0);
         setRestStopped(false);

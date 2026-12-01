@@ -396,6 +396,17 @@ describe('QuickSortPanel', () => {
       expect(await screen.findByText('Friend K')).toBeOnTheScreen();
     });
 
+    it('a rename made while the questions were still loading is not lost', async () => {
+      let answer: (b: QuickSortBatch) => void = () => {};
+      tx.quickSort.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const { personRead } = renderOpen();
+      await personRead('vpa:first', 'Bablu', Date.now() + 1);
+      await new Promise((r) => setTimeout(r, 20));
+      await act(async () => { answer(two()); }); // read by the server before the rename
+
+      expect(await screen.findByText('Bablu')).toBeOnTheScreen();
+    });
+
     it('keeps its own name against an older read of that person, and against anyone else', async () => {
       tx.quickSort.mockResolvedValue(two());
       const { personRead } = renderOpen();

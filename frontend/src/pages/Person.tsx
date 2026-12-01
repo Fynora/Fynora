@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import { peopleApi, type PersonTimelineItem } from '../api/endpoints';
+import { peopleApi, type PersonTimelineItem, type PersonRef } from '../api/endpoints';
 import { Button, FinoraCard, SectionHeader, Skeleton } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { dayMonth, rupees, serverMessage } from '../lib/people';
@@ -81,6 +81,9 @@ function PersonPage({ personKey }: { personKey: string }) {
     setSaved(null);
     try {
       const kept = await peopleApi.renamePerson(personKey, name);
+      // Transactions narrowed to this person, gone back to from here, opens with the new name.
+      queryClient.setQueriesData<PersonRef>({ queryKey: ['people', 'of-payment'] },
+        (known) => (known?.personKey === kept.personKey ? kept : known));
       refreshFigures();
       void queryClient.invalidateQueries({ queryKey: ['people'] });
       setNameDraft(null);

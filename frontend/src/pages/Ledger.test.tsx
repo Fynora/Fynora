@@ -49,7 +49,7 @@ vi.mock('../api/endpoints', () => ({
   peopleApi: {
     billShares: vi.fn().mockResolvedValue([]),
     paymentPeople: vi.fn().mockRejectedValue(new Error('404')),
-    person: vi.fn(),
+    personOf: vi.fn(),
     link: vi.fn(), suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: vi.fn(),
     spendingAdjustments: vi.fn().mockResolvedValue({ notSpending: [], sharedByBill: {} }),
   },
@@ -1587,7 +1587,7 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
   const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
 
   beforeEach(() => {
-    vi.mocked(peopleApi.person).mockReset().mockRejectedValue(new Error('404'));
+    vi.mocked(peopleApi.personOf).mockReset().mockRejectedValue(new Error('404'));
     vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
       content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
     });
@@ -1672,56 +1672,45 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
     expect(await screen.findByText('Payments from RAVI K')).toBeInTheDocument();
   });
 
-  // Going back here after renaming the person: the link's name is from before the rename.
-  it('takes the name the rows carry now, over the one in the link', async () => {
-    vi.mocked(transactionsApi.search).mockResolvedValue({
-      content: [txn({ personName: 'Bablu' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
+  // Back, or a reload, keeps the name the link was made with: from before a rename, or one taken back since.
+  it('shows what that person is called now, over the name in the link', async () => {
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
     renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
 
     expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
-    expect(screen.queryByText('Payments to RAVI K')).not.toBeInTheDocument();
+    expect(peopleApi.personOf).toHaveBeenCalledWith(PAYEE_ROW);
   });
 
-  // After a reload nothing on the page but the link knows a name, and the link's can be one the
-  // customer has since taken back.
-  it("asks for the person's name now when the rows carry none, so an old name in the link goes", async () => {
-    vi.mocked(peopleApi.person).mockResolvedValue({ personKey: 'vpa:ravi', label: 'RAVI K' } as never);
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`,
-      state: { payee: 'Bablu', payeeKey: 'vpa:ravi' } });
+  it('keeps that name while another page of the list loads', async () => {
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
+    vi.mocked(transactionsApi.search).mockImplementation((r) => (r.page ?? 0) > 0 || r.after !== undefined
+      ? new Promise(() => {})
+      : Promise.resolve({ content: [txn({ personName: 'Bablu' })], page: 0, size: 10, totalElements: 14, totalPages: 2 }));
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
+    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
 
-    expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
-    expect(peopleApi.person).toHaveBeenCalledWith('vpa:ravi');
+    await userEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+
+    await waitFor(() => expect(searched().some((r) => (r.page ?? 0) > 0 || r.after !== undefined)).toBe(true));
+    expect(screen.getByText('Payments to Bablu')).toBeInTheDocument();
   });
 
   it('keeps the name in the link when the person cannot be read', async () => {
-    vi.mocked(peopleApi.person).mockRejectedValue(new Error('500'));
-    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`,
-      state: { payee: 'RAVI K', payeeKey: 'vpa:ravi' } });
+    vi.mocked(peopleApi.personOf).mockRejectedValue(new Error('422'));
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
 
-    await waitFor(() => expect(peopleApi.person).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(peopleApi.personOf).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Payments to RAVI K')).toBeInTheDocument();
   });
 
-  it('does not ask when the rows carry the name, or the link names no person, or the list is everyone', async () => {
-    vi.mocked(transactionsApi.search).mockResolvedValue({
-      content: [txn({ personName: 'Bablu' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    const first = renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`,
-      state: { payee: 'RAVI K', payeeKey: 'vpa:ravi' } });
-    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
+  it('does not ask when the link carried no name, or the list is everyone', async () => {
+    const first = renderLedger(`/app/transactions?payee=${PAYEE_ROW}`);
+    expect(await screen.findByText("One payee's payments")).toBeInTheDocument();
     first.unmount();
-
-    vi.mocked(transactionsApi.search).mockResolvedValue({
-      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
-    });
-    const second = renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
-    expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
-    second.unmount();
     renderLedger();
     await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
 
-    expect(peopleApi.person).not.toHaveBeenCalled();
+    expect(peopleApi.personOf).not.toHaveBeenCalled();
   });
 
   it('still says it is one payee when the link carried no name (a reload, a pasted link)', async () => {

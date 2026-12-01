@@ -32,9 +32,10 @@ function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   };
 }
 
-function show(path = '/app/people/vpa%3Afriend.k') {
+function show(path = '/app/people/vpa%3Afriend.k',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes><Route path="/app/people/:personKey" element={<Person />} /></Routes>
       </MemoryRouter>
@@ -223,6 +224,22 @@ describe('Person: rename (people spec Part 8)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
     await userEvent.type(screen.getByLabelText('Name'), ' S{Enter}');
     await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Friend K S'));
+  });
+
+  // Transactions' "See all" heading, gone back to after this, would otherwise show the old name first.
+  it('a saved name is already known to a list of that person\'s payments, and to no one else\'s', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['people', 'of-payment', 'txn-1'], { personKey: 'vpa:friend.k', label: 'Friend K' });
+    client.setQueryData(['people', 'of-payment', 'txn-2'], { personKey: 'vpa:other', label: 'Other' });
+    show(undefined, client);
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), 'Kiran');
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+
+    await waitFor(() => expect(client.getQueryData(['people', 'of-payment', 'txn-1']))
+      .toEqual({ personKey: 'vpa:friend.k', label: 'Kiran' }));
+    expect(client.getQueryData(['people', 'of-payment', 'txn-2'])).toEqual({ personKey: 'vpa:other', label: 'Other' });
   });
 
   it('while renamed, it shows the bank\'s name and offers to go back to it', async () => {

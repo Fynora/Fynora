@@ -420,20 +420,18 @@ export default function Ledger() {
     enabled: !waitingForUrlCategory,
   });
   // The link's name can be from before a rename, or one taken back since (Back keeps it, and so does a
-  // reload). The name the rows carry comes first; rows that carry none say only that the customer has
-  // given none, so the person is asked for what they are called now. Until that answers, or if it
-  // fails, the link's name stands.
-  const payeeRow = isPlaceholderData ? undefined : listData?.content[0];
-  const payeeKey = activeFilters.payeeOf ? seeAll?.payeeKey : undefined;
+  // reload), so this asks what the payment's person is called now. Until that answers, or if it fails
+  // (a payee that is not one person), the link's name stands.
+  const linkedPayee = typeof seeAll?.payee === 'string' ? seeAll.payee.trim() : '';
+  const payeeOf = activeFilters.payeeOf;
   const { data: payeePerson } = useQuery({
-    queryKey: ['people', 'person', payeeKey ?? ''],
-    queryFn: () => peopleApi.person(payeeKey ?? ''),
-    enabled: !!payeeKey && !!payeeRow && !payeeRow.personName,
+    queryKey: ['people', 'of-payment', payeeOf],
+    queryFn: () => peopleApi.personOf(payeeOf ?? ''),
+    enabled: !!payeeOf && !!linkedPayee,
     staleTime: 0,
     retry: false,
   });
-  const linkedPayee = typeof seeAll?.payee === 'string' ? seeAll.payee.trim() : '';
-  const payeeName = payeeRow?.personName || (payeeKey && payeePerson?.label) || linkedPayee;
+  const payeeName = linkedPayee && (payeePerson?.label || linkedPayee);
   const payeeHeading = payeeName ? `Payments ${seeAll?.incoming ? 'from' : 'to'} ${payeeName}` : "One payee's payments";
   // A held query is not "loading" to react-query, and it can still hand back a cached page for the
   // filters as they are before the category lands (an earlier visit's, say) -- the very list this
