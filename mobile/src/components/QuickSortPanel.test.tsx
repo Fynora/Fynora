@@ -354,6 +354,83 @@ describe('QuickSortPanel', () => {
     expect(StyleSheet.flatten(chipOf('Dining').props.style).opacity).toBeUndefined();
   });
 
+  // The Category review panel stays mounted under the person page: a rename there must reach it
+  // without loading the questions again, which would lose the customer's place.
+  describe('a person renamed while the panel stays open', () => {
+    function renderOpen() {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const onSeeAll = jest.fn();
+      render(
+        <QueryClientProvider client={queryClient}>
+          <QuickSortPanel onSeeAll={onSeeAll} />
+        </QueryClientProvider>
+      );
+      /** What the person page leaves in the cache: its data for this person, read at `at`. */
+      const personRead = (key: string, label: string, at = Date.now() + 1000) =>
+        act(async () => { queryClient.setQueryData(['people', 'person', key], { personKey: key, label }, { updatedAt: at });
+          await new Promise((r) => setTimeout(r, 20)); // react-query tells its watchers on a later tick
+        });
+      return { personRead, onSeeAll };
+    }
+
+    const two = () => batch([
+      question({ id: 'vpa:first|EXPENSE', payee: 'FIRST PAYEE' }),
+      question({ id: 'vpa:friend|EXPENSE', anchorTransactionId: 'txn-2', payee: 'FRIEND K' }),
+    ]);
+
+    it('shows the new name on the same question, with no reload', async () => {
+      tx.quickSort.mockResolvedValue(two());
+      const { personRead } = renderOpen();
+      await screen.findByText('FIRST PAYEE');
+      fireEvent.press(screen.getByText('Skip for now'));
+      await screen.findByText('FRIEND K');
+
+      await personRead('vpa:friend', 'Bablu');
+
+      expect(await screen.findByText('Bablu')).toBeOnTheScreen();
+      expect(screen.queryByText('FRIEND K')).toBeNull();
+      expect(screen.getByText('2 of 2')).toBeOnTheScreen();
+      expect(tx.quickSort).toHaveBeenCalledTimes(1);
+
+      await personRead('vpa:friend', 'Friend K', Date.now() + 2000); // back to the bank's name
+      expect(await screen.findByText('Friend K')).toBeOnTheScreen();
+    });
+
+    it('keeps its own name against an older read of that person, and against anyone else', async () => {
+      tx.quickSort.mockResolvedValue(two());
+      const { personRead } = renderOpen();
+      await screen.findByText('FIRST PAYEE');
+
+      await personRead('vpa:first', 'Old name', Date.now() - 60_000);
+      await personRead('vpa:first|EXPENSE', 'Not a person key');
+      await personRead('vpa:fir', 'Someone else');
+
+      expect(screen.getByText('FIRST PAYEE')).toBeOnTheScreen();
+    });
+
+    it('the line about the last answer takes the new name too', async () => {
+      tx.quickSort.mockResolvedValue(two());
+      tx.quickSortAnswer.mockResolvedValue({ filed: 3, amount: 1240, remembered: true });
+      const { personRead } = renderOpen();
+      fireEvent.press(await screen.findByText('Groceries'));
+      expect(await screen.findByTestId('quick-sort-payoff')).toHaveTextContent(/remember this for FIRST PAYEE\.$/);
+
+      await personRead('vpa:first', 'Bablu');
+
+      await waitFor(() => expect(screen.getByTestId('quick-sort-payoff')).toHaveTextContent(/remember this for Bablu\.$/));
+      expect(screen.getByText('FRIEND K')).toBeOnTheScreen();
+    });
+
+    it("a one-row question, whose id holds no payee, keeps the bank's name", async () => {
+      tx.quickSort.mockResolvedValue(batch([question({ id: 'row:txn-1', payee: 'CUT NAME' })]));
+      const { personRead } = renderOpen();
+      await screen.findByText('CUT NAME');
+      await personRead('row:txn-1', 'Wrong');
+      await personRead('', 'Wrong');
+      expect(screen.getByText('CUT NAME')).toBeOnTheScreen();
+    });
+  });
+
   // Spec 2026-11-15-quick-sort-answer-payoff-design.md: the saved line says what the answer filed.
   it('says what the answer filed once the next question is up, and drops it on a skip', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});

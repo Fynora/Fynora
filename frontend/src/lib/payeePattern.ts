@@ -43,8 +43,16 @@ export function seeAllHref(anchorTransactionId: string): string {
   return `/app/transactions?payee=${encodeURIComponent(anchorTransactionId)}`;
 }
 
+/** The payee's key in a question's id ("key|direction"); undefined for a one-row question, which has none. */
+export function payeeKeyOf(questionId: string): string | undefined {
+  const bar = questionId.lastIndexOf('|');
+  return bar > 0 ? questionId.slice(0, bar) : undefined;
+}
+
 /** Link state for {@link seeAllHref}: the name and direction the Transactions page shows above the list. */
 export interface SeeAllState {
   payee: string;
   incoming: boolean;
+  /** The payee's key, so the heading follows a name changed on their person page; absent for one row. */
+  payeeKey?: string;
 }

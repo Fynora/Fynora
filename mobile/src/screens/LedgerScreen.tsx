@@ -34,6 +34,8 @@ import { TransactionDetailSheet } from './TransactionDetailSheet';
 import { BillPickerSheet } from '../components/people/BillPickerSheet';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { toUserMessage } from '../lib/apiError';
+import { payeeChip } from '../lib/payeePattern';
+import { usePersonLabel } from '../lib/personLabel';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { hapticError, hapticImpact, hapticSuccess } from '../lib/haptics';
 import { useDashboardKpis } from '../lib/useDashboardKpis';
@@ -252,6 +254,8 @@ export function LedgerScreen() {
   // "Clear" would have nothing to set to null (params themselves are the caller's, not this
   // screen's, to clear), and the stale params would simply reapply on the next render.
   const [activeDrillThrough, setActiveDrillThrough] = useState<LedgerDrillThroughFilters | null>(null);
+  // Quick sort's See all sets the nonce to the time it was pressed.
+  const renamedPayee = usePersonLabel(activeDrillThrough?.payeeKey, activeDrillThrough?.nonce ?? 0);
   const [consumedNonce, setConsumedNonce] = useState<number | null>(null);
   // A keyword arriving via drill-through (Insights' Top Merchant). It filters at once, with no
   // typing pause to wait for (setKeyword applies it immediately too): the search box and the
@@ -593,7 +597,10 @@ export function LedgerScreen() {
   // is shown rather than silently applied: a narrowed list with nothing on screen explaining why
   // reads as "the list is broken".
   const chips: ActiveFilterChip[] = [];
-  if (activeDrillThrough) chips.push({ key: 'arrived', label: activeDrillThrough.label, onClear: clearDrillThrough });
+  if (activeDrillThrough) {
+    const label = renamedPayee ? payeeChip(renamedPayee, !!activeDrillThrough.incoming) : activeDrillThrough.label;
+    chips.push({ key: 'arrived', label, onClear: clearDrillThrough });
+  }
   if (statusFilter !== 'ALL') {
     chips.push({ key: 'status', label: statusFilterLabel(statusFilter), onClear: () => setStatusFilter('ALL') });
   }

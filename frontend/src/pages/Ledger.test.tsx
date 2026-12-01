@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation, useNavigate, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -111,8 +111,10 @@ function txn(overrides: Partial<Transaction> = {}): Transaction {
   };
 }
 
-function renderLedger(entry: string | { pathname: string; search?: string; state?: unknown } = '/') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderLedger(
+  entry: string | { pathname: string; search?: string; state?: unknown } = '/',
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
@@ -1666,6 +1668,28 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
     renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K', incoming: true } });
 
     expect(await screen.findByText('Payments from RAVI K')).toBeInTheDocument();
+  });
+
+  // Going back here after renaming the person: the link's name is from before the rename.
+  it('takes the name the rows carry now, over the one in the link', async () => {
+    vi.mocked(transactionsApi.search).mockResolvedValue({
+      content: [txn({ personName: 'Bablu' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
+    });
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
+
+    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
+    expect(screen.queryByText('Payments to RAVI K')).not.toBeInTheDocument();
+  });
+
+  it("goes back to the bank's name after the given one is removed on the person page", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`,
+      state: { payee: 'Bablu', payeeKey: 'vpa:ravi' } }, client);
+    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
+
+    act(() => { client.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label: 'RAVI K' }); });
+
+    expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
   });
 
   it('still says it is one payee when the link carried no name (a reload, a pasted link)', async () => {

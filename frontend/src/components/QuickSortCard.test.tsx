@@ -142,7 +142,7 @@ describe('QuickSortCard pattern line', () => {
     );
     await userEvent.click(await screen.findByRole('button', { name: /14 payments since Aug/ }));
     await userEvent.click(screen.getByRole('link', { name: 'See all 14 in Transactions' }));
-    expect(await screen.findByText('landed ?payee=txn-1 {"payee":"RAVI K","incoming":false}')).toBeInTheDocument();
+    expect(await screen.findByText('landed ?payee=txn-1 {"payee":"RAVI K","incoming":false,"payeeKey":"vpa:sample"}')).toBeInTheDocument();
   });
 
   it('offers no See all link when every payment is listed', async () => {

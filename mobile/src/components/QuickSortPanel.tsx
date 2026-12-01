@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Card, SectionHeading } from './Card';
 import { CategoryPickerModal } from './CategoryPickerModal';
 import { QuickSortPattern } from './QuickSortPattern';
-import { patternLine } from '../lib/payeePattern';
+import { patternLine, payeeKeyOf } from '../lib/payeePattern';
+import { usePersonLabel } from '../lib/personLabel';
 import { payoffLine } from '../lib/quickSortPayoff';
 import { ProgressBar } from './dashboard/ProgressBar';
 import { transactionsApi } from '../api/endpoints';
@@ -79,7 +80,8 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   // nothing on screen saying the last one landed. Since spec 2026-11-15-quick-sort-answer-payoff-design.md
   // it also says what the answer filed and whether Fynora remembers the payee, and it stays above
   // "All sorted" and the Dashboard ending. Cleared by anything that is not a saved answer.
-  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ question: QuickSortQuestion; line: (payee: string) => string } | null>(null);
+  const [loadedAt, setLoadedAt] = useState(0);
   // "Who is this?" for the current question: undefined until picked, null for Not sure.
   const [who, setWho] = useState<CounterpartyWho | null | undefined>(undefined);
 
@@ -87,6 +89,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
       .then((b) => {
         setBatch(b);
+        setLoadedAt(Date.now());
         setIndex(0);
         setAnsweredInBatch(0);
         setRestStopped(false);
@@ -136,11 +139,18 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   // eslint-disable-next-line react-hooks/exhaustive-deps -- onLoaded is the screen's callback, not state
   useEffect(() => { if (dashboardFinished && index > 0) onLoaded?.(0); }, [dashboardFinished]);
 
+  // This panel can stay mounted under a person's page (Category review): a rename there shows here
+  // without loading the questions again, which would lose the place in them.
+  const asking = batch && index < asked ? batch.questions[index] : undefined;
+  const askingName = usePersonLabel(asking && payeeKeyOf(asking.id), loadedAt);
+  const savedName = usePersonLabel(saved ? payeeKeyOf(saved.question.id) : undefined, loadedAt);
+
   // Hidden only when the first batch found nothing waiting; a later empty batch (everything left
   // was skipped) still shows the end of the run.
   if (hidden !== false || !batch || !startTotal) return null;
 
-  const current: QuickSortQuestion | undefined = index < asked ? batch.questions[index] : undefined;
+  const current: QuickSortQuestion | undefined = asking && { ...asking, payee: askingName ?? asking.payee };
+  const lastSaved = saved?.line(savedName ?? saved.question.payee);
   const restOffered = batch.rest.questions > 0 && !restStopped;
   // Nothing left to ask, offer or come back to.
   const allSorted = !current && !restOffered && skipped === 0;
@@ -170,7 +180,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   async function answer(q: QuickSortQuestion, category: string) {
     setSaving(true);
     setError(null);
-    setLastSaved(null);
+    setSaved(null);
     // Sent only for a question that asked who, so a question without the step answers exactly as before.
     const whoArg = q.askWho ? [who ?? null] as const : [] as const;
     try {
@@ -183,10 +193,10 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       setAnsweredInBatch((n) => n + q.total);
       setIndex((i) => i + 1);
       setWho(undefined);
-      const line = payoffLine(result, category, q.payee, fmtCurrency);
-      setLastSaved(line);
+      const line = (payee: string) => payoffLine(result, category, payee, fmtCurrency);
+      setSaved({ question: q, line });
       // Announced here, once: iOS ignores accessibilityLiveRegion, and both would say it twice on Android.
-      AccessibilityInfo.announceForAccessibility(line);
+      AccessibilityInfo.announceForAccessibility(line(q.payee));
       invalidateFinancialData(queryClient);
     } catch {
       hapticError();
@@ -201,11 +211,11 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     setIndex((i) => i + 1);
     setWho(undefined);
     setError(null);
-    setLastSaved(null);
+    setSaved(null);
   }
 
   async function sortMore() {
-    setLastSaved(null);
+    setSaved(null);
     try {
       await transactionsApi.quickSortMore();
     } catch {
@@ -217,7 +227,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   function askSkippedAgain() {
     setSkipped(0);
     setError(null);
-    setLastSaved(null);
+    setSaved(null);
     load(0, false);
   }
 
@@ -225,7 +235,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     if (!batch) return;
     setSaving(true);
     setError(null);
-    setLastSaved(null);
+    setSaved(null);
     try {
       await transactionsApi.quickSortKeepRest(batch.rest.transactionIds);
       hapticSuccess();
