@@ -220,13 +220,18 @@ Fix
   carries do.
 - A loan entry with a payment follows that payment's new key.
 - Split rules, loan entries without a payment, and joins (both columns) move to the new key when the old
-  key has no rows left, deleted rows included. If a move would make a join loop or join a key to
+  key has no live rows left (the sweep never re-keys a deleted row, so counting those would mean never
+  moving). If a move would make a join loop or join a key to
   itself, the join is dropped: the key rule has made the two one payee. Its `who_type`, if any, is then
   saved as that key's answer unless it has one.
 - One old key splitting into two new ones leaves those rows where they are until the last row moves;
-  then they go to the key with the most rows, ties to the smaller key. Not exact, and logged by count
+  then they go to whichever of that pass's new keys has the most live rows, ties to the smaller key. Not exact, and logged by count
   only.
 - Only clear keys receive anything.
+- A payment imported between the rule change and the sweep already has the new key and the automatic
+  type. When an answer is carried, that key's rows are stamped with it.
+- Saving an edit whose narration did not change no longer re-derives the key (`TransactionService.update`
+  does today), or an edit in that window would drop the customer's answer.
 
 This has to be merged before the next `CounterpartyClassifier.VERSION` bump. A test fails if a table
 with a per-customer payee key is not in the sweep's list.
