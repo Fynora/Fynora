@@ -276,5 +276,7 @@ test.describe('Phase 10 — one user cannot see or shape another', () => {
     // user_financial_focus/user_checklist_events (first-login onboarding flow, V162) got the
     // same treatment by V165 for the same reason.
     // inflow_kinds/sender_inflow_rules (inflow kinds, V233) got the same treatment by V236_1.
+    // user_counterparty_answers (who a payee is, V341) got the same treatment by V345. The same
+    // list is also asserted on every pull request by backend UserForeignKeyDeleteRuleIT.
   });
 });
