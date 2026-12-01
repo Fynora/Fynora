@@ -537,9 +537,10 @@ public class PeopleService {
     @Transactional
     public PeopleDtos.PersonRefDto renamePerson(UUID userId, PeopleDtos.PersonNameRequest req) {
         if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
-        String name = req.displayName() == null ? null : req.displayName().strip();
-        if (name != null && name.isEmpty()) name = null;
-        if (name != null && (name.length() > 60 || name.codePoints().anyMatch(Character::isISOControl))) {
+        String name = PersonNames.trimmed(req.displayName());
+        // Saved unedited: still the bank's name, which must keep following the bank.
+        if (name != null && name.equals(bankLabel(userId, req.personKey()))) name = null;
+        if (name != null && (name.length() > 60 || !PersonNames.allowed(name))) {
             throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
         }
         oneWriteAtATime(userId);

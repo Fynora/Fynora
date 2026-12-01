@@ -42,13 +42,17 @@ function describe(item: PersonTimelineItem): string {
  * never asked "lent?" or "settle it?".
  */
 export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, 'Person'> }) {
+  // A fresh page per person: a name being typed, or a message, never carries from one to the next.
+  return <PersonPage key={route.params.personKey} personKey={route.params.personKey} />;
+}
+
+function PersonPage({ personKey }: { personKey: string }) {
   // Names and amounts of a real person's money: the same exposure the other money screens guard.
   usePreventScreenCapture();
   const c = useTheme();
   // The floating tab pill sits over this screen: room under the list, so the Family switch shows.
   const tabBar = useTabBarSpace();
   const queryClient = useQueryClient();
-  const { personKey } = route.params;
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey) });
   const [failed, setFailed] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);

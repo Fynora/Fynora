@@ -323,14 +323,22 @@ public class InsightsService {
         // Collectors.groupingBy as the DashboardService/BudgetService category-grouping bugs.
         // moverTxns, not txns: a card bill is paid to the card (or a bill-paying app), not spent at a
         // merchant, so it never answers "who did you spend the most with".
-        // People Part 8: a person the user renamed is named (and totalled) under that name.
+        // People Part 8: a person the user renamed is one group, named as they named them. Grouped by the
+        // person, not by the name: two people called "Rahul", or a shop of that name, are never added up.
         Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
+        java.util.function.Function<Transaction, String> givenKey = t ->
+                t.getCounterpartyKey() != null && givenNames.containsKey(t.getCounterpartyKey()) ? t.getCounterpartyKey() : null;
+        Map<String, BigDecimal> namedTotals = moverTxns.stream()
+                .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && givenKey.apply(t) != null)
+                .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(currentMonth))
+                .collect(Collectors.groupingBy(givenKey,
+                        Collectors.reducing(BigDecimal.ZERO, refunds::reportableAmount, BigDecimal::add)));
         Map<String, BigDecimal> merchantTotals = moverTxns.stream()
                 .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE) // a refund is not a merchant's spend
+                .filter(t -> givenKey.apply(t) == null)
                 .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(currentMonth))
                 .collect(Collectors.groupingBy(
-                        t -> Optional.ofNullable(t.getCounterpartyKey()).map(givenNames::get)
-                                .or(() -> Optional.ofNullable(t.getMerchant()).filter(s -> !s.isBlank()))
+                        t -> Optional.ofNullable(t.getMerchant()).filter(s -> !s.isBlank())
                                 .or(() -> Optional.ofNullable(t.getDescription()).filter(s -> !s.isBlank()))
                                 .orElse(UNKNOWN_MERCHANT),
                         Collectors.reducing(BigDecimal.ZERO, refunds::reportableAmount, BigDecimal::add)));
@@ -340,8 +348,9 @@ public class InsightsService {
         // word "Unknown") that never actually existed, rather than a real answer to "who did you
         // spend the most with". Excluded outright; if nothing else has a real name this month,
         // the sentence is omitted, not wrong.
-        InsightsDto.MerchantHighlight topMerchant = merchantTotals.entrySet().stream()
-                .filter(e -> !UNKNOWN_MERCHANT.equals(e.getKey()))
+        InsightsDto.MerchantHighlight topMerchant = java.util.stream.Stream.concat(
+                        merchantTotals.entrySet().stream().filter(e -> !UNKNOWN_MERCHANT.equals(e.getKey())),
+                        namedTotals.entrySet().stream().map(e -> Map.entry(givenNames.get(e.getKey()), e.getValue())))
                 .max(Map.Entry.comparingByValue())
                 .map(top -> new InsightsDto.MerchantHighlight(top.getKey(), top.getValue()))
                 .orElse(null);

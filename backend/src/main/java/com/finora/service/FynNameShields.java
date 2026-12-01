@@ -39,6 +39,14 @@ public class FynNameShields {
         this.transactionRepository = transactionRepository;
     }
 
+    /** Setter-injected so hand-built instances keep working. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
     public FynNameShield forUser(UUID userId) {
         return new FynNameShield(holderNames(userId), peopleNames(userId));
     }
@@ -58,8 +66,25 @@ public class FynNameShields {
 
     /** The names in the user's person payments -- see {@link #namesIn}. */
     Set<String> peopleNames(UUID userId) {
-        return namesIn(transactionRepository.findPersonPaymentDescriptions(
+        Set<String> names = namesIn(transactionRepository.findPersonPaymentDescriptions(
                 userId, PageRequest.of(0, PERSON_PAYMENTS_READ)));
+        names.addAll(givenNamesIn(com.finora.people.PersonNames.namesOrNone(personNames, userId).values()));
+        return names;
+    }
+
+    /** People Part 8: what the user calls people. The whole name, and its words by the rule above; a name
+     *  that is only everyday words ("Rent") is not learned, or every question using one would lose it. */
+    static Set<String> givenNamesIn(java.util.Collection<String> givenNames) {
+        Set<String> names = new LinkedHashSet<>();
+        for (String given : givenNames) {
+            List<String> words = java.util.Arrays.stream(given.split("[^A-Za-z]+")).filter(w -> !w.isEmpty()).toList();
+            boolean otherLetters = given.codePoints().anyMatch(c -> Character.isLetter(c) && c > 127);
+            if (!otherLetters && words.stream().allMatch(PersonNameLexicon::isEverydayWord)) continue;
+            names.add(given.trim());
+            if (words.stream().anyMatch(PersonNameLexicon::isEverydayWord)) continue;
+            words.stream().filter(w -> w.length() >= 3 || PersonNameLexicon.isCommonName(w)).forEach(names::add);
+        }
+        return names;
     }
 
     /**

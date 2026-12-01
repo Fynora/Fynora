@@ -41,6 +41,37 @@ public class PersonNames {
         return given != null ? given : bankLabel(t);
     }
 
+    /** Characters that print as nothing though they are letters or symbols: Hangul fillers, blank braille. */
+    private static final java.util.Set<Integer> BLANK = java.util.Set.of(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800);
+
+    /** {@code raw} as it is kept: no space around it, and null when there is nothing in it to see. */
+    static String trimmed(String raw) {
+        if (raw == null || raw.codePoints().noneMatch(PersonNames::visible)) return null;
+        return raw.replaceAll("^[\\s\\p{Z}]+|[\\s\\p{Z}]+$", "");
+    }
+
+    private static boolean visible(int c) {
+        return switch (Character.getType(c)) {
+            case Character.CONTROL, Character.FORMAT, Character.SURROGATE, Character.UNASSIGNED,
+                 Character.SPACE_SEPARATOR, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR,
+                 Character.NON_SPACING_MARK, Character.ENCLOSING_MARK -> false;
+            default -> !BLANK.contains(c);
+        };
+    }
+
+    /**
+     * Whether every character may be in a name. Refused: controls and line breaks, half of a character,
+     * and the invisible ones that can show a label backwards or make two names look alike. Kept: the two
+     * joiners Indian scripts and emoji are written with, and the tags inside flag emoji.
+     */
+    static boolean allowed(String name) {
+        return name.codePoints().noneMatch(c -> switch (Character.getType(c)) {
+            case Character.CONTROL, Character.SURROGATE, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true;
+            case Character.FORMAT -> c != 0x200C && c != 0x200D && !(c >= 0xE0020 && c <= 0xE007F);
+            default -> false;
+        });
+    }
+
     /**
      * The name the user gave the one person a group of payments went to (a merchant in Reports, the
      * top merchant in Insights); null when they gave none, or the payments went to more than one person.

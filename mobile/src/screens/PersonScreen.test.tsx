@@ -262,4 +262,20 @@ describe('PersonScreen: rename (people spec Part 8)', () => {
     expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeTruthy();
     expect(screen.getByLabelText('Name')).toBeTruthy();
   });
+
+  it('a name being typed for one person never carries to the next', async () => {
+    person.mockImplementation(async (key: string) => detail({ personKey: key, label: key === 'vpa:two' ? 'Second P' : 'First P' }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const at = (personKey: string) => (
+      <QueryClientProvider client={client}>
+        <PersonScreen route={{ key: 'Person-1', name: 'Person' as const, params: { personKey } }} />
+      </QueryClientProvider>
+    );
+    const view = render(at('vpa:one'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Typed for one');
+    view.rerender(at('vpa:two'));
+    expect(await screen.findByText('Second P')).toBeTruthy();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
 });

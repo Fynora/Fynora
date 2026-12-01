@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -30,6 +30,11 @@ function describe(item: PersonTimelineItem): string {
  */
 export default function Person() {
   const { personKey = '' } = useParams();
+  // A fresh page per person: a name being typed, or a message, never carries from one to the next.
+  return <PersonPage key={personKey} personKey={personKey} />;
+}
+
+function PersonPage({ personKey }: { personKey: string }) {
   const queryClient = useQueryClient();
   const refreshFigures = useInvalidateMoneyFigures();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey), enabled: !!personKey });
@@ -61,6 +66,13 @@ export default function Person() {
 
   // Rename (people spec Part 8): null while not editing, else what is in the Name field.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    // The field that had the focus is gone: hand it back, so a keyboard user keeps their place.
+    if (nameDraft === null && wasEditing.current) renameButton.current?.focus();
+    wasEditing.current = nameDraft !== null;
+  }, [nameDraft]);
   async function saveName(name: string | null) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -102,7 +114,7 @@ export default function Person() {
             {nameDraft === null ? (
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h1 className="text-xl font-semibold text-ink">{p.label}</h1>
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => { setFailed(null); setNameDraft(p.label); }}>
+                <Button ref={renameButton} size="sm" variant="secondary" disabled={busy} onClick={() => { setFailed(null); setNameDraft(p.label); }}>
                   Rename
                 </Button>
               </div>

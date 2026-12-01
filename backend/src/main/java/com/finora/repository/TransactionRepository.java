@@ -623,6 +623,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
           AND (:keyword IS NULL
                OR LOWER(t.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
                OR LOWER(t.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
+               OR t.counterpartyKey IN (
+                    SELECT p.personKey FROM com.finora.entity.PersonSetting p
+                    WHERE p.userId = :userId AND p.displayName IS NOT NULL
+                      AND LOWER(p.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\')
                OR t.categoryId IN :categoryIds
                OR t.accountId IN (
                     SELECT a.id FROM Account a

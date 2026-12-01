@@ -368,6 +368,40 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(mapper.readTree(edited.getBody()).get("data").get("personName").asText()).isEqualTo("Kiran");
     }
 
+    private JsonNode listed(User user, String query) throws Exception {
+        return mapper.readTree(restTemplate.exchange("/api/v1/transactions" + query, HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class).getBody()).get("data");
+    }
+
+    /** The name is on the row, so searching for it finds the row: only their payments, only for this user. */
+    @Test
+    void searchFindsARenamedPersonByTheGivenName() throws Exception {
+        User user = createUser();
+        User other = createUser();
+        Transaction theirs = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        txn(user, Transaction.Type.EXPENSE, 90, "vpa:shop.z");
+        txn(other, Transaction.Type.EXPENSE, 55, "vpa:friend.k");
+        rename(user, "vpa:friend.k", "Kiran 100%");
+
+        assertThat(listed(user, "?keyword=kiran&size=50").get("content").findValuesAsText("id"))
+                .containsExactly(theirs.getId().toString());
+        assertThat(listed(other, "?keyword=kiran&size=50").get("content")).isEmpty();
+        rename(user, "vpa:friend.k", null);
+        assertThat(listed(user, "?keyword=kiran&size=50").get("content")).isEmpty();
+    }
+
+    @Test
+    void theReviewListNamesARenamedPersonToo() throws Exception {
+        User user = createUser();
+        Transaction t = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        t.setNeedsCategoryReview(true);
+        transactionRepository.save(t);
+        rename(user, "vpa:friend.k", "Kiran");
+        JsonNode rows = listed(user, "/needs-review");
+        assertThat(rows.findValuesAsText("id")).contains(t.getId().toString());
+        assertThat(rows.findValuesAsText("personName")).contains("Kiran");
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();

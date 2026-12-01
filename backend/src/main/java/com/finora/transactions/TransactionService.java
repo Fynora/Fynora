@@ -1355,6 +1355,7 @@ public class TransactionService {
                         userId, liveAccountIds);
         if (needsReview.isEmpty()) return List.of();
 
+        Map<String, String> people = personNamesFor(userId);
         Set<UUID> groupedTransactionIds = new HashSet<>();
         for (TransactionGroupingService.MerchantGroup group : transactionGroupingService.groupNeedsReviewByMerchant(userId)) {
             groupedTransactionIds.addAll(group.transactionIds());
@@ -1363,7 +1364,7 @@ public class TransactionService {
         return needsReview.stream()
                 .filter(t -> t.getReconciliationStatus() != Transaction.ReconciliationStatus.DUPLICATE)
                 .filter(t -> !groupedTransactionIds.contains(t.getId()))
-                .map(t -> TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")))
+                .map(t -> withName(TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people))
                 .toList();
     }
 
