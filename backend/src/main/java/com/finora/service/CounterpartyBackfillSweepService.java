@@ -181,8 +181,12 @@ public class CounterpartyBackfillSweepService {
                     boolean movesToAPayee = oldKey != null && !oldKey.isBlank() && typing.key() != null
                             && !typing.key().equals(oldKey)
                             && com.finora.util.CounterpartyIdentity.identifiesOnePayee(typing.key());
+                    // Nor spread from a key that mixes strangers (a gateway's own id): what was once
+                    // said about it is not said of each payee under it.
+                    boolean samePayee = movesToAPayee && carry != null
+                            && com.finora.util.CounterpartyIdentity.identifiesOnePayee(oldKey);
                     // The answer first, so this row and the rest of the page read it on the new key.
-                    if (movesToAPayee && carry != null && carry.answer(row.getUserId(), oldKey, typing.key())) {
+                    if (samePayee && carry.answer(row.getUserId(), oldKey, typing.key())) {
                         answersByUser.remove(row.getUserId());
                         retypedUsers.add(row.getUserId());
                     }
@@ -217,7 +221,7 @@ public class CounterpartyBackfillSweepService {
                             // Same for a learned category (a user's correction or the AI resolution
                             // cache): left behind, the sender's next import loses what the user taught.
                             categoryResolutionRepository.carryToNewKey(row.getUserId(), oldKey, typing.key());
-                            if (carry != null) {
+                            if (samePayee) {
                                 carry.loansOfPayment(row.getUserId(), row.getId(), oldKey, typing.key());
                                 // Once per pair of keys and pass: these copy, so once is enough.
                                 if (rekeyed.computeIfAbsent(new Payee(row.getUserId(), oldKey), k -> new java.util.TreeSet<>())

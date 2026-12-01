@@ -371,6 +371,23 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
         assertThat(personOf(loan)).isEqualTo("name:old sunil");
     }
 
+    /** A gateway's own id is many shops: what was once said about it is not said of each of them. */
+    @Test
+    void whatWasSaidAboutAKeyThatMixesStrangersIsNotSpreadToEachOfThem() {
+        UUID id = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF114", "vpa:pg.razorpay");
+        answered("vpa:pg.razorpay", "BUSINESS");
+        family("vpa:pg.razorpay", true);
+        UUID cash = loan(null, "vpa:pg.razorpay", "CASH_SETTLED", "10");
+
+        drain();
+
+        assertThat(reload(id).getCounterpartyKey()).isEqualTo("vpa:sampleuser");
+        assertThat(reload(id).getCounterpartyType()).isEqualTo(CounterpartyType.PERSON);
+        assertThat(answerFor("vpa:sampleuser")).isEmpty();
+        assertThat(familyOf("vpa:sampleuser")).isEmpty();
+        assertThat(personOf(cash)).isEqualTo("vpa:pg.razorpay");
+    }
+
     @Test
     void aFamilyMarkFollowsItsRowsToTheirNewKey_andTheNewKeysOwnIsKept() {
         seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF97", "name:old sunil");
@@ -492,6 +509,31 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
                 String.class, userId)).containsExactlyInAnyOrder(
                 "ALWAYS_PERSON=name:old sunil", "EVERY_MONTH=name:old sunil|category-1", "ALWAYS_PERSON=name:old sunil kumar",
                 "ALWAYS_PERSON=vpa:sampleuser", "EVERY_MONTH=vpa:sampleuser|category-1");
+    }
+
+    @Test
+    void anotherCustomersDataUnderTheSameKeyIsNotTouched() {
+        UUID mine = userId;
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF113", "name:old sunil");
+        User other = new User();
+        other.setEmail("counterparty-backfill-other-" + UUID.randomUUID() + "@example.com");
+        other.setPasswordHash("irrelevant-for-this-test");
+        other.setFullName("Other User");
+        userId = userRepository.save(other).getId();
+        answered("name:old sunil", "BUSINESS");
+        family("name:old sunil", true);
+        UUID cash = loan(null, "name:old sunil", "CASH_SETTLED", "10");
+        acknowledged("ALWAYS_PERSON", "name:old sunil");
+
+        drain();
+
+        assertThat(answerFor("vpa:sampleuser")).isEmpty();
+        assertThat(familyOf("vpa:sampleuser")).isEmpty();
+        assertThat(personOf(cash)).isEqualTo("name:old sunil");
+        assertThat(jdbcTemplate.queryForList("SELECT item_key FROM insight_acknowledgements WHERE user_id = ?", String.class, userId))
+                .containsExactly("name:old sunil");
+        userId = mine;
+        assertThat(answerFor("vpa:sampleuser")).isEmpty();
     }
 
     private void typedByCustomer(UUID id, String type) {
