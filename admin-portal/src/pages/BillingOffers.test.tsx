@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -64,9 +64,17 @@ const ENDED: BillingOfferAdmin = {
 
 describe('BillingOffers', () => {
   beforeEach(() => {
+    // "Start now" starts the offer today, and the offers below end on 22 March 2027: without a fixed
+    // day the page rightly refuses them from 23 March 2027 on.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-01T06:30:00Z'));
     Object.values(api).forEach((fn) => fn.mockReset());
     api.list.mockResolvedValue([LIVE, ENDED]);
     api.plans.mockResolvedValue(PLANS);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('is closed to an account without SUBSCRIPTION_MANAGEMENT_VIEW', () => {
