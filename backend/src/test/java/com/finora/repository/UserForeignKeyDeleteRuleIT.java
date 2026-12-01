@@ -16,7 +16,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * <p>The same rule is asserted by {@code e2e/tests/workflow/isolation.spec.ts} ("records which
  * user_id foreign keys still block account deletion"). That suite runs only at night, so a table
  * created without the rule reached main and was found a day later (V341,
- * user_counterparty_answers). This runs on every pull request. The two lists must stay the same.
+ * user_counterparty_answers). As an {@code *IT} this runs on every push to main, minutes after a
+ * merge; a pull request in the public repository runs unit tests only, so it does not run there.
+ * The two lists must stay the same.
  */
 class UserForeignKeyDeleteRuleIT extends AbstractIntegrationTest {
 
