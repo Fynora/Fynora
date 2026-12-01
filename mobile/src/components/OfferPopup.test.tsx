@@ -120,7 +120,7 @@ it('Get Plus closes it, remembers that, and opens the plans', async () => {
   fireEvent.press(screen.getByText('Get Plus'));
   expect(screen.queryByTestId('offer-popup')).toBeNull();
   expect(trackNavigation).toHaveBeenCalledWith('subscription', 'contextual');
-  expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Subscription' });
+  expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Subscription', initial: false });
   await waitFor(() => expect(mockStore.has(offerPopupDismissedKey('DIWALI2026'))).toBe(true));
 });
 

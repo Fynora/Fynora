@@ -234,7 +234,7 @@ describe('InsightsScreen', () => {
     renderScreen();
     fireEvent.press(await screen.findByRole('button', { name: 'Where did my money go? Opens Reports' }));
     expect(trackNavigation).toHaveBeenCalledWith('reports', 'contextual');
-    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Reports', params: { month: '2026-09' } });
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Reports', params: { month: '2026-09' }, initial: false });
   });
 
   it('jumps down to a section from its question', async () => {
@@ -285,7 +285,7 @@ describe('InsightsScreen', () => {
   it('opens Settings from the header gear', async () => {
     renderScreen();
     fireEvent.press(await screen.findByRole('button', { name: 'Settings' }));
-    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Settings' });
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
   });
 });
 
@@ -522,7 +522,7 @@ describe('"To look at" from the server', () => {
     fireEvent.press(await screen.findByRole('button', { name: 'Why is Travel above your usual month?' }));
     fireEvent.press(await screen.findByRole('button', { name: 'See Plus' }));
     expect(trackNavigation).toHaveBeenCalledWith('subscription', 'contextual');
-    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Subscription' });
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Subscription', initial: false });
     expect(screen.getAllByText(/not an AI-generated assistant/)).toHaveLength(1);
   });
 

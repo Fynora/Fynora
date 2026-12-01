@@ -326,13 +326,13 @@ export function InsightsScreen() {
 
   function openReports() {
     trackNavigation('reports', 'contextual');
-    navigation.navigate('More', { screen: 'Reports', params: reportingMonth ? { month: reportingMonth } : undefined });
+    navigation.navigate('More', { screen: 'Reports', params: reportingMonth ? { month: reportingMonth } : undefined, initial: false });
   }
 
   // The plans live in the More stack, as from Import.
   function openPlans() {
     trackNavigation('subscription', 'contextual');
-    navigation.navigate('More', { screen: 'Subscription' });
+    navigation.navigate('More', { screen: 'Subscription', initial: false });
   }
 
   function openImport() {
@@ -431,7 +431,7 @@ export function InsightsScreen() {
               ) : null}
             </View>
             <Pressable
-              onPress={() => { trackNavigation('settings', 'contextual'); navigation.navigate('More', { screen: 'Settings' }); }}
+              onPress={() => { trackNavigation('settings', 'contextual'); navigation.navigate('More', { screen: 'Settings', initial: false }); }}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Settings"

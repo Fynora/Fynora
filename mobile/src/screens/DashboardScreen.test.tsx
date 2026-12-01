@@ -1564,7 +1564,7 @@ describe('Budget Progress widget (Phase 4)', () => {
     renderScreen();
     fireEvent.press(await screen.findByLabelText('Manage Budgets'));
 
-    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Budgets' });
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Budgets', initial: false });
   });
 });
 
@@ -2174,7 +2174,7 @@ describe('money not counted, on the Income tile', () => {
     fireEvent.press(await screen.findByRole('link', { name: 'Tell us what it is' }));
 
     expect(navigate).toHaveBeenCalledWith('More', {
-      screen: 'MoneyReview', params: { start: '2026-02-01', end: '2026-02-28' },
+      screen: 'MoneyReview', params: { start: '2026-02-01', end: '2026-02-28' }, initial: false,
     });
   });
 
