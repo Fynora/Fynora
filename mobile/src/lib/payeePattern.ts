@@ -42,8 +42,15 @@ export function payeeKeyOf(questionId: string): string | undefined {
 }
 
 /** Who the list's payments went to or came from: the chip, and the same chip after a rename. */
-export function payeeChip(payee: string, incoming: boolean): string {
-  return `Payments ${incoming ? 'from' : 'to'} ${payee}`;
+export function payeeChip(payee: string, direction: 'to' | 'from' | 'both'): string {
+  return `Payments ${direction === 'both' ? 'with' : direction} ${payee}`;
+}
+
+/** The Transactions tab narrowed to everything with a person, sent and received (people spec Part 9). */
+export function allPaymentsFilters(
+  p: { personKey: string; label: string; paymentTxnId: string }, nonce: number,
+): LedgerDrillThroughFilters {
+  return { personOf: p.paymentTxnId, payeeKey: p.personKey, label: payeeChip(p.label, 'both'), nonce };
 }
 
 /**
@@ -58,7 +65,7 @@ export function seeAllFilters(
     payeeOf: q.anchorTransactionId,
     payeeKey: payeeKeyOf(q.id),
     incoming: q.kind === 'MONEY_IN',
-    label: payeeChip(q.payee, q.kind === 'MONEY_IN'),
+    label: payeeChip(q.payee, q.kind === 'MONEY_IN' ? 'from' : 'to'),
     nonce,
   };
 }

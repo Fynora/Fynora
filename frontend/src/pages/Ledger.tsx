@@ -283,7 +283,7 @@ export default function Ledger() {
   const [filters, setFilters] = useState<TransactionFilters>(() => {
     const fromUrl = parseLedgerUrlFilters(searchParams);
     return { page: 0, size: 10, sortField: 'date', sortDir: 'desc', dateFrom: fromUrl.dateFrom, dateTo: fromUrl.dateTo,
-      payeeOf: fromUrl.payeeOf };
+      payeeOf: fromUrl.payeeOf, personOf: fromUrl.personOf };
   });
   // Quick sort's "See all" names its payee in the link's state (never the URL). A reload or a pasted
   // link has none, and the list is still that one payee's.
@@ -361,7 +361,8 @@ export default function Ledger() {
   const activeFilters = { ...filters, keyword: keywordInput.trim() ? debouncedKeyword || undefined : undefined };
   const hasActiveFilters = !!(activeFilters.type || activeFilters.status || activeFilters.categoryId
     || activeFilters.international !== undefined
-    || activeFilters.dateFrom || activeFilters.dateTo || activeFilters.keyword || activeFilters.payeeOf);
+    || activeFilters.dateFrom || activeFilters.dateTo || activeFilters.keyword || activeFilters.payeeOf
+    || activeFilters.personOf);
 
   // Moving to the next page continues from the last row on screen rather than counting rows from
   // the top -- see lib/ledgerPaging for why and how. `filters.page` stays the page the user is on;
@@ -402,14 +403,16 @@ export default function Ledger() {
   // Quick sort's See all promises exactly one payee's N payments. Quick sort sits on this page too,
   // so it can be clicked with a search typed or filters set, which would narrow the list below N:
   // every arrival starts from that payee alone. Keyed on the navigation, not the URL, so the same
-  // link clicked again after "Show all payments" applies again.
+  // link clicked again after "Show everyone's payments" applies again. The person page's "Show all
+  // payments" arrives the same way.
   const [appliedSeeAll, setAppliedSeeAll] = useState<string | null>(null);
   useEffect(() => {
-    if (!urlFilters.payeeOf || appliedSeeAll === location.key) return;
+    if (!(urlFilters.payeeOf || urlFilters.personOf) || appliedSeeAll === location.key) return;
     setAppliedSeeAll(location.key);
     setKeywordInput('');
-    setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir, payeeOf: urlFilters.payeeOf }));
-  }, [urlFilters.payeeOf, location.key, appliedSeeAll]);
+    setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir,
+      payeeOf: urlFilters.payeeOf, personOf: urlFilters.personOf }));
+  }, [urlFilters.payeeOf, urlFilters.personOf, location.key, appliedSeeAll]);
 
   const listRequest = requestFor(activeFilters, pageAnchors);
   const { data: listData, isLoading: listPending, isFetching, isPlaceholderData } = useQuery({
@@ -423,7 +426,7 @@ export default function Ledger() {
   // reload), so this asks what the payment's person is called now. Until that answers, or if it fails
   // (a payee that is not one person), the link's name stands.
   const linkedPayee = typeof seeAll?.payee === 'string' ? seeAll.payee.trim() : '';
-  const payeeOf = activeFilters.payeeOf;
+  const payeeOf = activeFilters.payeeOf ?? activeFilters.personOf;
   const { data: payeePerson } = useQuery({
     queryKey: ['people', 'of-payment', payeeOf],
     queryFn: () => peopleApi.personOf(payeeOf ?? ''),
@@ -432,7 +435,9 @@ export default function Ledger() {
     retry: false,
   });
   const payeeName = linkedPayee && (payeePerson?.label || linkedPayee);
-  const payeeHeading = payeeName ? `Payments ${seeAll?.incoming ? 'from' : 'to'} ${payeeName}` : "One payee's payments";
+  const direction = activeFilters.personOf ? 'with' : seeAll?.incoming ? 'from' : 'to';
+  const payeeHeading = payeeName ? `Payments ${direction} ${payeeName}`
+    : activeFilters.personOf ? "One person's payments" : "One payee's payments";
   // A held query is not "loading" to react-query, and it can still hand back a cached page for the
   // filters as they are before the category lands (an earlier visit's, say) -- the very list this
   // wait exists to keep off the screen. So while waiting there is no page, and the table is loading.
@@ -459,6 +464,7 @@ export default function Ledger() {
     dateTo: activeFilters.dateTo,
     keyword: activeFilters.keyword,
     payeeOf: activeFilters.payeeOf,
+    personOf: activeFilters.personOf,
     page: 0,
     size: STATS_PAGE_SIZE,
     sortField: 'date',
@@ -848,15 +854,15 @@ export default function Ledger() {
           </div>
         </div>
 
-        {filters.payeeOf && (
+        {(filters.payeeOf || filters.personOf) && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium text-ink">{payeeHeading}</span>
             <button
               type="button"
-              onClick={() => setFilters((f) => ({ ...f, payeeOf: undefined, page: 0 }))}
+              onClick={() => setFilters((f) => ({ ...f, payeeOf: undefined, personOf: undefined, page: 0 }))}
               className="text-primary underline"
             >
-              Show all payments
+              Show everyone&apos;s payments
             </button>
           </div>
         )}

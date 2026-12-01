@@ -235,6 +235,9 @@ export interface TransactionFilters {
   // A transaction id: only the payments to (or from) that row's payee that Quick sort's pattern line
   // counts -- what its "See all N in Transactions" opens, so the list holds exactly N rows.
   payeeOf?: string;
+  // A transaction id: every payment with that row's person, sent and received (the person page's
+  // "Show all payments").
+  personOf?: string;
 }
 
 export interface PagedResponse<T> {
@@ -1425,6 +1428,9 @@ export interface PersonDetail extends PersonBalance {
   /** The bank's name for them while the user has given one (label is then the user's); null otherwise.
    *  An older server leaves it out. */
   bankLabel?: string | null;
+  /** Their newest payment, for the list of every payment with them; null with none. An older server
+   *  leaves it out, and would list everyone. */
+  paymentTxnId?: string | null;
 }
 export interface BillShare {
   creditId: string;

@@ -293,7 +293,7 @@ export function LedgerScreen() {
     setDrillThroughKeyword(incomingFilters.keyword ?? null);
     // Quick sort's See all promises exactly that payee's payments: a type, status or international
     // filter left on from an earlier visit would show fewer.
-    if (incomingFilters.payeeOf) {
+    if (incomingFilters.payeeOf || incomingFilters.personOf) {
       setTypeFilter('ALL');
       setStatusFilter('ALL');
       setInternationalOnly(false);
@@ -342,6 +342,7 @@ export function LedgerScreen() {
       accountId: activeDrillThrough?.accountId,
       // Quick sort's "See all": one payee's counted payments (see LedgerDrillThroughFilters.payeeOf).
       payeeOf: activeDrillThrough?.payeeOf,
+      personOf: activeDrillThrough?.personOf,
       categoryId: resolvedCategoryId,
       dateFrom: manualDateFrom ?? activeDrillThrough?.dateFrom ?? undefined,
       dateTo: manualDateTo ?? activeDrillThrough?.dateTo ?? undefined,
@@ -598,7 +599,8 @@ export function LedgerScreen() {
   // reads as "the list is broken".
   const chips: ActiveFilterChip[] = [];
   if (activeDrillThrough) {
-    const label = renamedPayee ? payeeChip(renamedPayee, !!activeDrillThrough.incoming) : activeDrillThrough.label;
+    const label = renamedPayee ? payeeChip(renamedPayee,
+      activeDrillThrough.personOf ? 'both' : activeDrillThrough.incoming ? 'from' : 'to') : activeDrillThrough.label;
     chips.push({ key: 'arrived', label, onClear: clearDrillThrough });
   }
   if (statusFilter !== 'ALL') {

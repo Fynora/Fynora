@@ -1124,6 +1124,51 @@ describe('drill-through filters (Track C/C4)', () => {
     expect(screen.queryByLabelText('Clear filter: Payments to RAVI K')).toBeNull();
   });
 
+  describe('everything with one person, from the person page', () => {
+    const arrival = (over: Partial<LedgerDrillThroughFilters> = {}) =>
+      filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: Date.now(), ...over });
+
+    it('narrows the list, follows a rename, and clearing it shows every payment', async () => {
+      mockRouteParams = { filters: arrival() };
+      renderScreen();
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
+        expect.objectContaining({ personOf: 'txn-9', payeeOf: undefined })
+      ));
+
+      await act(async () => {
+        lastQueryClient.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label: 'Bablu' }, { updatedAt: Date.now() + 1000 });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      transactions.search.mockClear();
+      fireEvent.press(screen.getByLabelText('Clear filter: Payments with Bablu'));
+
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
+        expect.objectContaining({ personOf: undefined })
+      ));
+    });
+
+    it('drops filters left on from before, which would show fewer', async () => {
+      transactions.search.mockResolvedValue(page([]) as never);
+      const view = renderScreen();
+      openFilters();
+      fireEvent.press(screen.getByLabelText('Show only international transactions'));
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
+
+      mockRouteParams = { filters: arrival({ nonce: 2 }) };
+      view.rerender(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+          <ToastProvider>
+            <LedgerScreen />
+          </ToastProvider>
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ personOf: 'txn-9', international: undefined, type: undefined, status: undefined })
+      ));
+    });
+  });
+
   // "See all 14" promises exactly that payee's 14 payments, so a filter left on from an earlier
   // visit to this still-mounted tab must not narrow them further.
   it("a payee arriving from Quick sort's See all drops filters left on from before", async () => {

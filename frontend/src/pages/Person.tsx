@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { peopleApi, type PersonTimelineItem, type PersonRef } from '../api/endpoints';
 import { Button, FinoraCard, SectionHeader, Skeleton } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
+import type { SeeAllState } from '../lib/payeePattern';
 import { dayMonth, rupees, serverMessage } from '../lib/people';
 import { trackNavigation } from '../lib/trackNavigation';
 
@@ -164,6 +165,16 @@ function PersonPage({ personKey }: { personKey: string }) {
               {p.owedToUser > 0 ? `Owes you ${rupees(p.owedToUser)}` : p.owedToUser < 0 ? `You owe ${rupees(-p.owedToUser)}` : 'All settled'}
             </p>
             {p.owedToUser !== 0 && p.since && <p className="text-xs text-muted">{`Open since ${dayMonth(p.since)}`}</p>}
+            {p.paymentTxnId && (
+              <Link
+                to={`/app/transactions?person=${encodeURIComponent(p.paymentTxnId)}`}
+                state={{ payee: p.label, incoming: false, both: true } satisfies SeeAllState}
+                onClick={() => trackNavigation('transactions', 'contextual')}
+                className="inline-block mt-2 text-sm font-medium text-primary underline"
+              >
+                Show all payments
+              </Link>
+            )}
             {p.owedToUser !== 0 && (
               // Settling here, any time: Insights only asks after the balance has been open 60 days.
               // "Let it go" is only for what they owe the user (D2).

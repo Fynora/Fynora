@@ -6,6 +6,11 @@ import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { PersonScreen } from './PersonScreen';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ navigate: mockNavigate }),
+}));
 jest.mock('../api/endpoints', () => ({
   peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn() },
 }));
@@ -308,5 +313,24 @@ describe('PersonScreen: rename (people spec Part 8)', () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
     expect(screen.getByLabelText('Name').props).toMatchObject({ autoCorrect: false, spellCheck: false, autoCapitalize: 'words' });
+  });
+});
+
+describe('PersonScreen: show all payments (people spec Part 9)', () => {
+  it('opens Transactions on everything with this person', async () => {
+    person.mockResolvedValue(detail({ paymentTxnId: 'txn-9' }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Show all payments' }));
+
+    expect(mockNavigate).toHaveBeenCalledWith('Transactions', {
+      filters: { personOf: 'txn-9', payeeKey: 'vpa:friend.k', label: 'Payments with Friend K', nonce: expect.any(Number) },
+    });
+  });
+
+  it.each([null, undefined])('is not offered with no payment to show or by an older server (%s)', async (paymentTxnId) => {
+    person.mockResolvedValue(detail({ paymentTxnId }));
+    show();
+    expect(await screen.findByText('Friend K')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show all payments' })).toBeNull();
   });
 });
