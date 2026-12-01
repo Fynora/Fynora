@@ -633,9 +633,9 @@ export default function Ledger() {
   }
 
   /** The person or payee goes from the address too: left there, a reload or Back from someone's page
-   *  brought them back. */
+   *  brought them back. Only the query goes: the page stays open, so no destination is reported. */
   function leavePayeeAddress() {
-    if (urlFilters.payeeOf || urlFilters.personOf) void navigate('/app/transactions');
+    if (urlFilters.payeeOf || urlFilters.personOf) void navigate({ search: '' });
   }
 
   function clearFilters() {
