@@ -77,6 +77,14 @@ public class QuickSortService {
     private final CounterpartyAnswerService counterpartyAnswerService;
     private final UnknownPayees unknownPayees;
 
+    /** People Part 8: the names the user gave people; setter-injected as TransactionService's are. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
     public QuickSortService(TransactionRepository transactionRepository, AccountRepository accountRepository,
                             CategoryRepository categoryRepository, TransactionService transactionService,
                             QuickSortMetrics metrics, com.finora.service.InflowChoiceService inflowChoices,
@@ -183,9 +191,10 @@ public class QuickSortService {
         for (Category c : categoryRepository.findByUserId(userId)) categoryNames.put(c.getId(), c.getName());
         Map<String, List<String>> ownChoices = new HashMap<>();
         Map<String, PayeePattern> patterns = patternsFor(userId, groups.subList(start, end), liveAccountIds);
+        Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
         List<QuickSortDto.Question> questions = new ArrayList<>();
         for (Group g : groups.subList(start, end)) {
-            questions.add(question(userId, g, categoryNames, ownChoices, patterns.get(g.id)));
+            questions.add(question(userId, g, categoryNames, ownChoices, patterns.get(g.id), givenNames));
         }
 
         List<UUID> restIds = new ArrayList<>();
@@ -224,7 +233,8 @@ public class QuickSortService {
     }
 
     private QuickSortDto.Question question(UUID userId, Group g, Map<UUID, String> categoryNames,
-                                           Map<String, List<String>> ownChoices, PayeePattern pattern) {
+                                           Map<String, List<String>> ownChoices, PayeePattern pattern,
+                                           Map<String, String> givenNames) {
         Transaction anchor = g.rows.get(0);
         String current = categoryNames.get(anchor.getCategoryId());
         QuickSortDto.Kind kind = kindOf(anchor);
@@ -259,7 +269,10 @@ public class QuickSortService {
                 && !anchor.isCounterpartyTypeSetByCustomer();
         Map<String, List<String>> answersByWho = askWho && kind != QuickSortDto.Kind.MONEY_IN
                 ? answersByWho(userId, anchor.getTxnType(), categoryNames, ownChoices) : Map.of();
-        return new QuickSortDto.Question(g.id, anchor.getId(), kind, PayeeLabel.of(anchor, "Unknown payee"),
+        // The name the user gave them, as the payment rows around the card show (people spec Part 8).
+        String given = com.finora.people.PersonNames.givenName(g.rows, givenNames);
+        return new QuickSortDto.Question(g.id, anchor.getId(), kind,
+                given != null ? given : PayeeLabel.of(anchor, "Unknown payee"),
                 g.rows.size(), g.total, anchor.getTxnDate(), largeOneOff, current, offered, samples,
                 pattern == null ? null : pattern.payments(), pattern == null ? null : pattern.firstDate(),
                 pattern == null ? null : pattern.typicalLow(), pattern == null ? null : pattern.typicalHigh(),

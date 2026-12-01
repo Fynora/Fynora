@@ -684,6 +684,31 @@ class QuickSortIT extends AbstractIntegrationTest {
         assertThat(questionIds(batch(0))).containsExactly("vpa:sampleemployer|INCOME");
     }
 
+    /** People Part 8, over HTTP: the name the user gave, until they go back to the bank's; theirs alone. */
+    @Test
+    void aRenamedPersonIsAskedAboutByTheNameTheUserGave() throws Exception {
+        seed(user.getId(), accountId, "vpa:samplea", 100);
+        String bankName = questionFor(batch(0), "vpa:samplea|EXPENSE").get("payee").asText();
+
+        rename(user, "\"Bablu\"");
+        assertThat(questionFor(batch(0), "vpa:samplea|EXPENSE").get("payee").asText()).isEqualTo("Bablu");
+
+        User other = newUser();
+        seed(other.getId(), newAccount(other.getId()), "vpa:samplea", 100);
+        JsonNode theirs = data(restTemplate.exchange("/api/v1/transactions/quick-sort?skip=0", HttpMethod.GET,
+                new HttpEntity<>(bearerFor(other)), String.class));
+        assertThat(questionFor(theirs, "vpa:samplea|EXPENSE").get("payee").asText()).isEqualTo(bankName);
+
+        rename(user, "null");
+        assertThat(questionFor(batch(0), "vpa:samplea|EXPENSE").get("payee").asText()).isEqualTo(bankName);
+    }
+
+    private void rename(User who, String jsonName) {
+        ResponseEntity<String> r = send(HttpMethod.PUT, "/api/v1/people/person/name",
+                "{\"personKey\":\"vpa:samplea\",\"displayName\":" + jsonName + "}", who);
+        assertThat(r.getStatusCode()).as(r.getBody()).isEqualTo(HttpStatus.OK);
+    }
+
     private UUID moneyIn(UUID owner, String key, double amount, CounterpartyType type) {
         Transaction t = new Transaction();
         t.setUserId(owner);
