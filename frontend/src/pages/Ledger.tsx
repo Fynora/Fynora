@@ -289,9 +289,6 @@ export default function Ledger() {
   // link has none, and the list is still that one payee's.
   const location = useLocation();
   const seeAll = location.state as Partial<SeeAllState> | null;
-  const payeeHeading = typeof seeAll?.payee === 'string' && seeAll.payee.trim()
-    ? `Payments ${seeAll.incoming ? 'from' : 'to'} ${seeAll.payee.trim()}`
-    : "One payee's payments";
   const [showAllWaiting, setShowAllWaiting] = useState(false);
   const [keywordInput, setKeywordInput] = useState(() => searchParams.get('q') ?? '');
   const debouncedKeyword = useDebouncedValue(keywordInput, 300);
@@ -422,6 +419,20 @@ export default function Ledger() {
     placeholderData: keepPreviousData, // keep showing the old page while the new one loads, no flash-to-empty
     enabled: !waitingForUrlCategory,
   });
+  // The link's name can be from before a rename, or one taken back since (Back keeps it, and so does a
+  // reload), so this asks what the payment's person is called now. Until that answers, or if it fails
+  // (a payee that is not one person), the link's name stands.
+  const linkedPayee = typeof seeAll?.payee === 'string' ? seeAll.payee.trim() : '';
+  const payeeOf = activeFilters.payeeOf;
+  const { data: payeePerson } = useQuery({
+    queryKey: ['people', 'of-payment', payeeOf],
+    queryFn: () => peopleApi.personOf(payeeOf ?? ''),
+    enabled: !!payeeOf && !!linkedPayee,
+    staleTime: 0,
+    retry: false,
+  });
+  const payeeName = linkedPayee && (payeePerson?.label || linkedPayee);
+  const payeeHeading = payeeName ? `Payments ${seeAll?.incoming ? 'from' : 'to'} ${payeeName}` : "One payee's payments";
   // A held query is not "loading" to react-query, and it can still hand back a cached page for the
   // filters as they are before the category lands (an earlier visit's, say) -- the very list this
   // wait exists to keep off the screen. So while waiting there is no page, and the table is loading.

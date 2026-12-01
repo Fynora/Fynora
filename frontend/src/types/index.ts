@@ -144,6 +144,8 @@ export interface Transaction {
   // The web address to ask Logo.dev for, chosen by the server from its brand list (MerchantBrands).
   // Null or absent means initials and no request: a name is never sent to Logo.dev.
   logoDomain?: string | null;
+  /** People spec Part 8: the name the user gave the person on the other side; the row's title when set. */
+  personName?: string | null;
 }
 
 // One AuditLog row behind a pendingBankCorrection badge -- see

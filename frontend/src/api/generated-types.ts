@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/person/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleRenamePerson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notification-preferences": {
         parameters: {
             query?: never;
@@ -7068,6 +7084,7 @@ export interface components {
             balanceAfter?: number;
             cardInstalment?: boolean;
             logoDomain?: string;
+            personName?: string;
         };
         SetChoiceRequest: {
             /** Format: uuid */
@@ -7162,6 +7179,26 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        PersonNameRequest: {
+            personKey: string;
+            displayName?: string;
+        };
+        ApiResponsePersonRefDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PersonRefDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PersonRefDto: {
+            personKey?: string;
+            label?: string;
         };
         UpdatePreferenceRequest: {
             /** @enum {string} */
@@ -11623,10 +11660,6 @@ export interface components {
             shared?: number;
             owedToUser?: number;
         };
-        PersonRefDto: {
-            personKey?: string;
-            label?: string;
-        };
         ApiResponsePeopleSuggestionsResult: {
             success?: boolean;
             message?: string;
@@ -11719,6 +11752,7 @@ export interface components {
             family?: boolean;
             timeline?: components["schemas"]["TimelineItem"][];
             rules?: components["schemas"]["SplitRuleDto"][];
+            bankLabel?: string;
         };
         TimelineItem: {
             /** Format: date */
@@ -11729,18 +11763,6 @@ export interface components {
             txnId?: string;
             /** Format: uuid */
             entryId?: string;
-        };
-        ApiResponsePersonRefDto: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["PersonRefDto"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         ApiResponseListLinkableDto: {
             success?: boolean;
@@ -16313,6 +16335,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    peopleRenamePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonNameRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePersonRefDto"];
                 };
             };
         };

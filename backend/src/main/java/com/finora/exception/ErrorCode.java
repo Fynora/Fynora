@@ -60,6 +60,8 @@ public enum ErrorCode {
     PEOPLE_CREDIT_ALREADY_SHARED("TXN_017", HttpStatus.UNPROCESSABLE_ENTITY,
             "This money is linked as a share of a bill. Undo that share first, or answer only what's left."),
     PEOPLE_NOT_THE_SAME_PERSON("TXN_018", HttpStatus.UNPROCESSABLE_ENTITY, "That earlier payment went to someone else."),
+    PEOPLE_NAME_NOT_ALLOWED("TXN_020", HttpStatus.BAD_REQUEST,
+            "Use up to 60 characters, all of them ones you can see."),
     PEOPLE_ALREADY_ANSWERED("TXN_019", HttpStatus.UNPROCESSABLE_ENTITY,
             "This was answered another way since the question was asked. Nothing was changed."),
     /** See {@code ReportableDates}: one row typed with a wrong year took over every money screen. */

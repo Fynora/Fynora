@@ -81,10 +81,17 @@ public final class PeopleDtos {
      *  (undone on its bill). */
     public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {}
 
+    /** {@code bankLabel}: the bank's name for them while the user has given one (label is then the user's);
+     *  null otherwise. */
     public record PersonDetailDto(String personKey, String label, BigDecimal owedToUser, LocalDate since,
-                                  boolean family, List<TimelineItem> timeline, List<SplitRuleDto> rules) {}
+                                  boolean family, List<TimelineItem> timeline, List<SplitRuleDto> rules,
+                                  String bankLabel) {}
 
     public record PersonSettingsRequest(@NotBlank @Size(max = 200) String personKey, boolean family) {}
+
+    /** {@code displayName}: the name to call them; blank or null goes back to the bank's. Trimmed, then
+     *  at most 60 characters (checked after trimming, so the cap here is loose). */
+    public record PersonNameRequest(@NotBlank @Size(max = 200) String personKey, @Size(max = 200) String displayName) {}
 
     /** {@code ownUpiId}: name@bank, or null to forget it. It goes into a payment request the user
      *  shares, so nothing else is kept -- no spaces, no '&' to add to the request. */

@@ -35,17 +35,30 @@ export function patternLine(q: QuickSortQuestion): string | null {
   return low === high ? `${head} · usually ${rupees(low)}` : `${head} · usually ${rupees(low)}–${rupees(high)}`;
 }
 
+/** The payee's key in a question's id ("key|direction"); undefined for a one-row question, which has none. */
+export function payeeKeyOf(questionId: string): string | undefined {
+  const bar = questionId.lastIndexOf('|');
+  return bar > 0 ? questionId.slice(0, bar) : undefined;
+}
+
+/** Who the list's payments went to or came from: the chip, and the same chip after a rename. */
+export function payeeChip(payee: string, incoming: boolean): string {
+  return `Payments ${incoming ? 'from' : 'to'} ${payee}`;
+}
+
 /**
  * The Transactions tab narrowed to the payee of the question's row (its anchor): exactly the payments
  * the pattern line counts. The chip names the payee and the direction the list keeps.
  */
 export function seeAllFilters(
-  q: Pick<QuickSortQuestion, 'anchorTransactionId' | 'payee' | 'kind'>,
+  q: Pick<QuickSortQuestion, 'id' | 'anchorTransactionId' | 'payee' | 'kind'>,
   nonce: number,
 ): LedgerDrillThroughFilters {
   return {
     payeeOf: q.anchorTransactionId,
-    label: `Payments ${q.kind === 'MONEY_IN' ? 'from' : 'to'} ${q.payee}`,
+    payeeKey: payeeKeyOf(q.id),
+    incoming: q.kind === 'MONEY_IN',
+    label: payeeChip(q.payee, q.kind === 'MONEY_IN'),
     nonce,
   };
 }

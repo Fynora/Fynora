@@ -131,10 +131,12 @@ function page(content: Transaction[], over: Record<string, unknown> = {}) {
 // mid-hang), on two separate runs, both times with a creation timestamp landing inside this exact
 // file's own test block.
 const activeScreens: { unmount: () => void }[] = [];
+let lastQueryClient: QueryClient;
 function renderScreen() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
+  lastQueryClient = queryClient;
   // ToastProvider as App.tsx mounts it: the screen confirms a change, and reports a failed one, there.
   const result = render(
     <QueryClientProvider client={queryClient}>
@@ -1100,6 +1102,26 @@ describe('drill-through filters (Track C/C4)', () => {
     await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
       expect.objectContaining({ payeeOf: undefined })
     ));
+  });
+
+  // This tab stays mounted under the person page, so its chip must follow a rename made there.
+  it("the See all chip takes a name given to that person after it was set", async () => {
+    mockRouteParams = { filters: filters({
+      payeeOf: 'txn-1', payeeKey: 'vpa:ravi', incoming: false, label: 'Payments to RAVI K', nonce: Date.now(),
+    }) };
+    renderScreen();
+    await screen.findByLabelText('Clear filter: Payments to RAVI K');
+    const read = (label: string, at: number) => act(async () => {
+      lastQueryClient.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label }, { updatedAt: at });
+      await new Promise((r) => setTimeout(r, 20)); // react-query tells its watchers on a later tick
+    });
+
+    await read('Old name', Date.now() - 60_000);
+    expect(screen.getByLabelText('Clear filter: Payments to RAVI K')).toBeOnTheScreen();
+
+    await read('Bablu', Date.now() + 1000);
+    expect(screen.getByLabelText('Clear filter: Payments to Bablu')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Clear filter: Payments to RAVI K')).toBeNull();
   });
 
   // "See all 14" promises exactly that payee's 14 payments, so a filter left on from an earlier

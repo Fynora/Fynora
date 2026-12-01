@@ -54,6 +54,28 @@ public class TransactionService {
         this.counterpartyAnswerRepository = repository;
     }
 
+    /** People Part 8: the names the user gave people; setter-injected like the answers above. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
+    private Map<String, String> personNamesFor(UUID userId) {
+        return personNames == null ? Map.of() : personNames.namesFor(userId);
+    }
+
+    /** {@code dto} with the user's name for {@code t}'s person, so a renamed person's row keeps its title. */
+    private TransactionDto named(UUID userId, Transaction t, TransactionDto dto) {
+        return withName(dto, t, personNamesFor(userId));
+    }
+
+    private static TransactionDto withName(TransactionDto dto, Transaction t, Map<String, String> names) {
+        String name = t.getCounterpartyKey() == null ? null : names.get(t.getCounterpartyKey());
+        return name == null ? dto : dto.withPersonName(name);
+    }
+
     private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
         return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
                 : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
@@ -266,7 +288,9 @@ public class TransactionService {
                     payeeKey, payeeType, PageRequest.of(safePage, safeSize, sort));
         }
         Map<UUID, String> namesById = categoryNamesById(userId);
-        return PagedResponse.of(page.map(t -> TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized"))));
+        Map<String, String> people = personNamesFor(userId);
+        return PagedResponse.of(page.map(t -> withName(
+                TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people)));
     }
 
     private Map<UUID, String> categoryNamesById(UUID userId) {
@@ -385,7 +409,7 @@ public class TransactionService {
                 String categoryName = categoryRepository.findById(existing.getCategoryId())
                         .map(Category::getName).orElse("Uncategorized");
                 requireSameRequest(existing, req, categoryName);
-                return TransactionDto.from(existing, categoryName);
+                return named(userId, existing, TransactionDto.from(existing, categoryName));
             }
         }
 
@@ -510,7 +534,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_CREATED", "Transaction", saved.getId(),
                 Map.of("amount", saved.getAmount(), "type", saved.getTxnType().name(), "source", saved.getSource().name()));
         sendTransactionAlert(userId, saved);
-        return TransactionDto.from(saved, category.getName());
+        return named(userId, saved, TransactionDto.from(saved, category.getName()));
     }
 
     /**
@@ -784,7 +808,7 @@ public class TransactionService {
                 ? category.getName()
                 : categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized");
         auditService.record(userId, "TRANSACTION_UPDATED", "Transaction", txnId, Map.of("amount", saved.getAmount()));
-        return TransactionDto.from(saved, resolvedCategoryName);
+        return named(userId, saved, TransactionDto.from(saved, resolvedCategoryName));
     }
 
     /**
@@ -850,7 +874,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_CATEGORY_UPDATED", "Transaction", txnId,
                 Map.of("previousCategoryId", previousCategoryId, "newCategory", categoryName,
                         "scope", scope == null ? "UNSPECIFIED" : scope.name(), "similarChanged", similar.size()));
-        return TransactionDto.from(saved, category.getName());
+        return named(userId, saved, TransactionDto.from(saved, category.getName()));
     }
 
     /**
@@ -1089,8 +1113,8 @@ public class TransactionService {
         // reached.
         reconciliationMetrics.duplicateOverridden(saved.getSource());
 
-        return TransactionDto.from(saved,
-                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized"));
+        return named(userId, saved, TransactionDto.from(saved,
+                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized")));
     }
 
     /**
@@ -1111,13 +1135,13 @@ public class TransactionService {
         // row's correction history anyway, for a correction that never happened. Still a 200, so a
         // double tap stays harmless.
         if (!t.isPendingBankCorrection()) {
-            return TransactionDto.from(t, categoryNamesById(userId).getOrDefault(t.getCategoryId(), "Uncategorized"));
+            return named(userId, t, TransactionDto.from(t, categoryNamesById(userId).getOrDefault(t.getCategoryId(), "Uncategorized")));
         }
         t.setPendingBankCorrection(false);
         Transaction saved = transactionRepository.save(t);
         auditService.record(userId, "ACCOUNT_AGGREGATOR_CORRECTION_ACKNOWLEDGED", "Transaction", txnId);
-        return TransactionDto.from(saved,
-                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized"));
+        return named(userId, saved, TransactionDto.from(saved,
+                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized")));
     }
 
     /** The AuditLog actions Plan 6, Track B ever writes against a Transaction -- see
@@ -1197,7 +1221,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_MARKED_TRANSFER", "Transaction", txnId,
                 Map.of("pairedTransactionId", pairedTxnId.toString()));
 
-        return TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized"));
+        return named(userId, a, TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized")));
     }
 
     /**
@@ -1221,7 +1245,7 @@ public class TransactionService {
     public TransactionDto unmarkTransfer(UUID userId, UUID txnId) {
         Transaction a = getOwned(userId, txnId);
         if (!a.isTransfer()) {
-            return TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized"));
+            return named(userId, a, TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized")));
         }
         UUID pairedId = a.getTransferPairId();
 
@@ -1248,7 +1272,7 @@ public class TransactionService {
 
         auditService.record(userId, "TRANSACTION_UNMARKED_TRANSFER", "Transaction", txnId, Map.of());
 
-        return TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized"));
+        return named(userId, a, TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized")));
     }
 
     /**
@@ -1304,7 +1328,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_CATEGORY_UPDATED", "Transaction", txnId,
                 Map.of("previousCategoryId", previousCategoryId, "newCategory", category.getName(),
                         "actorId", actingAdminId.toString()));
-        return TransactionDto.from(saved, category.getName());
+        return named(userId, saved, TransactionDto.from(saved, category.getName()));
     }
 
     /** Backs the "Ask Once, Learn Forever" review queue — every transaction the engine wasn't
@@ -1331,6 +1355,7 @@ public class TransactionService {
                         userId, liveAccountIds);
         if (needsReview.isEmpty()) return List.of();
 
+        Map<String, String> people = personNamesFor(userId);
         Set<UUID> groupedTransactionIds = new HashSet<>();
         for (TransactionGroupingService.MerchantGroup group : transactionGroupingService.groupNeedsReviewByMerchant(userId)) {
             groupedTransactionIds.addAll(group.transactionIds());
@@ -1339,7 +1364,7 @@ public class TransactionService {
         return needsReview.stream()
                 .filter(t -> t.getReconciliationStatus() != Transaction.ReconciliationStatus.DUPLICATE)
                 .filter(t -> !groupedTransactionIds.contains(t.getId()))
-                .map(t -> TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")))
+                .map(t -> withName(TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people))
                 .toList();
     }
 

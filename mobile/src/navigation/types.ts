@@ -201,6 +201,9 @@ export interface LedgerDrillThroughFilters {
   // keeps (the server's payeeOf), so it holds exactly N rows. A name search missed many of a payee's
   // payments and showed other payees' rows.
   payeeOf?: string;
+  // That payee's key and direction, so the chip follows a rename made on their person page.
+  payeeKey?: string;
+  incoming?: boolean;
   label: string;
   nonce: number;
 }

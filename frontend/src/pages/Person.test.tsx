@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PersonDetail } from '../api/endpoints';
 import Person from './Person';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
-  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn() },
+  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn() },
 }));
 const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
@@ -18,6 +18,7 @@ const setFamily = vi.mocked(peopleApi.setFamily);
 const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const settle = vi.mocked(peopleApi.settle);
+const renamePerson = vi.mocked(peopleApi.renamePerson);
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -31,9 +32,10 @@ function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   };
 }
 
-function show(path = '/app/people/vpa%3Afriend.k') {
+function show(path = '/app/people/vpa%3Afriend.k',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes><Route path="/app/people/:personKey" element={<Person />} /></Routes>
       </MemoryRouter>
@@ -47,6 +49,7 @@ beforeEach(() => {
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   refreshed.mockReset();
 });
 
@@ -196,3 +199,123 @@ describe('Person: settling up here, without waiting for Insights', () => {
   });
 });
 
+
+describe('Person: rename (people spec Part 8)', () => {
+  it('Rename opens a Name field with the current label, and Save stores what was typed', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field).toHaveValue('Friend K');
+    expect(field).toHaveAttribute('maxLength', '60');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Kiran');
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Kiran'));
+    expect(refreshed).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+  });
+
+  it('Enter saves and Escape cancels without saving', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '{Escape}');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(renamePerson).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' S{Enter}');
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Friend K S'));
+  });
+
+  // Transactions' "See all" heading, gone back to after this, would otherwise show the old name first.
+  it('a saved name is already known to a list of that person\'s payments, and to no one else\'s', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['people', 'of-payment', 'txn-1'], { personKey: 'vpa:friend.k', label: 'Friend K' });
+    client.setQueryData(['people', 'of-payment', 'txn-2'], { personKey: 'vpa:other', label: 'Other' });
+    show(undefined, client);
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), 'Kiran');
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+
+    await waitFor(() => expect(client.getQueryData(['people', 'of-payment', 'txn-1']))
+      .toEqual({ personKey: 'vpa:friend.k', label: 'Kiran' }));
+    expect(client.getQueryData(['people', 'of-payment', 'txn-2'])).toEqual({ personKey: 'vpa:other', label: 'Other' });
+  });
+
+  it('while renamed, it shows the bank\'s name and offers to go back to it', async () => {
+    person.mockResolvedValue(detail({ label: 'Kiran', bankLabel: 'FRIEND K SAMPLE' }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'Kiran' })).toBeInTheDocument();
+    expect(screen.getByText('Bank name: FRIEND K SAMPLE')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: "Use the bank's name" }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', null));
+  });
+
+  it('with no name given, there is no bank-name line and no way back to offer', async () => {
+    show();
+    await screen.findByRole('heading', { name: 'Friend K' });
+    expect(screen.queryByText(/Bank name:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Use the bank's name" })).not.toBeInTheDocument();
+  });
+
+  it('a refused name shows the server\'s sentence and keeps the field open', async () => {
+    renamePerson.mockRejectedValue({ response: { data: { errorCode: 'TXN_020', message: 'Use up to 60 characters, all of them ones you can see.' } } });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' bad');
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+  });
+
+  it('a name being typed for one person never carries to the next', async () => {
+    person.mockImplementation(async (key: string) => detail({ personKey: key, label: key === 'vpa:two' ? 'Second P' : 'First P' }));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <MemoryRouter initialEntries={['/app/people/vpa%3Aone']}>
+          <Link to="/app/people/vpa%3Atwo">next person</Link>
+          <Routes><Route path="/app/people/:personKey" element={<Person />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' edited');
+    await userEvent.click(screen.getByRole('link', { name: 'next person' }));
+    expect(await screen.findByRole('heading', { name: 'Second P' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+  });
+
+  it('puts the focus back on Rename when the field closes', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rename' })).toHaveFocus());
+  });
+
+  it('saving without a change sends nothing and says nothing', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '  {Enter}');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(renamePerson).not.toHaveBeenCalled();
+    expect(screen.queryByText('Name saved.')).not.toBeInTheDocument();
+  });
+
+  it('says it went back when the server kept the bank\'s name', async () => {
+    renamePerson.mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Friend K' });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), '\u200B{Enter}');
+    expect(await screen.findByText("Back to the bank's name.")).toBeInTheDocument();
+  });
+
+  it('never lets the browser correct or fill in a name', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field).toHaveAttribute('autocomplete', 'off');
+    expect(field).toHaveAttribute('autocorrect', 'off');
+    expect(field).toHaveAttribute('spellcheck', 'false');
+  });
+});

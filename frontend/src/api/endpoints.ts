@@ -1295,6 +1295,9 @@ export interface SplitRule {
 export interface PersonDetail extends PersonBalance {
   timeline: PersonTimelineItem[];
   rules: SplitRule[];
+  /** The bank's name for them while the user has given one (label is then the user's); null otherwise.
+   *  An older server leaves it out. */
+  bankLabel?: string | null;
 }
 export interface BillShare {
   creditId: string;
@@ -1387,6 +1390,12 @@ export const peopleApi = {
     api.get<PersonDetail>('/people/person', { params: { key: personKey } }).then((r) => r.data),
   setFamily: (personKey: string, family: boolean) =>
     api.put<void>('/people/person/settings', { personKey, family }).then(() => undefined),
+  /** The person a payment was with, and what they are called now. Refused when its payee is not one person. */
+  personOf: (txnId: string) =>
+    api.get<PersonRef>(`/people/of-transaction/${txnId}`).then((r) => r.data),
+  /** People spec Part 8: the name to call them; null (or blank) goes back to the bank's name. */
+  renamePerson: (personKey: string, displayName: string | null) =>
+    api.put<PersonRef>('/people/person/name', { personKey, displayName }).then((r) => r.data),
   /** Without an amount: as much as fits, of what is left of the credit and of the bill. */
   link: (creditId: string, billId: string, amount?: number) =>
     api.post<BillShare>('/people/shares', { creditId, billId, amount }).then((r) => r.data),

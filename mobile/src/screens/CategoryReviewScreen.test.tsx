@@ -38,14 +38,14 @@ jest.mock('../components/QuickSortPanel', () => {
   const { useEffect } = jest.requireActual('react');
   const { Pressable, Text } = jest.requireActual('react-native');
   return {
-    QuickSortPanel: ({ onLoaded, onSeeAll }: { onLoaded?: (n: number) => void; onSeeAll?: (question: { anchorTransactionId: string; payee: string; kind: string }) => void }) => {
+    QuickSortPanel: ({ onLoaded, onSeeAll }: { onLoaded?: (n: number) => void; onSeeAll?: (question: { id: string; anchorTransactionId: string; payee: string; kind: string }) => void }) => {
       useEffect(() => { onLoaded?.(mockQuickSortQuestions); }, [onLoaded]);
       if (mockQuickSortQuestions === 0) return null;
       return (
         <>
           <Text>Quick sort stub</Text>
           {onSeeAll ? (
-            <Pressable accessibilityRole="button" onPress={() => onSeeAll({ anchorTransactionId: 'txn-1', payee: 'RAVI K', kind: 'PERSON_PAID' })}><Text>Stub see all</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => onSeeAll({ id: 'vpa:ravi|EXPENSE', anchorTransactionId: 'txn-1', payee: 'RAVI K', kind: 'PERSON_PAID' })}><Text>Stub see all</Text></Pressable>
           ) : null}
         </>
       );
@@ -147,7 +147,7 @@ describe('Quick sort first', () => {
     fireEvent.press(await screen.findByText('Stub see all'));
 
     expect(navigate).toHaveBeenCalledWith('Transactions', {
-      filters: { payeeOf: 'txn-1', label: 'Payments to RAVI K', nonce: expect.any(Number) },
+      filters: { payeeOf: 'txn-1', payeeKey: 'vpa:ravi', incoming: false, label: 'Payments to RAVI K', nonce: expect.any(Number) },
     });
   });
 

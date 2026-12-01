@@ -1017,7 +1017,7 @@ describe('categorization review nudge', () => {
     fireEvent.press(screen.getByRole('button', { name: 'See all 14 in Transactions' }));
 
     expect(navigate).toHaveBeenCalledWith('Transactions', {
-      filters: { payeeOf: 't-1', label: 'Payments to RAVI K', nonce: expect.any(Number) },
+      filters: { payeeOf: 't-1', payeeKey: 'vpa:ravi', incoming: false, label: 'Payments to RAVI K', nonce: expect.any(Number) },
     });
   });
 

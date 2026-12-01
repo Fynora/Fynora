@@ -1,4 +1,4 @@
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, ScrollView } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PersonDetail } from '../api/endpoints';
@@ -7,7 +7,7 @@ import { PersonScreen } from './PersonScreen';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../api/endpoints', () => ({
-  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn() },
+  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn() },
 }));
 jest.mock('../lib/invalidateFinancialData', () => ({
   ...jest.requireActual('../lib/invalidateFinancialData'),
@@ -20,6 +20,7 @@ const setFamily = peopleApi.setFamily as jest.Mock;
 const removeSplitRule = peopleApi.removeSplitRule as jest.Mock;
 const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 const settle = peopleApi.settle as jest.Mock;
+const renamePerson = peopleApi.renamePerson as jest.Mock;
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -48,6 +49,7 @@ beforeEach(() => {
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   (invalidateFinancialData as jest.Mock).mockReset();
 });
 
@@ -210,3 +212,101 @@ describe('PersonScreen: settling up here, without waiting for Insights', () => {
   });
 });
 
+
+describe('PersonScreen: rename (people spec Part 8)', () => {
+  it('Rename opens a Name field with the current label, and Save stores what was typed and says so', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field.props.value).toBe('Friend K');
+    expect(field.props.maxLength).toBe(60);
+    fireEvent.changeText(field, 'Kiran');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Kiran'));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Name saved.'));
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('Cancel closes the field without saving', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(renamePerson).not.toHaveBeenCalled();
+  });
+
+  it("while renamed, it shows the bank's name and offers to go back to it", async () => {
+    person.mockResolvedValue(detail({ label: 'Kiran', bankLabel: 'FRIEND K SAMPLE' }));
+    show();
+    expect(await screen.findByText('Kiran')).toBeTruthy();
+    expect(screen.getByText('Bank name: FRIEND K SAMPLE')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: "Use the bank's name" }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', null));
+  });
+
+  it('with no name given, there is no bank-name line', async () => {
+    show();
+    await screen.findByText('Friend K');
+    expect(screen.queryByText(/Bank name:/)).toBeNull();
+  });
+
+  it("a refused name shows the server's sentence and keeps the field open", async () => {
+    renamePerson.mockRejectedValue(Object.assign(new Error('refused'), {
+      isAxiosError: true, response: { status: 400, data: { message: 'Use up to 60 characters, all of them ones you can see.', errorCode: 'TXN_020' } },
+    }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Friend K bad');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeTruthy();
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+  });
+
+  it('a name being typed for one person never carries to the next', async () => {
+    person.mockImplementation(async (key: string) => detail({ personKey: key, label: key === 'vpa:two' ? 'Second P' : 'First P' }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const at = (personKey: string) => (
+      <QueryClientProvider client={client}>
+        <PersonScreen route={{ key: 'Person-1', name: 'Person' as const, params: { personKey } }} />
+      </QueryClientProvider>
+    );
+    const view = render(at('vpa:one'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Typed for one');
+    view.rerender(at('vpa:two'));
+    expect(await screen.findByText('Second P')).toBeTruthy();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('saving without a change sends nothing and says nothing', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), ' Friend K ');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(renamePerson).not.toHaveBeenCalled();
+  });
+
+  it("says it went back when the server kept the bank's name", async () => {
+    renamePerson.mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Friend K' });
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), '\u200B');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText("Back to the bank's name.")).toBeTruthy();
+  });
+
+  it('lets one tap reach Save and Cancel while the keyboard is open', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Rename' });
+    expect(screen.UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  it('never lets the keyboard correct a name', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    expect(screen.getByLabelText('Name').props).toMatchObject({ autoCorrect: false, spellCheck: false, autoCapitalize: 'words' });
+  });
+});

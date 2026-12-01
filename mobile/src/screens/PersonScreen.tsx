@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { RouteProp } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type PersonTimelineItem } from '../api/endpoints';
@@ -42,19 +42,24 @@ function describe(item: PersonTimelineItem): string {
  * never asked "lent?" or "settle it?".
  */
 export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, 'Person'> }) {
+  // A fresh page per person: a name being typed, or a message, never carries from one to the next.
+  return <PersonPage key={route.params.personKey} personKey={route.params.personKey} />;
+}
+
+function PersonPage({ personKey }: { personKey: string }) {
   // Names and amounts of a real person's money: the same exposure the other money screens guard.
   usePreventScreenCapture();
   const c = useTheme();
   // The floating tab pill sits over this screen: room under the list, so the Family switch shows.
   const tabBar = useTabBarSpace();
   const queryClient = useQueryClient();
-  const { personKey } = route.params;
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey) });
   const [failed, setFailed] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
 
+  /** `done`: what to say when it is saved; a write that only knows afterwards returns it. */
   async function save(write: () => Promise<unknown>, done: string | null = null) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -62,12 +67,13 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
     setFailed(null);
     setSaved(null);
     try {
-      await write();
+      const result = await write();
+      const outcome = done ?? (typeof result === 'string' ? result : null);
       hapticSuccess();
       invalidateFinancialData(queryClient);
-      setSaved(done);
+      setSaved(outcome);
       // The button pressed may be gone after the refresh (an Undo is): say the outcome out loud.
-      if (done) AccessibilityInfo.announceForAccessibility(done);
+      if (outcome) AccessibilityInfo.announceForAccessibility(outcome);
     } catch (err) {
       hapticError();
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));
@@ -83,6 +89,23 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
   }
 
   const p = personQ.data;
+
+  // Rename (people spec Part 8): null while not editing, else what is in the Name field. A refused
+  // name keeps the field open with what was typed; a saved one closes it.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  function saveName(name: string | null) {
+    if (name !== null && name.trim() === p?.label) { // unchanged: nothing to save
+      setNameDraft(null);
+      setFailed(null);
+      return;
+    }
+    void save(async () => {
+      const kept = await peopleApi.renamePerson(personKey, name);
+      setNameDraft(null);
+      // The server keeps the bank's name for one with nothing to see in it.
+      return name !== null && kept.label === name.trim() ? 'Name saved.' : "Back to the bank's name.";
+    });
+  }
   const balance = !p ? '' : p.owedToUser > 0 ? `Owes you ${fmtCurrency(p.owedToUser)}`
     : p.owedToUser < 0 ? `You owe ${fmtCurrency(-p.owedToUser)}` : 'All settled';
 
@@ -90,6 +113,8 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
     <GlassScreen style={styles.root}>
       <ScrollView
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
+        // One tap reaches Save name and Cancel with the keyboard open, instead of only closing it.
+        keyboardShouldPersistTaps="handled"
         scrollIndicatorInsets={{ bottom: tabBar }}
         refreshControl={<AppRefreshControl refreshing={personQ.isRefetching} onRefresh={refresh} tintColor={c.primary} />}
       >
@@ -101,7 +126,75 @@ export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, '
           </Card>
         ) : (
           <>
-            <Text style={[typography.screenTitle, { color: c.ink }]} accessibilityRole="header">{p.label}</Text>
+            {nameDraft === null ? (
+              <View key="title" style={styles.titleRow}>
+                <Text style={[typography.screenTitle, styles.grow, { color: c.ink }]} accessibilityRole="header">{p.label}</Text>
+                <Pressable
+                  onPress={() => { setFailed(null); setNameDraft(p.label); }}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Rename"
+                  style={[styles.settle, { borderColor: c.border }, busy && styles.disabled]}
+                >
+                  <Text style={[typography.labelM, { color: c.ink }]}>Rename</Text>
+                </Pressable>
+              </View>
+            ) : (
+              // Its own key: reusing the title's view left "Name" announced as a heading.
+              <View key="rename" style={styles.renameForm}>
+                <Text style={[typography.labelS, { color: c.mutedInk }]}>Name</Text>
+                <TextInput
+                  value={nameDraft}
+                  onChangeText={setNameDraft}
+                  maxLength={60}
+                  autoFocus
+                  // A name is not a word to correct: "Bhai" became "dost".
+                  autoCorrect={false}
+                  spellCheck={false}
+                  autoCapitalize="words"
+                  accessibilityLabel="Name"
+                  returnKeyType="done"
+                  onSubmitEditing={() => saveName(nameDraft)}
+                  style={[typography.bodyM, styles.nameInput, { color: c.ink, borderColor: c.border }]}
+                />
+                <View style={styles.settleRow}>
+                  <Pressable
+                    onPress={() => saveName(nameDraft)}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Save name"
+                    accessibilityState={{ disabled: busy }}
+                    style={[styles.settle, { borderColor: c.border }, busy && styles.disabled]}
+                  >
+                    <Text style={[typography.labelM, { color: c.ink }]}>Save name</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => { setNameDraft(null); setFailed(null); }}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel"
+                    accessibilityState={{ disabled: busy }}
+                    style={[styles.settle, { borderColor: c.border }, busy && styles.disabled]}
+                  >
+                    <Text style={[typography.labelM, { color: c.ink }]}>Cancel</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            {p.bankLabel ? (
+              <View style={styles.titleRow}>
+                <Text style={[typography.bodyS, styles.grow, { color: c.mutedInk }]}>{`Bank name: ${p.bankLabel}`}</Text>
+                <Pressable
+                  onPress={() => saveName(null)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Use the bank's name"
+                  style={[styles.remove, busy && styles.disabled]}
+                >
+                  <Text style={[typography.labelS, { color: c.primary }]}>{"Use the bank's name"}</Text>
+                </Pressable>
+              </View>
+            ) : null}
             <Text
               style={[typography.numberM, styles.balance, { color: p.owedToUser > 0 ? c.successInk : p.owedToUser < 0 ? c.dangerInk : c.ink }]}
             >
@@ -242,4 +335,7 @@ const styles = StyleSheet.create({
   settleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   // 44pt minimum touch target (Apple HIG).
   settle: { minHeight: 44, paddingHorizontal: spacing.md, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  renameForm: { marginBottom: spacing.sm },
+  nameInput: { minHeight: 44, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md, marginTop: spacing.xs },
 });

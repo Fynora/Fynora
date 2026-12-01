@@ -52,12 +52,12 @@ describe('patternLine', () => {
 
 describe('seeAllFilters', () => {
   it("narrows Transactions to the question's payee and names who was paid", () => {
-    expect(seeAllFilters({ anchorTransactionId: 'txn-1', payee: 'RAVI K', kind: 'PERSON_PAID' }, 7))
-      .toEqual({ payeeOf: 'txn-1', label: 'Payments to RAVI K', nonce: 7 });
+    expect(seeAllFilters({ id: 'vpa:ravi|EXPENSE', anchorTransactionId: 'txn-1', payee: 'RAVI K', kind: 'PERSON_PAID' }, 7))
+      .toEqual({ payeeOf: 'txn-1', payeeKey: 'vpa:ravi', incoming: false, label: 'Payments to RAVI K', nonce: 7 });
   });
 
   it('says "from" for money that came in', () => {
-    expect(seeAllFilters({ anchorTransactionId: 'txn-2', payee: 'ASHA', kind: 'MONEY_IN' }, 1).label)
+    expect(seeAllFilters({ id: 'vpa:asha|INCOME', anchorTransactionId: 'txn-2', payee: 'ASHA', kind: 'MONEY_IN' }, 1).label)
       .toBe('Payments from ASHA');
   });
 });
