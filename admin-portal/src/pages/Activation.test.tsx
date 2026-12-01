@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -132,8 +132,18 @@ function renderPage(permissions: string[] = ['PLATFORM_ANALYTICS_VIEW']) {
 
 describe('Activation', () => {
   beforeEach(() => {
+    // The page opens on the last 90 days, so the clock is fixed. The range tests below pick
+    // 1 September as the new start; on 30 November that is already the default start, the input
+    // does not change, and nothing refetches (scheduled CI, 2026-11-30). Local time, because the
+    // range is in the admin's own calendar days.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 1, 12));
     vi.mocked(adminActivationApi.report).mockReset().mockResolvedValue(report());
     vi.mocked(adminPlatformAnalyticsApi.spendingTracking).mockReset().mockResolvedValue(NO_TRACKING_ANSWERS);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   // Moved here from Platform Analytics, beside the same answers broken down by step.
@@ -321,11 +331,11 @@ describe('Activation', () => {
   it('rangeChangeRefetches', async () => {
     renderPage();
     await screen.findByRole('table', { name: 'Steps reached by signup week' });
-    const firstCall = vi.mocked(adminActivationApi.report).mock.calls[0];
+    expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-08-03', '2026-11-01');
 
     fireEvent.change(screen.getByLabelText('Answers from'), { target: { value: '2026-09-01' } });
 
-    await waitFor(() => expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-09-01', firstCall[1]));
+    await waitFor(() => expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-09-01', '2026-11-01'));
   });
 
   // A new range refetches the whole report; the page must not drop to "Loading…" while it does.
