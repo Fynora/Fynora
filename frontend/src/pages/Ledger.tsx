@@ -419,16 +419,21 @@ export default function Ledger() {
     placeholderData: keepPreviousData, // keep showing the old page while the new one loads, no flash-to-empty
     enabled: !waitingForUrlCategory,
   });
-  // The link's name can be from before a rename (Back keeps it, and so does a reload): the name the rows
-  // carry comes first, then what the person page last read. Only watched, never asked for here.
+  // The link's name can be from before a rename, or one taken back since (Back keeps it, and so does a
+  // reload). The name the rows carry comes first; rows that carry none say only that the customer has
+  // given none, so the person is asked for what they are called now. Until that answers, or if it
+  // fails, the link's name stands.
+  const payeeRow = isPlaceholderData ? undefined : listData?.content[0];
+  const payeeKey = activeFilters.payeeOf ? seeAll?.payeeKey : undefined;
   const { data: payeePerson } = useQuery({
-    queryKey: ['people', 'person', seeAll?.payeeKey ?? ''],
-    queryFn: () => peopleApi.person(seeAll?.payeeKey ?? ''),
-    enabled: false,
+    queryKey: ['people', 'person', payeeKey ?? ''],
+    queryFn: () => peopleApi.person(payeeKey ?? ''),
+    enabled: !!payeeKey && !!payeeRow && !payeeRow.personName,
+    staleTime: 0,
+    retry: false,
   });
   const linkedPayee = typeof seeAll?.payee === 'string' ? seeAll.payee.trim() : '';
-  const payeeName = (isPlaceholderData ? null : listData?.content[0]?.personName)
-    || (seeAll?.payeeKey && payeePerson?.label) || linkedPayee;
+  const payeeName = payeeRow?.personName || (payeeKey && payeePerson?.label) || linkedPayee;
   const payeeHeading = payeeName ? `Payments ${seeAll?.incoming ? 'from' : 'to'} ${payeeName}` : "One payee's payments";
   // A held query is not "loading" to react-query, and it can still hand back a cached page for the
   // filters as they are before the category lands (an earlier visit's, say) -- the very list this

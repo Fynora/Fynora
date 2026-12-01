@@ -57,7 +57,8 @@ import { PLUS_SIZE, pillCoverHeight } from './tabBarLayout';
 const Tab = createBottomTabNavigator<AppTabParamList>();
 const MoreStack = createNativeStackNavigator<MoreStackParamList>();
 
-function MoreNavigator() {
+/** Exported for its test: the tab navigator mounts it as More. */
+export function MoreNavigator() {
   const c = useTheme();
   return (
     <MoreStack.Navigator
@@ -69,18 +70,19 @@ function MoreNavigator() {
     >
       {/* Header hidden on the menu itself (it renders its own title), shown on pushed screens so
           there's a native back affordance. The title is still set: iOS labels the next screen's
-          back button with it, and without one that button reads the route name, "MoreHome". */}
+          back button with it, and without one that button reads the route name, "MoreHome". The same
+          goes for every header-hidden screen below: a person's page can open over any of them. */}
       <MoreStack.Screen name="MoreHome" component={MoreScreen} options={{ headerShown: false, title: 'More' }} />
       <MoreStack.Screen name="Accounts" component={AccountsScreen} options={{ headerShown: false }} />
       {/* Header hidden: the screen renders its own title, same as MoreHome/Accounts above. */}
-      <MoreStack.Screen name="CategoryReview" component={CategoryReviewScreen} options={{ headerShown: false }} />
-      <MoreStack.Screen name="MoneyReview" component={MoneyReviewScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="CategoryReview" component={CategoryReviewScreen} options={{ headerShown: false, title: 'Review categories' }} />
+      <MoreStack.Screen name="MoneyReview" component={MoneyReviewScreen} options={{ headerShown: false, title: 'Money not counted yet' }} />
       {/* Header shown: the screen renders no title of its own, and the header's back button is
           the way back to Reports mid-list (Done covers the end). */}
       <MoreStack.Screen name="WhoIsThis" component={WhoIsThisScreen} options={{ title: 'Tell us who' }} />
       <MoreStack.Screen name="Person" component={PersonScreen} options={{ title: '' }} />
-      <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false }} />
-      <MoreStack.Screen name="Statements" component={StatementHistoryScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false, title: 'Gmail Transactions' }} />
+      <MoreStack.Screen name="Statements" component={StatementHistoryScreen} options={{ headerShown: false, title: 'Statement History' }} />
       {/* Header shown, unlike Accounts/Statements above: these five render no title of their own
           and rely on it for both the screen name and the back button. A pushed screen with neither
           leaves an edge-swipe (iOS) or the hardware key (Android) as the only way back, which is
@@ -88,10 +90,10 @@ function MoreNavigator() {
       <MoreStack.Screen name="Budgets" component={BudgetsScreen} />
       <MoreStack.Screen name="Subscription" component={SubscriptionScreen} />
       <MoreStack.Screen name="Reports" component={ReportsScreen} />
-      <MoreStack.Screen name="AdvancedReports" component={AdvancedReportsScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="AdvancedReports" component={AdvancedReportsScreen} options={{ headerShown: false, title: 'Advanced Reports' }} />
       {/* Fyn Phase 5. Header hidden, same reasoning as AdvancedReports directly above: the screen
           renders its own title and back affordance. */}
-      <MoreStack.Screen name="Fyn" component={FynScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="Fyn" component={FynScreen} options={{ headerShown: false, title: 'Ask Fyn' }} />
       {/* Header hidden: GoalsScreen already renders its own title/top-inset (from its own prior
           promotion to a top-level tab, #1306) -- same self-contained pattern as
           Accounts/CategoryReview/GmailReview/Statements above, now that it has moved back here. */}
@@ -113,18 +115,18 @@ function MoreNavigator() {
       {/* Header hidden, same as MoreHome/Accounts/Statements/CategoryReview/SupportTickets above:
           the screen renders its own large title to match the web/design-reference hero
           treatment. */}
-      <MoreStack.Screen name="Referrals" component={ReferralsScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="Referrals" component={ReferralsScreen} options={{ headerShown: false, title: 'Refer & Earn' }} />
       {/* Header hidden, same as MoreHome/Accounts/Statements above: this screen renders its own
           full-screen AuthScreenLayout card, and it's reached via a deep link rather than a normal
           in-app push, so there's no prior screen for a native back button to imply. */}
-      <MoreStack.Screen name="VerifyEmailChange" component={VerifyEmailChangeScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="VerifyEmailChange" component={VerifyEmailChangeScreen} options={{ headerShown: false, title: 'Email change' }} />
       {/* Support, Help & Feedback v1, Phase 8. Reached only from Settings' "Help & Support"
           section (see SettingsScreen), not from this menu. SupportTickets renders its own title
           (with the New Ticket button beside it) -- same headerShown:false pattern as
           MoreHome/Accounts/Statements/CategoryReview above. SupportTicketDetail renders neither a
           title nor a back affordance of its own, relying on the native header for both -- same
           pattern as Budgets/Subscription/Reports/Investments/Profile/Settings. */}
-      <MoreStack.Screen name="SupportTickets" component={SupportTicketsScreen} options={{ headerShown: false }} />
+      <MoreStack.Screen name="SupportTickets" component={SupportTicketsScreen} options={{ headerShown: false, title: 'My Tickets' }} />
       <MoreStack.Screen name="SupportTicketDetail" component={SupportTicketDetailScreen} options={{ title: 'Support Ticket' }} />
     </MoreStack.Navigator>
   );

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation, useNavigate, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -49,6 +49,7 @@ vi.mock('../api/endpoints', () => ({
   peopleApi: {
     billShares: vi.fn().mockResolvedValue([]),
     paymentPeople: vi.fn().mockRejectedValue(new Error('404')),
+    person: vi.fn(),
     link: vi.fn(), suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: vi.fn(),
     spendingAdjustments: vi.fn().mockResolvedValue({ notSpending: [], sharedByBill: {} }),
   },
@@ -1586,6 +1587,7 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
   const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
 
   beforeEach(() => {
+    vi.mocked(peopleApi.person).mockReset().mockRejectedValue(new Error('404'));
     vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
       content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
     });
@@ -1681,15 +1683,45 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
     expect(screen.queryByText('Payments to RAVI K')).not.toBeInTheDocument();
   });
 
-  it("goes back to the bank's name after the given one is removed on the person page", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // After a reload nothing on the page but the link knows a name, and the link's can be one the
+  // customer has since taken back.
+  it("asks for the person's name now when the rows carry none, so an old name in the link goes", async () => {
+    vi.mocked(peopleApi.person).mockResolvedValue({ personKey: 'vpa:ravi', label: 'RAVI K' } as never);
     renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`,
-      state: { payee: 'Bablu', payeeKey: 'vpa:ravi' } }, client);
-    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
-
-    act(() => { client.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label: 'RAVI K' }); });
+      state: { payee: 'Bablu', payeeKey: 'vpa:ravi' } });
 
     expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
+    expect(peopleApi.person).toHaveBeenCalledWith('vpa:ravi');
+  });
+
+  it('keeps the name in the link when the person cannot be read', async () => {
+    vi.mocked(peopleApi.person).mockRejectedValue(new Error('500'));
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`,
+      state: { payee: 'RAVI K', payeeKey: 'vpa:ravi' } });
+
+    await waitFor(() => expect(peopleApi.person).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Payments to RAVI K')).toBeInTheDocument();
+  });
+
+  it('does not ask when the rows carry the name, or the link names no person, or the list is everyone', async () => {
+    vi.mocked(transactionsApi.search).mockResolvedValue({
+      content: [txn({ personName: 'Bablu' })], page: 0, size: 10, totalElements: 1, totalPages: 1,
+    });
+    const first = renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`,
+      state: { payee: 'RAVI K', payeeKey: 'vpa:ravi' } });
+    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(transactionsApi.search).mockResolvedValue({
+      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
+    });
+    const second = renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
+    expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
+    second.unmount();
+    renderLedger();
+    await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
+
+    expect(peopleApi.person).not.toHaveBeenCalled();
   });
 
   it('still says it is one payee when the link carried no name (a reload, a pasted link)', async () => {
