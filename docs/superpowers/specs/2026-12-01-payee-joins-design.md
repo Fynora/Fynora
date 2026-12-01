@@ -227,7 +227,12 @@ Fix
 - One old key splitting into two new ones leaves those rows where they are until the last row moves;
   then they go to whichever of that pass's new keys has the most live rows, ties to the smaller key. Not exact, and logged by count
   only.
-- Only clear keys receive anything.
+- Only clear keys receive anything, and nothing is copied or moved from a key that mixes strangers.
+- Found while building PR 1: saved recurring answers (`category_rules.payee_aliases`) and answered
+  Insights questions (`insight_acknowledgements.item_key`) hold payee keys too, and are carried.
+- Accepted: an answer reset on the new key while old-key rows still wait can be copied back by the same
+  drain (as the two existing carries could). And an old key whose last row moves to a weak key, in a
+  later pass than its others, leaves its cash lines behind.
 - A payment imported between the rule change and the sweep already has the new key and the automatic
   type. When an answer is carried, that key's rows are stamped with it.
 - Saving an edit whose narration did not change no longer re-derives the key (`TransactionService.update`
