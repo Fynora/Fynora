@@ -1933,10 +1933,10 @@ describe('Quick Actions grid (Phase 4)', () => {
 
   it.each([
     ['Import Statement', 'Import', undefined],
-    ['Create Budget', 'More', { screen: 'Budgets' }],
-    ['View Reports', 'More', { screen: 'Reports' }],
-    ['Manage Goals', 'More', { screen: 'Goals' }],
-    ['Investments', 'More', { screen: 'Investments' }],
+    ['Create Budget', 'More', { screen: 'Budgets', initial: false }],
+    ['View Reports', 'More', { screen: 'Reports', initial: false }],
+    ['Manage Goals', 'More', { screen: 'Goals', initial: false }],
+    ['Investments', 'More', { screen: 'Investments', initial: false }],
   ])('opens %s', async (label, route, params) => {
     const { navigate } = useNavigation<never>() as unknown as { navigate: jest.Mock };
     navigate.mockClear();

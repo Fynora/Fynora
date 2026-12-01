@@ -250,7 +250,7 @@ describe('useEmailChangeDeepLink', () => {
   // The launch URL is module state, so each of these tests uses a URL no other test does.
   describe('launch URL replay after a remount (RootErrorBoundary "Try again")', () => {
     const LAUNCH = 'finora://email-change-verify?sessionId=remount&token=spent';
-    const expected = { screen: 'VerifyEmailChange', params: { sessionId: 'remount', token: 'spent' } };
+    const expected = { screen: 'VerifyEmailChange', params: { sessionId: 'remount', token: 'spent' }, initial: false };
 
     it('does not re-navigate to the confirm screen with a spent token when the hook remounts', async () => {
       getInitialURLSpy.mockResolvedValue(LAUNCH);
