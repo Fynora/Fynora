@@ -540,7 +540,7 @@ describe('large Dynamic Type support (mobile design review, iOS VoiceOver/Dynami
 describe('pull-to-refresh indicator', () => {
   it('does not wait on accounts, since accounts data is never rendered on this screen', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
-    const { queryClient } = renderScreen();
+    renderScreen();
     await screen.findByText('Total Balance');
 
     // Summary resolves fast; accounts is held open on purpose -- the indicator must NOT wait on
@@ -551,10 +551,9 @@ describe('pull-to-refresh indicator', () => {
     let resolveAccounts: (value: unknown) => void = () => {};
     accounts.list.mockReturnValue(new Promise((resolve) => { resolveAccounts = resolve as typeof resolveAccounts; }));
 
-    await act(async () => {
-      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
-      void queryClient.invalidateQueries({ queryKey: ['accounts'] });
-    });
+    const asked = accounts.list.mock.calls.length;
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    expect(accounts.list.mock.calls.length).toBeGreaterThan(asked);
 
     // The QueryClient's own state flips to fetching synchronously inside invalidateQueries, but
     // the component's re-render (via the query observer's subscriber) can land a tick later than
@@ -582,6 +581,22 @@ describe('pull-to-refresh indicator', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['accounts'] });
   });
 
+  it('a refresh nobody pulled for shows no spinner, and gives no haptic', async () => {
+    dashboard.summary.mockResolvedValue(emptySummary());
+    const { queryClient } = renderScreen();
+    await screen.findByText('Total Balance');
+    const asked = insights.get.mock.calls.length;
+    let resolveInsights: (value: unknown) => void = () => {};
+    insights.get.mockReturnValue(new Promise((resolve) => { resolveInsights = resolve as typeof resolveInsights; }));
+
+    await act(async () => { void queryClient.invalidateQueries({ queryKey: ['insights'] }); });
+    await waitFor(() => expect(insights.get.mock.calls.length).toBeGreaterThan(asked));
+
+    expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+    await act(async () => resolveInsights({ sentences: [], movers: [] }));
+    expectHaptics({});
+  });
+
   it('a pull to refresh gives one impact', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
     renderScreen();
@@ -594,7 +609,7 @@ describe('pull-to-refresh indicator', () => {
 
   it('stays visible until Goals, Insights, and the Cash Flow report queries have finished too', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
-    const { queryClient } = renderScreen();
+    renderScreen();
     await screen.findByText('Total Balance');
 
     // Summary/accounts/recent-transactions all resolve fast; insights is held open on purpose --
@@ -602,10 +617,7 @@ describe('pull-to-refresh indicator', () => {
     let resolveInsights: (value: unknown) => void = () => {};
     insights.get.mockReturnValue(new Promise((resolve) => { resolveInsights = resolve as typeof resolveInsights; }));
 
-    await act(async () => {
-      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
-      void queryClient.invalidateQueries({ queryKey: ['insights'] });
-    });
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
 
     await waitFor(() => {
       expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(true);
@@ -616,8 +628,8 @@ describe('pull-to-refresh indicator', () => {
     await waitFor(() => {
       expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
     });
-    // Nothing the person did: a refresh finishing in the background gives no haptic.
-    expectHaptics({});
+    // The pull's own impact; the refresh finishing gives no other.
+    expectHaptics({ impact: 1 });
   });
 });
 
