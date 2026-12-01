@@ -407,7 +407,13 @@ export default function Ledger() {
   // payments" arrives the same way.
   const [appliedSeeAll, setAppliedSeeAll] = useState<string | null>(null);
   useEffect(() => {
-    if (!(urlFilters.payeeOf || urlFilters.personOf) || appliedSeeAll === location.key) return;
+    if (appliedSeeAll === location.key) return;
+    if (!(urlFilters.payeeOf || urlFilters.personOf)) {
+      // A link to the list that names no one (a top-bar search, the sidebar, Back): everyone again.
+      setFilters((f) => (f.payeeOf || f.personOf ? { ...f, payeeOf: undefined, personOf: undefined, page: 0 } : f));
+      setAppliedSeeAll(location.key);
+      return;
+    }
     setAppliedSeeAll(location.key);
     setKeywordInput('');
     setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir,

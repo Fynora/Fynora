@@ -1775,6 +1775,36 @@ describe('Ledger — everything with one person (the person page)', () => {
     await waitFor(() => expect(searched()[searched().length - 1]?.personOf).toBeUndefined());
   });
 
+  // The page stays mounted between its own links, so the list must follow the address: a search from
+  // the top bar that looked only inside one person would say a payment does not exist.
+  it.each([
+    ['a top-bar search', '/app/transactions?q=swiggy'],
+    ['the sidebar link', '/app/transactions'],
+  ])('%s leaves the person, and Back returns to them', async (_, to) => {
+    function Go() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => void navigate(to)}>go</button>
+          <button type="button" onClick={() => void navigate(-1)}>back</button>
+        </>
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[entry]}><Go /><Ledger /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Payments with RAVI K');
+    await userEvent.click(screen.getByRole('button', { name: 'go' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Show everyone's payments" })).not.toBeInTheDocument());
+    await waitFor(() => expect(searched()[searched().length - 1]?.personOf).toBeUndefined());
+    await userEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
+    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ personOf: ROW, keyword: undefined }));
+  });
+
   it("a Quick sort See all from here leaves the person's list for the payee's", async () => {
     function Go() {
       const navigate = useNavigate();
