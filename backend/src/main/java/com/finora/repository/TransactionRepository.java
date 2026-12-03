@@ -638,7 +638,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
           AND (:amountMax IS NULL OR t.amount <= :amountMax)
           AND (CAST(:international AS Boolean) IS NULL OR t.international = :international)
           AND (CAST(:payeeKey AS string) IS NULL
-               OR (t.counterpartyKey = :payeeKey AND (CAST(:payeeType AS string) IS NULL OR (t.txnType = :payeeType
+               OR (t.counterpartyKey IN :payeeKeys AND (CAST(:payeeType AS string) IS NULL OR (t.txnType = :payeeType
                    AND t.isDuplicateOf IS NULL AND t.isTransfer = false
                    AND (t.reconciliationStatus IS NULL OR t.reconciliationStatus NOT IN (
                         com.finora.entity.Transaction.ReconciliationStatus.DUPLICATE,
@@ -691,6 +691,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("international") Boolean international,
             @Param("payeeKey") String payeeKey,
             @Param("payeeType") Transaction.Type payeeType,
+            @Param("payeeKeys") java.util.Collection<String> payeeKeys,
             @Param("place") int place,
             @Param("placeDate") LocalDate placeDate,
             @Param("placeAmount") BigDecimal placeAmount,
@@ -740,8 +741,21 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                      List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
                                      Boolean international, String payeeKey, Transaction.Type payeeType,
                                      Pageable pageable) {
-        return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
+        return search(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
                 keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType,
+                payeeKey == null ? List.of("") : List.of(payeeKey), pageable);
+    }
+
+    /** As above, where the payee may be several keys: one payee under every spelling joined to it
+     *  ({@code payeeKeys}, holding {@code payeeKey}). */
+    default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
+                                     Transaction.ReconciliationStatus status, LocalDate dateFrom, LocalDate dateTo,
+                                     BigDecimal amountMin, BigDecimal amountMax, String keyword,
+                                     List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
+                                     Boolean international, String payeeKey, Transaction.Type payeeType,
+                                     java.util.Collection<String> payeeKeys, Pageable pageable) {
+        return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
+                keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType, payeeKeys,
                 WHOLE_LIST, LocalDate.EPOCH, BigDecimal.ZERO, Instant.EPOCH, new UUID(0L, 0L), pageable);
     }
 

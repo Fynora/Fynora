@@ -268,8 +268,7 @@ public class PayeeJoinService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "That join is gone."));
     }
 
-    /** What else the join changes, in the customer's words (section 7). Remembered categories and
-     *  money-in kinds are added with the third PR, which makes them read joins. */
+    /** What else the join changes, in the customer's words (section 7). */
     private List<String> notes(UUID userId, Payees payees, Pair pair) {
         List<String> notes = new ArrayList<>();
         Set<String> family = new HashSet<>();
@@ -282,7 +281,66 @@ public class PayeeJoinService {
         String mainName = names.get(pair.main);
         String kept = mainName != null ? mainName : payeeName;
         if (kept != null && !Objects.equals(payeeName, mainName)) notes.add("They'll be called " + kept + ".");
+        // Remembered categories, per direction: the main payee's, else the other's (section 7).
+        if (resolutions != null) {
+            for (Transaction.Type direction : List.of(Transaction.Type.EXPENSE, Transaction.Type.INCOME)) {
+                String payeeCat = resolutions.resolveReadOnly(userId, pair.payee, direction)
+                        .map(com.finora.service.UserMerchantCategoryResolutionService.SavedCategory::categoryName).orElse(null);
+                String mainCat = resolutions.resolveReadOnly(userId, pair.main, direction)
+                        .map(com.finora.service.UserMerchantCategoryResolutionService.SavedCategory::categoryName).orElse(null);
+                String keptCat = mainCat != null ? mainCat : payeeCat;
+                if (keptCat != null && !Objects.equals(payeeCat, mainCat)) {
+                    notes.add("Fynora will remember " + keptCat + (direction == Transaction.Type.EXPENSE
+                            ? " for payments to both." : " for money in from both."));
+                }
+            }
+        }
+        // A remembered money-in kind: the main payee's, else the other's. Say whose money changes, and
+        // how much, since it can change income (section 7).
+        if (senderRules != null && inflowKinds != null) {
+            Map<String, UUID> kindByKey = new HashMap<>();
+            for (var r : senderRules.findByUserId(userId)) kindByKey.put(r.getCounterpartyKey(), r.getInflowKindId());
+            UUID payeeKind = kindOf(payees.joins, pair.payee, kindByKey);
+            UUID mainKind = kindOf(payees.joins, pair.main, kindByKey);
+            UUID keptKind = mainKind != null ? mainKind : payeeKind;
+            if (keptKind != null && !Objects.equals(payeeKind, mainKind)) {
+                String gaining = Objects.equals(mainKind, keptKind) ? pair.payee : pair.main;
+                BigDecimal in = payees.rowsOf(gaining).stream()
+                        .filter(t -> t.getTxnType() == Transaction.Type.INCOME && t.getAmount() != null)
+                        .map(t -> t.getAmount().abs()).reduce(BigDecimal.ZERO, BigDecimal::add);
+                String kindName = inflowKinds.findById(keptKind).map(com.finora.entity.InflowKind::getName).orElse(null);
+                if (kindName != null && in.signum() > 0) {
+                    notes.add("Money in from " + payees.label(gaining) + " (" + rupees(in) + ") will count as " + kindName + ".");
+                }
+            }
+        }
         return notes;
+    }
+
+    /** A person's remembered money-in kind: the main spelling's, else the first in key order. */
+    private static UUID kindOf(PayeeJoins joins, String person, Map<String, UUID> kindByKey) {
+        if (kindByKey.containsKey(person)) return kindByKey.get(person);
+        for (String k : new java.util.TreeSet<>(joins.keysOf(person))) if (kindByKey.containsKey(k)) return kindByKey.get(k);
+        return null;
+    }
+
+    /** Whole rupees, Indian grouping: what a customer reads elsewhere in the apps. */
+    private static String rupees(BigDecimal amount) {
+        return "₹" + java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("en-IN"))
+                .format(amount.setScale(0, java.math.RoundingMode.HALF_UP));
+    }
+
+    private com.finora.service.UserMerchantCategoryResolutionService resolutions;
+    private com.finora.repository.SenderInflowRuleRepository senderRules;
+    private com.finora.repository.InflowKindRepository inflowKinds;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setNoteSources(com.finora.service.UserMerchantCategoryResolutionService resolutions,
+                        com.finora.repository.SenderInflowRuleRepository senderRules,
+                        com.finora.repository.InflowKindRepository inflowKinds) {
+        this.resolutions = resolutions;
+        this.senderRules = senderRules;
+        this.inflowKinds = inflowKinds;
     }
 
     private Payees payees(UUID userId) {

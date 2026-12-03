@@ -280,6 +280,13 @@ public class CategorySuggestionSweepService {
         return CHANGED;
     }
 
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     /**
      * When "Transfer" comes back from what a confirmed import taught -- the payee's saved answer, the
      * merchant's learned category, or the narration's remembered one, all served before any rule --
@@ -291,13 +298,6 @@ public class CategorySuggestionSweepService {
      * 2026-11-28), but such a card bill is still a "Transfer" by the rule itself. Returns whether
      * anything was withdrawn, so the caller asks the waterfall again.
      */
-    private com.finora.people.PayeeJoinReader joinReader;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
-        this.joinReader = joinReader;
-    }
-
     private boolean forgetWhatTheLooseRuleTaught(Transaction t, CategorizationService.Suggestion s) {
         if (s.decisionSource() != Transaction.DecisionSource.LEARNED_PATTERN) return false;
         if (TRANSFER.equals(CategoryRules.suggestCategory(t.getDescription()))) return false;

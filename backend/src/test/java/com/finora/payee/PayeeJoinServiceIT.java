@@ -298,4 +298,41 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
                 .usingElementComparator(BigDecimal::compareTo).containsExactlyInAnyOrder(new BigDecimal("100"), BigDecimal.ZERO);
         assertThat(undo.notes()).anyMatch(n -> n.contains("cash"));
     }
+
+    // ---- what the confirm step says about categories and money-in kinds (design, section 7) ----
+
+    @Autowired private com.finora.repository.CategoryRepository categoryRepository;
+    @Autowired private com.finora.repository.InflowKindRepository inflowKindRepository;
+
+    @Test
+    void thePreviewSaysWhichRememberedCategoryWillApply() {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+        com.finora.entity.Category groceries = new com.finora.entity.Category();
+        groceries.setUserId(userId);
+        groceries.setName("Groceries");
+        UUID groceriesId = categoryRepository.save(groceries).getId();
+        jdbc.update("""
+                INSERT INTO user_merchant_category_resolution (user_id, counterparty_key, direction, category_id, resolved_at, chosen_by_user)
+                VALUES (?, 'name:ravi kumar', 'EXPENSE', ?, now(), true)""", userId, groceriesId);
+
+        assertThat(joins.preview(userId, a.getId(), b.getId()).notes())
+                .contains("Fynora will remember Groceries for payments to both.");
+    }
+
+    @Test
+    void thePreviewSaysWhichMoneyInGainsAKind_andHowMuch() {
+        com.finora.entity.InflowKind kind = new com.finora.entity.InflowKind();
+        kind.setUserId(userId);
+        kind.setName("Rent from tenant");
+        kind.setCountsAsIncome(true);
+        UUID kindId = inflowKindRepository.save(kind).getId();
+        Transaction a = txn(Transaction.Type.INCOME, 1200, "name:ravi kumar", CounterpartyType.PERSON, 5);
+        Transaction b = txn(Transaction.Type.INCOME, 800, "vpa:ravi.k", CounterpartyType.PERSON, 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/1");
+        jdbc.update("INSERT INTO sender_inflow_rules (user_id, counterparty_key, inflow_kind_id) VALUES (?, 'name:ravi kumar', ?)", userId, kindId);
+
+        assertThat(joins.preview(userId, a.getId(), b.getId()).notes())
+                .contains("Money in from Ravi K (₹800) will count as Rent from tenant.");
+    }
 }

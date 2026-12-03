@@ -35,6 +35,14 @@ public class InflowReviewService {
         return group(userId, unresolved.rows(), unresolved.accounts());
     }
 
+    /** Payee joins; setter-injected so the unit tests that build this by hand need no change. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     /**
      * The money not counted as income among the rows one statement import added -- what the import
      * Done step asks about. By import, not by dates: a CSV statement prints no period, and a date
@@ -58,12 +66,14 @@ public class InflowReviewService {
         Map<UUID, String> accountNames = new HashMap<>();
         for (Account a : accounts) accountNames.put(a.getId(), a.getName());
 
+        // One sender under every spelling the user joined to them (payee joins design, section 6).
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         Map<String, List<Transaction>> bySender = new LinkedHashMap<>();
         for (Transaction t : unresolvedRows) {
             String key = t.getCounterpartyKey();
             // A row whose key names no one sender -- none at all, or a masked, cut or gateway id
             // shared by different senders -- cannot share a rule, so it is its own group.
-            String group = com.finora.util.CounterpartyIdentity.identifiesOnePayee(key) ? key : "row:" + t.getId();
+            String group = com.finora.util.CounterpartyIdentity.identifiesOnePayee(key) ? joins.mainOf(key) : "row:" + t.getId();
             bySender.computeIfAbsent(group, g -> new ArrayList<>()).add(t);
         }
 

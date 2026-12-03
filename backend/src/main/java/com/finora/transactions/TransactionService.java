@@ -280,6 +280,10 @@ public class TransactionService {
                     .map(Transaction::getCounterpartyKey).filter(com.finora.util.CounterpartyIdentity::identifiesOnePayee)
                     .orElse(NO_PAYEE_MATCH_SENTINEL);
         }
+        // One payee under every spelling the user joined to it (payee joins design, section 6).
+        java.util.Collection<String> payeeKeys = payeeKey == null ? List.of("")
+                : com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId).keysOf(payeeKey);
+        if (payeeKeys.isEmpty()) payeeKeys = List.of(payeeKey);
         Page<Transaction> page;
         if (lastRowHeld.isPresent()) {
             Transaction last = lastRowHeld.get();
@@ -291,7 +295,7 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType,
+                    payeeKey, payeeType, payeeKeys,
                     place, last.getTxnDate(), last.getAmount(), last.getCreatedAt(), last.getId(),
                     // Always the first page of what is left: the place does the skipping.
                     PageRequest.of(0, safeSize, sort));
@@ -300,7 +304,7 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType, PageRequest.of(safePage, safeSize, sort));
+                    payeeKey, payeeType, payeeKeys, PageRequest.of(safePage, safeSize, sort));
         }
         Map<UUID, String> namesById = categoryNamesById(userId);
         Map<String, String> people = personNamesFor(userId);
