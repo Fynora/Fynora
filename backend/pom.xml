@@ -561,6 +561,9 @@
     </dependencies>
   </dependencyManagement>
 
+  <!-- CI caches ~/.m2/repository under a key made from this file, and only the `backend` job in
+       .github/workflows/ci.yml saves it, after running the whole lifecycle. A saved key is never
+       overwritten, so an incomplete cache lasts until this file or the Maven wrapper changes. -->
   <build>
     <plugins>
       <plugin>
