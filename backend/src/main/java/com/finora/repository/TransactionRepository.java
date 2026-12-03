@@ -439,6 +439,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     /** PeopleLedgerService: a split or repayment rule's sender's rows. */
     List<Transaction> findByUserIdAndCounterpartyKeyIn(UUID userId, java.util.Collection<String> counterpartyKeys);
 
+    /** As {@link #findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn}, over every spelling of a
+     *  joined payee. */
+    List<Transaction> findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+            UUID userId, java.util.Collection<String> counterpartyKeys, Transaction.Type txnType, UUID id,
+            java.util.Collection<UUID> accountIds);
+
+    /** As {@link #findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn}, over every spelling of a joined payee. */
+    List<Transaction> findByUserIdAndCounterpartyKeyInAndTxnTypeAndAccountIdIn(
+            UUID userId, java.util.Collection<String> counterpartyKeys, Transaction.Type txnType,
+            java.util.Collection<UUID> accountIds);
+
     /** PeopleLedgerService: the bills a split rule can fill. */
     List<Transaction> findByUserIdAndCategoryIdIn(UUID userId, java.util.Collection<UUID> categoryIds);
 

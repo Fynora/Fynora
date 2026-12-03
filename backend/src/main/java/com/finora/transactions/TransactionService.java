@@ -1018,8 +1018,14 @@ public class TransactionService {
         if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) return List.of();
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
-        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
-                userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        // Every spelling joined to this payee (payee joins design, section 6).
+        java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId).keysOf(t.getCounterpartyKey());
+        if (keys.size() == 1) {
+            return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
+                    userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        }
+        return transactionRepository.findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+                userId, keys, t.getTxnType(), t.getId(), liveAccountIds);
     }
 
     /**

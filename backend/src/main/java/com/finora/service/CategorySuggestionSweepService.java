@@ -291,18 +291,34 @@ public class CategorySuggestionSweepService {
      * 2026-11-28), but such a card bill is still a "Transfer" by the rule itself. Returns whether
      * anything was withdrawn, so the caller asks the waterfall again.
      */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     private boolean forgetWhatTheLooseRuleTaught(Transaction t, CategorizationService.Suggestion s) {
         if (s.decisionSource() != Transaction.DecisionSource.LEARNED_PATTERN) return false;
         if (TRANSFER.equals(CategoryRules.suggestCategory(t.getDescription()))) return false;
         UUID transferId = t.getCategoryId();
+        // Every spelling joined to this payee: a hand-set "Transfer" on any of them is the user's, and
+        // what the loose rule taught is withdrawn from all of them (payee joins design, section 8).
+        java.util.Set<String> keys = t.getCounterpartyKey() == null ? java.util.Set.of()
+                : com.finora.people.PayeeJoinReader.forUser(joinReader, t.getUserId()).keysOf(t.getCounterpartyKey());
         if (transactionRepository.anyChosenByHandForPayee(t.getUserId(), transferId, t.getCounterpartyKey(),
                 t.getMerchantId())) {
             return false;
         }
+        for (String other : keys) {
+            if (!other.equals(t.getCounterpartyKey())
+                    && transactionRepository.anyChosenByHandForPayee(t.getUserId(), transferId, other, null)) {
+                return false;
+            }
+        }
         boolean forgot = false;
-        if (t.getCounterpartyKey() != null) {
-            forgot |= resolutionRepository.deleteChosenAnswer(t.getUserId(), t.getCounterpartyKey(),
-                    Transaction.Type.EXPENSE, transferId) > 0;
+        for (String key : keys) {
+            forgot |= resolutionRepository.deleteChosenAnswer(t.getUserId(), key, Transaction.Type.EXPENSE, transferId) > 0;
         }
         if (t.getMerchantId() != null) {
             forgot |= merchantLearningService.forgetCategory(t.getUserId(), t.getMerchantId(), transferId);

@@ -31,6 +31,9 @@ public final class ResolutionIndex {
 
     private static final ResolutionIndex EMPTY = new ResolutionIndex(Map.of());
 
+    /** The user's payee joins: a joined payee's saved answer is read through them. */
+    private final com.finora.util.PayeeJoins joins;
+
     private final Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey;
 
     /**
@@ -40,7 +43,13 @@ public final class ResolutionIndex {
      * names -- this class is deliberately just the storage, never the loading logic.
      */
     public ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey) {
+        this(savedByDirectionThenKey, com.finora.util.PayeeJoins.NONE);
+    }
+
+    public ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey,
+                           com.finora.util.PayeeJoins joins) {
         this.savedByDirectionThenKey = savedByDirectionThenKey;
+        this.joins = joins == null ? com.finora.util.PayeeJoins.NONE : joins;
     }
 
     public static ResolutionIndex empty() {
@@ -49,6 +58,11 @@ public final class ResolutionIndex {
 
     public Optional<SavedCategory> savedFor(String counterpartyKey, Transaction.Type direction) {
         Map<String, SavedCategory> byKey = savedByDirectionThenKey.get(direction);
-        return byKey == null ? Optional.empty() : Optional.ofNullable(byKey.get(counterpartyKey));
+        if (byKey == null) return Optional.empty();
+        for (String key : com.finora.service.UserMerchantCategoryResolutionService.lookupOrder(counterpartyKey, joins)) {
+            SavedCategory saved = byKey.get(key);
+            if (saved != null) return Optional.of(saved);
+        }
+        return Optional.empty();
     }
 }
