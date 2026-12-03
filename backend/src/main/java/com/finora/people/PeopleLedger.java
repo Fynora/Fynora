@@ -81,6 +81,11 @@ public final class PeopleLedger {
 
     private final com.finora.util.PayeeJoins joins;
 
+    /** Nothing linked or answered yet, read with {@code joins}: a question still compares spellings. */
+    public static PeopleLedger empty(com.finora.util.PayeeJoins joins) {
+        return joins.isEmpty() ? EMPTY : new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), joins);
+    }
+
     /** The person a payee key is read as: its group's main key once joined (payee joins), else itself.
      *  {@link #balances} and {@link #openItems} are keyed this way. */
     public String personOf(String key) { return joins.mainOf(key); }

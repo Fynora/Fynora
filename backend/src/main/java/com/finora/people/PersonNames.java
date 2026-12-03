@@ -26,13 +26,36 @@ public class PersonNames {
         this.settings = settings;
     }
 
-    /** The names this user gave, by person key. Empty for most users: one small read. */
+    /** Payee joins; setter-injected so the services that build this by hand need no change. */
+    private PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
+    /** The names this user gave, by person key. Empty for most users: one small read. A joined person's
+     *  name is under every spelling: the main one's, else the name another spelling was given
+     *  (payee joins design, section 7). */
     public Map<String, String> namesFor(UUID userId) {
         Map<String, String> out = new HashMap<>();
         for (PersonSetting s : settings.findByUserId(userId)) {
             if (s.getDisplayName() != null) out.put(s.getPersonKey(), s.getDisplayName());
         }
-        return out;
+        if (out.isEmpty()) return out;
+        com.finora.util.PayeeJoins joins = PayeeJoinReader.forUser(joinReader, userId);
+        if (joins.isEmpty()) return out;
+        Map<String, String> joined = new HashMap<>(out);
+        java.util.Set<String> done = new java.util.HashSet<>();
+        // One name per joined person: the main one's, else the first named spelling in key order, so it
+        // is the same one every time.
+        for (String key : new java.util.TreeSet<>(out.keySet())) {
+            String main = joins.mainOf(key);
+            if (!done.add(main)) continue;
+            String name = out.containsKey(main) ? out.get(main) : out.get(key);
+            for (String k : joins.keysOf(key)) joined.put(k, name);
+        }
+        return joined;
     }
 
     /** What to call the person on the other side of {@code t}: the user's name for them, else the bank's. */
@@ -78,13 +101,14 @@ public class PersonNames {
      */
     public static String givenName(java.util.Collection<Transaction> payments, Map<String, String> names) {
         if (names.isEmpty() || payments.isEmpty()) return null;
-        String key = null;
+        // One person: one key, or spellings of one joined person, which share the name namesFor gives.
+        String name = null;
         for (Transaction t : payments) {
-            String k = t.getCounterpartyKey();
-            if (k == null || (key != null && !key.equals(k))) return null;
-            key = k;
+            String n = t.getCounterpartyKey() == null ? null : names.get(t.getCounterpartyKey());
+            if (n == null || (name != null && !name.equals(n))) return null;
+            name = n;
         }
-        return names.get(key);
+        return name;
     }
 
     /** Null-safe for services that take {@code PersonNames} by setter (their unit tests leave it unset). */

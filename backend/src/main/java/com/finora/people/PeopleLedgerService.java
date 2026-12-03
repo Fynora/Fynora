@@ -75,7 +75,7 @@ public class PeopleLedgerService {
         List<ShareLink> links = shareLinks.findByUserId(userId);
         List<SplitRule> rules = splitRules.findByUserId(userId).stream().filter(SplitRule::isActive).toList();
         List<LoanEntry> entries = loanEntries.findByUserId(userId);
-        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty()) return PeopleLedger.EMPTY;
+        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty()) return PeopleLedger.empty(joins);
 
         Set<String> repaymentKeys = repaymentSenderKeys(userId);
         Set<UUID> ids = new HashSet<>();
