@@ -34,20 +34,7 @@ CREATE TABLE person_relationship_filings (
 );
 CREATE INDEX idx_person_relationship_filings_person ON person_relationship_filings (user_id, person_key);
 
--- 3. The payee's saved category (user_merchant_category_resolution, money out) as it was before the
---    latest tag, so Undo can put it back or remove a pin the tag created.
-CREATE TABLE person_relationship_pin_backups (
-    user_id              UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    person_key           VARCHAR(200) NOT NULL,
-    existed              BOOLEAN NOT NULL,
-    previous_category_id UUID,
-    previous_chosen_by_user BOOLEAN,
-    previous_resolved_at TIMESTAMPTZ,
-    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (user_id, person_key)
-);
-
--- 4. Household help: where Cook, Maid, Driver, Gardener, Watchman and Dhobi file (Sid 2026-11-28: one
+-- 3. Household help: where Cook, Maid, Driver, Gardener, Watchman and Dhobi file (Sid 2026-11-28: one
 --    category, not one per role). Same pattern as V123/V247: lower(name) in NOT EXISTS, because
 --    uq_categories_user_name_ci would otherwise abort the migration and stop the backend booting; a
 --    customer's own category of that name is kept exactly as it is.

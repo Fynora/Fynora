@@ -135,18 +135,22 @@ class V346PersonRelationshipsMigrationIT {
     }
 
     @Test
-    void filingAndPinBackupTablesGoWithTheUser() throws SQLException {
+    void filingTableGoesWithTheUserAndThereIsNoPinBackup() throws SQLException {
         migrateTo("346");
         assertThat(count("""
                 SELECT count(*) FROM information_schema.tables
-                WHERE table_name IN ('person_relationship_filings', 'person_relationship_pin_backups')
-                """, null)).isEqualTo(2);
+                WHERE table_name = 'person_relationship_filings'
+                """, null)).isEqualTo(1);
+        assertThat(count("""
+                SELECT count(*) FROM information_schema.tables
+                WHERE table_name = 'person_relationship_pin_backups'
+                """, null)).isZero();
         assertThat(count("""
                 SELECT count(*) FROM information_schema.referential_constraints rc
                 JOIN information_schema.table_constraints tc ON tc.constraint_name = rc.constraint_name
-                WHERE tc.table_name IN ('person_relationship_filings', 'person_relationship_pin_backups')
+                WHERE tc.table_name = 'person_relationship_filings'
                   AND rc.delete_rule = 'CASCADE'
-                """, null)).isEqualTo(3);
+                """, null)).isEqualTo(2);
     }
 
     // --- helpers ---------------------------------------------------------------------------
