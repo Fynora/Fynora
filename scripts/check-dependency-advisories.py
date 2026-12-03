@@ -191,6 +191,24 @@ ACCEPTED = [
         "and delete this entry. Re-check at once if app code, or a runtime part of a package the "
         "app bundles, starts importing minimatch: repeat that search.",
     ),
+    Accepted(
+        "GHSA-c859-jr93-m5j4",
+        {"mobile"},
+        "minimatch: minimatch.escape() output matches more or less than the literal input",
+        "The fault is in minimatch's escape() function: text passed through it can still act as a "
+        "pattern. The only affected shipped copy is minimatch 10.2.6, under @expo/fingerprint "
+        "0.21.10 (declared `^10.2.6`); the other shipped copy, under glob, is 11.0.10 and not "
+        "affected. The patch is minimatch 11.0.8, a major its parent does not accept: "
+        "@expo/fingerprint 0.22.0, the newest on 2026-12-03, still declares `^10.2.6`. Checked "
+        "the same day: @expo/fingerprint loads minimatch in one file (utils/Path.js), which "
+        "builds `new Minimatch(...)` matchers and never mentions escape; minimatch 10.2.6's own "
+        "compiled files only export escape() and do not call it; and in an `npx expo export "
+        "--platform android --platform ios --source-maps` of the same lockfile, no file under "
+        "minimatch or @expo/fingerprint is in either bundle.",
+        "When @expo/fingerprint declares minimatch ^11.0.8 or later, update the lockfile and "
+        "delete this entry. Re-check at once if app code, @expo/fingerprint, or a package the app "
+        "bundles starts calling minimatch's escape().",
+    ),
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to
     # move to on the Spring line Boot 3.5 uses.
