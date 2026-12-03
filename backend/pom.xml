@@ -139,8 +139,9 @@
 
     <!-- How many test JVMs run the integration tests (failsafe only). One by default, which is
          what CI uses. On a machine with spare cores and memory, add -Dit.forkCount=2: each JVM
-         starts its own Postgres, Redis and toxiproxy containers, so it needs roughly twice the
-         memory of a normal run. See failsafe's configuration below. -->
+         starts its own Postgres, Redis and toxiproxy containers, so it asks more of the machine
+         than a normal run (README, "Faster backend runs", has what was measured). See failsafe's
+         configuration below. -->
     <it.forkCount>1</it.forkCount>
   </properties>
 
