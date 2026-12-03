@@ -180,6 +180,17 @@ public interface StatementAnalysisSessionRepository extends JpaRepository<Statem
      * admin is still a user, and this endpoint must not surface their own diagnostic probing back
      * to them as if it were a real failed statement import.
      */
+    /**
+     * One account's uploads of one file (same content hash) from one source, newest first: the
+     * attempts at the same statement that Import Trace shows as one group. The caller passes a
+     * non-null user id and hash, since a derived query would match IS NULL.
+     */
+    List<StatementAnalysisSession> findByUserIdAndContentHashAndSourceOrderByCreatedAtDesc(
+            java.util.UUID userId, String contentHash, StatementAnalysisSession.Source source, Pageable pageable);
+
+    long countByUserIdAndContentHashAndSource(java.util.UUID userId, String contentHash,
+                                              StatementAnalysisSession.Source source);
+
     List<StatementAnalysisSession> findByUserIdAndSourceAndOutcomeOrderByCreatedAtDesc(
             java.util.UUID userId, StatementAnalysisSession.Source source,
             StatementAnalysisSession.Outcome outcome, Pageable pageable);

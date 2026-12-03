@@ -42,6 +42,7 @@ public class LayoutCurationService {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.finora.imports.blanked.FlaggedLayoutUploadService flaggedUploads;
     private final com.finora.imports.analysis.StatementAnalysisReportService analysisReports;
+    private final LayoutUploadSummaryService uploadSummaries;
 
     public LayoutCurationService(RegisteredLayoutRepository layoutRepository,
                                  LayoutProfileRepository profileRepository,
@@ -52,8 +53,10 @@ public class LayoutCurationService {
                                  BankManagementService bankManagementService,
                                  org.springframework.jdbc.core.JdbcTemplate jdbc,
                                  com.finora.imports.blanked.FlaggedLayoutUploadService flaggedUploads,
-                                 com.finora.imports.analysis.StatementAnalysisReportService analysisReports) {
+                                 com.finora.imports.analysis.StatementAnalysisReportService analysisReports,
+                                 LayoutUploadSummaryService uploadSummaries) {
         this.flaggedUploads = flaggedUploads;
+        this.uploadSummaries = uploadSummaries;
         this.analysisReports = analysisReports;
         this.backfill = backfill;
         this.jdbc = jdbc;
@@ -88,7 +91,10 @@ public class LayoutCurationService {
             /** The layout's column headers (V348), from its newest upload that recorded them, and
              *  those no column hint recognises. Filled for the review queue only; null in every
              *  other listing, and when no upload of it recorded them. */
-            com.finora.imports.analysis.StatementAnalysisReportService.LayoutHeaders headers) {}
+            com.finora.imports.analysis.StatementAnalysisReportService.LayoutHeaders headers,
+            /** Who has run into the layout since it was flagged, in counts. Filled for the review queue
+             *  only; null in every other listing, meaning not checked. */
+            LayoutUploadSummaryService.UploadSummary uploads) {}
 
     /**
      * {@code reference} is the upload a copy would be made of when {@code available}: the latest
@@ -135,7 +141,8 @@ public class LayoutCurationService {
         // queue is short (a handful of layouts), so a few lookups each is fine.
         return layoutRepository.findByNeedsReviewTrueOrderByReviewFlaggedAtAsc().stream()
                 .map(layout -> entryOf(layout, profileNames, reviewCopyOf(layout),
-                        analysisReports.headersOfLayout(layout.getFingerprint()))).toList();
+                        analysisReports.headersOfLayout(layout.getFingerprint()),
+                        uploadSummaries.summaryOf(layout.getFingerprint()))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -454,18 +461,19 @@ public class LayoutCurationService {
     }
 
     private static RegistryEntry entryOf(RegisteredLayout l, Map<UUID, String> profileNames) {
-        return entryOf(l, profileNames, null, null);
+        return entryOf(l, profileNames, null, null, null);
     }
 
     private static RegistryEntry entryOf(RegisteredLayout l, Map<UUID, String> profileNames, ReviewCopy reviewCopy,
-                                         com.finora.imports.analysis.StatementAnalysisReportService.LayoutHeaders headers) {
+                                         com.finora.imports.analysis.StatementAnalysisReportService.LayoutHeaders headers,
+                                         LayoutUploadSummaryService.UploadSummary uploads) {
         return new RegistryEntry(l.getFingerprint(), l.getName(), l.getStatus().name(), l.getSourceFormat(),
                 l.getParser(), l.getObservationCount(), l.getStagingCount(), l.getFirstSeen(), l.getLastSeen(),
                 l.isNeedsReview(), l.getReviewReasons(), l.getReviewFlaggedAt(), l.getReviewAnalysisReference(),
                 l.getReviewReasonSources(), l.getAcknowledgedReasons(), l.getProfileId(),
                 l.getProfileId() == null ? null : profileNames.get(l.getProfileId()), l.getProfileVersion(),
                 l.getProfileLinkSource(), l.getPreviousProfileVersion(), l.getProfileVersionChangedAt(), reviewCopy,
-                headers);
+                headers, uploads);
     }
 
     /** Locked for the rest of the transaction: every caller writes the layout, and staging may be
