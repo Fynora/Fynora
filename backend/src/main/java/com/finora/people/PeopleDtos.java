@@ -74,7 +74,8 @@ public final class PeopleDtos {
                                String billPayeeKey, String billMerchant) {}
 
     /** Positive {@code owedToUser}: they owe the user; negative: the user owes them. */
-    public record PersonDto(String personKey, String label, BigDecimal owedToUser, LocalDate since, boolean family) {}
+    public record PersonDto(String personKey, String label, BigDecimal owedToUser, LocalDate since, boolean family,
+                            PersonRelationship relationship) {}
 
     /** One line of a person's history. {@code kind}: a loan entry's direction, or SHARE for a share they
      *  paid toward a bill. {@code entryId}: the loan entry it shows, which undoes it; null for a share
@@ -86,7 +87,8 @@ public final class PeopleDtos {
      *  list of every payment with them (TransactionDto.FilterRequest {@code personOf}); null with none. */
     public record PersonDetailDto(String personKey, String label, BigDecimal owedToUser, LocalDate since,
                                   boolean family, List<TimelineItem> timeline, List<SplitRuleDto> rules,
-                                  String bankLabel, UUID paymentTxnId, List<OpenItemDto> openItems) {}
+                                  String bankLabel, UUID paymentTxnId, List<OpenItemDto> openItems,
+                                  PersonRelationship relationship) {}
 
     /** What is still open with them, oldest first, on the side the balance is on (spec Part 10, the
      *  summary to share). {@code left}: how much of it is open; {@code original}: the whole of it.
@@ -94,7 +96,16 @@ public final class PeopleDtos {
      *  user's own note on its payment, at most 40 characters; null with none. */
     public record OpenItemDto(LocalDate date, BigDecimal left, BigDecimal original, String kind, String note) {}
 
-    public record PersonSettingsRequest(@NotBlank @Size(max = 200) String personKey, boolean family) {}
+    /** {@code relationship}: the tag to set (family follows it). {@code clearRelationship}: no tag, not family.
+     *  {@code family} alone is what apps sent before tags: true makes someone Relative unless already a
+     *  family tag; false clears a family tag and leaves any other tag. One of the three must be given. */
+    public record PersonSettingsRequest(@NotBlank @Size(max = 200) String personKey, Boolean family,
+                                        PersonRelationship relationship, Boolean clearRelationship) {
+        /** The Family switch as apps sent it before tags. */
+        public PersonSettingsRequest(String personKey, boolean family) {
+            this(personKey, family, null, null);
+        }
+    }
 
     /** {@code displayName}: the name to call them; blank or null goes back to the bank's. Trimmed, then
      *  at most 60 characters (checked after trimming, so the cap here is loose). */

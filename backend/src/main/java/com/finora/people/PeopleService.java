@@ -411,11 +411,12 @@ public class PeopleService {
         Map<String, PeopleLedger.Balance> balances = ledgers.forUser(userId).balances();
         if (balances.isEmpty()) return List.of();
         Set<String> family = familyKeys(userId);
+        Map<String, PersonRelationship> tags = relationships(userId);
         Map<String, String> labels = labels(userId, balances.keySet());
         return balances.values().stream()
                 .sorted(Comparator.comparing(PeopleLedger.Balance::owedToUser).reversed())
                 .map(b -> new PeopleDtos.PersonDto(b.personKey(), labels.getOrDefault(b.personKey(), "Unknown"),
-                        b.owedToUser(), b.since(), family.contains(b.personKey())))
+                        b.owedToUser(), b.since(), family.contains(b.personKey()), tags.get(b.personKey())))
                 .toList();
     }
 
@@ -456,7 +457,7 @@ public class PeopleService {
         return new PeopleDtos.PersonDetailDto(personKey, labels(userId, Set.of(personKey)).getOrDefault(personKey, "Unknown"),
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
                 familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null,
-                newestPayment(userId, personKey), openItems(ledger, personKey));
+                newestPayment(userId, personKey), openItems(ledger, personKey), relationshipOf(userId, personKey));
     }
 
     /** The longest note a summary line carries: past it, the note is cut and ends in an ellipsis. */
@@ -552,7 +553,45 @@ public class PeopleService {
     @Transactional
     public void setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
         oneWriteAtATime(userId);
-        personSettings.upsert(userId, req.personKey(), req.family());
+        if (req.relationship() != null) {
+            if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+            setRelationship(userId, req.personKey(), req.relationship());
+        } else if (Boolean.TRUE.equals(req.clearRelationship())) {
+            setRelationship(userId, req.personKey(), null);
+        } else if (req.family() != null) {
+            // The Family switch as apps sent it before tags (design §5.3).
+            PersonRelationship current = relationshipOf(userId, req.personKey());
+            if (req.family()) {
+                setRelationship(userId, req.personKey(),
+                        current != null && current.family() ? current : PersonRelationship.RELATIVE);
+            } else if (current != null && current.family()) {
+                setRelationship(userId, req.personKey(), null);
+            } else if (current == null) {
+                personSettings.upsert(userId, req.personKey(), false);
+            }
+        } else {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
+    }
+
+    private void setRelationship(UUID userId, String personKey, PersonRelationship tag) {
+        personSettings.upsertRelationship(userId, personKey, tag == null ? null : tag.name(), tag != null && tag.family());
+    }
+
+    /** The tag on one person; null for none. */
+    PersonRelationship relationshipOf(UUID userId, String personKey) {
+        return personSettings.findByUserIdAndPersonKey(userId, personKey)
+                .map(s -> PersonRelationship.ofStored(s.getRelationship())).orElse(null);
+    }
+
+    /** Each tagged person's tag. */
+    private Map<String, PersonRelationship> relationships(UUID userId) {
+        Map<String, PersonRelationship> out = new HashMap<>();
+        for (PersonSetting s : personSettings.findByUserId(userId)) {
+            PersonRelationship r = PersonRelationship.ofStored(s.getRelationship());
+            if (r != null) out.put(s.getPersonKey(), r);
+        }
+        return out;
     }
 
     /** Part 8: the name to call someone. Blank or null goes back to the bank's. */
