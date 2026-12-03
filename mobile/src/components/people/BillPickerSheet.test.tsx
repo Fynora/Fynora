@@ -77,7 +77,7 @@ describe('BillPickerSheet: which bill', () => {
     expect(screen.getByRole('button', { name: 'Rent, 1 Oct, Sample Owner, ₹36,000' }).props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByRole('button', { name: 'Rent, 1 Sep, Sample Owner, ₹36,000' }).props.accessibilityState).toMatchObject({ selected: false });
     press('Link to 1 Oct Rent');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', undefined));
     await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalled());
     expect(await screen.findByText('Linked.')).toBeTruthy();
     expect(screen.getByText('Your share of the 1 Oct Rent is now ₹27,000.')).toBeTruthy();
@@ -87,7 +87,7 @@ describe('BillPickerSheet: which bill', () => {
     show();
     press('Rent, 1 Sep, Sample Owner, ₹36,000');
     press('Link to 1 Sep Rent');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-sep'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-sep', undefined));
   });
 
   it('asks "every month?" in place when the server now suggests it for this credit', async () => {
@@ -179,7 +179,7 @@ describe('BillPickerSheet: which bill', () => {
     await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'EXPENSE', keyword: 'deposit' })));
     fireEvent.press(await screen.findByRole('button', { name: /^Rent, 1 Mar/ }));
     press('Link to 1 Mar Rent');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'dep'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'dep', undefined));
   });
 });
 
@@ -189,13 +189,13 @@ describe('BillPickerSheet: only what the link can take', () => {
       content: [txn({ id: 'e-1', date: '2026-10-02' }), txn({ id: 'lent', date: '2026-10-03', categoryName: 'Travel' })],
       page: 0, size: 50, totalElements: 2, totalPages: 1,
     });
-    linkable.mockResolvedValue([{ id: 'e-1', remaining: 700 }]);
+    linkable.mockResolvedValue([{ id: 'e-1', remaining: 700 }, { id: 'c-1', remaining: 9000 }]);
     show({ options: null });
     expect(await screen.findByRole('button', { name: /^Food, 2 Oct/ })).toBeTruthy();
     expect(linkable).toHaveBeenCalledWith(expect.arrayContaining(['e-1', 'lent']));
     expect(screen.queryByRole('button', { name: /^Travel, 3 Oct/ })).not.toBeOnTheScreen();
     press('Link to 2 Oct Food');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'e-1'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'e-1', undefined));
   });
 
   it('searching leaves out what the link would refuse too', async () => {
@@ -270,7 +270,7 @@ describe('BillPickerSheet: who paid a share', () => {
     expect(state(/^Rent, 4 Oct/)).toMatchObject({ checked: true });
     expect(screen.queryByRole('checkbox', { name: /^Salary/ })).toBeNull();
     press('Link 4 Oct ₹9,000');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('in-1', 'b-oct'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('in-1', 'b-oct', undefined));
     expect(linkAll).not.toHaveBeenCalled();
   });
 
@@ -366,5 +366,112 @@ describe('BillPickerSheet: who paid a share', () => {
     expect(await screen.findByText('Nothing is left of this bill or this payment to link.')).toBeTruthy();
     expect(state(/flatmate a/i)).toMatchObject({ checked: true });
     expect(invalidateFinancialData).not.toHaveBeenCalled();
+  });
+});
+
+describe('BillPickerSheet: choosing the share amount (Part 4)', () => {
+  const field = () => screen.getByLabelText('Share amount (₹)');
+  const retype = (text: string) => fireEvent.changeText(field(), text);
+
+  it('starts at the most that fits: what is left of the credit, when less than the bill', async () => {
+    linkable.mockResolvedValue([{ id: 'c-1', remaining: 5000 }]);
+    show();
+    await waitFor(() => expect(field().props.value).toBe('5000'));
+    expect(linkable).toHaveBeenCalledWith(['c-1']);
+    expect(screen.getByText('Up to ₹5,000 fits. Lower it if only part was a share.')).toBeOnTheScreen();
+  });
+
+  it('a lowered amount is the one linked', async () => {
+    linkable.mockResolvedValue([{ id: 'c-1', remaining: 5000 }]);
+    show();
+    await waitFor(() => expect(field().props.value).toBe('5000'));
+    retype('3,000.50');
+    press('Link ₹3,000.50 to 1 Oct Rent');
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', 3000.5));
+  });
+
+  it('typed back up to the most, the server keeps its own cap', async () => {
+    linkable.mockResolvedValue([{ id: 'c-1', remaining: 5000 }]);
+    show();
+    await waitFor(() => expect(field().props.value).toBe('5000'));
+    retype('5000.00');
+    press('Link to 1 Oct Rent');
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', undefined));
+  });
+
+  it('what is left of the bill caps it when that is less than the credit', async () => {
+    show({ options: [{ ...rentOct, remaining: 2400.5 }] });
+    await waitFor(() => expect(field().props.value).toBe('2400.50'));
+    expect(screen.getByText('Up to ₹2,400.50 fits. Lower it if only part was a share.')).toBeOnTheScreen();
+  });
+
+  it('more than fits, nothing, or not a figure: says so and the link stays off', async () => {
+    show();
+    await waitFor(() => expect(field().props.value).toBe('9000'));
+    retype('9000.01');
+    expect(screen.getByText('At most ₹9,000 fits.')).toBeOnTheScreen();
+    for (const text of ['', '0', '12.345', 'abc']) {
+      retype(text);
+      expect(screen.getByText('Enter an amount, like 500.')).toBeOnTheScreen();
+      press('Link to 1 Oct Rent');
+    }
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it('choosing another bill starts the amount again at what fits that one', async () => {
+    show({ options: [rentOct, { ...rentSep, remaining: 2000 }] });
+    await waitFor(() => expect(field().props.value).toBe('9000'));
+    retype('100');
+    fireEvent.press(screen.getByRole('button', { name: /^Rent, 1 Sep/ }));
+    expect(field().props.value).toBe('2000');
+  });
+
+  it('a credit with nothing left says so, with no field and no link', async () => {
+    linkable.mockResolvedValue([]);
+    show();
+    expect(await screen.findByText('Nothing is left of this money to share.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Share amount (₹)')).not.toBeOnTheScreen();
+    press('Link to 1 Oct Rent');
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  describe('who paid a share', () => {
+    const bill = { txnId: 'b-oct', label: 'Sample Owner', amount: 36000, date: '2026-10-01', category: 'Rent' };
+    const fromPerson = (id: string, date: string, amount: number, who: string) =>
+      txn({ id, type: 'INCOME', date, counterpartyType: 'PERSON', merchant: who, description: `UPI ${who.toUpperCase()}`, amount, categoryName: 'Rent' });
+    function showCredit() {
+      search.mockResolvedValue({
+        content: [fromPerson('in-1', '2026-10-02', 9000, 'flatmate a'), fromPerson('in-2', '2026-10-03', 12000, 'flatmate b')],
+        page: 0, size: 50, totalElements: 2, totalPages: 1,
+      });
+      linkable.mockResolvedValue([{ id: 'in-1', remaining: 9000 }, { id: 'in-2', remaining: 12000 }, { id: 'b-oct', remaining: 36000 }]);
+      client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+      render(
+        <QueryClientProvider client={client}>
+          <BillPickerSheet mode="credit" bill={bill} onClose={jest.fn()} />
+        </QueryClientProvider>,
+      );
+    }
+
+    it('one ticked: the field, the running total follows it, and the lowered amount is linked', async () => {
+      showCredit();
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      retype('4000');
+      expect(screen.getByText('₹4,000 of ₹36,000 ticked')).toBeOnTheScreen();
+      press('Link ₹4,000 of 2 Oct ₹9,000');
+      await waitFor(() => expect(link).toHaveBeenCalledWith('in-1', 'b-oct', 4000));
+    });
+
+    it('several ticked: no field, each as much as fits', async () => {
+      linkAll.mockResolvedValue([]);
+      showCredit();
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      retype('4000');
+      fireEvent.press(screen.getByRole('checkbox', { name: /flatmate b/i }));
+      expect(screen.queryByLabelText('Share amount (₹)')).not.toBeOnTheScreen();
+      expect(screen.getByText('₹21,000 of ₹36,000 ticked')).toBeOnTheScreen();
+      press('Link 2 shares');
+      await waitFor(() => expect(linkAll).toHaveBeenCalledWith('b-oct', ['in-1', 'in-2']));
+    });
   });
 });

@@ -7,6 +7,7 @@ import {
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, rupees, serverMessage } from '../../lib/people';
+import { amountText, exactRupees, readShareAmount } from '../../lib/shareAmount';
 import type { Transaction } from '../../types';
 import { toLocalDateString } from '../../utils/date';
 import { PeopleQuestion } from './PeopleQuestion';
@@ -77,6 +78,8 @@ export function BillPickerModal(props: Props) {
   /** {@code billLeft}: what was left of the bill when linking; the figures refresh right after, this one too. */
   const [linked, setLinked] = useState<{ shares: BillShare[]; option: Option; billLeft: number } | null>(null);
   const [everyMonth, setEveryMonth] = useState<PeopleSuggestion | null>(null);
+  /** People spec Part 4: the share amount as typed, for the one payment it was typed against. */
+  const [typed, setTyped] = useState<{ id: string; text: string } | null>(null);
   const panelRef = useDialogA11y({ onClose: props.onClose, closeDisabled: linking });
 
   // The search waits for a pause in typing, so each letter is not a request.
@@ -116,13 +119,15 @@ export function BillPickerModal(props: Props) {
   }, [searching, searchQ.data, given, windowQ.data, anchor.txnId, anchor.date, props.mode]);
   const foundIds = found.map((o) => o.id);
   // "Who paid a share?" also asks what is left of the bill itself: the ticks add up to at most that.
-  const askIds = props.mode === 'credit' ? [...foundIds, props.bill.txnId] : foundIds;
+  // "Share of which bill?" asks what is left of the credit: the share is at most that (Part 4).
+  const askIds = [...foundIds, props.mode === 'credit' ? props.bill.txnId : props.credit.txnId];
   // A bill with a loan answer, or a bill or credit with nothing left, would be refused: leave it out,
   // and count what is left of the rest. An older server cannot say: the list stays as found.
   const linkableQ = useQuery({
     queryKey: ['people', 'linkable', askIds],
     queryFn: () => peopleApi.linkable(askIds),
-    enabled: foundIds.length > 0,
+    // The server's own bills need no checking, but the credit they would take from still does.
+    enabled: foundIds.length > 0 || props.mode === 'bill',
     retry: false,
   });
   const options: Option[] = useMemo(() => {
@@ -149,14 +154,28 @@ export function BillPickerModal(props: Props) {
   const tickedIds = ticked ?? (options[0] && !nothingLeft ? [options[0].id] : []);
   // In the order shown, which is the order they are linked in; each takes what the bill has left.
   const tickedCredits = options.filter((o) => tickedIds.includes(o.id));
-  const covered = tickedCredits.reduce((sum, o) => sum + Math.min(o.remaining, Math.max(0, billLeft - sum)), 0);
-  const billCovered = covered >= billLeft;
+  const coveredAtMost = tickedCredits.reduce((sum, o) => sum + Math.min(o.remaining, Math.max(0, billLeft - sum)), 0);
+  const billCovered = coveredAtMost >= billLeft;
   function toggle(id: string) {
     setTicked((prev) => {
       const now = prev ?? tickedIds;
       return now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
     });
   }
+  // People spec Part 4: one share being linked gets an amount, the most that fits until lowered.
+  // Several ticked: each takes as much as fits (Sid 2026-12-03), so no field.
+  const linkingOne = props.mode === 'bill' ? chosen : (tickedCredits.length === 1 ? tickedCredits[0] : null);
+  // What is left of the credit: the server's figure; left out of its answer, nothing; an older server, all of it.
+  const creditLeft = props.mode === 'bill'
+    ? (linkableQ.data ? (linkableQ.data.find((l) => l.id === props.credit.txnId)?.remaining ?? 0) : props.credit.amount)
+    : (linkingOne?.remaining ?? 0);
+  const most = linkingOne ? Math.max(0, Math.min(creditLeft, props.mode === 'bill' ? linkingOne.remaining : billLeft)) : 0;
+  const amountField = typed && linkingOne && typed.id === linkingOne.id ? typed.text : amountText(most);
+  const reading = readShareAmount(amountField, most);
+  // Untouched, or typed back up to the most: no amount, so the server's own cap stands (it also
+  // counts this pair's earlier link, which the app cannot see).
+  const lowered = reading.ok && Math.round(reading.amount * 100) < Math.round(most * 100) ? reading.amount : undefined;
+  const canLinkOne = linkingOne !== null && most > 0 && reading.ok;
   const loading = (searching ? searchQ.isLoading : given === null && windowQ.isLoading) || linkableQ.isLoading;
 
   async function linkTicked() {
@@ -179,15 +198,15 @@ export function BillPickerModal(props: Props) {
   }
 
   async function linkChosen() {
-    const one = props.mode === 'credit' ? (tickedCredits.length === 1 ? tickedCredits[0] : null) : chosen;
-    if (!one || inFlight.current) return;
+    const one = linkingOne;
+    if (!one || !canLinkOne || inFlight.current) return;
     inFlight.current = true;
     setLinking(true);
     setFailed(null);
     const creditId = props.mode === 'bill' ? props.credit.txnId : one.id;
     const billId = props.mode === 'bill' ? one.id : props.bill.txnId;
     try {
-      const share = await peopleApi.link(creditId, billId);
+      const share = await peopleApi.link(creditId, billId, lowered);
       refreshFigures();
       setLinked({ shares: [share], option: one, billLeft });
       // Screen 3: the same sender in other months? The server says, once the link is in.
@@ -217,9 +236,11 @@ export function BillPickerModal(props: Props) {
   const subtitle = props.mode === 'bill'
     ? `${rupees(props.credit.amount)} from ${props.credit.label} · ${dayMonth(props.credit.date)}`
     : `${rupees(props.bill.amount)} to ${props.bill.label} · ${dayMonth(props.bill.date)}`;
+  // A lowered amount is named on the button, so it never reads as linking the whole credit.
+  const part = (joiner: string) => (lowered !== undefined ? `${exactRupees(lowered)} ${joiner}` : '');
   const linkLabel = (o: Option) => (props.mode === 'bill'
-    ? `Link to ${dayMonth(o.date)} ${o.category ?? o.payee}`
-    : `Link ${dayMonth(o.date)} ${rupees(o.amount)}`);
+    ? `Link ${part('')}to ${dayMonth(o.date)} ${o.category ?? o.payee}`
+    : `Link ${part('of ')}${dayMonth(o.date)} ${rupees(o.amount)}`);
 
   return (
     <>
@@ -327,16 +348,39 @@ export function BillPickerModal(props: Props) {
               )}
               {props.mode === 'credit' && options.length > 0 && (
                 <p className="text-2xs text-muted mt-2">
-                  {nothingLeft ? 'Nothing is left of this bill to share.' : `${rupees(covered)} of ${rupees(billLeft)} ticked`}
+                  {nothingLeft
+                    ? 'Nothing is left of this bill to share.'
+                    : `${rupees(linkingOne && reading.ok ? reading.amount : coveredAtMost)} of ${rupees(billLeft)} ticked`}
                 </p>
+              )}
+              {linkingOne && most > 0 && (
+                <div className="mt-3">
+                  <label htmlFor="share-amount" className="block text-xs text-muted mb-1">Share amount (₹)</label>
+                  <input
+                    id="share-amount"
+                    inputMode="decimal"
+                    value={amountField}
+                    onChange={(e) => setTyped({ id: linkingOne.id, text: e.target.value })}
+                    disabled={linking}
+                    aria-invalid={!reading.ok}
+                    aria-describedby="share-amount-note"
+                    className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-card text-ink"
+                  />
+                  <p id="share-amount-note" className={`text-2xs mt-1 ${reading.ok ? 'text-muted' : 'text-danger'}`}>
+                    {reading.ok ? `Up to ${exactRupees(most)} fits. Lower it if only part was a share.` : reading.message}
+                  </p>
+                </div>
+              )}
+              {props.mode === 'bill' && linkingOne && most <= 0 && !linkableQ.isPending && (
+                <p className="text-2xs text-muted mt-2">Nothing is left of this money to share.</p>
               )}
               {failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
               <div className="flex flex-wrap gap-2 mt-4">
                 {props.mode === 'bill' && chosen && (
-                  <Button onClick={() => void linkChosen()} loading={linking}>{linkLabel(chosen)}</Button>
+                  <Button onClick={() => void linkChosen()} loading={linking} disabled={!canLinkOne}>{linkLabel(chosen)}</Button>
                 )}
                 {props.mode === 'credit' && tickedCredits.length === 1 && (
-                  <Button onClick={() => void linkChosen()} loading={linking}>{linkLabel(tickedCredits[0])}</Button>
+                  <Button onClick={() => void linkChosen()} loading={linking} disabled={!canLinkOne}>{linkLabel(tickedCredits[0])}</Button>
                 )}
                 {props.mode === 'credit' && tickedCredits.length > 1 && (
                   <Button onClick={() => void linkTicked()} loading={linking}>{`Link ${tickedCredits.length} shares`}</Button>
