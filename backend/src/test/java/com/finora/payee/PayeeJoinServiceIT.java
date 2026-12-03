@@ -54,7 +54,7 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
 
     @AfterEach
     void switchOff() {
-        ReflectionTestUtils.setField(joins, "offered", false);
+        ReflectionTestUtils.setField(joins, "offered", true);
     }
 
     private UUID newUser() {

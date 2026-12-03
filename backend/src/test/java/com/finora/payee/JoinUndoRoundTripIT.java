@@ -65,7 +65,7 @@ class JoinUndoRoundTripIT extends AbstractIntegrationTest {
 
     @AfterEach
     void switchOff() {
-        ReflectionTestUtils.setField(joins, "offered", false);
+        ReflectionTestUtils.setField(joins, "offered", true);
     }
 
     private record Customer(UUID userId, UUID accountId) {}

@@ -71,7 +71,7 @@ class PayeeJoinWhoIT extends AbstractIntegrationTest {
 
     @AfterEach
     void switchOff() {
-        ReflectionTestUtils.setField(joins, "offered", false);
+        ReflectionTestUtils.setField(joins, "offered", true);
     }
 
     private Transaction paid(String narration, int daysAgo) {
