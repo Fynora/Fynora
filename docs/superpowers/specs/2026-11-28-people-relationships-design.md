@@ -185,6 +185,31 @@ So the builder must, before building:
 If a step wins over the pin for a meaningful share of rows, come back to Sid with the counts before
 changing the order. The UI copy must not promise "always" until that is measured.
 
+### 5.6 Measured, and decided: the tag always wins (Sid, 2026-12-03)
+
+Production, read-only, money out to person keys, by what decided the row today: Personal Transfer step
+1079 rows (481 payees); learned category 266 (27); set by hand 177 (32); global rule 32 (4); merchant
+default, keyword or file 23 (18). Every row has a merchant, so `learn` writes to the distribution, and
+the distribution's top category is the one with the most confirmations
+(`ConfidenceEngine.topCategory`). A tag's single `learn` loses to a payee's earlier confirmations, so
+approach A would have filed past payments and let new ones drift back for those payees.
+
+Sid chose "tag always wins", which is approach B from §3, replacing §5.2 steps 2 and the pin parts of
+§5.4:
+- A service tag is its own step in `CategorizationService.suggest` and `suggestReadOnly`: after rules
+  (user and global), before the learned distribution. Money out only, keys that identify one payee
+  only. Rules still win: they are the customer's or the admin's explicit choice.
+- Saving a tag no longer calls `learn` or `pin`. It re-files past money-out payments (§5.2 step 3) and
+  records each for undo. Undo puts the rows and the previous tag back; there is no pin to restore, so
+  the §5.4 undo gap is gone.
+- The step's answer is labelled like a payee category the customer chose (`LEARNED_PATTERN`, full
+  confidence), so it is not sent to review and counts as the customer's choice.
+- Risk named in §3 ("corpus-wide re-verification") is limited to tagged payees: with no tag the step
+  returns nothing and every row takes the same path as before.
+- Drift (§5.4) under B: a future payment follows the tag, so "Yes, still my Cook" plus a different
+  category for all similar payments would be undone by the next import. Settled with Sid before the
+  drift question is built (Task 8).
+
 ## 6. Part C: tags in Quick sort
 
 Quick sort already asks who a payee is (#2663) and then what the payment was, with the person answer

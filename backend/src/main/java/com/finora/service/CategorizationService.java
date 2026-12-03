@@ -123,6 +123,7 @@ public class CategorizationService {
     private final SharedCorpusService sharedCorpusService;
     private final FynCategorizationFallbackService fynCategorizationFallbackService;
     private final NarrationCategoryMemory narrationCategoryMemory;
+    private final com.finora.people.PersonServiceTags personServiceTags;
 
     public CategorizationService(MerchantNormalizationEngine merchantNormalizationEngine,
                                   MerchantLearningService merchantLearningService,
@@ -134,8 +135,10 @@ public class CategorizationService {
                                   WorkspaceSettingsService workspaceSettingsService,
                                   SharedCorpusService sharedCorpusService,
                                   FynCategorizationFallbackService fynCategorizationFallbackService,
-                                  NarrationCategoryMemory narrationCategoryMemory) {
+                                  NarrationCategoryMemory narrationCategoryMemory,
+                                  com.finora.people.PersonServiceTags personServiceTags) {
         this.narrationCategoryMemory = narrationCategoryMemory;
+        this.personServiceTags = personServiceTags;
         this.merchantNormalizationEngine = merchantNormalizationEngine;
         this.merchantLearningService = merchantLearningService;
         this.learningEventPublisher = learningEventPublisher;
@@ -185,7 +188,9 @@ public class CategorizationService {
      * hoist this without taking a direct dependency on {@code UserMerchantCategoryResolutionService}.
      */
     public com.finora.imports.ResolutionIndex resolutionIndexFor(UUID userId) {
-        return fynCategorizationFallbackService.indexFor(userId);
+        com.finora.imports.ResolutionIndex saved = fynCategorizationFallbackService.indexFor(userId);
+        return (saved == null ? com.finora.imports.ResolutionIndex.empty() : saved)
+                .withServiceTags(personServiceTags.categoriesFor(userId));
     }
 
     /** The names of every category the user has, loaded once -- see
@@ -224,7 +229,8 @@ public class CategorizationService {
         return !confidenceEngine.meetsAutoApplyThreshold(confidence, threshold);
     }
 
-    /** Rule engine (user rules, then global rules) > learned distribution (real evidence) >
+    /** Rule engine (user rules, then global rules) > a person's service tag, money out only
+     *  ({@link #serviceTagSuggestion}) > learned distribution (real evidence) >
      *  keyword rules (including a merchant-canonical-name retry) > shared corpus > AI cache > a
      *  shop's trade word (ShopTradeCategory) > structural person-to-person transfer detection >
      *  the bank's own activity (BankActivityCategory) > "Other". See
@@ -264,6 +270,9 @@ public class CategorizationService {
                     isUserRule ? Transaction.DecisionSource.USER_RULE : Transaction.DecisionSource.GLOBAL_RULE, rule.getId(),
                     ConfidenceEngine.INITIAL_RULE_CONFIDENCE);
         }
+
+        Optional<Suggestion> tagged = serviceTagSuggestion(userId, description, merchantId, direction, null);
+        if (tagged.isPresent()) return tagged.get();
 
         List<MerchantCategoryLearning> distribution = merchantId == null ? List.of()
                 : learningRepository.findByUserIdAndMerchantId(userId, merchantId);
@@ -441,6 +450,9 @@ public class CategorizationService {
                     isUserRule ? Transaction.DecisionSource.USER_RULE : Transaction.DecisionSource.GLOBAL_RULE, rule.getId(),
                     ConfidenceEngine.INITIAL_RULE_CONFIDENCE);
         }
+
+        Optional<Suggestion> tagged = serviceTagSuggestion(userId, description, merchantId, direction, resolutionIndex);
+        if (tagged.isPresent()) return tagged.get();
 
         if (merchantId != null) {
             List<MerchantCategoryLearning> distribution = learningRepository.findByUserIdAndMerchantId(userId, merchantId);
@@ -760,6 +772,28 @@ public class CategorizationService {
                 .flatMap(categoryRepository::findById)
                 .map(cat -> new Suggestion(cat.getName(), "learned", null, Transaction.DecisionSource.LEARNED_PATTERN,
                         null, REMEMBERED_CONFIDENCE));
+    }
+
+    /**
+     * A person's service tag decides their money-out payments, after rules and before anything the
+     * payee learned (docs/superpowers/specs/2026-11-28-people-relationships-design.md §5.6, Sid
+     * 2026-12-03: the tag always wins). Labelled as the customer's own saved payee category is
+     * ({@link #savedCategorySuggestion}): the customer chose it, for exactly this payee. With no tag
+     * this returns empty and the row takes the same path it always did.
+     *
+     * <p>{@code index} answers for a staging pass that loaded the tags once; without one, or with
+     * one built without tags, the tag is read live.
+     */
+    private Optional<Suggestion> serviceTagSuggestion(UUID userId, String description, UUID merchantId,
+                                                      Transaction.Type direction,
+                                                      com.finora.imports.ResolutionIndex index) {
+        if (direction != Transaction.Type.EXPENSE) return Optional.empty();
+        String key = com.finora.util.CounterpartyTyping.of(description).key();
+        Optional<String> category = index != null && index.hasServiceTags()
+                ? index.serviceTagCategory(key)
+                : personServiceTags.categoryFor(userId, key, direction);
+        return category.map(name -> new Suggestion(name, "learned", merchantId,
+                Transaction.DecisionSource.LEARNED_PATTERN, null, REMEMBERED_CONFIDENCE));
     }
 
     /** A remembered choice is one person's answer for exactly this text: what a merchant's learned
