@@ -37,7 +37,8 @@ public final class PeopleLedger {
     /** How far either side of a credit a split rule looks for its bill (spec §6 A). */
     static final int RULE_WINDOW_DAYS = 14;
 
-    public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of());
+    public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(),
+            com.finora.util.PayeeJoins.NONE);
 
     public record Share(UUID creditId, UUID billId, BigDecimal amount, boolean fromRule) {}
 
@@ -68,14 +69,24 @@ public final class PeopleLedger {
 
     private PeopleLedger(Map<UUID, BigDecimal> sharedByBillId, Map<UUID, List<Share>> sharesByBillId, Set<UUID> droppedIds,
                          Map<UUID, FlowClassifier.FlowDecision> creditDecisions, Map<String, Balance> balances,
-                         Map<String, List<OpenItem>> openItems) {
+                         Map<String, List<OpenItem>> openItems, com.finora.util.PayeeJoins joins) {
         this.sharedByBillId = sharedByBillId;
         this.sharesByBillId = sharesByBillId;
         this.droppedIds = droppedIds;
         this.creditDecisions = creditDecisions;
         this.balances = balances;
         this.openItems = openItems;
+        this.joins = joins;
     }
+
+    private final com.finora.util.PayeeJoins joins;
+
+    /** The person a payee key is read as: its group's main key once joined (payee joins), else itself.
+     *  {@link #balances} and {@link #openItems} are keyed this way. */
+    public String personOf(String key) { return joins.mainOf(key); }
+
+    /** The joins this ledger was built with. */
+    public com.finora.util.PayeeJoins joins() { return joins; }
 
     /** Bill id -> the total of its shares, never more than the bill. */
     public Map<UUID, BigDecimal> sharedByBillId() { return sharedByBillId; }
@@ -124,6 +135,20 @@ public final class PeopleLedger {
     public static PeopleLedger build(Collection<Transaction> rows, Collection<ShareLink> links,
                                      Collection<SplitRule> rules, Collection<LoanEntry> entries,
                                      Set<String> repaymentSenderKeys, java.time.ZoneId zone) {
+        return build(rows, links, rules, entries, repaymentSenderKeys, zone, com.finora.util.PayeeJoins.NONE);
+    }
+
+    /**
+     * {@code joins}: the payees the user said are the same (payee joins design, section 6). Keys are
+     * compared through them, and balances are kept by each group's main key, so a joined person has one
+     * balance whichever spelling a payment or an answer is under.
+     */
+    public static PeopleLedger build(Collection<Transaction> rows, Collection<ShareLink> links,
+                                     Collection<SplitRule> rules, Collection<LoanEntry> entries,
+                                     Set<String> repaymentSenderKeys, java.time.ZoneId zone,
+                                     com.finora.util.PayeeJoins joins) {
+        Set<String> repaymentMains = new HashSet<>();
+        for (String k : repaymentSenderKeys) repaymentMains.add(joins.mainOf(k));
         Map<UUID, Transaction> live = new HashMap<>();
         for (Transaction t : rows) {
             if (t.getId() != null && isLive(t)) live.put(t.getId(), t);
@@ -157,9 +182,9 @@ public final class PeopleLedger {
         for (SplitRule rule : rules) {
             if (!rule.isActive() || !CounterpartyIdentity.identifiesOnePayee(rule.getSenderKey())) continue;
             for (Transaction credit : byDate) {
-                if (!isCredit(credit) || !rule.getSenderKey().equals(credit.getCounterpartyKey())) continue;
+                if (!isCredit(credit) || !joins.same(rule.getSenderKey(), credit.getCounterpartyKey())) continue;
                 if (explicitlyLinked.contains(credit.getId()) || answered.contains(credit.getId())) continue;
-                for (Transaction bill : ruleCandidates(rule, credit, byDate)) {
+                for (Transaction bill : ruleCandidates(rule, credit, byDate, joins)) {
                     // A bill the user answered as a loan is not a shared bill.
                     if (answered.contains(bill.getId())) continue;
                     BigDecimal amount = left(creditLeft, credit).min(left(billLeft, bill));
@@ -207,7 +232,7 @@ public final class PeopleLedger {
             // The user paying them in cash closes what the user owes: the other way from their paying.
             BigDecimal signed = e.getDirection() == LoanEntry.Direction.CASH_SETTLED && e.isCashFromUser()
                     ? amount : signed(e.getDirection(), amount);
-            events.add(new Event(e.getPersonKey(), when, signed, cap,
+            events.add(new Event(joins.mainOf(e.getPersonKey()), when, signed, cap,
                     e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId(), e.getDirection().name()));
         }
         for (LoanEntry e : entries) {
@@ -223,10 +248,10 @@ public final class PeopleLedger {
         // 4. The repayment rule: a credit from the sender with no link or entry counts toward what
         //    they owe, never past zero.
         for (Transaction t : byDate) {
-            if (!isCredit(t) || t.getCounterpartyKey() == null || !repaymentSenderKeys.contains(t.getCounterpartyKey())) continue;
+            if (!isCredit(t) || t.getCounterpartyKey() == null || !repaymentMains.contains(joins.mainOf(t.getCounterpartyKey()))) continue;
             if (answered.contains(t.getId()) || decisions.containsKey(t.getId())) continue;
             if (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) continue;
-            events.add(new Event(t.getCounterpartyKey(), t.getTxnDate(), t.getAmount().negate(), Cap.TO_ZERO, false, t.getId(),
+            events.add(new Event(joins.mainOf(t.getCounterpartyKey()), t.getTxnDate(), t.getAmount().negate(), Cap.TO_ZERO, false, t.getId(),
                     LoanEntry.Direction.PAID_BACK.name()));
         }
 
@@ -258,7 +283,7 @@ public final class PeopleLedger {
         });
 
         return new PeopleLedger(Map.copyOf(shared), Map.copyOf(sharesByBill), Set.copyOf(dropped),
-                Map.copyOf(decisions), balances, Map.copyOf(openItems));
+                Map.copyOf(decisions), balances, Map.copyOf(openItems), joins);
     }
 
     /**
@@ -387,14 +412,15 @@ public final class PeopleLedger {
 
     /** Bills a rule may fill for this credit: same identity, within the window, the ones before the
      *  credit first (nearest first), then the ones after (nearest first). */
-    private static List<Transaction> ruleCandidates(SplitRule rule, Transaction credit, List<Transaction> byDate) {
+    private static List<Transaction> ruleCandidates(SplitRule rule, Transaction credit, List<Transaction> byDate,
+                                                    com.finora.util.PayeeJoins joins) {
         LocalDate day = credit.getTxnDate();
         List<Transaction> before = new ArrayList<>();
         List<Transaction> after = new ArrayList<>();
         for (Transaction b : byDate) {
             if (!isBill(b) || !rule.getBillCategoryId().equals(b.getCategoryId())) continue;
             boolean samePayee = rule.getBillPayeeKey() != null
-                    ? rule.getBillPayeeKey().equals(b.getCounterpartyKey())
+                    ? joins.same(rule.getBillPayeeKey(), b.getCounterpartyKey())
                     : b.getMerchant() != null && b.getMerchant().equalsIgnoreCase(rule.getBillMerchant());
             if (!samePayee) continue;
             long gap = b.getTxnDate().toEpochDay() - day.toEpochDay();
