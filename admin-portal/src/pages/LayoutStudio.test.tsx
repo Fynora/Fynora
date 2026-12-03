@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LayoutStudio from './LayoutStudio';
 import { describeRefusal } from './layoutStudioTerms';
@@ -33,12 +33,18 @@ vi.mock('../context/NotificationContext', () => ({
   useNotify: () => ({ success: notifySuccess, error: notifyError }),
 }));
 
-function renderPage() {
+function LocationProbe() {
+  const location = useLocation();
+  return <p data-testid="location">{location.pathname + location.search}</p>;
+}
+
+function renderPage(path = '/layout-studio') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <LayoutStudio />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -661,5 +667,48 @@ describe('LayoutStudio column headers (V348)', () => {
     const drawer = await screen.findByRole('dialog');
     await within(drawer).findByText('Bank');
     expect(within(drawer).queryByText('Column headers the reader found')).not.toBeInTheDocument();
+  });
+});
+
+describe('LayoutStudio links', () => {
+  it('opens the upload a ?ref= link names', async () => {
+    renderPage('/layout-studio?ref=SA-20260806-0145');
+
+    const drawer = await screen.findByRole('dialog');
+    await waitFor(() => {
+      expect(adminStatementAnalysisApi.byReference).toHaveBeenCalledWith('SA-20260806-0145');
+    });
+    expect(await within(drawer).findByText('Bank')).toBeInTheDocument();
+  });
+
+  it('puts the opened upload in the address, and closing takes it out', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'SA-20260806-0145' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/layout-studio?ref=SA-20260806-0145');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/layout-studio$/);
+  });
+
+  it("links the upload's reference to its trace and its fingerprint to its layout", async () => {
+    renderPage('/layout-studio?ref=SA-20260806-0145');
+
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByRole('link', { name: 'SA-20260806-0145' }))
+      .toHaveAttribute('href', '/import-trace?ref=SA-20260806-0145');
+    expect(within(drawer).getByRole('link', { name: 'FP-1-7A91D3C2' }))
+      .toHaveAttribute('href', '/layout-intelligence?layout=FP-1-7A91D3C2');
+  });
+
+  it('shows an unidentified layout as text, not a link', async () => {
+    vi.mocked(adminStatementAnalysisApi.byReference).mockResolvedValue(ENCRYPTED_DETAIL);
+    renderPage('/layout-studio?ref=SA-20260806-0146');
+
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText('Not identified')).toBeInTheDocument();
+    expect(within(drawer).queryByRole('link', { name: 'Not identified' })).not.toBeInTheDocument();
   });
 });

@@ -136,7 +136,7 @@ export function WorkQueuesStrip() {
       failed: learning.isError && !learning.data, one: 'learning queue', many: 'learning queue',
       to: '/learning-queue', what: 'the learning queue' },
     { key: 'layouts', count: layouts.data?.length, failed: layouts.isError && !layouts.data,
-      one: 'layout to review', many: 'layouts to review', to: '/layout-intelligence', what: 'layouts to review' },
+      one: 'layout to review', many: 'layouts to review', to: '/layout-intelligence?tab=review', what: 'layouts to review' },
     { key: 'held', count: heldImports.data?.reprocessing, failed: heldImports.isError && !heldImports.data,
       one: 'held import reprocessing', many: 'held imports reprocessing', to: '/held-imports', what: 'held imports' },
     { key: 'refresh',

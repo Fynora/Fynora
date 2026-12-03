@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Plus, X } from 'lucide-react';
 import { adminBlankedCopyApi, adminLayoutRegistryApi, banksApi } from '../api/endpoints';
@@ -6,6 +7,8 @@ import BlankedCopyPanel from '../components/BlankedCopyPanel';
 import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { withSep } from '../lib/withSep';
+import { importTracePath, layoutStudioPath } from '../lib/adminLinks';
+import { scrollIntoViewOnce } from '../lib/scrollIntoViewOnce';
 import type { BankChoiceCount, BankDto, BankOriginWeek, LayoutProfileView, LayoutReviewReason, LayoutStatus, RegistryEntry, ReviewCopyRefusal } from '../types';
 
 /**
@@ -270,9 +273,29 @@ function copyRefusalText(refusal: ReviewCopyRefusal | null): string {
   return 'No blanked copy can be made of this upload.';
 }
 
-export function ReviewQueuePanel() {
+/** The latest upload's reference, with links to its trace and its Layout Studio detail for an
+ *  admin who can open those pages (both need PLATFORM_DIAGNOSTICS_VIEW; a curator holding only
+ *  LAYOUT_REGISTRY_MANAGE sees the reference alone). */
+function UploadReference({ reference, canDiagnose }: { reference: string | null; canDiagnose: boolean }) {
+  if (!reference) return <>—</>;
+  return (
+    <>
+      <span className="block">{reference}</span>
+      {canDiagnose && (
+        <span className="mt-1 flex gap-2 font-sans">
+          <Link to={importTracePath(reference)} className="text-primary hover:underline">Trace</Link>
+          <Link to={layoutStudioPath(reference)} className="text-primary hover:underline">Studio</Link>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** focusFingerprint: the layout a link named (?layout=); its row is marked and scrolled to. */
+export function ReviewQueuePanel({ focusFingerprint = null }: { focusFingerprint?: string | null } = {}) {
   const { hasPermission, roles } = useAdminAuth();
   const canManage = hasPermission('LAYOUT_REGISTRY_MANAGE');
+  const canDiagnose = hasPermission('PLATFORM_DIAGNOSTICS_VIEW');
   // A copy of an upload nothing held tells the customer, so the server pins it to these roles, as
   // it does the real statement; the button follows the same rule and the server's switch.
   const isAdmin = roles.includes('ADMIN') || roles.includes('SUPER_ADMIN');
@@ -319,8 +342,15 @@ export function ReviewQueuePanel() {
             </thead>
             <tbody>
               {queue.map((entry) => (
-                <tr key={entry.fingerprint} className="border-b border-border last:border-0 align-top">
-                  <td className="p-3 text-xs text-ink">
+                <tr
+                  key={entry.fingerprint}
+                  ref={entry.fingerprint === focusFingerprint ? scrollIntoViewOnce : undefined}
+                  aria-current={entry.fingerprint === focusFingerprint ? 'true' : undefined}
+                  className={`border-b border-border last:border-0 align-top ${
+                    entry.fingerprint === focusFingerprint ? 'bg-bg' : ''}`}
+                >
+                  <td className={`p-3 text-xs text-ink ${
+                    entry.fingerprint === focusFingerprint ? 'border-l-4 border-l-primary' : ''}`}>
                     <span className="font-mono whitespace-nowrap">{entry.fingerprint}</span>
                     {/* The headers the fingerprint stands for (V348), from its newest upload. */}
                     {!!entry.headers?.names.length && (
@@ -337,7 +367,9 @@ export function ReviewQueuePanel() {
                     <CreatedAccountBanks fingerprint={entry.fingerprint} choices={choicesQ.data ?? []} />
                   </td>
                   <td className="p-3 text-xs text-muted">{formatWhen(entry.reviewFlaggedAt)}</td>
-                  <td className="p-3 font-mono text-xs text-muted">{entry.reviewAnalysisReference ?? '—'}</td>
+                  <td className="p-3 font-mono text-xs text-muted">
+                    <UploadReference reference={entry.reviewAnalysisReference} canDiagnose={canDiagnose} />
+                  </td>
                   <td className="p-3 text-xs text-ink">{entry.stagingCount} / {entry.observationCount}</td>
                   <td className="p-3">
                     <NameField entry={entry} disabled={!canManage}

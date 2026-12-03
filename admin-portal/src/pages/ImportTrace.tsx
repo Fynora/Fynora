@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Route, Clock, ShieldQuestion, GraduationCap, CheckCircle2, AlertTriangle, SkipForward, Mail } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
@@ -9,6 +10,7 @@ import type { ImportTrace, ImportTraceFinding, ImportTraceStage } from '../types
 import { withSep } from '../lib/withSep';
 import { describeClient } from '../lib/clientLabel';
 import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
+import { layoutIntelligencePath, layoutStudioPath } from '../lib/adminLinks';
 
 /**
  * One import, end to end — Milestone 2's sixth success criterion.
@@ -160,7 +162,16 @@ function TraceView({ trace }: { trace: ImportTrace }) {
         hint="What ties this import together across the queue, the evidence table and the logs."
       >
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Field label="Analysis reference" value={trace.analysisReference ?? '—'} mono />
+          <Field
+            label="Analysis reference"
+            value={trace.analysisReference ? (
+              <Link to={layoutStudioPath(trace.analysisReference)} className="text-primary hover:underline"
+                title="Open this upload in Layout Studio">
+                {trace.analysisReference}
+              </Link>
+            ) : '—'}
+            mono
+          />
           <Field label="Job id" value={trace.importJobId ?? '—'} mono />
           <Field label="Session id" value={trace.importSessionId ?? '—'} mono />
           <Field label="Correlation id" value={trace.correlationId ?? '—'} mono />
@@ -203,7 +214,16 @@ function TraceView({ trace }: { trace: ImportTrace }) {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label="Outcome" value={analysis.outcome} />
             <Field label="Format" value={analysis.sourceFormat ?? '—'} />
-            <Field label="Layout fingerprint" value={analysis.layoutFingerprint ?? 'Never characterised'} mono />
+            <Field
+              label="Layout fingerprint"
+              value={analysis.layoutFingerprint ? (
+                <Link to={layoutIntelligencePath(analysis.layoutFingerprint)} className="text-primary hover:underline"
+                  title="Open this layout in Layout Intelligence">
+                  {analysis.layoutFingerprint}
+                </Link>
+              ) : 'Never characterised'}
+              mono
+            />
             <Field label="Parse duration" value={duration(analysis.durationMs)} />
             {/* Shown only when the server records them (V348) and a table was located. */}
             {!!analysis.tableHeaders?.length && (
@@ -394,14 +414,40 @@ function stagedOutcomes(completion: ImportTrace['completion']): [string, string]
   return outcomes.filter((o): o is [string, string] => o[1] != null);
 }
 
+/** The handle the address names, if any: ?ref= wins over ?job= when a link carries both. */
+function handleFromParams(params: URLSearchParams): { type: 'analysis' | 'job'; value: string } | null {
+  const ref = params.get('ref')?.trim();
+  if (ref) return { type: 'analysis', value: ref };
+  const job = params.get('job')?.trim();
+  if (job) return { type: 'job', value: job };
+  return null;
+}
+
 export default function ImportTracePage() {
   // Which handle the operator holds decides the route, and they say so rather than the page
   // guessing. A reference and a job id are distinguishable by shape, but a page that inspects its
   // input can inspect it wrong, and the failure arrives as an unhelpful "not found" rather than as
   // a visibly wrong choice.
-  const [handleType, setHandleType] = useState<'analysis' | 'job'>('analysis');
-  const [input, setInput] = useState('');
-  const [submitted, setSubmitted] = useState<{ type: 'analysis' | 'job'; value: string } | null>(null);
+  //
+  // The traced handle lives in the address (?ref= for a reference, ?job= for a job id), so a link
+  // from an alert email, the layout review queue or Layout Studio opens straight on its trace, and
+  // a trace can be shared or reopened with Back.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const submitted = handleFromParams(searchParams);
+  const [handleType, setHandleType] = useState<'analysis' | 'job'>(submitted?.type ?? 'analysis');
+  const [input, setInput] = useState(submitted?.value ?? '');
+  // Back and Forward change the address without remounting: the form follows what is traced.
+  const submittedType = submitted?.type;
+  const submittedValue = submitted?.value;
+  useEffect(() => {
+    if (submittedType && submittedValue !== undefined) {
+      setHandleType(submittedType);
+      setInput(submittedValue);
+    }
+  }, [submittedType, submittedValue]);
+  function setSubmitted(handle: { type: 'analysis' | 'job'; value: string }) {
+    setSearchParams(handle.type === 'analysis' ? { ref: handle.value } : { job: handle.value });
+  }
 
   const { data: trace, isFetching, error } = useQuery({
     queryKey: ['import-trace', submitted?.type, submitted?.value],
