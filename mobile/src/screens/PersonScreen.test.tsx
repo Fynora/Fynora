@@ -1,7 +1,7 @@
 import { AccessibilityInfo, ScrollView, Share } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { peopleApi, type PersonDetail } from '../api/endpoints';
+import { payeeJoinsApi, peopleApi, type PersonDetail } from '../api/endpoints';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { PersonScreen } from './PersonScreen';
 
@@ -16,6 +16,8 @@ jest.mock('../api/endpoints', () => ({
     person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn(),
     preferences: jest.fn(), setOwnUpiId: jest.fn(),
   },
+  // Payee joins (2026-12-01): not offered here; PayeeJoinPicker.test.tsx covers it.
+  payeeJoinsApi: { view: jest.fn().mockResolvedValue({ joinsOffered: false, canJoin: false, joined: [] }) },
 }));
 jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 jest.mock('../lib/invalidateFinancialData', () => ({
@@ -437,5 +439,15 @@ describe('PersonScreen: share a summary (people spec Part 10)', () => {
     expect(await screen.findByText('Owes you ₹500')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Share summary' })).toBeNull();
   });
+
+describe('PersonScreen, payee joins', () => {
+  it('offers "Same person as…" for their newest payment while the server offers joining', async () => {
+    (payeeJoinsApi.view as jest.Mock).mockResolvedValueOnce({ joinsOffered: true, canJoin: true, joined: [] });
+    person.mockResolvedValueOnce(detail({ paymentTxnId: 't9' }));
+    show();
+    expect(await screen.findByText('Same person as…')).toBeOnTheScreen();
+    expect(payeeJoinsApi.view).toHaveBeenCalledWith('t9');
+  });
+});
 });
 

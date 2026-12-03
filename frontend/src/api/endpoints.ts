@@ -1389,6 +1389,55 @@ const _peopleShapesMatchTheServer: [
 ] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
+// ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
+// A payee is named by one of its payments, never by its key. An older server has none of these
+// endpoints (404): the page then shows no join controls.
+
+/** For one payment: whether joining is offered, and the spellings already joined to its payee. */
+export interface JoinsView {
+  joinsOffered: boolean;
+  canJoin: boolean;
+  joined: JoinedPayee[];
+}
+export interface JoinedPayee { id: string; label: string; payments: number }
+export interface JoinCandidate { anchorTxnId: string; label: string; payments: number; latest: string }
+export interface JoinBalance { label: string; owedToUser: number }
+/** What a join would do. balanceJoined comes from the ledger with the join in place, not a sum. */
+export interface JoinPreview {
+  payments: number;
+  askWho: boolean;
+  suggestedType: CounterpartyAnswerType | null;
+  notes: string[];
+  balancesNow: JoinBalance[];
+  balanceJoined: number;
+}
+export interface JoinResult { id: string | null; alreadyJoined: boolean }
+export interface JoinUndoPreview { balancesAfter: JoinBalance[]; balanceNow: number; notes: string[] }
+
+const _joinShapesMatchTheServer: [
+  FieldsOf<JoinsView, GeneratedSchemas['JoinsView']>,
+  FieldsOf<JoinedPayee, GeneratedSchemas['JoinedPayee']>,
+  FieldsOf<JoinCandidate, GeneratedSchemas['JoinCandidate']>,
+  FieldsOf<JoinBalance, GeneratedSchemas['JoinBalance']>,
+  FieldsOf<JoinPreview, GeneratedSchemas['JoinPreview']>,
+  FieldsOf<JoinResult, GeneratedSchemas['JoinDto']>,
+  FieldsOf<JoinUndoPreview, GeneratedSchemas['JoinUndoPreview']>,
+] = [true, true, true, true, true, true, true];
+void _joinShapesMatchTheServer;
+
+export const payeeJoinsApi = {
+  view: (txnId: string) => api.get<JoinsView>('/payees/joins', { params: { txnId } }).then((r) => r.data),
+  candidates: (txnId: string, q: string | null) =>
+    api.get<JoinCandidate[]>('/payees/joins/candidates', { params: { txnId, q: q || undefined } }).then((r) => r.data),
+  preview: (txnId: string, mainTxnId: string) =>
+    api.post<JoinPreview>('/payees/joins/preview', { txnId, mainTxnId }).then((r) => r.data),
+  /** whoType: the answer to "Who is this?" when the preview asked it; null for "Not sure". */
+  join: (txnId: string, mainTxnId: string, whoType: CounterpartyAnswerType | null) =>
+    api.post<JoinResult>('/payees/joins', { txnId, mainTxnId, whoType }).then((r) => r.data),
+  undoPreview: (joinId: string) => api.post<JoinUndoPreview>(`/payees/joins/${joinId}/undo-preview`).then((r) => r.data),
+  undo: (joinId: string) => api.delete<void>(`/payees/joins/${joinId}`).then(() => undefined),
+};
+
 export const peopleApi = {
   /** Everyone with an open balance, both directions. */
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),

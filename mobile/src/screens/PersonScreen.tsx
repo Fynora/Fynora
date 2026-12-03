@@ -14,6 +14,7 @@ import { withBypass } from '../lib/changeSync';
 import { fmtCurrency } from '../lib/format';
 import { dayMonth, summaryText } from '../lib/personSummary';
 import { upiRequestUrl } from '../components/people/AskForMoney';
+import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
 import { Button } from '../components/Button';
@@ -352,6 +353,13 @@ function PersonPage({ personKey }: { personKey: string }) {
                     );
                   })}
                 </Card>
+              </View>
+            ) : null}
+
+            {/* Payee joins: one person the bank prints two ways. Shown only while the server offers it. */}
+            {p.paymentTxnId ? (
+              <View style={styles.section}>
+                <PayeeJoinPicker txnId={p.paymentTxnId} subject="person" />
               </View>
             ) : null}
 

@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { peopleApi, type PersonDetail } from '../api/endpoints';
+import { payeeJoinsApi, peopleApi, type PersonDetail } from '../api/endpoints';
 import Person from './Person';
 
 // Every name and amount here is invented.
@@ -12,6 +12,8 @@ vi.mock('../api/endpoints', () => ({
     person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn(),
     preferences: vi.fn(), setOwnUpiId: vi.fn(),
   },
+  // Payee joins (2026-12-01): not offered here; PayeeJoin.test.tsx covers it.
+  payeeJoinsApi: { view: vi.fn().mockResolvedValue({ joinsOffered: false, canJoin: false, joined: [] }) },
 }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 const refreshed = vi.fn();
@@ -474,4 +476,14 @@ describe('Person: share a summary (people spec Part 10)', () => {
     expect(await screen.findByText('Owes you ₹500')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Share summary' })).not.toBeInTheDocument();
   });
+
+describe('Person page, payee joins', () => {
+  it('offers "Same person as…" for their newest payment while the server offers joining', async () => {
+    vi.mocked(payeeJoinsApi.view).mockResolvedValueOnce({ joinsOffered: true, canJoin: true, joined: [] });
+    person.mockResolvedValueOnce(detail({ paymentTxnId: 't9' }));
+    show();
+    expect(await screen.findByRole('button', { name: 'Same person as…' })).toBeInTheDocument();
+    expect(payeeJoinsApi.view).toHaveBeenCalledWith('t9');
+  });
+});
 });
