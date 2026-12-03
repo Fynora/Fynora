@@ -18,14 +18,14 @@ public final class PayeeJoinDtos {
 
     /** For one payment: whether joining is offered, whether this payee can be joined, and the spellings
      *  already joined to its person (each with the join that brought it, to undo). */
-    public record JoinsView(boolean joinsOffered, boolean canJoin, List<Joined> joined) {}
+    public record JoinsView(boolean joinsOffered, boolean canJoin, List<JoinedPayee> joined) {}
 
-    public record Joined(UUID id, String label, int payments) {}
+    public record JoinedPayee(UUID id, String label, int payments) {}
 
     /** A payee the payment's payee could be joined to: its newest payment stands for it. */
-    public record Candidate(UUID anchorTxnId, String label, int payments, LocalDate latest) {}
+    public record JoinCandidate(UUID anchorTxnId, String label, int payments, LocalDate latest) {}
 
-    public record PreviewRequest(@NotNull UUID txnId, @NotNull UUID mainTxnId) {}
+    public record JoinPreviewRequest(@NotNull UUID txnId, @NotNull UUID mainTxnId) {}
 
     /** {@code whoType}: the answer to "Who is this?" when the preview asked it; null for "Not sure". */
     public record JoinRequest(@NotNull UUID txnId, @NotNull UUID mainTxnId, CounterpartyType whoType) {}
@@ -36,14 +36,14 @@ public final class PayeeJoinDtos {
      * from the ledger with the join in place: paid-back money is capped at zero per person, so it can
      * differ from the sum of {@code balancesNow}.
      */
-    public record Preview(int payments, boolean askWho, CounterpartyType suggestedType, List<String> notes,
-                          List<Balance> balancesNow, BigDecimal balanceJoined) {}
+    public record JoinPreview(int payments, boolean askWho, CounterpartyType suggestedType, List<String> notes,
+                          List<JoinBalance> balancesNow, BigDecimal balanceJoined) {}
 
-    public record Balance(String label, BigDecimal owedToUser) {}
+    public record JoinBalance(String label, BigDecimal owedToUser) {}
 
     /** {@code alreadyJoined}: the two were already one payee, and nothing changed. */
     public record JoinDto(UUID id, boolean alreadyJoined) {}
 
     /** What undoing a join would leave: each side's balance, and why it may differ from before. */
-    public record UndoPreview(List<Balance> balancesAfter, BigDecimal balanceNow, List<String> notes) {}
+    public record JoinUndoPreview(List<JoinBalance> balancesAfter, BigDecimal balanceNow, List<String> notes) {}
 }

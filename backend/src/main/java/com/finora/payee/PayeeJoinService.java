@@ -92,14 +92,14 @@ public class PayeeJoinService {
         Transaction row = payees.owned(txnId);
         String key = row.getCounterpartyKey();
         boolean clear = CounterpartyIdentity.identifiesOnePayee(key);
-        List<PayeeJoinDtos.Joined> joined = new ArrayList<>();
+        List<PayeeJoinDtos.JoinedPayee> joined = new ArrayList<>();
         if (clear) {
             Set<String> group = payees.joins.keysOf(key);
             for (PayeeJoin j : joinRepository.findByUserId(userId)) {
                 if (!group.contains(j.getPayeeKey())) continue;
-                joined.add(new PayeeJoinDtos.Joined(j.getId(), payees.label(j.getPayeeKey()), payees.paymentsOf(j.getPayeeKey())));
+                joined.add(new PayeeJoinDtos.JoinedPayee(j.getId(), payees.label(j.getPayeeKey()), payees.paymentsOf(j.getPayeeKey())));
             }
-            joined.sort(Comparator.comparing(PayeeJoinDtos.Joined::label));
+            joined.sort(Comparator.comparing(PayeeJoinDtos.JoinedPayee::label));
         }
         return new PayeeJoinDtos.JoinsView(offered, offered && clear, joined);
     }
@@ -107,26 +107,26 @@ public class PayeeJoinService {
     /** The other payees this one could be joined to: clear keys on the user's own list, one per person,
      *  newest payment first; {@code q} narrows by name, ignoring case. */
     @Transactional(readOnly = true)
-    public List<PayeeJoinDtos.Candidate> candidates(UUID userId, UUID txnId, String q) {
+    public List<PayeeJoinDtos.JoinCandidate> candidates(UUID userId, UUID txnId, String q) {
         Payees payees = payees(userId);
         Transaction row = payees.owned(txnId);
         if (!CounterpartyIdentity.identifiesOnePayee(row.getCounterpartyKey())) return List.of();
         String own = payees.joins.mainOf(row.getCounterpartyKey());
         String needle = q == null || q.isBlank() ? null : q.strip().toLowerCase(Locale.ROOT);
-        List<PayeeJoinDtos.Candidate> out = new ArrayList<>();
+        List<PayeeJoinDtos.JoinCandidate> out = new ArrayList<>();
         for (Map.Entry<String, List<Transaction>> person : payees.byPerson.entrySet()) {
             if (person.getKey().equals(own)) continue;
             Transaction newest = person.getValue().get(0);
             String label = payees.label(person.getKey());
             if (needle != null && !label.toLowerCase(Locale.ROOT).contains(needle)) continue;
-            out.add(new PayeeJoinDtos.Candidate(newest.getId(), label, person.getValue().size(), newest.getTxnDate()));
+            out.add(new PayeeJoinDtos.JoinCandidate(newest.getId(), label, person.getValue().size(), newest.getTxnDate()));
         }
-        out.sort(Comparator.comparing(PayeeJoinDtos.Candidate::latest).reversed().thenComparing(PayeeJoinDtos.Candidate::label));
+        out.sort(Comparator.comparing(PayeeJoinDtos.JoinCandidate::latest).reversed().thenComparing(PayeeJoinDtos.JoinCandidate::label));
         return out.size() > MAX_CANDIDATES ? out.subList(0, MAX_CANDIDATES) : out;
     }
 
     @Transactional(readOnly = true)
-    public PayeeJoinDtos.Preview preview(UUID userId, UUID txnId, UUID mainTxnId) {
+    public PayeeJoinDtos.JoinPreview preview(UUID userId, UUID txnId, UUID mainTxnId) {
         Payees payees = payees(userId);
         Pair pair = pair(payees, txnId, mainTxnId);
         List<Transaction> joinedRows = new ArrayList<>(payees.rowsOf(pair.payee));
@@ -138,14 +138,14 @@ public class PayeeJoinService {
         if (suggested == CounterpartyType.UNKNOWN) suggested = null;
 
         PeopleLedger now = ledgers.forUser(userId, payees.joins);
-        List<PayeeJoinDtos.Balance> balancesNow = new ArrayList<>();
+        List<PayeeJoinDtos.JoinBalance> balancesNow = new ArrayList<>();
         for (String person : List.of(pair.payee, pair.main)) {
             PeopleLedger.Balance b = now.balances().get(person);
-            if (b != null) balancesNow.add(new PayeeJoinDtos.Balance(payees.label(person), b.owedToUser()));
+            if (b != null) balancesNow.add(new PayeeJoinDtos.JoinBalance(payees.label(person), b.owedToUser()));
         }
         PayeeJoins withJoin = payees.joins.with(pair.payee, pair.main);
         PeopleLedger.Balance joined = ledgers.forUser(userId, withJoin).balances().get(pair.main);
-        return new PayeeJoinDtos.Preview(joinedRows.size(), types.size() > 1, suggested,
+        return new PayeeJoinDtos.JoinPreview(joinedRows.size(), types.size() > 1, suggested,
                 notes(userId, payees, pair), balancesNow, joined == null ? BigDecimal.ZERO : joined.owedToUser());
     }
 
@@ -170,15 +170,15 @@ public class PayeeJoinService {
     }
 
     @Transactional(readOnly = true)
-    public PayeeJoinDtos.UndoPreview undoPreview(UUID userId, UUID joinId) {
+    public PayeeJoinDtos.JoinUndoPreview undoPreview(UUID userId, UUID joinId) {
         PayeeJoin join = ownedJoin(userId, joinId);
         Payees payees = payees(userId);
         PayeeJoins without = payees.joins.without(join.getPayeeKey());
         PeopleLedger after = ledgers.forUser(userId, without);
-        List<PayeeJoinDtos.Balance> balances = new ArrayList<>();
+        List<PayeeJoinDtos.JoinBalance> balances = new ArrayList<>();
         for (String person : List.of(without.mainOf(join.getPayeeKey()), without.mainOf(join.getMainKey()))) {
             PeopleLedger.Balance b = after.balances().get(person);
-            balances.add(new PayeeJoinDtos.Balance(payees.label(person), b == null ? BigDecimal.ZERO : b.owedToUser()));
+            balances.add(new PayeeJoinDtos.JoinBalance(payees.label(person), b == null ? BigDecimal.ZERO : b.owedToUser()));
         }
         String main = payees.joins.mainOf(join.getMainKey());
         PeopleLedger.Balance now = ledgers.forUser(userId, payees.joins).balances().get(main);
@@ -189,7 +189,7 @@ public class PayeeJoinService {
             notes.add("What you settled in cash or let go while they were joined stays with "
                     + payees.label(without.mainOf(join.getMainKey())) + ".");
         }
-        return new PayeeJoinDtos.UndoPreview(balances, now == null ? BigDecimal.ZERO : now.owedToUser(), notes);
+        return new PayeeJoinDtos.JoinUndoPreview(balances, now == null ? BigDecimal.ZERO : now.owedToUser(), notes);
     }
 
     @Transactional

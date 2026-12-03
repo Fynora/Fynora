@@ -37,13 +37,13 @@ public class PayeeJoinController {
     }
 
     @GetMapping("/candidates")
-    public ApiResponse<List<PayeeJoinDtos.Candidate>> payeeJoinCandidates(@RequestParam UUID txnId,
+    public ApiResponse<List<PayeeJoinDtos.JoinCandidate>> payeeJoinCandidates(@RequestParam UUID txnId,
                                                                           @RequestParam(required = false) String q) {
         return ApiResponse.ok(joins.candidates(currentUser.id(), txnId, q));
     }
 
     @PostMapping("/preview")
-    public ApiResponse<PayeeJoinDtos.Preview> payeeJoinPreview(@Valid @RequestBody PayeeJoinDtos.PreviewRequest request) {
+    public ApiResponse<PayeeJoinDtos.JoinPreview> payeeJoinPreview(@Valid @RequestBody PayeeJoinDtos.JoinPreviewRequest request) {
         return ApiResponse.ok(joins.preview(currentUser.id(), request.txnId(), request.mainTxnId()));
     }
 
@@ -53,7 +53,7 @@ public class PayeeJoinController {
     }
 
     @PostMapping("/{id}/undo-preview")
-    public ApiResponse<PayeeJoinDtos.UndoPreview> payeeJoinUndoPreview(@PathVariable UUID id) {
+    public ApiResponse<PayeeJoinDtos.JoinUndoPreview> payeeJoinUndoPreview(@PathVariable UUID id) {
         return ApiResponse.ok(joins.undoPreview(currentUser.id(), id));
     }
 

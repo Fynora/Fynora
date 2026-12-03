@@ -8878,10 +8878,10 @@ export interface components {
             id?: string;
             alreadyJoined?: boolean;
         };
-        ApiResponseUndoPreview: {
+        ApiResponseJoinUndoPreview: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["UndoPreview"];
+            data?: components["schemas"]["JoinUndoPreview"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -8890,25 +8890,25 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        Balance: {
+        JoinBalance: {
             label?: string;
             owedToUser?: number;
         };
-        UndoPreview: {
-            balancesAfter?: components["schemas"]["Balance"][];
+        JoinUndoPreview: {
+            balancesAfter?: components["schemas"]["JoinBalance"][];
             balanceNow?: number;
             notes?: string[];
         };
-        PreviewRequest: {
+        JoinPreviewRequest: {
             /** Format: uuid */
             txnId: string;
             /** Format: uuid */
             mainTxnId: string;
         };
-        ApiResponsePreview: {
+        ApiResponseJoinPreview: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["Preview"];
+            data?: components["schemas"]["JoinPreview"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -8917,14 +8917,14 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        Preview: {
+        JoinPreview: {
             /** Format: int32 */
             payments?: number;
             askWho?: boolean;
             /** @enum {string} */
             suggestedType?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
             notes?: string[];
-            balancesNow?: components["schemas"]["Balance"][];
+            balancesNow?: components["schemas"]["JoinBalance"][];
             balanceJoined?: number;
         };
         SpendingTrackingRequest: {
@@ -11970,7 +11970,7 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        Joined: {
+        JoinedPayee: {
             /** Format: uuid */
             id?: string;
             label?: string;
@@ -11980,12 +11980,12 @@ export interface components {
         JoinsView: {
             joinsOffered?: boolean;
             canJoin?: boolean;
-            joined?: components["schemas"]["Joined"][];
+            joined?: components["schemas"]["JoinedPayee"][];
         };
-        ApiResponseListCandidate: {
+        ApiResponseListJoinCandidate: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["Candidate"][];
+            data?: components["schemas"]["JoinCandidate"][];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -11994,7 +11994,7 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        Candidate: {
+        JoinCandidate: {
             /** Format: uuid */
             anchorTxnId?: string;
             label?: string;
@@ -18748,7 +18748,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseUndoPreview"];
+                    "*/*": components["schemas"]["ApiResponseJoinUndoPreview"];
                 };
             };
         };
@@ -18762,7 +18762,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PreviewRequest"];
+                "application/json": components["schemas"]["JoinPreviewRequest"];
             };
         };
         responses: {
@@ -18772,7 +18772,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponsePreview"];
+                    "*/*": components["schemas"]["ApiResponseJoinPreview"];
                 };
             };
         };
@@ -24259,7 +24259,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseListCandidate"];
+                    "*/*": components["schemas"]["ApiResponseListJoinCandidate"];
                 };
             };
         };

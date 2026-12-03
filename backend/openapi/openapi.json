@@ -3584,7 +3584,7 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ApiResponseUndoPreview"
+                                    "$ref": "#/components/schemas/ApiResponseJoinUndoPreview"
                                 }
                             }
                         }
@@ -3602,7 +3602,7 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PreviewRequest"
+                                "$ref": "#/components/schemas/JoinPreviewRequest"
                             }
                         }
                     },
@@ -3614,7 +3614,7 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ApiResponsePreview"
+                                    "$ref": "#/components/schemas/ApiResponseJoinPreview"
                                 }
                             }
                         }
@@ -11121,7 +11121,7 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ApiResponseListCandidate"
+                                    "$ref": "#/components/schemas/ApiResponseListJoinCandidate"
                                 }
                             }
                         }
@@ -21194,7 +21194,7 @@
                     }
                 }
             },
-            "ApiResponseUndoPreview": {
+            "ApiResponseJoinUndoPreview": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -21204,7 +21204,7 @@
                         "type": "string"
                     },
                     "data": {
-                        "$ref": "#/components/schemas/UndoPreview"
+                        "$ref": "#/components/schemas/JoinUndoPreview"
                     },
                     "timestamp": {
                         "type": "string",
@@ -21222,7 +21222,7 @@
                     }
                 }
             },
-            "Balance": {
+            "JoinBalance": {
                 "type": "object",
                 "properties": {
                     "label": {
@@ -21233,13 +21233,13 @@
                     }
                 }
             },
-            "UndoPreview": {
+            "JoinUndoPreview": {
                 "type": "object",
                 "properties": {
                     "balancesAfter": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Balance"
+                            "$ref": "#/components/schemas/JoinBalance"
                         }
                     },
                     "balanceNow": {
@@ -21253,7 +21253,7 @@
                     }
                 }
             },
-            "PreviewRequest": {
+            "JoinPreviewRequest": {
                 "type": "object",
                 "properties": {
                     "txnId": {
@@ -21270,7 +21270,7 @@
                     "txnId"
                 ]
             },
-            "ApiResponsePreview": {
+            "ApiResponseJoinPreview": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -21280,7 +21280,7 @@
                         "type": "string"
                     },
                     "data": {
-                        "$ref": "#/components/schemas/Preview"
+                        "$ref": "#/components/schemas/JoinPreview"
                     },
                     "timestamp": {
                         "type": "string",
@@ -21298,7 +21298,7 @@
                     }
                 }
             },
-            "Preview": {
+            "JoinPreview": {
                 "type": "object",
                 "properties": {
                     "payments": {
@@ -21327,7 +21327,7 @@
                     "balancesNow": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Balance"
+                            "$ref": "#/components/schemas/JoinBalance"
                         }
                     },
                     "balanceJoined": {
@@ -29447,7 +29447,7 @@
                     }
                 }
             },
-            "Joined": {
+            "JoinedPayee": {
                 "type": "object",
                 "properties": {
                     "id": {
@@ -29475,12 +29475,12 @@
                     "joined": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Joined"
+                            "$ref": "#/components/schemas/JoinedPayee"
                         }
                     }
                 }
             },
-            "ApiResponseListCandidate": {
+            "ApiResponseListJoinCandidate": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -29492,7 +29492,7 @@
                     "data": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/Candidate"
+                            "$ref": "#/components/schemas/JoinCandidate"
                         }
                     },
                     "timestamp": {
@@ -29511,7 +29511,7 @@
                     }
                 }
             },
-            "Candidate": {
+            "JoinCandidate": {
                 "type": "object",
                 "properties": {
                     "anchorTxnId": {

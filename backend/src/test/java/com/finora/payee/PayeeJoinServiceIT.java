@@ -124,7 +124,7 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
         Transaction a = txn(Transaction.Type.EXPENSE, 100, "name:asha store", CounterpartyType.UNKNOWN, 5);
         Transaction b = txn(Transaction.Type.EXPENSE, 100, "vpa:ashastore", CounterpartyType.BUSINESS, 3);
 
-        PayeeJoinDtos.Preview preview = joins.preview(userId, a.getId(), b.getId());
+        PayeeJoinDtos.JoinPreview preview = joins.preview(userId, a.getId(), b.getId());
         assertThat(preview.askWho()).isTrue();
         assertThat(preview.suggestedType()).isEqualTo(CounterpartyType.BUSINESS);
 
@@ -148,7 +148,7 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
         Transaction back = txn(Transaction.Type.INCOME, 400, "vpa:ravi.k", CounterpartyType.PERSON, 5);
         people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK));
 
-        PayeeJoinDtos.Preview preview = joins.preview(userId, lent.getId(), back.getId());
+        PayeeJoinDtos.JoinPreview preview = joins.preview(userId, lent.getId(), back.getId());
 
         // Apart, the money back meets nothing owed under its own spelling; joined, it pays off 400.
         assertThat(preview.balancesNow()).singleElement().satisfies(b -> assertThat(b.owedToUser()).isEqualByComparingTo("1000"));
@@ -163,7 +163,7 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
         people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest("name:ravi kumar", true));
         people.renamePerson(userId, new PeopleDtos.PersonNameRequest("vpa:ravi.k", "Ravi"));
 
-        PayeeJoinDtos.Preview preview = joins.preview(userId, a.getId(), b.getId());
+        PayeeJoinDtos.JoinPreview preview = joins.preview(userId, a.getId(), b.getId());
 
         assertThat(preview.payments()).isEqualTo(2);
         assertThat(preview.notes()).anyMatch(n -> n.contains("family")).anyMatch(n -> n.contains("Ravi"));
@@ -272,14 +272,14 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
         named(asha, "UPI/Asha Verma/asha@ybl/2");
         named(weak, "UPI/Some Body/somebody/3");
 
-        assertThat(joins.candidates(userId, a.getId(), null)).extracting(PayeeJoinDtos.Candidate::label)
+        assertThat(joins.candidates(userId, a.getId(), null)).extracting(PayeeJoinDtos.JoinCandidate::label)
                 .containsExactly("Asha Verma", "Ravi K");
         assertThat(joins.candidates(userId, a.getId(), null)).filteredOn(c -> c.label().equals("Ravi K"))
                 .singleElement().satisfies(c -> {
                     assertThat(c.payments()).isEqualTo(2);
                     assertThat(c.anchorTxnId()).isEqualTo(ravi.getId());
                 });
-        assertThat(joins.candidates(userId, a.getId(), "rAvI")).extracting(PayeeJoinDtos.Candidate::label).containsExactly("Ravi K");
+        assertThat(joins.candidates(userId, a.getId(), "rAvI")).extracting(PayeeJoinDtos.JoinCandidate::label).containsExactly("Ravi K");
     }
 
     @Test
@@ -290,11 +290,11 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
         PayeeJoinDtos.JoinDto made = joins.join(userId, lent.getId(), b.getId(), null);
         people.settle(userId, new PeopleDtos.SettleRequest("vpa:ravi.k", PeopleDtos.SettleHow.CASH));
 
-        PayeeJoinDtos.UndoPreview undo = joins.undoPreview(userId, made.id());
+        PayeeJoinDtos.JoinUndoPreview undo = joins.undoPreview(userId, made.id());
 
         // Apart again, the loan is open under its own spelling, and the cash stays with the main one,
         // where it closes nothing (cash closes what is owed, never more).
-        assertThat(undo.balancesAfter()).extracting(PayeeJoinDtos.Balance::owedToUser)
+        assertThat(undo.balancesAfter()).extracting(PayeeJoinDtos.JoinBalance::owedToUser)
                 .usingElementComparator(BigDecimal::compareTo).containsExactlyInAnyOrder(new BigDecimal("100"), BigDecimal.ZERO);
         assertThat(undo.notes()).anyMatch(n -> n.contains("cash"));
     }
