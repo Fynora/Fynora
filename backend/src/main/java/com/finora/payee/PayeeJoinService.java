@@ -81,6 +81,18 @@ public class PayeeJoinService {
         this.jdbc = jdbc;
     }
 
+    /** "Who is this?" answers and reconciliation, for the types a join or an undo changes (section 7).
+     *  Setter-injected: the constructor stays as the People wiring has it. */
+    private com.finora.repository.UserCounterpartyAnswerRepository answerRepository;
+    private com.finora.service.ReconciliationService reconciliation;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setTyping(com.finora.repository.UserCounterpartyAnswerRepository answerRepository,
+                   com.finora.service.ReconciliationService reconciliation) {
+        this.answerRepository = answerRepository;
+        this.reconciliation = reconciliation;
+    }
+
     /** The same lock as every People write: a join changes what those writes read. */
     private void oneWriteAtATime(UUID userId) {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "people:" + userId);
@@ -166,6 +178,7 @@ public class PayeeJoinService {
         }
         PayeeJoin made = joinRepository.save(new PayeeJoin(userId, payees.joins.mainOf(row.getCounterpartyKey()),
                 payees.joins.mainOf(mainRow.getCounterpartyKey()), whoType));
+        stampJoined(userId, payees, joinReader.forUser(userId), made.getMainKey());
         return new PayeeJoinDtos.JoinDto(made.getId(), false);
     }
 
@@ -195,7 +208,40 @@ public class PayeeJoinService {
     @Transactional
     public void undo(UUID userId, UUID joinId) {
         oneWriteAtATime(userId);
-        joinRepository.delete(ownedJoin(userId, joinId));
+        PayeeJoin join = ownedJoin(userId, joinId);
+        Set<String> group = joinReader.forUser(userId).keysOf(join.getPayeeKey());
+        joinRepository.delete(join);
+        joinRepository.flush();
+        retypeAfterUndo(userId, group);
+    }
+
+    /** Every spelling of the joined payee typed alike, from the order in CounterpartyAnswers. */
+    private void stampJoined(UUID userId, Payees payees, PayeeJoins joins, String main) {
+        if (answerRepository == null) return;
+        var answers = com.finora.util.CounterpartyAnswers.of(answerRepository.findByUserId(userId), joins);
+        var type = answers.forKey(main);
+        if (type.isEmpty()) return;
+        int changed = transactions.stampCounterpartyAnswerOnKeys(userId, joins.keysOf(main), type.get(),
+                payees.live, java.time.Instant.now());
+        if (changed > 0 && reconciliation != null) reconciliation.reconcileForUser(userId);
+    }
+
+    /** Each spelling back to what it has on its own: its own answer, else the narration's (section 8). */
+    private void retypeAfterUndo(UUID userId, Set<String> group) {
+        if (answerRepository == null) return;
+        PayeeJoins left = joinReader.forUser(userId);
+        var answers = com.finora.util.CounterpartyAnswers.of(answerRepository.findByUserId(userId), left);
+        List<Transaction> rows = transactions.findByUserIdAndCounterpartyKeyIn(userId, group).stream()
+                .filter(Transaction::isCounterpartyTypeSetByCustomer).toList();
+        boolean retyped = false;
+        for (Transaction t : rows) {
+            var was = t.getCounterpartyType();
+            t.setCounterpartyTypeSetByCustomer(false);
+            t.applyCounterpartyTyping(t.getDescription(), answers);
+            retyped |= was != t.getCounterpartyType();
+        }
+        transactions.saveAll(rows);
+        if (retyped && reconciliation != null) reconciliation.reconcileForUser(userId);
     }
 
     // ---- helpers ----

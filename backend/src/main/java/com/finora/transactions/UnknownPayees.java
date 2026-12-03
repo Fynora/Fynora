@@ -39,6 +39,13 @@ public class UnknownPayees {
     private final TransactionRepository transactionRepository;
     private final AccountRepository accountRepository;
 
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     public UnknownPayees(TransactionRepository transactionRepository, AccountRepository accountRepository) {
         this.transactionRepository = transactionRepository;
         this.accountRepository = accountRepository;
@@ -49,10 +56,12 @@ public class UnknownPayees {
     public List<Group> forMonth(UUID userId, YearMonth month) {
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
+        // One payee under every spelling the user joined to it (payee joins design, section 6).
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         Map<String, List<Transaction>> byKey = new LinkedHashMap<>();
         for (Transaction t : transactionRepository.findUnknownTypedRowsWithKey(userId, liveAccountIds)) {
             if (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()) || !PayeePattern.counts(t)) continue;
-            byKey.computeIfAbsent(t.getCounterpartyKey(), k -> new ArrayList<>()).add(t);
+            byKey.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()), k -> new ArrayList<>()).add(t);
         }
         List<Group> groups = new ArrayList<>();
         for (var e : byKey.entrySet()) {

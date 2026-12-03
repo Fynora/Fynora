@@ -75,7 +75,9 @@ class PayeeJoinsTest {
                 join("vpa:b", "vpa:c", CounterpartyType.BUSINESS)));
 
         assertThat(joins.joinedType("vpa:a")).contains(CounterpartyType.BUSINESS);
-        assertThat(joins.joinedType("vpa:c")).isEmpty();
+        // It covers the main key too: one person, one answer.
+        assertThat(joins.joinedType("vpa:c")).contains(CounterpartyType.BUSINESS);
+        assertThat(PayeeJoins.NONE.joinedType("vpa:c")).isEmpty();
         assertThat(PayeeJoins.of(List.of(join("vpa:a", "vpa:b", CounterpartyType.PERSON), join("vpa:b", "vpa:c")))
                 .joinedType("vpa:a")).contains(CounterpartyType.PERSON);
     }

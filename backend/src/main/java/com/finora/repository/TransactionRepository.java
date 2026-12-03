@@ -239,6 +239,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                 @Param("accountIds") java.util.Collection<UUID> accountIds,
                                 @Param("at") java.time.Instant at);
 
+    /** The same stamp on every row of several keys: one payee under the spellings joined to it
+     *  (payee joins design, section 7). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Transaction t
+            SET t.counterpartyType = :type, t.counterpartyTypeSetByCustomer = true,
+                t.version = t.version + 1, t.updatedAt = :at
+            WHERE t.userId = :userId AND t.counterpartyKey IN :keys AND t.accountId IN :accountIds
+            """)
+    int stampCounterpartyAnswerOnKeys(@Param("userId") UUID userId, @Param("keys") java.util.Collection<String> keys,
+                                      @Param("type") com.finora.util.CounterpartyType type,
+                                      @Param("accountIds") java.util.Collection<UUID> accountIds,
+                                      @Param("at") java.time.Instant at);
+
     /** The same stamp on one row only -- for a payee key too weak to carry an answer to others. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

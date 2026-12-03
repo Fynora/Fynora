@@ -113,11 +113,20 @@ public class CounterpartyBackfillSweepService {
         this.carry = carry;
     }
 
+    /** Payee joins: a row re-keyed onto a joined payee takes that payee's answer. */
+    private com.finora.people.PayeeJoinReader payeeJoinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPayeeJoinReader(com.finora.people.PayeeJoinReader reader) {
+        this.payeeJoinReader = reader;
+    }
+
     private com.finora.util.CounterpartyAnswers answersFor(UUID userId,
                                                           java.util.Map<UUID, com.finora.util.CounterpartyAnswers> cache) {
         if (counterpartyAnswerRepository == null) return com.finora.util.CounterpartyAnswers.NONE;
         return cache.computeIfAbsent(userId, u ->
-                com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(u)));
+                com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(u),
+                        com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, u)));
     }
 
     /**
