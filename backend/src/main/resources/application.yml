@@ -946,6 +946,12 @@ app:
       # describes it (PR #1790) ships with the feature. Saved passwords can be listed and removed
       # either way.
       enabled: ${STATEMENT_PASSWORDS_SAVE_ENABLED:false}
+  payee-joins:
+    # "Same person as…" / "Same payee as…" (payee joins design, 2026-12-01). People reads joins from
+    # the second PR on, but Quick sort, saved answers and categories only from the third: until then a
+    # customer told "one person" by People would still be asked about two. Off until the third PR is
+    # deployed; while off, GET /api/v1/payees/joins says joinsOffered: false and a join answers 409.
+    offered: ${PAYEE_JOINS_OFFERED:false}
   blanked-copy:
     # AdminBlankedCopyController: a blanked copy of a held statement, for anyone working the held
     # queues (IMPORT_TRIAGE_MANAGE / TRUST_REVIEW_MANAGE), checked on the server against the real

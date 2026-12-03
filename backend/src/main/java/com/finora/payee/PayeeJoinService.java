@@ -1,0 +1,298 @@
+package com.finora.payee;
+
+import com.finora.entity.Account;
+import com.finora.entity.PayeeJoin;
+import com.finora.entity.PersonSetting;
+import com.finora.entity.Transaction;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
+import com.finora.people.PayeeJoinReader;
+import com.finora.people.PeopleLedger;
+import com.finora.people.PeopleLedgerService;
+import com.finora.people.PersonNames;
+import com.finora.repository.AccountRepository;
+import com.finora.repository.LoanEntryRepository;
+import com.finora.repository.PayeeJoinRepository;
+import com.finora.repository.PersonSettingRepository;
+import com.finora.repository.TransactionRepository;
+import com.finora.util.CounterpartyIdentity;
+import com.finora.util.CounterpartyType;
+import com.finora.util.PayeeJoins;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * "Same person as…" and "Same payee as…" (payee joins design, sections 7 and 8). A join reads two
+ * payees as one, for one customer: nothing on a payment is rewritten, and undoing it deletes one row.
+ *
+ * <p>Joining payee A to payee B joins A's whole person (A and whatever was joined to it) to B's: the
+ * row written is A's main key to B's main key, so a chain never loops and every key has one main.
+ *
+ * <p>Offered only once {@code app.payee-joins.offered} is on: People reads joins already, but Quick sort
+ * and the rest do not until the third PR, and a customer told "one person" by People must not then be
+ * asked about two.
+ */
+@Service
+public class PayeeJoinService {
+
+    /** At most this many payees offered to join: a screenful, searched from there. */
+    static final int MAX_CANDIDATES = 50;
+
+    @Value("${app.payee-joins.offered:false}")
+    private boolean offered;
+
+    private final PayeeJoinRepository joinRepository;
+    private final PayeeJoinReader joinReader;
+    private final TransactionRepository transactions;
+    private final AccountRepository accounts;
+    private final PeopleLedgerService ledgers;
+    private final PersonNames personNames;
+    private final PersonSettingRepository personSettings;
+    private final LoanEntryRepository loanEntries;
+    private final JdbcTemplate jdbc;
+
+    public PayeeJoinService(PayeeJoinRepository joinRepository, PayeeJoinReader joinReader, TransactionRepository transactions,
+                            AccountRepository accounts, PeopleLedgerService ledgers, PersonNames personNames,
+                            PersonSettingRepository personSettings, LoanEntryRepository loanEntries, JdbcTemplate jdbc) {
+        this.joinRepository = joinRepository;
+        this.joinReader = joinReader;
+        this.transactions = transactions;
+        this.accounts = accounts;
+        this.ledgers = ledgers;
+        this.personNames = personNames;
+        this.personSettings = personSettings;
+        this.loanEntries = loanEntries;
+        this.jdbc = jdbc;
+    }
+
+    /** The same lock as every People write: a join changes what those writes read. */
+    private void oneWriteAtATime(UUID userId) {
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "people:" + userId);
+    }
+
+    @Transactional(readOnly = true)
+    public PayeeJoinDtos.JoinsView view(UUID userId, UUID txnId) {
+        Payees payees = payees(userId);
+        Transaction row = payees.owned(txnId);
+        String key = row.getCounterpartyKey();
+        boolean clear = CounterpartyIdentity.identifiesOnePayee(key);
+        List<PayeeJoinDtos.Joined> joined = new ArrayList<>();
+        if (clear) {
+            Set<String> group = payees.joins.keysOf(key);
+            for (PayeeJoin j : joinRepository.findByUserId(userId)) {
+                if (!group.contains(j.getPayeeKey())) continue;
+                joined.add(new PayeeJoinDtos.Joined(j.getId(), payees.label(j.getPayeeKey()), payees.paymentsOf(j.getPayeeKey())));
+            }
+            joined.sort(Comparator.comparing(PayeeJoinDtos.Joined::label));
+        }
+        return new PayeeJoinDtos.JoinsView(offered, offered && clear, joined);
+    }
+
+    /** The other payees this one could be joined to: clear keys on the user's own list, one per person,
+     *  newest payment first; {@code q} narrows by name, ignoring case. */
+    @Transactional(readOnly = true)
+    public List<PayeeJoinDtos.Candidate> candidates(UUID userId, UUID txnId, String q) {
+        Payees payees = payees(userId);
+        Transaction row = payees.owned(txnId);
+        if (!CounterpartyIdentity.identifiesOnePayee(row.getCounterpartyKey())) return List.of();
+        String own = payees.joins.mainOf(row.getCounterpartyKey());
+        String needle = q == null || q.isBlank() ? null : q.strip().toLowerCase(Locale.ROOT);
+        List<PayeeJoinDtos.Candidate> out = new ArrayList<>();
+        for (Map.Entry<String, List<Transaction>> person : payees.byPerson.entrySet()) {
+            if (person.getKey().equals(own)) continue;
+            Transaction newest = person.getValue().get(0);
+            String label = payees.label(person.getKey());
+            if (needle != null && !label.toLowerCase(Locale.ROOT).contains(needle)) continue;
+            out.add(new PayeeJoinDtos.Candidate(newest.getId(), label, person.getValue().size(), newest.getTxnDate()));
+        }
+        out.sort(Comparator.comparing(PayeeJoinDtos.Candidate::latest).reversed().thenComparing(PayeeJoinDtos.Candidate::label));
+        return out.size() > MAX_CANDIDATES ? out.subList(0, MAX_CANDIDATES) : out;
+    }
+
+    @Transactional(readOnly = true)
+    public PayeeJoinDtos.Preview preview(UUID userId, UUID txnId, UUID mainTxnId) {
+        Payees payees = payees(userId);
+        Pair pair = pair(payees, txnId, mainTxnId);
+        List<Transaction> joinedRows = new ArrayList<>(payees.rowsOf(pair.payee));
+        joinedRows.addAll(payees.rowsOf(pair.main));
+        Set<CounterpartyType> types = new HashSet<>();
+        for (Transaction t : joinedRows) types.add(t.getCounterpartyType());
+        List<Transaction> mainRows = payees.rowsOf(pair.main);
+        CounterpartyType suggested = mainRows.isEmpty() ? null : mainRows.get(0).getCounterpartyType();
+        if (suggested == CounterpartyType.UNKNOWN) suggested = null;
+
+        PeopleLedger now = ledgers.forUser(userId, payees.joins);
+        List<PayeeJoinDtos.Balance> balancesNow = new ArrayList<>();
+        for (String person : List.of(pair.payee, pair.main)) {
+            PeopleLedger.Balance b = now.balances().get(person);
+            if (b != null) balancesNow.add(new PayeeJoinDtos.Balance(payees.label(person), b.owedToUser()));
+        }
+        PayeeJoins withJoin = payees.joins.with(pair.payee, pair.main);
+        PeopleLedger.Balance joined = ledgers.forUser(userId, withJoin).balances().get(pair.main);
+        return new PayeeJoinDtos.Preview(joinedRows.size(), types.size() > 1, suggested,
+                notes(userId, payees, pair), balancesNow, joined == null ? BigDecimal.ZERO : joined.owedToUser());
+    }
+
+    @Transactional
+    public PayeeJoinDtos.JoinDto join(UUID userId, UUID txnId, UUID mainTxnId, CounterpartyType whoType) {
+        if (!offered) throw new ApiException(ErrorCode.PAYEE_JOINS_OFF);
+        if (whoType == CounterpartyType.UNKNOWN) throw new ApiException(HttpStatus.BAD_REQUEST, "Choose who this payee is.");
+        oneWriteAtATime(userId);
+        Payees payees = payees(userId);
+        Transaction row = payees.owned(txnId);
+        Transaction mainRow = payees.owned(mainTxnId);
+        requireClear(row);
+        requireClear(mainRow);
+        if (row.getCounterpartyKey().equals(mainRow.getCounterpartyKey())) throw new ApiException(ErrorCode.PAYEE_JOIN_SAME_PAYEE);
+        // Already one payee (a second tap, or the same join asked the other way round): nothing changes.
+        if (payees.joins.same(row.getCounterpartyKey(), mainRow.getCounterpartyKey())) {
+            return new PayeeJoinDtos.JoinDto(null, true);
+        }
+        PayeeJoin made = joinRepository.save(new PayeeJoin(userId, payees.joins.mainOf(row.getCounterpartyKey()),
+                payees.joins.mainOf(mainRow.getCounterpartyKey()), whoType));
+        return new PayeeJoinDtos.JoinDto(made.getId(), false);
+    }
+
+    @Transactional(readOnly = true)
+    public PayeeJoinDtos.UndoPreview undoPreview(UUID userId, UUID joinId) {
+        PayeeJoin join = ownedJoin(userId, joinId);
+        Payees payees = payees(userId);
+        PayeeJoins without = payees.joins.without(join.getPayeeKey());
+        PeopleLedger after = ledgers.forUser(userId, without);
+        List<PayeeJoinDtos.Balance> balances = new ArrayList<>();
+        for (String person : List.of(without.mainOf(join.getPayeeKey()), without.mainOf(join.getMainKey()))) {
+            PeopleLedger.Balance b = after.balances().get(person);
+            balances.add(new PayeeJoinDtos.Balance(payees.label(person), b == null ? BigDecimal.ZERO : b.owedToUser()));
+        }
+        String main = payees.joins.mainOf(join.getMainKey());
+        PeopleLedger.Balance now = ledgers.forUser(userId, payees.joins).balances().get(main);
+        List<String> notes = new ArrayList<>();
+        boolean settledWhileJoined = loanEntries.findByUserIdAndPersonKey(userId, main).stream()
+                .anyMatch(e -> e.getTxnId() == null && e.getCreatedAt() != null && e.getCreatedAt().isAfter(join.getCreatedAt()));
+        if (settledWhileJoined) {
+            notes.add("What you settled in cash or let go while they were joined stays with "
+                    + payees.label(without.mainOf(join.getMainKey())) + ".");
+        }
+        return new PayeeJoinDtos.UndoPreview(balances, now == null ? BigDecimal.ZERO : now.owedToUser(), notes);
+    }
+
+    @Transactional
+    public void undo(UUID userId, UUID joinId) {
+        oneWriteAtATime(userId);
+        joinRepository.delete(ownedJoin(userId, joinId));
+    }
+
+    // ---- helpers ----
+
+    private record Pair(String payee, String main) {}
+
+    private Pair pair(Payees payees, UUID txnId, UUID mainTxnId) {
+        Transaction row = payees.owned(txnId);
+        Transaction mainRow = payees.owned(mainTxnId);
+        requireClear(row);
+        requireClear(mainRow);
+        String payee = payees.joins.mainOf(row.getCounterpartyKey());
+        String main = payees.joins.mainOf(mainRow.getCounterpartyKey());
+        if (payee.equals(main)) throw new ApiException(ErrorCode.PAYEE_JOIN_SAME_PAYEE);
+        return new Pair(payee, main);
+    }
+
+    private static void requireClear(Transaction t) {
+        if (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+    }
+
+    private PayeeJoin ownedJoin(UUID userId, UUID joinId) {
+        return joinRepository.findById(joinId).filter(j -> userId.equals(j.getUserId()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "That join is gone."));
+    }
+
+    /** What else the join changes, in the customer's words (section 7). Remembered categories and
+     *  money-in kinds are added with the third PR, which makes them read joins. */
+    private List<String> notes(UUID userId, Payees payees, Pair pair) {
+        List<String> notes = new ArrayList<>();
+        Set<String> family = new HashSet<>();
+        for (PersonSetting s : personSettings.findByUserId(userId)) if (s.isFamily()) family.add(payees.joins.mainOf(s.getPersonKey()));
+        if (family.contains(pair.payee) != family.contains(pair.main)) {
+            notes.add("They'll be family, so Fynora won't ask whether you lent them money.");
+        }
+        Map<String, String> names = personNames.namesFor(userId);
+        String payeeName = names.get(pair.payee);
+        String mainName = names.get(pair.main);
+        String kept = mainName != null ? mainName : payeeName;
+        if (kept != null && !Objects.equals(payeeName, mainName)) notes.add("They'll be called " + kept + ".");
+        return notes;
+    }
+
+    private Payees payees(UUID userId) {
+        Set<UUID> live = new HashSet<>();
+        for (Account a : accounts.findByUserId(userId)) live.add(a.getId());
+        PayeeJoins joins = joinReader.forUser(userId);
+        List<Transaction> rows = live.isEmpty() ? List.of() : transactions.findByUserIdAndAccountIdIn(userId, live);
+        return new Payees(userId, live, joins, rows, personNames.namesFor(userId));
+    }
+
+    /** The user's payments on their own list, by person (clear keys only), newest first. */
+    private final class Payees {
+        final UUID userId;
+        final Set<UUID> live;
+        final PayeeJoins joins;
+        final Map<String, String> names;
+        final Map<String, List<Transaction>> byPerson = new LinkedHashMap<>();
+        final Map<String, Integer> paymentsByKey = new HashMap<>();
+
+        Payees(UUID userId, Set<UUID> live, PayeeJoins joins, List<Transaction> rows, Map<String, String> names) {
+            this.userId = userId;
+            this.live = live;
+            this.joins = joins;
+            this.names = names;
+            List<Transaction> sorted = new ArrayList<>(rows);
+            sorted.sort(Comparator.comparing(Transaction::getTxnDate, Comparator.nullsLast(Comparator.reverseOrder())));
+            for (Transaction t : sorted) {
+                String key = t.getCounterpartyKey();
+                if (!CounterpartyIdentity.identifiesOnePayee(key) || t.getTxnDate() == null) continue;
+                byPerson.computeIfAbsent(joins.mainOf(key), k -> new ArrayList<>()).add(t);
+                paymentsByKey.merge(key, 1, Integer::sum);
+            }
+        }
+
+        Transaction owned(UUID txnId) {
+            return transactions.findById(txnId)
+                    .filter(t -> userId.equals(t.getUserId()) && live.contains(t.getAccountId()))
+                    .orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        }
+
+        List<Transaction> rowsOf(String person) {
+            return byPerson.getOrDefault(joins.mainOf(person), List.of());
+        }
+
+        int paymentsOf(String key) {
+            return paymentsByKey.getOrDefault(key, 0);
+        }
+
+        /** The name the user gave this person, else the bank's from their newest payment. */
+        String label(String key) {
+            String given = names.get(key);
+            if (given != null) return given;
+            List<Transaction> rows = byPerson.get(joins.mainOf(key));
+            if (rows == null || rows.isEmpty()) return "Unknown";
+            List<Transaction> own = rows.stream().filter(t -> key.equals(t.getCounterpartyKey())).toList();
+            return PersonNames.label(own.isEmpty() ? rows.get(0) : own.get(0), names);
+        }
+    }
+}

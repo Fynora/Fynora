@@ -84,6 +84,22 @@ public final class PayeeJoins {
         return Optional.ofNullable(found);
     }
 
+    /** These joins plus "{@code payee} is the same as {@code main}": what a join would make (its preview). */
+    public PayeeJoins with(String payee, String main) {
+        Map<String, String> n = new HashMap<>(next);
+        n.put(payee, main);
+        return new PayeeJoins(Map.copyOf(n), whoTypes);
+    }
+
+    /** These joins without the one that joined {@code payee}: what undoing it would leave. */
+    public PayeeJoins without(String payee) {
+        Map<String, String> n = new HashMap<>(next);
+        n.remove(payee);
+        Map<String, CounterpartyType> w = new HashMap<>(whoTypes);
+        w.remove(payee);
+        return n.isEmpty() ? NONE : new PayeeJoins(Map.copyOf(n), Map.copyOf(w));
+    }
+
     /** Walks to the end of a chain. A stored loop (never written, but cheap to survive) ends at the
      *  smallest key on it, so every key of the loop agrees. */
     private String follow(String key) {
