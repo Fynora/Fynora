@@ -947,11 +947,11 @@ app:
       # either way.
       enabled: ${STATEMENT_PASSWORDS_SAVE_ENABLED:false}
   payee-joins:
-    # "Same person as…" / "Same payee as…" (payee joins design, 2026-12-01). People reads joins from
-    # the second PR on, but Quick sort, saved answers and categories only from the third: until then a
-    # customer told "one person" by People would still be asked about two. Off until the third PR is
-    # deployed; while off, GET /api/v1/payees/joins says joinsOffered: false and a join answers 409.
-    offered: ${PAYEE_JOINS_OFFERED:false}
+    # "Same person as…" / "Same payee as…" (payee joins design, 2026-12-01). On from the third PR,
+    # once People, Quick sort, saved answers, categories and money-in kinds all read joins. Set
+    # PAYEE_JOINS_OFFERED=false to hide it again: GET /api/v1/payees/joins then says joinsOffered: false,
+    # a new join answers 409, and joins already made keep being read.
+    offered: ${PAYEE_JOINS_OFFERED:true}
   blanked-copy:
     # AdminBlankedCopyController: a blanked copy of a held statement, for anyone working the held
     # queues (IMPORT_TRIAGE_MANAGE / TRUST_REVIEW_MANAGE), checked on the server against the real

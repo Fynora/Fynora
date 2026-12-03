@@ -19,11 +19,11 @@ const plainPreview: JoinPreview = {
   payments: 5, askWho: false, suggestedType: 'PERSON', notes: [], balancesNow: [], balanceJoined: 0,
 };
 
-function show(subject: 'person' | 'payee' = 'person') {
+function show(subject: 'person' | 'payee' = 'person', inDialog = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
-      <PayeeJoin txnId="t-ravi" subject={subject} />
+      <PayeeJoin txnId="t-ravi" subject={subject} inDialog={inDialog} />
     </QueryClientProvider>,
   );
 }
@@ -145,5 +145,15 @@ describe('PayeeJoin', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Not the same person' }));
     await waitFor(() => expect(api.undo).toHaveBeenCalledWith('j1'));
+  });
+
+  it('inside the edit window, confirms in place rather than over it', async () => {
+    show('payee', true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Same payee as…' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Ravi Kumar/ }));
+    expect(await screen.findByRole('group', { name: 'Same payee as Ravi Kumar?' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-kumar', null));
   });
 });

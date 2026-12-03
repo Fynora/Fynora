@@ -44,9 +44,8 @@ import java.util.UUID;
  * <p>Joining payee A to payee B joins A's whole person (A and whatever was joined to it) to B's: the
  * row written is A's main key to B's main key, so a chain never loops and every key has one main.
  *
- * <p>Offered only once {@code app.payee-joins.offered} is on: People reads joins already, but Quick sort
- * and the rest do not until the third PR, and a customer told "one person" by People must not then be
- * asked about two.
+ * <p>Offered while {@code app.payee-joins.offered} is on (the default). Turned off, no new join can be
+ * made, and joins already made keep being read everywhere.
  */
 @Service
 public class PayeeJoinService {
@@ -54,7 +53,7 @@ public class PayeeJoinService {
     /** At most this many payees offered to join: a screenful, searched from there. */
     static final int MAX_CANDIDATES = 50;
 
-    @Value("${app.payee-joins.offered:false}")
+    @Value("${app.payee-joins.offered:true}")
     private boolean offered;
 
     private final PayeeJoinRepository joinRepository;
