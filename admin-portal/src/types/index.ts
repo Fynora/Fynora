@@ -1611,6 +1611,27 @@ export interface ImportTrace {
   verification: ImportTraceFinding[];
   learning: ImportTraceLearning;
   completion: ImportTraceCompletion;
+  /** Every upload of the same file by the same account. Null when it can't be told (no evidence row,
+   *  no file hash, or the account was deleted); absent from a server older than this. */
+  sameFile?: ImportTraceSameFile | null;
+}
+
+export interface ImportTraceSameFile {
+  /** How many there are, this one included. */
+  uploads: number;
+  /** The newest of them (at most 20), oldest first. */
+  attempts: ImportTraceAttempt[];
+}
+
+export interface ImportTraceAttempt {
+  reference: string;
+  outcome: string;
+  failureCode: string | null;
+  createdAt: string;
+  /** A confirm or a latest-month import was recorded. False on an older row doesn't prove it wasn't. */
+  imported: boolean;
+  /** The upload this trace is about. */
+  current: boolean;
 }
 
 export interface StatementAnalysisSummaryDto {
@@ -2174,6 +2195,37 @@ export interface RegistryEntry {
   /** Backend V348: the layout's column headers, from its newest upload that recorded them, and those
    *  no column hint recognises. Only the review queue fills it; null when no upload recorded them. */
   headers?: LayoutHeaders | null;
+  /** Who has run into the layout since it was flagged, in counts. Only the review queue fills it;
+   *  absent or null elsewhere, meaning not checked (and absent from a server older than this). */
+  uploads?: LayoutUploadSummary | null;
+}
+
+/**
+ * Customer uploads of a flagged layout since the upload that raised its flag. Counts only: no name,
+ * email or file name. Admin test uploads are not counted.
+ */
+export interface LayoutUploadSummary {
+  /** Where the window opens: the upload that raised the flag. */
+  since: string;
+  uploads: number;
+  /** Of those, how many failed to read. */
+  failed: number;
+  /** Of those, how many belong to an account deleted since; not counted as customers or files. */
+  fromDeletedAccounts: number;
+  customers: number;
+  /** Distinct files, by content hash. */
+  files: number;
+  /** Customers whose account was at most a day old at their first upload of the layout. */
+  newAccounts: number;
+  /** Customers who confirmed an import of any statement after their first upload of the layout. */
+  importedSince: number;
+  firstUpload: string | null;
+  lastUpload: string | null;
+  /** Uploads on which the send-to-our-team offer was made (V343), and how many were taken. */
+  offersMade: number;
+  offersTaken: number;
+  /** The app builds the offers went back to, newest first (raw, e.g. "MOBILE_ANDROID 1.2.2"). */
+  offerClients: string[];
 }
 
 /** A layout's column headers (backend V348), and those no column hint recognises. */

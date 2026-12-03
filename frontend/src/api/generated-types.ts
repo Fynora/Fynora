@@ -7840,11 +7840,39 @@ export interface components {
             profileVersionChangedAt?: string;
             reviewCopy?: components["schemas"]["ReviewCopy"];
             headers?: components["schemas"]["LayoutHeaders"];
+            uploads?: components["schemas"]["UploadSummary"];
         };
         ReviewCopy: {
             available?: boolean;
             refusal?: string;
             reference?: string;
+        };
+        UploadSummary: {
+            /** Format: date-time */
+            since?: string;
+            /** Format: int64 */
+            uploads?: number;
+            /** Format: int64 */
+            failed?: number;
+            /** Format: int64 */
+            fromDeletedAccounts?: number;
+            /** Format: int64 */
+            customers?: number;
+            /** Format: int64 */
+            files?: number;
+            /** Format: int64 */
+            newAccounts?: number;
+            /** Format: int64 */
+            importedSince?: number;
+            /** Format: date-time */
+            firstUpload?: string;
+            /** Format: date-time */
+            lastUpload?: string;
+            /** Format: int64 */
+            offersMade?: number;
+            /** Format: int64 */
+            offersTaken?: number;
+            offerClients?: string[];
         };
         UpdateFeatureFlagRequest: {
             enabled?: boolean;
@@ -14691,6 +14719,15 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        Attempt: {
+            reference?: string;
+            outcome?: string;
+            failureCode?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            imported?: boolean;
+            current?: boolean;
+        };
         Completion: {
             /** Format: uuid */
             statementImportId?: string;
@@ -14739,6 +14776,7 @@ export interface components {
             verification?: components["schemas"]["Finding"][];
             learning?: components["schemas"]["Learning"];
             completion?: components["schemas"]["Completion"];
+            sameFile?: components["schemas"]["SameFile"];
         };
         Job: {
             status?: string;
@@ -14774,6 +14812,11 @@ export interface components {
             attemptCount?: number;
             /** Format: date-time */
             createdAt?: string;
+        };
+        SameFile: {
+            /** Format: int64 */
+            uploads?: number;
+            attempts?: components["schemas"]["Attempt"][];
         };
         Stage: {
             stage?: string;

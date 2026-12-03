@@ -18311,6 +18311,9 @@
                     },
                     "headers": {
                         "$ref": "#/components/schemas/LayoutHeaders"
+                    },
+                    "uploads": {
+                        "$ref": "#/components/schemas/UploadSummary"
                     }
                 }
             },
@@ -18325,6 +18328,65 @@
                     },
                     "reference": {
                         "type": "string"
+                    }
+                }
+            },
+            "UploadSummary": {
+                "type": "object",
+                "properties": {
+                    "since": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "uploads": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "failed": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "fromDeletedAccounts": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "customers": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "files": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "newAccounts": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "importedSince": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "firstUpload": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastUpload": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "offersMade": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "offersTaken": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "offerClients": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -36324,6 +36386,30 @@
                     }
                 }
             },
+            "Attempt": {
+                "type": "object",
+                "properties": {
+                    "reference": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string"
+                    },
+                    "failureCode": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "imported": {
+                        "type": "boolean"
+                    },
+                    "current": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "Completion": {
                 "type": "object",
                 "properties": {
@@ -36438,6 +36524,9 @@
                     },
                     "completion": {
                         "$ref": "#/components/schemas/Completion"
+                    },
+                    "sameFile": {
+                        "$ref": "#/components/schemas/SameFile"
                     }
                 }
             },
@@ -36519,6 +36608,21 @@
                     "createdAt": {
                         "type": "string",
                         "format": "date-time"
+                    }
+                }
+            },
+            "SameFile": {
+                "type": "object",
+                "properties": {
+                    "uploads": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "attempts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Attempt"
+                        }
                     }
                 }
             },
