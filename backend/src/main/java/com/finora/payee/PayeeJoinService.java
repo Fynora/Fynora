@@ -178,6 +178,7 @@ public class PayeeJoinService {
         }
         PayeeJoin made = joinRepository.save(new PayeeJoin(userId, payees.joins.mainOf(row.getCounterpartyKey()),
                 payees.joins.mainOf(mainRow.getCounterpartyKey()), whoType));
+        joinReader.evict(userId);
         stampJoined(userId, payees, joinReader.forUser(userId), made.getMainKey());
         return new PayeeJoinDtos.JoinDto(made.getId(), false);
     }
@@ -212,6 +213,7 @@ public class PayeeJoinService {
         Set<String> group = joinReader.forUser(userId).keysOf(join.getPayeeKey());
         joinRepository.delete(join);
         joinRepository.flush();
+        joinReader.evict(userId);
         retypeAfterUndo(userId, group);
     }
 

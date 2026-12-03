@@ -76,7 +76,10 @@ public class CounterpartyAnswerService {
             // way (payee joins design, section 8); undoing the join leaves this answer on each.
             java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(key);
             for (String k : keys) answerRepository.upsert(userId, k, type.name());
-            if (joinRepository != null && keys.size() > 1) joinRepository.clearWhoType(userId, keys);
+            if (joinRepository != null && keys.size() > 1) {
+                joinRepository.clearWhoType(userId, keys);
+                if (joinReader != null) joinReader.evict(userId);
+            }
             changed = keys.size() > 1
                     ? transactionRepository.stampCounterpartyAnswerOnKeys(userId, keys, type, liveAccountIds, now)
                     : transactionRepository.stampCounterpartyAnswer(userId, key, type, liveAccountIds, now);
@@ -100,7 +103,10 @@ public class CounterpartyAnswerService {
             // Every spelling of a joined payee goes back to the automatic answer together.
             java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(key);
             for (String k : keys) answerRepository.deleteByUserIdAndCounterpartyKey(userId, k);
-            if (joinRepository != null && keys.size() > 1) joinRepository.clearWhoType(userId, keys);
+            if (joinRepository != null && keys.size() > 1) {
+                joinRepository.clearWhoType(userId, keys);
+                if (joinReader != null) joinReader.evict(userId);
+            }
             affected = transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys).stream()
                     .filter(t -> liveAccountIds.contains(t.getAccountId()))
                     .filter(Transaction::isCounterpartyTypeSetByCustomer)
