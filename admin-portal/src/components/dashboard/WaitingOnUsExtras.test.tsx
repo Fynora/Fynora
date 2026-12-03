@@ -165,7 +165,7 @@ describe('WorkQueuesStrip', () => {
 
     expect(await screen.findByRole('link', { name: '4 merchant review' })).toHaveAttribute('href', '/merchant-review');
     expect(await screen.findByRole('link', { name: '4 learning queue' })).toHaveAttribute('href', '/learning-queue');
-    expect(await screen.findByRole('link', { name: '2 layouts to review' })).toHaveAttribute('href', '/layout-intelligence');
+    expect(await screen.findByRole('link', { name: '2 layouts to review' })).toHaveAttribute('href', '/layout-intelligence?tab=review');
     expect(await screen.findByRole('link', { name: '1 held import reprocessing' })).toHaveAttribute('href', '/held-imports');
     expect(await screen.findByRole('link', { name: '5 statements to re-check' })).toHaveAttribute('href', '/import-health');
   });
