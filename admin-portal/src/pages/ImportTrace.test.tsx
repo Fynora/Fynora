@@ -534,6 +534,35 @@ describe('Import Trace — the send-to-our-team offer', () => {
   });
 });
 
+describe('ImportTrace column headers (V348)', () => {
+  beforeEach(() => mockAuth());
+
+  it('shows the headers the reader found in the parsing panel', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockReset().mockResolvedValue(trace({
+      analysis: { ...base.analysis!, tableHeaders: ['Date', 'Zorb', 'Balance'], unrecognisedHeaders: ['Zorb'] },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('Reference or job id'), 'SA-20260806-0145');
+    await user.click(screen.getByRole('button', { name: /trace/i }));
+
+    expect(await screen.findByText(/Column headers the reader found · 1 of 3 not recognised/)).toBeInTheDocument();
+    expect(screen.getByText('Zorb')).toHaveClass('text-warning');
+  });
+
+  it('leaves the field out when no headers were recorded', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockReset().mockResolvedValue(trace());
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('Reference or job id'), 'SA-20260806-0145');
+    await user.click(screen.getByRole('button', { name: /trace/i }));
+
+    expect(await screen.findByText('Parsing')).toBeInTheDocument();
+    expect(screen.queryByText(/Column headers the reader found/)).not.toBeInTheDocument();
+  });
+});
+
 describe('ImportTrace links', () => {
   beforeEach(() => {
     mockAuth();

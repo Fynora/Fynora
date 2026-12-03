@@ -945,7 +945,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
      */
     @Test
     @Transactional
-    void sweep_anonymizesStatementAnalysisSessions_clearingOnlyTheThreePersonalColumns() {
+    void sweep_anonymizesStatementAnalysisSessions_clearingOnlyThePersonalColumns() {
         StatementAnalysisSession session = StatementAnalysisSession.failed(
                 "SA-IT-" + UUID.randomUUID().toString().substring(0, 8), userId,
                 StatementAnalysisSession.Source.CUSTOMER_IMPORT, "March_Statement_Jane.pdf", "PDF", 4096L,
@@ -953,6 +953,14 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 1200L, null, null);
         UUID sessionId = statementAnalysisSessionRepository.save(session).getId();
         entityManager.flush();
+        // Written by the recorder only, before the first save; set here directly, because what this
+        // proves is that the sweep clears them. V348 headers: a misread "header" row can be any line.
+        entityManager.createNativeQuery("UPDATE statement_analysis_sessions SET content_hash = :hash, "
+                        + "table_headers_json = :headers WHERE id = :id")
+                .setParameter("hash", "0".repeat(64))
+                .setParameter("headers", "[\"Date\",\"Synthetic Customer Name\"]")
+                .setParameter("id", sessionId)
+                .executeUpdate();
 
         sweepAndAssertOwnUserPurged();
         entityManager.flush();
@@ -962,6 +970,8 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         assertThat(anonymized.getUserId()).isNull();
         assertThat(anonymized.getFileName()).isNull();
         assertThat(anonymized.getFailureDetail()).isNull();
+        assertThat(anonymized.getContentHash()).isNull();
+        assertThat(anonymized.getTableHeadersJson()).isNull();
         // The actual layout-intelligence signal this table exists to aggregate -- untouched.
         assertThat(anonymized.getLayoutFingerprint()).isEqualTo("hdfc-savings-v3");
         assertThat(anonymized.getFailureCode()).isEqualTo("IMPORT_007");

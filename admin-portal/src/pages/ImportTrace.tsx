@@ -9,6 +9,7 @@ import { BALANCE_MISMATCH_KEYS, BalanceMismatchList, balanceMismatchShapes } fro
 import type { ImportTrace, ImportTraceFinding, ImportTraceStage } from '../types';
 import { withSep } from '../lib/withSep';
 import { describeClient } from '../lib/clientLabel';
+import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
 import { layoutIntelligencePath, layoutStudioPath } from '../lib/adminLinks';
 
 /**
@@ -224,6 +225,15 @@ function TraceView({ trace }: { trace: ImportTrace }) {
               mono
             />
             <Field label="Parse duration" value={duration(analysis.durationMs)} />
+            {/* Shown only when the server records them (V348) and a table was located. */}
+            {!!analysis.tableHeaders?.length && (
+              <div className="col-span-2 md:col-span-4">
+                <p className="text-muted text-[10px] uppercase tracking-wide mb-1">
+                  Column headers the reader found · {unrecognisedSummary(analysis.tableHeaders, analysis.unrecognisedHeaders)}
+                </p>
+                <TableHeaderNames names={analysis.tableHeaders} unrecognised={analysis.unrecognisedHeaders} />
+              </div>
+            )}
             <Field label="Sections" value={analysis.sectionCount ?? '—'} />
             {/* Null means never measured, which the backend keeps deliberately distinct from 0. */}
             <Field label="Rows extracted" value={analysis.rowCount ?? 'Not measured'} />

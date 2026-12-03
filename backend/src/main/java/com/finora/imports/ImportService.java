@@ -312,7 +312,8 @@ public class ImportService {
             fingerprint = fingerprintOf(result.documentContext());
             StagingResponse staged = result.response();
             diagnostics = ParseDiagnostics.of(staged.rows().size(), result.documentContext().unanchoredReasons())
-                    .withIdentity(DocumentIdentity.of(staged.detectedAccount()));
+                    .withIdentity(DocumentIdentity.of(staged.detectedAccount()))
+                    .withTableHeaders(result.documentContext().headerNames());
             rejectIfNothingWasExtracted(staged, result.documentContext());
             // Filled for the user and the session only; everything below that records evidence about
             // the file or groups its layout keeps the unfilled `staged`.
@@ -490,7 +491,8 @@ public class ImportService {
             diagnostics = ParseDiagnostics.of(
                     sections.stream().mapToInt(section -> section.rows().size()).sum(),
                     result.documentContext().unanchoredReasons())
-                    .withIdentity(DocumentIdentity.ofSections(sections));
+                    .withIdentity(DocumentIdentity.ofSections(sections))
+                    .withTableHeaders(result.documentContext().headerNames());
 
             // P-002 Fix 1. Hoisted out of the single-section branch below, where it used to live and
             // where it only ever saw documents that located one table. A document that staged NO
