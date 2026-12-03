@@ -5,6 +5,7 @@ import { CheckCircle2, Plus, X } from 'lucide-react';
 import { adminBlankedCopyApi, adminLayoutRegistryApi, banksApi } from '../api/endpoints';
 import BlankedCopyPanel from '../components/BlankedCopyPanel';
 import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
+import { LayoutUploadSummaryNote } from '../components/LayoutUploadSummary';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { withSep } from '../lib/withSep';
 import { importTracePath, layoutStudioPath } from '../lib/adminLinks';
@@ -366,7 +367,11 @@ export function ReviewQueuePanel({ focusFingerprint = null }: { focusFingerprint
                     <ReasonChips reasons={entry.reviewReasons} sources={entry.reviewReasonSources ?? {}} />
                     <CreatedAccountBanks fingerprint={entry.fingerprint} choices={choicesQ.data ?? []} />
                   </td>
-                  <td className="p-3 text-xs text-muted">{formatWhen(entry.reviewFlaggedAt)}</td>
+                  <td className="p-3 text-xs text-muted">
+                    {formatWhen(entry.reviewFlaggedAt)}
+                    {/* Absent from a server older than this, and on every listing but the queue. */}
+                    {entry.uploads && <LayoutUploadSummaryNote summary={entry.uploads} />}
+                  </td>
                   <td className="p-3 font-mono text-xs text-muted">
                     <UploadReference reference={entry.reviewAnalysisReference} canDiagnose={canDiagnose} />
                   </td>

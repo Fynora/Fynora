@@ -612,3 +612,88 @@ describe('ImportTrace links', () => {
     expect(adminImportTraceApi.byAnalysis).not.toHaveBeenCalled();
   });
 });
+
+describe('Import Trace — a failed read and repeated attempts', () => {
+  beforeEach(() => mockAuth());
+
+  it('says a failed read had nothing to confirm, rather than that the customer did not confirm', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      job: null, stages: [], analysis: { ...base.analysis!, outcome: 'FAILED', failureCode: 'IMPORT_007' },
+    }));
+    await traceFor();
+
+    expect(await screen.findByText(/Read failed — nothing to confirm/)).toBeInTheDocument();
+    expect(screen.queryByText(/confirming is still the user’s decision/i)).not.toBeInTheDocument();
+  });
+
+  it('says a file refused before reading had nothing to confirm', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      analysis: { ...base.analysis!, outcome: 'REJECTED' },
+    }));
+    await traceFor();
+    expect(await screen.findByText('Refused before reading — nothing to confirm.')).toBeInTheDocument();
+  });
+
+  it('says a queued job that failed before staging had nothing to confirm', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      analysis: null, analysisReference: null, job: { ...base.job!, status: 'FAILED' },
+    }));
+    await traceFor();
+    expect(await screen.findByText(/The job failed before anything was staged — nothing to confirm/)).toBeInTheDocument();
+  });
+
+  it('groups the uploads of the same file, marks this one and links the others to their traces', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      sameFile: {
+        uploads: 3,
+        attempts: [
+          { reference: 'SA-20260806-0143', outcome: 'FAILED', failureCode: 'IMPORT_007', createdAt: '2026-08-06T08:59:00Z', imported: false, current: false },
+          { reference: 'SA-20260806-0145', outcome: 'PARSED', failureCode: null, createdAt: '2026-08-06T09:00:00Z', imported: false, current: true },
+          { reference: 'SA-20260806-0147', outcome: 'PARSED', failureCode: null, createdAt: '2026-08-06T09:01:00Z', imported: true, current: false },
+        ],
+      },
+    }));
+    await traceFor();
+
+    expect(await screen.findByText('Same file, uploaded ×3')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'SA-20260806-0143' })).toHaveAttribute('href', '/import-trace?ref=SA-20260806-0143');
+    expect(screen.getByRole('link', { name: 'SA-20260806-0147' })).toHaveAttribute('href', '/import-trace?ref=SA-20260806-0147');
+    const current = screen.getByText('(this one)').closest('tr') as HTMLElement;
+    expect(current).toHaveAttribute('aria-current', 'true');
+    // This upload is not a link to itself (the Handles panel links it to Layout Studio).
+    expect(within(current).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(current).getByText('SA-20260806-0145', { exact: false })).toBeInTheDocument();
+    const imported = screen.getByRole('link', { name: 'SA-20260806-0147' }).closest('tr') as HTMLElement;
+    expect(within(imported).getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByText('· IMPORT_007')).toBeInTheDocument();
+  });
+
+  it('says when only the newest attempts are listed', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      sameFile: {
+        uploads: 25,
+        attempts: [
+          { reference: 'SA-20260806-0144', outcome: 'FAILED', failureCode: null, createdAt: '2026-08-06T08:59:00Z', imported: false, current: false },
+          { reference: 'SA-20260806-0145', outcome: 'FAILED', failureCode: null, createdAt: '2026-08-06T09:00:00Z', imported: false, current: true },
+        ],
+      },
+    }));
+    await traceFor();
+    expect(await screen.findByText('Same file, uploaded ×25')).toBeInTheDocument();
+    expect(screen.getByText(/the newest 2 are listed/)).toBeInTheDocument();
+  });
+
+  it('shows no group for a single upload, an unknown one, or an older server', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      sameFile: { uploads: 1, attempts: [
+        { reference: 'SA-20260806-0145', outcome: 'PARSED', failureCode: null, createdAt: '2026-08-06T09:00:00Z', imported: false, current: true },
+      ] },
+    }));
+    await traceFor();
+    expect(await screen.findByText('fp-hdfc-7c1')).toBeInTheDocument();
+    expect(screen.queryByText(/Same file, uploaded/)).not.toBeInTheDocument();
+  });
+});

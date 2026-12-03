@@ -665,6 +665,40 @@ describe('LayoutIntelligence — the layout\'s column headers (V348)', () => {
   });
 });
 
+describe('LayoutIntelligence — who has run into a flagged layout', () => {
+  it('shows the upload summary in the row\'s Flagged cell', async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry({
+      uploads: {
+        since: '2026-09-01T00:00:00Z', uploads: 4, failed: 4, fromDeletedAccounts: 0, customers: 1, files: 1,
+        newAccounts: 1, importedSince: 0, firstUpload: '2026-09-01T00:00:00Z', lastUpload: '2026-09-01T00:00:47Z',
+        offersMade: 1, offersTaken: 0, offerClients: ['MOBILE_ANDROID 1.0.0'],
+      },
+    })]);
+    renderPage('/layout-intelligence?tab=review');
+
+    const row = (await screen.findByText('FP-1-AAAA0001')).closest('tr') as HTMLElement;
+    const note = within(row).getByLabelText('Uploads since flagged');
+    expect(note).toHaveTextContent('4 uploads since flagged, over 47 s');
+    expect(note).toHaveTextContent('1 customer · 1 file');
+    expect(note).toHaveTextContent('4 of 4 failed to read');
+    expect(within(note).getByText('New account')).toBeInTheDocument();
+    expect(within(note).getByText('Nothing imported since')).toBeInTheDocument();
+    expect(note).toHaveTextContent('Send-to-team offer: made 1, taken 0 · Android app 1.0.0');
+    // In the Flagged column, under the flag time.
+    const flaggedCell = note.closest('td') as HTMLElement;
+    const headers = within(row.closest('table') as HTMLElement).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers[Array.from(row.children).indexOf(flaggedCell)]).toBe('Flagged');
+  });
+
+  it('shows no summary from a server that does not send one', async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry()]);
+    renderPage('/layout-intelligence?tab=review');
+
+    const row = (await screen.findByText('FP-1-AAAA0001')).closest('tr') as HTMLElement;
+    expect(within(row).queryByLabelText('Uploads since flagged')).not.toBeInTheDocument();
+  });
+});
+
 describe('LayoutIntelligence — opened on one layout (?layout=)', () => {
   it("marks a flagged layout's review-queue row, with links to the latest upload's trace and evidence", async () => {
     vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([

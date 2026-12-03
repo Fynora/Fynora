@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Route, Clock, ShieldQuestion, GraduationCap, CheckCircle2, AlertTriangle, SkipForward, Mail } from 'lucide-react';
+import { Search, Route, Clock, ShieldQuestion, GraduationCap, CheckCircle2, AlertTriangle, SkipForward, Mail, Repeat } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { RequirePermission } from '../components/ProtectedRoute';
 import { adminImportTraceApi, adminStatementAnalysisApi } from '../api/endpoints';
@@ -10,7 +10,7 @@ import type { ImportTrace, ImportTraceFinding, ImportTraceStage } from '../types
 import { withSep } from '../lib/withSep';
 import { describeClient } from '../lib/clientLabel';
 import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
-import { layoutIntelligencePath, layoutStudioPath } from '../lib/adminLinks';
+import { importTracePath, layoutIntelligencePath, layoutStudioPath } from '../lib/adminLinks';
 
 /**
  * One import, end to end — Milestone 2's sixth success criterion.
@@ -345,12 +345,14 @@ function TraceView({ trace }: { trace: ImportTrace }) {
         )}
       </Panel>
 
+      {trace.sameFile && trace.sameFile.uploads > 1 && <SameFileAttempts sameFile={trace.sameFile} />}
+
       <Panel
         icon={<CheckCircle2 size={16} className="text-primary" />}
         title="Completion"
         hint="Whether it landed, and what landed."
         empty={trace.completion.statementImportId || stagedOutcomes(trace.completion).length > 0 ? null
-          : 'Nothing was confirmed. Staging successfully and importing are different events — confirming is still the user’s decision.'}
+          : nothingConfirmedText(trace)}
       >
         {stagedOutcomes(trace.completion).length > 0 && (
           <div className={trace.completion.statementImportId ? 'mb-3' : undefined}>
@@ -376,6 +378,74 @@ function TraceView({ trace }: { trace: ImportTrace }) {
         )}
       </Panel>
     </>
+  );
+}
+
+/**
+ * Why nothing was confirmed, when nothing was. A read that failed (or a file refused before reading)
+ * produced no statement for the customer to confirm, which is a different fact from a statement
+ * staged and then left unconfirmed.
+ */
+function nothingConfirmedText(trace: ImportTrace): string {
+  const outcome = trace.analysis?.outcome;
+  if (outcome === 'FAILED') {
+    return 'Read failed — nothing to confirm. The reader produced no statement for the customer to review.';
+  }
+  if (outcome === 'REJECTED') {
+    return 'Refused before reading — nothing to confirm.';
+  }
+  if (!trace.analysis && trace.job?.status === 'FAILED') {
+    return 'The job failed before anything was staged — nothing to confirm.';
+  }
+  return 'Nothing was confirmed. Staging successfully and importing are different events — confirming is still the user’s decision.';
+}
+
+/**
+ * The same account's uploads of the same file (same content hash), as one group: four tries at one
+ * statement read as one story, not four unrelated traces. Each links to its own trace.
+ */
+function SameFileAttempts({ sameFile }: { sameFile: NonNullable<ImportTrace['sameFile']> }) {
+  const shown = sameFile.attempts.length;
+  return (
+    <Panel
+      icon={<Repeat size={16} className="text-primary" />}
+      title={`Same file, uploaded ×${sameFile.uploads}`}
+      hint={`Every upload of this exact file by the same account${
+        sameFile.uploads > shown ? `; the newest ${shown} are listed` : ''}. References only.`}
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="text-[10px] uppercase tracking-wide text-muted border-b border-border">
+              <th className="py-2 pr-3">Upload</th>
+              <th className="py-2 pr-3">When</th>
+              <th className="py-2 pr-3">Outcome</th>
+              <th className="py-2 pr-3">Imported</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sameFile.attempts.map((a) => (
+              <tr key={a.reference} aria-current={a.current ? 'true' : undefined}
+                className={`border-b border-border last:border-0 ${a.current ? 'bg-bg' : ''}`}>
+                <td className={`py-2 pr-3 font-mono text-xs ${a.current ? 'border-l-4 border-l-primary pl-2' : ''}`}>
+                  {a.current ? (
+                    <span className="text-ink">{a.reference} <span className="font-sans text-muted">(this one)</span></span>
+                  ) : (
+                    <Link to={importTracePath(a.reference)} className="text-primary hover:underline">{a.reference}</Link>
+                  )}
+                </td>
+                <td className="py-2 pr-3 text-xs text-muted">{timestamp(a.createdAt)}</td>
+                <td className="py-2 pr-3 text-xs">
+                  <span className={a.outcome === 'FAILED' ? 'text-danger' : 'text-ink'}>{a.outcome}</span>
+                  {a.failureCode && <span className="text-muted"> · {a.failureCode}</span>}
+                </td>
+                <td className="py-2 pr-3 text-xs text-ink">{a.imported ? 'Yes' : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }
 
