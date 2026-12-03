@@ -383,6 +383,8 @@ public class TransactionExplanationService {
     private java.util.Optional<TransactionExplanationDto> filedByServiceTag(
             UUID userId, Transaction t, Integer confidence,
             TransactionExplanationDto.ReconciliationExplanationDto reconciliation) {
+        // PersonServiceTags maps the payment's key through the customer's PayeeJoins, so a tag on
+        // any spelling of a joined person explains this payment.
         return personServiceTags.serviceTagFor(userId, t.getCounterpartyKey(), t.getTxnType()).flatMap(tag -> {
             String categoryName = t.getCategoryId() == null ? null
                     : categoryRepository.findById(t.getCategoryId()).map(c -> c.getName()).orElse(null);

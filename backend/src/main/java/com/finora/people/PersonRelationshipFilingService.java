@@ -57,7 +57,8 @@ public class PersonRelationshipFilingService {
 
     /** Every spelling of the person (payee joins, #2710): a joined person is filed and put back as one. */
     private java.util.Set<String> spellings(UUID userId, String personKey) {
-        return PayeeJoinReader.forUser(joinReader, userId).keysOf(personKey);
+        com.finora.util.PayeeJoins joins = PayeeJoinReader.forUser(joinReader, userId);
+        return joins.keysOf(personKey);
     }
 
     /** The category the tag files into, and how many payments it would re-file and leave. Read-only. */

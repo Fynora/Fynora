@@ -1006,9 +1006,11 @@ public class TransactionService {
      * them, so they must not be counted in the question or changed by the answer.
      */
     private List<Transaction> samePayeeRows(UUID userId, Transaction t) {
-        return payeeRows(userId, t.getCounterpartyKey(), t.getTxnType()).stream()
-                .filter(other -> !other.getId().equals(t.getId()))
-                .toList();
+        if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) return List.of();
+        List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
+        if (liveAccountIds.isEmpty()) return List.of();
+        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
+                userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
     }
 
     /**
