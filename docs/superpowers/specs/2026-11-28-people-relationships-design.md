@@ -143,6 +143,8 @@ Old apps send `PUT /people/person/settings { personKey, family }` with no `relat
 
 `PersonDto` and `PersonDetailDto` gain `relationship` (nullable) beside `family`. Download My Data's
 `PersonExport` gains it too. Account deletion is already covered (`ON DELETE CASCADE`).
+The tag filing records (the Undo history) stay out of Download My Data (Sid, 2026-12-03); they are
+deleted with their payment, and so with the account.
 
 ### 5.4 Drift, removal, undo (my calls; Sid to correct)
 
