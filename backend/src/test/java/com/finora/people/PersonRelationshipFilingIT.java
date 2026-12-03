@@ -99,8 +99,9 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         return people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest(key, null, r, null));
     }
 
-    private PeopleDtos.RelationshipUndoDto undo(String key, UUID undoId, PersonRelationship previous) {
-        return people.undoRelationship(userId, new PeopleDtos.RelationshipUndoRequest(key, undoId, previous));
+    /** {@code set}: the tag the save being undone set. */
+    private PeopleDtos.RelationshipUndoDto undo(String key, UUID undoId, PersonRelationship set, PersonRelationship previous) {
+        return people.undoRelationship(userId, new PeopleDtos.RelationshipUndoRequest(key, undoId, set, previous));
     }
 
     private String storedTag(String key) {
@@ -297,6 +298,45 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         assertThat(metadata).contains("COOK").contains("\"filed\": 1").doesNotContain("samplecook");
     }
 
+    @Autowired private com.finora.transactions.TransactionExplanationService explanations;
+
+    /** A past payment the tag re-filed is stored as chosen, but the customer chose the tag, not the
+     *  payment's category: "Why this category?" names the tag, until the customer changes the row. */
+    @Test
+    void aPastPaymentTheTagFiledIsExplainedByTheTag() {
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(explanations.explain(userId, t.getId()).summary())
+                .isEqualTo("Filed as Household help because you tagged this person as Cook.");
+
+        Transaction changed = reload(t);
+        changed.setCategoryId(groceries.getId());
+        transactionRepository.save(changed);
+        assertThat(explanations.explain(userId, t.getId()).summary()).isEqualTo("You set this category yourself.");
+    }
+
+    @Autowired private com.finora.transactions.TransactionService transactionService;
+
+    /** Sid 2026-12-03, the drift question: "not my cook any more" removes the tag and applies the
+     *  customer's choice to every similar payment. The tag stored its rows as chosen, so "apply to all
+     *  similar" must still reach the ones it put where they are -- not a payment set by hand. */
+    @Test
+    void applyToAllSimilarReachesWhatTheTagFiledButNotARowSetByHand() {
+        Transaction a = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction b = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction byHand = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, true);
+        tag(COOK_KEY, PersonRelationship.COOK);
+        people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest(COOK_KEY, null, null, true));
+
+        assertThat(transactionService.similarSummary(userId, a.getId())).isEqualTo(new com.finora.transactions.TransactionDto.SimilarSummary(1, 1));
+        transactionService.updateCategory(userId, a.getId(), "Groceries", com.finora.transactions.TransactionDto.CategoryScope.SIMILAR);
+
+        assertThat(categoryName(a)).isEqualTo("Groceries");
+        assertThat(categoryName(b)).isEqualTo("Groceries");
+        assertThat(categoryName(byHand)).isEqualTo("Personal Transfer");
+    }
+
     // --- undo ------------------------------------------------------------------------------
 
     @Test
@@ -305,7 +345,7 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         Transaction b = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
         UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
 
-        assertThat(undo(COOK_KEY, undoId, null).restored()).isEqualTo(2);
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK, null).restored()).isEqualTo(2);
 
         for (Transaction t : new Transaction[]{a, b}) {
             assertThat(categoryName(t)).isEqualTo("Personal Transfer");
@@ -326,7 +366,7 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         changed.setCategoryId(groceries.getId());
         transactionRepository.save(changed);
 
-        assertThat(undo(COOK_KEY, undoId, null).restored()).isZero();
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK, null).restored()).isZero();
         assertThat(categoryName(t)).isEqualTo("Groceries");
     }
 
@@ -336,7 +376,7 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
         UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
 
-        undo(COOK_KEY, undoId, PersonRelationship.PARENT);
+        undo(COOK_KEY, undoId, PersonRelationship.COOK, PersonRelationship.PARENT);
 
         assertThat(storedTag(COOK_KEY)).isEqualTo("PARENT/true");
     }
@@ -347,7 +387,7 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         tag(COOK_KEY, PersonRelationship.COOK);
         UUID undoId = tag(COOK_KEY, PersonRelationship.LANDLORD).undoId();
 
-        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK).restored()).isEqualTo(1);
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.LANDLORD, PersonRelationship.COOK).restored()).isEqualTo(1);
 
         assertThat(categoryName(t)).isEqualTo("Household help");
         assertThat(storedTag(COOK_KEY)).isEqualTo("COOK/false");
@@ -361,7 +401,34 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         UUID cookUndo = tag(COOK_KEY, PersonRelationship.COOK).undoId();
         tag(COOK_KEY, PersonRelationship.LANDLORD);
 
-        assertThat(undo(COOK_KEY, cookUndo, null).restored()).isZero();
+        assertThat(undo(COOK_KEY, cookUndo, PersonRelationship.COOK, null).restored()).isZero();
+
+        assertThat(storedTag(COOK_KEY)).isEqualTo("LANDLORD/false");
+        assertThat(categoryName(t)).isEqualTo("Rent");
+    }
+
+    /** A save that filed nothing has no undoId, so its records cannot say the tag moved on since. */
+    @Test
+    void aStaleUndoOfASaveThatFiledNothingLeavesALaterTagAlone() {
+        tag(COOK_KEY, PersonRelationship.FRIEND);
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(undo(COOK_KEY, null, PersonRelationship.FRIEND, null).restored()).isZero();
+
+        assertThat(storedTag(COOK_KEY)).isEqualTo("COOK/false");
+        assertThat(categoryName(t)).isEqualTo("Household help");
+    }
+
+    /** An Undo already used has no records left, so they cannot say the tag moved on since either. */
+    @Test
+    void anUndoUsedOnceLeavesALaterTagAlone() {
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+        undo(COOK_KEY, undoId, PersonRelationship.COOK, null);
+        tag(COOK_KEY, PersonRelationship.LANDLORD);
+
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK, null).restored()).isZero();
 
         assertThat(storedTag(COOK_KEY)).isEqualTo("LANDLORD/false");
         assertThat(categoryName(t)).isEqualTo("Rent");
@@ -371,8 +438,8 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
     void undoTwiceIsHarmless() {
         txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
         UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
-        undo(COOK_KEY, undoId, null);
-        assertThat(undo(COOK_KEY, undoId, null).restored()).isZero();
+        undo(COOK_KEY, undoId, PersonRelationship.COOK, null);
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK, null).restored()).isZero();
     }
 
     @Test
@@ -382,7 +449,7 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         UUID mine = userId;
         userId = newUser();
 
-        assertThat(undo(COOK_KEY, undoId, null).restored()).isZero();
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK, null).restored()).isZero();
 
         userId = mine;
         assertThat(categoryName(t)).isEqualTo("Household help");
@@ -411,7 +478,7 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         assertThat(serviceTags.categoryFor(userId, COOK_OTHER_SPELLING, Transaction.Type.EXPENSE)).contains("Household help");
         assertThat(people.relationshipPreview(userId, COOK_OTHER_SPELLING, PersonRelationship.COOK).willFile()).isZero();
 
-        PeopleDtos.RelationshipUndoDto undone = undo(COOK_KEY, saved.undoId(), null);
+        PeopleDtos.RelationshipUndoDto undone = undo(COOK_KEY, saved.undoId(), PersonRelationship.COOK, null);
 
         assertThat(undone.restored()).isEqualTo(2);
         assertThat(categoryName(main)).isEqualTo("Personal Transfer");

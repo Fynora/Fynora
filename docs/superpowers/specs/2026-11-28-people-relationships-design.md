@@ -148,9 +148,9 @@ Old apps send `PUT /people/person/settings { personKey, family }` with no `relat
 
 - **"Only this" on a tagged person's payment:** a one-off; the tag stays.
 - **"Apply to all similar" with a different category on a tagged person's payment (service tag):** the
-  apps ask "Is Ramesh still your Cook?". Yes keeps the tag and applies the new category anyway (the
-  customer's latest choice wins for categories); No clears the tag. Either way the new category is
-  applied, because that is what the customer asked for.
+  apps ask "Is Ramesh still your Cook?". As decided in §5.6 (Sid, 2026-12-03, "Offer to remove tag"):
+  No clears the tag and applies the new category to all similar payments; Yes keeps the tag and changes
+  only that payment, because the tag goes on deciding future ones.
 - **Changing or removing a tag:** payments already filed keep their category. Changing to another
   service tag offers to re-file again (§5.1 confirm). Catch: step 3 marks re-filed rows as chosen
   (`categoryManuallySet = true`), the same as "apply to all similar", so a second tag would see them as
@@ -216,7 +216,15 @@ Sid chose "tag always wins", which is approach B from §3, replacing §5.2 steps
   "Offer to remove tag"):** when the customer moves a tag-filed payment to another category, the app
   asks "Is Ramesh still your Cook?". No removes the tag, and the change applies as the customer chose
   (all similar included). Yes keeps the tag, and only that payment changes: the tag goes on deciding
-  future payments, so "all similar" is not offered alongside a kept tag.
+  future payments, so "all similar" is not offered alongside a kept tag. "All similar" reaches the
+  rows the tag filed that are still where it put them (the tag stored them as chosen, but the customer
+  chose the tag, not each payment); a payment the customer set by hand stays theirs.
+- Other ways in, found in the 2026-12-03 review: a tag saved while an import waits on its review screen
+  decides that import's money-out rows at confirm (unless the customer chose the row's category on the
+  review screen, the file named it, or their own rule decided it). A past payment the tag re-filed says
+  why on "Why this category?" until the customer moves it. Undo names the tag its save set and does
+  nothing once the person's tag is another, so a stale Undo cannot clear a later tag even when that save
+  filed nothing or the Undo was already used.
 
 ## 6. Part C: tags in Quick sort
 

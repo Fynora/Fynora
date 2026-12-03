@@ -33,12 +33,15 @@ public class TransactionExplanationService {
     private final MerchantRepository merchantRepository;
     private final CategoryRepository categoryRepository;
     private final com.finora.people.PersonServiceTags personServiceTags;
+    private final com.finora.repository.PersonRelationshipFilingRepository tagFilings;
 
     public TransactionExplanationService(TransactionRepository transactionRepository,
                                           CategoryRuleRepository categoryRuleRepository,
                                           MerchantRepository merchantRepository,
                                           CategoryRepository categoryRepository,
-                                          com.finora.people.PersonServiceTags personServiceTags) {
+                                          com.finora.people.PersonServiceTags personServiceTags,
+                                          com.finora.repository.PersonRelationshipFilingRepository tagFilings) {
+        this.tagFilings = tagFilings;
         this.transactionRepository = transactionRepository;
         this.categoryRuleRepository = categoryRuleRepository;
         this.merchantRepository = merchantRepository;
@@ -53,8 +56,8 @@ public class TransactionExplanationService {
         TransactionExplanationDto.ReconciliationExplanationDto reconciliation = reconciliationExplanationFor(t);
 
         return switch (t.getDecisionSource()) {
-            case MANUAL -> new TransactionExplanationDto(
-                    "MANUAL", "You set this category yourself.", List.of(), confidence, reconciliation);
+            case MANUAL -> filedByTagSave(userId, t, confidence, reconciliation).orElseGet(() -> new TransactionExplanationDto(
+                    "MANUAL", "You set this category yourself.", List.of(), confidence, reconciliation));
             case USER_RULE -> ruleExplanation(t, "USER_RULE",
                     "Matched a rule you created.", confidence, reconciliation);
             case GLOBAL_RULE -> ruleExplanation(t, "GLOBAL_RULE",
@@ -372,6 +375,23 @@ public class TransactionExplanationService {
         String[] parts = rule.getComparisonValue().split(",", 2);
         return parts.length == 2 ? parts[0].trim() + " and " + parts[1].trim()
                 : "\"" + rule.getComparisonValue() + "\"";
+    }
+
+    /**
+     * A past payment a service tag re-filed when it was saved: stored as chosen, as "apply to all
+     * similar" stores it, but what the customer chose was the tag. Said so while the payment is still
+     * where the tag put it; once the customer moves it, the choice is theirs.
+     */
+    private java.util.Optional<TransactionExplanationDto> filedByTagSave(
+            UUID userId, Transaction t, Integer confidence,
+            TransactionExplanationDto.ReconciliationExplanationDto reconciliation) {
+        if (t.getCategoryId() == null) return java.util.Optional.empty();
+        return tagFilings.findFirstByUserIdAndTxnIdOrderByCreatedAtDesc(userId, t.getId())
+                .filter(f -> t.getCategoryId().equals(f.getCategoryId()))
+                .flatMap(f -> java.util.Optional.ofNullable(com.finora.people.PersonRelationship.ofStored(f.getRelationship())))
+                .flatMap(tag -> categoryRepository.findById(t.getCategoryId()).map(c -> new TransactionExplanationDto("MANUAL",
+                        "Filed as " + c.getName() + " because you tagged this person as " + tag.label() + ".",
+                        List.of("Change or remove the tag on their page in People."), confidence, reconciliation)));
     }
 
     /**

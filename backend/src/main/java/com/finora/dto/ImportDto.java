@@ -1137,6 +1137,15 @@ public class ImportDto {
                     international, foreignCurrency, foreignAmount);
         }
 
+        /** A copy filed by the person's service tag, as staging files it
+         *  ({@code CategorizationService.serviceTagSuggestion}): for a tag saved while the review
+         *  waited. See ImportService. */
+        public ConfirmedRow withServiceTag(String tagCategory, Integer confidence) {
+            return new ConfirmedRow(date, description, amount, type, tagCategory, include, "learned", null,
+                    likelyDuplicate, referenceNumber, balanceAfter, confirmedNotDuplicate, confidence, rowPosition,
+                    international, foreignCurrency, foreignAmount);
+        }
+
         /** A copy filed the way the engine files a row it found nothing for: "Other", from no rule,
          *  with no confidence -- so it waits for the user to sort it. Used for a row whose staged
          *  category the user renamed or deleted before confirming; see ImportService. */

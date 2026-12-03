@@ -48,7 +48,8 @@ class TransactionExplanationServiceTest {
         // Unstubbed: serviceTagFor() answers Optional.empty(), so no payee is tagged.
         personServiceTags = mock(com.finora.people.PersonServiceTags.class);
         service = new TransactionExplanationService(
-                transactionRepository, categoryRuleRepository, merchantRepository, categoryRepository, personServiceTags);
+                transactionRepository, categoryRuleRepository, merchantRepository, categoryRepository, personServiceTags,
+                mock(com.finora.repository.PersonRelationshipFilingRepository.class));
     }
 
     @Test

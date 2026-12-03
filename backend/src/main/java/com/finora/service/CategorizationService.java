@@ -766,6 +766,17 @@ public class CategorizationService {
                         null, REMEMBERED_CONFIDENCE));
     }
 
+    /** Every service-tagged payee's category, by person key, loaded once for an import confirm
+     *  (see {@code ImportService}): a tag saved while the review waited still decides the rows. */
+    public java.util.Map<String, String> serviceTagCategoriesFor(UUID userId) {
+        return personServiceTags.categoriesFor(userId);
+    }
+
+    /** The confidence a service tag's decision carries, at staging and at confirm alike. */
+    public static int serviceTagConfidence() {
+        return REMEMBERED_CONFIDENCE;
+    }
+
     private static Suggestion ruleSuggestion(RuleEngineService.RuleMatch match, UUID merchantId) {
         CategoryRule rule = match.rule();
         boolean isUserRule = match.isUserScope();

@@ -124,8 +124,11 @@ public final class PeopleDtos {
     public record RelationshipPreviewDto(String categoryName, int willFile, int keptAsSet) {}
 
     /** Undo one save of a tag. {@code undoId} from that save's response (null when it filed nothing);
-     *  {@code previousRelationship} is the tag to put back, null for none. */
+     *  {@code relationship} is the tag that save set: the Undo does nothing once the person's tag is
+     *  another (a later save), since only then can a save that filed nothing, or an Undo already used,
+     *  be told apart from the latest; {@code previousRelationship} is the tag to put back, null for none. */
     public record RelationshipUndoRequest(@NotBlank @Size(max = 200) String personKey, UUID undoId,
+                                          @jakarta.validation.constraints.NotNull PersonRelationship relationship,
                                           PersonRelationship previousRelationship) {}
 
     /** {@code restored}: payments put back in the category they had. A payment the customer changed

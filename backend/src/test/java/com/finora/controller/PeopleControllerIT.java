@@ -417,8 +417,12 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(mapper.readTree(get(user, "/person?key=vpa:cook.k").getBody()).get("data").get("relationship").asText())
                 .isEqualTo("COOK");
 
+        // The tag the save set is required: without it a stale Undo could not be told apart.
+        assertThat(post(user, "/person/relationship-undo",
+                "{\"personKey\":\"vpa:cook.k\",\"undoId\":\"" + undoId + "\"}").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
         ResponseEntity<String> undone = post(user, "/person/relationship-undo",
-                "{\"personKey\":\"vpa:cook.k\",\"undoId\":\"" + undoId + "\",\"previousRelationship\":null}");
+                "{\"personKey\":\"vpa:cook.k\",\"undoId\":\"" + undoId + "\",\"relationship\":\"COOK\",\"previousRelationship\":null}");
         assertThat(undone.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(mapper.readTree(undone.getBody()).get("data").get("restored").asInt()).isEqualTo(1);
         assertThat(mapper.readTree(get(user, "/person?key=vpa:cook.k").getBody()).get("data").get("relationship").isNull())

@@ -112,7 +112,7 @@ Rules for `setPersonSettings` (spec §5.3): `relationship` given → save it, `f
 - Test: `PersonRelationshipFilingIT.java` (add cases)
 
 **Interfaces — Produces:**
-- `POST /api/v1/people/person/relationship-undo { personKey, previousRelationship (nullable) }` → `record RelationshipUndoDto(int restored)`.
+- `POST /api/v1/people/person/relationship-undo { personKey, undoId (nullable), relationship (the tag that save set, required), previousRelationship (nullable) }` (relationship added in the 2026-12-03 review: Tasks 7 and 9 pass it) → `record RelationshipUndoDto(int restored)`.
 - `UserMerchantCategoryResolutionService.restorePin(UUID userId, String key, Transaction.Type direction, UUID previousCategoryId, Boolean previousPinned, boolean existed): void` — puts back the backed-up row, or deletes the row if it did not exist.
 - Undo: restore each filing row via `TransactionService.restoreCategoryChoice(userId, txnId, previousChoice, filing.categoryId)`; restore the pin from the backup; set the tag back to `previousRelationship` (family kept in step) without filing; delete the filings and backup; audit `PERSON_RELATIONSHIP_UNDONE`. The learned confirmation from `learn` stays (spec §5.4 gap); note it in the code comment and PR.
 

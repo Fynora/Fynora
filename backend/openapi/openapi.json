@@ -21300,6 +21300,29 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    },
                     "previousRelationship": {
                         "type": "string",
                         "enum": [
@@ -21325,7 +21348,8 @@
                     }
                 },
                 "required": [
-                    "personKey"
+                    "personKey",
+                    "relationship"
                 ]
             },
             "ApiResponseRelationshipUndoDto": {
