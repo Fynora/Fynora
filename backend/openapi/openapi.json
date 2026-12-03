@@ -3502,6 +3502,126 @@
                 }
             }
         },
+        "/api/v1/payees/joins": {
+            "get": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoins",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseJoinsView"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoin",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JoinRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseJoinDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payees/joins/{id}/undo-preview": {
+            "post": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinUndoPreview",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseUndoPreview"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payees/joins/preview": {
+            "post": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinPreview",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PreviewRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePreview"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/onboarding/spending-tracking": {
             "post": {
                 "tags": [
@@ -10970,6 +11090,45 @@
                 }
             }
         },
+        "/api/v1/payees/joins/candidates": {
+            "get": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinCandidates",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListCandidate"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/onboarding/status": {
             "get": {
                 "tags": [
@@ -15721,6 +15880,37 @@
                     "people-controller"
                 ],
                 "operationId": "peopleDeleteEntry",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payees/joins/{id}": {
+            "delete": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinUndo",
                 "parameters": [
                     {
                         "name": "id",
@@ -20934,6 +21124,214 @@
                     "lentEntryId": {
                         "type": "string",
                         "format": "uuid"
+                    }
+                }
+            },
+            "JoinRequest": {
+                "type": "object",
+                "properties": {
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "mainTxnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "whoType": {
+                        "type": "string",
+                        "enum": [
+                            "PERSON",
+                            "BUSINESS",
+                            "FINANCIAL_INSTITUTION",
+                            "GOVERNMENT",
+                            "UNKNOWN"
+                        ]
+                    }
+                },
+                "required": [
+                    "mainTxnId",
+                    "txnId"
+                ]
+            },
+            "ApiResponseJoinDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/JoinDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "JoinDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "alreadyJoined": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseUndoPreview": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/UndoPreview"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "Balance": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "owedToUser": {
+                        "type": "number"
+                    }
+                }
+            },
+            "UndoPreview": {
+                "type": "object",
+                "properties": {
+                    "balancesAfter": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Balance"
+                        }
+                    },
+                    "balanceNow": {
+                        "type": "number"
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "PreviewRequest": {
+                "type": "object",
+                "properties": {
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "mainTxnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "mainTxnId",
+                    "txnId"
+                ]
+            },
+            "ApiResponsePreview": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/Preview"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "Preview": {
+                "type": "object",
+                "properties": {
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "askWho": {
+                        "type": "boolean"
+                    },
+                    "suggestedType": {
+                        "type": "string",
+                        "enum": [
+                            "PERSON",
+                            "BUSINESS",
+                            "FINANCIAL_INSTITUTION",
+                            "GOVERNMENT",
+                            "UNKNOWN"
+                        ]
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "balancesNow": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Balance"
+                        }
+                    },
+                    "balanceJoined": {
+                        "type": "number"
                     }
                 }
             },
@@ -29018,6 +29416,118 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "ApiResponseJoinsView": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/JoinsView"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "Joined": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "JoinsView": {
+                "type": "object",
+                "properties": {
+                    "joinsOffered": {
+                        "type": "boolean"
+                    },
+                    "canJoin": {
+                        "type": "boolean"
+                    },
+                    "joined": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Joined"
+                        }
+                    }
+                }
+            },
+            "ApiResponseListCandidate": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Candidate"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "Candidate": {
+                "type": "object",
+                "properties": {
+                    "anchorTxnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "latest": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },

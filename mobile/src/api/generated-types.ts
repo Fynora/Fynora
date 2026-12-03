@@ -1204,6 +1204,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payees/joins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payeeJoins"];
+        put?: never;
+        post: operations["payeeJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payees/joins/{id}/undo-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payeeJoinUndoPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payees/joins/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payeeJoinPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onboarding/spending-tracking": {
         parameters: {
             query?: never;
@@ -4436,6 +4484,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payees/joins/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payeeJoinCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onboarding/status": {
         parameters: {
             query?: never;
@@ -6868,6 +6932,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payees/joins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["payeeJoinUndo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/google/gmail/connection": {
         parameters: {
             query?: never;
@@ -8772,6 +8852,80 @@ export interface components {
             amount?: number;
             /** Format: uuid */
             lentEntryId?: string;
+        };
+        JoinRequest: {
+            /** Format: uuid */
+            txnId: string;
+            /** Format: uuid */
+            mainTxnId: string;
+            /** @enum {string} */
+            whoType?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
+        };
+        ApiResponseJoinDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["JoinDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        JoinDto: {
+            /** Format: uuid */
+            id?: string;
+            alreadyJoined?: boolean;
+        };
+        ApiResponseUndoPreview: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["UndoPreview"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        Balance: {
+            label?: string;
+            owedToUser?: number;
+        };
+        UndoPreview: {
+            balancesAfter?: components["schemas"]["Balance"][];
+            balanceNow?: number;
+            notes?: string[];
+        };
+        PreviewRequest: {
+            /** Format: uuid */
+            txnId: string;
+            /** Format: uuid */
+            mainTxnId: string;
+        };
+        ApiResponsePreview: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["Preview"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        Preview: {
+            /** Format: int32 */
+            payments?: number;
+            askWho?: boolean;
+            /** @enum {string} */
+            suggestedType?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
+            notes?: string[];
+            balancesNow?: components["schemas"]["Balance"][];
+            balanceJoined?: number;
         };
         SpendingTrackingRequest: {
             method?: string;
@@ -11803,6 +11957,51 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        ApiResponseJoinsView: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["JoinsView"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        Joined: {
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+            /** Format: int32 */
+            payments?: number;
+        };
+        JoinsView: {
+            joinsOffered?: boolean;
+            canJoin?: boolean;
+            joined?: components["schemas"]["Joined"][];
+        };
+        ApiResponseListCandidate: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["Candidate"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        Candidate: {
+            /** Format: uuid */
+            anchorTxnId?: string;
+            label?: string;
+            /** Format: int32 */
+            payments?: number;
+            /** Format: date */
+            latest?: string;
         };
         ApiResponseChecklistResponse: {
             success?: boolean;
@@ -18486,6 +18685,98 @@ export interface operations {
             };
         };
     };
+    payeeJoins: {
+        parameters: {
+            query: {
+                txnId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseJoinsView"];
+                };
+            };
+        };
+    };
+    payeeJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseJoinDto"];
+                };
+            };
+        };
+    };
+    payeeJoinUndoPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseUndoPreview"];
+                };
+            };
+        };
+    };
+    payeeJoinPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePreview"];
+                };
+            };
+        };
+    };
     setSpendingTracking: {
         parameters: {
             query?: never;
@@ -23950,6 +24241,29 @@ export interface operations {
             };
         };
     };
+    payeeJoinCandidates: {
+        parameters: {
+            query: {
+                txnId: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListCandidate"];
+                };
+            };
+        };
+    };
     status_1: {
         parameters: {
             query?: never;
@@ -27246,6 +27560,28 @@ export interface operations {
         };
     };
     peopleDeleteEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    payeeJoinUndo: {
         parameters: {
             query?: never;
             header?: never;
