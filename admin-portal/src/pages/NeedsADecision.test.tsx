@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import NeedsADecision, { claudeLine, nextStepText, openLink, whoText } from './NeedsADecision';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
-import { adminDecisionQueueApi } from '../api/endpoints';
+import { adminDecisionQueueApi, adminStuckCustomerApi } from '../api/endpoints';
 import { timeLeftLabel } from '../lib/timeLeft';
 import type { DecisionQueueRow } from '../types';
 
@@ -17,6 +17,7 @@ vi.mock('../context/AdminAuthContext', () => ({
 }));
 vi.mock('../api/endpoints', () => ({
   adminDecisionQueueApi: { list: vi.fn() },
+  adminStuckCustomerApi: { list: vi.fn(() => Promise.resolve([])), markHandled: vi.fn() },
   adminSearchApi: { search: vi.fn() },
   adminDashboardApi: { overview: vi.fn(() => new Promise(() => {})) },
 }));
@@ -239,5 +240,23 @@ describe('NeedsADecision page', () => {
     renderPage();
     expect(screen.getByText(/requires the IMPORT_TRIAGE_MANAGE or TRUST_REVIEW_MANAGE permission/)).toBeInTheDocument();
     expect(adminDecisionQueueApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists customers stuck on an upload for those who decide held imports only', async () => {
+    vi.mocked(adminDecisionQueueApi.list).mockResolvedValue([]);
+    vi.mocked(adminStuckCustomerApi.list).mockClear();
+    mockAuth(['TRUST_REVIEW_MANAGE']);
+    const { unmount } = renderPage();
+    expect(await screen.findByText('Nothing is waiting on a decision.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Customers stuck on an upload' })).not.toBeInTheDocument();
+    expect(adminStuckCustomerApi.list).not.toHaveBeenCalled();
+    unmount();
+
+    mockAuth(['IMPORT_TRIAGE_MANAGE']);
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Customers stuck on an upload' })).toBeInTheDocument();
+    expect(await screen.findByText('No customer is stuck on an upload.')).toBeInTheDocument();
+    // Not a hold: the holds' count line does not count it.
+    expect(screen.getByText('Nothing is waiting on a decision.')).toBeInTheDocument();
   });
 });

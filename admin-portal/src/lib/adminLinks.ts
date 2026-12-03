@@ -3,8 +3,8 @@
  * Studio, or a layout in Layout Intelligence. The pages read the same parameters back, so a link
  * from an alert email, the review queue or another page lands on the thing it names.
  *
- * The backend's alert emails build the same addresses (LayoutReviewAlertService and
- * HeldItemAdminAlertService); change both together.
+ * The backend's alert emails build the same addresses (LayoutReviewAlertService,
+ * StuckCustomerAlertService and HeldItemAdminAlertService); change both together.
  */
 
 /** Import Trace, traced by an analysis reference (SA-…). */

@@ -329,6 +329,15 @@ public class AccountPurgeSweepService {
     private final NarrationCategoryMemory narrationCategoryMemory;
     private final PhoneVerificationProvider phoneVerificationProvider;
 
+    /** Stuck-on-an-upload episodes (V350), which carry the file's hash; setter-injected for the same
+     *  reason as the one below. */
+    private com.finora.imports.StuckCustomerService stuckCustomerService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setStuckCustomerService(com.finora.imports.StuckCustomerService stuckCustomerService) {
+        this.stuckCustomerService = stuckCustomerService;
+    }
+
     /** The customer's "who is this?" answers (V341); setter-injected so the tests that build this
      *  sweep by hand need no change. */
     private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
@@ -1098,6 +1107,9 @@ public class AccountPurgeSweepService {
             // StatementAnalysisSessionRepository.anonymizeByUserId's own doc for exactly what's
             // cleared and why the rest is left alone.
             statementAnalysisSessionRepository.anonymizeByUserId(userId);
+            // The same file hash, on the customer's stuck-on-an-upload episodes (V350): users are
+            // anonymized rather than deleted, so their CASCADE never fires.
+            if (stuckCustomerService != null) stuckCustomerService.forgetUser(userId);
 
             // Never hard-deleted -- an ON DELETE CASCADE from accounts would vaporize
             // statement_imports rows outside Hibernate's @SQLDelete interceptor entirely,

@@ -6794,6 +6794,37 @@
                 }
             }
         },
+        "/api/v1/admin/stuck-customers/{id}/handled": {
+            "post": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "markHandled",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/statement-corrections/statements/{statementId}/apply": {
             "post": {
                 "tags": [
@@ -13204,6 +13235,26 @@
                 }
             }
         },
+        "/api/v1/admin/stuck-customers": {
+            "get": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "list_25",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListStuckCustomer"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/stats/signup-sources": {
             "get": {
                 "tags": [
@@ -13420,7 +13471,7 @@
                 "tags": [
                     "admin-referral-controller"
                 ],
-                "operationId": "list_25",
+                "operationId": "list_26",
                 "parameters": [
                     {
                         "name": "page",
@@ -13631,7 +13682,7 @@
                 "tags": [
                     "admin-notification-controller"
                 ],
-                "operationId": "list_26",
+                "operationId": "list_27",
                 "parameters": [
                     {
                         "name": "status",
@@ -14008,7 +14059,7 @@
                 "tags": [
                     "admin-learning-queue-controller"
                 ],
-                "operationId": "list_27",
+                "operationId": "list_28",
                 "parameters": [
                     {
                         "name": "status",
@@ -14728,7 +14779,7 @@
                 "tags": [
                     "admin-held-statement-controller"
                 ],
-                "operationId": "list_28",
+                "operationId": "list_29",
                 "parameters": [
                     {
                         "name": "page",
@@ -14913,7 +14964,7 @@
                 "tags": [
                     "admin-held-import-controller"
                 ],
-                "operationId": "list_29",
+                "operationId": "list_30",
                 "parameters": [
                     {
                         "name": "page",
@@ -15006,7 +15057,7 @@
                 "tags": [
                     "admin-feedback-controller"
                 ],
-                "operationId": "list_30",
+                "operationId": "list_31",
                 "parameters": [
                     {
                         "name": "type",
@@ -15113,7 +15164,7 @@
                 "tags": [
                     "admin-feature-flag-controller"
                 ],
-                "operationId": "list_31",
+                "operationId": "list_32",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -15153,7 +15204,7 @@
                 "tags": [
                     "admin-decision-queue-controller"
                 ],
-                "operationId": "list_32",
+                "operationId": "list_33",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -15347,7 +15398,7 @@
                 "tags": [
                     "admin-background-jobs-controller"
                 ],
-                "operationId": "list_33",
+                "operationId": "list_34",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -34006,6 +34057,74 @@
                     "pausedCount": {
                         "type": "integer",
                         "format": "int64"
+                    }
+                }
+            },
+            "ApiResponseListStuckCustomer": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StuckCustomer"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "StuckCustomer": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "firstFailedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastFailedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "attempts": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "lastReference": {
+                        "type": "string"
+                    },
+                    "lastFailureCode": {
+                        "type": "string"
+                    },
+                    "layout": {
+                        "type": "string"
+                    },
+                    "newAccount": {
+                        "type": "boolean"
+                    },
+                    "detectedAt": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             },
