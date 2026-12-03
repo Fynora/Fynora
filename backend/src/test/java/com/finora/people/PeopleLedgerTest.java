@@ -499,4 +499,111 @@ class PeopleLedgerTest {
                 entry(lent, LoanEntry.Direction.LENT, 500)), Set.of());
         assertThat(l.balances()).isEmpty();
     }
+
+    // ---- open items (Part 10: the summary to share) ----
+
+
+    private static void item(PeopleLedger.OpenItem i, LocalDate date, String left, String original, UUID txnId, String kind) {
+        assertThat(i.date()).isEqualTo(date);
+        assertThat(i.left()).isEqualByComparingTo(left);
+        assertThat(i.original()).isEqualByComparingTo(original);
+        assertThat(i.txnId()).isEqualTo(txnId);
+        assertThat(i.kind()).isEqualTo(kind);
+    }
+
+    /** Money back closes the oldest loan first: the dinner has 700 left, the cab all 500. */
+    @Test
+    void openItemsArePaidOldestFirst() {
+        Transaction dinner = toFriend(1000, d(11, 2));
+        Transaction cab = toFriend(500, d(11, 9));
+        Transaction back = fromFriend(300, d(11, 12));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(dinner, LoanEntry.Direction.LENT, 1000),
+                entry(cab, LoanEntry.Direction.LENT, 500), entry(back, LoanEntry.Direction.PAID_BACK, 300)), Set.of());
+        List<PeopleLedger.OpenItem> open = l.openItems(FRIEND);
+        assertThat(open).hasSize(2);
+        item(open.get(0), d(11, 2), "700", "1000", dinner.getId(), "LENT");
+        item(open.get(1), d(11, 9), "500", "500", cab.getId(), "LENT");
+        assertThat(owed(l)).isEqualByComparingTo("1200");
+    }
+
+    /** Only what is open since the balance was last zero: a loan paid back in full is gone. */
+    @Test
+    void openItemsStartWhereTheBalanceWasLastZero() {
+        Transaction movie = toFriend(400, d(10, 20));
+        Transaction back = fromFriend(400, d(10, 25));
+        Transaction borrowed = fromFriend(800, d(11, 4));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(movie, LoanEntry.Direction.LENT, 400),
+                entry(back, LoanEntry.Direction.PAID_BACK, 400), entry(borrowed, LoanEntry.Direction.BORROWED, 800)), Set.of());
+        List<PeopleLedger.OpenItem> open = l.openItems(FRIEND);
+        assertThat(open).hasSize(1);
+        item(open.get(0), d(11, 4), "800", "800", borrowed.getId(), "BORROWED");
+        assertThat(owed(l)).isEqualByComparingTo("-800");
+    }
+
+    /** More back than was owed flips the balance: the excess of that payment is the open item. */
+    @Test
+    void anExcessPaymentBackIsTheOpenItemOnTheOtherSide() {
+        Transaction lent = toFriend(2000, d(9, 3));
+        Transaction back1 = fromFriend(1500, d(9, 20));
+        Transaction back2 = fromFriend(800, d(9, 25));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(lent, LoanEntry.Direction.LENT, 2000),
+                entry(back1, LoanEntry.Direction.PAID_BACK, 1500), entry(back2, LoanEntry.Direction.PAID_BACK, 800)), Set.of());
+        List<PeopleLedger.OpenItem> open = l.openItems(FRIEND);
+        assertThat(open).hasSize(1);
+        item(open.get(0), d(9, 25), "300", "800", back2.getId(), "PAID_BACK");
+    }
+
+    /** A settled person has nothing open; an unknown one neither. */
+    @Test
+    void aSettledPersonHasNoOpenItems() {
+        Transaction lent = toFriend(500, d(11, 1));
+        Transaction back = fromFriend(500, d(11, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(lent, LoanEntry.Direction.LENT, 500),
+                entry(back, LoanEntry.Direction.PAID_BACK, 500)), Set.of());
+        assertThat(l.openItems(FRIEND)).isEmpty();
+        assertThat(l.openItems("vpa:nobody")).isEmpty();
+        assertThat(PeopleLedger.EMPTY.openItems(FRIEND)).isEmpty();
+    }
+
+    /** "Paid in cash" closes part of the oldest loan, never opens one; what is left still adds up. */
+    @Test
+    void openItemsAddUpToTheBalanceAfterACashSettleAndALetGo() {
+        Transaction a = toFriend(1000, d(11, 1));
+        Transaction b = toFriend(600, d(11, 3));
+        Transaction c = toFriend(400, d(11, 6));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(a, LoanEntry.Direction.LENT, 1000),
+                entry(b, LoanEntry.Direction.LENT, 600), entry(c, LoanEntry.Direction.LENT, 400),
+                entry(null, LoanEntry.Direction.CASH_SETTLED, 1200), entry(c, LoanEntry.Direction.LET_GO, 100)), Set.of());
+        List<PeopleLedger.OpenItem> open = l.openItems(FRIEND);
+        BigDecimal sum = open.stream().map(PeopleLedger.OpenItem::left).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(sum).isEqualByComparingTo(owed(l));
+        assertThat(open).allSatisfy(i -> assertThat(i.left()).isPositive());
+    }
+
+    /** The user owed 800, then lent 500: the loan closes part of the debt, 300 of the 800 stays open. */
+    @Test
+    void aLoanAgainstADebtLeavesPartOfTheDebtOpen() {
+        Transaction borrowed = fromFriend(800, d(11, 4));
+        Transaction lent = toFriend(500, d(11, 8));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(borrowed, LoanEntry.Direction.BORROWED, 800),
+                entry(lent, LoanEntry.Direction.LENT, 500)), Set.of());
+        List<PeopleLedger.OpenItem> open = l.openItems(FRIEND);
+        assertThat(open).hasSize(1);
+        item(open.get(0), d(11, 4), "300", "800", borrowed.getId(), "BORROWED");
+        assertThat(owed(l)).isEqualByComparingTo("-300");
+    }
+
+    /** The user paid back more than they borrowed: the excess is open, the other way. */
+    @Test
+    void theUsersOwnOverpaymentIsOpenTheOtherWay() {
+        Transaction borrowed = fromFriend(300, d(10, 1));
+        Transaction repaid = toFriend(500, d(10, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(entry(borrowed, LoanEntry.Direction.BORROWED, 300),
+                entry(repaid, LoanEntry.Direction.REPAID, 500)), Set.of());
+        List<PeopleLedger.OpenItem> open = l.openItems(FRIEND);
+        assertThat(open).hasSize(1);
+        item(open.get(0), d(10, 5), "200", "500", repaid.getId(), "REPAID");
+        assertThat(owed(l)).isEqualByComparingTo("200");
+    }
 }
+

@@ -459,6 +459,22 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(data.get("label").asText()).isNotBlank();
     }
 
+    /** People Part 10, over HTTP: the person page carries what is still open, for the summary to share. */
+    @Test
+    void aPersonsPageCarriesWhatIsStillOpen() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 2000, "vpa:friend.k");
+        post(user, "/entries", "{\"txnId\":\"" + lent.getId() + "\",\"direction\":\"LENT\"}");
+
+        JsonNode open = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("openItems");
+        assertThat(open).hasSize(1);
+        assertThat(open.get(0).get("left").decimalValue()).isEqualByComparingTo("2000");
+        assertThat(open.get(0).get("original").decimalValue()).isEqualByComparingTo("2000");
+        assertThat(open.get(0).get("kind").asText()).isEqualTo("LENT");
+        assertThat(open.get(0).get("note").isNull()).isTrue();
+        assertThat(open.get(0).get("date").asText()).isNotBlank();
+    }
+
     /** People Part 9, over HTTP: the person page's own answer opens the list of everything with them. */
     @Test
     void aPersonsPageOpensEveryPaymentWithThem() throws Exception {

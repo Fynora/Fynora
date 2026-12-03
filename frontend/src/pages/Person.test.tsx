@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,8 +8,12 @@ import Person from './Person';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
-  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn() },
+  peopleApi: {
+    person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn(),
+    preferences: vi.fn(), setOwnUpiId: vi.fn(),
+  },
 }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
 
@@ -19,6 +23,7 @@ const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const settle = vi.mocked(peopleApi.settle);
 const renamePerson = vi.mocked(peopleApi.renamePerson);
+const preferences = vi.mocked(peopleApi.preferences);
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -51,6 +56,7 @@ beforeEach(() => {
   settle.mockReset().mockResolvedValue(undefined);
   renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   refreshed.mockReset();
+  preferences.mockReset().mockResolvedValue({ ownUpiId: null });
 });
 
 describe('Person', () => {
@@ -353,5 +359,119 @@ describe('Person: show all payments (people spec Part 9)', () => {
     show();
     expect(await screen.findByRole('heading', { name: 'Friend K' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Show all payments' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Person: share a summary (people spec Part 10)', () => {
+  const OPEN = [
+    { date: '2026-11-02', left: 700, original: 1000, kind: 'LENT' as const, note: 'dinner' },
+    { date: '2026-11-09', left: 500, original: 500, kind: 'LENT' as const, note: null },
+  ];
+  let share: ReturnType<typeof vi.fn>;
+  let writeText: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    share = vi.fn().mockResolvedValue(undefined);
+    writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  });
+  afterEach(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+  });
+  async function openAndShare() {
+    await userEvent.click(await screen.findByRole('button', { name: 'Share summary' }));
+    const preview = await screen.findByRole('dialog', { name: 'Share with Friend K' });
+    await userEvent.click(within(preview).getByRole('button', { name: /^(Share|Copy)$/ }));
+  }
+
+  it('shows the exact text first, and shares nothing until Share is pressed', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Share summary' }));
+    const preview = await screen.findByRole('dialog', { name: 'Share with Friend K' });
+    expect(within(preview).getByText(/₹700 left of ₹1,000 dinner on 2 Nov/)).toBeInTheDocument();
+    expect(within(preview).getByText('Your notes on these payments are in it. Check it before you send it.')).toBeInTheDocument();
+    expect(share).not.toHaveBeenCalled();
+    await userEvent.click(within(preview).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(share).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about notes when none are in it', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 500, openItems: [{ date: '2026-11-09', left: 500, original: 500, kind: 'LENT', note: null }] }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Share summary' }));
+    const preview = await screen.findByRole('dialog', { name: 'Share with Friend K' });
+    expect(within(preview).queryByText(/Your notes/)).not.toBeInTheDocument();
+  });
+
+  it('closes the preview once shared', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('shares what they owe, written to them, with the pay link to the saved UPI id', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledWith({
+      text: "Hi Friend, here's what's open between us: ₹700 left of ₹1,000 dinner on 2 Nov, ₹500 on 9 Nov. ₹1,200 in all.\n"
+        + 'Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=1200.00&cu=INR',
+    }));
+  });
+
+  it('with no UPI id saved, shares it without a link and never asks for one', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].text).not.toContain('upi://');
+    expect(screen.queryByLabelText('Your UPI id')).not.toBeInTheDocument();
+  });
+
+  it('when the user owes them, says so and never adds a pay link', async () => {
+    person.mockResolvedValue(detail({
+      owedToUser: -800, openItems: [{ date: '2026-11-04', left: 800, original: 800, kind: 'BORROWED', note: null }],
+    }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ text: "Hi Friend, here's what I owe you: ₹800 borrowed on 4 Nov." }));
+  });
+
+  it('copies it where there is no share sheet, and says so', async () => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    expect(await screen.findByText('Copied the summary. Send it to Friend K yourself.')).toBeInTheDocument();
+    expect(writeText.mock.calls[0][0]).toContain("Hi Friend, here's what's open between us");
+  });
+
+  it('still shares, without a link, when the saved UPI id cannot be read', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    preferences.mockRejectedValue(new Error('offline'));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].text).not.toContain('upi://');
+  });
+
+  it('is not offered when all is settled, or by an older server that sends nothing open', async () => {
+    person.mockResolvedValueOnce(detail({ owedToUser: 0, timeline: [], openItems: [] }));
+    show();
+    expect(await screen.findByText('All settled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share summary' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered by an older server that leaves the open items out', async () => {
+    person.mockResolvedValueOnce(detail({ owedToUser: 500 }));
+    show();
+    expect(await screen.findByText('Owes you ₹500')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share summary' })).not.toBeInTheDocument();
   });
 });

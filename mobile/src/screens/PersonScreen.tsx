@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,7 +11,14 @@ import { GlassScreen } from '../components/GlassScreen';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
 import { toUserMessage } from '../lib/apiError';
 import { withBypass } from '../lib/changeSync';
-import { fmtCurrency, fromLocalDateString, withSep } from '../lib/format';
+import { fmtCurrency } from '../lib/format';
+import { dayMonth, summaryText } from '../lib/personSummary';
+import { upiRequestUrl } from '../components/people/AskForMoney';
+import { useAuth } from '../context/AuthContext';
+import { AppModal } from '../components/AppModal';
+import { Button } from '../components/Button';
+import { GlassSurface } from '../components/GlassSurface';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { usePreventScreenCapture } from '../lib/screenCapture';
@@ -20,10 +27,6 @@ import { trackNavigation } from '../lib/trackNavigation';
 import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { radius, spacing, typography, useTheme } from '../theme';
-
-function dayMonth(date: string): string {
-  return withSep(fromLocalDateString(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
-}
 
 /** One line of the history, in the words of the approved loan mockup. */
 function describe(item: PersonTimelineItem): string {
@@ -110,11 +113,42 @@ function PersonPage({ personKey }: { personKey: string }) {
       return name !== null && kept.label === name.trim() ? 'Name saved.' : "Back to the bank's name.";
     });
   }
+  // The summary to share (people spec Part 10). The pay link needs the user's saved UPI id; with
+  // none saved (or it cannot be read) the summary goes without one, and nothing is asked here. It
+  // carries the user's own notes, which are private: the exact text is shown first, and nothing
+  // leaves until they press Share (Sid 2026-12-03).
+  const { fullName } = useAuth();
+  const [preview, setPreview] = useState<string | null>(null);
+  const opening = useRef(false);
+  async function openSummary() {
+    if (!p || opening.current) return;
+    opening.current = true;
+    try {
+      let payUrl: string | null = null;
+      if (p.owedToUser > 0) {
+        const saved = await queryClient.fetchQuery({
+          queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
+        }).catch(() => null);
+        if (saved?.ownUpiId) payUrl = upiRequestUrl(saved.ownUpiId, fullName, p.owedToUser);
+      }
+      setPreview(summaryText(p, payUrl));
+    } finally {
+      opening.current = false;
+    }
+  }
   const balance = !p ? '' : p.owedToUser > 0 ? `Owes you ${fmtCurrency(p.owedToUser)}`
     : p.owedToUser < 0 ? `You owe ${fmtCurrency(-p.owedToUser)}` : 'All settled';
 
   return (
     <GlassScreen style={styles.root}>
+      {preview && p ? (
+        <SummaryPreview
+          to={p.label}
+          text={preview}
+          hasNotes={(p.openItems ?? []).some((i) => !!i.note)}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
       <ScrollView
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
         // One tap reaches Save name and Cancel with the keyboard open, instead of only closing it.
@@ -221,6 +255,16 @@ function PersonPage({ personKey }: { personKey: string }) {
                 style={styles.showAll}
               >
                 <Text style={[typography.labelM, { color: c.primary }]}>Show all payments</Text>
+              </Pressable>
+            ) : null}
+            {summaryText(p, null) ? (
+              <Pressable
+                onPress={() => void openSummary()}
+                accessibilityRole="button"
+                accessibilityLabel="Share summary"
+                style={styles.showAll}
+              >
+                <Text style={[typography.labelM, { color: c.primary }]}>Share summary</Text>
               </Pressable>
             ) : null}
             {p.owedToUser !== 0 ? (
@@ -341,7 +385,56 @@ function PersonPage({ personKey }: { personKey: string }) {
   );
 }
 
+/** The exact summary, shown before it leaves: it may carry the user's own notes. The share sheet
+ *  opens over it, and it closes once the sheet is done: closing it first would leave iOS presenting
+ *  the sheet from a screen that is going away. */
+function SummaryPreview({ to, text, hasNotes, onClose }: { to: string; text: string; hasNotes: boolean; onClose: () => void }) {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const [sharing, setSharing] = useState(false);
+  async function share() {
+    setSharing(true);
+    try {
+      await Share.share({ message: text });
+    } catch {
+      // The share sheet could not open: nothing was sent.
+    }
+    onClose();
+  }
+  return (
+    <AppModal visible animationType="slide" transparent onRequestClose={sharing ? () => {} : onClose}>
+      <View style={styles.flex}>
+        <Pressable
+          style={styles.backdrop}
+          onPress={sharing ? undefined : onClose}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+        <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]} accessibilityViewIsModal>
+          <Text style={[typography.cardTitle, { color: c.ink }]} accessibilityRole="header">{`Share with ${to}`}</Text>
+          <View style={[styles.previewBox, { borderColor: c.border, backgroundColor: c.inputBg }]}>
+            <Text selectable style={[typography.bodyM, { color: c.ink }]}>{text}</Text>
+          </View>
+          {hasNotes ? (
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>Your notes on these payments are in it. Check it before you send it.</Text>
+          ) : null}
+          <Button label="Share" onPress={() => void share()} loading={sharing} />
+          <Button label="Cancel" variant="link" onPress={onClose} disabled={sharing} />
+        </GlassSurface>
+      </View>
+    </AppModal>
+  );
+}
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  sheet: {
+    borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: spacing.md, paddingTop: spacing.md,
+    gap: spacing.sm,
+  },
+  previewBox: { borderWidth: 1, borderRadius: radius.md, padding: spacing.sm },
   root: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xl },
   balance: { marginTop: spacing.xs },
