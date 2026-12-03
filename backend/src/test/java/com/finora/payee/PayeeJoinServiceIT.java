@@ -22,6 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -235,6 +236,32 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
         }
 
         assertThat(joinRows()).isEqualTo(1);
+    }
+
+    @Test
+    void onAJoinedSpellingsPayment_theViewNamesTheOtherSpellings_neverItsOwn() {
+        Transaction a = paid("name:ravi kumar", 5);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        paid("vpa:ravi.k", 1);
+        Transaction c = paid("name:ravi k", 2);
+        named(c, "UPI-RAVI K-REF3");
+        PayeeJoinDtos.JoinDto aToB = joins.join(userId, a.getId(), b.getId(), null);
+        joins.join(userId, c.getId(), b.getId(), null);
+
+        List<PayeeJoinDtos.JoinedPayee> fromMain = joins.view(userId, b.getId()).joined();
+        List<PayeeJoinDtos.JoinedPayee> fromA = joins.view(userId, a.getId()).joined();
+        List<PayeeJoinDtos.JoinedPayee> fromC = joins.view(userId, c.getId()).joined();
+        String labelA = fromMain.stream().filter(j -> j.id().equals(aToB.id())).findFirst().orElseThrow().label();
+        String labelC = fromMain.stream().filter(j -> !j.id().equals(aToB.id())).findFirst().orElseThrow().label();
+
+        // From a: its own join reads as the spelling it was joined to (b, 2 payments), undone by its own id.
+        assertThat(fromA).extracting(PayeeJoinDtos.JoinedPayee::label).doesNotContain(labelA).contains(labelC).hasSize(2);
+        PayeeJoinDtos.JoinedPayee ownJoin = fromA.stream().filter(j -> j.id().equals(aToB.id())).findFirst().orElseThrow();
+        assertThat(ownJoin.label()).isNotIn(labelA, labelC);
+        assertThat(ownJoin.payments()).isEqualTo(2);
+        assertThat(fromC).extracting(PayeeJoinDtos.JoinedPayee::label).containsExactlyInAnyOrder(labelA, ownJoin.label());
     }
 
     @Test

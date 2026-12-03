@@ -108,7 +108,10 @@ public class PayeeJoinService {
             Set<String> group = payees.joins.keysOf(key);
             for (PayeeJoin j : joinRepository.findByUserId(userId)) {
                 if (!group.contains(j.getPayeeKey())) continue;
-                joined.add(new PayeeJoinDtos.JoinedPayee(j.getId(), payees.label(j.getPayeeKey()), payees.paymentsOf(j.getPayeeKey())));
+                // Each join names the spelling on its other side: on a payment whose own spelling was
+                // joined, its join reads as the spelling it was joined to, never as itself.
+                String other = j.getPayeeKey().equals(key) ? j.getMainKey() : j.getPayeeKey();
+                joined.add(new PayeeJoinDtos.JoinedPayee(j.getId(), payees.label(other), payees.paymentsOf(other)));
             }
             joined.sort(Comparator.comparing(PayeeJoinDtos.JoinedPayee::label));
         }
