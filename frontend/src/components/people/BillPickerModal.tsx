@@ -74,7 +74,8 @@ export function BillPickerModal(props: Props) {
   const [linking, setLinking] = useState(false);
   const inFlight = useRef(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const [linked, setLinked] = useState<{ shares: BillShare[]; option: Option } | null>(null);
+  /** {@code billLeft}: what was left of the bill when linking; the figures refresh right after, this one too. */
+  const [linked, setLinked] = useState<{ shares: BillShare[]; option: Option; billLeft: number } | null>(null);
   const [everyMonth, setEveryMonth] = useState<PeopleSuggestion | null>(null);
   const panelRef = useDialogA11y({ onClose: props.onClose, closeDisabled: linking });
 
@@ -143,7 +144,9 @@ export function BillPickerModal(props: Props) {
   const billLeft = props.mode === 'credit'
     ? (linkableQ.data ? (linkableQ.data.find((l) => l.id === props.bill.txnId)?.remaining ?? 0) : props.bill.amount)
     : 0;
-  const tickedIds = ticked ?? (options[0] ? [options[0].id] : []);
+  // A bill already all shared: the server leaves it out, and any link would be refused.
+  const nothingLeft = props.mode === 'credit' && billLeft <= 0;
+  const tickedIds = ticked ?? (options[0] && !nothingLeft ? [options[0].id] : []);
   // In the order shown, which is the order they are linked in; each takes what the bill has left.
   const tickedCredits = options.filter((o) => tickedIds.includes(o.id));
   const covered = tickedCredits.reduce((sum, o) => sum + Math.min(o.remaining, Math.max(0, billLeft - sum)), 0);
@@ -166,7 +169,7 @@ export function BillPickerModal(props: Props) {
       const shares = await peopleApi.linkAll(props.bill.txnId, tickedCredits.map((o) => o.id));
       refreshFigures();
       // Several at once: no "every month?" here; Insights still asks it of each.
-      setLinked({ shares, option: tickedCredits[0] });
+      setLinked({ shares, option: tickedCredits[0], billLeft });
     } catch (err) {
       setFailed(serverMessage(err, "Couldn't link them. Try again."));
     } finally {
@@ -186,7 +189,7 @@ export function BillPickerModal(props: Props) {
     try {
       const share = await peopleApi.link(creditId, billId);
       refreshFigures();
-      setLinked({ shares: [share], option: one });
+      setLinked({ shares: [share], option: one, billLeft });
       // Screen 3: the same sender in other months? The server says, once the link is in.
       const next = await queryClient.fetchQuery<PeopleSuggestions>({
         queryKey: ['people', 'suggestions'], queryFn: () => peopleApi.suggestions(), staleTime: 0,
@@ -204,7 +207,7 @@ export function BillPickerModal(props: Props) {
     if (!linked) return '';
     const bill = props.mode === 'bill'
       ? { date: linked.option.date, name: linked.option.category ?? linked.option.payee, remaining: linked.option.remaining }
-      : { date: props.bill.date, name: props.bill.category ?? props.bill.label, remaining: billLeft };
+      : { date: props.bill.date, name: props.bill.category ?? props.bill.label, remaining: linked.billLeft };
     // What the server's own figure will be: what was left of the bill, less these shares.
     const shared = linked.shares.reduce((sum, s) => sum + s.amount, 0);
     return `Your share of the ${dayMonth(bill.date)} ${bill.name} is now ${rupees(Math.max(0, bill.remaining - shared))}.`;
@@ -322,8 +325,10 @@ export function BillPickerModal(props: Props) {
                   Bills in the 2 weeks around it, nearest first. &ldquo;Something else&rdquo; searches all your payments.
                 </p>
               )}
-              {props.mode === 'credit' && options.length > 0 && billLeft > 0 && (
-                <p className="text-2xs text-muted mt-2">{`${rupees(covered)} of ${rupees(billLeft)} ticked`}</p>
+              {props.mode === 'credit' && options.length > 0 && (
+                <p className="text-2xs text-muted mt-2">
+                  {nothingLeft ? 'Nothing is left of this bill to share.' : `${rupees(covered)} of ${rupees(billLeft)} ticked`}
+                </p>
               )}
               {failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
               <div className="flex flex-wrap gap-2 mt-4">

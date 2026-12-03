@@ -243,8 +243,9 @@ describe('BillPickerSheet: only what the link can take', () => {
 describe('BillPickerSheet: who paid a share', () => {
   const bill = { txnId: 'b-oct', label: 'Sample Owner', amount: 36000, date: '2026-10-01', category: 'Rent' };
   function showCredit() {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <QueryClientProvider client={client}>
         <BillPickerSheet mode="credit" bill={bill} onClose={jest.fn()} />
       </QueryClientProvider>,
     );
@@ -317,6 +318,36 @@ describe('BillPickerSheet: who paid a share', () => {
     fireEvent.press(box(/flatmate a/i));
     expect(state(/flatmate c/i)).toMatchObject({ disabled: false });
     expect(screen.getByText('₹4,000 of ₹10,000 ticked')).toBeTruthy();
+  });
+
+  it('the done line counts from what was left when linking, though the figures refresh after', async () => {
+    found([fromPerson('in-1', '2026-10-02', 9000, 'flatmate a'), fromPerson('in-2', '2026-10-05', 12000, 'flatmate b')]);
+    linkable.mockResolvedValueOnce([{ id: 'in-1', remaining: 9000 }, { id: 'in-2', remaining: 12000 }, { id: 'b-oct', remaining: 36000 }])
+      // Asked again once the link is in: what is left now.
+      .mockResolvedValue([{ id: 'b-oct', remaining: 15000 }]);
+    linkAll.mockResolvedValue([
+      { creditId: 'in-1', billId: 'b-oct', label: 'flatmate a', date: '2026-10-02', amount: 9000, fromRule: false },
+      { creditId: 'in-2', billId: 'b-oct', label: 'flatmate b', date: '2026-10-05', amount: 12000, fromRule: false },
+    ]);
+    // The real refresh: every money figure, the sheet's own question among them.
+    (invalidateFinancialData as jest.Mock).mockImplementation(() => { void client.invalidateQueries({ queryKey: ['people'] }); });
+    showCredit();
+    fireEvent.press(await screen.findByRole('checkbox', { name: /flatmate b/i }));
+    press('Link 2 shares');
+    expect(await screen.findByText('Your share of the 1 Oct Rent is now ₹15,000.')).toBeTruthy();
+    await waitFor(() => expect(linkable).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Your share of the 1 Oct Rent is now ₹15,000.')).toBeTruthy();
+  });
+
+  it('a bill already all shared says so, ticks nothing and offers no link', async () => {
+    found([fromPerson('in-1', '2026-10-02', 9000, 'flatmate a')]);
+    // The server leaves out a bill a link would refuse: here, one with nothing left.
+    linkable.mockResolvedValue([{ id: 'in-1', remaining: 9000 }]);
+    showCredit();
+    await screen.findByRole('checkbox', { name: /flatmate a/i });
+    expect(screen.getByText('Nothing is left of this bill to share.')).toBeTruthy();
+    expect(state(/flatmate a/i)).toMatchObject({ checked: false, disabled: true });
+    expect(screen.queryByRole('button', { name: /^Link/ })).toBeNull();
   });
 
   it('nothing ticked: no link button', async () => {

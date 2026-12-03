@@ -114,6 +114,22 @@ class PeopleControllerIT extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    /** At most 50 in one call, and no empty id; neither links anything. */
+    @Test
+    void linkSeveralSharesRefusesMoreThanFiftyOrAMissingId() {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        Transaction credit = txn(user, Transaction.Type.INCOME, 1000, "vpa:flatmate.a");
+        String fiftyOne = String.join(",", java.util.Collections.nCopies(51, "\"" + credit.getId() + "\""));
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[" + fiftyOne + "]}")
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[\"" + credit.getId() + "\",null]}")
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        String fifty = String.join(",", java.util.Collections.nCopies(50, "\"" + credit.getId() + "\""));
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[" + fifty + "]}")
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
     @Test
     void anotherUsersTransactionIs404() {
         User owner = createUser();
