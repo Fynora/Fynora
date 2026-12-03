@@ -370,7 +370,7 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                    "$ref": "#/components/schemas/ApiResponsePersonSettingsResponse"
                                 }
                             }
                         }
@@ -3465,6 +3465,36 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/person/relationship-undo": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRelationshipUndo",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RelationshipUndoRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseRelationshipUndoDto"
                                 }
                             }
                         }
@@ -10872,6 +10902,65 @@
                 }
             }
         },
+        "/api/v1/people/person/relationship-preview": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRelationshipPreview",
+                "parameters": [
+                    {
+                        "name": "key",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "relationship",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "SPOUSE",
+                                "PARENT",
+                                "CHILD",
+                                "SIBLING",
+                                "RELATIVE",
+                                "FRIEND",
+                                "FLATMATE",
+                                "COLLEAGUE",
+                                "LANDLORD",
+                                "TUTOR",
+                                "DOCTOR",
+                                "COOK",
+                                "MAID",
+                                "DRIVER",
+                                "GARDENER",
+                                "WATCHMAN",
+                                "DHOBI",
+                                "OTHER"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseRelationshipPreviewDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/of-transaction/{txnId}": {
             "get": {
                 "tags": [
@@ -16500,13 +16589,39 @@
                     },
                     "family": {
                         "type": "boolean"
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    },
+                    "clearRelationship": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "personKey"
                 ]
             },
-            "ApiResponseVoid": {
+            "ApiResponsePersonSettingsResponse": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -16515,7 +16630,9 @@
                     "message": {
                         "type": "string"
                     },
-                    "data": {},
+                    "data": {
+                        "$ref": "#/components/schemas/PersonSettingsResponse"
+                    },
                     "timestamp": {
                         "type": "string",
                         "format": "date-time"
@@ -16529,6 +16646,19 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "PersonSettingsResponse": {
+                "type": "object",
+                "properties": {
+                    "filed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "undoId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },
@@ -17424,6 +17554,32 @@
                     "planCode",
                     "reason"
                 ]
+            },
+            "ApiResponseVoid": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {},
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
             },
             "UpdatePlatformSettingsRequest": {
                 "type": "object",
@@ -20838,6 +20994,83 @@
                     "how",
                     "personKey"
                 ]
+            },
+            "RelationshipUndoRequest": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "undoId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "previousRelationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    }
+                },
+                "required": [
+                    "personKey"
+                ]
+            },
+            "ApiResponseRelationshipUndoDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/RelationshipUndoDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "RelationshipUndoDto": {
+                "type": "object",
+                "properties": {
+                    "restored": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
             },
             "EntryRequest": {
                 "type": "object",
@@ -28589,6 +28822,29 @@
                     },
                     "family": {
                         "type": "boolean"
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
                     }
                 }
             },
@@ -28921,6 +29177,29 @@
                         "items": {
                             "$ref": "#/components/schemas/OpenItemDto"
                         }
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
                     }
                 }
             },
@@ -28944,6 +29223,50 @@
                     "entryId": {
                         "type": "string",
                         "format": "uuid"
+                    }
+                }
+            },
+            "ApiResponseRelationshipPreviewDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/RelationshipPreviewDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "RelationshipPreviewDto": {
+                "type": "object",
+                "properties": {
+                    "categoryName": {
+                        "type": "string"
+                    },
+                    "willFile": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "keptAsSet": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },

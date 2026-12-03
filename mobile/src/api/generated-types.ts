@@ -1188,6 +1188,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/person/relationship-undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleRelationshipUndo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/entries": {
         parameters: {
             query?: never;
@@ -4388,6 +4404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/person/relationship-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleRelationshipPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/of-transaction/{txnId}": {
         parameters: {
             query?: never;
@@ -7167,11 +7199,14 @@ export interface components {
         PersonSettingsRequest: {
             personKey: string;
             family?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            clearRelationship?: boolean;
         };
-        ApiResponseVoid: {
+        ApiResponsePersonSettingsResponse: {
             success?: boolean;
             message?: string;
-            data?: unknown;
+            data?: components["schemas"]["PersonSettingsResponse"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -7179,6 +7214,12 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        PersonSettingsResponse: {
+            /** Format: int32 */
+            filed?: number;
+            /** Format: uuid */
+            undoId?: string;
         };
         PersonNameRequest: {
             personKey: string;
@@ -7492,6 +7533,18 @@ export interface components {
         ChangePlanRequest: {
             planCode: string;
             reason: string;
+        };
+        ApiResponseVoid: {
+            success?: boolean;
+            message?: string;
+            data?: unknown;
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
         };
         UpdatePlatformSettingsRequest: {
             registrationsEnabled?: boolean;
@@ -8738,6 +8791,29 @@ export interface components {
             personKey: string;
             /** @enum {string} */
             how: "CASH" | "LET_GO";
+        };
+        RelationshipUndoRequest: {
+            personKey: string;
+            /** Format: uuid */
+            undoId?: string;
+            /** @enum {string} */
+            previousRelationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+        };
+        ApiResponseRelationshipUndoDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RelationshipUndoDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        RelationshipUndoDto: {
+            /** Format: int32 */
+            restored?: number;
         };
         EntryRequest: {
             /** Format: uuid */
@@ -11640,6 +11716,8 @@ export interface components {
             /** Format: date */
             since?: string;
             family?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
         ApiResponsePaymentPeopleDto: {
             success?: boolean;
@@ -11764,6 +11842,8 @@ export interface components {
             /** Format: uuid */
             paymentTxnId?: string;
             openItems?: components["schemas"]["OpenItemDto"][];
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
         TimelineItem: {
             /** Format: date */
@@ -11774,6 +11854,25 @@ export interface components {
             txnId?: string;
             /** Format: uuid */
             entryId?: string;
+        };
+        ApiResponseRelationshipPreviewDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RelationshipPreviewDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        RelationshipPreviewDto: {
+            categoryName?: string;
+            /** Format: int32 */
+            willFile?: number;
+            /** Format: int32 */
+            keptAsSet?: number;
         };
         ApiResponseListLinkableDto: {
             success?: boolean;
@@ -16345,7 +16444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseVoid"];
+                    "*/*": components["schemas"]["ApiResponsePersonSettingsResponse"];
                 };
             };
         };
@@ -18458,6 +18557,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    peopleRelationshipUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationshipUndoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRelationshipUndoDto"];
                 };
             };
         };
@@ -23880,6 +24003,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePersonDetailDto"];
+                };
+            };
+        };
+    };
+    peopleRelationshipPreview: {
+        parameters: {
+            query: {
+                key: string;
+                relationship: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRelationshipPreviewDto"];
                 };
             };
         };
