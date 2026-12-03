@@ -374,7 +374,11 @@ public class PayeeJoinService {
             this.joins = joins;
             this.names = names;
             List<Transaction> sorted = new ArrayList<>(rows);
-            sorted.sort(Comparator.comparing(Transaction::getTxnDate, Comparator.nullsLast(Comparator.reverseOrder())));
+            // Newest first, ties as People breaks them (saved later, then larger id), so a person is
+            // named from the same payment here as on their page.
+            sorted.sort(Comparator.comparing(Transaction::getTxnDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Transaction::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Transaction::getId, Comparator.nullsLast(Comparator.reverseOrder())));
             for (Transaction t : sorted) {
                 String key = t.getCounterpartyKey();
                 if (!CounterpartyIdentity.identifiesOnePayee(key) || t.getTxnDate() == null) continue;

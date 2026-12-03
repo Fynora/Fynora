@@ -311,6 +311,50 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void whenTheNewestPaymentIsInADeletedAccount_thePersonPageStillShowsEachSpellingOnce() {
+        Transaction a = paid("name:ravi kumar", 1);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        Transaction c = paid("name:ravi k", 2);
+        named(c, "UPI-RAVI K-REF3");
+        joins.join(userId, a.getId(), b.getId(), null);
+        joins.join(userId, c.getId(), b.getId(), null);
+        UUID gone = newAccount(userId);
+        jdbc.update("UPDATE transactions SET account_id = ? WHERE id = ?", gone, a.getId());
+        jdbc.update("UPDATE accounts SET deleted_at = now() WHERE id = ?", gone);
+
+        // Unnamed: the heading is the bank's name, so the list holds every other spelling.
+        PeopleDtos.PersonDetailDto page = people.person(userId, "vpa:ravi.k");
+        assertThat(page.paymentTxnId()).isEqualTo(c.getId());
+        List<String> listed = joins.view(userId, page.paymentTxnId()).joined().stream().map(PayeeJoinDtos.JoinedPayee::label).toList();
+        assertThat(listed).doesNotContain(page.label()).doesNotHaveDuplicates().hasSize(2);
+        // Everywhere else that names the person names them the same way as their page.
+        assertThat(people.personOf(userId, b.getId()).label()).isEqualTo(page.label());
+
+        // Named: the bank name is the spelling the list leaves out.
+        people.renamePerson(userId, new PeopleDtos.PersonNameRequest("vpa:ravi.k", "Bhaiya"));
+        PeopleDtos.PersonDetailDto namedPage = people.person(userId, "vpa:ravi.k");
+        List<String> namedList = joins.view(userId, namedPage.paymentTxnId()).joined().stream().map(PayeeJoinDtos.JoinedPayee::label).toList();
+        assertThat(namedList).doesNotContain(namedPage.bankLabel(), "Bhaiya").hasSize(2);
+    }
+
+    @Test
+    void twoSpellingsPaidOnOneDay_namesThePersonFromTheSamePayment_inThePickerAsOnTheirPage() {
+        Transaction a = paid("name:ravi kumar", 2);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 2);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        joins.join(userId, a.getId(), b.getId(), null);
+        Transaction other = paid("vpa:asha", 4);
+
+        String onTheirPage = people.person(userId, "vpa:ravi.k").label();
+        assertThat(joins.candidates(userId, other.getId(), null))
+                .filteredOn(c -> c.payments() == 2).singleElement()
+                .satisfies(c -> assertThat(c.label()).isEqualTo(onTheirPage));
+    }
+
+    @Test
     void joiningAThirdSpellingJoinsItsWholePerson() {
         Transaction a = paid("name:ravi kumar", 5);
         Transaction b = paid("vpa:ravi.k", 3);
