@@ -143,7 +143,7 @@ Copy (spec §5.1): heading "Who is {name} to you?"; picker grouped Family / Shar
 
 **Files:** the web category-change flow that sends `CategoryScope.SIMILAR` (find via `similarSummary` usage in `frontend/src`), `peopleApi.person`.
 
-- [ ] **Step 1: Failing test:** applying a category with "all similar" to a payment whose person has a service tag and a different category asks "Is {name} still your {tag}?"; Yes keeps the tag; No sends `clearRelationship`; the category change is sent either way; "Only this" never asks.
+- [ ] **Step 1: Failing test:** changing the category of a payment whose person has a service tag (to a category other than the tag's) asks "Is {name} still your {tag}?"; No sends `clearRelationship` and applies the change as chosen (all similar included); Yes keeps the tag and changes only that payment (spec §5.6, Sid 2026-12-03 "Offer to remove tag").
 - [ ] **Step 2–4:** FAIL → implement → PASS (+ lint/typecheck/full vitest).
 - [ ] **Step 5:** Commit `feat(web): ask whether a tag still holds after re-filing its person`. Push, open PR 2.
 

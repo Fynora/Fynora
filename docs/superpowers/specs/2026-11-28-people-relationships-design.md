@@ -212,8 +212,11 @@ Sid chose "tag always wins", which is approach B from §3, replacing §5.2 steps
 - Risk named in §3 ("corpus-wide re-verification") is limited to tagged payees: with no tag the step
   returns nothing and every row takes the same path as before.
 - Drift (§5.4) under B: a future payment follows the tag, so "Yes, still my Cook" plus a different
-  category for all similar payments would be undone by the next import. Settled with Sid before the
-  drift question is built (Task 8).
+  category for all similar payments would be undone by the next import. **Decided (Sid, 2026-12-03:
+  "Offer to remove tag"):** when the customer moves a tag-filed payment to another category, the app
+  asks "Is Ramesh still your Cook?". No removes the tag, and the change applies as the customer chose
+  (all similar included). Yes keeps the tag, and only that payment changes: the tag goes on deciding
+  future payments, so "all similar" is not offered alongside a kept tag.
 
 ## 6. Part C: tags in Quick sort
 
