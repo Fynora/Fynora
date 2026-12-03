@@ -3,10 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { peopleApi, type PersonTimelineItem, type PersonRef } from '../api/endpoints';
-import { Button, FinoraCard, SectionHeader, Skeleton } from '../design-system';
+import { Button, FinoraCard, SectionHeader, Skeleton, useDialogA11y } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import type { SeeAllState } from '../lib/payeePattern';
-import { dayMonth, rupees, serverMessage } from '../lib/people';
+import { dayMonth, rupees, serverMessage, upiRequestUrl } from '../lib/people';
+import { summaryText } from '../lib/personSummary';
+import { handOver } from '../components/people/AskForMoney';
+import { useAuth } from '../context/AuthContext';
 import { trackNavigation } from '../lib/trackNavigation';
 
 /** One line of the history, in the words of the approved loan mockup (and the app's person page). */
@@ -64,6 +67,32 @@ function PersonPage({ personKey }: { personKey: string }) {
   }
 
   const p = personQ.data;
+
+  // The summary to share (people spec Part 10). The pay link needs the user's saved UPI id; with
+  // none saved (or it cannot be read) the summary goes without one, and nothing is asked here. It
+  // carries the user's own notes, which are private: the exact text is shown first, and nothing
+  // leaves until they press Share (Sid 2026-12-03).
+  const { fullName } = useAuth();
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const opening = useRef(false);
+  async function openSummary() {
+    if (!p || opening.current) return;
+    opening.current = true;
+    setShareNotice(null);
+    try {
+      let payUrl: string | null = null;
+      if (p.owedToUser > 0) {
+        const saved = await queryClient.fetchQuery({
+          queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
+        }).catch(() => null);
+        if (saved?.ownUpiId) payUrl = upiRequestUrl(saved.ownUpiId, fullName, p.owedToUser);
+      }
+      setPreview(summaryText(p, payUrl));
+    } finally {
+      opening.current = false;
+    }
+  }
 
   // Rename (people spec Part 8): null while not editing, else what is in the Name field.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
@@ -175,6 +204,12 @@ function PersonPage({ personKey }: { personKey: string }) {
                 Show all payments
               </Link>
             )}
+            {summaryText(p, null) && (
+              <div className="mt-2">
+                <Button size="sm" variant="secondary" onClick={() => void openSummary()}>Share summary</Button>
+                {shareNotice && <p role="status" className="text-xs text-success break-all mt-1">{shareNotice}</p>}
+              </div>
+            )}
             {p.owedToUser !== 0 && (
               // Settling here, any time: Insights only asks after the balance has been open 60 days.
               // "Let it go" is only for what they owe the user (D2).
@@ -258,6 +293,20 @@ function PersonPage({ personKey }: { personKey: string }) {
               </span>
             </label>
           </FinoraCard>
+          {preview && (
+            <SummaryPreview
+              to={p.label}
+              text={preview}
+              hasNotes={(p.openItems ?? []).some((i) => !!i.note)}
+              onClose={() => setPreview(null)}
+              onShare={async () => {
+                // Straight from the press: a browser only opens its share sheet from the click itself.
+                const notice = await handOver(preview, 'summary', p.label);
+                setPreview(null);
+                setShareNotice(notice);
+              }}
+            />
+          )}
           {saved && <p role="status" className="text-success text-xs">{saved}</p>}
           {failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
         </>
@@ -265,3 +314,35 @@ function PersonPage({ personKey }: { personKey: string }) {
     </div>
   );
 }
+
+/** The exact summary, shown before it leaves: it may carry the user's own notes. */
+function SummaryPreview({ to, text, hasNotes, onClose, onShare }: {
+  to: string; text: string; hasNotes: boolean; onClose: () => void; onShare: () => Promise<void>;
+}) {
+  const panelRef = useDialogA11y({ onClose });
+  const canShare = typeof navigator.share === 'function';
+  return (
+    <>
+      <div className="fixed inset-0 bg-black/40 z-30" onClick={onClose} />
+      <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="summary-preview-title"
+          tabIndex={-1}
+          className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-md p-5 pointer-events-auto space-y-3"
+        >
+          <h3 id="summary-preview-title" className="font-semibold text-ink text-sm">{`Share with ${to}`}</h3>
+          <p className="text-sm text-ink whitespace-pre-wrap break-words bg-surface border border-border rounded-lg p-3">{text}</p>
+          {hasNotes && <p className="text-xs text-muted">Your notes on these payments are in it. Check it before you send it.</p>}
+          <div className="flex gap-2">
+            <Button type="button" onClick={() => void onShare()}>{canShare ? 'Share' : 'Copy'}</Button>
+            <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+

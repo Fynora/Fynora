@@ -86,7 +86,13 @@ public final class PeopleDtos {
      *  list of every payment with them (TransactionDto.FilterRequest {@code personOf}); null with none. */
     public record PersonDetailDto(String personKey, String label, BigDecimal owedToUser, LocalDate since,
                                   boolean family, List<TimelineItem> timeline, List<SplitRuleDto> rules,
-                                  String bankLabel, UUID paymentTxnId) {}
+                                  String bankLabel, UUID paymentTxnId, List<OpenItemDto> openItems) {}
+
+    /** What is still open with them, oldest first, on the side the balance is on (spec Part 10, the
+     *  summary to share). {@code left}: how much of it is open; {@code original}: the whole of it.
+     *  {@code kind}: LENT, BORROWED, REPAID, PAID_BACK or LET_GO. {@code note}: the first line of the
+     *  user's own note on its payment, at most 40 characters; null with none. */
+    public record OpenItemDto(LocalDate date, BigDecimal left, BigDecimal original, String kind, String note) {}
 
     public record PersonSettingsRequest(@NotBlank @Size(max = 200) String personKey, boolean family) {}
 

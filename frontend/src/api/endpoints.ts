@@ -1304,6 +1304,20 @@ export interface PersonDetail extends PersonBalance {
   /** Their newest payment, for the list of every payment with them; null with none. An older server
    *  leaves it out, and would list everyone. */
   paymentTxnId?: string | null;
+  /** What is still open with them, oldest first (people Part 10, the summary to share). An older
+   *  server leaves it out. */
+  openItems?: OpenItem[];
+}
+/** One thing still open with a person, on the side the balance is on. */
+export interface OpenItem {
+  date: string;
+  /** How much of it is still open. */
+  left: number;
+  /** The whole of it. */
+  original: number;
+  kind: LoanDirection;
+  /** The first line of the user's own note on its payment, at most 40 characters; null with none. */
+  note: string | null;
 }
 export interface BillShare {
   creditId: string;
@@ -1365,13 +1379,14 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<PersonTimelineItem, GeneratedSchemas['TimelineItem']>,
   FieldsOf<SplitRule, GeneratedSchemas['SplitRuleDto']>,
   FieldsOf<PersonDetail, GeneratedSchemas['PersonDetailDto']>,
+  FieldsOf<OpenItem, GeneratedSchemas['OpenItemDto']>,
   FieldsOf<BillShare, GeneratedSchemas['ShareDto']>,
   FieldsOf<LoanEntry, GeneratedSchemas['EntryDto']>,
   FieldsOf<PersonRef, GeneratedSchemas['PersonRefDto']>,
   FieldsOf<PaymentPeople, GeneratedSchemas['PaymentPeopleDto']>,
   FieldsOf<Linkable, GeneratedSchemas['LinkableDto']>,
   FieldsOf<SpendingAdjustments, GeneratedSchemas['SpendingAdjustmentsDto']>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 export const peopleApi = {

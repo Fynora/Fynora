@@ -37,13 +37,20 @@ public final class PeopleLedger {
     /** How far either side of a credit a split rule looks for its bill (spec §6 A). */
     static final int RULE_WINDOW_DAYS = 14;
 
-    public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of());
+    public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of());
 
     public record Share(UUID creditId, UUID billId, BigDecimal amount, boolean fromRule) {}
 
     /** Positive: the person owes the user. Negative: the user owes them. {@code since}: the oldest
      *  date still open on that side. */
     public record Balance(String personKey, BigDecimal owedToUser, LocalDate since) {}
+
+    /** What is still open of one movement of a balance, on the side the balance is on (spec Part 10).
+     *  {@code left}: how much of it is still open, always positive; {@code original}: the whole
+     *  movement, as the balance counted it. {@code txnId}: its payment, null for one with none.
+     *  {@code kind}: the loan entry's direction that made it (PAID_BACK for the repayment rule). Money
+     *  back closes the oldest first, so the items' {@code left} add up to the balance. */
+    public record OpenItem(LocalDate date, BigDecimal left, BigDecimal original, UUID txnId, String kind) {}
 
     private static final FlowClassifier.FlowDecision SHARE = new FlowClassifier.FlowDecision(
             FlowClassifier.FlowClass.ADJUSTMENT, FlowClassifier.FlowReason.SHARE_OF_BILL);
@@ -57,14 +64,17 @@ public final class PeopleLedger {
     private final Set<UUID> droppedIds;
     private final Map<UUID, FlowClassifier.FlowDecision> creditDecisions;
     private final Map<String, Balance> balances;
+    private final Map<String, List<OpenItem>> openItems;
 
     private PeopleLedger(Map<UUID, BigDecimal> sharedByBillId, Map<UUID, List<Share>> sharesByBillId, Set<UUID> droppedIds,
-                         Map<UUID, FlowClassifier.FlowDecision> creditDecisions, Map<String, Balance> balances) {
+                         Map<UUID, FlowClassifier.FlowDecision> creditDecisions, Map<String, Balance> balances,
+                         Map<String, List<OpenItem>> openItems) {
         this.sharedByBillId = sharedByBillId;
         this.sharesByBillId = sharesByBillId;
         this.droppedIds = droppedIds;
         this.creditDecisions = creditDecisions;
         this.balances = balances;
+        this.openItems = openItems;
     }
 
     /** Bill id -> the total of its shares, never more than the bill. */
@@ -93,6 +103,9 @@ public final class PeopleLedger {
 
     /** By person key; a settled person (balance exactly zero) is absent. */
     public Map<String, Balance> balances() { return balances; }
+
+    /** What is open with a person, oldest first; empty for one who is settled or unknown. */
+    public List<OpenItem> openItems(String personKey) { return openItems.getOrDefault(personKey, List.of()); }
 
     public static PeopleLedger build(Collection<Transaction> rows, Collection<ShareLink> links,
                                      Collection<SplitRule> rules, Collection<LoanEntry> entries,
@@ -195,7 +208,7 @@ public final class PeopleLedger {
             BigDecimal signed = e.getDirection() == LoanEntry.Direction.CASH_SETTLED && e.isCashFromUser()
                     ? amount : signed(e.getDirection(), amount);
             events.add(new Event(e.getPersonKey(), when, signed, cap,
-                    e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId()));
+                    e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId(), e.getDirection().name()));
         }
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : live.get(e.getTxnId());
@@ -213,11 +226,13 @@ public final class PeopleLedger {
             if (!isCredit(t) || t.getCounterpartyKey() == null || !repaymentSenderKeys.contains(t.getCounterpartyKey())) continue;
             if (answered.contains(t.getId()) || decisions.containsKey(t.getId())) continue;
             if (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) continue;
-            events.add(new Event(t.getCounterpartyKey(), t.getTxnDate(), t.getAmount().negate(), Cap.TO_ZERO, false, null));
+            events.add(new Event(t.getCounterpartyKey(), t.getTxnDate(), t.getAmount().negate(), Cap.TO_ZERO, false, t.getId(),
+                    LoanEntry.Direction.PAID_BACK.name()));
         }
 
         Map<UUID, BigDecimal> reclaimed = new HashMap<>();
-        Map<String, Balance> balances = balances(events, reclaimed);
+        Map<String, List<OpenItem>> openItems = new HashMap<>();
+        Map<String, Balance> balances = balances(events, reclaimed, openItems);
 
         // A lent payment let go becomes spending, but only the part that never came back: the rest
         // nets off it the way a share does, so a half-repaid loan let go costs half. Money back marked
@@ -243,7 +258,7 @@ public final class PeopleLedger {
         });
 
         return new PeopleLedger(Map.copyOf(shared), Map.copyOf(sharesByBill), Set.copyOf(dropped),
-                Map.copyOf(decisions), balances);
+                Map.copyOf(decisions), balances, Map.copyOf(openItems));
     }
 
     /**
@@ -280,8 +295,8 @@ public final class PeopleLedger {
     }
 
     /** One movement of a person's balance. {@code letGo}: a let-go entry, on lent payment {@code txnId}
-     *  (null for the part no lent payment carries). */
-    private record Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId) {}
+     *  (null for the part no lent payment carries). {@code kind}: the direction that made it. */
+    private record Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind) {}
 
     private static BigDecimal signed(LoanEntry.Direction direction, BigDecimal a) {
         return switch (direction) {
@@ -297,7 +312,8 @@ public final class PeopleLedger {
      * of the person's -- the part no lent payment carries first, then the newest lent payment's --
      * and {@code reclaimed} gets, per lent payment, how much of its let-go came back.
      */
-    private static Map<String, Balance> balances(List<Event> events, Map<UUID, BigDecimal> reclaimed) {
+    private static Map<String, Balance> balances(List<Event> events, Map<UUID, BigDecimal> reclaimed,
+                                                 Map<String, List<OpenItem>> openItems) {
         Map<String, List<Event>> byPerson = new LinkedHashMap<>();
         for (Event e : events) byPerson.computeIfAbsent(e.personKey(), k -> new ArrayList<>()).add(e);
         Map<String, Balance> out = new LinkedHashMap<>();
@@ -307,7 +323,8 @@ public final class PeopleLedger {
             list.sort(Comparator.comparing(Event::date).thenComparing(e -> e.cap() == Cap.NONE && !e.letGo() ? 0 : 1)
                     .thenComparing(e -> -e.amount().signum()));
             // Open amounts on each side: what they owe the user (+) and what the user owes them (-).
-            Deque<Object[]> open = new ArrayDeque<>(); // {LocalDate date, BigDecimal amount}, one sign at a time
+            // {LocalDate date, BigDecimal amount, Event made it, BigDecimal its amount as counted}, one sign at a time
+            Deque<Object[]> open = new ArrayDeque<>();
             // Let-go seen so far that money back could still take back: {Event, BigDecimal left}.
             List<Object[]> letGoLeft = new ArrayList<>();
             BigDecimal total = BigDecimal.ZERO;
@@ -337,11 +354,13 @@ public final class PeopleLedger {
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }
                     else { open.pollFirst(); rest = sum; }
                 }
-                if (rest.signum() != 0) open.addLast(new Object[]{e.date(), rest});
+                if (rest.signum() != 0) open.addLast(new Object[]{e.date(), rest, e, amount});
             }
             if (total.signum() != 0) {
                 LocalDate since = open.isEmpty() ? null : (LocalDate) open.peekFirst()[0];
                 out.put(person, new Balance(person, total, since));
+                openItems.put(person, open.stream().map(o -> new OpenItem((LocalDate) o[0], ((BigDecimal) o[1]).abs(),
+                        ((BigDecimal) o[3]).abs(), ((Event) o[2]).txnId(), ((Event) o[2]).kind())).toList());
             }
         });
         return Map.copyOf(out);

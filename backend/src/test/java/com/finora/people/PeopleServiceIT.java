@@ -1177,6 +1177,46 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(detail.timeline()).singleElement().satisfies(i -> assertThat(i.kind()).isEqualTo("LENT"));
     }
 
+    /** Part 10: the person page lists what is still open, oldest first, with each payment's note
+     *  (its first line, cut to 40 characters) to say what it was for. */
+    @Test
+    void personDetailListsWhatIsStillOpenWithEachNote() {
+        Transaction dinner = txn(Transaction.Type.EXPENSE, 1000, "vpa:friend.k", null);
+        dinner.setNotes("  Dinner at the   corner place\nsplit four ways");
+        transactionRepository.save(dinner);
+        Transaction cab = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        cab.setTxnDate(month.atDay(9));
+        cab.setNotes("A very long note about the cab ride home from the airport at night");
+        transactionRepository.save(cab);
+        Transaction back = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        back.setTxnDate(month.atDay(12));
+        transactionRepository.save(back);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(dinner.getId(), LoanEntry.Direction.LENT));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(cab.getId(), LoanEntry.Direction.LENT));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK));
+
+        List<PeopleDtos.OpenItemDto> open = people.person(userId, "vpa:friend.k").openItems();
+        assertThat(open).hasSize(2);
+        assertThat(open.get(0).date()).isEqualTo(month.atDay(1));
+        assertThat(open.get(0).left()).isEqualByComparingTo("700");
+        assertThat(open.get(0).original()).isEqualByComparingTo("1000");
+        assertThat(open.get(0).kind()).isEqualTo("LENT");
+        assertThat(open.get(0).note()).isEqualTo("Dinner at the corner place");
+        assertThat(open.get(1).left()).isEqualByComparingTo("500");
+        assertThat(open.get(1).note()).hasSize(40).endsWith("…").startsWith("A very long note about the cab");
+    }
+
+    /** Settled, or never seen: nothing open, an empty list (not null) for the apps to read. */
+    @Test
+    void personDetailOfASettledPersonHasNothingOpen() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        Transaction back = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK));
+        assertThat(people.person(userId, "vpa:friend.k").openItems()).isEmpty();
+        assertThat(people.person(userId, "vpa:nobody.k").openItems()).isEmpty();
+    }
+
     /** "Paid in cash" saved at 1 am in India (7:30 pm the day before in UTC) shows on the person page
      *  under the user's own day; a user whose zone is UTC sees the UTC day. */
     @Test

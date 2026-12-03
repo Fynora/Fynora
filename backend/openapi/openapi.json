@@ -28857,6 +28857,27 @@
                     }
                 }
             },
+            "OpenItemDto": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "left": {
+                        "type": "number"
+                    },
+                    "original": {
+                        "type": "number"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "note": {
+                        "type": "string"
+                    }
+                }
+            },
             "PersonDetailDto": {
                 "type": "object",
                 "properties": {
@@ -28894,6 +28915,12 @@
                     "paymentTxnId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "openItems": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OpenItemDto"
+                        }
                     }
                 }
             },

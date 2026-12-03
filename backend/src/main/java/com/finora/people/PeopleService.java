@@ -456,7 +456,28 @@ public class PeopleService {
         return new PeopleDtos.PersonDetailDto(personKey, labels(userId, Set.of(personKey)).getOrDefault(personKey, "Unknown"),
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
                 familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null,
-                newestPayment(userId, personKey));
+                newestPayment(userId, personKey), openItems(ledger, personKey));
+    }
+
+    /** The longest note a summary line carries: past it, the note is cut and ends in an ellipsis. */
+    static final int SUMMARY_NOTE_MAX = 40;
+
+    private List<PeopleDtos.OpenItemDto> openItems(PeopleLedger ledger, String personKey) {
+        List<PeopleLedger.OpenItem> open = ledger.openItems(personKey);
+        Map<UUID, Transaction> rows = byId(open.stream().map(PeopleLedger.OpenItem::txnId).filter(java.util.Objects::nonNull).toList());
+        return open.stream().map(i -> {
+            Transaction t = i.txnId() == null ? null : rows.get(i.txnId());
+            return new PeopleDtos.OpenItemDto(i.date(), i.left(), i.original(), i.kind(), summaryNote(t == null ? null : t.getNotes()));
+        }).toList();
+    }
+
+    /** A note as a summary line says it: its first line, spaces collapsed, at most {@link #SUMMARY_NOTE_MAX}
+     *  characters; null when there is nothing to say. */
+    static String summaryNote(String notes) {
+        if (notes == null) return null;
+        String line = notes.strip().split("\\R", 2)[0].replaceAll("\\s+", " ").strip();
+        if (line.isEmpty()) return null;
+        return line.length() <= SUMMARY_NOTE_MAX ? line : line.substring(0, SUMMARY_NOTE_MAX - 1).stripTrailing() + "…";
     }
 
     /** A payment's row: whether its person can be tracked, who, and the loan answer already on it. A
