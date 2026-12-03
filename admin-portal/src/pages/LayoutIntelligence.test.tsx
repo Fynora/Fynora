@@ -631,6 +631,40 @@ describe('LayoutIntelligence — layout review queue and profiles', () => {
   });
 });
 
+describe('LayoutIntelligence — the layout\'s column headers (V348)', () => {
+  it('shows a flagged layout\'s headers on its review-queue row', async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry({
+      headers: { names: ['Name', 'Address', 'Date'], unrecognised: ['Name', 'Address'] },
+    })]);
+    renderPage('/layout-intelligence?tab=review');
+
+    const row = (await screen.findByText('FP-1-AAAA0001')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('2 of 3 not recognised')).toBeInTheDocument();
+    expect(within(row).getAllByRole('listitem').map((li) => li.textContent))
+      .toEqual(['Name (not recognised)', 'Address (not recognised)', 'Date']);
+  });
+
+  it('shows the headers on a row a ?layout= link marks', async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry({
+      headers: { names: ['Date', 'Zorb'], unrecognised: ['Zorb'] },
+    })]);
+    renderPage('/layout-intelligence?layout=FP-1-AAAA0001');
+
+    const row = (await screen.findByText('FP-1-AAAA0001')).closest('tr') as HTMLElement;
+    expect(row).toHaveAttribute('aria-current', 'true');
+    expect(within(row).getByText('1 of 2 not recognised')).toBeInTheDocument();
+    expect(within(row).getByRole('list', { name: 'Column headers the reader found' })).toBeInTheDocument();
+  });
+
+  it('shows no header block when no upload recorded them', async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry({ headers: null })]);
+    renderPage('/layout-intelligence?tab=review');
+
+    const row = (await screen.findByText('FP-1-AAAA0001')).closest('tr') as HTMLElement;
+    expect(within(row).queryByRole('list', { name: 'Column headers the reader found' })).not.toBeInTheDocument();
+  });
+});
+
 describe('LayoutIntelligence — opened on one layout (?layout=)', () => {
   it("marks a flagged layout's review-queue row, with links to the latest upload's trace and evidence", async () => {
     vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([
