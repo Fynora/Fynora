@@ -605,5 +605,99 @@ class PeopleLedgerTest {
         item(open.get(0), d(10, 5), "200", "500", repaid.getId(), "REPAID");
         assertThat(owed(l)).isEqualByComparingTo("200");
     }
-}
 
+    // ---- Payee joins (design 2026-12-01, section 6): a joined person is one person ----
+
+    private static final String FRIEND_BY_NAME = "name:friend kumar";
+    private static final String OWNER_BY_NAME = "name:owner b";
+
+    private static com.finora.util.PayeeJoins joined(String payee, String main) {
+        return com.finora.util.PayeeJoins.of(List.of(new com.finora.entity.PayeeJoin(USER, payee, main, null)));
+    }
+
+    private PeopleLedger build(Collection<ShareLink> links, Collection<SplitRule> rules, Collection<LoanEntry> entries,
+                               Set<String> repaymentKeys, com.finora.util.PayeeJoins joins) {
+        return PeopleLedger.build(rows, links, rules, entries, repaymentKeys, com.finora.util.UserZone.DEFAULT, joins);
+    }
+
+    private static LoanEntry entryFor(String key, Transaction t, LoanEntry.Direction dir, int amount) {
+        return new LoanEntry(USER, key, t == null ? null : t.getId(), dir, BigDecimal.valueOf(amount));
+    }
+
+    @Test
+    void aJoinedPersonHasOneBalance_lentUnderOneSpellingPaidBackFromTheOther() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 1000, d(9, 1), FRIEND_BY_NAME, null);
+        Transaction back = row(Transaction.Type.INCOME, 1000, d(9, 5), FRIEND, null);
+        List<LoanEntry> entries = List.of(entryFor(FRIEND_BY_NAME, lent, LoanEntry.Direction.LENT, 1000),
+                entryFor(FRIEND, back, LoanEntry.Direction.PAID_BACK, 1000));
+
+        // Apart, the money back meets nothing owed under its own spelling, and the loan stays open.
+        assertThat(build(List.of(), List.of(), entries, Set.of()).balances()).containsOnlyKeys(FRIEND_BY_NAME);
+        assertThat(build(List.of(), List.of(), entries, Set.of(), joined(FRIEND_BY_NAME, FRIEND)).balances()).isEmpty();
+    }
+
+    @Test
+    void theZeroCapAppliesToTheJoinedPerson() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 1000, d(9, 1), FRIEND_BY_NAME, null);
+        row(Transaction.Type.INCOME, 600, d(9, 3), FRIEND, null);
+        row(Transaction.Type.INCOME, 600, d(9, 4), FRIEND, null);
+        List<LoanEntry> entries = List.of(entryFor(FRIEND_BY_NAME, lent, LoanEntry.Direction.LENT, 1000));
+
+        PeopleLedger l = build(List.of(), List.of(), entries, Set.of(FRIEND), joined(FRIEND_BY_NAME, FRIEND));
+
+        // "Always pays me back" from either spelling closes the loan, and no further.
+        assertThat(l.balances()).isEmpty();
+        assertThat(build(List.of(), List.of(), entries, Set.of(FRIEND)).balances().get(FRIEND_BY_NAME).owedToUser())
+                .isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void aSplitRuleOnOneSpellingCoversTheOthersCreditOnce() {
+        Transaction bill = bill(3000, d(9, 1));
+        Transaction credit = row(Transaction.Type.INCOME, 1000, d(9, 2), "name:flatmate a", RENT);
+
+        PeopleLedger l = build(List.of(), List.of(rentRule()), List.of(), Set.of(), joined("name:flatmate a", FLATMATE));
+
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("1000");
+        assertThat(l.sharesOf(bill.getId())).singleElement().extracting(PeopleLedger.Share::creditId).isEqualTo(credit.getId());
+        assertThat(build(List.of(), List.of(rentRule()), List.of(), Set.of()).sharedByBillId()).isEmpty();
+    }
+
+    @Test
+    void aSplitRulesBillPayeeMatchesEitherSpelling() {
+        Transaction bill = row(Transaction.Type.EXPENSE, 3000, d(9, 1), OWNER_BY_NAME, RENT);
+        share(1000, d(9, 2));
+
+        PeopleLedger l = build(List.of(), List.of(rentRule()), List.of(), Set.of(), joined(OWNER_BY_NAME, OWNER));
+
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void aThreeKeyChainIsOnePerson() {
+        Transaction a = row(Transaction.Type.EXPENSE, 300, d(9, 1), "name:friend k", null);
+        Transaction b = row(Transaction.Type.EXPENSE, 200, d(9, 2), FRIEND_BY_NAME, null);
+        List<LoanEntry> entries = List.of(entryFor("name:friend k", a, LoanEntry.Direction.LENT, 300),
+                entryFor(FRIEND_BY_NAME, b, LoanEntry.Direction.LENT, 200),
+                entryFor(FRIEND, null, LoanEntry.Direction.CASH_SETTLED, 100));
+        var chain = com.finora.util.PayeeJoins.of(List.of(
+                new com.finora.entity.PayeeJoin(USER, "name:friend k", FRIEND_BY_NAME, null),
+                new com.finora.entity.PayeeJoin(USER, FRIEND_BY_NAME, FRIEND, null)));
+
+        PeopleLedger l = build(List.of(), List.of(), entries, Set.of(), chain);
+
+        assertThat(l.balances()).containsOnlyKeys(FRIEND);
+        assertThat(l.balances().get(FRIEND).owedToUser()).isEqualByComparingTo("400");
+        assertThat(l.balances().get(FRIEND).since()).isEqualTo(d(9, 1));
+        assertThat(l.openItems(FRIEND)).hasSize(2);
+    }
+
+    @Test
+    void noJoinsReadsExactlyAsBefore() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 1000, d(9, 1), FRIEND, null);
+        List<LoanEntry> entries = List.of(entryFor(FRIEND, lent, LoanEntry.Direction.LENT, 1000));
+
+        assertThat(build(List.of(), List.of(), entries, Set.of(), com.finora.util.PayeeJoins.NONE).balances())
+                .isEqualTo(build(List.of(), List.of(), entries, Set.of()).balances());
+    }
+}

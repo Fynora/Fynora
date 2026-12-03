@@ -1,0 +1,301 @@
+package com.finora.payee;
+
+import com.finora.AbstractIntegrationTest;
+import com.finora.entity.Account;
+import com.finora.entity.LoanEntry;
+import com.finora.entity.Transaction;
+import com.finora.entity.User;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
+import com.finora.people.PeopleDtos;
+import com.finora.people.PeopleService;
+import com.finora.repository.AccountRepository;
+import com.finora.repository.TransactionRepository;
+import com.finora.repository.UserRepository;
+import com.finora.util.CounterpartyType;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Payee joins design, sections 5, 7 and 8: making, previewing and undoing a join. */
+class PayeeJoinServiceIT extends AbstractIntegrationTest {
+
+    @Autowired private PayeeJoinService joins;
+    @Autowired private PeopleService people;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private UserRepository userRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private TransactionRepository transactionRepository;
+
+    private UUID userId;
+    private UUID accountId;
+    private final LocalDate today = LocalDate.now(com.finora.util.UserZone.DEFAULT);
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(joins, "offered", true);
+        userId = newUser();
+        accountId = newAccount(userId);
+    }
+
+    @AfterEach
+    void switchOff() {
+        ReflectionTestUtils.setField(joins, "offered", false);
+    }
+
+    private UUID newUser() {
+        User u = new User();
+        u.setEmail("payee-join-" + UUID.randomUUID() + "@example.com");
+        u.setPasswordHash("not-used");
+        u.setFullName("Payee Join User");
+        return userRepository.save(u).getId();
+    }
+
+    private UUID newAccount(UUID owner) {
+        Account a = new Account();
+        a.setUserId(owner);
+        a.setName("Join Savings");
+        a.setAccountType(Account.Type.SAVINGS);
+        a.setBalance(BigDecimal.valueOf(100000));
+        return accountRepository.save(a).getId();
+    }
+
+    private Transaction txn(Transaction.Type type, int amount, String key, CounterpartyType who, int daysAgo) {
+        Transaction t = new Transaction();
+        t.setUserId(userId);
+        t.setAccountId(accountId);
+        t.setTxnType(type);
+        t.setAmount(BigDecimal.valueOf(amount));
+        t.setTxnDate(today.minusDays(daysAgo));
+        t.setDescription("UPI " + key);
+        t.setCounterpartyKey(key);
+        t.setCounterpartyType(who);
+        t.setSource(Transaction.Source.MANUAL);
+        return transactionRepository.save(t);
+    }
+
+    private Transaction paid(String key, int daysAgo) {
+        return txn(Transaction.Type.EXPENSE, 100, key, CounterpartyType.PERSON, daysAgo);
+    }
+
+    private void named(Transaction t, String narration) {
+        jdbc.update("UPDATE transactions SET description = ? WHERE id = ?", narration, t.getId());
+    }
+
+    private int joinRows() {
+        return jdbc.queryForObject("SELECT count(*) FROM payee_joins WHERE user_id = ?", Integer.class, userId);
+    }
+
+    private static ErrorCode codeOf(Throwable t) { return ((ApiException) t).getCode(); }
+
+    @Test
+    void joinsAndUndoes() {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+
+        PayeeJoinDtos.JoinDto made = joins.join(userId, a.getId(), b.getId(), null);
+
+        assertThat(jdbc.queryForMap("SELECT payee_key, main_key FROM payee_joins WHERE id = ?", made.id()))
+                .containsEntry("payee_key", "name:ravi kumar").containsEntry("main_key", "vpa:ravi.k");
+        assertThat(joins.view(userId, b.getId()).joined()).singleElement()
+                .satisfies(j -> assertThat(j.id()).isEqualTo(made.id()));
+
+        joins.undo(userId, made.id());
+
+        assertThat(joinRows()).isZero();
+    }
+
+    @Test
+    void theWhoAnswerIsKeptOnTheJoin() {
+        Transaction a = txn(Transaction.Type.EXPENSE, 100, "name:asha store", CounterpartyType.UNKNOWN, 5);
+        Transaction b = txn(Transaction.Type.EXPENSE, 100, "vpa:ashastore", CounterpartyType.BUSINESS, 3);
+
+        PayeeJoinDtos.JoinPreview preview = joins.preview(userId, a.getId(), b.getId());
+        assertThat(preview.askWho()).isTrue();
+        assertThat(preview.suggestedType()).isEqualTo(CounterpartyType.BUSINESS);
+
+        joins.join(userId, a.getId(), b.getId(), CounterpartyType.BUSINESS);
+
+        assertThat(jdbc.queryForObject("SELECT who_type FROM payee_joins WHERE user_id = ?", String.class, userId)).isEqualTo("BUSINESS");
+    }
+
+    @Test
+    void theWhoQuestionIsNotAskedWhenBothShowTheSameType() {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+
+        assertThat(joins.preview(userId, a.getId(), b.getId()).askWho()).isFalse();
+    }
+
+    @Test
+    void thePreviewShowsTheJoinedBalanceFromTheLedger_notASum() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 1000, "name:ravi kumar", CounterpartyType.PERSON, 10);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        Transaction back = txn(Transaction.Type.INCOME, 400, "vpa:ravi.k", CounterpartyType.PERSON, 5);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK));
+
+        PayeeJoinDtos.JoinPreview preview = joins.preview(userId, lent.getId(), back.getId());
+
+        // Apart, the money back meets nothing owed under its own spelling; joined, it pays off 400.
+        assertThat(preview.balancesNow()).singleElement().satisfies(b -> assertThat(b.owedToUser()).isEqualByComparingTo("1000"));
+        assertThat(preview.balanceJoined()).isEqualByComparingTo("600");
+        assertThat(joinRows()).isZero();
+    }
+
+    @Test
+    void thePreviewNamesWhatChanges() {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+        people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest("name:ravi kumar", true));
+        people.renamePerson(userId, new PeopleDtos.PersonNameRequest("vpa:ravi.k", "Ravi"));
+
+        PayeeJoinDtos.JoinPreview preview = joins.preview(userId, a.getId(), b.getId());
+
+        assertThat(preview.payments()).isEqualTo(2);
+        assertThat(preview.notes()).anyMatch(n -> n.contains("family")).anyMatch(n -> n.contains("Ravi"));
+    }
+
+    @Test
+    void aWeakKeyIsRefused() {
+        Transaction weak = paid("cut:ravi", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+
+        assertThatThrownBy(() -> joins.join(userId, weak.getId(), b.getId(), null)).satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_NOT_ONE_PAYEE));
+        assertThatThrownBy(() -> joins.join(userId, b.getId(), weak.getId(), null)).satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_NOT_ONE_PAYEE));
+        assertThat(joinRows()).isZero();
+    }
+
+    @Test
+    void aPaymentOnADeletedAccountOrOfAnotherCustomerIsNotFound() {
+        Transaction b = paid("vpa:ravi.k", 3);
+        UUID otherUser = newUser();
+        UUID otherAccount = newAccount(otherUser);
+        Transaction theirs = paid("name:ravi kumar", 5);
+        jdbc.update("UPDATE transactions SET user_id = ?, account_id = ? WHERE id = ?", otherUser, otherAccount, theirs.getId());
+        Transaction gone = paid("name:ravi k", 4);
+        UUID deadAccount = newAccount(userId);
+        jdbc.update("UPDATE transactions SET account_id = ? WHERE id = ?", deadAccount, gone.getId());
+        jdbc.update("UPDATE accounts SET deleted_at = now() WHERE id = ?", deadAccount);
+
+        assertThatThrownBy(() -> joins.join(userId, theirs.getId(), b.getId(), null)).satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+        assertThatThrownBy(() -> joins.join(userId, gone.getId(), b.getId(), null)).satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+        assertThat(joinRows()).isZero();
+    }
+
+    @Test
+    void joiningAPayeeToItselfIsRefused() {
+        Transaction a = paid("vpa:ravi.k", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+
+        assertThatThrownBy(() -> joins.join(userId, a.getId(), b.getId(), null)).satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PAYEE_JOIN_SAME_PAYEE));
+    }
+
+    @Test
+    void aSecondTapAndTheOppositeJoinChangeNothing() {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+
+        joins.join(userId, a.getId(), b.getId(), null);
+        PayeeJoinDtos.JoinDto again = joins.join(userId, a.getId(), b.getId(), null);
+        PayeeJoinDtos.JoinDto opposite = joins.join(userId, b.getId(), a.getId(), null);
+
+        assertThat(again.alreadyJoined()).isTrue();
+        assertThat(opposite.alreadyJoined()).isTrue();
+        assertThat(joinRows()).isEqualTo(1);
+    }
+
+    @Test
+    void twoOppositeJoinsAtOnceLeaveOneJoinAndNoLoop() throws Exception {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> one = pool.submit(() -> { start.await(); return joins.join(userId, a.getId(), b.getId(), null); });
+            Future<?> two = pool.submit(() -> { start.await(); return joins.join(userId, b.getId(), a.getId(), null); });
+            start.countDown();
+            one.get();
+            two.get();
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(joinRows()).isEqualTo(1);
+    }
+
+    @Test
+    void joiningAThirdSpellingJoinsItsWholePerson() {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+        Transaction c = paid("name:ravi k", 2);
+        joins.join(userId, a.getId(), b.getId(), null);
+
+        joins.join(userId, c.getId(), a.getId(), null);
+
+        assertThat(people.person(userId, "name:ravi k").personKey()).isEqualTo("vpa:ravi.k");
+        assertThat(joinRows()).isEqualTo(2);
+    }
+
+    @Test
+    void nothingIsOfferedOrSavedWhileTheSwitchIsOff() {
+        ReflectionTestUtils.setField(joins, "offered", false);
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+
+        assertThat(joins.view(userId, a.getId()).joinsOffered()).isFalse();
+        assertThatThrownBy(() -> joins.join(userId, a.getId(), b.getId(), null)).satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PAYEE_JOINS_OFF));
+        assertThat(joinRows()).isZero();
+    }
+
+    @Test
+    void candidatesAreTheOtherClearPayees_newestFirst_searchable() {
+        Transaction a = paid("name:ravi kumar", 9);
+        Transaction ravi = paid("vpa:ravi.k", 3);
+        paid("vpa:ravi.k", 6);
+        Transaction asha = paid("name:asha verma", 1);
+        Transaction weak = paid("cut:somebody", 2);
+        named(ravi, "UPI/Ravi K/ravi.k@ybl/1");
+        named(asha, "UPI/Asha Verma/asha@ybl/2");
+        named(weak, "UPI/Some Body/somebody/3");
+
+        assertThat(joins.candidates(userId, a.getId(), null)).extracting(PayeeJoinDtos.JoinCandidate::label)
+                .containsExactly("Asha Verma", "Ravi K");
+        assertThat(joins.candidates(userId, a.getId(), null)).filteredOn(c -> c.label().equals("Ravi K"))
+                .singleElement().satisfies(c -> {
+                    assertThat(c.payments()).isEqualTo(2);
+                    assertThat(c.anchorTxnId()).isEqualTo(ravi.getId());
+                });
+        assertThat(joins.candidates(userId, a.getId(), "rAvI")).extracting(PayeeJoinDtos.JoinCandidate::label).containsExactly("Ravi K");
+    }
+
+    @Test
+    void undoAfterACashSettlementWhileJoinedShowsBothBalancesFirst() {
+        Transaction lent = paid("name:ravi kumar", 10);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        Transaction b = paid("vpa:ravi.k", 3);
+        PayeeJoinDtos.JoinDto made = joins.join(userId, lent.getId(), b.getId(), null);
+        people.settle(userId, new PeopleDtos.SettleRequest("vpa:ravi.k", PeopleDtos.SettleHow.CASH));
+
+        PayeeJoinDtos.JoinUndoPreview undo = joins.undoPreview(userId, made.id());
+
+        // Apart again, the loan is open under its own spelling, and the cash stays with the main one,
+        // where it closes nothing (cash closes what is owed, never more).
+        assertThat(undo.balancesAfter()).extracting(PayeeJoinDtos.JoinBalance::owedToUser)
+                .usingElementComparator(BigDecimal::compareTo).containsExactlyInAnyOrder(new BigDecimal("100"), BigDecimal.ZERO);
+        assertThat(undo.notes()).anyMatch(n -> n.contains("cash"));
+    }
+}

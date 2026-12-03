@@ -22,17 +22,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class PayeeKeyCarryGuardIT extends AbstractIntegrationTest {
 
-    private static final Map<String, String> KNOWN = new TreeMap<>(Map.of(
-            "sender_inflow_rules.counterparty_key", "carried: SenderInflowRuleRepository.carryToNewKey",
-            "user_merchant_category_resolution.counterparty_key", "carried: UserMerchantCategoryResolutionRepository.carryToNewKey",
-            "user_counterparty_answers.counterparty_key", "carried: PayeeKeyCarry.answer",
-            "person_settings.person_key", "carried: PayeeKeyCarry.settings",
-            "loan_entries.person_key", "carried: PayeeKeyCarry.loansOfPayment and theRestOnceEmpty",
-            "split_rules.sender_key", "carried: PayeeKeyCarry.theRestOnceEmpty",
-            "split_rules.bill_payee_key", "carried: PayeeKeyCarry.theRestOnceEmpty",
-            "transactions.counterparty_key", "exempt: the row the sweep re-keys",
-            "counterparty_category_observation.counterparty_key",
-            "exempt: a vote in the corpus all customers share, under the key the bank's narration gave"));
+    private static final Map<String, String> KNOWN = new TreeMap<>(Map.ofEntries(
+            Map.entry("sender_inflow_rules.counterparty_key", "carried: SenderInflowRuleRepository.carryToNewKey"),
+            Map.entry("user_merchant_category_resolution.counterparty_key", "carried: UserMerchantCategoryResolutionRepository.carryToNewKey"),
+            Map.entry("user_counterparty_answers.counterparty_key", "carried: PayeeKeyCarry.answer"),
+            Map.entry("person_settings.person_key", "carried: PayeeKeyCarry.settings"),
+            Map.entry("loan_entries.person_key", "carried: PayeeKeyCarry.loansOfPayment and theRestOnceEmpty"),
+            Map.entry("split_rules.sender_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
+            Map.entry("split_rules.bill_payee_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
+            Map.entry("payee_joins.payee_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
+            Map.entry("payee_joins.main_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
+            Map.entry("transactions.counterparty_key", "exempt: the row the sweep re-keys"),
+            Map.entry("counterparty_category_observation.counterparty_key", "exempt: a vote in the corpus all customers share, under the key the bank's narration gave")));
 
     @Autowired private JdbcTemplate jdbc;
 

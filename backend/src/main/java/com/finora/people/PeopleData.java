@@ -30,15 +30,19 @@ public class PeopleData {
     public record LoanEntryExport(String personKey, UUID transactionId, LoanEntry.Direction direction,
                                   BigDecimal amount, Instant createdAt, boolean cashFromUser) {}
     public record PersonExport(String personKey, boolean family, String displayName) {}
+    /** "{@code payeeKey} is the same payee as {@code mainKey}" (payee joins, V346). */
+    public record JoinExport(String payeeKey, String mainKey, String whoType, Instant createdAt) {}
 
     /** shared_payments.json. */
     public record PeopleExport(List<ShareExport> shares, List<SplitRuleExport> splitRules,
-                               List<LoanEntryExport> loanEntries, List<PersonExport> people, String ownUpiId) {
-        public static final PeopleExport EMPTY = new PeopleExport(List.of(), List.of(), List.of(), List.of(), null);
+                               List<LoanEntryExport> loanEntries, List<PersonExport> people, String ownUpiId,
+                               List<JoinExport> joins) {
+        public static final PeopleExport EMPTY = new PeopleExport(List.of(), List.of(), List.of(), List.of(), null, List.of());
 
         /** The manifest's row count. */
         public int size() {
-            return shares.size() + splitRules.size() + loanEntries.size() + people.size() + (ownUpiId == null ? 0 : 1);
+            return shares.size() + splitRules.size() + loanEntries.size() + people.size() + (ownUpiId == null ? 0 : 1)
+                    + joins.size();
         }
     }
 
@@ -47,9 +51,12 @@ public class PeopleData {
     private final LoanEntryRepository loanEntries;
     private final PersonSettingRepository personSettings;
     private final PeoplePreferenceRepository preferences;
+    private final com.finora.repository.PayeeJoinRepository joins;
 
     public PeopleData(ShareLinkRepository shares, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
-                            PersonSettingRepository personSettings, PeoplePreferenceRepository preferences) {
+                            PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
+                            com.finora.repository.PayeeJoinRepository joins) {
+        this.joins = joins;
         this.shares = shares;
         this.splitRules = splitRules;
         this.loanEntries = loanEntries;
@@ -63,6 +70,7 @@ public class PeopleData {
         loanEntries.deleteByUserId(userId);
         personSettings.deleteByUserId(userId);
         preferences.deleteByUserId(userId);
+        joins.deleteByUserId(userId);
     }
 
     public PeopleExport exportFor(UUID userId) {
@@ -77,6 +85,9 @@ public class PeopleData {
                                 e.getCreatedAt(), e.isCashFromUser())).toList(),
                 personSettings.findByUserId(userId).stream()
                         .map(p -> new PersonExport(p.getPersonKey(), p.isFamily(), p.getDisplayName())).toList(),
-                preferences.findById(userId).map(PeoplePreference::getOwnUpiId).orElse(null));
+                preferences.findById(userId).map(PeoplePreference::getOwnUpiId).orElse(null),
+                joins.findByUserId(userId).stream()
+                        .map(j -> new JoinExport(j.getPayeeKey(), j.getMainKey(),
+                                j.getWhoType() == null ? null : j.getWhoType().name(), j.getCreatedAt())).toList());
     }
 }

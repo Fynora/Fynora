@@ -655,6 +655,33 @@ class PeopleServiceIT extends AbstractIntegrationTest {
                 .doesNotContain("\u0930\u093E\u0939\u0941\u0932").contains("rent");
     }
 
+    /** Payee joins design, section 5: joins are the customer's data, exported and purged with People. */
+    @Test
+    void joinsAreExportedAndPurged() {
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, 'vpa:two.k', 'vpa:rahul.k')", userId);
+
+        assertThat(peopleData.exportFor(userId).joins())
+                .singleElement().satisfies(j -> {
+                    assertThat(j.payeeKey()).isEqualTo("vpa:two.k");
+                    assertThat(j.mainKey()).isEqualTo("vpa:rahul.k");
+                });
+
+        transactions.executeWithoutResult(tx -> peopleData.deleteByUserId(userId));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payee_joins WHERE user_id = ?", Integer.class, userId)).isZero();
+    }
+
+    @Autowired private com.finora.service.ChangeStampService changeStamps;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
+
+    @Test
+    void aJoinMovesTheChangeStamp() {
+        var before = changeStamps.stampFor(userId);
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, 'vpa:two.k', 'vpa:rahul.k')", userId);
+
+        assertThat(changeStamps.stampFor(userId)).isNotEqualTo(before);
+    }
+
     @Test
     void exportCarriesTheName() {
         rename("vpa:rahul.k", "Rahul");

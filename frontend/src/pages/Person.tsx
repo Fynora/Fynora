@@ -9,6 +9,7 @@ import type { SeeAllState } from '../lib/payeePattern';
 import { dayMonth, rupees, serverMessage, upiRequestUrl } from '../lib/people';
 import { summaryText } from '../lib/personSummary';
 import { handOver } from '../components/people/AskForMoney';
+import PayeeJoin from '../components/people/PayeeJoin';
 import { useAuth } from '../context/AuthContext';
 import { trackNavigation } from '../lib/trackNavigation';
 
@@ -275,6 +276,13 @@ function PersonPage({ personKey }: { personKey: string }) {
                 })}
               </ul>
             </FinoraCard>
+          )}
+
+          {/* Payee joins: one person the bank prints two ways. Shown only while the server offers it. */}
+          {p.paymentTxnId && (
+            <div className="px-1">
+              <PayeeJoin txnId={p.paymentTxnId} subject="person" />
+            </div>
           )}
 
           <FinoraCard>
