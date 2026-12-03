@@ -9,6 +9,7 @@ import { EntityDrawer } from '../components/EntityDrawer';
 import { Pagination } from '../components/Pagination';
 import { PasswordInput } from '../components/PasswordInput';
 import { RequirePermission } from '../components/ProtectedRoute';
+import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useNotify } from '../context/NotificationContext';
 import { adminStatementAnalysisApi, adminAnalysisRunApi } from '../api/endpoints';
@@ -220,6 +221,33 @@ function AnalysisDetailPanel({ reference }: { reference: string }) {
           mono
           note={analysis.layoutFingerprint ? undefined : 'The file failed before its design could be identified — a PDF with the wrong password never gets that far.'}
         />
+        {analysis.tableHeaders !== undefined && (
+          <div className="px-4 py-2.5">
+            <div className="flex items-center gap-3 mb-1.5">
+              <span className="text-sm text-muted flex-1">Column headers the reader found</span>
+              <span className="text-sm text-ink">
+                {analysis.tableHeaders.length === 0
+                  ? 'None recorded'
+                  : unrecognisedSummary(analysis.tableHeaders, analysis.unrecognisedHeaders)}
+              </span>
+            </div>
+            {analysis.tableHeaders.length === 0 ? (
+              <p className="text-xs text-muted">
+                The reader located no table or stopped before recording one, the upload is older than
+                this record, or its account was deleted.
+              </p>
+            ) : (
+              <>
+                <TableHeaderNames names={analysis.tableHeaders} unrecognised={analysis.unrecognisedHeaders} />
+                <p className="text-xs text-muted mt-1.5">
+                  What the reader took for column headers, in reading order, each name once across
+                  every table it located. Mostly unrecognised names on a failed read usually mean it
+                  picked the wrong row.
+                </p>
+              </>
+            )}
+          </div>
+        )}
         <DetailRow label="File type" value={analysis.sourceFormat ?? '—'} />
         {failed && <DetailRow label="Failure code" value={analysis.failureCode ?? '—'} mono />}
         {refused && <DetailRow label="Refusal code" value={analysis.failureCode ?? '—'} mono />}

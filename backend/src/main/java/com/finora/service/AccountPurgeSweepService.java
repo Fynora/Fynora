@@ -145,11 +145,13 @@ import java.util.UUID;
  * <h2>Anonymized, not deleted: {@code statement_analysis_sessions}</h2>
  * Has a {@code user_id} column but deliberately no foreign key (see {@code
  * V59__statement_analysis_sessions.sql}'s own comment): the layout-intelligence evidence itself
- * should outlive the account that produced it. But two of its other columns are not evidence, they
- * are personal -- {@code file_name} is literally the name of the file the user uploaded, and {@code
- * failure_detail} can hold a fragment of the document that defeated the parser (see {@link
+ * should outlive the account that produced it. But some of its other columns are not evidence, they
+ * are personal -- {@code file_name} is literally the name of the file the user uploaded, {@code
+ * failure_detail} can hold a fragment of the document that defeated the parser, and {@code
+ * table_headers_json} (V348) is whatever row the reader took for a header, which on a misread file
+ * can be any line of it (see {@link
  * com.finora.imports.analysis.StatementAnalysisSessionRepository#anonymizeByUserId} for the exact
- * columns cleared). Deleting the row would defeat the reason for collecting it; leaving those two
+ * columns cleared). Deleting the row would defeat the reason for collecting it; leaving those
  * columns populated would defeat "all your data" in the deletion confirmation email. Anonymized in
  * place, same pattern as {@code accounts} below.
  *
@@ -1092,7 +1094,7 @@ public class AccountPurgeSweepService {
             // layout_upload_blanked_copies (V313) cascade off import_jobs the same way.
 
             // Evidence outlives the account (no FK, by design -- see this class's own doc on why),
-            // but two of its columns aren't evidence, they're personal. See
+            // but some of its columns aren't evidence, they're personal. See
             // StatementAnalysisSessionRepository.anonymizeByUserId's own doc for exactly what's
             // cleared and why the rest is left alone.
             statementAnalysisSessionRepository.anonymizeByUserId(userId);

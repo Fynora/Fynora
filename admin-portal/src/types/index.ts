@@ -1458,6 +1458,12 @@ export interface StatementAnalysisDto {
   reviewOfferClient: string | null;
   /** Backend V343: the same file was then queued with its password kept. */
   reviewOfferAcceptedAt: string | null;
+  /** Backend V348: the column headers of the table(s) the reader located, in reading order -- the
+   *  names the fingerprint is hashed from. Empty when no table was located, on rows before V348,
+   *  and after the account was deleted. Optional: a server from before V348 does not send it. */
+  tableHeaders?: string[];
+  /** Those of tableHeaders no column hint recognises. */
+  unrecognisedHeaders?: string[];
 }
 
 export interface StatementAnalysisDetailDto {
@@ -2165,6 +2171,15 @@ export interface RegistryEntry {
    *  the newest that raised a reason), checked as the copy itself would before reading anything. Only
    *  the review queue fills it; absent or null elsewhere, meaning not checked. */
   reviewCopy?: ReviewCopyAvailability | null;
+  /** Backend V348: the layout's column headers, from its newest upload that recorded them, and those
+   *  no column hint recognises. Only the review queue fills it; null when no upload recorded them. */
+  headers?: LayoutHeaders | null;
+}
+
+/** A layout's column headers (backend V348), and those no column hint recognises. */
+export interface LayoutHeaders {
+  names: string[];
+  unrecognised: string[];
 }
 
 /** Why no blanked copy can be made, as a code. CUSTOMER_STOPPED does not say which customer choice

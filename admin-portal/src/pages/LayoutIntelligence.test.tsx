@@ -630,3 +630,25 @@ describe('LayoutIntelligence — layout review queue and profiles', () => {
     await waitFor(() => expect(adminLayoutRegistryApi.returnToAutomatic).toHaveBeenCalled());
   });
 });
+
+describe('LayoutIntelligence — the layout\'s column headers (V348)', () => {
+  it('shows a flagged layout\'s headers on its review-queue row', async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry({
+      headers: { names: ['Name', 'Address', 'Date'], unrecognised: ['Name', 'Address'] },
+    })]);
+    renderPage('/layout-intelligence?tab=review');
+
+    const row = (await screen.findByText('FP-1-AAAA0001')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('2 of 3 not recognised')).toBeInTheDocument();
+    expect(within(row).getAllByRole('listitem').map((li) => li.textContent))
+      .toEqual(['Name (not recognised)', 'Address (not recognised)', 'Date']);
+  });
+
+  it('shows no header block when no upload recorded them', async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry({ headers: null })]);
+    renderPage('/layout-intelligence?tab=review');
+
+    const row = (await screen.findByText('FP-1-AAAA0001')).closest('tr') as HTMLElement;
+    expect(within(row).queryByRole('list', { name: 'Column headers the reader found' })).not.toBeInTheDocument();
+  });
+});

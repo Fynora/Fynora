@@ -616,3 +616,50 @@ describe('LayoutStudio', () => {
     });
   });
 });
+
+describe('LayoutStudio column headers (V348)', () => {
+  it('shows the headers the reader found, marking the ones no hint recognises', async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminStatementAnalysisApi.byReference).mockResolvedValue({
+      ...DETAIL,
+      analysis: {
+        ...PARSED,
+        tableHeaders: ['Date', 'Customer Name', 'Branch', 'Balance'],
+        unrecognisedHeaders: ['Customer Name', 'Branch'],
+      },
+    });
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'SA-20260806-0145' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText('Column headers the reader found')).toBeInTheDocument();
+    expect(within(drawer).getByText('2 of 4 not recognised')).toBeInTheDocument();
+    const list = within(drawer).getByRole('list', { name: 'Column headers the reader found' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual(
+      ['Date', 'Customer Name (not recognised)', 'Branch (not recognised)', 'Balance']);
+  });
+
+  it('says none were recorded when the server sent an empty list', async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminStatementAnalysisApi.byReference).mockResolvedValue({
+      ...ENCRYPTED_DETAIL, analysis: { ...LOCKED, tableHeaders: [], unrecognisedHeaders: [] },
+    });
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'SA-20260806-0146' }));
+
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText('None recorded')).toBeInTheDocument();
+    expect(within(drawer).queryByRole('list', { name: 'Column headers the reader found' })).not.toBeInTheDocument();
+  });
+
+  it('shows nothing about headers for a server that does not send them', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'SA-20260806-0145' }));
+
+    const drawer = await screen.findByRole('dialog');
+    await within(drawer).findByText('Bank');
+    expect(within(drawer).queryByText('Column headers the reader found')).not.toBeInTheDocument();
+  });
+});

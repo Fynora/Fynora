@@ -80,4 +80,41 @@ class ParseDiagnosticsTest {
         var diagnostics = ParseDiagnostics.of(1, Map.of("A", 1));
         assertThat(diagnostics.unanchoredReasons()).isUnmodifiable();
     }
+
+    @Test
+    void tableHeadersKeepReadingOrder_dropBlanks_andAreTrimmed() {
+        var d = ParseDiagnostics.of(1, Map.of()).withTableHeaders(
+                java.util.Arrays.asList(" Date ", null, "", "  ", "Narration", "Balance"));
+        assertThat(d.tableHeaders()).containsExactly("Date", "Narration", "Balance");
+        assertThat(ParseDiagnostics.NONE.tableHeaders()).isEmpty();
+        assertThat(ParseDiagnostics.of(1, Map.of()).withTableHeaders(null).tableHeaders()).isEmpty();
+    }
+
+    @Test
+    void tableHeadersAreCappedInCountAndLength_withoutSplittingACharacter() {
+        List<String> many = new java.util.ArrayList<>();
+        for (int i = 0; i < ParseDiagnostics.MAX_HEADERS + 5; i++) many.add("Column " + i);
+        assertThat(ParseDiagnostics.NONE.withTableHeaders(many).tableHeaders())
+                .hasSize(ParseDiagnostics.MAX_HEADERS)
+                .startsWith("Column 0").endsWith("Column " + (ParseDiagnostics.MAX_HEADERS - 1));
+
+        String exact = "x".repeat(ParseDiagnostics.MAX_HEADER_LENGTH);
+        String over = "y".repeat(ParseDiagnostics.MAX_HEADER_LENGTH + 1);
+        // 79 letters then a character outside the BMP (two chars), then more: cut after it, whole.
+        String astral = "z".repeat(ParseDiagnostics.MAX_HEADER_LENGTH - 1) + "\uD83D\uDE00" + "tail";
+        List<String> cut = ParseDiagnostics.NONE.withTableHeaders(List.of(exact, over, astral)).tableHeaders();
+        assertThat(cut.get(0)).isEqualTo(exact);
+        assertThat(cut.get(1)).isEqualTo("y".repeat(ParseDiagnostics.MAX_HEADER_LENGTH));
+        assertThat(cut.get(2)).isEqualTo("z".repeat(ParseDiagnostics.MAX_HEADER_LENGTH - 1) + "\uD83D\uDE00");
+        assertThat(cut.get(2).codePointCount(0, cut.get(2).length())).isEqualTo(ParseDiagnostics.MAX_HEADER_LENGTH);
+    }
+
+    @Test
+    void identityAndHeadersSurviveEachOther() {
+        var identity = new DocumentIdentity(true, "Synthetic Bank", "SAVINGS");
+        var d = ParseDiagnostics.of(2, Map.of("A", 1)).withTableHeaders(List.of("Date")).withIdentity(identity);
+        assertThat(d.tableHeaders()).containsExactly("Date");
+        assertThat(d.identity()).isEqualTo(identity);
+        assertThat(d.withTableHeaders(List.of("Amount")).identity()).isEqualTo(identity);
+    }
 }

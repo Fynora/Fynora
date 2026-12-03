@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Plus, X } from 'lucide-react';
 import { adminBlankedCopyApi, adminLayoutRegistryApi, banksApi } from '../api/endpoints';
 import BlankedCopyPanel from '../components/BlankedCopyPanel';
+import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { withSep } from '../lib/withSep';
 import type { BankChoiceCount, BankDto, BankOriginWeek, LayoutProfileView, LayoutReviewReason, LayoutStatus, RegistryEntry, ReviewCopyRefusal } from '../types';
@@ -319,7 +320,18 @@ export function ReviewQueuePanel() {
             <tbody>
               {queue.map((entry) => (
                 <tr key={entry.fingerprint} className="border-b border-border last:border-0 align-top">
-                  <td className="p-3 font-mono text-xs text-ink whitespace-nowrap">{entry.fingerprint}</td>
+                  <td className="p-3 text-xs text-ink">
+                    <span className="font-mono whitespace-nowrap">{entry.fingerprint}</span>
+                    {/* The headers the fingerprint stands for (V348), from its newest upload. */}
+                    {!!entry.headers?.names.length && (
+                      <div className="mt-2 min-w-[220px] max-w-[320px]">
+                        <p className="text-muted mb-1">
+                          {unrecognisedSummary(entry.headers.names, entry.headers.unrecognised)}
+                        </p>
+                        <TableHeaderNames names={entry.headers.names} unrecognised={entry.headers.unrecognised} />
+                      </div>
+                    )}
+                  </td>
                   <td className="p-3">
                     <ReasonChips reasons={entry.reviewReasons} sources={entry.reviewReasonSources ?? {}} />
                     <CreatedAccountBanks fingerprint={entry.fingerprint} choices={choicesQ.data ?? []} />

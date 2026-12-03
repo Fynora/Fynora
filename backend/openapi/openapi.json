@@ -17985,6 +17985,23 @@
                     }
                 }
             },
+            "LayoutHeaders": {
+                "type": "object",
+                "properties": {
+                    "names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "unrecognised": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "RegistryEntry": {
                 "type": "object",
                 "properties": {
@@ -18071,6 +18088,9 @@
                     },
                     "reviewCopy": {
                         "$ref": "#/components/schemas/ReviewCopy"
+                    },
+                    "headers": {
+                        "$ref": "#/components/schemas/LayoutHeaders"
                     }
                 }
             },
@@ -24933,6 +24953,18 @@
                     "reviewOfferAcceptedAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "tableHeaders": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "unrecognisedHeaders": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
