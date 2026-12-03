@@ -27,6 +27,10 @@ public final class PeopleDtos {
             @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Share amount" + MoneyLimits.TOO_LARGE)
             @WholePaise(message = "Share amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount) {}
 
+    /** People spec Part 11: several credits to one bill, linked in this order, each as much as fits. */
+    public record LinkSharesRequest(@NotNull UUID billId,
+            @NotNull @Size(min = 1, max = PeopleService.MAX_SHARES_AT_ONCE) List<@NotNull UUID> creditIds) {}
+
     public record ShareDto(UUID creditId, UUID billId, String label, LocalDate date, BigDecimal amount, boolean fromRule) {}
 
     /** LENT and REPAID on a payment out; PAID_BACK and BORROWED on money in. {@code amount} null: the
