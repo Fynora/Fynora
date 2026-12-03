@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -180,6 +181,22 @@ public class PeopleService {
         shareLinks.upsert(userId, credit.getId(), bill.getId(), amount);
         return new PeopleDtos.ShareDto(credit.getId(), bill.getId(), PersonNames.label(credit, personNames.namesFor(userId)),
                 credit.getTxnDate(), amount, false);
+    }
+
+    /**
+     * People spec Part 11: several credits to one bill, in the order given, each as much as fits after
+     * the ones before it. All or none: one refusal (nothing left, not plain, not the user's) rolls
+     * every link of the call back, and any paid-back answer a link replaced with it.
+     */
+    @Transactional
+    public List<PeopleDtos.ShareDto> linkAll(UUID userId, PeopleDtos.LinkSharesRequest req) {
+        oneWriteAtATime(userId);
+        List<PeopleDtos.ShareDto> linked = new ArrayList<>();
+        // A credit given twice is linked once: a second link of the same pair would only replace the first.
+        for (UUID creditId : new LinkedHashSet<>(req.creditIds())) {
+            linked.add(link(userId, new PeopleDtos.LinkShareRequest(creditId, req.billId(), null)));
+        }
+        return linked;
     }
 
     @Transactional
@@ -549,12 +566,9 @@ public class PeopleService {
     /** At most this many ids per call: one screenful of a picker's list. */
     static final int MAX_LINKABLE_IDS = 100;
 
-    /**
-     * Of these payments, the ones a share link can still take, with what is left of each -- the same
-     * limits {@link #link} applies, so a picker never lists one the link would refuse: a bill with a
-     * loan answer (PEOPLE_ALREADY_LENT), and a bill or a credit with nothing left
-     * (PEOPLE_NOTHING_LEFT). Another user's ids, and transfers, refunds and reversals, are left out.
-     */
+    /** At most this many credits in one batch link: the picker lists at most 50 payments. */
+    static final int MAX_SHARES_AT_ONCE = 50;
+
     /** The people answers a raw sum of rows must take out to match Reports (see the DTO). */
     @Transactional(readOnly = true)
     public PeopleDtos.SpendingAdjustmentsDto spendingAdjustments(UUID userId) {
@@ -562,6 +576,12 @@ public class PeopleService {
         return new PeopleDtos.SpendingAdjustmentsDto(ledger.droppedIds(), ledger.sharedByBillId());
     }
 
+    /**
+     * Of these payments, the ones a share link can still take, with what is left of each -- the same
+     * limits {@link #link} applies, so a picker never lists one the link would refuse: a bill with a
+     * loan answer (PEOPLE_ALREADY_LENT), and a bill or a credit with nothing left
+     * (PEOPLE_NOTHING_LEFT). Another user's ids, and transfers, refunds and reversals, are left out.
+     */
     @Transactional(readOnly = true)
     public List<PeopleDtos.LinkableDto> linkable(UUID userId, List<UUID> ids) {
         List<UUID> asked = ids.stream().distinct().limit(MAX_LINKABLE_IDS).toList();

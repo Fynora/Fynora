@@ -630,3 +630,79 @@ describe('LayoutIntelligence — layout review queue and profiles', () => {
     await waitFor(() => expect(adminLayoutRegistryApi.returnToAutomatic).toHaveBeenCalled());
   });
 });
+
+describe('LayoutIntelligence — opened on one layout (?layout=)', () => {
+  it("marks a flagged layout's review-queue row, with links to the latest upload's trace and evidence", async () => {
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([
+      entry({ fingerprint: 'FP-1-AAAA0001' }),
+      entry({ fingerprint: 'FP-1-AAAA0002', reviewAnalysisReference: 'SA-000002' }),
+    ]);
+    renderPage('/layout-intelligence?layout=FP-1-AAAA0002');
+
+    const row = (await screen.findByText('FP-1-AAAA0002')).closest('tr') as HTMLElement;
+    expect(row).toHaveAttribute('aria-current', 'true');
+    expect((screen.getByText('FP-1-AAAA0001').closest('tr') as HTMLElement)).not.toHaveAttribute('aria-current');
+    expect(within(row).getByRole('link', { name: 'Trace' })).toHaveAttribute('href', '/import-trace?ref=SA-000002');
+    expect(within(row).getByRole('link', { name: 'Studio' })).toHaveAttribute('href', '/layout-studio?ref=SA-000002');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows a layout that is no longer flagged in All layouts, and says why', async () => {
+    renderPage(`/layout-intelligence?layout=${LAYOUT.fingerprint}`);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      `Layout ${LAYOUT.fingerprint} isn't in the review queue now, so it's marked in All layouts below.`);
+    const row = (await screen.findByText(LAYOUT.fingerprint)).closest('tr') as HTMLElement;
+    expect(row).toHaveAttribute('aria-current', 'true');
+    expect(within(row).getByText('PDF')).toBeInTheDocument();
+  });
+
+  // Not "no such layout": an admin test upload's layout is never registered, yet its fingerprint
+  // is real and Import Trace and Layout Studio link to it.
+  it('says why when the layout is in neither list, without calling the fingerprint wrong', async () => {
+    renderPage('/layout-intelligence?layout=FP-1-NOPE');
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      "Layout FP-1-NOPE isn't in the review queue or in All layouts. A layout seen only on an admin "
+      + "test upload, or on a file with no column headers, isn't listed here.");
+  });
+
+  it('tells a curator without diagnostics that the layout left the queue, without opening All layouts', async () => {
+    mockAuth(['LAYOUT_REGISTRY_MANAGE']);
+    renderPage('/layout-intelligence?layout=FP-1-GONE');
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      "Layout FP-1-GONE isn't in the review queue now. It may have been resolved.");
+    expect(adminLayoutsApi.overview).not.toHaveBeenCalled();
+    expect(screen.getByText('Nothing waiting for review.')).toBeInTheDocument();
+  });
+
+  it('leaves the tab to the admin once the named layout has been placed', async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry({ fingerprint: 'FP-1-AAAA0001' })]);
+    renderPage('/layout-intelligence?layout=FP-1-AAAA0001');
+
+    await screen.findByText('FP-1-AAAA0001');
+    await user.click(screen.getByRole('button', { name: /All layouts/ }));
+    expect(await screen.findByText(LAYOUT.fingerprint)).toBeInTheDocument();
+    expect(screen.queryByText('FP-1-AAAA0001')).not.toBeInTheDocument();
+  });
+
+  it('shows no trace links to a curator who cannot open those pages', async () => {
+    mockAuth(['LAYOUT_REGISTRY_MANAGE']);
+    vi.mocked(adminLayoutRegistryApi.reviewQueue).mockResolvedValue([entry()]);
+    renderPage('/layout-intelligence?tab=review');
+
+    expect(await screen.findByText('SA-000001')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Trace' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Studio' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['drifting', 'No layout has changed structurally between imports.'],
+    ['headers', 'No unrecognised headers. Every column the engine has seen matched a hint list.'],
+  ])('opens the %s tab a dashboard link asks for', async (tab, emptyText) => {
+    renderPage(`/layout-intelligence?tab=${tab}`);
+    expect(await screen.findByText(emptyText)).toBeInTheDocument();
+  });
+});

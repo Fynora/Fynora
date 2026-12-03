@@ -1172,6 +1172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/shares/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleLinkShares"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/settle": {
         parameters: {
             query?: never;
@@ -8814,6 +8830,23 @@ export interface components {
             amount?: number;
             fromRule?: boolean;
         };
+        LinkSharesRequest: {
+            /** Format: uuid */
+            billId: string;
+            creditIds: string[];
+        };
+        ApiResponseListShareDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ShareDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         SettleRequest: {
             personKey: string;
             /** @enum {string} */
@@ -11945,18 +11978,6 @@ export interface components {
             /** Format: uuid */
             id?: string;
             remaining?: number;
-        };
-        ApiResponseListShareDto: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["ShareDto"][];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         ApiResponseJoinsView: {
             success?: boolean;
@@ -18633,6 +18654,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    peopleLinkShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkSharesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListShareDto"];
                 };
             };
         };

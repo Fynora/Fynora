@@ -90,6 +90,46 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(data.get(0).get("amount").decimalValue()).isEqualByComparingTo("1000");
     }
 
+    /** People spec Part 11: several credits to one bill in one call. */
+    @Test
+    void linkSeveralSharesAtOnce() throws Exception {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        Transaction a = txn(user, Transaction.Type.INCOME, 1000, "vpa:flatmate.a");
+        Transaction b = txn(user, Transaction.Type.INCOME, 2500, "vpa:flatmate.b");
+        ResponseEntity<String> linked = post(user, "/shares/batch",
+                "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[\"" + a.getId() + "\",\"" + b.getId() + "\"]}");
+        assertThat(linked.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(linked.getBody()).get("data");
+        assertThat(data).hasSize(2);
+        assertThat(data.get(0).get("amount").decimalValue()).isEqualByComparingTo("1000");
+        assertThat(data.get(1).get("amount").decimalValue()).isEqualByComparingTo("2000");
+    }
+
+    @Test
+    void linkSeveralSharesNeedsAtLeastOne() {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[]}").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    /** At most 50 in one call, and no empty id; neither links anything. */
+    @Test
+    void linkSeveralSharesRefusesMoreThanFiftyOrAMissingId() {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        Transaction credit = txn(user, Transaction.Type.INCOME, 1000, "vpa:flatmate.a");
+        String fiftyOne = String.join(",", java.util.Collections.nCopies(51, "\"" + credit.getId() + "\""));
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[" + fiftyOne + "]}")
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[\"" + credit.getId() + "\",null]}")
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        String fifty = String.join(",", java.util.Collections.nCopies(50, "\"" + credit.getId() + "\""));
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[" + fifty + "]}")
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
     @Test
     void anotherUsersTransactionIs404() {
         User owner = createUser();
