@@ -109,9 +109,10 @@ public class PayeeJoinService {
             for (PayeeJoin j : joinRepository.findByUserId(userId)) {
                 if (!group.contains(j.getPayeeKey())) continue;
                 // Each join names the spelling on its other side: on a payment whose own spelling was
-                // joined, its join reads as the spelling it was joined to, never as itself.
+                // joined, its join reads as the spelling it was joined to, never as itself. By the bank's
+                // spelling: a name the user gave covers every spelling, so it would name them all alike.
                 String other = j.getPayeeKey().equals(key) ? j.getMainKey() : j.getPayeeKey();
-                joined.add(new PayeeJoinDtos.JoinedPayee(j.getId(), payees.label(other), payees.paymentsOf(other)));
+                joined.add(new PayeeJoinDtos.JoinedPayee(j.getId(), payees.spelling(other), payees.paymentsOf(other)));
             }
             joined.sort(Comparator.comparing(PayeeJoinDtos.JoinedPayee::label));
         }
@@ -394,6 +395,16 @@ public class PayeeJoinService {
 
         int paymentsOf(String key) {
             return paymentsByKey.getOrDefault(key, 0);
+        }
+
+        /** How the bank prints this one spelling: its own newest payment's, whatever the user calls them.
+         *  A spelling left only in a deleted account is read from there; with no payment at all, its label. */
+        String spelling(String key) {
+            List<Transaction> rows = byPerson.getOrDefault(joins.mainOf(key), List.of());
+            return rows.stream().filter(t -> key.equals(t.getCounterpartyKey())).findFirst()
+                    .or(() -> transactions.findByUserIdAndCounterpartyKeyIn(userId, Set.of(key)).stream()
+                            .filter(t -> t.getTxnDate() != null).max(Comparator.comparing(Transaction::getTxnDate)))
+                    .map(PersonNames::bankLabel).orElseGet(() -> label(key));
         }
 
         /** The name the user gave this person, else the bank's from their newest payment. */
