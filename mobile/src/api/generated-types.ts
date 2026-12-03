@@ -7801,6 +7801,10 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        LayoutHeaders: {
+            names?: string[];
+            unrecognised?: string[];
+        };
         RegistryEntry: {
             fingerprint?: string;
             name?: string;
@@ -7835,6 +7839,7 @@ export interface components {
             /** Format: date-time */
             profileVersionChangedAt?: string;
             reviewCopy?: components["schemas"]["ReviewCopy"];
+            headers?: components["schemas"]["LayoutHeaders"];
         };
         ReviewCopy: {
             available?: boolean;
@@ -10420,6 +10425,8 @@ export interface components {
             reviewOfferClient?: string;
             /** Format: date-time */
             reviewOfferAcceptedAt?: string;
+            tableHeaders?: string[];
+            unrecognisedHeaders?: string[];
         };
         ApiResponseAnalysisDetail: {
             success?: boolean;

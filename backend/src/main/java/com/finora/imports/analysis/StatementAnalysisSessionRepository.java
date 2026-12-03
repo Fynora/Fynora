@@ -20,7 +20,9 @@ public interface StatementAnalysisSessionRepository extends JpaRepository<Statem
      * its own columns: {@code file_name} is the exact filename the user uploaded, and
      * {@code failure_detail} can hold a fragment of the document itself (see {@code
      * ImportDto.ImportFailureSummaryDto}'s own doc comment on why that field is admin/debug-only
-     * and never reaches a customer response). Clears exactly those two plus {@code user_id} --
+     * and never reaches a customer response). Clears those two plus {@code user_id}, {@code
+     * content_hash} (which file it was) and {@code table_headers_json} (V348: the row the reader took
+     * for a header, which on a wrongly read file can be any line of it) --
      * {@code layout_fingerprint}/{@code outcome}/{@code failure_code}/{@code section_count}/{@code
      * duration_ms}/{@code source}/{@code reference}/{@code created_at} are the actual
      * layout-intelligence signal this table exists to aggregate, and none of them are personal.
@@ -31,7 +33,7 @@ public interface StatementAnalysisSessionRepository extends JpaRepository<Statem
      */
     @Modifying
     @Query(value = "UPDATE statement_analysis_sessions SET user_id = NULL, file_name = NULL, failure_detail = NULL, "
-            + "content_hash = NULL WHERE user_id = :userId",
+            + "content_hash = NULL, table_headers_json = NULL WHERE user_id = :userId",
             nativeQuery = true)
     void anonymizeByUserId(@Param("userId") UUID userId);
 
@@ -272,4 +274,9 @@ public interface StatementAnalysisSessionRepository extends JpaRepository<Statem
     List<StatementAnalysisSession> findUnresolvedFailures(@Param("userId") UUID userId,
                                                           @Param("source") StatementAnalysisSession.Source source,
                                                           Pageable pageable);
+
+    /** The newest upload of this layout that recorded its table headers (V348). Every upload of one
+     *  fingerprint has the same header set, since the fingerprint is hashed from it. */
+    java.util.Optional<StatementAnalysisSession> findFirstByLayoutFingerprintAndTableHeadersJsonIsNotNullOrderByCreatedAtDesc(
+            String layoutFingerprint);
 }
