@@ -4,8 +4,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 /**
@@ -88,10 +89,10 @@ public class LayoutUploadSummaryService {
                               AND s.created_at <= r.review_flagged_at)))
                 FROM layout_registry r
                 WHERE r.fingerprint = ? AND r.needs_review
-                """, (rs, i) -> instant(rs.getTimestamp(1)), fingerprint);
+                """, (rs, i) -> instant(rs.getObject(1, OffsetDateTime.class)), fingerprint);
         if (since.isEmpty() || since.get(0) == null) return null;
         Instant start = since.get(0);
-        Timestamp from = Timestamp.from(start);
+        OffsetDateTime from = start.atOffset(ZoneOffset.UTC);
 
         UploadSummary counts = jdbc.queryForObject("""
                 WITH uploads AS (
@@ -119,8 +120,8 @@ public class LayoutUploadSummaryService {
                 FROM uploads
                 """, (rs, i) -> new UploadSummary(start, rs.getLong("uploads"), rs.getLong("failed"),
                         rs.getLong("deleted"), rs.getLong("customers"), rs.getLong("files"),
-                        rs.getLong("new_accounts"), rs.getLong("imported"), instant(rs.getTimestamp("first_at")),
-                        instant(rs.getTimestamp("last_at")), rs.getLong("offered"), rs.getLong("taken"), List.of()),
+                        rs.getLong("new_accounts"), rs.getLong("imported"), instant(rs.getObject("first_at", OffsetDateTime.class)),
+                        instant(rs.getObject("last_at", OffsetDateTime.class)), rs.getLong("offered"), rs.getLong("taken"), List.of()),
                 fingerprint, from, NEW_ACCOUNT_WINDOW);
 
         List<String> clients = jdbc.queryForList("""
@@ -138,7 +139,7 @@ public class LayoutUploadSummaryService {
                 List.copyOf(clients));
     }
 
-    private static Instant instant(Timestamp ts) {
-        return ts == null ? null : ts.toInstant();
+    private static Instant instant(OffsetDateTime t) {
+        return t == null ? null : t.toInstant();
     }
 }
