@@ -657,10 +657,14 @@ describe('LayoutIntelligence — opened on one layout (?layout=)', () => {
     expect(within(row).getByText('PDF')).toBeInTheDocument();
   });
 
-  it('says so when no layout has that fingerprint', async () => {
+  // Not "no such layout": an admin test upload's layout is never registered, yet its fingerprint
+  // is real and Import Trace and Layout Studio link to it.
+  it('says why when the layout is in neither list, without calling the fingerprint wrong', async () => {
     renderPage('/layout-intelligence?layout=FP-1-NOPE');
 
-    expect(await screen.findByRole('status')).toHaveTextContent('No layout FP-1-NOPE is recorded. Check the fingerprint.');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      "Layout FP-1-NOPE isn't in the review queue or in All layouts. A layout seen only on an admin "
+      + "test upload, or on a file with no column headers, isn't listed here.");
   });
 
   it('tells a curator without diagnostics that the layout left the queue, without opening All layouts', async () => {

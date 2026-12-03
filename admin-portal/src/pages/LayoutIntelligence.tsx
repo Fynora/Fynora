@@ -244,7 +244,10 @@ export default function LayoutIntelligence() {
     : !canDiagnose ? `Layout ${focusFingerprint} isn't in the review queue now. It may have been resolved.`
     : !overviewQ.data ? null
     : !overviewQ.data.some((l) => l.fingerprint === focusFingerprint)
-      ? `No layout ${focusFingerprint} is recorded. Check the fingerprint.`
+      // Not "no such layout": a layout seen only on an admin's Layout Studio upload, or on a file
+      // with no column headers, is never registered, yet its fingerprint is real and links here.
+      ? `Layout ${focusFingerprint} isn't in the review queue or in All layouts. A layout seen only on `
+        + 'an admin test upload, or on a file with no column headers, isn\'t listed here.'
       : tab === 'layouts' ? `Layout ${focusFingerprint} isn't in the review queue now, so it's marked in All layouts below.`
       : null;
 
