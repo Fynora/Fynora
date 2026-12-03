@@ -283,7 +283,7 @@ export default function Ledger() {
   const [filters, setFilters] = useState<TransactionFilters>(() => {
     const fromUrl = parseLedgerUrlFilters(searchParams);
     return { page: 0, size: 10, sortField: 'date', sortDir: 'desc', dateFrom: fromUrl.dateFrom, dateTo: fromUrl.dateTo,
-      payeeOf: fromUrl.payeeOf };
+      payeeOf: fromUrl.payeeOf, personOf: fromUrl.personOf };
   });
   // Quick sort's "See all" names its payee in the link's state (never the URL). A reload or a pasted
   // link has none, and the list is still that one payee's.
@@ -361,7 +361,8 @@ export default function Ledger() {
   const activeFilters = { ...filters, keyword: keywordInput.trim() ? debouncedKeyword || undefined : undefined };
   const hasActiveFilters = !!(activeFilters.type || activeFilters.status || activeFilters.categoryId
     || activeFilters.international !== undefined
-    || activeFilters.dateFrom || activeFilters.dateTo || activeFilters.keyword || activeFilters.payeeOf);
+    || activeFilters.dateFrom || activeFilters.dateTo || activeFilters.keyword || activeFilters.payeeOf
+    || activeFilters.personOf);
 
   // Moving to the next page continues from the last row on screen rather than counting rows from
   // the top -- see lib/ledgerPaging for why and how. `filters.page` stays the page the user is on;
@@ -402,14 +403,22 @@ export default function Ledger() {
   // Quick sort's See all promises exactly one payee's N payments. Quick sort sits on this page too,
   // so it can be clicked with a search typed or filters set, which would narrow the list below N:
   // every arrival starts from that payee alone. Keyed on the navigation, not the URL, so the same
-  // link clicked again after "Show all payments" applies again.
+  // link clicked again after "Show everyone's payments" applies again. The person page's "Show all
+  // payments" arrives the same way.
   const [appliedSeeAll, setAppliedSeeAll] = useState<string | null>(null);
   useEffect(() => {
-    if (!urlFilters.payeeOf || appliedSeeAll === location.key) return;
+    if (appliedSeeAll === location.key) return;
+    if (!(urlFilters.payeeOf || urlFilters.personOf)) {
+      // A link to the list that names no one (a top-bar search, the sidebar, Back): everyone again.
+      setFilters((f) => (f.payeeOf || f.personOf ? { ...f, payeeOf: undefined, personOf: undefined, page: 0 } : f));
+      setAppliedSeeAll(location.key);
+      return;
+    }
     setAppliedSeeAll(location.key);
     setKeywordInput('');
-    setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir, payeeOf: urlFilters.payeeOf }));
-  }, [urlFilters.payeeOf, location.key, appliedSeeAll]);
+    setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir,
+      payeeOf: urlFilters.payeeOf, personOf: urlFilters.personOf }));
+  }, [urlFilters.payeeOf, urlFilters.personOf, location.key, appliedSeeAll]);
 
   const listRequest = requestFor(activeFilters, pageAnchors);
   const { data: listData, isLoading: listPending, isFetching, isPlaceholderData } = useQuery({
@@ -423,7 +432,7 @@ export default function Ledger() {
   // reload), so this asks what the payment's person is called now. Until that answers, or if it fails
   // (a payee that is not one person), the link's name stands.
   const linkedPayee = typeof seeAll?.payee === 'string' ? seeAll.payee.trim() : '';
-  const payeeOf = activeFilters.payeeOf;
+  const payeeOf = activeFilters.payeeOf ?? activeFilters.personOf;
   const { data: payeePerson } = useQuery({
     queryKey: ['people', 'of-payment', payeeOf],
     queryFn: () => peopleApi.personOf(payeeOf ?? ''),
@@ -432,7 +441,9 @@ export default function Ledger() {
     retry: false,
   });
   const payeeName = linkedPayee && (payeePerson?.label || linkedPayee);
-  const payeeHeading = payeeName ? `Payments ${seeAll?.incoming ? 'from' : 'to'} ${payeeName}` : "One payee's payments";
+  const direction = activeFilters.personOf ? 'with' : seeAll?.incoming ? 'from' : 'to';
+  const payeeHeading = payeeName ? `Payments ${direction} ${payeeName}`
+    : activeFilters.personOf ? "One person's payments" : "One payee's payments";
   // A held query is not "loading" to react-query, and it can still hand back a cached page for the
   // filters as they are before the category lands (an earlier visit's, say) -- the very list this
   // wait exists to keep off the screen. So while waiting there is no page, and the table is loading.
@@ -459,6 +470,7 @@ export default function Ledger() {
     dateTo: activeFilters.dateTo,
     keyword: activeFilters.keyword,
     payeeOf: activeFilters.payeeOf,
+    personOf: activeFilters.personOf,
     page: 0,
     size: STATS_PAGE_SIZE,
     sortField: 'date',
@@ -620,10 +632,30 @@ export default function Ledger() {
     }
   }
 
+  /** The person or payee goes from the address too: left there, a reload or Back from someone's page
+   *  brought them back. Only the query goes: the page stays open, so no destination is reported. */
+  function leavePayeeAddress() {
+    if (urlFilters.payeeOf || urlFilters.personOf) void navigate({ search: '' });
+  }
+
   function clearFilters() {
+    leavePayeeAddress();
     setKeywordInput('');
     setFilters((f) => ({ page: 0, size: f.size, sortField: f.sortField, sortDir: f.sortDir }));
   }
+
+  const showEveryone = (
+    <button
+      type="button"
+      onClick={() => {
+        setFilters((f) => ({ ...f, payeeOf: undefined, personOf: undefined, page: 0 }));
+        leavePayeeAddress();
+      }}
+      className="text-sm text-primary underline"
+    >
+      Show everyone&apos;s payments
+    </button>
+  );
 
   return (
     <div className="space-y-5">
@@ -634,12 +666,22 @@ export default function Ledger() {
       <div className="flex items-start justify-between gap-6">
         <div className="max-w-md">
           <p className="text-2xs font-semibold uppercase tracking-widest text-muted mb-1">Transactions</p>
-          <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">
-            Every transaction <span className="text-primary">tells a story</span>
-          </h1>
-          <p className="text-sm text-muted mt-1">Search, categorize, and understand your spending better.</p>
+          {filters.personOf ? (
+            // Arrived from a person's page, so the page says whose payments these are.
+            <>
+              <h1 className="text-2xl md:text-3xl font-bold text-ink font-display break-words">{payeeHeading}</h1>
+              {showEveryone}
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">
+                Every transaction <span className="text-primary">tells a story</span>
+              </h1>
+              <p className="text-sm text-muted mt-1">Search, categorize, and understand your spending better.</p>
+            </>
+          )}
         </div>
-        <div className="hidden lg:flex items-center gap-3 flex-shrink-0">
+        <div className={filters.personOf ? 'hidden' : 'hidden lg:flex items-center gap-3 flex-shrink-0'}>
           <img src={transactionsHero} alt="" className="w-72 xl:w-80 h-auto flex-shrink-0" />
           <div className="bg-card border border-border rounded-xl2 shadow-card px-4 py-3 flex items-start gap-2 w-40 flex-shrink-0">
             <Sparkles size={15} className="text-primary flex-shrink-0 mt-0.5" />
@@ -721,7 +763,8 @@ export default function Ledger() {
           </KpiEntrance>
           <KpiEntrance index={3} reduceMotion={prefersReducedMotion}>
             <KpiCard
-              label="This Month"
+              // Never narrowed by the list: under a person's name it read as the month with them.
+              label={filters.personOf ? 'This Month (everyone)' : 'This Month'}
               value={fmt(monthSpend)}
               icon={PiggyBank}
               iconBg="bg-accent-blue-bg"
@@ -747,23 +790,28 @@ export default function Ledger() {
       )}
 
       {/* Quick sort first: a few payee questions, biggest money first. The full per-row review
-          lists stay one click away, so nothing waiting becomes unreachable. */}
-      <QuickSortCard />
-      <div>
-        <button
-          type="button"
-          className="text-sm text-muted underline"
-          aria-expanded={showAllWaiting}
-          onClick={() => setShowAllWaiting((v) => !v)}
-        >
-          {showAllWaiting ? 'Hide waiting payments' : 'See all waiting payments'}
-        </button>
-      </div>
-      {showAllWaiting && (
+          lists stay one click away, so nothing waiting becomes unreachable. Not on a person's payments:
+          they are questions about other people, above the list that was asked for. */}
+      {!filters.personOf && (
         <>
-          <MerchantGroupReviewCard />
-          <CounterpartyGroupReviewCard />
-          <AskOnceCard />
+          <QuickSortCard />
+          <div>
+            <button
+              type="button"
+              className="text-sm text-muted underline"
+              aria-expanded={showAllWaiting}
+              onClick={() => setShowAllWaiting((v) => !v)}
+            >
+              {showAllWaiting ? 'Hide waiting payments' : 'See all waiting payments'}
+            </button>
+          </div>
+          {showAllWaiting && (
+            <>
+              <MerchantGroupReviewCard />
+              <CounterpartyGroupReviewCard />
+              <AskOnceCard />
+            </>
+          )}
         </>
       )}
 
@@ -851,13 +899,7 @@ export default function Ledger() {
         {filters.payeeOf && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium text-ink">{payeeHeading}</span>
-            <button
-              type="button"
-              onClick={() => setFilters((f) => ({ ...f, payeeOf: undefined, page: 0 }))}
-              className="text-primary underline"
-            >
-              Show all payments
-            </button>
+            {showEveryone}
           </div>
         )}
 

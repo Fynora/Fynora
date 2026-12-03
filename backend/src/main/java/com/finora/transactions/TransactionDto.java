@@ -226,11 +226,25 @@ public record TransactionDto(
      * (PayeePattern.counts) -- what "See all N in Transactions" opens, so the list holds exactly N.
      * A transaction id rather than the payee's key or name, so nothing personal goes in the URL.
      * Not one of the caller's transactions, or a row with no payee key: an empty list.
+     *
+     * <p>{@code personOf}: one of the caller's own transactions; the list keeps every payment with that
+     * row's person, sent and received, as the plain list shows them (people spec Part 9). An id for the
+     * same reason. Not one of the caller's, or a row whose key does not name one person: an empty list.
+     * Ignored beside {@code payeeOf}.
      */
     public record FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
                                  LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,
                                  String keyword, int page, int size, String sortField, String sortDir,
-                                 Boolean international, UUID after, UUID payeeOf) {
+                                 Boolean international, UUID after, UUID payeeOf, UUID personOf) {
+        /** The arity before a list could be narrowed to one person. */
+        public FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
+                             LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,
+                             String keyword, int page, int size, String sortField, String sortDir,
+                             Boolean international, UUID after, UUID payeeOf) {
+            this(accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax, keyword,
+                    page, size, sortField, sortDir, international, after, payeeOf, null);
+        }
+
         /** The arity before a list could be narrowed to one payee. */
         public FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
                              LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,

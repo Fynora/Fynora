@@ -199,7 +199,7 @@ describe('AppTabs floating + button', () => {
 
     fireEvent.press(screen.getByLabelText('Quick actions'));
     fireEvent.press(screen.getByText('Add Goal'));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Goals' });
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Goals', initial: false });
   });
 
   it('ticks once on "+", and not again for the row that opens a screen', () => {

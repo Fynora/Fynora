@@ -1253,7 +1253,7 @@ export function ImportScreen() {
   // nested jump the other tabs make into More (see InsightsScreen's own note on it).
   function openPlans() {
     trackNavigation('subscription', 'contextual');
-    navigation.navigate('More', { screen: 'Subscription' });
+    navigation.navigate('More', { screen: 'Subscription', initial: false });
   }
 
   // Coming back to this tab (from the plans screen, most likely) re-asks the server whether the Free
@@ -1750,7 +1750,7 @@ export function ImportScreen() {
             statementImportIds={summary.statementImportId ? [summary.statementImportId] : []}
             onSeeAll={(start, end) => {
               trackNavigation('money-review', 'contextual');
-              navigation.navigate('More', { screen: 'MoneyReview', params: { start, end } });
+              navigation.navigate('More', { screen: 'MoneyReview', params: { start, end }, initial: false });
             }}
           />
           {/* AI sorting for the shop payments this import left unsorted; the server decides who sees it. */}
@@ -1758,7 +1758,7 @@ export function ImportScreen() {
             statementImportIds={summary.statementImportId ? [summary.statementImportId] : []}
             onOpenQuickSort={() => {
               trackNavigation('review-categories', 'contextual');
-              navigation.navigate('More', { screen: 'CategoryReview' });
+              navigation.navigate('More', { screen: 'CategoryReview', initial: false });
             }}
           />
           <View testID="import-summary-actions" style={styles.summaryActions}>
@@ -1766,7 +1766,7 @@ export function ImportScreen() {
               onCount={setQuickSortCount}
               onPress={() => {
                 trackNavigation('review-categories', 'contextual');
-                navigation.navigate('More', { screen: 'CategoryReview' });
+                navigation.navigate('More', { screen: 'CategoryReview', initial: false });
               }}
             />
             {quickSortCount === null ? (

@@ -82,7 +82,7 @@ export function useEmailChangeDeepLink(
     const params = pendingRef.current;
     if (!params) return;
     pendingRef.current = null;
-    navigationRef.navigate('More', { screen: 'VerifyEmailChange', params });
+    navigationRef.navigate('More', { screen: 'VerifyEmailChange', params, initial: false });
   }, [navigationRef]);
 
   useEffect(() => {

@@ -455,7 +455,8 @@ public class PeopleService {
                 .filter(r -> r.isActive() && r.getSenderKey().equals(personKey)).map(this::ruleDto).toList();
         return new PeopleDtos.PersonDetailDto(personKey, labels(userId, Set.of(personKey)).getOrDefault(personKey, "Unknown"),
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
-                familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null);
+                familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null,
+                newestPayment(userId, personKey));
     }
 
     /** A payment's row: whether its person can be tracked, who, and the loan answer already on it. A
@@ -581,6 +582,16 @@ public class PeopleService {
         // Named but with no payment left (all deleted): the name still answers for them.
         for (String k : keys) if (names.containsKey(k)) out.put(k, names.get(k));
         return out;
+    }
+
+    /** Their newest payment on the user's list: a deleted account's payments are not on it. */
+    private UUID newestPayment(UUID userId, String key) {
+        if (!CounterpartyIdentity.identifiesOnePayee(key)) return null;
+        Set<UUID> live = accounts.findByUserId(userId).stream()
+                .map(com.finora.entity.Account::getId).collect(java.util.stream.Collectors.toSet());
+        return transactions.findByUserIdAndCounterpartyKeyIn(userId, Set.of(key)).stream()
+                .filter(t -> live.contains(t.getAccountId()))
+                .max(java.util.Comparator.comparing(Transaction::getTxnDate)).map(Transaction::getId).orElse(null);
     }
 
     /** The bank's name for one person (the newest payment's), whatever the user calls them; null with no payment. */

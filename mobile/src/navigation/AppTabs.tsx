@@ -263,7 +263,7 @@ export function AppTabs() {
         // so there is no destination to record -- counting it as a `home` open would inflate Home
         // with events that are not navigation at all.
         onAddTransaction={() => navigation.navigate('Home', { openAddTransaction: true, nonce: Date.now() })}
-        onAddGoal={() => { trackNavigation('goals', 'fab'); navigation.navigate('More', { screen: 'Goals' }); }}
+        onAddGoal={() => { trackNavigation('goals', 'fab'); navigation.navigate('More', { screen: 'Goals', initial: false }); }}
       />
     </GlassScreen>
   );

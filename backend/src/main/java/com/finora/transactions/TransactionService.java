@@ -264,6 +264,12 @@ public class TransactionService {
             Optional<Transaction> payeeRow = transactionRepository.findByIdAndUserIdIncludingDeleted(f.payeeOf(), userId);
             payeeKey = payeeRow.map(Transaction::getCounterpartyKey).filter(k -> !k.isBlank()).orElse(NO_PAYEE_MATCH_SENTINEL);
             payeeType = payeeRow.map(Transaction::getTxnType).orElse(Transaction.Type.EXPENSE);
+        } else if (f.personOf() != null) {
+            // "Show all payments" on the person page: every row with that person, both directions (no
+            // type). A key that can hold several people lists nothing, as the person page refuses it.
+            payeeKey = transactionRepository.findByIdAndUserIdIncludingDeleted(f.personOf(), userId)
+                    .map(Transaction::getCounterpartyKey).filter(com.finora.util.CounterpartyIdentity::identifiesOnePayee)
+                    .orElse(NO_PAYEE_MATCH_SENTINEL);
         }
         Page<Transaction> page;
         if (lastRowHeld.isPresent()) {

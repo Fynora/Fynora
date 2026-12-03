@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { RouteProp } from '@react-navigation/native';
+import { useNavigation, type RouteProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type PersonTimelineItem } from '../api/endpoints';
 import { AppRefreshControl } from '../components/AppRefreshControl';
@@ -14,7 +15,9 @@ import { fmtCurrency, fromLocalDateString, withSep } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { usePreventScreenCapture } from '../lib/screenCapture';
-import type { MoreStackParamList } from '../navigation/types';
+import { allPaymentsFilters } from '../lib/payeePattern';
+import { trackNavigation } from '../lib/trackNavigation';
+import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { radius, spacing, typography, useTheme } from '../theme';
 
@@ -89,6 +92,7 @@ function PersonPage({ personKey }: { personKey: string }) {
   }
 
   const p = personQ.data;
+  const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
 
   // Rename (people spec Part 8): null while not editing, else what is in the Name field. A refused
   // name keeps the field open with what was typed; a saved one closes it.
@@ -202,6 +206,22 @@ function PersonPage({ personKey }: { personKey: string }) {
             </Text>
             {p.owedToUser !== 0 && p.since ? (
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`Open since ${dayMonth(p.since)}`}</Text>
+            ) : null}
+            {p.paymentTxnId ? (
+              <Pressable
+                onPress={() => {
+                  if (!p.paymentTxnId) return;
+                  trackNavigation('transactions', 'contextual');
+                  navigation.navigate('Transactions', {
+                    filters: allPaymentsFilters({ personKey, label: p.label, paymentTxnId: p.paymentTxnId }, Date.now()),
+                  });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Show all payments"
+                style={styles.showAll}
+              >
+                <Text style={[typography.labelM, { color: c.primary }]}>Show all payments</Text>
+              </Pressable>
             ) : null}
             {p.owedToUser !== 0 ? (
               // Settling here, any time: Insights only asks after the balance has been open 60 days.
@@ -330,6 +350,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: spacing.xs },
   date: { width: 52 },
   grow: { flex: 1 },
+  showAll: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   remove: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.5 },
   settleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },

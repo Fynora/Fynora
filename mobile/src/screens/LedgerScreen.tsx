@@ -293,11 +293,17 @@ export function LedgerScreen() {
     setDrillThroughKeyword(incomingFilters.keyword ?? null);
     // Quick sort's See all promises exactly that payee's payments: a type, status or international
     // filter left on from an earlier visit would show fewer.
-    if (incomingFilters.payeeOf) {
+    if (incomingFilters.payeeOf || incomingFilters.personOf) {
       setTypeFilter('ALL');
       setStatusFilter('ALL');
       setInternationalOnly(false);
     }
+  }
+
+  const everything = route.params?.everything;
+  if (everything !== undefined && everything !== consumedNonce) {
+    setConsumedNonce(everything);
+    clearAllFilters();
   }
 
   // Loaded lazily: only fetched once, cheap, and the picker needs it the instant a row is tapped.
@@ -342,6 +348,7 @@ export function LedgerScreen() {
       accountId: activeDrillThrough?.accountId,
       // Quick sort's "See all": one payee's counted payments (see LedgerDrillThroughFilters.payeeOf).
       payeeOf: activeDrillThrough?.payeeOf,
+      personOf: activeDrillThrough?.personOf,
       categoryId: resolvedCategoryId,
       dateFrom: manualDateFrom ?? activeDrillThrough?.dateFrom ?? undefined,
       dateTo: manualDateTo ?? activeDrillThrough?.dateTo ?? undefined,
@@ -598,7 +605,8 @@ export function LedgerScreen() {
   // reads as "the list is broken".
   const chips: ActiveFilterChip[] = [];
   if (activeDrillThrough) {
-    const label = renamedPayee ? payeeChip(renamedPayee, !!activeDrillThrough.incoming) : activeDrillThrough.label;
+    const label = renamedPayee ? payeeChip(renamedPayee,
+      activeDrillThrough.personOf ? 'both' : activeDrillThrough.incoming ? 'from' : 'to') : activeDrillThrough.label;
     chips.push({ key: 'arrived', label, onClear: clearDrillThrough });
   }
   if (statusFilter !== 'ALL') {
@@ -895,7 +903,9 @@ export function LedgerScreen() {
           onSplit={() => { setViewingDetail(null); setPickingShare({ mode: 'credit', transaction: viewingDetail }); }}
           onOpenPerson={(personKey) => {
             setViewingDetail(null);
-            navigation.navigate('More', { screen: 'Person', params: { personKey } });
+            // initial: false keeps the More menu underneath when the tab was never opened: without it the
+            // person is the stack's only screen, with no way back to the menu.
+            navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
           }}
         />
       ) : null}

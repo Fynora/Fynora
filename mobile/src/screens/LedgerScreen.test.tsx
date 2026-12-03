@@ -22,7 +22,7 @@ import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 
 // Controllable stand-in for useRoute, same pattern ImportScreen.test.tsx uses for its own
 // reimport-arrival params (Track C/C4).
-let mockRouteParams: { filters?: LedgerDrillThroughFilters } | undefined;
+let mockRouteParams: { filters?: LedgerDrillThroughFilters; everything?: number } | undefined;
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: mockRouteParams }),
@@ -1122,6 +1122,84 @@ describe('drill-through filters (Track C/C4)', () => {
     await read('Bablu', Date.now() + 1000);
     expect(screen.getByLabelText('Clear filter: Payments to Bablu')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Clear filter: Payments to RAVI K')).toBeNull();
+  });
+
+  // Home's search and "See all" mean every payment: still narrowed to the last person, a search said
+  // a payment did not exist. A tap on the tab itself keeps the list as it was left.
+  it('arriving for everything drops what an earlier visit left on, once', async () => {
+    transactions.search.mockResolvedValue(page([]) as never);
+    mockRouteParams = { filters: filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: 1 }) };
+    const view = renderScreen();
+    const again = () => view.rerender(
+      <QueryClientProvider client={lastQueryClient}>
+        <ToastProvider>
+          <LedgerScreen />
+        </ToastProvider>
+      </QueryClientProvider>
+    );
+    await screen.findByLabelText('Clear filter: Payments with Ravi');
+    openFilters();
+    fireEvent.press(screen.getByLabelText('Show only international transactions'));
+    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
+
+    mockRouteParams = { everything: 2 };
+    again();
+
+    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ personOf: undefined, international: undefined })
+    ));
+    expect(screen.queryByLabelText('Clear filter: Payments with Ravi')).toBeNull();
+
+    // The same params stay on the tab: they are not a new arrival.
+    openFilters();
+    fireEvent.press(screen.getByLabelText('Show only international transactions'));
+    again();
+    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({ international: true })));
+  });
+
+  describe('everything with one person, from the person page', () => {
+    const arrival = (over: Partial<LedgerDrillThroughFilters> = {}) =>
+      filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: Date.now(), ...over });
+
+    it('narrows the list, follows a rename, and clearing it shows every payment', async () => {
+      mockRouteParams = { filters: arrival() };
+      renderScreen();
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
+        expect.objectContaining({ personOf: 'txn-9', payeeOf: undefined })
+      ));
+
+      await act(async () => {
+        lastQueryClient.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label: 'Bablu' }, { updatedAt: Date.now() + 1000 });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      transactions.search.mockClear();
+      fireEvent.press(screen.getByLabelText('Clear filter: Payments with Bablu'));
+
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
+        expect.objectContaining({ personOf: undefined })
+      ));
+    });
+
+    it('drops filters left on from before, which would show fewer', async () => {
+      transactions.search.mockResolvedValue(page([]) as never);
+      const view = renderScreen();
+      openFilters();
+      fireEvent.press(screen.getByLabelText('Show only international transactions'));
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
+
+      mockRouteParams = { filters: arrival({ nonce: 2 }) };
+      view.rerender(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+          <ToastProvider>
+            <LedgerScreen />
+          </ToastProvider>
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ personOf: 'txn-9', international: undefined, type: undefined, status: undefined })
+      ));
+    });
   });
 
   // "See all 14" promises exactly that payee's 14 payments, so a filter left on from an earlier
@@ -2463,7 +2541,7 @@ describe('money with people, from the detail sheet', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('Flatmate share'));
     fireEvent.press(await screen.findByRole('button', { name: 'See Flatmate A' }));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' } });
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' }, initial: false });
     await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
   });
 });

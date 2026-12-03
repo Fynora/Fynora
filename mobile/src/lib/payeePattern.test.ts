@@ -1,4 +1,4 @@
-import { patternLine, seeAllFilters } from './payeePattern';
+import { allPaymentsFilters, patternLine, payeeChip, seeAllFilters } from './payeePattern';
 import type { QuickSortQuestion, QuickSortSample } from '../types';
 
 function sample(date: string): QuickSortSample {
@@ -59,5 +59,13 @@ describe('seeAllFilters', () => {
   it('says "from" for money that came in', () => {
     expect(seeAllFilters({ id: 'vpa:asha|INCOME', anchorTransactionId: 'txn-2', payee: 'ASHA', kind: 'MONEY_IN' }, 1).label)
       .toBe('Payments from ASHA');
+  });
+});
+
+describe('allPaymentsFilters', () => {
+  it('narrows Transactions to everything with a person, both ways', () => {
+    expect(allPaymentsFilters({ personKey: 'vpa:ravi', label: 'Ravi', paymentTxnId: 'txn-9' }, 7))
+      .toEqual({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: 7 });
+    expect(payeeChip('Bablu', 'both')).toBe('Payments with Bablu');
   });
 });

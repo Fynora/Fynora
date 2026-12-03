@@ -11753,6 +11753,8 @@ export interface components {
             timeline?: components["schemas"]["TimelineItem"][];
             rules?: components["schemas"]["SplitRuleDto"][];
             bankLabel?: string;
+            /** Format: uuid */
+            paymentTxnId?: string;
         };
         TimelineItem: {
             /** Format: date */
@@ -17730,6 +17732,7 @@ export interface operations {
                 sortDir?: string;
                 after?: string;
                 payeeOf?: string;
+                personOf?: string;
             };
             header?: never;
             path?: never;

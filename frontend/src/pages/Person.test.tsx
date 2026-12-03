@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PersonDetail } from '../api/endpoints';
 import Person from './Person';
@@ -317,5 +317,41 @@ describe('Person: rename (people spec Part 8)', () => {
     expect(field).toHaveAttribute('autocomplete', 'off');
     expect(field).toHaveAttribute('autocorrect', 'off');
     expect(field).toHaveAttribute('spellcheck', 'false');
+  });
+});
+
+describe('Person: show all payments (people spec Part 9)', () => {
+  it('opens Transactions on everything with this person, the name kept out of the address', async () => {
+    person.mockResolvedValue(detail({ paymentTxnId: 'txn-9' }));
+    function Landed() {
+      const l = useLocation();
+      return <p>{`landed ${l.pathname}${l.search} ${JSON.stringify(l.state)}`}</p>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <MemoryRouter initialEntries={['/app/people/vpa%3Afriend.k']}>
+          <Routes>
+            <Route path="/app/people/:personKey" element={<Person />} />
+            <Route path="/app/transactions" element={<Landed />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole('link', { name: 'Show all payments' }));
+
+    expect(await screen.findByText('landed /app/transactions?person=txn-9 {"payee":"Friend K","incoming":false}')).toBeInTheDocument();
+  });
+
+  it('is not offered with no payment to show, or by an older server, which would list everyone', async () => {
+    person.mockResolvedValue(detail({ paymentTxnId: null }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'Friend K' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Show all payments' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered when the server does not send the payment', async () => {
+    show();
+    expect(await screen.findByRole('heading', { name: 'Friend K' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Show all payments' })).not.toBeInTheDocument();
   });
 });

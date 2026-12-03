@@ -12,6 +12,8 @@ export interface LedgerUrlFilters {
   /** `payee`: the id of a transaction whose payee's payments to show (Quick sort's "See all").
    *  An id rather than a name or key, so nothing personal is in the URL. */
   payeeOf?: string;
+  /** `person`: the id of a transaction whose person's payments to show, both ways (the person page). */
+  personOf?: string;
 }
 
 const TRANSACTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +28,7 @@ function isRealDate(value: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
-/** Reads `from`, `to`, `category` and `payee` from the query string. Anything malformed is ignored rather
+/** Reads `from`, `to`, `category`, `payee` and `person` from the query string. Anything malformed is ignored rather
  *  than passed on: a hand-edited or stale link must not send the server a garbage date. A range
  *  whose end is before its start is dropped whole, since it would match nothing and read as
  *  "you have no transactions". */
@@ -46,6 +48,8 @@ export function parseLedgerUrlFilters(params: URLSearchParams): LedgerUrlFilters
   if (category) out.categoryName = category;
   const payee = params.get('payee')?.trim();
   if (payee && TRANSACTION_ID.test(payee)) out.payeeOf = payee;
+  const person = params.get('person')?.trim();
+  if (person && TRANSACTION_ID.test(person)) out.personOf = person;
   return out;
 }
 

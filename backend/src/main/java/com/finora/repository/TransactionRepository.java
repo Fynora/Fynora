@@ -613,13 +613,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
           AND (:amountMax IS NULL OR t.amount <= :amountMax)
           AND (CAST(:international AS Boolean) IS NULL OR t.international = :international)
           AND (CAST(:payeeKey AS string) IS NULL
-               OR (t.counterpartyKey = :payeeKey AND t.txnType = :payeeType
+               OR (t.counterpartyKey = :payeeKey AND (CAST(:payeeType AS string) IS NULL OR (t.txnType = :payeeType
                    AND t.isDuplicateOf IS NULL AND t.isTransfer = false
                    AND (t.reconciliationStatus IS NULL OR t.reconciliationStatus NOT IN (
                         com.finora.entity.Transaction.ReconciliationStatus.DUPLICATE,
                         com.finora.entity.Transaction.ReconciliationStatus.SUPERSEDED,
                         com.finora.entity.Transaction.ReconciliationStatus.REFUND,
-                        com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))
+                        com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))))
           AND (:keyword IS NULL
                OR LOWER(t.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
                OR LOWER(t.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
@@ -703,9 +703,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     /**
      * The whole list, as above, optionally narrowed to one payee: {@code payeeKey} and
-     * {@code payeeType} (a counterparty key and direction, both or neither) keep only the rows Quick
+     * {@code payeeType} (a counterparty key and direction) keep only the rows Quick
      * sort's pattern line counts for that payee -- the same rule as
      * {@link com.finora.transactions.PayeePattern#counts}, so "See all 14" opens exactly 14 rows.
+     * A key with no type keeps every row with that key, both directions (people spec Part 9).
      * Null {@code payeeKey}: no payee condition.
      */
     default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
