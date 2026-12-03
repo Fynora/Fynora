@@ -30,7 +30,7 @@ public class PersonSetting {
     @Column(name = "display_name", length = 60)
     private String displayName;
 
-    /** Who this person is to the user (V347, PersonRelationship's names); null for no tag. */
+    /** Who this person is to the user (V349, PersonRelationship's names); null for no tag. */
     @Column(name = "relationship", length = 20)
     private String relationship;
 

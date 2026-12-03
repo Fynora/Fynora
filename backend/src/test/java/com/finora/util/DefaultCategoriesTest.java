@@ -32,7 +32,7 @@ class DefaultCategoriesTest {
     }
 
     @Test
-    void householdHelp_isADefaultWithTheTokensV347Seeds() {
+    void householdHelp_isADefaultWithTheTokensV349Seeds() {
         // A relationship tag (Cook, Maid, ...) files into it, so it must exist in every account.
         assertThat(DefaultCategories.canonical("household help")).contains("Household help");
         assertThat(DefaultCategories.iconAndColor().get("Household help")).containsExactly("home", "teal");

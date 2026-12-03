@@ -99,7 +99,7 @@ public class PayeeKeyCarry {
     }
 
     /** A relationship tag's record of filing one payment goes where that payment goes, so Undo and a
-     *  later tag still find it under the person's key (V347). */
+     *  later tag still find it under the person's key (V349). */
     void filingsOfPayment(UUID userId, UUID txnId, String oldKey, String newKey) {
         jdbc.update("UPDATE person_relationship_filings SET person_key = ? WHERE user_id = ? AND txn_id = ? AND person_key = ?",
                 newKey, userId, txnId, oldKey);

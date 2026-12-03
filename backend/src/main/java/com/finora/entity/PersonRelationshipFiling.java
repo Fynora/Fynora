@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One payment a person's service tag re-filed, with the category choice it had before (V347), so
+ * One payment a person's service tag re-filed, with the category choice it had before (V349), so
  * Undo can put it back and a later service tag can tell the rows this one filed from rows the
  * customer set by hand (spec §5.4).
  */

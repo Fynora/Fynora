@@ -19,11 +19,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * V347 (relationships in People): migrates through V346, seeds rows at that schema shape, then runs
- * V347 forward. Same shape as {@code V123PaidAPersonCategoryMigrationIT}, for the same reason: a
+ * V349 (relationships in People): migrates through V348, seeds rows at that schema shape, then runs
+ * V349 forward. Same shape as {@code V123PaidAPersonCategoryMigrationIT}, for the same reason: a
  * category insert against {@code uq_categories_user_name_ci} that collides stops the backend booting.
  */
-class V347PersonRelationshipsMigrationIT {
+class V349PersonRelationshipsMigrationIT {
 
     @SuppressWarnings("resource")
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -51,7 +51,7 @@ class V347PersonRelationshipsMigrationIT {
             st.execute("DROP SCHEMA public CASCADE");
             st.execute("CREATE SCHEMA public");
         }
-        migrateTo("346");
+        migrateTo("348");
         connection = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
@@ -71,7 +71,7 @@ class V347PersonRelationshipsMigrationIT {
         seedPersonSetting(user, "vpa:family.one@bank", true);
         seedPersonSetting(user, "vpa:friend.one@bank", false);
 
-        migrateTo("347");
+        migrateTo("349");
 
         assertThat(string("SELECT relationship FROM person_settings WHERE person_key = 'vpa:family.one@bank'"))
                 .isEqualTo("RELATIVE");
@@ -82,7 +82,7 @@ class V347PersonRelationshipsMigrationIT {
     @Test
     void aTagOutsideTheListIsRefused() throws SQLException {
         UUID user = seedUser();
-        migrateTo("347");
+        migrateTo("349");
 
         assertThatThrownBy(() -> {
             try (PreparedStatement ps = connection.prepareStatement(
@@ -100,7 +100,7 @@ class V347PersonRelationshipsMigrationIT {
         UUID first = seedUser();
         UUID second = seedUser();
 
-        migrateTo("347");
+        migrateTo("349");
 
         for (UUID user : new UUID[]{first, second}) {
             assertThat(string("""
@@ -123,7 +123,7 @@ class V347PersonRelationshipsMigrationIT {
             ps.executeUpdate();
         }
 
-        assertThatCode(() -> migrateTo("347")).doesNotThrowAnyException();
+        assertThatCode(() -> migrateTo("349")).doesNotThrowAnyException();
 
         assertThat(count("SELECT count(*) FROM categories WHERE user_id = ? AND lower(name) = 'household help'", user))
                 .isEqualTo(1);
@@ -136,7 +136,7 @@ class V347PersonRelationshipsMigrationIT {
 
     @Test
     void filingTableGoesWithTheUserAndThereIsNoPinBackup() throws SQLException {
-        migrateTo("347");
+        migrateTo("349");
         assertThat(count("""
                 SELECT count(*) FROM information_schema.tables
                 WHERE table_name = 'person_relationship_filings'
