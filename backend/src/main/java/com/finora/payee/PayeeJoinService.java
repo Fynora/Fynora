@@ -284,7 +284,10 @@ public class PayeeJoinService {
         if (kept != null && !Objects.equals(payeeName, mainName)) notes.add("They'll be called " + kept + ".");
         // Remembered categories, per direction: the main payee's, else the other's (section 7).
         if (resolutions != null) {
-            for (Transaction.Type direction : List.of(Transaction.Type.EXPENSE, Transaction.Type.INCOME)) {
+            // Paid out first, then money in.
+            List<Transaction.Type> directions = new ArrayList<>(List.of(Transaction.Type.values()));
+            directions.sort(Comparator.comparing(d -> d != Transaction.Type.EXPENSE));
+            for (Transaction.Type direction : directions) {
                 String payeeCat = resolutions.resolveReadOnly(userId, pair.payee, direction)
                         .map(com.finora.service.UserMerchantCategoryResolutionService.SavedCategory::categoryName).orElse(null);
                 String mainCat = resolutions.resolveReadOnly(userId, pair.main, direction)
@@ -307,7 +310,7 @@ public class PayeeJoinService {
             if (keptKind != null && !Objects.equals(payeeKind, mainKind)) {
                 String gaining = Objects.equals(mainKind, keptKind) ? pair.payee : pair.main;
                 BigDecimal in = payees.rowsOf(gaining).stream()
-                        .filter(t -> t.getTxnType() == Transaction.Type.INCOME && t.getAmount() != null)
+                        .filter(t -> t.getTxnType() != Transaction.Type.EXPENSE && t.getAmount() != null) // money in, as InflowKindService reads it
                         .map(t -> t.getAmount().abs()).reduce(BigDecimal.ZERO, BigDecimal::add);
                 String kindName = inflowKinds.findById(keptKind).map(com.finora.entity.InflowKind::getName).orElse(null);
                 if (kindName != null && in.signum() > 0) {
