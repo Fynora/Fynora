@@ -34,10 +34,17 @@ public class PersonServiceTags {
 
     /** The tag's category for one payment, or empty when the tag does not decide it. */
     public Optional<String> categoryFor(UUID userId, String counterpartyKey, Transaction.Type direction) {
+        return serviceTagFor(userId, counterpartyKey, direction).flatMap(PersonRelationship::categoryName);
+    }
+
+    /** The service tag that decides this payment's category, or empty when none does. */
+    public Optional<PersonRelationship> serviceTagFor(UUID userId, String counterpartyKey, Transaction.Type direction) {
         if (direction != Transaction.Type.EXPENSE || !CounterpartyIdentity.identifiesOnePayee(counterpartyKey)) {
             return Optional.empty();
         }
-        return settings.findByUserIdAndPersonKey(userId, counterpartyKey).flatMap(PersonServiceTags::categoryOf);
+        return settings.findByUserIdAndPersonKey(userId, counterpartyKey)
+                .map(s -> PersonRelationship.ofStored(s.getRelationship()))
+                .filter(tag -> tag.categoryName().isPresent());
     }
 
     /**

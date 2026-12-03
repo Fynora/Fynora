@@ -47,6 +47,11 @@ public enum PersonRelationship {
 
     public Group group() { return group; }
 
+    /** The tag as a person reads it: "Cook", "Landlord". */
+    public String label() {
+        return name().charAt(0) + name().substring(1).toLowerCase(java.util.Locale.ROOT);
+    }
+
     /** The category a service tag files its person's money-out payments into; empty for any other tag. */
     public Optional<String> categoryName() { return Optional.ofNullable(categoryName); }
 

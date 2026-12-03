@@ -604,6 +604,13 @@ public class PeopleService {
     public PeopleDtos.RelationshipUndoDto undoRelationship(UUID userId, PeopleDtos.RelationshipUndoRequest req) {
         if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
         oneWriteAtATime(userId);
+        // A stale Undo (the tag changed again since that save) would put back rows the later tag
+        // moved and wipe the later tag: it does nothing instead.
+        PersonRelationship current = relationshipOf(userId, req.personKey());
+        java.util.Optional<String> undone = relationshipFiling.tagOfSave(userId, req.personKey(), req.undoId());
+        if (undone.isPresent() && (current == null || !undone.get().equals(current.name()))) {
+            return new PeopleDtos.RelationshipUndoDto(0);
+        }
         int restored = relationshipFiling.undo(userId, req.personKey(), req.undoId());
         setRelationship(userId, req.personKey(), req.previousRelationship());
         Map<String, Object> details = new HashMap<>();

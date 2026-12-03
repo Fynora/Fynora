@@ -158,6 +158,33 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPaymentAnsweredAsALoanIsNotHouseholdHelp() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), com.finora.entity.LoanEntry.Direction.LENT));
+        Transaction wages = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        PeopleDtos.RelationshipPreviewDto preview = people.relationshipPreview(userId, COOK_KEY, PersonRelationship.COOK);
+        assertThat(preview.willFile()).isEqualTo(1);
+        assertThat(preview.keptAsSet()).isEqualTo(1);
+
+        assertThat(tag(COOK_KEY, PersonRelationship.COOK).filed()).isEqualTo(1);
+        assertThat(categoryName(lent)).isEqualTo("Personal Transfer");
+        assertThat(categoryName(wages)).isEqualTo("Household help");
+    }
+
+    @Test
+    void aTransferBetweenOwnAccountsIsNotHouseholdHelp() {
+        Transaction moved = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        moved.setTransfer(true);
+        transactionRepository.save(moved);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        assertThat(people.relationshipPreview(userId, COOK_KEY, PersonRelationship.COOK).willFile()).isEqualTo(1);
+        assertThat(tag(COOK_KEY, PersonRelationship.COOK).filed()).isEqualTo(1);
+        assertThat(categoryName(moved)).isEqualTo("Personal Transfer");
+    }
+
+    @Test
     void friendTagFilesNothing() {
         Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
 
@@ -326,6 +353,18 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         assertThat(storedTag(COOK_KEY)).isEqualTo("COOK/false");
         // The cook's own filing survives, so a later switch still finds the row.
         assertThat(tag(COOK_KEY, PersonRelationship.TUTOR).filed()).isEqualTo(1);
+    }
+
+    @Test
+    void aStaleUndoLeavesALaterTagAlone() {
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        UUID cookUndo = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+        tag(COOK_KEY, PersonRelationship.LANDLORD);
+
+        assertThat(undo(COOK_KEY, cookUndo, null).restored()).isZero();
+
+        assertThat(storedTag(COOK_KEY)).isEqualTo("LANDLORD/false");
+        assertThat(categoryName(t)).isEqualTo("Rent");
     }
 
     @Test

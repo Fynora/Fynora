@@ -196,11 +196,16 @@ approach A would have filed past payments and let new ones drift back for those 
 
 Sid chose "tag always wins", which is approach B from §3, replacing §5.2 steps 2 and the pin parts of
 §5.4:
-- A service tag is its own step in `CategorizationService.suggest` and `suggestReadOnly`: after rules
-  (user and global), before the learned distribution. Money out only, keys that identify one payee
-  only. Rules still win: they are the customer's or the admin's explicit choice.
+- A service tag is its own step in `CategorizationService.suggest` and `suggestReadOnly`: after the
+  customer's own rules, before Fynora's built-in (global) rules and the learned distribution. Money
+  out only, keys that identify one payee only. The customer's own rule still wins: it is their
+  explicit choice.
 - Saving a tag no longer calls `learn` or `pin`. It re-files past money-out payments (§5.2 step 3) and
-  records each for undo. Undo puts the rows and the previous tag back; there is no pin to restore, so
+  records each for undo. Left as they are: a payment with a People answer (lent, paid back, let go),
+  a transfer between the customer's own accounts, and a payment already in the tag's category.
+- Undo names the save it reverses. A stale Undo (the tag changed again since) does nothing.
+- "Why this category?" on a payment the tag filed says so: "Filed as Household help because you
+  tagged this person as Cook." Undo puts the rows and the previous tag back; there is no pin to restore, so
   the §5.4 undo gap is gone.
 - The step's answer is labelled like a payee category the customer chose (`LEARNED_PATTERN`, full
   confidence), so it is not sent to review and counts as the customer's choice.

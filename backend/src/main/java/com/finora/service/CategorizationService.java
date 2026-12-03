@@ -229,8 +229,8 @@ public class CategorizationService {
         return !confidenceEngine.meetsAutoApplyThreshold(confidence, threshold);
     }
 
-    /** Rule engine (user rules, then global rules) > a person's service tag, money out only
-     *  ({@link #serviceTagSuggestion}) > learned distribution (real evidence) >
+    /** User rules > a person's service tag, money out only ({@link #serviceTagSuggestion}) > global
+     *  rules > learned distribution (real evidence) >
      *  keyword rules (including a merchant-canonical-name retry) > shared corpus > AI cache > a
      *  shop's trade word (ShopTradeCategory) > structural person-to-person transfer detection >
      *  the bank's own activity (BankActivityCategory) > "Other". See
@@ -263,16 +263,12 @@ public class CategorizationService {
         UUID merchantId = merchant.map(Merchant::getId).orElse(null);
 
         var ruleMatch = ruleEngineService.evaluateCategoryRule(userId, description, amount, merchantName, accountType, direction);
-        if (ruleMatch.isPresent()) {
-            CategoryRule rule = ruleMatch.get().rule();
-            boolean isUserRule = ruleMatch.get().isUserScope();
-            return new Suggestion(rule.getActionValue(), isUserRule ? "user_rule" : "global_rule", merchantId,
-                    isUserRule ? Transaction.DecisionSource.USER_RULE : Transaction.DecisionSource.GLOBAL_RULE, rule.getId(),
-                    ConfidenceEngine.INITIAL_RULE_CONFIDENCE);
-        }
-
+        // The customer's own rule, then a person's service tag, then Fynora's built-in rules (Sid
+        // 2026-12-03: the tag always wins over anything Fynora decided).
+        if (ruleMatch.isPresent() && ruleMatch.get().isUserScope()) return ruleSuggestion(ruleMatch.get(), merchantId);
         Optional<Suggestion> tagged = serviceTagSuggestion(userId, description, merchantId, direction, null);
         if (tagged.isPresent()) return tagged.get();
+        if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
         List<MerchantCategoryLearning> distribution = merchantId == null ? List.of()
                 : learningRepository.findByUserIdAndMerchantId(userId, merchantId);
@@ -443,16 +439,12 @@ public class CategorizationService {
         UUID merchantId = merchant.map(Merchant::getId).orElse(null);
 
         var ruleMatch = ruleEngineService.evaluateCategoryRule(rules, description, amount, merchantName, accountType, direction);
-        if (ruleMatch.isPresent()) {
-            CategoryRule rule = ruleMatch.get().rule();
-            boolean isUserRule = ruleMatch.get().isUserScope();
-            return new Suggestion(rule.getActionValue(), isUserRule ? "user_rule" : "global_rule", merchantId,
-                    isUserRule ? Transaction.DecisionSource.USER_RULE : Transaction.DecisionSource.GLOBAL_RULE, rule.getId(),
-                    ConfidenceEngine.INITIAL_RULE_CONFIDENCE);
-        }
-
+        // The customer's own rule, then a person's service tag, then Fynora's built-in rules (Sid
+        // 2026-12-03: the tag always wins over anything Fynora decided).
+        if (ruleMatch.isPresent() && ruleMatch.get().isUserScope()) return ruleSuggestion(ruleMatch.get(), merchantId);
         Optional<Suggestion> tagged = serviceTagSuggestion(userId, description, merchantId, direction, resolutionIndex);
         if (tagged.isPresent()) return tagged.get();
+        if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
         if (merchantId != null) {
             List<MerchantCategoryLearning> distribution = learningRepository.findByUserIdAndMerchantId(userId, merchantId);
@@ -774,8 +766,17 @@ public class CategorizationService {
                         null, REMEMBERED_CONFIDENCE));
     }
 
+    private static Suggestion ruleSuggestion(RuleEngineService.RuleMatch match, UUID merchantId) {
+        CategoryRule rule = match.rule();
+        boolean isUserRule = match.isUserScope();
+        return new Suggestion(rule.getActionValue(), isUserRule ? "user_rule" : "global_rule", merchantId,
+                isUserRule ? Transaction.DecisionSource.USER_RULE : Transaction.DecisionSource.GLOBAL_RULE, rule.getId(),
+                ConfidenceEngine.INITIAL_RULE_CONFIDENCE);
+    }
+
     /**
-     * A person's service tag decides their money-out payments, after rules and before anything the
+     * A person's service tag decides their money-out payments, after the customer's own rules and
+     * before Fynora's built-in rules and anything the
      * payee learned (docs/superpowers/specs/2026-11-28-people-relationships-design.md §5.6, Sid
      * 2026-12-03: the tag always wins). Labelled as the customer's own saved payee category is
      * ({@link #savedCategorySuggestion}): the customer chose it, for exactly this payee. With no tag

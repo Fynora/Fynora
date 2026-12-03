@@ -84,6 +84,7 @@ public class PersonRelationshipFiling {
     }
 
     public UUID getBatchId() { return batchId; }
+    public String getRelationship() { return relationship; }
     public UUID getTxnId() { return txnId; }
     public UUID getCategoryId() { return categoryId; }
     public Instant getCreatedAt() { return createdAt; }

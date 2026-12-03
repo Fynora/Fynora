@@ -26,7 +26,9 @@ import java.util.UUID;
  * ({@link PersonServiceTags}).
  *
  * <p>Which payments: the person's money-out rows on live accounts whose category the customer has
- * not set by hand, plus rows an earlier service tag filed that are still where it put it. Filing
+ * not set by hand, plus rows an earlier service tag filed that are still where it put it. Not a
+ * payment with a People answer (lent, paid back, let go), not a transfer between the customer's own
+ * accounts, and not one already in the category. Filing
  * marks them chosen, as "apply to all similar" does, so without the second group a switch from Cook
  * to Landlord would see the cook's rows as the customer's own and leave them in Household help.
  */
@@ -39,12 +41,15 @@ public class PersonRelationshipFilingService {
     private final TransactionService transactions;
     private final CategorizationService categorization;
     private final PersonRelationshipFilingRepository filings;
+    private final com.finora.repository.LoanEntryRepository loanEntries;
 
     public PersonRelationshipFilingService(TransactionService transactions, CategorizationService categorization,
-                                           PersonRelationshipFilingRepository filings) {
+                                           PersonRelationshipFilingRepository filings,
+                                           com.finora.repository.LoanEntryRepository loanEntries) {
         this.transactions = transactions;
         this.categorization = categorization;
         this.filings = filings;
+        this.loanEntries = loanEntries;
     }
 
     /** The category the tag files into, and how many payments it would re-file and leave. Read-only. */
@@ -96,6 +101,14 @@ public class PersonRelationshipFilingService {
         return restored;
     }
 
+    /** The tag that save set, when it filed anything; empty for an unknown or emptied save. Runs in
+     *  the caller's write transaction (no readOnly: joining one would switch its flushing off). */
+    public Optional<String> tagOfSave(UUID userId, String personKey, UUID undoId) {
+        if (undoId == null) return Optional.empty();
+        return filings.findByUserIdAndPersonKeyAndBatchId(userId, personKey, undoId).stream()
+                .map(PersonRelationshipFiling::getRelationship).findFirst();
+    }
+
     private record Reach(List<Transaction> toFile, int kept) {}
 
     private UUID existingCategoryId(UUID userId, String name) {
@@ -107,10 +120,19 @@ public class PersonRelationshipFilingService {
     private Reach reach(UUID userId, String personKey, UUID target) {
         List<Transaction> rows = transactions.payeeRows(userId, personKey, Transaction.Type.EXPENSE);
         Map<UUID, PersonRelationshipFiling> latest = latestFilingByTxn(userId, personKey);
+        // Money lent to the cook, or paid back to them, is not their pay; a let-go has its own
+        // category and its own undo. Such a payment stays where it is, and counts as kept.
+        java.util.Set<UUID> answered = rows.isEmpty() ? java.util.Set.of()
+                : new java.util.HashSet<>(loanEntries.answeredAmong(userId, rows.stream().map(Transaction::getId).toList()));
         List<Transaction> toFile = new ArrayList<>();
         int kept = 0;
         for (Transaction t : rows) {
             if (target != null && target.equals(t.getCategoryId())) continue;
+            // Linked as a transfer between the customer's own accounts: not a payment to the person.
+            if (answered.contains(t.getId()) || t.isTransfer()) {
+                kept++;
+                continue;
+            }
             PersonRelationshipFiling filed = latest.get(t.getId());
             boolean stillWhereATagPutIt = filed != null && Objects.equals(t.getCategoryId(), filed.getCategoryId());
             if (!t.isCategoryManuallySet() || stillWhereATagPutIt) toFile.add(t);

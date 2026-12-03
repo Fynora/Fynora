@@ -133,6 +133,31 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
         assertThat(staged(true).category()).isEqualTo("Groceries");
     }
 
+    /** Sid 2026-12-03, "tag always wins": over Fynora's built-in rules too; only the customer's own
+     *  rules come first. Global rules are shared by every test, so this one is removed afterwards. */
+    @Test
+    void aTagBeatsABuiltInRule() {
+        tag(PersonRelationship.COOK);
+        CategoryRule r = new CategoryRule();
+        r.setScope(CategoryRule.Scope.GLOBAL);
+        r.setField(CategoryRule.Field.DESCRIPTION);
+        r.setOperator(CategoryRule.Operator.CONTAINS);
+        r.setComparisonValue("SAMPLE COOK");
+        r.setActionType(CategoryRule.ActionType.ASSIGN_CATEGORY);
+        r.setActionValue("Groceries");
+        r.setPriority(100);
+        r.setEnabled(true);
+        CategoryRule saved = ruleRepository.save(r);
+        try {
+            assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Household help");
+            assertThat(staged(true).category()).isEqualTo("Household help");
+            // Money in is not the tag's: the built-in rule still decides it.
+            assertThat(live(Transaction.Type.INCOME).category()).isEqualTo("Groceries");
+        } finally {
+            ruleRepository.delete(saved);
+        }
+    }
+
     @Test
     void anotherPayeeIsUntouched() {
         tag(PersonRelationship.COOK);
