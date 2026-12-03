@@ -11743,6 +11743,14 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        OpenItemDto: {
+            /** Format: date */
+            date?: string;
+            left?: number;
+            original?: number;
+            kind?: string;
+            note?: string;
+        };
         PersonDetailDto: {
             personKey?: string;
             label?: string;
@@ -11755,6 +11763,7 @@ export interface components {
             bankLabel?: string;
             /** Format: uuid */
             paymentTxnId?: string;
+            openItems?: components["schemas"]["OpenItemDto"][];
         };
         TimelineItem: {
             /** Format: date */
