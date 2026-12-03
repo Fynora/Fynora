@@ -179,7 +179,6 @@ function Picker({ txnId, disabled, onPick, onClose }: {
           <Pressable
             key={p.anchorTxnId}
             accessibilityRole="button"
-            accessibilityHint={`${p.payments} ${p.payments === 1 ? 'payment' : 'payments'}`}
             disabled={disabled}
             onPress={() => onPick(p)}
             style={[styles.row, styles.candidate, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
