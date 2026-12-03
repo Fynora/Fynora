@@ -552,6 +552,38 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
         assertThat(answerFor("vpa:sampleuser")).isEmpty();
     }
 
+    /** Payee joins design, section 9: a join follows either of its keys to the new key. */
+    @Test
+    void aJoinFollowsAKeyChangeOnEitherSide() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF115", "name:old sunil");
+        seedTypedWithOldKey("UPI-ASHA VERMA-ashauser@ybl-REF116", "name:old asha");
+        UUID join = joined("name:old sunil", "name:old asha", null);
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForMap("SELECT payee_key, main_key FROM payee_joins WHERE id = ?", join))
+                .containsEntry("payee_key", "vpa:sampleuser").containsEntry("main_key", "vpa:ashauser");
+    }
+
+    @Test
+    void aJoinThatTheNewKeysMakeOneIsDroppedAndItsAnswerKept() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF117", "name:old sunil");
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF118", "name:sunil other");
+        UUID join = joined("name:old sunil", "name:sunil other", "BUSINESS");
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM payee_joins WHERE id = ?", join)).isEmpty();
+        assertThat(answerFor("vpa:sampleuser")).contains(CounterpartyType.BUSINESS);
+    }
+
+    private UUID joined(String payee, String main, String whoType) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO payee_joins (id, user_id, payee_key, main_key, who_type) VALUES (?, ?, ?, ?, ?)",
+                id, userId, payee, main, whoType);
+        return id;
+    }
+
     private void typedByCustomer(UUID id, String type) {
         jdbcTemplate.update("UPDATE transactions SET counterparty_type = ?, counterparty_type_set_by_customer = true WHERE id = ?", type, id);
     }

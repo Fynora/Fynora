@@ -73,7 +73,7 @@ export function ImportWarnings() {
           <p className="text-sm text-warning">
             {`${driftCount} ${driftCount === 1 ? 'layout' : 'layouts'} drifting · ${spreadHeaders} unknown ${spreadHeaders === 1 ? 'header' : 'headers'} in several layouts`}
           </p>
-          <Link to="/layout-intelligence" className="text-xs text-warning font-medium underline underline-offset-2 flex-shrink-0">
+          <Link to={driftCount > 0 ? '/layout-intelligence?tab=drifting' : '/layout-intelligence?tab=headers'} className="text-xs text-warning font-medium underline underline-offset-2 flex-shrink-0">
             Layout Intelligence →
           </Link>
         </div>

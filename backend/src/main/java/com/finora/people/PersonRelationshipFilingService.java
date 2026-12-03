@@ -42,14 +42,22 @@ public class PersonRelationshipFilingService {
     private final CategorizationService categorization;
     private final PersonRelationshipFilingRepository filings;
     private final com.finora.repository.LoanEntryRepository loanEntries;
+    private final PayeeJoinReader joinReader;
 
     public PersonRelationshipFilingService(TransactionService transactions, CategorizationService categorization,
                                            PersonRelationshipFilingRepository filings,
-                                           com.finora.repository.LoanEntryRepository loanEntries) {
+                                           com.finora.repository.LoanEntryRepository loanEntries,
+                                           PayeeJoinReader joinReader) {
         this.transactions = transactions;
         this.categorization = categorization;
         this.filings = filings;
         this.loanEntries = loanEntries;
+        this.joinReader = joinReader;
+    }
+
+    /** Every spelling of the person (payee joins, #2710): a joined person is filed and put back as one. */
+    private java.util.Set<String> spellings(UUID userId, String personKey) {
+        return PayeeJoinReader.forUser(joinReader, userId).keysOf(personKey);
     }
 
     /** The category the tag files into, and how many payments it would re-file and leave. Read-only. */
@@ -75,7 +83,8 @@ public class PersonRelationshipFilingService {
         Instant now = Instant.now();
         List<PersonRelationshipFiling> records = new ArrayList<>();
         for (Transaction t : rows) {
-            records.add(new PersonRelationshipFiling(batch, userId, personKey, tag.name(), t, category.getId(), now));
+            // Under the payment's own spelling, so PayeeKeyCarry.filingsOfPayment carries it with the payment.
+            records.add(new PersonRelationshipFiling(batch, userId, t.getCounterpartyKey(), tag.name(), t, category.getId(), now));
         }
         filings.saveAll(records);
         transactions.fileForPersonTag(userId, rows, category);
@@ -92,7 +101,7 @@ public class PersonRelationshipFilingService {
     @Transactional
     public int undo(UUID userId, String personKey, UUID undoId) {
         if (undoId == null) return 0;
-        List<PersonRelationshipFiling> batch = filings.findByUserIdAndPersonKeyAndBatchId(userId, personKey, undoId);
+        List<PersonRelationshipFiling> batch = filings.findByUserIdAndPersonKeyInAndBatchId(userId, spellings(userId, personKey), undoId);
         int restored = 0;
         for (PersonRelationshipFiling f : batch) {
             if (transactions.restoreCategoryChoice(userId, f.getTxnId(), f.before(), f.getCategoryId())) restored++;
@@ -105,7 +114,7 @@ public class PersonRelationshipFilingService {
      *  the caller's write transaction (no readOnly: joining one would switch its flushing off). */
     public Optional<String> tagOfSave(UUID userId, String personKey, UUID undoId) {
         if (undoId == null) return Optional.empty();
-        return filings.findByUserIdAndPersonKeyAndBatchId(userId, personKey, undoId).stream()
+        return filings.findByUserIdAndPersonKeyInAndBatchId(userId, spellings(userId, personKey), undoId).stream()
                 .map(PersonRelationshipFiling::getRelationship).findFirst();
     }
 
@@ -118,8 +127,13 @@ public class PersonRelationshipFilingService {
     /** {@code target}: the tag's category when the user has it; rows already there are neither
      *  counted nor touched (a payment the tag step filed since stays as the tag step left it). */
     private Reach reach(UUID userId, String personKey, UUID target) {
-        List<Transaction> rows = transactions.payeeRows(userId, personKey, Transaction.Type.EXPENSE);
-        Map<UUID, PersonRelationshipFiling> latest = latestFilingByTxn(userId, personKey);
+        java.util.Set<String> keys = spellings(userId, personKey);
+        Map<UUID, Transaction> byId = new java.util.LinkedHashMap<>();
+        for (String k : keys) {
+            for (Transaction t : transactions.payeeRows(userId, k, Transaction.Type.EXPENSE)) byId.putIfAbsent(t.getId(), t);
+        }
+        List<Transaction> rows = new ArrayList<>(byId.values());
+        Map<UUID, PersonRelationshipFiling> latest = latestFilingByTxn(userId, keys);
         // Money lent to the cook, or paid back to them, is not their pay; a let-go has its own
         // category and its own undo. Such a payment stays where it is, and counts as kept.
         java.util.Set<UUID> answered = rows.isEmpty() ? java.util.Set.of()
@@ -141,9 +155,9 @@ public class PersonRelationshipFilingService {
         return new Reach(toFile, kept);
     }
 
-    private Map<UUID, PersonRelationshipFiling> latestFilingByTxn(UUID userId, String personKey) {
+    private Map<UUID, PersonRelationshipFiling> latestFilingByTxn(UUID userId, java.util.Set<String> keys) {
         Map<UUID, PersonRelationshipFiling> latest = new HashMap<>();
-        filings.findByUserIdAndPersonKey(userId, personKey).stream()
+        filings.findByUserIdAndPersonKeyIn(userId, keys).stream()
                 .sorted(Comparator.comparing(PersonRelationshipFiling::getCreatedAt))
                 .forEach(f -> latest.put(f.getTxnId(), f));
         return latest;

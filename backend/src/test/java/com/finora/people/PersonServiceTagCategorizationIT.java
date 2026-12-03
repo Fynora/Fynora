@@ -165,4 +165,23 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
         assertThat(categorization.suggest(userId, other, new BigDecimal("500.00"), null, Transaction.Type.EXPENSE)
                 .category()).isNotEqualTo("Household help");
     }
+
+    @Autowired private com.finora.repository.PayeeJoinRepository joinRepository;
+
+    /** Payee joins (#2710): a tag saved before two spellings were joined decides the other spelling's
+     *  payments too, live and at import, as People shows one person with one tag. */
+    @Test
+    void aTagSetBeforeAJoinFilesTheOtherSpelling() {
+        tag(PersonRelationship.COOK);
+        String other = "UPI-SAMPLE COOK-samplecook2@ybl-REF100000000003";
+        String otherKey = CounterpartyTyping.of(other).key();
+        assertThat(otherKey).isEqualTo("vpa:samplecook2");
+        joinRepository.save(new com.finora.entity.PayeeJoin(userId, otherKey, key, null));
+
+        assertThat(categorization.suggest(userId, other, new BigDecimal("500.00"), null, Transaction.Type.EXPENSE)
+                .category()).isEqualTo("Household help");
+        assertThat(categorization.suggestReadOnly(rules.ruleSet(userId), userId, other, new BigDecimal("500.00"),
+                null, null, Transaction.Type.EXPENSE, categorization.resolutionIndexFor(userId)).category())
+                .isEqualTo("Household help");
+    }
 }

@@ -116,6 +116,12 @@ public class PeopleController {
         return ApiResponse.ok(people.link(currentUser.id(), request));
     }
 
+    /** People spec Part 11: several credits to one bill in one go, in order, each as much as fits; all or none. */
+    @PostMapping("/shares/batch")
+    public ApiResponse<List<PeopleDtos.ShareDto>> peopleLinkShares(@Valid @RequestBody PeopleDtos.LinkSharesRequest request) {
+        return ApiResponse.ok(people.linkAll(currentUser.id(), request));
+    }
+
     @DeleteMapping("/shares")
     public ApiResponse<Void> peopleUnlinkShare(@RequestParam UUID creditId, @RequestParam UUID billId) {
         people.unlink(currentUser.id(), creditId, billId);

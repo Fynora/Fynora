@@ -387,4 +387,55 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         userId = mine;
         assertThat(categoryName(t)).isEqualTo("Household help");
     }
+
+    // --- payee joins (#2710): a joined person is one person ----------------------------------
+
+    @Autowired private com.finora.repository.PayeeJoinRepository joinRepository;
+    @Autowired private PersonServiceTags serviceTags;
+
+    private static final String COOK_OTHER_SPELLING = "vpa:samplecook2";
+
+    @Test
+    void aJoinedPersonsEverySpellingIsFiledTaggedAndPutBack() {
+        joinRepository.save(new com.finora.entity.PayeeJoin(userId, COOK_OTHER_SPELLING, COOK_KEY, null));
+        Transaction main = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction other = txn(Transaction.Type.EXPENSE, COOK_OTHER_SPELLING, personal, false);
+
+        PeopleDtos.PersonSettingsResponse saved = tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(saved.filed()).isEqualTo(2);
+        assertThat(categoryName(main)).isEqualTo("Household help");
+        assertThat(categoryName(other)).isEqualTo("Household help");
+        // The tag is on both spellings, so the next payment to either is filed by it.
+        assertThat(storedTag(COOK_OTHER_SPELLING)).isEqualTo("COOK/false");
+        assertThat(serviceTags.categoryFor(userId, COOK_OTHER_SPELLING, Transaction.Type.EXPENSE)).contains("Household help");
+        assertThat(people.relationshipPreview(userId, COOK_OTHER_SPELLING, PersonRelationship.COOK).willFile()).isZero();
+
+        PeopleDtos.RelationshipUndoDto undone = undo(COOK_KEY, saved.undoId(), null);
+
+        assertThat(undone.restored()).isEqualTo(2);
+        assertThat(categoryName(main)).isEqualTo("Personal Transfer");
+        assertThat(categoryName(other)).isEqualTo("Personal Transfer");
+        assertThat(storedTag(COOK_OTHER_SPELLING)).isEqualTo("none/false");
+    }
+
+    @Test
+    void aFilingRecordIsKeptUnderItsPaymentsOwnSpelling() {
+        joinRepository.save(new com.finora.entity.PayeeJoin(userId, COOK_OTHER_SPELLING, COOK_KEY, null));
+        Transaction other = txn(Transaction.Type.EXPENSE, COOK_OTHER_SPELLING, personal, false);
+
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        // So PayeeKeyCarry.filingsOfPayment, which matches the payment's old key, still finds it.
+        assertThat(jdbc.queryForObject("SELECT person_key FROM person_relationship_filings WHERE txn_id = ?",
+                String.class, other.getId())).isEqualTo(COOK_OTHER_SPELLING);
+    }
+
+    @Test
+    void aTagSetBeforeTheJoinIsReadForTheWholePerson() {
+        tag(COOK_KEY, PersonRelationship.COOK);
+        joinRepository.save(new com.finora.entity.PayeeJoin(userId, COOK_OTHER_SPELLING, COOK_KEY, null));
+
+        assertThat(people.relationshipOf(userId, COOK_OTHER_SPELLING)).isEqualTo(PersonRelationship.COOK);
+    }
 }

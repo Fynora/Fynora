@@ -8,7 +8,8 @@ import java.util.UUID;
 
 public interface PersonRelationshipFilingRepository extends JpaRepository<PersonRelationshipFiling, UUID> {
 
-    List<PersonRelationshipFiling> findByUserIdAndPersonKey(UUID userId, String personKey);
+    /** Every spelling of a joined person: each record keeps its payment's own key. */
+    List<PersonRelationshipFiling> findByUserIdAndPersonKeyIn(UUID userId, java.util.Collection<String> personKeys);
 
-    List<PersonRelationshipFiling> findByUserIdAndPersonKeyAndBatchId(UUID userId, String personKey, UUID batchId);
+    List<PersonRelationshipFiling> findByUserIdAndPersonKeyInAndBatchId(UUID userId, java.util.Collection<String> personKeys, UUID batchId);
 }

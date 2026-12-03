@@ -100,6 +100,101 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(share.amount()).isEqualByComparingTo("1000");
     }
 
+    // ---- People spec Part 11: several shares at once ----
+
+    private List<BigDecimal> sharedAmounts(Transaction bill) {
+        return people.billShares(userId, bill.getId()).stream().map(PeopleDtos.ShareDto::amount).toList();
+    }
+
+    private static BigDecimal bd(String v) { return new BigDecimal(v); }
+
+    @Test
+    void linkAllLinksInTheOrderGivenEachCappedByWhatIsLeft() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 2000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 800, "vpa:flatmate.a", rent.getId());
+        Transaction b = txn(Transaction.Type.INCOME, 700, "vpa:flatmate.b", rent.getId());
+        Transaction c = txn(Transaction.Type.INCOME, 900, "vpa:flatmate.c", rent.getId());
+        BigDecimal before = monthSpend();
+
+        List<PeopleDtos.ShareDto> linked = people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), b.getId(), c.getId())));
+
+        assertThat(linked).extracting(PeopleDtos.ShareDto::creditId).containsExactly(a.getId(), b.getId(), c.getId());
+        assertThat(linked).extracting(PeopleDtos.ShareDto::amount)
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(bd("800"), bd("700"), bd("500"));
+        assertThat(sharedAmounts(bill)).usingElementComparator(BigDecimal::compareTo)
+                .containsExactlyInAnyOrder(bd("800"), bd("700"), bd("500"));
+        assertThat(monthSpend()).isEqualByComparingTo(before.subtract(bd("2000")));
+    }
+
+    @Test
+    void linkAllLinksNoneWhenTheBillIsCoveredBeforeTheLast() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 600, "vpa:flatmate.a", rent.getId());
+        Transaction b = txn(Transaction.Type.INCOME, 500, "vpa:flatmate.b", rent.getId());
+        Transaction c = txn(Transaction.Type.INCOME, 300, "vpa:flatmate.c", rent.getId());
+        BigDecimal before = monthSpend();
+
+        assertThatThrownBy(() -> people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), b.getId(), c.getId()))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOTHING_LEFT));
+        assertThat(sharedAmounts(bill)).isEmpty();
+        assertThat(monthSpend()).isEqualByComparingTo(before);
+    }
+
+    @Test
+    void linkAllLinksNoneWhenOneIsRefused() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.a", rent.getId());
+        Transaction refund = txn(Transaction.Type.INCOME, 300, "vpa:flatmate.b", rent.getId());
+        refund.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        transactionRepository.save(refund);
+        // The first credit's paid-back answer, which its share would replace, must come back too.
+        people.addEntry(userId, new PeopleDtos.EntryRequest(a.getId(), LoanEntry.Direction.PAID_BACK));
+
+        assertThatThrownBy(() -> people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), refund.getId()))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
+        assertThat(sharedAmounts(bill)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM loan_entries WHERE txn_id = ?", Integer.class, a.getId()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void linkAllLinksNoneOfAnotherUsersMoney() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.a", rent.getId());
+        UUID mine = userId;
+        UUID myAccount = accountId;
+        userId = newUser();
+        Account other = new Account();
+        other.setUserId(userId);
+        other.setName("Other Savings");
+        other.setAccountType(Account.Type.SAVINGS);
+        other.setBalance(BigDecimal.valueOf(1000));
+        accountId = accountRepository.save(other).getId();
+        Transaction stranger = txn(Transaction.Type.INCOME, 300, "vpa:flatmate.x", null);
+        userId = mine;
+        accountId = myAccount;
+
+        assertThatThrownBy(() -> people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), stranger.getId()))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+        assertThat(sharedAmounts(bill)).isEmpty();
+    }
+
+    @Test
+    void linkAllTakesACreditGivenTwiceOnce() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.a", rent.getId());
+
+        List<PeopleDtos.ShareDto> linked = people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), a.getId())));
+
+        assertThat(linked).hasSize(1);
+        assertThat(sharedAmounts(bill)).usingElementComparator(BigDecimal::compareTo).containsExactly(bd("400"));
+    }
+
     @Test
     void linkRefusesTheWrongWayRound() {
         Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
@@ -558,6 +653,33 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         String sent = nameShields.forUser(userId).shield("Did bablu or Qzxfriend or \u0930\u093E\u0939\u0941\u0932 pay rent?");
         assertThat(sent).doesNotContainIgnoringCase("bablu").doesNotContainIgnoringCase("qzxfriend")
                 .doesNotContain("\u0930\u093E\u0939\u0941\u0932").contains("rent");
+    }
+
+    /** Payee joins design, section 5: joins are the customer's data, exported and purged with People. */
+    @Test
+    void joinsAreExportedAndPurged() {
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, 'vpa:two.k', 'vpa:rahul.k')", userId);
+
+        assertThat(peopleData.exportFor(userId).joins())
+                .singleElement().satisfies(j -> {
+                    assertThat(j.payeeKey()).isEqualTo("vpa:two.k");
+                    assertThat(j.mainKey()).isEqualTo("vpa:rahul.k");
+                });
+
+        transactions.executeWithoutResult(tx -> peopleData.deleteByUserId(userId));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payee_joins WHERE user_id = ?", Integer.class, userId)).isZero();
+    }
+
+    @Autowired private com.finora.service.ChangeStampService changeStamps;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
+
+    @Test
+    void aJoinMovesTheChangeStamp() {
+        var before = changeStamps.stampFor(userId);
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, 'vpa:two.k', 'vpa:rahul.k')", userId);
+
+        assertThat(changeStamps.stampFor(userId)).isNotEqualTo(before);
     }
 
     @Test

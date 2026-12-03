@@ -4,7 +4,7 @@ import java.util.Optional;
 
 /**
  * Who a person is to the customer (docs/superpowers/specs/2026-11-28-people-relationships-design.md
- * §4, decided by Sid 2026-11-28). Stored on {@code person_settings.relationship}; V346's CHECK lists
+ * §4, decided by Sid 2026-11-28). Stored on {@code person_settings.relationship}; V347's CHECK lists
  * the same values in the same order.
  *
  * <p>A family tag behaves as the Family switch always has: no "lent?" question, no "settle it"

@@ -99,7 +99,7 @@ public class PayeeKeyCarry {
     }
 
     /** A relationship tag's record of filing one payment goes where that payment goes, so Undo and a
-     *  later tag still find it under the person's key (V346). */
+     *  later tag still find it under the person's key (V347). */
     void filingsOfPayment(UUID userId, UUID txnId, String oldKey, String newKey) {
         jdbc.update("UPDATE person_relationship_filings SET person_key = ? WHERE user_id = ? AND txn_id = ? AND person_key = ?",
                 newKey, userId, txnId, oldKey);
@@ -120,6 +120,28 @@ public class PayeeKeyCarry {
                 winner, userId, oldKey);
         jdbc.update("UPDATE split_rules SET sender_key = ? WHERE user_id = ? AND sender_key = ?", winner, userId, oldKey);
         jdbc.update("UPDATE split_rules SET bill_payee_key = ? WHERE user_id = ? AND bill_payee_key = ?", winner, userId, oldKey);
+        joins(userId, oldKey, winner);
+    }
+
+    /**
+     * Payee joins (V346), either side. A join the new key turns into "the same as itself" is dropped:
+     * the key rule has made the two one payee. The "who" answer given while joining is then kept as that
+     * key's own, unless it has one. Where the new key already has its own join, that one is kept.
+     */
+    private void joins(UUID userId, String oldKey, String winner) {
+        jdbc.update("""
+                INSERT INTO user_counterparty_answers (id, user_id, counterparty_key, counterparty_type)
+                SELECT gen_random_uuid(), j.user_id, ?, j.who_type FROM payee_joins j
+                WHERE j.user_id = ? AND j.who_type IS NOT NULL
+                  AND ((j.payee_key = ? AND j.main_key = ?) OR (j.main_key = ? AND j.payee_key = ?))
+                ON CONFLICT (user_id, counterparty_key) DO NOTHING""", winner, userId, oldKey, winner, oldKey, winner);
+        jdbc.update("""
+                DELETE FROM payee_joins j WHERE j.user_id = ?
+                  AND ((j.payee_key = ? AND (j.main_key = ? OR EXISTS (SELECT 1 FROM payee_joins o
+                                                                      WHERE o.user_id = j.user_id AND o.payee_key = ?)))
+                       OR (j.main_key = ? AND j.payee_key = ?))""", userId, oldKey, winner, winner, oldKey, winner);
+        jdbc.update("UPDATE payee_joins SET payee_key = ?, updated_at = now() WHERE user_id = ? AND payee_key = ?", winner, userId, oldKey);
+        jdbc.update("UPDATE payee_joins SET main_key = ?, updated_at = now() WHERE user_id = ? AND main_key = ?", winner, userId, oldKey);
     }
 
     private long liveRows(UUID userId, String key) {

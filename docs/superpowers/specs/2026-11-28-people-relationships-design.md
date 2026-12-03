@@ -126,7 +126,7 @@ No shared corpus vote: `sharedCorpusService.recordObservation` is not called for
 
 ### 5.3 Storage and compatibility
 
-Migration **V343** (V342 is held by PR #2666; re-check `origin/main` and open branches before
+Migration **V347** (V343–V346 were taken by other PRs while this was built; re-check `origin/main` and open branches before
 writing it):
 - `person_settings.relationship VARCHAR(20) NULL`, with a CHECK on the tag list.
 - Existing `family = true` rows get `relationship = 'RELATIVE'`.
@@ -252,7 +252,7 @@ C is its own PR after A is merged and measured.
 
 ## 8. PRs
 
-1. Backend: V343, tag on person settings, filing, undo, export, OpenAPI regenerated (additive only).
+1. Backend: V347, tag on person settings, filing, undo, export, OpenAPI regenerated (additive only).
 2. Web person page + drift question.
 3. Phone person page + drift question (ships with the next store build).
 4. Part C: backend question payload, then web and phone.

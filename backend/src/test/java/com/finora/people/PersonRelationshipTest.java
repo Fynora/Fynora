@@ -40,8 +40,8 @@ class PersonRelationshipTest {
     }
 
     @Test
-    void theListMatchesV346() {
-        // V346's CHECK lists these 18, in this order; a value here and not there fails on save.
+    void theListMatchesV347() {
+        // V347's CHECK lists these 18, in this order; a value here and not there fails on save.
         assertThat(Arrays.stream(PersonRelationship.values()).map(Enum::name)).containsExactly(
                 "SPOUSE", "PARENT", "CHILD", "SIBLING", "RELATIVE",
                 "FRIEND", "FLATMATE", "COLLEAGUE",
