@@ -69,10 +69,12 @@ export function BillPickerModal(props: Props) {
   const [keyword, setKeyword] = useState('');
   const [searchFor, setSearchFor] = useState('');
   const [chosenId, setChosenId] = useState<string | null>(null);
+  /** "Who paid a share?": the credits ticked, by id; null until the user changes them (the nearest one). */
+  const [ticked, setTicked] = useState<string[] | null>(null);
   const [linking, setLinking] = useState(false);
   const inFlight = useRef(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const [linked, setLinked] = useState<{ share: BillShare; option: Option } | null>(null);
+  const [linked, setLinked] = useState<{ shares: BillShare[]; option: Option } | null>(null);
   const [everyMonth, setEveryMonth] = useState<PeopleSuggestion | null>(null);
   const panelRef = useDialogA11y({ onClose: props.onClose, closeDisabled: linking });
 
@@ -112,11 +114,13 @@ export function BillPickerModal(props: Props) {
     return nearestFirst(rows.map(fromTransaction), anchor.date);
   }, [searching, searchQ.data, given, windowQ.data, anchor.txnId, anchor.date, props.mode]);
   const foundIds = found.map((o) => o.id);
+  // "Who paid a share?" also asks what is left of the bill itself: the ticks add up to at most that.
+  const askIds = props.mode === 'credit' ? [...foundIds, props.bill.txnId] : foundIds;
   // A bill with a loan answer, or a bill or credit with nothing left, would be refused: leave it out,
   // and count what is left of the rest. An older server cannot say: the list stays as found.
   const linkableQ = useQuery({
-    queryKey: ['people', 'linkable', foundIds],
-    queryFn: () => peopleApi.linkable(foundIds),
+    queryKey: ['people', 'linkable', askIds],
+    queryFn: () => peopleApi.linkable(askIds),
     enabled: foundIds.length > 0,
     retry: false,
   });
@@ -133,19 +137,56 @@ export function BillPickerModal(props: Props) {
   }, [given, searching, found, foundIds.length, linkableQ.data, linkableQ.isPending]);
 
   const chosen = options.find((o) => o.id === chosenId) ?? options[0] ?? null;
+
+  // People spec Part 11: several credits to one bill. What is left of the bill: the server's figure;
+  // left out of its answer, a link would be refused, so nothing; an older server, the whole bill.
+  const billLeft = props.mode === 'credit'
+    ? (linkableQ.data ? (linkableQ.data.find((l) => l.id === props.bill.txnId)?.remaining ?? 0) : props.bill.amount)
+    : 0;
+  const tickedIds = ticked ?? (options[0] ? [options[0].id] : []);
+  // In the order shown, which is the order they are linked in; each takes what the bill has left.
+  const tickedCredits = options.filter((o) => tickedIds.includes(o.id));
+  const covered = tickedCredits.reduce((sum, o) => sum + Math.min(o.remaining, Math.max(0, billLeft - sum)), 0);
+  const billCovered = covered >= billLeft;
+  function toggle(id: string) {
+    setTicked((prev) => {
+      const now = prev ?? tickedIds;
+      return now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+    });
+  }
   const loading = (searching ? searchQ.isLoading : given === null && windowQ.isLoading) || linkableQ.isLoading;
 
-  async function linkChosen() {
-    if (!chosen || inFlight.current) return;
+  async function linkTicked() {
+    if (tickedCredits.length < 2 || props.mode !== 'credit' || inFlight.current) return;
     inFlight.current = true;
     setLinking(true);
     setFailed(null);
-    const creditId = props.mode === 'bill' ? props.credit.txnId : chosen.id;
-    const billId = props.mode === 'bill' ? chosen.id : props.bill.txnId;
+    try {
+      // All or none: a refusal leaves every one of them unlinked, and the picker open to change the ticks.
+      const shares = await peopleApi.linkAll(props.bill.txnId, tickedCredits.map((o) => o.id));
+      refreshFigures();
+      // Several at once: no "every month?" here; Insights still asks it of each.
+      setLinked({ shares, option: tickedCredits[0] });
+    } catch (err) {
+      setFailed(serverMessage(err, "Couldn't link them. Try again."));
+    } finally {
+      inFlight.current = false;
+      setLinking(false);
+    }
+  }
+
+  async function linkChosen() {
+    const one = props.mode === 'credit' ? (tickedCredits.length === 1 ? tickedCredits[0] : null) : chosen;
+    if (!one || inFlight.current) return;
+    inFlight.current = true;
+    setLinking(true);
+    setFailed(null);
+    const creditId = props.mode === 'bill' ? props.credit.txnId : one.id;
+    const billId = props.mode === 'bill' ? one.id : props.bill.txnId;
     try {
       const share = await peopleApi.link(creditId, billId);
       refreshFigures();
-      setLinked({ share, option: chosen });
+      setLinked({ shares: [share], option: one });
       // Screen 3: the same sender in other months? The server says, once the link is in.
       const next = await queryClient.fetchQuery<PeopleSuggestions>({
         queryKey: ['people', 'suggestions'], queryFn: () => peopleApi.suggestions(), staleTime: 0,
@@ -163,9 +204,10 @@ export function BillPickerModal(props: Props) {
     if (!linked) return '';
     const bill = props.mode === 'bill'
       ? { date: linked.option.date, name: linked.option.category ?? linked.option.payee, remaining: linked.option.remaining }
-      : { date: props.bill.date, name: props.bill.category ?? props.bill.label, remaining: props.bill.amount };
-    // What the server's own figure will be: what was left of the bill, less this share.
-    return `Your share of the ${dayMonth(bill.date)} ${bill.name} is now ${rupees(Math.max(0, bill.remaining - linked.share.amount))}.`;
+      : { date: props.bill.date, name: props.bill.category ?? props.bill.label, remaining: billLeft };
+    // What the server's own figure will be: what was left of the bill, less these shares.
+    const shared = linked.shares.reduce((sum, s) => sum + s.amount, 0);
+    return `Your share of the ${dayMonth(bill.date)} ${bill.name} is now ${rupees(Math.max(0, bill.remaining - shared))}.`;
   }
 
   const title = props.mode === 'bill' ? 'Share of which bill?' : 'Who paid a share?';
@@ -237,7 +279,7 @@ export function BillPickerModal(props: Props) {
                   className="w-full border border-border rounded-lg px-3 py-2 text-sm mb-3"
                 />
               )}
-              <div className="max-h-64 overflow-y-auto -mx-1" role="radiogroup" aria-label={title}>
+              <div className="max-h-64 overflow-y-auto -mx-1" role={props.mode === 'bill' ? 'radiogroup' : 'group'} aria-label={title}>
                 {options.length === 0 ? (
                   <p className="text-muted text-xs px-1">
                     {loading ? 'Looking…' : props.mode === 'bill' ? 'No payments here.' : 'No money from people in these two weeks.'}
@@ -245,17 +287,20 @@ export function BillPickerModal(props: Props) {
                 ) : (
                   <ul className="space-y-1">
                     {options.map((o) => {
-                      const selected = chosen?.id === o.id;
+                      const selected = props.mode === 'bill' ? chosen?.id === o.id : tickedIds.includes(o.id);
+                      // Once the ticks cover the bill, another would have nothing left to take.
+                      const off = props.mode === 'credit' && !selected && billCovered;
                       return (
                         <li key={o.id}>
                           <label
-                            className={`w-full px-2 py-2 rounded-lg border flex items-center gap-3 cursor-pointer ${selected ? 'border-primary' : 'border-border'}`}
+                            className={`w-full px-2 py-2 rounded-lg border flex items-center gap-3 ${off ? 'opacity-50' : 'cursor-pointer'} ${selected ? 'border-primary' : 'border-border'}`}
                           >
                             <input
-                              type="radio"
+                              type={props.mode === 'bill' ? 'radio' : 'checkbox'}
                               name="bill-picker"
                               checked={selected}
-                              onChange={() => setChosenId(o.id)}
+                              disabled={off || linking}
+                              onChange={() => (props.mode === 'bill' ? setChosenId(o.id) : toggle(o.id))}
                               aria-label={`${o.category ?? 'No category'}, ${dayMonth(o.date)}, ${o.payee}, ${rupees(o.amount)}`}
                             />
                             <span className="min-w-0 flex-1">
@@ -277,10 +322,19 @@ export function BillPickerModal(props: Props) {
                   Bills in the 2 weeks around it, nearest first. &ldquo;Something else&rdquo; searches all your payments.
                 </p>
               )}
+              {props.mode === 'credit' && options.length > 0 && billLeft > 0 && (
+                <p className="text-2xs text-muted mt-2">{`${rupees(covered)} of ${rupees(billLeft)} ticked`}</p>
+              )}
               {failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
               <div className="flex flex-wrap gap-2 mt-4">
-                {chosen && (
+                {props.mode === 'bill' && chosen && (
                   <Button onClick={() => void linkChosen()} loading={linking}>{linkLabel(chosen)}</Button>
+                )}
+                {props.mode === 'credit' && tickedCredits.length === 1 && (
+                  <Button onClick={() => void linkChosen()} loading={linking}>{linkLabel(tickedCredits[0])}</Button>
+                )}
+                {props.mode === 'credit' && tickedCredits.length > 1 && (
+                  <Button onClick={() => void linkTicked()} loading={linking}>{`Link ${tickedCredits.length} shares`}</Button>
                 )}
                 {props.mode === 'bill' && !searching && (
                   <Button variant="secondary" onClick={() => setSearching(true)} disabled={linking}>Something else</Button>

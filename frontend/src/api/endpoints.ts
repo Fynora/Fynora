@@ -1420,6 +1420,9 @@ export const peopleApi = {
   /** Without an amount: as much as fits, of what is left of the credit and of the bill. */
   link: (creditId: string, billId: string, amount?: number) =>
     api.post<BillShare>('/people/shares', { creditId, billId, amount }).then((r) => r.data),
+  /** People spec Part 11: several credits to one bill, in this order, each as much as fits; all or none. */
+  linkAll: (billId: string, creditIds: string[]) =>
+    api.post<BillShare[]>('/people/shares/batch', { billId, creditIds }).then((r) => r.data),
   unlink: (creditId: string, billId: string) =>
     api.delete<void>('/people/shares', { params: { creditId, billId } }).then(() => undefined),
   billShares: (billId: string) => api.get<BillShare[]>(`/people/bills/${billId}/shares`).then((r) => r.data),

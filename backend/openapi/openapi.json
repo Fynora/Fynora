@@ -3442,6 +3442,36 @@
                 }
             }
         },
+        "/api/v1/people/shares/batch": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleLinkShares",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LinkSharesRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListShareDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/settle": {
             "post": {
                 "tags": [
@@ -20818,6 +20848,59 @@
                     }
                 }
             },
+            "LinkSharesRequest": {
+                "type": "object",
+                "properties": {
+                    "billId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "creditIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "billId",
+                    "creditIds"
+                ]
+            },
+            "ApiResponseListShareDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ShareDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
             "SettleRequest": {
                 "type": "object",
                 "properties": {
@@ -28987,37 +29070,6 @@
                     },
                     "remaining": {
                         "type": "number"
-                    }
-                }
-            },
-            "ApiResponseListShareDto": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/ShareDto"
-                        }
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
                     }
                 }
             },
