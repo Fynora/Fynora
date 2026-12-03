@@ -98,6 +98,13 @@ public class PayeeKeyCarry {
                 newKey, userId, txnId, oldKey);
     }
 
+    /** A relationship tag's record of filing one payment goes where that payment goes, so Undo and a
+     *  later tag still find it under the person's key (V346). */
+    void filingsOfPayment(UUID userId, UUID txnId, String oldKey, String newKey) {
+        jdbc.update("UPDATE person_relationship_filings SET person_key = ? WHERE user_id = ? AND txn_id = ? AND person_key = ?",
+                newKey, userId, txnId, oldKey);
+    }
+
     /**
      * Split rules, and loan lines with no payment (paid in cash, the rest of a let-go): moved once no
      * live row is left on the old key. When one key became several, they go to the one with the most

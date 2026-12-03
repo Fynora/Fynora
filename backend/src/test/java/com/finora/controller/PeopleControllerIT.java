@@ -345,6 +345,46 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("bankLabel").isNull()).isTrue();
     }
 
+    private ResponseEntity<String> putSettings(User user, String body) {
+        return restTemplate.exchange("/api/v1/people/person/settings", HttpMethod.PUT, new HttpEntity<>(body, bearerFor(user)), String.class);
+    }
+
+    /** Relationships over HTTP: an app from before tags still sends only {personKey, family} and gets
+     *  Relative; the preview counts what a Cook tag would file; saving files it and Undo puts it back;
+     *  a tag this build does not know is a 400. Synthetic payees only. */
+    @Test
+    void relationshipsOverHttp_andAnOldAppsFamilySwitchStillWorks() throws Exception {
+        User user = createUser();
+        txn(user, Transaction.Type.EXPENSE, 500, "vpa:cook.k");
+        txn(user, Transaction.Type.INCOME, 100, "vpa:cook.k");
+
+        ResponseEntity<String> oldApp = putSettings(user, "{\"personKey\":\"vpa:mom.k\",\"family\":true}");
+        assertThat(oldApp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(oldApp.getBody()).get("data").get("filed").asInt()).isZero();
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:mom.k").getBody()).get("data").get("relationship").asText())
+                .isEqualTo("RELATIVE");
+
+        JsonNode preview = mapper.readTree(get(user, "/person/relationship-preview?key=vpa:cook.k&relationship=COOK").getBody()).get("data");
+        assertThat(preview.get("categoryName").asText()).isEqualTo("Household help");
+        assertThat(preview.get("willFile").asInt()).isEqualTo(1);
+        assertThat(preview.get("keptAsSet").asInt()).isZero();
+        assertThat(get(user, "/person/relationship-preview?key=vpa:cook.k&relationship=BOSS").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        JsonNode saved = mapper.readTree(putSettings(user, "{\"personKey\":\"vpa:cook.k\",\"relationship\":\"COOK\"}").getBody()).get("data");
+        assertThat(saved.get("filed").asInt()).isEqualTo(1);
+        String undoId = saved.get("undoId").asText();
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:cook.k").getBody()).get("data").get("relationship").asText())
+                .isEqualTo("COOK");
+
+        ResponseEntity<String> undone = post(user, "/person/relationship-undo",
+                "{\"personKey\":\"vpa:cook.k\",\"undoId\":\"" + undoId + "\",\"previousRelationship\":null}");
+        assertThat(undone.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(undone.getBody()).get("data").get("restored").asInt()).isEqualTo(1);
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:cook.k").getBody()).get("data").get("relationship").isNull())
+                .isTrue();
+    }
+
     /** Part 8 in the Transactions list: a renamed person's payments carry the name (personName), other
      *  payments carry none, and an edit's reply keeps it so the row does not flip back to the bank's name. */
     @Test

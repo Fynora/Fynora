@@ -19,6 +19,8 @@ UPDATE person_settings SET relationship = 'RELATIVE' WHERE family;
 --    tag can find the rows the earlier tag filed.
 CREATE TABLE person_relationship_filings (
     id                           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- One save of a tag: Undo names the save it reverses, so an earlier tag's filing is left alone.
+    batch_id                     UUID NOT NULL,
     user_id                      UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     person_key                   VARCHAR(200) NOT NULL,
     relationship                 VARCHAR(20) NOT NULL,

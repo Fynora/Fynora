@@ -1,0 +1,351 @@
+package com.finora.people;
+
+import com.finora.AbstractIntegrationTest;
+import com.finora.entity.Account;
+import com.finora.entity.Category;
+import com.finora.entity.Transaction;
+import com.finora.entity.User;
+import com.finora.repository.AccountRepository;
+import com.finora.repository.CategoryRepository;
+import com.finora.repository.TransactionRepository;
+import com.finora.repository.UserRepository;
+import com.finora.util.CounterpartyType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Saving a service tag re-files the person's past money-out payments, and Undo puts them back
+ * (spec §5.2 step 3, §5.4, §5.6). Synthetic payees only.
+ */
+class PersonRelationshipFilingIT extends AbstractIntegrationTest {
+
+    private static final String COOK_KEY = "vpa:samplecook";
+
+    @Autowired private PeopleService people;
+    @Autowired private UserRepository userRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private CategoryRepository categoryRepository;
+    @Autowired private TransactionRepository transactionRepository;
+    @Autowired private JdbcTemplate jdbc;
+
+    private UUID userId;
+    private UUID accountId;
+    private Category personal;
+    private Category groceries;
+
+    @BeforeEach
+    void setUp() {
+        userId = newUser();
+        Account a = new Account();
+        a.setUserId(userId);
+        a.setName("Filing Savings");
+        a.setAccountType(Account.Type.SAVINGS);
+        a.setBalance(BigDecimal.valueOf(100000));
+        accountId = accountRepository.save(a).getId();
+        personal = category("Personal Transfer");
+        groceries = category("Groceries");
+    }
+
+    private UUID newUser() {
+        User u = new User();
+        u.setEmail("relationship-filing-" + UUID.randomUUID() + "@example.com");
+        u.setPasswordHash("not-used");
+        u.setFullName("Relationship Filing User");
+        return userRepository.save(u).getId();
+    }
+
+    private Category category(String name) {
+        Category c = new Category();
+        c.setUserId(userId);
+        c.setName(name);
+        return categoryRepository.save(c);
+    }
+
+    private Transaction txn(Transaction.Type type, String key, Category category, boolean byHand) {
+        Transaction t = new Transaction();
+        t.setUserId(userId);
+        t.setAccountId(accountId);
+        t.setTxnType(type);
+        t.setAmount(BigDecimal.valueOf(500));
+        t.setTxnDate(LocalDate.now().withDayOfMonth(1));
+        t.setDescription("UPI " + key);
+        t.setCounterpartyKey(key);
+        t.setCounterpartyType(CounterpartyType.PERSON);
+        t.setCategoryId(category.getId());
+        t.setCategoryManuallySet(byHand);
+        t.setDecisionSource(byHand ? Transaction.DecisionSource.MANUAL : Transaction.DecisionSource.STRUCTURAL_P2P);
+        t.setNeedsCategoryReview(!byHand);
+        t.setSource(Transaction.Source.MANUAL);
+        return transactionRepository.save(t);
+    }
+
+    private Transaction reload(Transaction t) {
+        return transactionRepository.findById(t.getId()).orElseThrow();
+    }
+
+    private String categoryName(Transaction t) {
+        return categoryRepository.findById(reload(t).getCategoryId()).orElseThrow().getName();
+    }
+
+    private PeopleDtos.PersonSettingsResponse tag(String key, PersonRelationship r) {
+        return people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest(key, null, r, null));
+    }
+
+    private PeopleDtos.RelationshipUndoDto undo(String key, UUID undoId, PersonRelationship previous) {
+        return people.undoRelationship(userId, new PeopleDtos.RelationshipUndoRequest(key, undoId, previous));
+    }
+
+    private String storedTag(String key) {
+        return jdbc.queryForObject("SELECT coalesce(relationship, 'none') || '/' || family FROM person_settings "
+                + "WHERE user_id = ? AND person_key = ?", String.class, userId, key);
+    }
+
+    // --- filing ----------------------------------------------------------------------------
+
+    @Test
+    void cookFilesMoneyOutIntoHouseholdHelp() {
+        Transaction a = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction b = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        PeopleDtos.PersonSettingsResponse saved = tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(saved.filed()).isEqualTo(2);
+        assertThat(saved.undoId()).isNotNull();
+        for (Transaction t : new Transaction[]{a, b}) {
+            assertThat(categoryName(t)).isEqualTo("Household help");
+            assertThat(reload(t).isCategoryManuallySet()).isTrue();
+            assertThat(reload(t).isNeedsCategoryReview()).isFalse();
+            assertThat(reload(t).getDecisionSource()).isEqualTo(Transaction.DecisionSource.MANUAL);
+        }
+    }
+
+    @Test
+    void creditsUntouched() {
+        Transaction credit = txn(Transaction.Type.INCOME, COOK_KEY, personal, false);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(categoryName(credit)).isEqualTo("Personal Transfer");
+        assertThat(reload(credit).isCategoryManuallySet()).isFalse();
+    }
+
+    @Test
+    void rowsSetByHandUntouched() {
+        Transaction mine = txn(Transaction.Type.EXPENSE, COOK_KEY, groceries, true);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        assertThat(tag(COOK_KEY, PersonRelationship.COOK).filed()).isEqualTo(1);
+        assertThat(categoryName(mine)).isEqualTo("Groceries");
+    }
+
+    @Test
+    void anotherPayeeUntouched() {
+        Transaction other = txn(Transaction.Type.EXPENSE, "vpa:samplepal", personal, false);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(categoryName(other)).isEqualTo("Personal Transfer");
+    }
+
+    @Test
+    void friendTagFilesNothing() {
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        PeopleDtos.PersonSettingsResponse saved = tag(COOK_KEY, PersonRelationship.FRIEND);
+
+        assertThat(saved.filed()).isZero();
+        assertThat(saved.undoId()).isNull();
+        assertThat(categoryName(t)).isEqualTo("Personal Transfer");
+    }
+
+    @Test
+    void oldAppFamilyRequestFilesNothing() {
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        PeopleDtos.PersonSettingsResponse saved =
+                people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest(COOK_KEY, true));
+        assertThat(saved.filed()).isZero();
+        assertThat(saved.undoId()).isNull();
+    }
+
+    @Test
+    void previewCountsMatchFiling() {
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, groceries, true);
+        txn(Transaction.Type.INCOME, COOK_KEY, personal, false);
+
+        PeopleDtos.RelationshipPreviewDto preview = people.relationshipPreview(userId, COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(preview.categoryName()).isEqualTo("Household help");
+        assertThat(preview.willFile()).isEqualTo(2);
+        assertThat(preview.keptAsSet()).isEqualTo(1);
+        assertThat(tag(COOK_KEY, PersonRelationship.COOK).filed()).isEqualTo(preview.willFile());
+    }
+
+    @Test
+    void rowsAlreadyInTheCategoryAreNotCountedOrMoved() {
+        Category help = category("Household help");
+        // Imported after an earlier tag: the tag step put it there, not by hand.
+        Transaction already = txn(Transaction.Type.EXPENSE, COOK_KEY, help, false);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        assertThat(people.relationshipPreview(userId, COOK_KEY, PersonRelationship.COOK).willFile()).isEqualTo(1);
+        assertThat(tag(COOK_KEY, PersonRelationship.COOK).filed()).isEqualTo(1);
+        assertThat(reload(already).isCategoryManuallySet()).isFalse();
+    }
+
+    @Test
+    void savingTheSameTagAgainFilesNothingNew() {
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        PeopleDtos.PersonSettingsResponse again = tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(again.filed()).isZero();
+        assertThat(again.undoId()).isNull();
+    }
+
+    @Test
+    void previewForATagThatDoesNotFile() {
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        assertThat(people.relationshipPreview(userId, COOK_KEY, PersonRelationship.FRIEND))
+                .isEqualTo(new PeopleDtos.RelationshipPreviewDto(null, 0, 0));
+    }
+
+    @Test
+    void existingLowercaseCategoryReused() {
+        Category theirs = category("household HELP");
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        assertThat(reload(t).getCategoryId()).isEqualTo(theirs.getId());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM categories WHERE user_id = ? AND lower(name) = 'household help'",
+                Integer.class, userId)).isEqualTo(1);
+    }
+
+    @Test
+    void cookThenLandlordMovesTagFiledRowsOnly() {
+        Transaction filed = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction changedSince = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction mine = txn(Transaction.Type.EXPENSE, COOK_KEY, groceries, true);
+        tag(COOK_KEY, PersonRelationship.COOK);
+        // The customer re-files one of the tag's rows by hand after tagging.
+        Transaction t = reload(changedSince);
+        t.setCategoryId(groceries.getId());
+        transactionRepository.save(t);
+
+        assertThat(tag(COOK_KEY, PersonRelationship.LANDLORD).filed()).isEqualTo(1);
+
+        assertThat(categoryName(filed)).isEqualTo("Rent");
+        assertThat(categoryName(changedSince)).isEqualTo("Groceries");
+        assertThat(categoryName(mine)).isEqualTo("Groceries");
+    }
+
+    @Test
+    void noCorpusObservation() {
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Integer before = jdbc.queryForObject("SELECT count(*) FROM counterparty_category_observation", Integer.class);
+        tag(COOK_KEY, PersonRelationship.COOK);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM counterparty_category_observation", Integer.class))
+                .isEqualTo(before);
+    }
+
+    @Test
+    void auditCarriesNoName() {
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        tag(COOK_KEY, PersonRelationship.COOK);
+        String metadata = jdbc.queryForObject("SELECT metadata::text FROM audit_logs "
+                + "WHERE user_id = ? AND action = 'PERSON_RELATIONSHIP_SET'", String.class, userId);
+        assertThat(metadata).contains("COOK").contains("\"filed\": 1").doesNotContain("samplecook");
+    }
+
+    // --- undo ------------------------------------------------------------------------------
+
+    @Test
+    void undoRestoresEveryRowAndTheTag() {
+        Transaction a = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction b = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+
+        assertThat(undo(COOK_KEY, undoId, null).restored()).isEqualTo(2);
+
+        for (Transaction t : new Transaction[]{a, b}) {
+            assertThat(categoryName(t)).isEqualTo("Personal Transfer");
+            assertThat(reload(t).isCategoryManuallySet()).isFalse();
+            assertThat(reload(t).isNeedsCategoryReview()).isTrue();
+            assertThat(reload(t).getDecisionSource()).isEqualTo(Transaction.DecisionSource.STRUCTURAL_P2P);
+        }
+        assertThat(storedTag(COOK_KEY)).isEqualTo("none/false");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM person_relationship_filings WHERE user_id = ?",
+                Integer.class, userId)).isZero();
+    }
+
+    @Test
+    void undoKeepsARowChangedByHandSince() {
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+        Transaction changed = reload(t);
+        changed.setCategoryId(groceries.getId());
+        transactionRepository.save(changed);
+
+        assertThat(undo(COOK_KEY, undoId, null).restored()).isZero();
+        assertThat(categoryName(t)).isEqualTo("Groceries");
+    }
+
+    @Test
+    void undoPutsBackThePreviousTag() {
+        tag(COOK_KEY, PersonRelationship.PARENT);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+
+        undo(COOK_KEY, undoId, PersonRelationship.PARENT);
+
+        assertThat(storedTag(COOK_KEY)).isEqualTo("PARENT/true");
+    }
+
+    @Test
+    void undoOfASwitchGoesBackToTheEarlierServiceTagsFiling() {
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        tag(COOK_KEY, PersonRelationship.COOK);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.LANDLORD).undoId();
+
+        assertThat(undo(COOK_KEY, undoId, PersonRelationship.COOK).restored()).isEqualTo(1);
+
+        assertThat(categoryName(t)).isEqualTo("Household help");
+        assertThat(storedTag(COOK_KEY)).isEqualTo("COOK/false");
+        // The cook's own filing survives, so a later switch still finds the row.
+        assertThat(tag(COOK_KEY, PersonRelationship.TUTOR).filed()).isEqualTo(1);
+    }
+
+    @Test
+    void undoTwiceIsHarmless() {
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+        undo(COOK_KEY, undoId, null);
+        assertThat(undo(COOK_KEY, undoId, null).restored()).isZero();
+    }
+
+    @Test
+    void undoWithSomeoneElsesIdRestoresNothing() {
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        UUID undoId = tag(COOK_KEY, PersonRelationship.COOK).undoId();
+        UUID mine = userId;
+        userId = newUser();
+
+        assertThat(undo(COOK_KEY, undoId, null).restored()).isZero();
+
+        userId = mine;
+        assertThat(categoryName(t)).isEqualTo("Household help");
+    }
+}

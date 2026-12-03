@@ -1006,11 +1006,36 @@ public class TransactionService {
      * them, so they must not be counted in the question or changed by the answer.
      */
     private List<Transaction> samePayeeRows(UUID userId, Transaction t) {
-        if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) return List.of();
+        return payeeRows(userId, t.getCounterpartyKey(), t.getTxnType()).stream()
+                .filter(other -> !other.getId().equals(t.getId()))
+                .toList();
+    }
+
+    /**
+     * Every row with this payee and direction on the user's live accounts, by the same rules as
+     * "apply to all similar" ({@link #samePayeeRows}): none for a key that does not identify one
+     * payee. For a person's service tag (PersonRelationshipFilingService).
+     */
+    public List<Transaction> payeeRows(UUID userId, String counterpartyKey, Transaction.Type direction) {
+        if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(counterpartyKey)) return List.of();
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
-        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
-                userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn(
+                userId, counterpartyKey, direction, liveAccountIds);
+    }
+
+    /**
+     * Files rows a person's service tag reaches into the tag's category, marked chosen exactly as
+     * "apply to all similar" marks the payee's rows ({@link #markChosen}), with one write and one
+     * reconciliation for the batch. No learning, no saved payee category and no shared corpus vote:
+     * the tag itself decides the person's future payments (spec §5.6) and never leaves the account.
+     */
+    @Transactional
+    public void fileForPersonTag(UUID userId, List<Transaction> rows, Category category) {
+        if (rows.isEmpty()) return;
+        globalRuleOverrides.record(rows.stream().map(t -> markChosen(t, category)).toList());
+        transactionRepository.saveAll(rows);
+        reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, rows, category);
     }
 
     /**

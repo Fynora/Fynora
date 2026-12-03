@@ -27,6 +27,7 @@ class PayeeKeyCarryGuardIT extends AbstractIntegrationTest {
             "user_merchant_category_resolution.counterparty_key", "carried: UserMerchantCategoryResolutionRepository.carryToNewKey",
             "user_counterparty_answers.counterparty_key", "carried: PayeeKeyCarry.answer",
             "person_settings.person_key", "carried: PayeeKeyCarry.settings",
+            "person_relationship_filings.person_key", "carried: PayeeKeyCarry.filingsOfPayment",
             "loan_entries.person_key", "carried: PayeeKeyCarry.loansOfPayment and theRestOnceEmpty",
             "split_rules.sender_key", "carried: PayeeKeyCarry.theRestOnceEmpty",
             "split_rules.bill_payee_key", "carried: PayeeKeyCarry.theRestOnceEmpty",

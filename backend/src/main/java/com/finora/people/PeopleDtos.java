@@ -107,6 +107,27 @@ public final class PeopleDtos {
         }
     }
 
+    /** What saving person settings did. {@code filed}: past money-out payments a service tag re-filed.
+     *  {@code undoId}: names this save for {@code POST /person/relationship-undo}; null when nothing
+     *  was filed (Undo then only puts the previous tag back). Apps from before tags ignore both. */
+    public record PersonSettingsResponse(int filed, UUID undoId) {
+        public static final PersonSettingsResponse NOTHING_FILED = new PersonSettingsResponse(0, null);
+    }
+
+    /** What a tag would do before it is saved. {@code categoryName}: where its person's money-out
+     *  payments go, null for a tag that files nothing. {@code willFile}: payments it would re-file.
+     *  {@code keptAsSet}: money-out payments the customer set by hand, which stay as they are. */
+    public record RelationshipPreviewDto(String categoryName, int willFile, int keptAsSet) {}
+
+    /** Undo one save of a tag. {@code undoId} from that save's response (null when it filed nothing);
+     *  {@code previousRelationship} is the tag to put back, null for none. */
+    public record RelationshipUndoRequest(@NotBlank @Size(max = 200) String personKey, UUID undoId,
+                                          PersonRelationship previousRelationship) {}
+
+    /** {@code restored}: payments put back in the category they had. A payment the customer changed
+     *  since keeps the customer's choice. */
+    public record RelationshipUndoDto(int restored) {}
+
     /** {@code displayName}: the name to call them; blank or null goes back to the bank's. Trimmed, then
      *  at most 60 characters (checked after trimming, so the cap here is loose). */
     public record PersonNameRequest(@NotBlank @Size(max = 200) String personKey, @Size(max = 200) String displayName) {}

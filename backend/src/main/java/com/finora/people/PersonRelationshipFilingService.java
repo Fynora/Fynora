@@ -1,0 +1,129 @@
+package com.finora.people;
+
+import com.finora.entity.Category;
+import com.finora.entity.PersonRelationshipFiling;
+import com.finora.entity.Transaction;
+import com.finora.repository.PersonRelationshipFilingRepository;
+import com.finora.service.CategorizationService;
+import com.finora.transactions.TransactionService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Re-files a person's past money-out payments when the customer gives them a service tag, and puts
+ * them back on Undo (docs/superpowers/specs/2026-11-28-people-relationships-design.md §5.2, §5.4,
+ * §5.6). Payments after the tag need nothing here: the tag decides them at categorisation time
+ * ({@link PersonServiceTags}).
+ *
+ * <p>Which payments: the person's money-out rows on live accounts whose category the customer has
+ * not set by hand, plus rows an earlier service tag filed that are still where it put it. Filing
+ * marks them chosen, as "apply to all similar" does, so without the second group a switch from Cook
+ * to Landlord would see the cook's rows as the customer's own and leave them in Household help.
+ */
+@Service
+public class PersonRelationshipFilingService {
+
+    /** What one save filed. {@code undoId} is null when nothing was. */
+    public record Filed(int count, UUID undoId) {}
+
+    private final TransactionService transactions;
+    private final CategorizationService categorization;
+    private final PersonRelationshipFilingRepository filings;
+
+    public PersonRelationshipFilingService(TransactionService transactions, CategorizationService categorization,
+                                           PersonRelationshipFilingRepository filings) {
+        this.transactions = transactions;
+        this.categorization = categorization;
+        this.filings = filings;
+    }
+
+    /** The category the tag files into, and how many payments it would re-file and leave. Read-only. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.RelationshipPreviewDto preview(UUID userId, String personKey, PersonRelationship tag) {
+        Optional<String> name = tag == null ? Optional.empty() : tag.categoryName();
+        if (name.isEmpty()) return new PeopleDtos.RelationshipPreviewDto(null, 0, 0);
+        Reach reach = reach(userId, personKey, existingCategoryId(userId, name.get()));
+        return new PeopleDtos.RelationshipPreviewDto(name.get(), reach.toFile().size(), reach.kept());
+    }
+
+    /** Files the person's reachable money-out payments into the tag's category; nothing for a tag
+     *  that names no category. Runs inside the caller's transaction. */
+    @Transactional
+    public Filed file(UUID userId, String personKey, PersonRelationship tag) {
+        Optional<String> name = tag == null ? Optional.empty() : tag.categoryName();
+        if (name.isEmpty()) return new Filed(0, null);
+        List<Transaction> rows = reach(userId, personKey, existingCategoryId(userId, name.get())).toFile();
+        if (rows.isEmpty()) return new Filed(0, null);
+        // By name, ignoring case: a customer's own "household help" is theirs to keep and is used.
+        Category category = categorization.resolveOrCreateCategory(userId, name.get());
+        UUID batch = UUID.randomUUID();
+        Instant now = Instant.now();
+        List<PersonRelationshipFiling> records = new ArrayList<>();
+        for (Transaction t : rows) {
+            records.add(new PersonRelationshipFiling(batch, userId, personKey, tag.name(), t, category.getId(), now));
+        }
+        filings.saveAll(records);
+        transactions.fileForPersonTag(userId, rows, category);
+        return new Filed(rows.size(), batch);
+    }
+
+    /**
+     * Puts back what one save filed: each payment to the choice it had, while it is still in the
+     * category the save put it in (a choice the customer made since stays theirs). The save's records
+     * go; an earlier save's stay, so a later tag still finds the rows that one filed.
+     *
+     * @return payments put back
+     */
+    @Transactional
+    public int undo(UUID userId, String personKey, UUID undoId) {
+        if (undoId == null) return 0;
+        List<PersonRelationshipFiling> batch = filings.findByUserIdAndPersonKeyAndBatchId(userId, personKey, undoId);
+        int restored = 0;
+        for (PersonRelationshipFiling f : batch) {
+            if (transactions.restoreCategoryChoice(userId, f.getTxnId(), f.before(), f.getCategoryId())) restored++;
+        }
+        filings.deleteAll(batch);
+        return restored;
+    }
+
+    private record Reach(List<Transaction> toFile, int kept) {}
+
+    private UUID existingCategoryId(UUID userId, String name) {
+        return categorization.existingCategoryNamed(userId, name).map(Category::getId).orElse(null);
+    }
+
+    /** {@code target}: the tag's category when the user has it; rows already there are neither
+     *  counted nor touched (a payment the tag step filed since stays as the tag step left it). */
+    private Reach reach(UUID userId, String personKey, UUID target) {
+        List<Transaction> rows = transactions.payeeRows(userId, personKey, Transaction.Type.EXPENSE);
+        Map<UUID, PersonRelationshipFiling> latest = latestFilingByTxn(userId, personKey);
+        List<Transaction> toFile = new ArrayList<>();
+        int kept = 0;
+        for (Transaction t : rows) {
+            if (target != null && target.equals(t.getCategoryId())) continue;
+            PersonRelationshipFiling filed = latest.get(t.getId());
+            boolean stillWhereATagPutIt = filed != null && Objects.equals(t.getCategoryId(), filed.getCategoryId());
+            if (!t.isCategoryManuallySet() || stillWhereATagPutIt) toFile.add(t);
+            else kept++;
+        }
+        return new Reach(toFile, kept);
+    }
+
+    private Map<UUID, PersonRelationshipFiling> latestFilingByTxn(UUID userId, String personKey) {
+        Map<UUID, PersonRelationshipFiling> latest = new HashMap<>();
+        filings.findByUserIdAndPersonKey(userId, personKey).stream()
+                .sorted(Comparator.comparing(PersonRelationshipFiling::getCreatedAt))
+                .forEach(f -> latest.put(f.getTxnId(), f));
+        return latest;
+    }
+}

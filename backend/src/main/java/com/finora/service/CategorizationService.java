@@ -1162,6 +1162,12 @@ public class CategorizationService {
         return findCategoryNamed(userId, trimmed);
     }
 
+    /** The user's category of this name, matched as {@link #resolveOrCreateCategory} matches it;
+     *  empty when there is none. Creates nothing. */
+    public Optional<Category> existingCategoryNamed(UUID userId, String name) {
+        return name == null || name.isBlank() ? Optional.empty() : findCategoryNamed(userId, name.trim());
+    }
+
     private Optional<Category> findCategoryNamed(UUID userId, String name) {
         return categoryRepository.findByUserIdAndNameIgnoreCaseOrderByIdAsc(userId, name).stream().findFirst();
     }

@@ -60,6 +60,8 @@ public class PeopleService {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.finora.repository.CategoryRuleRepository categoryRules;
     private final PersonNames personNames;
+    private final PersonRelationshipFilingService relationshipFiling;
+    private final com.finora.service.AuditService audit;
 
     public PeopleService(ShareLinkRepository shareLinks, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
                          PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
@@ -68,7 +70,8 @@ public class PeopleService {
                          com.finora.repository.AccountRepository accounts, com.finora.repository.UserRepository users,
                          com.finora.repository.InsightAcknowledgementRepository acknowledgements,
                          org.springframework.jdbc.core.JdbcTemplate jdbc,
-                         com.finora.repository.CategoryRuleRepository categoryRules, PersonNames personNames) {
+                         com.finora.repository.CategoryRuleRepository categoryRules, PersonNames personNames,
+                         PersonRelationshipFilingService relationshipFiling, com.finora.service.AuditService audit) {
         this.shareLinks = shareLinks;
         this.splitRules = splitRules;
         this.loanEntries = loanEntries;
@@ -84,6 +87,8 @@ public class PeopleService {
         this.jdbc = jdbc;
         this.categoryRules = categoryRules;
         this.personNames = personNames;
+        this.relationshipFiling = relationshipFiling;
+        this.audit = audit;
     }
 
     /**
@@ -551,11 +556,20 @@ public class PeopleService {
             LoanEntry.Direction.LENT, LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED, LoanEntry.Direction.REPAID);
 
     @Transactional
-    public void setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
+    public PeopleDtos.PersonSettingsResponse setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
         oneWriteAtATime(userId);
         if (req.relationship() != null) {
             if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+            PersonRelationship previous = relationshipOf(userId, req.personKey());
             setRelationship(userId, req.personKey(), req.relationship());
+            PersonRelationshipFilingService.Filed filed = relationshipFiling.file(userId, req.personKey(), req.relationship());
+            // No person key, name or amount: the tags and a count only.
+            Map<String, Object> details = new HashMap<>();
+            details.put("relationship", req.relationship().name());
+            details.put("previousRelationship", previous == null ? "NONE" : previous.name());
+            details.put("filed", filed.count());
+            audit.record(userId, "PERSON_RELATIONSHIP_SET", "PersonSetting", null, details);
+            return new PeopleDtos.PersonSettingsResponse(filed.count(), filed.undoId());
         } else if (Boolean.TRUE.equals(req.clearRelationship())) {
             setRelationship(userId, req.personKey(), null);
         } else if (req.family() != null) {
@@ -572,6 +586,31 @@ public class PeopleService {
         } else {
             throw new ApiException(ErrorCode.VALIDATION_ERROR);
         }
+        return PeopleDtos.PersonSettingsResponse.NOTHING_FILED;
+    }
+
+    /** What saving {@code tag} on this person would re-file. Read-only. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.RelationshipPreviewDto relationshipPreview(UUID userId, String personKey, PersonRelationship tag) {
+        if (!CounterpartyIdentity.identifiesOnePayee(personKey)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        return relationshipFiling.preview(userId, personKey, tag);
+    }
+
+    /**
+     * The snackbar's Undo after saving a tag (spec §5.4): puts back the payments that save filed and
+     * the tag the person had before, family kept in step, without filing anything again.
+     */
+    @Transactional
+    public PeopleDtos.RelationshipUndoDto undoRelationship(UUID userId, PeopleDtos.RelationshipUndoRequest req) {
+        if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        oneWriteAtATime(userId);
+        int restored = relationshipFiling.undo(userId, req.personKey(), req.undoId());
+        setRelationship(userId, req.personKey(), req.previousRelationship());
+        Map<String, Object> details = new HashMap<>();
+        details.put("relationship", req.previousRelationship() == null ? "NONE" : req.previousRelationship().name());
+        details.put("restored", restored);
+        audit.record(userId, "PERSON_RELATIONSHIP_UNDONE", "PersonSetting", null, details);
+        return new PeopleDtos.RelationshipUndoDto(restored);
     }
 
     private void setRelationship(UUID userId, String personKey, PersonRelationship tag) {
