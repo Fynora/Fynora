@@ -145,6 +145,83 @@ public class DuplicateDetector {
                                 + "your ledger."));
     }
 
+    /**
+     * Of the rows the user left unticked on review, the ones already held on {@code accountId}:
+     * each matches a live transaction on that account with the same date, amount and direction,
+     * and either a matching description or the same running balance after it.
+     *
+     * <p>This is what lets the closing-balance check tell a row that is missing from the ledger
+     * from one that is only not being added twice. A statement that overlaps an earlier import
+     * re-lists rows Finora already holds; unticking them leaves no gap, because the ledger
+     * already contains them.
+     *
+     * <p>Decided here, against the target account, never from the client's
+     * {@code likelyDuplicate} echo. Staging flags a row against every live account (see
+     * {@link #findMatch}), so a flag can point at a transaction on a different account, which
+     * says nothing about this one. A ledger row that is itself marked as a duplicate or
+     * superseded is not counted: it no longer stands for the money. Each ledger row accounts for
+     * one unticked row only, so a statement with two identical payments where Finora holds one
+     * still has a gap.
+     *
+     * <p>Must run before the confirm's own rows are saved, or a row the user kept would be found
+     * as the ledger copy of an identical row they unticked.
+     *
+     * @param ignoringStatementIds statements whose rows do not count. For a statement covering
+     *        exactly the same period, which the user may then supersede with this one: that
+     *        marks its rows superseded, and rows counted here would then be missing after all.
+     */
+    public List<ImportDto.ConfirmedRow> excludedRowsAlreadyOnAccount(UUID userId, UUID accountId,
+                                                                    List<ImportDto.ConfirmedRow> excluded,
+                                                                    java.util.Set<UUID> ignoringStatementIds) {
+        if (accountId == null || excluded == null || excluded.isEmpty()) return List.of();
+        java.util.Map<LocalDate, List<Transaction>> byDate = new java.util.HashMap<>();
+        java.util.Set<UUID> used = new java.util.HashSet<>();
+        List<ImportDto.ConfirmedRow> present = new java.util.ArrayList<>();
+        for (ImportDto.ConfirmedRow row : excluded) {
+            Transaction.Type type = typeOf(row.type());
+            if (row.date() == null || row.amount() == null || type == null) continue;
+            List<Transaction> candidates = byDate.computeIfAbsent(row.date(), d -> transactionRepository
+                    .findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, d, d, List.of(accountId)).stream()
+                    .filter(t -> t.getIsDuplicateOf() == null
+                            && t.getReconciliationStatus() != Transaction.ReconciliationStatus.DUPLICATE
+                            && t.getReconciliationStatus() != Transaction.ReconciliationStatus.SUPERSEDED
+                            && (t.getStatementImportId() == null
+                                    || !ignoringStatementIds.contains(t.getStatementImportId()))
+                            && t.getAmount() != null && t.getTxnType() != null)
+                    .toList());
+            Optional<Transaction> match = candidates.stream()
+                    .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
+                            && row.description() != null && t.getDescription() != null
+                            && com.finora.util.DuplicateMatching.normalizeDescription(t.getDescription())
+                                    .equals(com.finora.util.DuplicateMatching.normalizeDescription(row.description())))
+                    .findFirst()
+                    .or(() -> candidates.stream()
+                            .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
+                                    && row.balanceAfter() != null && t.getBalanceAfter() != null
+                                    && t.getBalanceAfter().compareTo(row.balanceAfter()) == 0)
+                            .findFirst());
+            if (match.isPresent()) {
+                used.add(match.get().getId());
+                present.add(row);
+            }
+        }
+        return present;
+    }
+
+    private static boolean sameMoney(Transaction t, ImportDto.ConfirmedRow row, Transaction.Type type) {
+        return t.getTxnType() == type && t.getAmount().compareTo(row.amount()) == 0;
+    }
+
+    /** Null for a type that is not a transaction direction, which then matches nothing. */
+    private static Transaction.Type typeOf(String type) {
+        if (type == null) return null;
+        try {
+            return Transaction.Type.valueOf(type.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     /** Counts, among a just-imported batch, how many rows reconciliation flagged as duplicates
      *  vs. internal transfers. Re-fetches by ID rather than trusting in-memory copies, since
      *  reconciliation mutates rows via its own repository calls. */

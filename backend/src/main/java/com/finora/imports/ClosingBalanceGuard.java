@@ -33,7 +33,9 @@ import java.util.Map;
  * had its stated closing balance applied.
  *
  * <p>The totals are summed over the rows that are <em>actually being imported</em>, not over the
- * whole staged file, which is what makes this a real check rather than a restatement. If the
+ * whole staged file, which is what makes this a real check rather than a restatement. Rows the user
+ * left out because the account's ledger already holds them count as present (see
+ * {@link AlreadyInLedger}): the ledger does contain them. If the
  * transactions Finora is about to hold do not reach the claimed balance, then writing that balance
  * would leave {@code Account.balance} disagreeing with the sum of the ledger underneath it — and
  * nothing in the product ever recomputes it, so the disagreement is permanent and silent.
@@ -109,6 +111,59 @@ public final class ClosingBalanceGuard {
                                    BigDecimal openingBalance, BigDecimal closingBalance,
                                    BigDecimal totalCredits, BigDecimal totalDebits,
                                    int rowsImported, int rowsSkipped) {
+        return assess(accountType, openingBalance, closingBalance, totalCredits, totalDebits,
+                rowsImported, rowsSkipped, AlreadyInLedger.NONE);
+    }
+
+    /**
+     * Excluded rows the account's ledger already holds, and what they move: the statement's
+     * closing balance describes them, and so does the ledger, so they are not a gap.
+     *
+     * <p>A statement that overlaps an earlier import re-lists rows Finora already has, and the
+     * review screen offers to leave them out rather than add them twice. Treating those as missing
+     * refused every such statement's closing balance and, through the same check, let an earlier
+     * statement's closing balance replace a correct opening balance. Which rows qualify is decided
+     * against the target account's own ledger by {@code DuplicateDetector.excludedRowsAlreadyOnAccount},
+     * never by the client.
+     *
+     * @param credits absolute values, rows that are money in
+     * @param debits  absolute values, rows that are money out
+     */
+    public record AlreadyInLedger(int rows, BigDecimal credits, BigDecimal debits) {
+
+        public static final AlreadyInLedger NONE = new AlreadyInLedger(0, BigDecimal.ZERO, BigDecimal.ZERO);
+
+        /** Summed with the import loop's own convention: {@code INCOME} is a credit, anything else
+         *  a debit. */
+        public static AlreadyInLedger of(java.util.List<com.finora.dto.ImportDto.ConfirmedRow> rows) {
+            BigDecimal credits = BigDecimal.ZERO;
+            BigDecimal debits = BigDecimal.ZERO;
+            for (com.finora.dto.ImportDto.ConfirmedRow row : rows) {
+                if ("INCOME".equals(row.type())) credits = credits.add(row.amount());
+                else debits = debits.add(row.amount());
+            }
+            return new AlreadyInLedger(rows.size(), credits, debits);
+        }
+    }
+
+    /**
+     * As {@link #assess(Account.Type, BigDecimal, BigDecimal, BigDecimal, BigDecimal, int, int)},
+     * with the excluded rows the ledger already holds counted as present.
+     *
+     * @param alreadyInLedger a subset of the {@code rowsSkipped} rows. Only the rest, the rows
+     *                        genuinely missing from the ledger, are a gap; the arithmetic is run
+     *                        over the imported rows and these together.
+     */
+    public static Decision assess(Account.Type accountType,
+                                   BigDecimal openingBalance, BigDecimal closingBalance,
+                                   BigDecimal totalCredits, BigDecimal totalDebits,
+                                   int rowsImported, int rowsSkipped, AlreadyInLedger alreadyInLedger) {
+        AlreadyInLedger present = alreadyInLedger == null ? AlreadyInLedger.NONE : alreadyInLedger;
+        if (present.rows() < 0 || present.rows() > rowsSkipped) {
+            throw new IllegalArgumentException("alreadyInLedger.rows() must be between 0 and rowsSkipped ("
+                    + rowsSkipped + "), was " + present.rows());
+        }
+        int rowsMissing = rowsSkipped - present.rows();
         Map<String, Object> details = new LinkedHashMap<>();
 
         if (closingBalance == null) {
@@ -123,13 +178,15 @@ public final class ClosingBalanceGuard {
                     details);
         }
 
-        // An excluded row is a real gap in the arithmetic, not a rounding nuisance: the statement's
-        // closing balance accounts for it and Finora's ledger will not. Applying the balance anyway
-        // is precisely how the column comes to disagree with the transactions beneath it.
-        if (rowsSkipped > 0) {
+        // An excluded row missing from the ledger is a real gap in the arithmetic, not a rounding
+        // nuisance: the statement's closing balance accounts for it and Finora's ledger will not.
+        // Applying the balance anyway is precisely how the column comes to disagree with the
+        // transactions beneath it. A row the ledger already holds is no such gap.
+        if (rowsMissing > 0) {
             details.put("rowsSkipped", rowsSkipped);
+            if (present.rows() > 0) details.put("rowsAlreadyInLedger", present.rows());
             return new Decision(Verdict.UNCORROBORATED,
-                    rowsSkipped + " row(s) were excluded during review, so the statement's closing "
+                    rowsMissing + " row(s) were excluded during review, so the statement's closing "
                             + "balance is not the balance these transactions reach.", details);
         }
 
@@ -139,8 +196,8 @@ public final class ClosingBalanceGuard {
                             + "checked against the imported transactions.", details);
         }
 
-        BigDecimal credits = totalCredits == null ? BigDecimal.ZERO : totalCredits;
-        BigDecimal debits = totalDebits == null ? BigDecimal.ZERO : totalDebits;
+        BigDecimal credits = (totalCredits == null ? BigDecimal.ZERO : totalCredits).add(present.credits());
+        BigDecimal debits = (totalDebits == null ? BigDecimal.ZERO : totalDebits).add(present.debits());
         BigDecimal expectedClosing = AccountBalanceConvention.expectedClosingBalance(
                 accountType, openingBalance, credits, debits);
         BigDecimal difference = closingBalance.subtract(expectedClosing);
@@ -150,6 +207,12 @@ public final class ClosingBalanceGuard {
         details.put("totalDebits", debits);
         details.put("expectedClosingBalance", expectedClosing);
         details.put("difference", difference);
+        // totalCredits/totalDebits above include these rows; recorded so the evidence says so.
+        if (present.rows() > 0) {
+            details.put("rowsAlreadyInLedger", present.rows());
+            details.put("alreadyInLedgerCredits", present.credits());
+            details.put("alreadyInLedgerDebits", present.debits());
+        }
         // Which convention produced expectedClosingBalance. An operator reading a warning needs to
         // know whether the guard understood the account as money held or money owed -- getting that
         // wrong is what this finding was, and a report that does not say cannot be checked.
@@ -161,12 +224,17 @@ public final class ClosingBalanceGuard {
         // here would reject every correct statement whose parsed scale differs from its opening
         // balance's.
         if (difference.signum() == 0) {
-            return new Decision(Verdict.CORROBORATED,
-                    "The imported transactions reach the statement's closing balance.", details);
+            return new Decision(Verdict.CORROBORATED, present.rows() > 0
+                    ? "The imported transactions, with the " + present.rows() + " row(s) already in "
+                            + "Fynora, reach the statement's closing balance."
+                    : "The imported transactions reach the statement's closing balance.", details);
         }
 
         return new Decision(Verdict.UNCORROBORATED,
-                "The imported transactions do not reach the statement's closing balance "
+                (present.rows() > 0
+                        ? "The imported transactions, with the " + present.rows() + " row(s) already in "
+                                + "Fynora, do not reach the statement's closing balance "
+                        : "The imported transactions do not reach the statement's closing balance ")
                         + "(off by " + difference.abs().toPlainString() + ").", details);
     }
 }

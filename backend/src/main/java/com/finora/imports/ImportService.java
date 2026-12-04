@@ -1963,9 +1963,17 @@ public class ImportService {
                 new OpeningBalanceCarryForward.Decision(effectiveOpeningBalance, false, null);
         Account.Type accountTypeForOpeningBalanceCheck = accountRepository.findById(accountId)
                 .map(Account::getAccountType).orElse(null);
+        // Rows left out because this account's ledger already holds them (a statement overlapping
+        // an earlier import re-lists them) are not a gap in this statement's arithmetic. Counted
+        // as one, they made every such statement fail its own check here, so an earlier
+        // statement's closing balance replaced an opening balance that was correct. Found before
+        // this confirm's own rows are saved (below) -- see excludedRowsAlreadyOnAccount.
+        List<ConfirmedRow> excludedAlreadyInLedger = duplicateDetector.excludedRowsAlreadyOnAccount(
+                userId, accountId, excludedRows, statementsThisOneMaySupersede(userId, accountId, request, excludedRows));
+        ClosingBalanceGuard.AlreadyInLedger alreadyInLedger = ClosingBalanceGuard.AlreadyInLedger.of(excludedAlreadyInLedger);
         boolean ownOpeningBalanceAlreadyReconciles = ClosingBalanceGuard.assess(accountTypeForOpeningBalanceCheck,
                         effectiveOpeningBalance, request.statementClosingBalance(),
-                        totalCredits, totalDebits, toInsert.size(), skipped)
+                        totalCredits, totalDebits, toInsert.size(), skipped, alreadyInLedger)
                 .verdict() == ClosingBalanceGuard.Verdict.CORROBORATED;
         if (!ownOpeningBalanceAlreadyReconciles && request.statementPeriodStart() != null) {
             List<BigDecimal> priorClosingBalance = statementImportRepository
@@ -2099,7 +2107,7 @@ public class ImportService {
         ClosingBalanceGuard.Decision balanceDecision = ClosingBalanceGuard.assess(
                 accountType,
                 effectiveOpeningBalance, request.statementClosingBalance(),
-                totalCredits, totalDebits, toInsert.size(), skipped);
+                totalCredits, totalDebits, toInsert.size(), skipped, alreadyInLedger);
         // An account this import just created, with a stated opening balance, starts at that
         // opening: every transaction before this statement's period is already inside it. Recorded
         // so a statement for an earlier month, uploaded later, does not add those again (see
@@ -2256,11 +2264,30 @@ public class ImportService {
         long merchantsAfter = merchantRepository.countByUserId(userId);
         int newMerchantsLearned = (int) Math.max(0, merchantsAfter - merchantsBefore);
 
-        return new PersistedSection(accountId, savedImport, saved, imported, skipped,
+        return new PersistedSection(accountId, savedImport, saved, imported, skipped, alreadyInLedger.rows(),
                 closingBalanceIsAuthoritative, balanceDecision, accountsCreated, productsCreated,
                 categoryTally, newMerchantsLearned, totalCredits, totalDebits,
                 effectiveOpeningBalance, request.statementClosingBalance(),
                 minDate, maxDate, startedAtMs, openingBalanceDecision);
+    }
+
+    /**
+     * Statements on this account covering exactly this confirm's period: the ones the user may
+     * next supersede with it ("Import this one as a replacement?"). Superseding marks their rows
+     * superseded, so a row left out here because one of them holds it would then be missing after
+     * all; those rows are not counted as already in the ledger. Not queried at all when nothing
+     * was left out or no period was printed.
+     */
+    private java.util.Set<UUID> statementsThisOneMaySupersede(UUID userId, UUID accountId, ConfirmRequest request,
+                                                             List<ConfirmedRow> excludedRows) {
+        if (excludedRows.isEmpty() || request.statementPeriodStart() == null || request.statementPeriodEnd() == null) {
+            return java.util.Set.of();
+        }
+        return statementImportRepository.findMetadataWithPeriodByUserIdAndAccountId(userId, accountId).stream()
+                .filter(m -> request.statementPeriodStart().equals(m.getStatementPeriodStart())
+                        && request.statementPeriodEnd().equals(m.getStatementPeriodEnd()))
+                .map(StatementImportRepository.StatementMetadata::getId)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     /**
@@ -2277,6 +2304,8 @@ public class ImportService {
             List<Transaction> saved,
             int imported,
             int skipped,
+            /** Of {@code skipped}, the rows this account's ledger already held. */
+            int skippedAlreadyInLedger,
             boolean closingBalanceIsAuthoritative,
             ClosingBalanceGuard.Decision balanceDecision,
             List<String> accountsCreated,
@@ -2328,8 +2357,14 @@ public class ImportService {
 
         ClosingBalanceGuard.Decision balanceDecision = section.balanceDecision();
         List<String> warnings = new ArrayList<>();
-        if (section.skipped() > 0) {
-            warnings.add(section.skipped() + " row(s) were left unchecked during review and were not imported.");
+        // Two different things, said differently: a row the ledger already held lost nothing by
+        // being left out, and calling it "not imported" read as if data had been dropped.
+        int leftOut = section.skipped() - section.skippedAlreadyInLedger();
+        if (leftOut > 0) {
+            warnings.add(leftOut + " row(s) were left unchecked during review and were not imported.");
+        }
+        if (section.skippedAlreadyInLedger() > 0) {
+            warnings.add(section.skippedAlreadyInLedger() + " row(s) were already in Fynora, so they were not imported again.");
         }
         // Silence here was the actual harm in Bug 02: the balance was written whether or not it
         // agreed with the transactions, so there was never anything to notice. The wording says

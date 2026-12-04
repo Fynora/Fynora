@@ -188,4 +188,103 @@ class ClosingBalanceGuardTest {
         assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.CORROBORATED);
         assertThat(decision.details()).containsEntry("balanceConvention", "HELD");
     }
+    // ---- Rows left out because the account's ledger already holds them ----
+
+    private static ClosingBalanceGuard.AlreadyInLedger inLedger(int rows, String credits, String debits) {
+        return new ClosingBalanceGuard.AlreadyInLedger(rows, money(credits), money(debits));
+    }
+
+    @Test
+    @DisplayName("rows left out only because the ledger already holds them corroborate when the arithmetic matches")
+    void duplicatesOnlySkipped_corroborates() {
+        // Opening 10000; three rows already held (5000 in, 2400 out) and one imported (150 out):
+        // 10000 + 5000 - 2400 - 150 = 12450.
+        var decision = ClosingBalanceGuard.assess(SAVINGS, money("10000.00"), money("12450.00"),
+                money("0.00"), money("150.00"), 1, 3, inLedger(3, "5000.00", "2400.00"));
+
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.CORROBORATED);
+        assertThat(decision.reason()).contains("3 row(s) already in Fynora");
+        assertThat(decision.details())
+                .containsEntry("totalCredits", money("5000.00"))
+                .containsEntry("totalDebits", money("2550.00"))
+                .containsEntry("rowsAlreadyInLedger", 3);
+    }
+
+    @Test
+    @DisplayName("without the held rows counted, the same statement is uncorroborated -- the old behaviour")
+    void sameStatementWithoutLedgerRows_isUncorroborated() {
+        var decision = ClosingBalanceGuard.assess(SAVINGS, money("10000.00"), money("12450.00"),
+                money("0.00"), money("150.00"), 1, 3);
+
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.UNCORROBORATED);
+        assertThat(decision.reason()).startsWith("3 row(s) were excluded during review");
+    }
+
+    @Test
+    @DisplayName("a mix of held rows and a row genuinely left out stays uncorroborated, naming only the missing one")
+    void duplicatesAndGenuinelyExcluded_staysUncorroborated() {
+        // Even with closing set to what all five rows reach, the one missing row is a gap.
+        var decision = ClosingBalanceGuard.assess(SAVINGS, money("10000.00"), money("11950.00"),
+                money("0.00"), money("150.00"), 1, 4, inLedger(3, "5000.00", "2400.00"));
+
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.UNCORROBORATED);
+        assertThat(decision.reason()).startsWith("1 row(s) were excluded during review");
+        assertThat(decision.details()).containsEntry("rowsSkipped", 4).containsEntry("rowsAlreadyInLedger", 3);
+    }
+
+    @Test
+    @DisplayName("held rows that do not reach the closing balance are still uncorroborated")
+    void duplicatesOnlySkipped_arithmeticOff_isUncorroborated() {
+        var decision = ClosingBalanceGuard.assess(SAVINGS, money("10000.00"), money("12500.00"),
+                money("0.00"), money("150.00"), 1, 3, inLedger(3, "5000.00", "2400.00"));
+
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.UNCORROBORATED);
+        assertThat(decision.reason()).contains("already in Fynora").contains("off by 50.00");
+    }
+
+    @Test
+    @DisplayName("held rows on a card follow the card's convention")
+    void duplicatesOnlySkipped_onACard_corroborates() {
+        // Owed 1000; held rows: 600 purchases, 200 refund; imported: 100 purchase.
+        // 1000 + 600 + 100 - 200 = 1500.
+        var decision = ClosingBalanceGuard.assess(CREDIT_CARD, money("1000.00"), money("1500.00"),
+                money("0.00"), money("100.00"), 1, 2, inLedger(2, "200.00", "600.00"));
+
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.CORROBORATED);
+    }
+
+    @Test
+    @DisplayName("nothing imported stays not applicable even when every left-out row is held")
+    void nothingImported_staysNotApplicable() {
+        var decision = ClosingBalanceGuard.assess(SAVINGS, money("10000.00"), money("12600.00"),
+                money("0.00"), money("0.00"), 0, 3, inLedger(3, "5000.00", "2400.00"));
+
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.NOT_APPLICABLE);
+    }
+
+    @Test
+    @DisplayName("more held rows than rows left out is a caller bug, refused")
+    void moreHeldThanSkipped_isRefused() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ClosingBalanceGuard.assess(SAVINGS,
+                        money("10000.00"), money("12450.00"), money("0.00"), money("150.00"), 1, 2,
+                        inLedger(3, "5000.00", "2400.00")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("AlreadyInLedger.of sums money in and money out the way the import loop does")
+    void alreadyInLedgerOf_sumsByDirection() {
+        var rows = java.util.List.of(
+                new com.finora.dto.ImportDto.ConfirmedRow(java.time.LocalDate.of(2026, 12, 1), "SALARY CREDIT",
+                        money("5000.00"), "INCOME", "Other", false, "rule", null, true, null, null, false),
+                new com.finora.dto.ImportDto.ConfirmedRow(java.time.LocalDate.of(2026, 12, 2), "GROCERY STORE",
+                        money("400.00"), "EXPENSE", "Other", false, "rule", null, true, null, null, false));
+
+        var held = ClosingBalanceGuard.AlreadyInLedger.of(rows);
+
+        assertThat(held.rows()).isEqualTo(2);
+        assertThat(held.credits()).isEqualByComparingTo("5000.00");
+        assertThat(held.debits()).isEqualByComparingTo("400.00");
+    }
 }
+
