@@ -517,6 +517,30 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendResendRequestEmail(String toEmail, String firstName, java.time.LocalDate failedOn) {
+        return send(buildResendRequestMessage(toEmail, firstName, failedOn));
+    }
+
+    EmailMessage buildResendRequestMessage(String toEmail, String firstName, java.time.LocalDate failedOn) {
+        String importUrl = emailProperties.resolveBaseUrl(null) + "/app/import";
+        ResendRequestEmail.ResendEmailContent c = ResendRequestEmail.content(firstName, failedOn, importUrl);
+        // Every line is escaped: the first name comes from the account, not from this template.
+        StringBuilder body = new StringBuilder();
+        body.append("<p>").append(HtmlUtils.htmlEscape(c.greeting())).append("</p>\n");
+        c.intro().forEach(p -> body.append("<p>").append(HtmlUtils.htmlEscape(p)).append("</p>\n"));
+        body.append("<ol>\n");
+        c.steps().forEach(s -> body.append("<li>").append(HtmlUtils.htmlEscape(s)).append("</li>\n"));
+        body.append("</ol>\n");
+        c.after().forEach(p -> body.append("<p>").append(HtmlUtils.htmlEscape(p)).append("</p>\n"));
+        body.append("<p>").append(HtmlUtils.htmlEscape(c.signOff())).append("</p>\n");
+        String html = EmailLayout.wrap(c.subject(), body.toString(),
+                new EmailLayout.CtaButton("Open Import", importUrl),
+                EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
+                notificationSettingsUrl());
+        return EmailMessage.html(toEmail, c.subject(), html, EmailMessage.Sender.SUPPORT);
+    }
+
+    @Override
     public EmailResult sendSupportTicketReceivedEmail(String toEmail, String ticketNumber, String ticketId) {
         return send(buildSupportTicketReceivedMessage(toEmail, ticketNumber, ticketId));
     }

@@ -322,6 +322,8 @@ class StuckCustomerIT extends AbstractIntegrationTest {
     void theList_carriesNoUserIdHashOrFileName() {
         assertThat(java.util.Arrays.stream(StuckCustomer.class.getRecordComponents()).map(c -> c.getName()))
                 .containsExactly("id", "firstFailedAt", "lastFailedAt", "attempts", "lastReference",
-                        "lastFailureCode", "layout", "newAccount", "detectedAt");
+                        "lastFailureCode", "layout", "newAccount", "detectedAt",
+                        // When the customer was last asked to resend (V352): a time, nothing about who.
+                        "lastAskedAt");
     }
 }

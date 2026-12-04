@@ -347,4 +347,29 @@ class ResendEmailProviderTest {
         assertThat(message.html()).contains("482913");
         assertThat(message.html()).contains("5 minutes");
     }
+    @Test
+    void resendRequest_greetsByName_numbersTheSteps_linksToImport_andSendsFromSupport() {
+        EmailMessage message = provider.buildResendRequestMessage("user@example.test", "Asha",
+                java.time.LocalDate.of(2026, 11, 29));
+
+        assertThat(message.subject()).isEqualTo("Let's get your statement into Fynora");
+        assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
+        assertThat(message.html()).contains("<p>Hi Asha,</p>")
+                .contains("upload on 29 November didn&#39;t go through")
+                .contains("<li>Open Fynora, go to Import, and choose the same statement.</li>")
+                .contains("<li>If it asks for a password, enter it, then tap Upload statement.</li>")
+                .contains("tap Keep password and send for review.</li>")
+                .contains("Open Import").contains("https://app.fynora.net/app/import\"")
+                .contains("<p>Team Fynora</p>");
+        assertThat(message.html().indexOf("<ol>")).isLessThan(message.html().indexOf("Open Fynora, go to Import"));
+    }
+
+    @Test
+    void resendRequest_withoutAName_greetsThere_andEscapesWhateverItIsGiven() {
+        assertThat(provider.buildResendRequestMessage("user@example.test", null,
+                java.time.LocalDate.of(2026, 11, 29)).html()).contains("<p>Hi there,</p>");
+        assertThat(provider.buildResendRequestMessage("user@example.test", "<b>x</b>",
+                java.time.LocalDate.of(2026, 11, 29)).html())
+                .contains("Hi &lt;b&gt;x&lt;/b&gt;,").doesNotContain("<b>x</b>");
+    }
 }

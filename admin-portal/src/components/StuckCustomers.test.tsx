@@ -13,7 +13,7 @@ vi.mock('../context/AdminAuthContext', () => ({
   useAdminAuth: vi.fn(),
 }));
 vi.mock('../api/endpoints', () => ({
-  adminStuckCustomerApi: { list: vi.fn(), markHandled: vi.fn() },
+  adminStuckCustomerApi: { list: vi.fn(), markHandled: vi.fn(), resendPreview: vi.fn(), requestResend: vi.fn() },
 }));
 
 function mockAuth(permissions: string[]) {
@@ -64,6 +64,8 @@ describe('StuckCustomersSection', () => {
   beforeEach(() => {
     vi.mocked(adminStuckCustomerApi.list).mockReset();
     vi.mocked(adminStuckCustomerApi.markHandled).mockReset();
+    vi.mocked(adminStuckCustomerApi.resendPreview).mockReset();
+    vi.mocked(adminStuckCustomerApi.requestResend).mockReset();
     mockAuth(['IMPORT_TRIAGE_MANAGE', 'PLATFORM_DIAGNOSTICS_VIEW']);
   });
 
@@ -179,4 +181,46 @@ describe('StuckCustomersSection', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('It is no longer open');
   });
+
+  it('says when the customer was asked to resend, and nothing when never', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValue([
+      stuck({ lastAskedAt: '2026-12-03T11:00:00Z' }), stuck({ lastAskedAt: null }),
+    ]);
+    renderSection();
+    const rows = await screen.findAllByTestId('stuck-row');
+    expect(within(rows[0]).getByText('Asked to resend:')).toBeInTheDocument();
+    expect(within(rows[1]).queryByText('Asked to resend:')).not.toBeInTheDocument();
+  });
+
+  it('asks to resend from the row, says it was queued, and reloads the list', async () => {
+    const one = stuck();
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValueOnce([one]).mockResolvedValue([]);
+    vi.mocked(adminStuckCustomerApi.resendPreview).mockResolvedValue(resendPreview());
+    vi.mocked(adminStuckCustomerApi.requestResend)
+      .mockResolvedValue({ requestId: 'r1', requestedAt: '2026-12-04T08:00:00Z', markedHandled: true });
+    const user = userEvent.setup();
+
+    renderSection();
+    await user.click(await screen.findByRole('button', { name: 'Ask to resend' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(await within(dialog).findByLabelText('Reason'), 'Locked PDF, the reader could not open it');
+    await user.click(within(dialog).getByRole('button', { name: 'Send email' }));
+
+    await waitFor(() => expect(adminStuckCustomerApi.requestResend)
+      .toHaveBeenCalledWith(one.id, 'Locked PDF, the reader could not open it', true));
+    expect(await screen.findByRole('status')).toHaveTextContent('Email queued for the customer, and marked handled.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('No customer is stuck on an upload.')).toBeInTheDocument();
+  });
 });
+
+function resendPreview() {
+  return {
+    email: {
+      subject: "Let's get your statement into Fynora", greeting: 'Hi [first name],',
+      intro: ['Intro one.'], steps: ['Step one.'], after: ['After one.'], signOff: 'Team Fynora',
+    },
+    blocked: null,
+    lastAskedAt: null,
+  };
+}
