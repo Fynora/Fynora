@@ -35,6 +35,15 @@ WARM = ("      - name: Complete the Maven cache\n"
         "        run: ./mvnw -B --no-transfer-progress -DskipTests verify\n")
 
 
+FALLBACK = ("      - name: Restore the previous Maven cache when pom.xml changed\n"
+            "        if: steps.java.outputs.cache-hit != 'true'\n"
+            "        uses: actions/cache/restore@v6\n"
+            "        with:\n"
+            "          path: /home/runner/.m2/repository\n"
+            "          key: setup-java-${{ runner.os }}-x64-maven-previous\n"
+            "          restore-keys: setup-java-${{ runner.os }}-x64-maven-\n")
+
+
 def job(name, *steps):
     return f"  {name}:\n    runs-on: ubuntu-latest\n    steps:\n" + "".join(steps)
 
@@ -44,7 +53,7 @@ def workflow(*jobs):
 
 
 WRITER = job("backend", java_step(), WARM)
-READER = job("reconciliation-benchmark", java_step(read_only="true"))
+READER = job("reconciliation-benchmark", java_step(read_only="true"), FALLBACK)
 
 
 class OneWriter(unittest.TestCase):
@@ -71,7 +80,7 @@ class OneWriter(unittest.TestCase):
         self.assertEqual(cmc.problems({CI: workflow(WRITER, job("other", java_step(cache=None)))}), [])
 
     def test_read_only_on_a_neighbouring_step_does_not_count(self):
-        two = job("smoke", java_step(), java_step(read_only="true"))
+        two = job("smoke", java_step(), java_step(read_only="true"), FALLBACK)
         self.assertEqual(len(cmc.problems({CI: workflow(WRITER, two)})), 1)
 
 
@@ -84,7 +93,7 @@ class OneWriter(unittest.TestCase):
 
     def test_its_own_cache_dependency_path_means_a_key_nobody_saves(self):
         own_key = java_step(read_only="true") + "          cache-dependency-path: backend/pom.xml\n"
-        issues = cmc.problems({CI: workflow(WRITER, job("maestro", own_key))})
+        issues = cmc.problems({CI: workflow(WRITER, job("maestro", own_key, FALLBACK))})
         self.assertEqual(len(issues), 1)
         self.assertIn("cache-dependency-path", issues[0])
 
@@ -108,6 +117,102 @@ class Writer(unittest.TestCase):
     def test_a_commented_out_full_lifecycle_step_does_not_count(self):
         commented = "      # run: ./mvnw -B -DskipTests verify\n"
         self.assertEqual(len(cmc.problems({CI: workflow(job("backend", java_step(), commented))})), 1)
+
+
+class Fallback(unittest.TestCase):
+    """After a pom.xml change setup-java restores nothing; readers fall back to an older cache."""
+
+    def one(self, *jobs, other=None):
+        workflows = {CI: workflow(WRITER, *jobs)}
+        if other:
+            workflows[".github/workflows/nightly.yml"] = workflow(other)
+        return cmc.problems(workflows)
+
+    def test_a_reader_without_the_fallback_fails(self):
+        issues = self.one(job("smoke", java_step(read_only="true")))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("no fallback restore", issues[0])
+
+    def test_a_reader_in_another_workflow_needs_it_too(self):
+        issues = self.one(other=job("full-suite", java_step(read_only="true")))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("nightly.yml", issues[0])
+
+    def test_a_reader_with_no_step_id_fails(self):
+        no_id = java_step(read_only="true").replace("        id: java\n", "")
+        issues = self.one(job("smoke", no_id, FALLBACK))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("no step `id`", issues[0])
+
+    def test_the_tilde_path_fails_because_it_never_finds_setup_javas_cache(self):
+        tilde = FALLBACK.replace("/home/runner/.m2/repository", "~/.m2/repository")
+        issues = self.one(job("smoke", java_step(read_only="true"), tilde))
+        self.assertTrue(any("another path or prefix" in i for i in issues))
+
+    def test_another_prefix_fails(self):
+        wrong = FALLBACK.replace("x64-maven-\n", "maven-\n")
+        issues = self.one(job("smoke", java_step(read_only="true"), wrong))
+        self.assertTrue(any("another path or prefix" in i for i in issues))
+
+    def test_a_fallback_guarded_on_another_step_does_not_count(self):
+        other = FALLBACK.replace("steps.java.", "steps.node.")
+        issues = self.one(job("smoke", java_step(read_only="true"), other))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("no fallback restore", issues[0])
+
+    def test_a_fallback_before_the_setup_java_step_does_not_count(self):
+        issues = self.one(job("smoke", FALLBACK, java_step(read_only="true")))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("no fallback restore", issues[0])
+
+    def test_the_writer_must_not_fall_back(self):
+        issues = cmc.problems({CI: workflow(job("backend", java_step(), FALLBACK, WARM), READER)})
+        self.assertEqual(len(issues), 1)
+        self.assertIn("must not restore an older", issues[0])
+
+    def test_saving_the_repository_through_actions_cache_is_a_second_writer(self):
+        for uses in ("actions/cache@v6", "actions/cache/save@v6"):
+            saver = FALLBACK.replace("actions/cache/restore@v6", uses)
+            issues = self.one(job("smoke", java_step(read_only="true"), FALLBACK, saver))
+            self.assertTrue(any("second writer" in i for i in issues), uses)
+
+    def test_a_commented_out_fallback_does_not_count(self):
+        commented = "".join("      # " + line.strip() + "\n" for line in FALLBACK.splitlines())
+        issues = self.one(job("smoke", java_step(read_only="true"), commented))
+        self.assertEqual(len(issues), 1)
+
+
+class ImageBuildCache(unittest.TestCase):
+    """The image's layer cache may feed the build stage only; the runtime stage runs apk add."""
+
+    def run_step(self, command):
+        return job("backend-image", f"      - name: Build the image\n        run: {command}\n")
+
+    def issues(self, command):
+        return cmc.problems({CI: workflow(WRITER, self.run_step(command))})
+
+    def test_the_build_stage_from_the_cache_passes(self):
+        self.assertEqual(self.issues('docker buildx build --target build --cache-from "type=local,src=$C" backend'), [])
+
+    def test_exporting_the_build_stage_passes(self):
+        self.assertEqual(self.issues("docker buildx build --target=build --cache-to type=local,dest=x backend"), [])
+
+    def test_the_full_image_from_the_cache_fails(self):
+        issues = self.issues('docker buildx build --tag x --load --cache-from "type=local,src=$C" backend')
+        self.assertEqual(len(issues), 1)
+        self.assertIn("--target build", issues[0])
+
+    def test_exporting_the_full_image_fails(self):
+        self.assertEqual(len(self.issues("docker build --cache-to type=local,dest=x backend")), 1)
+
+    def test_another_target_fails(self):
+        self.assertEqual(len(self.issues("docker buildx build --target builder --cache-from x backend")), 1)
+
+    def test_a_build_with_no_cache_passes(self):
+        self.assertEqual(self.issues("docker buildx build --tag finora-backend:ci --load backend"), [])
+
+    def test_a_comment_is_ignored(self):
+        self.assertEqual(self.issues("true\n      # docker buildx build --cache-from x backend"), [])
 
 
 class RepositoryFiles(unittest.TestCase):
