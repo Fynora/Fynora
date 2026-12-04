@@ -78,7 +78,8 @@ public final class PeopleDtos {
                                String billPayeeKey, String billMerchant) {}
 
     /** Positive {@code owedToUser}: they owe the user; negative: the user owes them. */
-    public record PersonDto(String personKey, String label, BigDecimal owedToUser, LocalDate since, boolean family) {}
+    public record PersonDto(String personKey, String label, BigDecimal owedToUser, LocalDate since, boolean family,
+                            PersonRelationship relationship) {}
 
     /** One line of a person's history. {@code kind}: a loan entry's direction, or SHARE for a share they
      *  paid toward a bill. {@code entryId}: the loan entry it shows, which undoes it; null for a share
@@ -90,7 +91,8 @@ public final class PeopleDtos {
      *  list of every payment with them (TransactionDto.FilterRequest {@code personOf}); null with none. */
     public record PersonDetailDto(String personKey, String label, BigDecimal owedToUser, LocalDate since,
                                   boolean family, List<TimelineItem> timeline, List<SplitRuleDto> rules,
-                                  String bankLabel, UUID paymentTxnId, List<OpenItemDto> openItems) {}
+                                  String bankLabel, UUID paymentTxnId, List<OpenItemDto> openItems,
+                                  PersonRelationship relationship) {}
 
     /** What is still open with them, oldest first, on the side the balance is on (spec Part 10, the
      *  summary to share). {@code left}: how much of it is open; {@code original}: the whole of it.
@@ -98,7 +100,40 @@ public final class PeopleDtos {
      *  user's own note on its payment, at most 40 characters; null with none. */
     public record OpenItemDto(LocalDate date, BigDecimal left, BigDecimal original, String kind, String note) {}
 
-    public record PersonSettingsRequest(@NotBlank @Size(max = 200) String personKey, boolean family) {}
+    /** {@code relationship}: the tag to set (family follows it). {@code clearRelationship}: no tag, not family.
+     *  {@code family} alone is what apps sent before tags: true makes someone Relative unless already a
+     *  family tag; false clears a family tag and leaves any other tag. One of the three must be given. */
+    public record PersonSettingsRequest(@NotBlank @Size(max = 200) String personKey, Boolean family,
+                                        PersonRelationship relationship, Boolean clearRelationship) {
+        /** The Family switch as apps sent it before tags. */
+        public PersonSettingsRequest(String personKey, boolean family) {
+            this(personKey, family, null, null);
+        }
+    }
+
+    /** What saving person settings did. {@code filed}: past money-out payments a service tag re-filed.
+     *  {@code undoId}: names this save for {@code POST /person/relationship-undo}; null when nothing
+     *  was filed (Undo then only puts the previous tag back). Apps from before tags ignore both. */
+    public record PersonSettingsResponse(int filed, UUID undoId) {
+        public static final PersonSettingsResponse NOTHING_FILED = new PersonSettingsResponse(0, null);
+    }
+
+    /** What a tag would do before it is saved. {@code categoryName}: where its person's money-out
+     *  payments go, null for a tag that files nothing. {@code willFile}: payments it would re-file.
+     *  {@code keptAsSet}: money-out payments the customer set by hand, which stay as they are. */
+    public record RelationshipPreviewDto(String categoryName, int willFile, int keptAsSet) {}
+
+    /** Undo one save of a tag. {@code undoId} from that save's response (null when it filed nothing);
+     *  {@code relationship} is the tag that save set: the Undo does nothing once the person's tag is
+     *  another (a later save), since only then can a save that filed nothing, or an Undo already used,
+     *  be told apart from the latest; {@code previousRelationship} is the tag to put back, null for none. */
+    public record RelationshipUndoRequest(@NotBlank @Size(max = 200) String personKey, UUID undoId,
+                                          @jakarta.validation.constraints.NotNull PersonRelationship relationship,
+                                          PersonRelationship previousRelationship) {}
+
+    /** {@code restored}: payments put back in the category they had. A payment the customer changed
+     *  since keeps the customer's choice. */
+    public record RelationshipUndoDto(int restored) {}
 
     /** {@code displayName}: the name to call them; blank or null goes back to the bank's. Trimmed, then
      *  at most 60 characters (checked after trimming, so the cap here is loose). */

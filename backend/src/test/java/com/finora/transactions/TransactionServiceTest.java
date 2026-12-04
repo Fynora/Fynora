@@ -117,7 +117,8 @@ class TransactionServiceTest {
                 statementImportRepository, categorizationService, reconciliationService, recurringService,
                 auditService, auditLogRepository, bankManagementService, userRepository, smsProvider, transactionGroupingService,
                 reconciliationMetrics, transactionGraphService, sharedCorpusService, userMerchantCategoryResolutionService,
-                mock(com.finora.observability.QuickSortMetrics.class), globalRuleOverrides);
+                mock(com.finora.observability.QuickSortMetrics.class), globalRuleOverrides,
+                mock(com.finora.repository.PersonRelationshipFilingRepository.class));
 
         dummyCategory = new Category();
         ReflectionTestUtils.setField(dummyCategory, "id", UUID.randomUUID());

@@ -48,8 +48,27 @@ public final class ResolutionIndex {
 
     public ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey,
                            com.finora.util.PayeeJoins joins) {
+        this(savedByDirectionThenKey, joins, null);
+    }
+
+    private ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey,
+                            com.finora.util.PayeeJoins joins,
+                            Map<String, String> serviceTagCategoryByKey) {
         this.savedByDirectionThenKey = savedByDirectionThenKey;
         this.joins = joins == null ? com.finora.util.PayeeJoins.NONE : joins;
+        this.serviceTagCategoryByKey = serviceTagCategoryByKey;
+    }
+
+    /**
+     * The category of each service-tagged payee's money-out payments, by person key
+     * ({@code PersonServiceTags.categoriesFor}), or null when this index was built without them:
+     * the caller then looks the tag up live, so an index that never loaded tags cannot hide one.
+     */
+    private final Map<String, String> serviceTagCategoryByKey;
+
+    /** This index plus the user's service tags, loaded once for the same staging pass; keeps the joins. */
+    public ResolutionIndex withServiceTags(Map<String, String> serviceTagCategoryByKey) {
+        return new ResolutionIndex(savedByDirectionThenKey, joins, Map.copyOf(serviceTagCategoryByKey));
     }
 
     public static ResolutionIndex empty() {
@@ -64,5 +83,16 @@ public final class ResolutionIndex {
             if (saved != null) return Optional.of(saved);
         }
         return Optional.empty();
+    }
+
+    /** Whether {@link #serviceTagCategory} answers from this index rather than needing a live lookup. */
+    public boolean hasServiceTags() {
+        return serviceTagCategoryByKey != null;
+    }
+
+    /** The service tag's category for this payee; empty when untagged or when tags were not loaded. */
+    public Optional<String> serviceTagCategory(String counterpartyKey) {
+        if (serviceTagCategoryByKey == null || counterpartyKey == null) return Optional.empty();
+        return Optional.ofNullable(serviceTagCategoryByKey.get(counterpartyKey));
     }
 }

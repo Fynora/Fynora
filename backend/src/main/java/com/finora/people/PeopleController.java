@@ -83,10 +83,24 @@ public class PeopleController {
         return ApiResponse.ok(people.spendingAdjustments(currentUser.id()));
     }
 
+    /** Relationships spec §5.2: a service tag also re-files the person's past money-out payments;
+     *  the response says how many and names the save for Undo. Apps from before tags ignore data. */
     @PutMapping("/person/settings")
-    public ApiResponse<Void> peoplePersonSettings(@Valid @RequestBody PeopleDtos.PersonSettingsRequest request) {
-        people.setPersonSettings(currentUser.id(), request);
-        return ApiResponse.ok(null, "Saved");
+    public ApiResponse<PeopleDtos.PersonSettingsResponse> peoplePersonSettings(@Valid @RequestBody PeopleDtos.PersonSettingsRequest request) {
+        return ApiResponse.ok(people.setPersonSettings(currentUser.id(), request), "Saved");
+    }
+
+    /** What saving {@code relationship} on this person would re-file, for the confirm step (§5.1). */
+    @GetMapping("/person/relationship-preview")
+    public ApiResponse<PeopleDtos.RelationshipPreviewDto> peopleRelationshipPreview(
+            @RequestParam @NotBlank String key, @RequestParam PersonRelationship relationship) {
+        return ApiResponse.ok(people.relationshipPreview(currentUser.id(), key, relationship));
+    }
+
+    /** The Undo after saving a tag (§5.4). */
+    @PostMapping("/person/relationship-undo")
+    public ApiResponse<PeopleDtos.RelationshipUndoDto> peopleRelationshipUndo(@Valid @RequestBody PeopleDtos.RelationshipUndoRequest request) {
+        return ApiResponse.ok(people.undoRelationship(currentUser.id(), request), "Undone");
     }
 
     /** People spec Part 8: the name to call someone; blank or null goes back to the bank's. Kept apart

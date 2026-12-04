@@ -27,6 +27,7 @@ class PayeeKeyCarryGuardIT extends AbstractIntegrationTest {
             Map.entry("user_merchant_category_resolution.counterparty_key", "carried: UserMerchantCategoryResolutionRepository.carryToNewKey"),
             Map.entry("user_counterparty_answers.counterparty_key", "carried: PayeeKeyCarry.answer"),
             Map.entry("person_settings.person_key", "carried: PayeeKeyCarry.settings"),
+            Map.entry("person_relationship_filings.person_key", "carried: PayeeKeyCarry.filingsOfPayment"),
             Map.entry("loan_entries.person_key", "carried: PayeeKeyCarry.loansOfPayment and theRestOnceEmpty"),
             Map.entry("split_rules.sender_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
             Map.entry("split_rules.bill_payee_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),

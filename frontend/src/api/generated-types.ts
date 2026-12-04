@@ -1204,6 +1204,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/person/relationship-undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleRelationshipUndo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/entries": {
         parameters: {
             query?: never;
@@ -2590,6 +2606,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancelPaidSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stuck-customers/{id}/handled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markHandled"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4452,6 +4484,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/person/relationship-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleRelationshipPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/of-transaction/{txnId}": {
         parameters: {
             query?: never;
@@ -5604,6 +5652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stuck-customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_25"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/stats/signup-sources": {
         parameters: {
             query?: never;
@@ -5707,7 +5771,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_25"];
+        get: operations["list_26"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5803,7 +5867,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_26"];
+        get: operations["list_27"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5963,7 +6027,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_27"];
+        get: operations["list_28"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6363,7 +6427,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_28"];
+        get: operations["list_29"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6427,7 +6491,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_29"];
+        get: operations["list_30"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6475,7 +6539,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_30"];
+        get: operations["list_31"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6507,7 +6571,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_31"];
+        get: operations["list_32"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6539,7 +6603,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_32"];
+        get: operations["list_33"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6667,7 +6731,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_33"];
+        get: operations["list_34"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7263,11 +7327,14 @@ export interface components {
         PersonSettingsRequest: {
             personKey: string;
             family?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            clearRelationship?: boolean;
         };
-        ApiResponseVoid: {
+        ApiResponsePersonSettingsResponse: {
             success?: boolean;
             message?: string;
-            data?: unknown;
+            data?: components["schemas"]["PersonSettingsResponse"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -7275,6 +7342,12 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        PersonSettingsResponse: {
+            /** Format: int32 */
+            filed?: number;
+            /** Format: uuid */
+            undoId?: string;
         };
         PersonNameRequest: {
             personKey: string;
@@ -7588,6 +7661,18 @@ export interface components {
         ChangePlanRequest: {
             planCode: string;
             reason: string;
+        };
+        ApiResponseVoid: {
+            success?: boolean;
+            message?: string;
+            data?: unknown;
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
         };
         UpdatePlatformSettingsRequest: {
             registrationsEnabled?: boolean;
@@ -8884,6 +8969,31 @@ export interface components {
             personKey: string;
             /** @enum {string} */
             how: "CASH" | "LET_GO";
+        };
+        RelationshipUndoRequest: {
+            personKey: string;
+            /** Format: uuid */
+            undoId?: string;
+            /** @enum {string} */
+            relationship: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            /** @enum {string} */
+            previousRelationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+        };
+        ApiResponseRelationshipUndoDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RelationshipUndoDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        RelationshipUndoDto: {
+            /** Format: int32 */
+            restored?: number;
         };
         EntryRequest: {
             /** Format: uuid */
@@ -11862,6 +11972,8 @@ export interface components {
             /** Format: date */
             since?: string;
             family?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
         ApiResponsePaymentPeopleDto: {
             success?: boolean;
@@ -11986,6 +12098,8 @@ export interface components {
             /** Format: uuid */
             paymentTxnId?: string;
             openItems?: components["schemas"]["OpenItemDto"][];
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
         TimelineItem: {
             /** Format: date */
@@ -11996,6 +12110,25 @@ export interface components {
             txnId?: string;
             /** Format: uuid */
             entryId?: string;
+        };
+        ApiResponseRelationshipPreviewDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RelationshipPreviewDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        RelationshipPreviewDto: {
+            categoryName?: string;
+            /** Format: int32 */
+            willFile?: number;
+            /** Format: int32 */
+            keptAsSet?: number;
         };
         ApiResponseListLinkableDto: {
             success?: boolean;
@@ -13752,6 +13885,34 @@ export interface components {
             pendingOrderCount?: number;
             /** Format: int64 */
             pausedCount?: number;
+        };
+        ApiResponseListStuckCustomer: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["StuckCustomer"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        StuckCustomer: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            firstFailedAt?: string;
+            /** Format: date-time */
+            lastFailedAt?: string;
+            /** Format: int64 */
+            attempts?: number;
+            lastReference?: string;
+            lastFailureCode?: string;
+            layout?: string;
+            newAccount?: boolean;
+            /** Format: date-time */
+            detectedAt?: string;
         };
         ApiResponseListSignupSourceCountDto: {
             success?: boolean;
@@ -16615,7 +16776,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseVoid"];
+                    "*/*": components["schemas"]["ApiResponsePersonSettingsResponse"];
                 };
             };
         };
@@ -18752,6 +18913,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    peopleRelationshipUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationshipUndoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRelationshipUndoDto"];
                 };
             };
         };
@@ -21155,6 +21340,28 @@ export interface operations {
             header?: never;
             path: {
                 userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    markHandled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };
@@ -24270,6 +24477,29 @@ export interface operations {
             };
         };
     };
+    peopleRelationshipPreview: {
+        parameters: {
+            query: {
+                key: string;
+                relationship: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRelationshipPreviewDto"];
+                };
+            };
+        };
+    };
     peoplePersonOf: {
         parameters: {
             query?: never;
@@ -25847,6 +26077,26 @@ export interface operations {
             };
         };
     };
+    list_25: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListStuckCustomer"];
+                };
+            };
+        };
+    };
     signupSources: {
         parameters: {
             query?: never;
@@ -25979,7 +26229,7 @@ export interface operations {
             };
         };
     };
-    list_25: {
+    list_26: {
         parameters: {
             query?: {
                 page?: number;
@@ -26112,7 +26362,7 @@ export interface operations {
             };
         };
     };
-    list_26: {
+    list_27: {
         parameters: {
             query?: {
                 status?: string;
@@ -26335,7 +26585,7 @@ export interface operations {
             };
         };
     };
-    list_27: {
+    list_28: {
         parameters: {
             query?: {
                 status?: string;
@@ -26870,7 +27120,7 @@ export interface operations {
             };
         };
     };
-    list_28: {
+    list_29: {
         parameters: {
             query?: {
                 page?: number;
@@ -26963,7 +27213,7 @@ export interface operations {
             };
         };
     };
-    list_29: {
+    list_30: {
         parameters: {
             query?: {
                 page?: number;
@@ -27028,7 +27278,7 @@ export interface operations {
             };
         };
     };
-    list_30: {
+    list_31: {
         parameters: {
             query?: {
                 type?: "BUG" | "FEATURE_REQUEST" | "IMPROVEMENT" | "GENERAL";
@@ -27075,7 +27325,7 @@ export interface operations {
             };
         };
     };
-    list_31: {
+    list_32: {
         parameters: {
             query?: never;
             header?: never;
@@ -27115,7 +27365,7 @@ export interface operations {
             };
         };
     };
-    list_32: {
+    list_33: {
         parameters: {
             query?: never;
             header?: never;
@@ -27281,7 +27531,7 @@ export interface operations {
             };
         };
     };
-    list_33: {
+    list_34: {
         parameters: {
             query?: never;
             header?: never;

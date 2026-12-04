@@ -30,6 +30,10 @@ public class PersonSetting {
     @Column(name = "display_name", length = 60)
     private String displayName;
 
+    /** Who this person is to the user (V349, PersonRelationship's names); null for no tag. */
+    @Column(name = "relationship", length = 20)
+    private String relationship;
+
     protected PersonSetting() {}
 
     public PersonSetting(UUID userId, String personKey, boolean family) {
@@ -44,4 +48,5 @@ public class PersonSetting {
     public boolean isFamily() { return family; }
     public void setFamily(boolean family) { this.family = family; }
     public String getDisplayName() { return displayName; }
+    public String getRelationship() { return relationship; }
 }

@@ -232,6 +232,7 @@ public class CounterpartyBackfillSweepService {
                             categoryResolutionRepository.carryToNewKey(row.getUserId(), oldKey, typing.key());
                             if (samePayee) {
                                 carry.loansOfPayment(row.getUserId(), row.getId(), oldKey, typing.key());
+                                carry.filingsOfPayment(row.getUserId(), row.getId(), oldKey, typing.key());
                                 // Once per pair of keys and pass: these copy, so once is enough.
                                 if (rekeyed.computeIfAbsent(new Payee(row.getUserId(), oldKey), k -> new java.util.TreeSet<>())
                                         .add(typing.key())) {

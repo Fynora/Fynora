@@ -7,7 +7,7 @@ import { BillPickerSheet } from './BillPickerSheet';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
-  peopleApi: { link: jest.fn(), linkAll: jest.fn(), suggestions: jest.fn(), addSplitRule: jest.fn(), addEntry: jest.fn(), settle: jest.fn(), linkable: jest.fn() },
+  peopleApi: { link: jest.fn(), linkAll: jest.fn(), suggestions: jest.fn(), addSplitRule: jest.fn(), addEntry: jest.fn(), settle: jest.fn(), linkable: jest.fn(), billShares: jest.fn() },
   insightsApi: { acknowledge: jest.fn() },
   transactionsApi: { search: jest.fn(), updateCategory: jest.fn() },
   inflowApi: { setChoice: jest.fn() },
@@ -22,6 +22,7 @@ const addSplitRule = peopleApi.addSplitRule as jest.Mock;
 const acknowledge = insightsApi.acknowledge as jest.Mock;
 const search = transactionsApi.search as jest.Mock;
 const linkable = peopleApi.linkable as jest.Mock;
+const billShares = peopleApi.billShares as jest.Mock;
 
 const rentOct: BillOption = { billId: 'b-oct', category: 'Rent', payeeLabel: 'Sample Owner', date: '2026-10-01', amount: 36000, remaining: 36000 };
 const rentSep: BillOption = { billId: 'b-sep', category: 'Rent', payeeLabel: 'Sample Owner', date: '2026-09-01', amount: 36000, remaining: 36000 };
@@ -66,6 +67,8 @@ beforeEach(() => {
   search.mockReset().mockResolvedValue({ content: [], page: 0, size: 30, totalElements: 0, totalPages: 0 });
   // An older server has no such endpoint: the list is then as the search returned it.
   linkable.mockReset().mockRejectedValue(Object.assign(new Error('Not Found'), { isAxiosError: true, response: { status: 404 } }));
+  // No earlier link between the pair: the share amount is all new.
+  billShares.mockReset().mockResolvedValue([]);
   (invalidateFinancialData as jest.Mock).mockReset();
 });
 
@@ -76,8 +79,9 @@ describe('BillPickerSheet: which bill', () => {
     expect(screen.getByText('₹9,000 from Flatmate A · 4 Oct')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Rent, 1 Oct, Sample Owner, ₹36,000' }).props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByRole('button', { name: 'Rent, 1 Sep, Sample Owner, ₹36,000' }).props.accessibilityState).toMatchObject({ selected: false });
+    await screen.findByLabelText('Share amount (₹)');
     press('Link to 1 Oct Rent');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', undefined));
     await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalled());
     expect(await screen.findByText('Linked.')).toBeTruthy();
     expect(screen.getByText('Your share of the 1 Oct Rent is now ₹27,000.')).toBeTruthy();
@@ -86,8 +90,9 @@ describe('BillPickerSheet: which bill', () => {
   it('links the bill the user picks instead', async () => {
     show();
     press('Rent, 1 Sep, Sample Owner, ₹36,000');
+    await screen.findByLabelText('Share amount (₹)');
     press('Link to 1 Sep Rent');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-sep'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-sep', undefined));
   });
 
   it('asks "every month?" in place when the server now suggests it for this credit', async () => {
@@ -99,6 +104,7 @@ describe('BillPickerSheet: which bill', () => {
       expected: [],
     });
     const { onClose } = show();
+    await screen.findByLabelText('Share amount (₹)');
     press('Link to 1 Oct Rent');
     expect(await screen.findByText('Flatmate A sent a share in other months too. Link their Rent shares every month?')).toBeTruthy();
     press('Every month');
@@ -115,6 +121,7 @@ describe('BillPickerSheet: which bill', () => {
       expected: [],
     });
     const { onClose } = show();
+    await screen.findByLabelText('Share amount (₹)');
     press('Link to 1 Oct Rent');
     const refreshed = jest.spyOn(client, 'invalidateQueries');
     fireEvent.press(await screen.findByRole('button', { name: 'Just this one: Flatmate A' }));
@@ -127,6 +134,7 @@ describe('BillPickerSheet: which bill', () => {
   it('says why, in the server\'s words, when the server refuses the link', async () => {
     link.mockRejectedValueOnce(refused('Nothing is left of this bill or this payment to link.'));
     show();
+    await screen.findByLabelText('Share amount (₹)');
     press('Link to 1 Oct Rent');
     expect(await screen.findByText('Nothing is left of this bill or this payment to link.')).toBeTruthy();
   });
@@ -134,6 +142,7 @@ describe('BillPickerSheet: which bill', () => {
   it('says so when linking fails, and stays open to try again', async () => {
     link.mockRejectedValueOnce(new Error('offline'));
     const { onClose } = show();
+    await screen.findByLabelText('Share amount (₹)');
     press('Link to 1 Oct Rent');
     expect(await screen.findByText("Couldn't link it. Try again.")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
@@ -179,7 +188,7 @@ describe('BillPickerSheet: which bill', () => {
     await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'EXPENSE', keyword: 'deposit' })));
     fireEvent.press(await screen.findByRole('button', { name: /^Rent, 1 Mar/ }));
     press('Link to 1 Mar Rent');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'dep'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'dep', undefined));
   });
 });
 
@@ -189,13 +198,13 @@ describe('BillPickerSheet: only what the link can take', () => {
       content: [txn({ id: 'e-1', date: '2026-10-02' }), txn({ id: 'lent', date: '2026-10-03', categoryName: 'Travel' })],
       page: 0, size: 50, totalElements: 2, totalPages: 1,
     });
-    linkable.mockResolvedValue([{ id: 'e-1', remaining: 700 }]);
+    linkable.mockResolvedValue([{ id: 'e-1', remaining: 700 }, { id: 'c-1', remaining: 9000 }]);
     show({ options: null });
     expect(await screen.findByRole('button', { name: /^Food, 2 Oct/ })).toBeTruthy();
     expect(linkable).toHaveBeenCalledWith(expect.arrayContaining(['e-1', 'lent']));
     expect(screen.queryByRole('button', { name: /^Travel, 3 Oct/ })).not.toBeOnTheScreen();
     press('Link to 2 Oct Food');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'e-1'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'e-1', undefined));
   });
 
   it('searching leaves out what the link would refuse too', async () => {
@@ -270,7 +279,7 @@ describe('BillPickerSheet: who paid a share', () => {
     expect(state(/^Rent, 4 Oct/)).toMatchObject({ checked: true });
     expect(screen.queryByRole('checkbox', { name: /^Salary/ })).toBeNull();
     press('Link 4 Oct ₹9,000');
-    await waitFor(() => expect(link).toHaveBeenCalledWith('in-1', 'b-oct'));
+    await waitFor(() => expect(link).toHaveBeenCalledWith('in-1', 'b-oct', undefined));
     expect(linkAll).not.toHaveBeenCalled();
   });
 
@@ -366,5 +375,181 @@ describe('BillPickerSheet: who paid a share', () => {
     expect(await screen.findByText('Nothing is left of this bill or this payment to link.')).toBeTruthy();
     expect(state(/flatmate a/i)).toMatchObject({ checked: true });
     expect(invalidateFinancialData).not.toHaveBeenCalled();
+  });
+});
+
+describe('BillPickerSheet: choosing the share amount (Part 4)', () => {
+  const field = () => screen.getByLabelText('Share amount (₹)');
+  const retype = (text: string) => fireEvent.changeText(field(), text);
+
+  it('starts at the most that fits: what is left of the credit, when less than the bill', async () => {
+    linkable.mockResolvedValue([{ id: 'c-1', remaining: 5000 }]);
+    show();
+    await waitFor(() => expect(field().props.value).toBe('5000'));
+    expect(linkable).toHaveBeenCalledWith(['c-1']);
+    expect(screen.getByText('Up to ₹5,000 fits. Lower it if only part was a share.')).toBeOnTheScreen();
+  });
+
+  it('a lowered amount is the one linked', async () => {
+    linkable.mockResolvedValue([{ id: 'c-1', remaining: 5000 }]);
+    show();
+    await waitFor(() => expect(field().props.value).toBe('5000'));
+    retype('3,000.50');
+    press('Link ₹3,000.50 to 1 Oct Rent');
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', 3000.5));
+  });
+
+  it('typed back up to the most, the server keeps its own cap', async () => {
+    linkable.mockResolvedValue([{ id: 'c-1', remaining: 5000 }]);
+    show();
+    await waitFor(() => expect(field().props.value).toBe('5000'));
+    retype('5000.00');
+    press('Link to 1 Oct Rent');
+    await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', undefined));
+  });
+
+  it('what is left of the bill caps it when that is less than the credit', async () => {
+    show({ options: [{ ...rentOct, remaining: 2400.5 }] });
+    await waitFor(() => expect(field().props.value).toBe('2400.50'));
+    expect(screen.getByText('Up to ₹2,400.50 fits. Lower it if only part was a share.')).toBeOnTheScreen();
+  });
+
+  it('more than fits, nothing, or not a figure: says so and the link stays off', async () => {
+    show();
+    await waitFor(() => expect(field().props.value).toBe('9000'));
+    retype('9000.01');
+    expect(screen.getByText('At most ₹9,000 fits.')).toBeOnTheScreen();
+    for (const text of ['', '0', '12.345', 'abc']) {
+      retype(text);
+      expect(screen.getByText('Enter an amount, like 500.')).toBeOnTheScreen();
+      press('Link to 1 Oct Rent');
+    }
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it('choosing another bill starts the amount again at what fits that one', async () => {
+    show({ options: [rentOct, { ...rentSep, remaining: 2000 }] });
+    await waitFor(() => expect(field().props.value).toBe('9000'));
+    await screen.findByLabelText('Share amount (₹)');
+    retype('100');
+    fireEvent.press(screen.getByRole('button', { name: /^Rent, 1 Sep/ }));
+    await waitFor(() => expect(field().props.value).toBe('2000'));
+  });
+
+  it('a credit with nothing left says so, with no field and no link', async () => {
+    linkable.mockResolvedValue([]);
+    show();
+    expect(await screen.findByText('Nothing is left of this money to share.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Share amount (₹)')).not.toBeOnTheScreen();
+    press('Link to 1 Oct Rent');
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  describe('a pair already linked: the amount replaces that link', () => {
+    const earlierLink = (creditId: string, amount: number, fromRule = false) =>
+        ({ creditId, billId: 'b-oct', label: 'Flatmate A', date: '2026-10-04', amount, fromRule });
+
+    it('starts at the pair\'s most in all, says a link is there, and the done line counts the replaced one', async () => {
+      linkable.mockResolvedValue([{ id: 'c-1', remaining: 3000 }]);
+      // A rule's share and another person's share are not this pair's own link: the server keeps them.
+      billShares.mockResolvedValue([earlierLink('c-1', 6000), earlierLink('c-1', 400, true), earlierLink('c-9', 500)]);
+      link.mockResolvedValue(earlierLink('c-1', 2000));
+      show({ options: [{ ...rentOct, remaining: 29100 }] });
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      expect(billShares).toHaveBeenCalledWith('b-oct');
+      expect(screen.getByText('₹6,000 is linked already. This amount replaces it; up to ₹9,000 fits.')).toBeOnTheScreen();
+      retype('2000');
+      press('Link ₹2,000 to 1 Oct Rent');
+      await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', 2000));
+      // 29,100 left, plus the 6,000 replaced, less the 2,000 linked now.
+      expect(await screen.findByText('Your share of the 1 Oct Rent is now ₹33,100.')).toBeOnTheScreen();
+    });
+
+    it('untouched, the server takes the most in all', async () => {
+      linkable.mockResolvedValue([{ id: 'c-1', remaining: 3000 }]);
+      billShares.mockResolvedValue([earlierLink('c-1', 6000)]);
+      link.mockResolvedValue(earlierLink('c-1', 9000));
+      show({ options: [{ ...rentOct, remaining: 30000 }] });
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      press('Link to 1 Oct Rent');
+      await waitFor(() => expect(link).toHaveBeenCalledWith('c-1', 'b-oct', undefined));
+      expect(await screen.findByText('Your share of the 1 Oct Rent is now ₹27,000.')).toBeOnTheScreen();
+    });
+
+    it('when the bill\'s links cannot be read, no field: the link takes as much as fits', async () => {
+      billShares.mockRejectedValue(new Error('Network Error'));
+      show();
+      await waitFor(() => expect(billShares).toHaveBeenCalled());
+      await waitFor(() => {
+        press('Link to 1 Oct Rent');
+        expect(link).toHaveBeenCalledWith('c-1', 'b-oct', undefined);
+      });
+      expect(screen.queryByLabelText('Share amount (₹)')).not.toBeOnTheScreen();
+    });
+  });
+
+  describe('who paid a share', () => {
+    const bill = { txnId: 'b-oct', label: 'Sample Owner', amount: 36000, date: '2026-10-01', category: 'Rent' };
+    const fromPerson = (id: string, date: string, amount: number, who: string) =>
+      txn({ id, type: 'INCOME', date, counterpartyType: 'PERSON', merchant: who, description: `UPI ${who.toUpperCase()}`, amount, categoryName: 'Rent' });
+    function showCredit(left = [{ id: 'in-1', remaining: 9000 }, { id: 'in-2', remaining: 12000 }, { id: 'b-oct', remaining: 36000 }]) {
+      search.mockResolvedValue({
+        content: [fromPerson('in-1', '2026-10-02', 9000, 'flatmate a'), fromPerson('in-2', '2026-10-03', 12000, 'flatmate b')],
+        page: 0, size: 50, totalElements: 2, totalPages: 1,
+      });
+      linkable.mockResolvedValue(left);
+      client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+      render(
+        <QueryClientProvider client={client}>
+          <BillPickerSheet mode="credit" bill={bill} onClose={jest.fn()} />
+        </QueryClientProvider>,
+      );
+    }
+
+    it('one ticked: the field, the running total follows it, and the lowered amount is linked', async () => {
+      showCredit();
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      retype('4000');
+      expect(screen.getByText('₹4,000 of ₹36,000 ticked')).toBeOnTheScreen();
+      press('Link ₹4,000 of 2 Oct ₹9,000');
+      await waitFor(() => expect(link).toHaveBeenCalledWith('in-1', 'b-oct', 4000));
+    });
+
+    it('several ticked: no field, each as much as fits', async () => {
+      linkAll.mockResolvedValue([]);
+      showCredit();
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      retype('4000');
+      fireEvent.press(screen.getByRole('checkbox', { name: /flatmate b/i }));
+      expect(screen.queryByLabelText('Share amount (₹)')).not.toBeOnTheScreen();
+      expect(screen.getByText('₹21,000 of ₹36,000 ticked')).toBeOnTheScreen();
+      press('Link 2 shares');
+      await waitFor(() => expect(linkAll).toHaveBeenCalledWith('b-oct', ['in-1', 'in-2']));
+    });
+
+    it('one ticked, already linked to this bill: the amount is the pair\'s total, the running total only what is new', async () => {
+      billShares.mockResolvedValue([{ creditId: 'in-1', billId: 'b-oct', label: 'Flatmate A', date: '2026-10-02', amount: 6000, fromRule: false }]);
+      showCredit([{ id: 'in-1', remaining: 3000 }, { id: 'in-2', remaining: 12000 }, { id: 'b-oct', remaining: 30000 }]);
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      expect(screen.getByText('₹3,000 of ₹30,000 ticked')).toBeOnTheScreen();
+      retype('7000');
+      expect(screen.getByText('₹1,000 of ₹30,000 ticked')).toBeOnTheScreen();
+      press('Link ₹7,000 of 2 Oct ₹9,000');
+      await waitFor(() => expect(link).toHaveBeenCalledWith('in-1', 'b-oct', 7000));
+    });
+
+    it('several ticked, one already linked: the done line counts the link it replaced', async () => {
+      billShares.mockResolvedValue([{ creditId: 'in-1', billId: 'b-oct', label: 'Flatmate A', date: '2026-10-02', amount: 6000, fromRule: false }]);
+      linkAll.mockResolvedValue([
+        { creditId: 'in-1', billId: 'b-oct', label: 'Flatmate A', date: '2026-10-02', amount: 9000, fromRule: false },
+        { creditId: 'in-2', billId: 'b-oct', label: 'Flatmate B', date: '2026-10-03', amount: 12000, fromRule: false },
+      ]);
+      showCredit([{ id: 'in-1', remaining: 3000 }, { id: 'in-2', remaining: 12000 }, { id: 'b-oct', remaining: 30000 }]);
+      await waitFor(() => expect(field().props.value).toBe('9000'));
+      fireEvent.press(screen.getByRole('checkbox', { name: /flatmate b/i }));
+      press('Link 2 shares');
+      // 30,000 left, plus the 6,000 replaced, less 9,000 and 12,000.
+      expect(await screen.findByText('Your share of the 1 Oct Rent is now ₹15,000.')).toBeOnTheScreen();
+    });
   });
 });

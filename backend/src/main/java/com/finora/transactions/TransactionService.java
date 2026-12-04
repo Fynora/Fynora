@@ -111,6 +111,7 @@ public class TransactionService {
     private final com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService;
     private final com.finora.observability.QuickSortMetrics quickSortMetrics;
     private final com.finora.service.GlobalRuleOverrides globalRuleOverrides;
+    private final com.finora.repository.PersonRelationshipFilingRepository tagFilings;
 
     public TransactionService(TransactionRepository transactionRepository, CategoryRepository categoryRepository,
                                AccountRepository accountRepository,
@@ -129,7 +130,9 @@ public class TransactionService {
                                com.finora.service.SharedCorpusService sharedCorpusService,
                                com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService,
                                com.finora.observability.QuickSortMetrics quickSortMetrics,
-                               com.finora.service.GlobalRuleOverrides globalRuleOverrides) {
+                               com.finora.service.GlobalRuleOverrides globalRuleOverrides,
+                               com.finora.repository.PersonRelationshipFilingRepository tagFilings) {
+        this.tagFilings = tagFilings;
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.accountRepository = accountRepository;
@@ -928,7 +931,8 @@ public class TransactionService {
     public TransactionDto.SimilarSummary similarSummary(UUID userId, UUID txnId) {
         Transaction t = getOwned(userId, txnId);
         List<Transaction> samePayee = samePayeeRows(userId, t);
-        int kept = (int) samePayee.stream().filter(Transaction::isCategoryManuallySet).count();
+        java.util.Set<UUID> tagFiled = stillWhereATagPutThem(userId, samePayee);
+        int kept = (int) samePayee.stream().filter(r -> chosenByHand(r, tagFiled)).count();
         return new TransactionDto.SimilarSummary(samePayee.size() - kept, kept);
     }
 
@@ -968,8 +972,10 @@ public class TransactionService {
             userMerchantCategoryResolutionService.pin(userId, t.getCounterpartyKey(), t.getTxnType(), category.getId());
         }
         if (scope != TransactionDto.CategoryScope.SIMILAR) return List.of();
-        List<Transaction> similar = samePayeeRows(userId, t).stream()
-                .filter(other -> !other.isCategoryManuallySet())
+        List<Transaction> samePayee = samePayeeRows(userId, t);
+        java.util.Set<UUID> tagFiled = stillWhereATagPutThem(userId, samePayee);
+        List<Transaction> similar = samePayee.stream()
+                .filter(other -> !chosenByHand(other, tagFiled))
                 .toList();
         similar.forEach(other -> overridden.add(markChosen(other, category)));
         return similar;
@@ -995,6 +1001,31 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_QUICK_SORT_FILED", "Transaction", null,
                 Map.of("count", owned.size(), "newCategory", categoryName));
         return owned.size();
+    }
+
+    /**
+     * Of these rows, the ones a person's service tag filed that are still where it put them. Filing
+     * stores them as chosen (PersonRelationshipFilingService), but the customer chose the tag, not
+     * each payment: "apply to all similar" still reaches them, as a later tag does, so "not my cook
+     * any more" moves every payment the tag moved (Sid 2026-12-03, the drift question).
+     */
+    private java.util.Set<UUID> stillWhereATagPutThem(UUID userId, List<Transaction> rows) {
+        List<UUID> chosen = rows.stream().filter(Transaction::isCategoryManuallySet).map(Transaction::getId).toList();
+        if (chosen.isEmpty()) return java.util.Set.of();
+        Map<UUID, com.finora.entity.PersonRelationshipFiling> latest = new java.util.HashMap<>();
+        tagFilings.findByUserIdAndTxnIdIn(userId, chosen).stream()
+                .sorted(java.util.Comparator.comparing(com.finora.entity.PersonRelationshipFiling::getCreatedAt))
+                .forEach(f -> latest.put(f.getTxnId(), f));
+        java.util.Set<UUID> out = new java.util.HashSet<>();
+        for (Transaction r : rows) {
+            com.finora.entity.PersonRelationshipFiling f = latest.get(r.getId());
+            if (f != null && java.util.Objects.equals(r.getCategoryId(), f.getCategoryId())) out.add(r.getId());
+        }
+        return out;
+    }
+
+    private static boolean chosenByHand(Transaction t, java.util.Set<UUID> tagFiled) {
+        return t.isCategoryManuallySet() && !tagFiled.contains(t.getId());
     }
 
     /** The user chose this category: it resolves the review flag, even "Other" picked on purpose.
@@ -1030,6 +1061,33 @@ public class TransactionService {
         }
         return transactionRepository.findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
                 userId, keys, t.getTxnType(), t.getId(), liveAccountIds);
+    }
+
+    /**
+     * Every row with this payee and direction on the user's live accounts, by the same rules as
+     * "apply to all similar" ({@link #samePayeeRows}): none for a key that does not identify one
+     * payee. For a person's service tag (PersonRelationshipFilingService).
+     */
+    public List<Transaction> payeeRows(UUID userId, String counterpartyKey, Transaction.Type direction) {
+        if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(counterpartyKey)) return List.of();
+        List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
+        if (liveAccountIds.isEmpty()) return List.of();
+        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn(
+                userId, counterpartyKey, direction, liveAccountIds);
+    }
+
+    /**
+     * Files rows a person's service tag reaches into the tag's category, marked chosen exactly as
+     * "apply to all similar" marks the payee's rows ({@link #markChosen}), with one write and one
+     * reconciliation for the batch. No learning, no saved payee category and no shared corpus vote:
+     * the tag itself decides the person's future payments (spec §5.6) and never leaves the account.
+     */
+    @Transactional
+    public void fileForPersonTag(UUID userId, List<Transaction> rows, Category category) {
+        if (rows.isEmpty()) return;
+        globalRuleOverrides.record(rows.stream().map(t -> markChosen(t, category)).toList());
+        transactionRepository.saveAll(rows);
+        reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, rows, category);
     }
 
     /**

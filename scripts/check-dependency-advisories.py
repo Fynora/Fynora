@@ -242,6 +242,28 @@ ACCEPTED = [
         "release manages a fixed spring-webmvc, delete this entry. Re-check at once if backend code "
         "adds XsltView or any server-side view rendering.",
     ),
+    # Accepted by Sid on 2026-12-04, after main's CI turned red on this advisory with no code change.
+    Accepted(
+        "GHSA-549f-4rpc-3rw9",
+        {"backend"},
+        "spring-web: cross-site scripting via EscapedErrors field-error accessors",
+        "Needs a data-binding Errors object with HTML escaping switched on (EscapedErrors, as JSP "
+        "form tags and RequestContext hand out) whose field errors are then rendered into an HTML "
+        "page through the no-argument getFieldErrors()/getFieldError(). On 2026-12-04 nothing under "
+        "backend/src/main mentions EscapedErrors, RequestContext, BindStatus, ModelAndView or a "
+        "ViewResolver; there is no template engine in backend/pom.xml, no resources/templates and "
+        "no webapp folder; every controller is a @RestController. The one getFieldErrors() call, in "
+        "GlobalExceptionHandler.handleValidation, reads the plain BindingResult of "
+        "MethodArgumentNotValidException (no escaping wrapper) and returns the text inside a JSON "
+        "ApiResponse, never an HTML page. The backend's other HTML escaping is HtmlUtils.htmlEscape in "
+        "email builders, which the advisory does not involve. spring-web 6.2.19 is what Spring Boot "
+        "3.5.16 manages, and 3.5.16 is the newest Boot 3.5.x on Maven Central (checked 2026-12-04); "
+        "the 6.2 fix (6.2.20) is Enterprise Support only, and the first open-source fix is 7.0.9, "
+        "i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), or a Boot 3.5 "
+        "release manages a fixed spring-web, delete this entry. Re-check at once if backend code "
+        "starts rendering server-side views or HTML pages that show validation errors.",
+    ),
     # GHSA-fc5q-39xc-vjpf (picomatch: ReDoS through single-branch repeated extglobs) was accepted here
     # for mobile on 2026-11-18 and removed on 2026-11-20: GitHub WITHDREW the advisory at 15:38 UTC
     # on 2026-11-18 (its title now begins "Withdrawn Advisory"), `npm audit` stopped reporting it,

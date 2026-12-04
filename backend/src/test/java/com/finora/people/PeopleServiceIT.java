@@ -707,6 +707,21 @@ class PeopleServiceIT extends AbstractIntegrationTest {
                 .anySatisfy(b -> assertThat(b.label()).isEqualTo("Rahul"));
     }
 
+    @Autowired private com.finora.repository.PayeeJoinRepository relationshipJoins;
+
+    /** Payee joins (#2710): a tag saved on the other spelling before the join shows on the person's row in
+     *  the People list, which is keyed by the main spelling, as their page reads it. */
+    @Test
+    void theListShowsATagSavedBeforeAJoinUnderTheOtherSpelling() {
+        people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest("vpa:friend.k", null, PersonRelationship.FRIEND, null));
+        relationshipJoins.save(new com.finora.entity.PayeeJoin(userId, "vpa:friend.k", "vpa:friend.main", null));
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+
+        assertThat(people.people(userId)).singleElement()
+                .satisfies(p -> assertThat(p.relationship()).isEqualTo(PersonRelationship.FRIEND));
+    }
+
     @Test
     void lentIsNotSpendingAndSettleCashClosesTheBalance() {
         Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
