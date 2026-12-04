@@ -115,12 +115,14 @@ public final class StatementTitleDateRangeExtractor {
 
             LocalDate start = parseDate(m.group(1));
             LocalDate end = parseDate(m.group(2));
-            if (start != null && end != null) {
+            // A range printed backwards (start after end) is no more a period than an impossible day:
+            // nothing structural above rules it out, so it is caught here, by the dates themselves.
+            if (start != null && end != null && !start.isAfter(end)) {
                 if (ctx != null) ctx.record("PRINTED_TITLE_ADJACENT_DATE_RANGE");
                 return new PrintedDateRange(start, end);
             }
-            // Both ends are dates, one is impossible: the range is stated but unreadable, and a
-            // later title row is not a better reading of it.
+            // Both ends are dates, one is impossible or the two are reversed: the range is stated
+            // but unreadable, and a later title row is not a better reading of it.
             if (looksLikeADate(m.group(1)) && looksLikeADate(m.group(2))) return PrintedDateRange.NONE;
         }
         return PrintedDateRange.NONE;

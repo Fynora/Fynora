@@ -159,4 +159,48 @@ class StatementTitleDateRangeExtractorTest {
         assertThat(range.start()).isNull();
         assertThat(range.end()).isNull();
     }
+
+    // A range printed backwards used to be returned as-is: the title, alignment, gap and date
+    // shape checks have nothing to say about date ORDER. Invented values.
+    @Test
+    void extract_returnsNone_whenTheRangeIsReversed() {
+        var range = StatementTitleDateRangeExtractor.extract(List.of(
+                run("Account Statement", 33.86f, 110.52f),
+                run("31 Jul 2026 - 01 Jul 2026", 33.86f, 126.04f)));
+
+        assertThat(range).isSameAs(StatementTitleDateRangeExtractor.PrintedDateRange.NONE);
+    }
+
+    // Same as an impossible day: a stated but unreadable range is not replaced by a later one.
+    @Test
+    void extract_returnsNone_ratherThanALaterTitleRange_whenTheFirstIsReversed() {
+        var range = StatementTitleDateRangeExtractor.extract(List.of(
+                run("Account Statement", 33.86f, 110.52f),
+                run("31 Jul 2026 - 01 Jul 2026", 33.86f, 126.04f),
+                run("Account Statement", 33.86f, 410.52f),
+                run("01 Jan 2026 - 31 Jan 2026", 33.86f, 426.04f)));
+
+        assertThat(range).isSameAs(StatementTitleDateRangeExtractor.PrintedDateRange.NONE);
+    }
+
+    // The boundary of the order check: a one-day period is in order.
+    @Test
+    void extract_acceptsARangeThatStartsAndEndsOnTheSameDay() {
+        var range = StatementTitleDateRangeExtractor.extract(List.of(
+                run("Account Statement", 33.86f, 110.52f),
+                run("15 Jul 2026 - 15 Jul 2026", 33.86f, 126.04f)));
+
+        assertThat(range.start()).isEqualTo(LocalDate.of(2026, 7, 15));
+        assertThat(range.end()).isEqualTo(LocalDate.of(2026, 7, 15));
+    }
+
+    // STRICT parsing must still read a real leap day.
+    @Test
+    void extract_stillAcceptsALeapYearFebruary29th() {
+        var range = StatementTitleDateRangeExtractor.extract(List.of(
+                run("Account Statement", 33.86f, 110.52f),
+                run("01 Feb 2028 - 29 Feb 2028", 33.86f, 126.04f)));
+
+        assertThat(range.end()).isEqualTo(LocalDate.of(2028, 2, 29));
+    }
 }
