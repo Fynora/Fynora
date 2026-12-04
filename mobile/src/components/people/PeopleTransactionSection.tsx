@@ -9,6 +9,7 @@ import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
+import { WhosePicker } from './WhosePicker';
 
 interface Props {
   transaction: Transaction;
@@ -41,6 +42,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const inFlight = useRef(false);
 
   const plain = t.reconciliationStatus === 'OK';
@@ -133,12 +135,21 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       : []),
     ...(person ? [{ label: `See ${person.label}`, icon: 'person-outline' as const, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
+  // People spec Part 5: the user can say whose an unclear payment is (an older server can't).
+  const canChoose = row?.canChoosePerson === true;
+  const chosen = row?.personChosen === true;
   // Fynora can't tell who this was with: say so where the loan answers would be.
-  const unclear = row?.trackable === false
-    ? (fromPerson
-      ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
-      : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+  const unclear = row?.trackable === false && !chosen
+    ? (canChoose
+      ? (fromPerson
+        ? "Your bank didn't show who this came from. Say whose payment it is to keep track of a loan."
+        : "Your bank didn't show who this was paid to. Say whose payment it is to keep track of a loan.")
+      : (fromPerson
+        ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
+        : "Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
     : null;
+  const pick = (who: { personKey: string } | { newName: string }) =>
+    void save(() => peopleApi.choosePerson(t.id, who).then(() => setPicking(false)), 'Saved.');
   const sharedLine = !canAnswer ? null
     : part !== undefined ? `${fmtCurrency(shared)} of this is a share of a bill, so Paid back and Borrowed are for the other ${fmtCurrency(leftover)}.`
     : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'
@@ -193,7 +204,51 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           </Pressable>
         </View>
       ) : null}
+      {chosen && person ? (
+        <View style={[styles.shareRow, styles.answer]}>
+          <Text style={[typography.bodyM, styles.shareText, { color: c.ink }]}>{`You said this was ${person.label}'s payment.`}</Text>
+          <Pressable
+            onPress={() => { setSaved(null); setFailed(null); setPicking(true); }}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Change whose payment this is"
+            accessibilityState={{ disabled: busy }}
+            hitSlop={8}
+            style={[styles.undo, busy && styles.disabled]}
+          >
+            <Text style={[typography.labelS, { color: c.primary }]}>Change</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void save(() => peopleApi.clearPerson(t.id), 'Done. Fynora no longer says whose payment this is.')}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Not their payment"
+            accessibilityState={{ disabled: busy }}
+            hitSlop={8}
+            style={[styles.undo, busy && styles.disabled]}
+          >
+            <Text style={[typography.labelS, { color: c.primary }]}>Not their payment</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {picking ? (
+        <WhosePicker txnId={t.id} disabled={busy} onPick={pick} onClose={() => setPicking(false)} />
+      ) : (
       <View>
+        {canChoose && !chosen ? (
+          <Pressable
+            onPress={() => { setSaved(null); setFailed(null); setPicking(true); }}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Whose payment is this?"
+            accessibilityState={{ disabled: busy }}
+            style={[styles.action, { borderBottomColor: c.border }, busy && styles.disabled]}
+          >
+            <Ionicons name="person-add-outline" size={20} color={c.ink} style={styles.actionIcon} />
+            <Text style={[styles.actionLabel, { color: c.ink }]}>Whose payment is this?</Text>
+            <Ionicons name="chevron-forward" size={18} color={c.muted} />
+          </Pressable>
+        ) : null}
         {actions.map(({ label, icon, go }) => (
           <Pressable
             key={label}
@@ -210,6 +265,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           </Pressable>
         ))}
       </View>
+      )}
       {unclear ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{unclear}</Text> : null}
       {sharedLine ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{sharedLine}</Text> : null}
       {saved ? <Text style={[typography.bodyS, styles.status, { color: c.successInk }]}>{saved}</Text> : null}

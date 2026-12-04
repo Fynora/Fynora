@@ -1470,6 +1470,19 @@ export interface PaymentPeople {
   /** The person's balance: positive, they owe the user; negative, the user owes them. Missing from an
    *  older server. */
   owedToUser?: number;
+  /** People spec Part 5: the bank didn't say who this was with, so the user can say whose payment it
+   *  is ("Whose payment is this?"). Missing from an older server. */
+  canChoosePerson?: boolean | null;
+  /** The user said whose payment this is; Change and "Not their payment" undo it. */
+  personChosen?: boolean | null;
+}
+
+/** One person an unclear payment can be said to be. typed: typed in by name, with no payment of their own. */
+export interface WhoseCandidate {
+  personKey: string;
+  label: string;
+  latest: string | null;
+  typed: boolean;
 }
 
 /** A payment a share link can still take, and how much of it is left. */
@@ -1511,8 +1524,9 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<LoanEntry, GeneratedSchemas['EntryDto']>,
   FieldsOf<PersonRef, GeneratedSchemas['PersonRefDto']>,
   FieldsOf<PaymentPeople, GeneratedSchemas['PaymentPeopleDto']>,
+  FieldsOf<WhoseCandidate, GeneratedSchemas['WhoseCandidate']>,
   FieldsOf<Linkable, GeneratedSchemas['LinkableDto']>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
@@ -1526,7 +1540,11 @@ export interface JoinsView {
   joined: JoinedPayee[];
 }
 export interface JoinedPayee { id: string; label: string; payments: number }
-export interface JoinCandidate { anchorTxnId: string; label: string; payments: number; latest: string }
+/** A person typed in by name (people spec Part 5) has no payment: anchorTxnId and latest are null and
+ *  mainKey names them. An older server sends neither null nor mainKey. */
+export interface JoinCandidate { anchorTxnId: string | null; label: string; payments: number; latest: string | null; mainKey?: string | null }
+/** What a join joins to: one of its payments, or a person typed in by name. */
+export type JoinMain = { mainTxnId: string } | { mainKey: string };
 export interface JoinBalance { label: string; owedToUser: number }
 /** What a join would do. balanceJoined comes from the ledger with the join in place, not a sum. */
 export interface JoinPreview {
@@ -1555,11 +1573,11 @@ export const payeeJoinsApi = {
   view: (txnId: string) => api.get<JoinsView>('/payees/joins', { params: { txnId } }).then((r) => r.data),
   candidates: (txnId: string, q: string | null) =>
     api.get<JoinCandidate[]>('/payees/joins/candidates', { params: { txnId, q: q || undefined } }).then((r) => r.data),
-  preview: (txnId: string, mainTxnId: string) =>
-    api.post<JoinPreview>('/payees/joins/preview', { txnId, mainTxnId }).then((r) => r.data),
+  preview: (txnId: string, main: JoinMain) =>
+    api.post<JoinPreview>('/payees/joins/preview', { txnId, ...main }).then((r) => r.data),
   /** whoType: the answer to "Who is this?" when the preview asked it; null for "Not sure". */
-  join: (txnId: string, mainTxnId: string, whoType: CounterpartyAnswerType | null) =>
-    api.post<JoinResult>('/payees/joins', { txnId, mainTxnId, whoType }).then((r) => r.data),
+  join: (txnId: string, main: JoinMain, whoType: CounterpartyAnswerType | null) =>
+    api.post<JoinResult>('/payees/joins', { txnId, ...main, whoType }).then((r) => r.data),
   undoPreview: (joinId: string) => api.post<JoinUndoPreview>(`/payees/joins/${joinId}/undo-preview`).then((r) => r.data),
   undo: (joinId: string) => api.delete<void>(`/payees/joins/${joinId}`).then(() => undefined),
 };
@@ -1580,6 +1598,15 @@ export const peopleApi = {
     api.get<Linkable[]>('/people/linkable', { params: { ids: ids.join(',') } }).then((r) => r.data),
   paymentPeople: (txnId: string) =>
     api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
+  /** People spec Part 5: who an unclear payment could be, newest first; q narrows by name. */
+  whose: (txnId: string, q: string | null) =>
+    api.get<WhoseCandidate[]>(`/people/transactions/${txnId}/whose`, { params: { q: q || undefined } }).then((r) => r.data),
+  /** Says whose an unclear payment is: one of the candidates, or someone new typed in by name. */
+  choosePerson: (txnId: string, who: { personKey: string } | { newName: string }) =>
+    api.put<PaymentPeople>(`/people/transactions/${txnId}/person`, who).then((r) => r.data),
+  /** "Not their payment": unclear again. Refused while a loan answer is on it. */
+  clearPerson: (txnId: string) =>
+    api.delete<PaymentPeople>(`/people/transactions/${txnId}/person`).then((r) => r.data),
   person: (personKey: string) =>
     api.get<PersonDetail>('/people/person', { params: { key: personKey } }).then((r) => r.data),
   setFamily: (personKey: string, family: boolean) =>

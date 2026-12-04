@@ -3,7 +3,7 @@ import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  payeeJoinsApi, type JoinBalance, type JoinCandidate, type JoinPreview, type JoinUndoPreview,
+  payeeJoinsApi, type JoinBalance, type JoinCandidate, type JoinMain, type JoinPreview, type JoinUndoPreview,
 } from '../../api/endpoints';
 import type { CounterpartyAnswerType } from '../../types';
 import { AppModal } from '../AppModal';
@@ -66,7 +66,7 @@ export function PayeeJoinPicker({ txnId, subject }: { txnId: string; subject: 'p
     if (inFlight.current) return;
     setFailed(null);
     try {
-      setConfirming({ candidate, preview: await payeeJoinsApi.preview(txnId, candidate.anchorTxnId) });
+      setConfirming({ candidate, preview: await payeeJoinsApi.preview(txnId, joinMainOf(candidate)) });
     } catch (err) {
       setFailed(reason(err, "Couldn't check that. Try again."));
     }
@@ -115,7 +115,7 @@ export function PayeeJoinPicker({ txnId, subject }: { txnId: string; subject: 'p
           preview={confirming.preview}
           busy={busy}
           onCancel={() => setConfirming(null)}
-          onJoin={(who) => void run(() => payeeJoinsApi.join(txnId, confirming.candidate.anchorTxnId, who), 'Joined.')}
+          onJoin={(who) => void run(() => payeeJoinsApi.join(txnId, joinMainOf(confirming.candidate), who), 'Joined.')}
         />
       ) : null}
       {undoing ? (
@@ -132,6 +132,11 @@ export function PayeeJoinPicker({ txnId, subject }: { txnId: string; subject: 'p
       {failed ? <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text> : null}
     </View>
   );
+}
+
+/** What a candidate joins to: one of its payments, or a person typed in by name (no payment). */
+function joinMainOf(c: JoinCandidate): JoinMain {
+  return c.anchorTxnId ? { mainTxnId: c.anchorTxnId } : { mainKey: c.mainKey ?? '' };
 }
 
 /** The server's own sentence when it refuses, else what toUserMessage says for the error. */
@@ -177,14 +182,14 @@ function Picker({ txnId, disabled, onPick, onClose }: {
       ) : (
         list.map((p, i) => (
           <Pressable
-            key={p.anchorTxnId}
+            key={p.anchorTxnId ?? p.mainKey ?? p.label}
             accessibilityRole="button"
             disabled={disabled}
             onPress={() => onPick(p)}
             style={[styles.row, styles.candidate, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
           >
             <Text style={[typography.bodyM, styles.grow, { color: c.ink }]} numberOfLines={1}>{p.label}</Text>
-            <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`${p.payments} ${p.payments === 1 ? 'payment' : 'payments'}`}</Text>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>{p.anchorTxnId ? `${p.payments} ${p.payments === 1 ? 'payment' : 'payments'}` : 'Typed in by you'}</Text>
           </Pressable>
         ))
       )}

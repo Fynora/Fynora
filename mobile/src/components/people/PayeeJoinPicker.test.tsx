@@ -66,14 +66,14 @@ describe('PayeeJoinPicker', () => {
     fireEvent.changeText(screen.getByLabelText('Find a payee'), 'kumar');
     await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith('t-ravi', 'kumar'));
     fireEvent.press(await screen.findByText('Ravi Kumar'));
-    await waitFor(() => expect(api.preview).toHaveBeenCalledWith('t-ravi', 't-kumar'));
+    await waitFor(() => expect(api.preview).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-kumar' }));
     expect(await screen.findByText("• They'll be called Ravi.")).toBeOnTheScreen();
     expect(screen.getByText(/5 payments/)).toBeOnTheScreen();
     expect(screen.getByText(/Together: owes you ₹600/)).toBeOnTheScreen();
     expect(screen.queryByText('Who is this?')).not.toBeOnTheScreen();
 
     fireEvent.press(screen.getByText('Join'));
-    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-kumar', null));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-kumar' }, null));
     expect(invalidateFinancialData).toHaveBeenCalled();
     expect(await screen.findByText('Joined.')).toBeOnTheScreen();
   });
@@ -86,7 +86,20 @@ describe('PayeeJoinPicker', () => {
     expect(await screen.findByRole('radio', { name: 'Business' })).toBeChecked();
     fireEvent.press(screen.getByRole('radio', { name: 'Not sure' }));
     fireEvent.press(screen.getByText('Join'));
-    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-asha', null));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-asha' }, null));
+  });
+
+  it('joins to a person typed in by name, by their key', async () => {
+    api.candidates.mockResolvedValue([
+      { anchorTxnId: null, label: 'Flatmate C', payments: 0, latest: null, mainKey: 'manual:0001' },
+    ]);
+    show();
+    fireEvent.press(await screen.findByText('Same person as…'));
+    expect(await screen.findByText('Typed in by you')).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Flatmate C'));
+    await waitFor(() => expect(api.preview).toHaveBeenCalledWith('t-ravi', { mainKey: 'manual:0001' }));
+    fireEvent.press(await screen.findByText('Join'));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainKey: 'manual:0001' }, null));
   });
 
   it('saves nothing on Cancel', async () => {
