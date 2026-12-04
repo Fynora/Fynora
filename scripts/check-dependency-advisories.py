@@ -171,44 +171,22 @@ ACCEPTED = [
     # 1.4.2 is published, mobile's lockfile moved to it (Expo's own `^1.4.0` ranges allow it, so no
     # override), and this check then stopped reporting the advisory for mobile.
 
-    Accepted(
-        "GHSA-g3hv-75wg-m249",
-        {"mobile"},
-        "minimatch: potential denial of service via globparts amplification",
-        "The shipped copy is minimatch 10.2.6, under @expo/fingerprint 0.21.10 (declared "
-        "`^10.2.6`). The patch is minimatch 11.0.1, a major its parent does not accept: 0.21.10 "
-        "was the newest @expo/fingerprint when checked on 2026-11-22. (The copy under "
-        "@sentry/bundler-plugins is patched since 2026-12-01: mobile/package.json overrides that "
-        "plugin's glob to ^14.0.6. Drop the override once its own range reaches that.) "
-        "@expo/fingerprint uses minimatch in one file (utils/Path.js), to match file paths "
-        "against a list of ignore paths; where every such list comes from was not traced. Measured "
-        "2026-10-31 and again 2026-11-22 (audit D-01) with `npx expo export --platform android "
-        "--platform ios --source-maps`, then a read of each sourcemap's `sources` list: no file under "
-        "minimatch or @expo/fingerprint is in the Android or the iOS bundle. "
-        "The other copies are under jest, eslint, typescript-eslint and test-exclude, all marked "
-        "dev in the lockfile.",
-        "When @expo/fingerprint declares minimatch ^11.0.1 or later, update the lockfile "
-        "and delete this entry. Re-check at once if app code, or a runtime part of a package the "
-        "app bundles, starts importing minimatch: repeat that search.",
-    ),
-    Accepted(
-        "GHSA-c859-jr93-m5j4",
-        {"mobile"},
-        "minimatch: minimatch.escape() output matches more or less than the literal input",
-        "The fault is in minimatch's escape() function: text passed through it can still act as a "
-        "pattern. The only affected shipped copy is minimatch 10.2.6, under @expo/fingerprint "
-        "0.21.10 (declared `^10.2.6`); the other shipped copy, under glob, is 11.0.10 and not "
-        "affected. The patch is minimatch 11.0.8, a major its parent does not accept: "
-        "@expo/fingerprint 0.22.0, the newest on 2026-12-03, still declares `^10.2.6`. Checked "
-        "the same day: @expo/fingerprint loads minimatch in one file (utils/Path.js), which "
-        "builds `new Minimatch(...)` matchers and never mentions escape; minimatch 10.2.6's own "
-        "compiled files only export escape() and do not call it; and in an `npx expo export "
-        "--platform android --platform ios --source-maps` of the same lockfile, no file under "
-        "minimatch or @expo/fingerprint is in either bundle.",
-        "When @expo/fingerprint declares minimatch ^11.0.8 or later, update the lockfile and "
-        "delete this entry. Re-check at once if app code, @expo/fingerprint, or a package the app "
-        "bundles starts calling minimatch's escape().",
-    ),
+    # GHSA-g3hv-75wg-m249 (minimatch: denial of service via globparts amplification) and
+    # GHSA-c859-jr93-m5j4 (minimatch: escape() output matches more or less than the literal input)
+    # were accepted here for mobile and removed on 2026-12-04: every minimatch in mobile's lockfile
+    # is now 11.0.10, past both patches (11.0.1 and 11.0.8). @expo/fingerprint, the shipped parent,
+    # still declares `^10.2.6` (0.22.0, the newest on 2026-12-04), so mobile/package.json overrides
+    # its minimatch to ^11.0.8. minimatch 11 is a major that drops makeRe(), Minimatch#regexp and
+    # RegExp items in Minimatch.set; @expo/fingerprint uses only new Minimatch(), .pattern, .negate
+    # and .match() (utils/Path.js), and createFingerprintAsync on the mobile app gave the same hash
+    # and the same 76 sources under 10.2.6 and 11.0.10. The dev copies moved too: typescript-eslint
+    # 8.74 declares ^11.0.1, and test-exclude 7 is overridden to glob ^14.0.6 and minimatch ^11.0.8
+    # (same shouldInstrument result for all 826 mobile files). npm does not warn when an override
+    # breaks a declared range, so re-check on every Expo SDK update: run
+    # `grep -rn minimatch node_modules/@expo/fingerprint/build --include=*.js` in mobile/, and if it
+    # uses more than those four members, compare the fingerprint under both versions again. Once
+    # @expo/fingerprint declares minimatch ^11.0.8 or later itself, delete the override.
+
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to
     # move to on the Spring line Boot 3.5 uses.
