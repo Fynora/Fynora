@@ -44,12 +44,13 @@ public class PayeeJoinController {
 
     @PostMapping("/preview")
     public ApiResponse<PayeeJoinDtos.JoinPreview> payeeJoinPreview(@Valid @RequestBody PayeeJoinDtos.JoinPreviewRequest request) {
-        return ApiResponse.ok(joins.preview(currentUser.id(), request.txnId(), request.mainTxnId()));
+        return ApiResponse.ok(joins.preview(currentUser.id(), request.txnId(), request.mainTxnId(), request.mainKey()));
     }
 
     @PostMapping
     public ApiResponse<PayeeJoinDtos.JoinDto> payeeJoin(@Valid @RequestBody PayeeJoinDtos.JoinRequest request) {
-        return ApiResponse.ok(joins.join(currentUser.id(), request.txnId(), request.mainTxnId(), request.whoType()), "Joined");
+        return ApiResponse.ok(joins.join(currentUser.id(), request.txnId(), request.mainTxnId(), request.mainKey(),
+                request.whoType()), "Joined");
     }
 
     @PostMapping("/{id}/undo-preview")

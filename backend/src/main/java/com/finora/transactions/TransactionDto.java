@@ -87,7 +87,11 @@ public record TransactionDto(
         String logoDomain,
         /** People Part 8: the name the user gave the person on the other side ("Rahul"), shown in place
          *  of the bank's narration as the row's title; null when they gave none or it is not a person. */
-        String personName
+        String personName,
+        /** People Part 5: the user can say whose payment this is ("Whose payment is this?"): a plain
+         *  payment whose bank details name no one payee, or one already said to be someone's. Lets
+         *  the apps offer People on a "Not sure" payment without the payee key ever reaching them. */
+        boolean canChoosePerson
 ) {
     public static TransactionDto from(Transaction t, String categoryName) {
         return new TransactionDto(t.getId(), t.getAccountId(), t.getCategoryId(), categoryName, t.getTxnDate(),
@@ -107,7 +111,9 @@ public record TransactionDto(
                 com.finora.util.BankActivityCategory.isCardInstalment(t.getDescription(), t.getTxnType()),
                 t.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON ? null
                         : com.finora.util.MerchantBrands.domainFor(t.getMerchant()),
-                null);
+                null,
+                t.getReconciliationStatus() == Transaction.ReconciliationStatus.OK
+                        && !com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()));
     }
 
     /** This row with the user's name for its person (or null). */
@@ -115,7 +121,18 @@ public record TransactionDto(
         return new TransactionDto(id, accountId, categoryId, categoryName, date, description, merchant, paymentMethod,
                 amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
                 categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
-                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, name);
+                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, name,
+                canChoosePerson);
+    }
+
+    /** This row once the user said whose payment it is: the choice can be changed or undone. */
+    public TransactionDto withPersonChosen() {
+        if (canChoosePerson) return this;
+        return new TransactionDto(id, accountId, categoryId, categoryName, date, description, merchant, paymentMethod,
+                amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
+                categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
+                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, personName,
+                reconciliationStatus == Transaction.ReconciliationStatus.OK);
     }
 
     /** Body of {@code PUT /transactions/{id}/counterparty}: PERSON, BUSINESS, FINANCIAL_INSTITUTION or

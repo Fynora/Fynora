@@ -62,8 +62,51 @@ public class TransactionService {
         this.personNames = personNames;
     }
 
-    private Map<String, String> personNamesFor(UUID userId) {
-        return personNames == null ? Map.of() : personNames.namesFor(userId);
+    /** People Part 5: payee joins and "whose payment is this?" answers; setter-injected as above. */
+    private com.finora.people.PayeeJoinReader joinReader;
+    private com.finora.repository.PaymentPersonRepository paymentPeople;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPeopleReaders(com.finora.people.PayeeJoinReader joinReader,
+                          com.finora.repository.PaymentPersonRepository paymentPeople) {
+        this.joinReader = joinReader;
+        this.paymentPeople = paymentPeople;
+    }
+
+    /** The names the user gave people, by payee key; and by payment, for the unclear payments they said
+     *  were someone's (People Part 5), that person's name, the bank's when the user gave none. */
+    private record RowNames(Map<String, String> byKey, Map<UUID, String> byPayment, java.util.Set<UUID> chosen) {}
+
+    private RowNames personNamesFor(UUID userId) {
+        Map<String, String> names = personNames == null ? Map.of() : personNames.namesFor(userId);
+        List<com.finora.entity.PaymentPerson> chosen = paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId);
+        java.util.Set<UUID> chosenIds = chosen.stream().map(com.finora.entity.PaymentPerson::getTxnId)
+                .collect(Collectors.toUnmodifiableSet());
+        if (chosen.isEmpty()) return new RowNames(names, Map.of(), chosenIds);
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
+        Map<UUID, String> byPayment = new java.util.HashMap<>();
+        // A chosen payment's own bank line names no one: it is titled as its person, by the name the user
+        // gave them, else the bank's name for them, as the person page names them.
+        Map<String, List<UUID>> unnamed = new java.util.HashMap<>();
+        for (com.finora.entity.PaymentPerson p : chosen) {
+            String main = joins.mainOf(p.getPersonKey());
+            String name = names.getOrDefault(p.getPersonKey(), names.get(main));
+            if (name != null) byPayment.put(p.getTxnId(), name);
+            else unnamed.computeIfAbsent(main, k -> new ArrayList<>()).add(p.getTxnId());
+        }
+        if (!unnamed.isEmpty()) {
+            Set<String> spellings = new HashSet<>();
+            unnamed.keySet().forEach(main -> spellings.addAll(joins.keysOf(main)));
+            Map<String, List<Transaction>> theirs = new java.util.HashMap<>();
+            for (Transaction t : transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, spellings)) {
+                theirs.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()), k -> new ArrayList<>()).add(t);
+            }
+            Set<UUID> live = accountRepository.findByUserId(userId).stream().map(Account::getId).collect(Collectors.toSet());
+            unnamed.forEach((main, ids) -> com.finora.people.PersonNames.namingPayment(theirs.getOrDefault(main, List.of()), live)
+                    .map(com.finora.people.PersonNames::bankLabel)
+                    .ifPresent(label -> ids.forEach(id -> byPayment.put(id, label))));
+        }
+        return new RowNames(names, byPayment, chosenIds);
     }
 
     /** {@code dto} with the user's name for {@code t}'s person, so a renamed person's row keeps its title. */
@@ -71,23 +114,35 @@ public class TransactionService {
         return withName(dto, t, personNamesFor(userId));
     }
 
-    private static TransactionDto withName(TransactionDto dto, Transaction t, Map<String, String> names) {
-        String name = t.getCounterpartyKey() == null ? null : names.get(t.getCounterpartyKey());
+    private static TransactionDto withName(TransactionDto dto, Transaction t, RowNames names) {
+        if (t.getId() != null && names.chosen().contains(t.getId())) dto = dto.withPersonChosen();
+        String name = t.getId() == null ? null : names.byPayment().get(t.getId());
+        if (name == null) name = t.getCounterpartyKey() == null ? null : names.byKey().get(t.getCounterpartyKey());
         return name == null ? dto : dto.withPersonName(name);
     }
 
-    /** Payee joins: a joined payee's answer types every spelling (setter-injected, as the repository). */
-    private com.finora.people.PayeeJoinReader payeeJoinReader;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    void setPayeeJoinReader(com.finora.people.PayeeJoinReader reader) {
-        this.payeeJoinReader = reader;
+    /** "Show all payments" on a person's page (People Parts 5 and 9): the person {@code personOf} reads as,
+     *  every spelling of them, and the unclear payments the user said were theirs. A payment that is not
+     *  the caller's, or reads as no one person, narrows the list to nothing. */
+    private TransactionRepository.PersonRows personRows(UUID userId, UUID personOf) {
+        Optional<Transaction> row = transactionRepository.findByIdAndUserIdIncludingDeleted(personOf, userId);
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
+        Map<UUID, String> chosen = new java.util.HashMap<>();
+        List<com.finora.entity.PaymentPerson> all = paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId);
+        all.forEach(p -> chosen.put(p.getTxnId(), p.getPersonKey()));
+        com.finora.people.PersonKeys keys = com.finora.people.PersonKeys.of(joins, chosen);
+        if (row.isEmpty() || !keys.hasPerson(row.get())) return new TransactionRepository.PersonRows(List.of(), List.of());
+        Set<String> spellings = joins.keysOf(keys.personOf(row.get()));
+        List<UUID> ids = all.stream().filter(p -> spellings.contains(p.getPersonKey()))
+                .map(com.finora.entity.PaymentPerson::getTxnId).toList();
+        List<String> clear = spellings.stream().filter(com.finora.util.CounterpartyIdentity::identifiesOnePayee).toList();
+        return new TransactionRepository.PersonRows(clear, ids);
     }
 
     private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
         return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
                 : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId),
-                        com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId));
+                        com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
     }
 
     private final TransactionRepository transactionRepository;
@@ -276,17 +331,15 @@ public class TransactionService {
             Optional<Transaction> payeeRow = transactionRepository.findByIdAndUserIdIncludingDeleted(f.payeeOf(), userId);
             payeeKey = payeeRow.map(Transaction::getCounterpartyKey).filter(k -> !k.isBlank()).orElse(NO_PAYEE_MATCH_SENTINEL);
             payeeType = payeeRow.map(Transaction::getTxnType).orElse(Transaction.Type.EXPENSE);
-        } else if (f.personOf() != null) {
-            // "Show all payments" on the person page: every row with that person, both directions (no
-            // type). A key that can hold several people lists nothing, as the person page refuses it.
-            payeeKey = transactionRepository.findByIdAndUserIdIncludingDeleted(f.personOf(), userId)
-                    .map(Transaction::getCounterpartyKey).filter(com.finora.util.CounterpartyIdentity::identifiesOnePayee)
-                    .orElse(NO_PAYEE_MATCH_SENTINEL);
         }
         // One payee under every spelling the user joined to it (payee joins design, section 6).
         java.util.Collection<String> payeeKeys = payeeKey == null ? List.of("")
-                : com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId).keysOf(payeeKey);
+                : com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(payeeKey);
         if (payeeKeys.isEmpty()) payeeKeys = List.of(payeeKey);
+        // "Show all payments" on the person page: every row with that person, both directions (no type).
+        TransactionRepository.PersonRows person = f.payeeOf() == null && f.personOf() != null
+                ? personRows(userId, f.personOf()) : null;
+        TransactionRepository.PersonRows personFilter = TransactionRepository.PersonRows.orNone(person);
         Page<Transaction> page;
         if (lastRowHeld.isPresent()) {
             Transaction last = lastRowHeld.get();
@@ -299,6 +352,7 @@ public class TransactionService {
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
                     payeeKey, payeeType, payeeKeys,
+                    personFilter.filter(), personFilter.keysOrSentinel(), personFilter.idsOrSentinel(),
                     place, last.getTxnDate(), last.getAmount(), last.getCreatedAt(), last.getId(),
                     // Always the first page of what is left: the place does the skipping.
                     PageRequest.of(0, safeSize, sort));
@@ -307,10 +361,10 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType, payeeKeys, PageRequest.of(safePage, safeSize, sort));
+                    payeeKey, payeeType, payeeKeys, person, PageRequest.of(safePage, safeSize, sort));
         }
         Map<UUID, String> namesById = categoryNamesById(userId);
-        Map<String, String> people = personNamesFor(userId);
+        RowNames people = personNamesFor(userId);
         return PagedResponse.of(page.map(t -> withName(
                 TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people)));
     }
@@ -1054,7 +1108,7 @@ public class TransactionService {
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
         // Every spelling joined to this payee (payee joins design, section 6).
-        java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId).keysOf(t.getCounterpartyKey());
+        java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(t.getCounterpartyKey());
         if (keys.size() == 1) {
             return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
                     userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
@@ -1438,7 +1492,7 @@ public class TransactionService {
                         userId, liveAccountIds);
         if (needsReview.isEmpty()) return List.of();
 
-        Map<String, String> people = personNamesFor(userId);
+        RowNames people = personNamesFor(userId);
         Set<UUID> groupedTransactionIds = new HashSet<>();
         for (TransactionGroupingService.MerchantGroup group : transactionGroupingService.groupNeedsReviewByMerchant(userId)) {
             groupedTransactionIds.addAll(group.transactionIds());

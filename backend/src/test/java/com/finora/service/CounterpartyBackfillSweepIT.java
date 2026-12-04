@@ -565,6 +565,18 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
                 .containsEntry("payee_key", "vpa:sampleuser").containsEntry("main_key", "vpa:ashauser");
     }
 
+    /** People spec Part 5: an unclear payment said to be one payee's follows that payee to the new key. */
+    @Test
+    void aPaymentSaidToBeAPayeesFollowsTheirKeyChange() {
+        UUID payment = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF119", "name:old sunil");
+        jdbcTemplate.update("INSERT INTO payment_people (user_id, txn_id, person_key) VALUES (?, ?, ?)", userId, payment, "name:old sunil");
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT person_key FROM payment_people WHERE txn_id = ?", String.class, payment))
+                .isEqualTo("vpa:sampleuser");
+    }
+
     @Test
     void aJoinThatTheNewKeysMakeOneIsDroppedAndItsAnswerKept() {
         seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF117", "name:old sunil");

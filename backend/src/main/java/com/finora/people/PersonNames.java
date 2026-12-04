@@ -116,6 +116,22 @@ public class PersonNames {
         return personNames == null ? Map.of() : personNames.namesFor(userId);
     }
 
+    /** Newest by day, then by when it was saved, then by id: one payment every time, even two on one day. */
+    public static final java.util.Comparator<Transaction> NEWEST = java.util.Comparator
+            .comparing(Transaction::getTxnDate, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+            .thenComparing(Transaction::getCreatedAt, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
+            .thenComparing(Transaction::getId, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()));
+
+    /** The payment a person is named from: their newest on the user's list ({@code live} accounts), else
+     *  (every account of theirs deleted) their newest anywhere. The person page's list of joins starts
+     *  from the same payment, so its heading and the list never name one spelling twice. */
+    public static java.util.Optional<Transaction> namingPayment(java.util.Collection<Transaction> rows,
+                                                                java.util.Set<UUID> live) {
+        java.util.Optional<Transaction> onList = rows.stream()
+                .filter(t -> t.getTxnDate() != null && live.contains(t.getAccountId())).max(NEWEST);
+        return onList.isPresent() ? onList : rows.stream().filter(t -> t.getTxnDate() != null).max(NEWEST);
+    }
+
     /** The bank's name for them, ignoring any name the user gave: the person page shows it beside theirs. */
     public static String bankLabel(Transaction t) {
         return t == null ? "Unknown" : PayeeLabel.of(t, "Unknown");

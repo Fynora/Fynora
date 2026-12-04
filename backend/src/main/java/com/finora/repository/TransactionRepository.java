@@ -603,6 +603,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * plain UUID column with no JPA association to Category (see TransactionGroupingService's own
      * doc comment for the identical constraint on merchantId), so `t.categoryId IN :categoryIds`
      * is as close as this query can get to matching on a category's NAME directly.
+     *
+     * People names (Parts 5 and 8): a keyword finds what the list titles a row. A row under a person
+     * the user named, under a UPI id joined to one, and a payment the user said was someone's
+     * ("Whose payment is this?", V351) are each found by that person's name, the bank's included.
      */
     /**
      * Deleted-account leak (see {@link #findByUserIdAndAccountIdIn}'s own doc comment): when the
@@ -645,6 +649,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                         com.finora.entity.Transaction.ReconciliationStatus.SUPERSEDED,
                         com.finora.entity.Transaction.ReconciliationStatus.REFUND,
                         com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))))
+          AND (:personFilter = 0 OR t.counterpartyKey IN :personKeys OR t.id IN :personTxnIds)
           AND (:keyword IS NULL
                OR LOWER(t.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
                OR LOWER(t.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
@@ -652,6 +657,24 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                     SELECT p.personKey FROM com.finora.entity.PersonSetting p
                     WHERE p.userId = :userId AND p.displayName IS NOT NULL
                       AND LOWER(p.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\')
+               OR t.counterpartyKey IN (
+                    SELECT j.payeeKey FROM com.finora.entity.PayeeJoin j
+                    WHERE j.userId = :userId AND j.mainKey IN (
+                         SELECT p2.personKey FROM com.finora.entity.PersonSetting p2
+                         WHERE p2.userId = :userId AND p2.displayName IS NOT NULL
+                           AND LOWER(p2.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'))
+               OR t.id IN (
+                    SELECT pp.txnId FROM com.finora.entity.PaymentPerson pp
+                    WHERE pp.userId = :userId AND (
+                         pp.personKey IN (
+                              SELECT p3.personKey FROM com.finora.entity.PersonSetting p3
+                              WHERE p3.userId = :userId AND p3.displayName IS NOT NULL
+                                AND LOWER(p3.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\')
+                      OR pp.personKey IN (
+                              SELECT t2.counterpartyKey FROM Transaction t2
+                              WHERE t2.userId = :userId
+                                AND (LOWER(t2.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
+                                     OR LOWER(t2.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'))))
                OR t.categoryId IN :categoryIds
                OR t.accountId IN (
                     SELECT a.id FROM Account a
@@ -692,6 +715,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("payeeKey") String payeeKey,
             @Param("payeeType") Transaction.Type payeeType,
             @Param("payeeKeys") java.util.Collection<String> payeeKeys,
+            @Param("personFilter") int personFilter,
+            @Param("personKeys") List<String> personKeys,
+            @Param("personTxnIds") List<UUID> personTxnIds,
             @Param("place") int place,
             @Param("placeDate") LocalDate placeDate,
             @Param("placeAmount") BigDecimal placeAmount,
@@ -743,20 +769,36 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                      Pageable pageable) {
         return search(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
                 keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType,
-                payeeKey == null ? List.of("") : List.of(payeeKey), pageable);
+                payeeKey == null ? List.of("") : List.of(payeeKey), null, pageable);
     }
 
-    /** As above, where the payee may be several keys: one payee under every spelling joined to it
-     *  ({@code payeeKeys}, holding {@code payeeKey}). */
+    /**
+     * As above, where the payee may be several keys (one payee under every spelling joined to it,
+     * {@code payeeKeys}, holding {@code payeeKey}), and optionally narrowed to one person ({@code person},
+     * people spec Parts 5 and 9): every row under one of their spellings, and the unclear payments the
+     * user said were theirs. Null {@code person}: no person condition.
+     */
     default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
                                      Transaction.ReconciliationStatus status, LocalDate dateFrom, LocalDate dateTo,
                                      BigDecimal amountMin, BigDecimal amountMax, String keyword,
                                      List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
                                      Boolean international, String payeeKey, Transaction.Type payeeType,
-                                     java.util.Collection<String> payeeKeys, Pageable pageable) {
+                                     java.util.Collection<String> payeeKeys, PersonRows person, Pageable pageable) {
+        PersonRows p = PersonRows.orNone(person);
         return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
                 keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType, payeeKeys,
+                p.filter(), p.keysOrSentinel(), p.idsOrSentinel(),
                 WHOLE_LIST, LocalDate.EPOCH, BigDecimal.ZERO, Instant.EPOCH, new UUID(0L, 0L), pageable);
+    }
+
+    /** One person's rows for the search: their payee keys and the payments chosen as theirs. Lists are
+     *  never bound empty (an empty IN list is not portable): a sentinel that matches nothing stands in. */
+    record PersonRows(List<String> keys, List<UUID> txnIds) {
+        static final PersonRows NONE = new PersonRows(null, null);
+        public static PersonRows orNone(PersonRows p) { return p == null ? NONE : p; }
+        public int filter() { return keys == null && txnIds == null ? 0 : 1; }
+        public List<String> keysOrSentinel() { return keys == null || keys.isEmpty() ? List.of("none:no-person") : keys; }
+        public List<UUID> idsOrSentinel() { return txnIds == null || txnIds.isEmpty() ? List.of(new UUID(0L, 0L)) : txnIds; }
     }
 
     /**

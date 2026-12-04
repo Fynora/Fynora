@@ -155,6 +155,9 @@ export interface Transaction {
   logoDomain?: string | null;
   /** People spec Part 8: the name the user gave the person on the other side; the row's title when set. */
   personName?: string | null;
+  // People Part 5: the user can say whose payment this is (a plain payment whose bank details name no
+  // one payee, or one already said to be someone's). Missing from an older server.
+  canChoosePerson?: boolean;
 }
 
 // One AuditLog row behind a pendingBankCorrection badge -- see
