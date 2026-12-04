@@ -160,6 +160,17 @@ public class RoleService {
         Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No such role: " + roleName));
 
+        // The same rule as granting, for the same people: someone handed role management without
+        // the rest could otherwise strip SUPER_ADMIN from everyone above them but the last one.
+        // Giving up a role of your own is always allowed -- it only lowers you, and
+        // SetupService.completeSetup depends on it to strip BOOTSTRAP_ADMIN from the bootstrap
+        // account itself.
+        if (!userId.equals(actingAdminId)) {
+            requireActorHolds(actingAdminId, role.getPermissions(),
+                    "You cannot take \"" + role.getName() + "\" away from another account: it carries "
+                            + "permissions your own account does not have");
+        }
+
         // The platform must never be left with no account able to administer it. Revoking the
         // last SUPER_ADMIN was an irreversible lockout: BootstrapService only ever mints a
         // bootstrap account when setup_completed is false, and by this point it is true, so there
@@ -242,7 +253,9 @@ public class RoleService {
      * them, the same answer every {@code @PreAuthorize} check gets, read fresh from the row and
      * not from the cache.
      *
-     * <p>Grants only. Taking a role or a permission away is not checked here.
+     * <p>Taking away follows the same rule (revokeRole, removePermissionFromRole): it gains the
+     * actor nothing, but a role manager without the rest could strip everyone above them. The
+     * one exception is giving up a role of your own.
      */
     private void requireActorHolds(UUID actingAdminId, java.util.Collection<Permission> permissions, String refusal) {
         if (permissions.isEmpty()) return;
@@ -384,6 +397,10 @@ public class RoleService {
     public RoleDto removePermissionFromRole(UUID actingAdminId, UUID roleId, UUID permissionId) {
         Role role = requireRole(roleId);
         Permission permission = requirePermission(permissionId);
+        // Taking a permission out of a role takes it from everyone who holds that role. The same
+        // rule as adding one: only someone who has it.
+        requireActorHolds(actingAdminId, List.of(permission),
+                "You cannot remove \"" + permission.getName() + "\" from a role: your own account does not have it");
         if (role.getPermissions().remove(permission)) {
             roleRepository.save(role);
             auditService.record(actingAdminId, "ROLE_PERMISSION_REVOKED", "Role", roleId,
