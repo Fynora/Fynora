@@ -15,8 +15,8 @@ class ResendRequestEmailTest {
         assertThat(ResendRequestEmail.firstNameOf("Asha")).isEqualTo("Asha");
         assertThat(ResendRequestEmail.firstNameOf("D'Souza Mary")).isEqualTo("D'Souza");
         assertThat(ResendRequestEmail.firstNameOf("Mary-Ann Lee")).isEqualTo("Mary-Ann");
-        assertThat(ResendRequestEmail.firstNameOf("A. Kumar")).isEqualTo("A.");
         assertThat(ResendRequestEmail.firstNameOf("आशा राव")).isEqualTo("आशा");
+        assertThat(ResendRequestEmail.firstNameOf("Jo")).isEqualTo("Jo");
 
         assertThat(ResendRequestEmail.firstNameOf(null)).isNull();
         assertThat(ResendRequestEmail.firstNameOf("")).isNull();
@@ -25,8 +25,38 @@ class ResendRequestEmailTest {
         assertThat(ResendRequestEmail.firstNameOf("12345")).isNull();
         assertThat(ResendRequestEmail.firstNameOf("<b>Asha</b>")).isNull();
         assertThat(ResendRequestEmail.firstNameOf("-Asha")).isNull();
-        assertThat(ResendRequestEmail.firstNameOf("A".repeat(40))).isEqualTo("A".repeat(40));
+        assertThat(ResendRequestEmail.firstNameOf("Asha\uD83D\uDE00 Rao")).isNull();
+        assertThat(ResendRequestEmail.firstNameOf("A".repeat(40))).isEqualTo("A" + "a".repeat(39));
         assertThat(ResendRequestEmail.firstNameOf("A".repeat(41))).isNull();
+    }
+
+    @Test
+    void firstNameOf_skipsTitles_andNeverGreetsByATitleOrAnInitial() {
+        assertThat(ResendRequestEmail.firstNameOf("Mr. Rahul Sharma")).isEqualTo("Rahul");
+        assertThat(ResendRequestEmail.firstNameOf("Dr Asha Rao")).isEqualTo("Asha");
+        assertThat(ResendRequestEmail.firstNameOf("SMT. LATA DEVI")).isEqualTo("Lata");
+        assertThat(ResendRequestEmail.firstNameOf("Mrs. Dr. Meena Iyer")).isEqualTo("Meena");
+        // "Sri" is often part of a given name, so it is kept.
+        assertThat(ResendRequestEmail.firstNameOf("Sri Harsha")).isEqualTo("Sri");
+
+        assertThat(ResendRequestEmail.firstNameOf("Mr.")).isNull();
+        assertThat(ResendRequestEmail.firstNameOf("Mr")).isNull();
+        assertThat(ResendRequestEmail.firstNameOf("A. Kumar")).isNull();
+        assertThat(ResendRequestEmail.firstNameOf("A Kumar")).isNull();
+        assertThat(ResendRequestEmail.firstNameOf("A.K. Sharma")).isNull();
+        assertThat(ResendRequestEmail.firstNameOf("Mr. A. Kumar")).isNull();
+    }
+
+    @Test
+    void firstNameOf_tidiesANameTypedAllInCapitalsOrAllInSmallLetters_butKeepsMixedCase() {
+        assertThat(ResendRequestEmail.firstNameOf("ASHA RAO")).isEqualTo("Asha");
+        assertThat(ResendRequestEmail.firstNameOf("asha rao")).isEqualTo("Asha");
+        assertThat(ResendRequestEmail.firstNameOf("MARY-ANN LEE")).isEqualTo("Mary-Ann");
+        assertThat(ResendRequestEmail.firstNameOf("o'brien")).isEqualTo("O'Brien");
+        assertThat(ResendRequestEmail.firstNameOf("D’SOUZA")).isEqualTo("D’Souza");
+        assertThat(ResendRequestEmail.firstNameOf("McDonald")).isEqualTo("McDonald");
+        assertThat(ResendRequestEmail.firstNameOf("DeAndre")).isEqualTo("DeAndre");
+        assertThat(ResendRequestEmail.firstNameOf("ÉLODIE")).isEqualTo("Élodie");
     }
 
     @Test

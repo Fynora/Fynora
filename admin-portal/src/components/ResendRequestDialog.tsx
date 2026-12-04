@@ -12,7 +12,7 @@ const MAX_REASON = 500;
 export const BLOCKED_TEXT: Record<ResendBlocked, string> = {
   NOT_REACHABLE: "This customer can't be emailed: the account isn't an active customer account.",
   EMAILS_OFF: 'This customer has turned off statement emails, so no email was sent.',
-  RECENTLY_ASKED: 'This customer was already asked to resend this statement in the last 7 days.',
+  RECENTLY_ASKED: 'This customer was already asked to resend this statement, or another of the same layout, in the last 7 days.',
 };
 
 function errorText(err: unknown): string {
@@ -44,6 +44,8 @@ export function ResendRequestDialog({ stuck, onSent, onClose }: {
     // Whether it can be sent is decided now, not from a cached answer.
     gcTime: 0,
     staleTime: 0,
+    // A refusal (403, 404) will not change on a second try; a server error may.
+    retry: (failures, err) => failures < 1 && ((err as { response?: { status?: number } })?.response?.status ?? 500) >= 500,
   });
   const trimmed = reason.trim();
   const reasonOk = trimmed.length >= MIN_REASON && trimmed.length <= MAX_REASON;

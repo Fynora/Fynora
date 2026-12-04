@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * The words of the email that asks a customer stuck on an upload to send their statement again
@@ -72,15 +73,48 @@ public final class ResendRequestEmail {
         return firstName == null || firstName.isBlank() ? "Hi there," : "Hi " + firstName.strip() + ",";
     }
 
+    /** Titles a full name may start with; the greeting uses the name after them. "Sri" is left out
+     *  on purpose: it is often part of a given name ("Sri Harsha"). */
+    private static final Set<String> TITLES = Set.of("mr", "mrs", "ms", "miss", "mx", "dr", "prof", "shri", "smt");
+
+    private static final String NAME_WORD = "[\\p{L}\\p{M}][\\p{L}\\p{M}'’.\\-]*";
+
     /**
-     * The first word of a full name, or null. Only letters, marks, apostrophes, hyphens and dots
-     * count, so a name typed as an email address or a number greets as "Hi there," rather than with
-     * the text itself.
+     * The given name to greet, from the account's full name, or null for "Hi there,". Leading titles
+     * ("Mr.", "Dr", "Smt") are skipped; an initial ("A", "A.", "A.K.") is not a name to greet by. Only
+     * letters, marks, apostrophes, hyphens and dots count, so a name typed as an email address or a
+     * number greets as "Hi there," rather than with the text itself. A name typed all in capitals or
+     * all in small letters is written with a capital at the start of each part ("MARY-ANN" and
+     * "mary-ann" both become "Mary-Ann"); a mixed-case name is kept exactly as typed.
      */
     public static String firstNameOf(String fullName) {
-        if (fullName == null) return null;
-        String first = fullName.strip().split("\\s+", 2)[0];
-        if (first.isEmpty() || first.length() > 40) return null;
-        return first.matches("[\\p{L}\\p{M}][\\p{L}\\p{M}'’.\\-]*") ? first : null;
+        if (fullName == null || fullName.isBlank()) return null;
+        String[] words = fullName.strip().split("\\s+");
+        int i = 0;
+        while (i < words.length && TITLES.contains(words[i].replace(".", "").toLowerCase(Locale.ROOT))) i++;
+        if (i == words.length) return null;
+        String first = words[i];
+        if (first.length() > 40 || !first.matches(NAME_WORD)) return null;
+        // "A." and "A.K." are initials, and "A" alone is one too: none is a name to greet by.
+        String letters = first.replaceAll("['’\\-]", "");
+        if (first.contains(".") || letters.codePointCount(0, letters.length()) < 2) return null;
+        return tidyCase(first);
+    }
+
+    /** "ASHA" and "asha" become "Asha", with a capital after each hyphen or apostrophe; mixed case
+     *  is the person's own choice and is kept. A script without letter case is unchanged. */
+    static String tidyCase(String word) {
+        boolean allUpper = word.equals(word.toUpperCase(Locale.ROOT));
+        boolean allLower = word.equals(word.toLowerCase(Locale.ROOT));
+        if (!allUpper && !allLower) return word;
+        StringBuilder out = new StringBuilder(word.length());
+        boolean startOfPart = true;
+        for (int at = 0; at < word.length(); ) {
+            int cp = word.codePointAt(at);
+            out.appendCodePoint(startOfPart ? Character.toTitleCase(cp) : Character.toLowerCase(cp));
+            startOfPart = cp == '-' || cp == '\'' || cp == '’';
+            at += Character.charCount(cp);
+        }
+        return out.toString();
     }
 }

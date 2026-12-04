@@ -185,7 +185,7 @@ public class StuckCustomerResendService {
         return switch (blocked) {
             case NOT_REACHABLE -> "This customer can't be emailed: the account isn't an active customer account.";
             case EMAILS_OFF -> "This customer has turned off statement emails, so no email was sent.";
-            case RECENTLY_ASKED -> "This customer was already asked to resend this statement in the last 7 days.";
+            case RECENTLY_ASKED -> "This customer was already asked to resend this statement, or another of the same layout, in the last 7 days.";
         };
     }
 

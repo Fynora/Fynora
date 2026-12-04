@@ -112,7 +112,7 @@ describe('ResendRequestDialog', () => {
   });
 
   it.each([
-    ['RECENTLY_ASKED', 'already asked to resend this statement in the last 7 days'],
+    ['RECENTLY_ASKED', 'already asked to resend this statement, or another of the same layout, in the last 7 days'],
     ['EMAILS_OFF', 'turned off statement emails'],
     ['NOT_REACHABLE', "isn't an active customer account"],
   ] as const)('says why it cannot send when %s, and offers no send', async (blocked, words) => {
@@ -130,7 +130,7 @@ describe('ResendRequestDialog', () => {
   it("keeps the dialog and the reason when the server refuses, with the server's words", async () => {
     vi.mocked(adminStuckCustomerApi.resendPreview).mockResolvedValue(preview());
     vi.mocked(adminStuckCustomerApi.requestResend).mockRejectedValue({
-      response: { status: 409, data: { message: 'This customer was already asked to resend this statement in the last 7 days.' } },
+      response: { status: 409, data: { message: 'This customer was already asked to resend this statement, or another of the same layout, in the last 7 days.' } },
     });
     const user = userEvent.setup();
     const { onSent } = renderDialog();
@@ -162,7 +162,17 @@ describe('ResendRequestDialog', () => {
     renderDialog();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('It is no longer open');
+    expect(adminStuckCustomerApi.resendPreview).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Send email' })).toBeDisabled();
+  });
+
+  it('asks again once after a server error, but never after a refusal', async () => {
+    vi.mocked(adminStuckCustomerApi.resendPreview)
+      .mockRejectedValueOnce({ response: { status: 500 } })
+      .mockResolvedValue(preview());
+    renderDialog();
+    expect(await screen.findByTestId('resend-email-preview', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(adminStuckCustomerApi.resendPreview).toHaveBeenCalledTimes(2);
   });
 
   it('cancelling sends nothing', async () => {

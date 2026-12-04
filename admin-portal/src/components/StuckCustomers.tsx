@@ -104,7 +104,7 @@ export function StuckCustomersSection() {
         <h2 id="stuck-customers-heading" className="text-base font-semibold text-ink">Customers stuck on an upload</h2>
         <p className="text-sm text-muted">
           The same file failed to read 3 times within 10 minutes, and the customer has imported nothing since.
-          Mark it handled once someone has dealt with it.
+          Ask the customer to send it to us for review, or mark it handled once someone has dealt with it.
         </p>
       </div>
       {actionError && <p role="alert" className="text-sm text-danger">{actionError}</p>}

@@ -274,6 +274,29 @@ class StuckCustomerResendIT extends AbstractIntegrationTest {
         assertThat(resend.preview(other).blocked()).isNull();
     }
 
+    /** A file where no table was located has no layout: the ask is per file only, and works. */
+    @Test
+    void aFileWithNoLayout_canBeAskedAbout_andBlocksOnlyItself() {
+        User user = user("Nisha Synthetic");
+        User admin = admin();
+        UUID first = stuck(user, unreadFile());
+        jdbc.update("UPDATE statement_analysis_sessions SET layout_fingerprint = NULL WHERE user_id = ?", user.getId());
+
+        assertThat(listed(first).layout()).isNull();
+        assertThat(resend.preview(first).blocked()).isNull();
+        ResendSent sent = resend.request(first, admin.getId(), REASON, false);
+        assertThat(jdbc.queryForObject("SELECT layout_fingerprint FROM import_resend_requests WHERE id = ?", String.class,
+                sent.requestId())).isNull();
+        assertThat(emails(user)).hasSize(1);
+        assertThat(resend.preview(first).blocked()).isEqualTo(Blocked.RECENTLY_ASKED);
+
+        // Another file with no layout either: two unknown layouts are not the same layout.
+        stuckCustomers.markHandled(first, admin.getId());
+        UUID other = stuck(user, unreadFile());
+        jdbc.update("UPDATE statement_analysis_sessions SET layout_fingerprint = NULL WHERE user_id = ?", user.getId());
+        assertThat(resend.preview(other).blocked()).isNull();
+    }
+
     @Test
     void aCustomerWhoTurnedStatementEmailsOff_isNotEmailed() {
         User user = user("Divya Synthetic");
@@ -467,7 +490,7 @@ class StuckCustomerResendIT extends AbstractIntegrationTest {
         ResponseEntity<String> again = http(admin, HttpMethod.POST, "/" + episode + "/resend-request",
                 mapper.writeValueAsString(Map.of("reason", REASON, "markHandled", false)));
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(again.getBody()).contains("already asked to resend this statement in the last 7 days");
+        assertThat(again.getBody()).contains("already asked to resend this statement, or another of the same layout, in the last 7 days");
         assertThat(emails(user)).hasSize(1);
     }
 
