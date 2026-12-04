@@ -143,6 +143,15 @@ public class ImportService {
     private final StatementProvenanceRecorder provenanceRecorder;
     /** Null only in unit tests that construct this class directly -- see reviewLayout. */
     private final LayoutReviewService layoutReviewService;
+    /** Notices a customer stuck on one file (V350). Setter-injected so the unit tests that build
+     *  this service by hand keep compiling; null there means "not checked". */
+    private StuckCustomerService stuckCustomers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStuckCustomers(StuckCustomerService stuckCustomers) {
+        this.stuckCustomers = stuckCustomers;
+    }
+
     /** Fills an unknown bank from the layout's profile (V285). Setter-injected so the unit tests that
      *  build this service by hand keep compiling; null there means "no fill". */
     private ProfileBankFiller profileBankFiller;
@@ -370,14 +379,18 @@ public class ImportService {
             // once they import the file -- see StatementAnalysisRecorder.recentUnresolvedCustomerFailures.
             // Inside the try for the same reason as everything else here: it must never replace
             // the parse failure being rethrown.
+            String contentHash = ContentAddress.hashOf(fileContent);
             String reference = analysisRecorder.recordFailed(userId, StatementAnalysisSession.Source.CUSTOMER_IMPORT,
                     fileName, sourceFormat, fileContent.length, fingerprint, code, failure.getMessage(),
-                    System.currentTimeMillis() - startedAtMs, diagnostics, ContentAddress.hashOf(fileContent));
+                    System.currentTimeMillis() - startedAtMs, diagnostics, contentHash);
             // A located-but-failed layout is exactly what the layout review queue exists for. Inside
             // this try so a review failure can never replace the parse failure being rethrown.
             if (layoutReviewService != null) {
                 layoutReviewService.onStagingFailed(fingerprint, sourceFormat, reference, failure);
             }
+            // The third failed read of one file within minutes, with nothing imported since: the
+            // customer is stuck, and an admin hears about it once. Swallows its own failures.
+            if (stuckCustomers != null) stuckCustomers.onFailedUpload(userId, contentHash, reference);
             return reference;
         } catch (RuntimeException recordingFailed) {
             log.error("Could not record the failed analysis for {} -- the parse failure itself is "

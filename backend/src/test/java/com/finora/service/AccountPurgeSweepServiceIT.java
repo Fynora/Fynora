@@ -244,6 +244,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.InflowKindRepository inflowKindRepository;
     @Autowired private com.finora.repository.SenderInflowRuleRepository senderInflowRuleRepository;
     @Autowired private com.finora.repository.UserCounterpartyAnswerRepository userCounterpartyAnswerRepository;
+    @Autowired private com.finora.imports.StuckCustomerService stuckCustomerService;
     // Not passed to the service constructor -- fixture setup and assertions only, the same role
     // roleRepository already plays below.
     @Autowired private SupportTicketAttachmentRepository supportTicketAttachmentRepository;
@@ -316,6 +317,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 auditLogRepository, emailProvider, adminAlerts, statementSendCodeRepository, narrationCategoryMemory,
                 phoneVerificationProvider);
         built.setCounterpartyAnswerRepository(userCounterpartyAnswerRepository);
+        built.setStuckCustomerService(stuckCustomerService);
         ReflectionTestUtils.setField(built, "sweepEnabled", true);
         ReflectionTestUtils.setField(built, "retentionHours", 0);
         ReflectionTestUtils.setField(built, "batchSize", 200);
@@ -387,6 +389,19 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
      * The Insights "Got it" record (V277). Its ON DELETE CASCADE never fires here either, since the
      * purge anonymizes the users row; it needs its own explicit delete.
      */
+    /** V350: a stuck-on-an-upload episode carries the file's hash, so it goes with the account. */
+    @Test
+    @Transactional
+    void purgeDeletesStuckCustomerEpisodes() {
+        entityManager.flush(); // the user row, for the episode's foreign key
+        jdbcTemplate.update("INSERT INTO stuck_customer_episodes (user_id, content_hash, first_failed_at, detected_at, "
+                + "detected_reference) VALUES (?, ?, now(), now(), ?)", userId, "a".repeat(64), "SA-20261203-0001");
+
+        sweepAndAssertOwnUserPurged();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM stuck_customer_episodes WHERE user_id = ?",
+                Long.class, userId)).isZero();
+    }
+
     /** Who-is-this design, section 10: the customer's "who is this?" answers go with the account. */
     @Test
     @Transactional

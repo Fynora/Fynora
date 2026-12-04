@@ -1843,6 +1843,26 @@ export interface DecisionQueueRow {
   mine: boolean;
 }
 
+/** A customer stuck on an upload -- mirrors the backend's `StuckCustomerService.StuckCustomer`: the
+ *  same file failed to read for them 3 times within 10 minutes, and they have imported nothing
+ *  since. Upload references, failure codes and the layout only: no user id, name, email or file. */
+export interface StuckCustomer {
+  /** The episode, which "Handled" takes. */
+  id: string;
+  firstFailedAt: string;
+  lastFailedAt: string;
+  /** Failed reads of the file since the episode's first. */
+  attempts: number;
+  /** The latest failed read; its trace groups every upload of the file. */
+  lastReference: string;
+  lastFailureCode: string | null;
+  /** Null when no table was located. */
+  layout: string | null;
+  /** The account was at most a day old at the first failure. */
+  newAccount: boolean;
+  detectedAt: string;
+}
+
 /** A held import plus the diagnostics an engineer needs. Every fetch of this is audited. */
 export interface HeldImportDetail {
   job: HeldImportRow;
