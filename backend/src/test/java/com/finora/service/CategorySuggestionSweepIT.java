@@ -68,6 +68,7 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         // The bean outlives a test; a pass that drained the second phase in an earlier test would
         // otherwise stop it from seeing this one's rows.
         ReflectionTestUtils.setField(sweepService, "looseTransfersDrained", false);
+        ReflectionTestUtils.setField(sweepService, "personCreditsDrained", false);
     }
 
     @Test
@@ -299,6 +300,120 @@ class CategorySuggestionSweepIT extends AbstractIntegrationTest {
         assertThat(categoryRepository.findById(t.getCategoryId()).orElseThrow().getName()).isEqualTo("Other");
         assertThat(t.isCardBillLinked()).isFalse();
         assertThat(t.isNeedsCategoryReview()).isTrue();
+    }
+
+    // ---- Third phase: a person's money in that the direction-blind learned step filed ----
+
+    private static final String COOK = "UPI-SAMPLE COOK-samplecook@ybl-REF100000000001"; // synthetic-ok
+    private static final String SHOP_REFUND = "POS REFUND SAMPLE MART RETAIL 100000000001"; // synthetic-ok
+
+    @Autowired private CategorizationService categorizationService;
+
+    @Test
+    void aPersonCreditAnEarlierReCheckFiledByTheLearnedStep_isFiledAgain_andWaitsForTheUser() {
+        UUID diningId = learned(COOK, "Dining");
+        UUID id = seedLearned(COOK, Transaction.Type.INCOME, diningId, (short) 7, false);
+        assertThat(reload(id).getCounterpartyType()).isEqualTo(com.finora.util.CounterpartyType.PERSON);
+        long versionBefore = reload(id).getVersion();
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(categoryRepository.findById(t.getCategoryId()).orElseThrow().getName())
+                .isEqualTo(CategorizationService.P2P_CATEGORY);
+        assertThat(t.getDecisionSource()).isEqualTo(Transaction.DecisionSource.STRUCTURAL_P2P);
+        assertThat(t.isNeedsCategoryReview()).isTrue();
+        assertThat(t.isCategoryManuallySet()).isFalse();
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+        assertThat(t.getVersion()).isGreaterThan(versionBefore);
+    }
+
+    @Test
+    void aPersonCreditWithASavedMoneyInChoice_keepsIt_andIsOnlyStamped() {
+        UUID diningId = learned(COOK, "Dining");
+        UUID id = seedLearned(COOK, Transaction.Type.INCOME, diningId, (short) 7, false);
+        resolutionService.pin(userId, reload(id).getCounterpartyKey(), Transaction.Type.INCOME, diningId);
+
+        drain();
+
+        Transaction t = reload(id);
+        assertThat(t.getCategoryId()).isEqualTo(diningId);
+        assertThat(t.isNeedsCategoryReview()).isFalse();
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+    }
+
+    @Test
+    void aPersonCreditTheUserChose_isNeverTouched() {
+        UUID diningId = learned(COOK, "Dining");
+        UUID id = seedLearned(COOK, Transaction.Type.INCOME, diningId, (short) 7, true);
+
+        drain();
+
+        assertThat(reload(id).getCategoryId()).isEqualTo(diningId);
+        assertThat(reload(id).getSuggestionVersion()).isEqualTo((short) 7);
+    }
+
+    @Test
+    void aPersonCreditFiledAtImport_isNeverTouched() {
+        // Stamp 0: filed when the statement was staged, so the user saw it on the review screen.
+        UUID diningId = learned(COOK, "Dining");
+        UUID id = seedLearned(COOK, Transaction.Type.INCOME, diningId, (short) 0, false);
+
+        drain();
+
+        assertThat(reload(id).getCategoryId()).isEqualTo(diningId);
+        assertThat(reload(id).getSuggestionVersion()).isEqualTo((short) 0);
+    }
+
+    @Test
+    void moneyOutToAPersonFiledByTheLearnedStep_isNeverTouched() {
+        UUID diningId = learned(COOK, "Dining");
+        UUID id = seedLearned(COOK, Transaction.Type.EXPENSE, diningId, (short) 7, false);
+
+        drain();
+
+        assertThat(reload(id).getCategoryId()).isEqualTo(diningId);
+        assertThat(reload(id).getSuggestionVersion()).isEqualTo((short) 7);
+    }
+
+    @Test
+    void aShopRefundFiledByTheLearnedStep_isNeverTouched() {
+        UUID groceriesId = learned(SHOP_REFUND, "Groceries");
+        UUID id = seedLearned(SHOP_REFUND, Transaction.Type.INCOME, groceriesId, (short) 7, false);
+        assertThat(reload(id).getCounterpartyType()).isNotEqualTo(com.finora.util.CounterpartyType.PERSON);
+
+        drain();
+
+        assertThat(reload(id).getCategoryId()).isEqualTo(groceriesId);
+        assertThat(reload(id).getSuggestionVersion()).isEqualTo((short) 7);
+    }
+
+    /** Teaches a category for the narration's merchant, as a hand-set money-out row does. */
+    private UUID learned(String narration, String name) {
+        Category c = new Category();
+        c.setUserId(userId);
+        c.setName(name);
+        UUID id = categoryRepository.save(c).getId();
+        categorizationService.learn(userId, narration, id);
+        return id;
+    }
+
+    private UUID seedLearned(String description, Transaction.Type type, UUID categoryId, short stamp,
+                             boolean chosen) {
+        Transaction t = new Transaction();
+        t.setUserId(userId);
+        t.setAccountId(accountId);
+        t.setCategoryId(categoryId);
+        t.setTxnDate(LocalDate.now());
+        t.setAmount(BigDecimal.valueOf(812));
+        t.setTxnType(type);
+        t.setDescription(description);
+        t.applyCounterpartyTyping(description, CounterpartyAnswers.NONE);
+        t.setDecisionSource(Transaction.DecisionSource.LEARNED_PATTERN);
+        t.setNeedsCategoryReview(false);
+        t.setCategoryManuallySet(chosen);
+        t.setSuggestionVersion(stamp);
+        return transactionRepository.save(t).getId();
     }
 
     private UUID transferCategory() {

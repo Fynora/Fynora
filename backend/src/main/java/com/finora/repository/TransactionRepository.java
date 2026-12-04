@@ -401,6 +401,27 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                                                         Pageable pageable);
 
     /**
+     * Money-in rows from a person that an earlier pass of the re-check filed with a learned category
+     * (CategorySuggestionSweepService's third phase). Until PR #2726 the learned step had no direction,
+     * so what the user taught for money out to a person also filed their money in. A stamp above 0
+     * means the re-check wrote the row, not the import the user reviewed. Not chosen by the user, not
+     * a linked own-account transfer. Money in is written "not EXPENSE", as CategorizationService
+     * writes it: this matches rows by direction, never a total (IncomeSingleEntryPointTest).
+     */
+    @Query("""
+            SELECT t.id FROM Transaction t
+            WHERE t.txnType <> com.finora.entity.Transaction.Type.EXPENSE
+              AND t.counterpartyType = com.finora.util.CounterpartyType.PERSON
+              AND t.decisionSource = com.finora.entity.Transaction.DecisionSource.LEARNED_PATTERN
+              AND t.categoryManuallySet = false
+              AND t.isTransfer = false
+              AND t.suggestionVersion > 0
+              AND t.suggestionVersion < :version
+            """)
+    List<UUID> findPersonCreditsTheLearnedStepFiledBelowSuggestionVersion(@Param("version") short version,
+                                                                          Pageable pageable);
+
+    /**
      * Whether the user chose this category by hand on any row of one payee (its counterparty key) or
      * merchant: what makes a saved answer for them the user's own, not one a confirmed import taught.
      */

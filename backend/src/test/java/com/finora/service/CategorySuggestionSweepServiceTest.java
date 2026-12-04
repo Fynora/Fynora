@@ -227,6 +227,91 @@ class CategorySuggestionSweepServiceTest {
         verify(categorizationService, never()).ruleSetFor(any());
     }
 
+    // ---- Third phase: a person's money in that the direction-blind learned step filed ----
+
+    private static final String COOK = "UPI-SAMPLE COOK-samplecook@ybl-REF100000000001"; // synthetic-ok
+
+    @Test
+    void aPersonCreditTheLearnedStepFiled_isFiledAgain_andWaitsForTheUser() {
+        UUID diningId = UUID.randomUUID();
+        Transaction t = personCredit(diningId);
+        suggest(new CategorizationService.Suggestion(CategorizationService.P2P_CATEGORY,
+                CategorizationService.STRUCTURAL_P2P_SOURCE, null, Transaction.DecisionSource.STRUCTURAL_P2P,
+                null, 40));
+        UUID transferId = category(CategorizationService.P2P_CATEGORY);
+        when(categorizationService.needsCategoryReview(userId, true, 40)).thenReturn(true);
+
+        CategorySuggestionSweepService.Result result = service.sweep();
+
+        assertThat(result.changed()).isEqualTo(1);
+        assertThat(t.getCategoryId()).isEqualTo(transferId);
+        assertThat(t.getDecisionSource()).isEqualTo(Transaction.DecisionSource.STRUCTURAL_P2P);
+        assertThat(t.isNeedsCategoryReview()).isTrue();
+        assertThat(t.getSuggestionVersion()).isEqualTo(CategorizationService.SUGGESTION_VERSION);
+        verify(transactionRepository).save(t);
+        verify(reconciliationService).reconcileForUser(userId);
+    }
+
+    @Test
+    void aPersonCreditWhoseSavedMoneyInChoiceStillGivesTheSameCategory_isOnlyStamped() {
+        UUID diningId = UUID.randomUUID();
+        Transaction t = personCredit(diningId);
+        suggest(new CategorizationService.Suggestion("Dining", "learned", null,
+                Transaction.DecisionSource.LEARNED_PATTERN, null, 90));
+        Category dining = mock(Category.class);
+        when(dining.getId()).thenReturn(diningId);
+        when(categorizationService.resolveOrCreateCategory(userId, "Dining")).thenReturn(dining);
+        when(transactionRepository.stampSuggestionVersion(t.getId(), CategorizationService.SUGGESTION_VERSION))
+                .thenReturn(1);
+
+        CategorySuggestionSweepService.Result result = service.sweep();
+
+        assertThat(result.stamped()).isEqualTo(1);
+        assertThat(t.getCategoryId()).isEqualTo(diningId);
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    void aPersonCreditTheUserChoseSinceDiscovery_isNeverTouched() {
+        Transaction t = personCredit(UUID.randomUUID());
+        t.setCategoryManuallySet(true);
+
+        CategorySuggestionSweepService.Result result = service.sweep();
+
+        assertThat(result.skipped()).isEqualTo(1);
+        verify(categorizationService, never()).suggestReadOnly(any(), any(), any(), any(), any(), any(), any());
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    void thePersonCreditPhase_stopsLookingOnceItFindsNothing() {
+        service.sweep();
+        service.sweep();
+
+        verify(transactionRepository, org.mockito.Mockito.times(1))
+                .findPersonCreditsTheLearnedStepFiledBelowSuggestionVersion(anyShort(), any());
+    }
+
+    /** A money-in row from a person, filed by the learned step during an earlier re-check (stamped 7). */
+    private Transaction personCredit(UUID categoryId) {
+        Transaction t = new Transaction();
+        UUID id = UUID.randomUUID();
+        ReflectionTestUtils.setField(t, "id", id);
+        t.setUserId(userId);
+        t.setDescription(COOK);
+        t.setAmount(BigDecimal.valueOf(250));
+        t.setTxnType(Transaction.Type.INCOME);
+        t.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        t.setCategoryId(categoryId);
+        t.setDecisionSource(Transaction.DecisionSource.LEARNED_PATTERN);
+        t.setNeedsCategoryReview(false);
+        t.setSuggestionVersion((short) 7);
+        when(transactionRepository.findPersonCreditsTheLearnedStepFiledBelowSuggestionVersion(
+                eq(CategorizationService.SUGGESTION_VERSION), any())).thenReturn(List.of(id));
+        when(transactionRepository.findById(id)).thenReturn(java.util.Optional.of(t));
+        return t;
+    }
+
     private void given(CategorySuggestionRow... rows) {
         when(transactionRepository.findWaitingRowsBelowSuggestionVersion(eq(CategorizationService.SUGGESTION_VERSION), any()))
                 .thenReturn(List.of(rows));

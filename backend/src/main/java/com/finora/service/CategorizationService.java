@@ -99,7 +99,10 @@ public class CategorizationService {
     //    (BankActivityCategory, 2026-11-27).
     // Not raised for the second phase (2026-11-28): it finds its rows without that. See
     // CategorySuggestionSweepService.
-    public static final short SUGGESTION_VERSION = 9;
+    // 10: a person's money in no longer takes the category learned for money out (PR #2726); the
+    //     re-check's third phase re-files the money-in rows earlier passes filed that way, which
+    //     includes any the first phase files at 9 before this ships.
+    public static final short SUGGESTION_VERSION = 10;
 
     /** {@code Suggestion.source()} for a Trusted shared-corpus row (spec §5/§9). */
     public static final String SHARED_CORPUS_SOURCE = "shared_corpus";
