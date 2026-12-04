@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { peopleApi, type BillShare } from '../../api/endpoints';
+import { peopleApi, type BillShare, type BillSplit } from '../../api/endpoints';
 import type { Transaction } from '../../types';
 import { PeopleModal, qualifiesForPeople } from './PeopleModal';
 
@@ -11,6 +11,7 @@ vi.mock('../../api/endpoints', () => ({
   peopleApi: {
     billShares: vi.fn(), unlink: vi.fn(), addEntry: vi.fn(), deleteEntry: vi.fn(), paymentPeople: vi.fn(),
     whose: vi.fn(), choosePerson: vi.fn(), clearPerson: vi.fn(),
+    billSplit: vi.fn(), undoBillSplit: vi.fn(), saveBillSplit: vi.fn(), splitCandidates: vi.fn(),
   },
 }));
 const refreshed = vi.fn();
@@ -24,6 +25,19 @@ const paymentPeople = vi.mocked(peopleApi.paymentPeople);
 const whose = vi.mocked(peopleApi.whose);
 const choosePerson = vi.mocked(peopleApi.choosePerson);
 const clearPerson = vi.mocked(peopleApi.clearPerson);
+const billSplit = vi.mocked(peopleApi.billSplit);
+const undoBillSplit = vi.mocked(peopleApi.undoBillSplit);
+const notSplit: BillSplit = {
+  billId: 'b-oct', billAmount: 36000, available: 36000, mode: null, userParts: null, yourShare: 36000, parts: [],
+  canSplit: true, cannotSplitReason: null,
+};
+const splitInTwo: BillSplit = {
+  ...notSplit, mode: 'EQUAL', userParts: 1, yourShare: 12000,
+  parts: ['Flatmate A', 'Flatmate B'].map((label, i) => ({
+    partId: `p-${i}`, personKey: `name:${label}`, label, amount: 12000, parts: null, counted: 12000, paid: 0, left: 12000,
+    letGo: false, payments: [],
+  })),
+};
 
 function txn(overrides: Partial<Transaction> = {}): Transaction {
   return {
@@ -58,6 +72,8 @@ beforeEach(() => {
   whose.mockReset().mockResolvedValue([]);
   choosePerson.mockReset().mockResolvedValue({} as never);
   clearPerson.mockReset().mockResolvedValue({} as never);
+  billSplit.mockReset().mockResolvedValue(notSplit);
+  undoBillSplit.mockReset().mockResolvedValue(undefined);
   refreshed.mockReset();
 });
 
@@ -100,10 +116,7 @@ describe('PeopleModal: a bill', () => {
   });
 
   it('offers "Split this" on any expense, and "Lent" on a payment to a person', async () => {
-    const { onSplit } = show(txn());
-    await waitFor(() => expect(billShares).toHaveBeenCalledWith('b-oct'));
-    await press('Split this');
-    expect(onSplit).toHaveBeenCalledTimes(1);
+    show(txn());
     await userEvent.click(await screen.findByRole('button', { name: 'Lent' }));
     await waitFor(() => expect(addEntry).toHaveBeenCalledWith('b-oct', 'LENT'));
     expect(await screen.findByText('Saved as lent.')).toBeInTheDocument();
@@ -133,6 +146,54 @@ describe('PeopleModal: a bill', () => {
     expect(screen.queryByText(/Your share/)).toBeNull();
     await waitFor(() => expect(paymentPeople).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: /^See / })).toBeNull();
+  });
+});
+
+describe('PeopleModal: splitting a bill (people Part 7)', () => {
+  it('"Split this" opens the Split screen, and its Link it the older flow', async () => {
+    const { onSplit } = show(txn());
+    await waitFor(() => expect(billSplit).toHaveBeenCalledWith('b-oct'));
+    await press('Split this');
+    expect(await screen.findByRole('heading', { name: 'Split this bill' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Link it' }));
+    expect(onSplit).toHaveBeenCalledTimes(1);
+  });
+
+  it('an older server, with no Split screen, keeps the older flow', async () => {
+    billSplit.mockRejectedValue(new Error('older server'));
+    const { onSplit } = show(txn());
+    await waitFor(() => expect(billSplit).toHaveBeenCalled());
+    await press('Split this');
+    expect(onSplit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a split bill says who it is split with, offers Edit, and no Lent', async () => {
+    billSplit.mockResolvedValue(splitInTwo);
+    show(txn());
+    expect(await screen.findByText('Split with 2 · your share ₹12,000')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Split this' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Lent' })).toBeNull();
+    await press('Edit');
+    expect(await screen.findByRole('group', { name: 'Flatmate A' })).toBeInTheDocument();
+  });
+
+  it('Undo split asks first', async () => {
+    billSplit.mockResolvedValue(splitInTwo);
+    show(txn());
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo split' }));
+    expect(undoBillSplit).not.toHaveBeenCalled();
+    billSplit.mockResolvedValue(notSplit);
+    await press('Yes, undo it');
+    expect(undoBillSplit).toHaveBeenCalledWith('b-oct');
+    expect(await screen.findByRole('button', { name: 'Split this' })).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalled();
+  });
+
+  it('a bill the server says can\'t be split offers no Split this', async () => {
+    billSplit.mockResolvedValue({ ...notSplit, canSplit: false, cannotSplitReason: 'Only money you paid can be split.' });
+    show(txn({ counterpartyType: 'BUSINESS' }));
+    await waitFor(() => expect(billSplit).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Split this' })).toBeNull());
   });
 });
 

@@ -5,7 +5,9 @@ import { peopleApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, rupees, serverMessage } from '../../lib/people';
+import { exactRupees } from '../../lib/splitMath';
 import type { Transaction } from '../../types';
+import { SplitBillModal } from './SplitBillModal';
 import { WhosePicker } from './WhosePicker';
 
 interface Props {
@@ -13,7 +15,8 @@ interface Props {
   onClose: () => void;
   /** A credit: pick the bill it is a share of. The Ledger closes this window first. */
   onShareOfABill: () => void;
-  /** A bill: pick whose money was a share of it. */
+  /** A bill: pick whose money was a share of it (the Split screen's "Link it", and an older server's
+   *  "Split this"). */
   onSplit: () => void;
   /** The person's page, by their key. */
   onOpenPerson: (personKey: string) => void;
@@ -52,6 +55,8 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [splitting, setSplitting] = useState(false);
+  const [undoingSplit, setUndoingSplit] = useState(false);
   const inFlight = useRef(false);
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
@@ -65,6 +70,13 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
     queryKey: ['people', 'payment', t.id], queryFn: () => peopleApi.paymentPeople(t.id),
     enabled: mayBeAPerson(t), retry: false,
   });
+
+  // People spec Part 7: the bill's split. An older server has none: "Split this" then links money in.
+  const splitQ = useQuery({
+    queryKey: ['people', 'split', t.id], queryFn: () => peopleApi.billSplit(t.id), enabled: isBill, retry: false,
+  });
+  const split = splitQ.data;
+  const isSplit = split?.mode != null;
 
   async function save(write: () => Promise<unknown>, done: string | null) {
     if (inFlight.current) return;
@@ -99,7 +111,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid && !isSplit;
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   // Money in that is already someone's share of a bill: only what is left beside the shares can be
@@ -115,7 +127,10 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   type Go = { then: () => void } | { write: () => Promise<unknown>; done: string };
   const actions: { label: string; go: Go }[] = [
     // A lent bill is not a shared bill (the server refuses the link).
-    ...(isBill && !lentOrRepaid ? [{ label: 'Split this', go: { then: onSplit } }] : []),
+    // Once split, the summary's Edit opens it; a bill the server says can't be split offers nothing.
+    ...(isBill && !lentOrRepaid && !isSplit && split?.canSplit !== false
+      ? [{ label: 'Split this', go: { then: () => (splitQ.isError ? onSplit() : setSplitting(true)) } }]
+      : []),
     // A bill with shares is not a loan (the server refuses it). Once answered either way, the answer
     // line and its Undo say it; to someone the user owes, it is a repayment, not a loan (Part 3).
     ...(payOut && !owesThem
@@ -157,6 +172,11 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
     : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'
     : null;
 
+  if (splitting) {
+    // In place of this window, not over it: closing it comes back here.
+    return <SplitBillModal transaction={t} onClose={() => setSplitting(false)} onLinkIt={onSplit} />;
+  }
+
   return (
     <>
       <div className="fixed inset-0 bg-black/40 z-30" onClick={busy ? undefined : onClose} />
@@ -179,9 +199,45 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
             {t.merchant || t.description} · {t.type === 'INCOME' ? '+' : '-'}{rupees(amount)} · {dayMonth(t.date)}
           </p>
 
+          {split && isSplit && (
+            <div className="border border-border rounded-lg p-3 mb-3 space-y-2">
+              <div className="flex items-center gap-3">
+                <p className="flex-1 text-sm font-semibold text-ink">
+                  {`Split with ${split.parts.length} · your share ${exactRupees(split.yourShare)}`}
+                </p>
+                <button type="button" disabled={busy} onClick={() => setSplitting(true)}
+                  className="text-xs font-medium text-primary hover:underline disabled:opacity-50">
+                  Edit
+                </button>
+                {!undoingSplit && (
+                  <button type="button" disabled={busy} onClick={() => setUndoingSplit(true)}
+                    className="text-xs font-medium text-primary hover:underline disabled:opacity-50">
+                    Undo split
+                  </button>
+                )}
+              </div>
+              {undoingSplit && (
+                <div role="alertdialog" aria-label="Undo this split?" className="space-y-2">
+                  <p className="text-xs text-ink">Undo this split? Its parts, and any payments marked on them, are removed.</p>
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={busy}
+                      onClick={() => void save(async () => {
+                        await peopleApi.undoBillSplit(t.id);
+                        setUndoingSplit(false);
+                        await queryClient.invalidateQueries({ queryKey: ['people', 'split', t.id] });
+                      }, 'Split undone.')}>
+                      Yes, undo it
+                    </Button>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => setUndoingSplit(false)}>Keep it</Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {isBill && shares.length > 0 && (
             <div className="border border-border rounded-lg p-3 mb-3 space-y-1">
-              <p className="text-sm font-semibold text-ink">{`Your share ${rupees(Math.max(0, amount - cameBack))}`}</p>
+              <p className="text-sm font-semibold text-ink">{`Your share ${rupees(split && isSplit ? split.yourShare : Math.max(0, amount - cameBack))}`}</p>
               <p className="text-xs text-muted">{`Paid ${rupees(amount)} · ${rupees(cameBack)} came back`}</p>
               <ul>
                 {shares.map((s) => (

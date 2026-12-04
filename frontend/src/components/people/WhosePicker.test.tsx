@@ -41,9 +41,9 @@ describe('WhosePicker', () => {
     await userEvent.type(screen.getByLabelText('Their name'), '{Enter}');
     expect(onPick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Latest payment/ }));
-    expect(onPick).toHaveBeenCalledWith({ personKey: 'manual:1' });
+    expect(onPick).toHaveBeenCalledWith({ personKey: 'manual:1' }, 'Flatmate C');
     fireEvent.click(screen.getByRole('button', { name: 'Save as someone new' }));
-    expect(onPick).toHaveBeenLastCalledWith({ newName: 'flatmate   c' });
+    expect(onPick).toHaveBeenLastCalledWith({ newName: 'flatmate   c' }, 'flatmate   c');
   });
 
   it('checks the name itself when Save is pressed before the check came back', async () => {
@@ -58,7 +58,7 @@ describe('WhosePicker', () => {
     expect(await screen.findByText('You already have someone called Flatmate C. Is it them?')).toBeInTheDocument();
     expect(onPick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Save as someone new' }));
-    expect(onPick).toHaveBeenCalledWith({ newName: 'Flatmate C' });
+    expect(onPick).toHaveBeenCalledWith({ newName: 'Flatmate C' }, 'Flatmate C');
   });
 
   it('saves straight away when the early check finds no one, or cannot be made', async () => {
@@ -67,12 +67,12 @@ describe('WhosePicker', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Someone new' }));
     fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Asha' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onPick).toHaveBeenCalledWith({ newName: 'Asha' }));
+    await waitFor(() => expect(onPick).toHaveBeenCalledWith({ newName: 'Asha' }, 'Asha'));
 
     whose.mockImplementation(async () => { throw new Error('offline'); });
     fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Ravi' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onPick).toHaveBeenLastCalledWith({ newName: 'Ravi' }));
+    await waitFor(() => expect(onPick).toHaveBeenLastCalledWith({ newName: 'Ravi' }, 'Ravi'));
   });
 
   it('names how many share the name when there are several', async () => {
@@ -102,7 +102,7 @@ describe('WhosePicker', () => {
     expect(screen.queryByText(/You already have/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Their name'), '{Enter}');
-    expect(onPick).toHaveBeenCalledWith({ newName: 'Asha' });
+    expect(onPick).toHaveBeenCalledWith({ newName: 'Asha' }, 'Asha');
   });
 
   it('tells apart two people of one name in the list by their latest payment', async () => {
@@ -115,7 +115,7 @@ describe('WhosePicker', () => {
     expect(await screen.findByRole('button', { name: /Flatmate C.*Latest payment/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Asha Sample/ })).not.toHaveTextContent('Latest payment');
     fireEvent.click(screen.getByRole('button', { name: /Flatmate C.*Latest payment/ }));
-    expect(onPick).toHaveBeenCalledWith({ personKey: 'manual:1' });
+    expect(onPick).toHaveBeenCalledWith({ personKey: 'manual:1' }, 'Flatmate C');
   });
 
   it('keeps the people it has shown when a later refresh fails', async () => {

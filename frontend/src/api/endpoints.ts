@@ -1301,6 +1301,9 @@ export interface PersonTimelineItem {
   /** The loan entry this line shows, which Undo deletes. Null for a share (undone on its bill);
    *  missing from an older server. */
   entryId?: string | null;
+  /** Set on their part of a split bill (and its payments): the bill it belongs to. An older server
+   *  leaves it out. */
+  splitBillId?: string | null;
 }
 export interface SplitRule {
   id: string;
@@ -1370,6 +1373,67 @@ export interface PaymentPeople {
   canChoosePerson?: boolean | null;
   /** The user said whose payment this is; Change and "Not their payment" undo it. */
   personChosen?: boolean | null;
+  /** People spec Part 7: a plain bill with no loan answer can be split. Missing from an older server. */
+  canSplit?: boolean;
+  /** What the parts of this bill's split count, together; 0 when it isn't split. Missing from an older server. */
+  splitTotal?: number;
+}
+
+export type SplitMode = 'EQUAL' | 'AMOUNT' | 'PARTS';
+/** One payment toward a part: a credit, or cash (creditId null) dated the day it was marked. */
+export interface PartPayment {
+  paymentId: string;
+  creditId: string | null;
+  date: string;
+  amount: number;
+}
+/** One person's part of a split bill: what it counts now, what is paid, what is left. */
+export interface SplitPart {
+  partId: string;
+  personKey: string;
+  label: string;
+  amount: number;
+  parts: number | null;
+  counted: number;
+  paid: number;
+  left: number;
+  letGo: boolean;
+  payments: PartPayment[];
+}
+/** A bill's split. mode null: not split yet. available: what the parts may take (the bill less shares
+ *  the user linked to it). */
+export interface BillSplit {
+  billId: string;
+  billAmount: number;
+  available: number;
+  mode: SplitMode | null;
+  userParts: number | null;
+  yourShare: number;
+  parts: SplitPart[];
+  canSplit: boolean;
+  cannotSplitReason: string | null;
+}
+/** One row sent on Save: an existing part (partId), one of the user's people (personKey), or someone
+ *  new (newName). amount for By amount, parts for By parts. */
+export interface SplitPartRequest {
+  partId?: string;
+  personKey?: string;
+  newName?: string;
+  amount?: number;
+  parts?: number;
+}
+export interface SplitRequest {
+  mode: SplitMode;
+  userParts?: number;
+  parts: SplitPartRequest[];
+}
+/** Money in that could have paid a part; samePerson: it came from the part's own person. */
+export interface PartCredit {
+  creditId: string;
+  label: string;
+  date: string;
+  remaining: number;
+  samePerson: boolean;
 }
 
 /** One person an unclear payment can be said to be. typed: typed in by name, with no payment of their own. */
@@ -1415,7 +1479,13 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<WhoseCandidate, GeneratedSchemas['WhoseCandidate']>,
   FieldsOf<Linkable, GeneratedSchemas['LinkableDto']>,
   FieldsOf<SpendingAdjustments, GeneratedSchemas['SpendingAdjustmentsDto']>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+  FieldsOf<PartPayment, GeneratedSchemas['PartPaymentDto']>,
+  FieldsOf<SplitPart, GeneratedSchemas['PartDto']>,
+  FieldsOf<BillSplit, GeneratedSchemas['SplitDto']>,
+  FieldsOf<SplitPartRequest, GeneratedSchemas['PartRequest']>,
+  FieldsOf<SplitRequest, GeneratedSchemas['SplitRequest']>,
+  FieldsOf<PartCredit, GeneratedSchemas['PartCreditDto']>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
@@ -1498,6 +1568,29 @@ export const peopleApi = {
   /** "Not their payment": unclear again. Refused while a loan answer is on it. */
   clearPerson: (txnId: string) =>
     api.delete<PaymentPeople>(`/people/transactions/${txnId}/person`).then((r) => r.data),
+  /** People spec Part 7: a bill's split (mode null when it isn't split yet). */
+  billSplit: (billId: string) =>
+    api.get<BillSplit>(`/people/bills/${billId}/split`).then((r) => r.data),
+  /** Saves the split, replacing its parts; a part kept by partId keeps its payments. */
+  saveBillSplit: (billId: string, req: SplitRequest) =>
+    api.put<BillSplit>(`/people/bills/${billId}/split`, req).then((r) => r.data),
+  undoBillSplit: (billId: string) =>
+    api.delete<void>(`/people/bills/${billId}/split`).then(() => undefined),
+  /** The user's people a bill can be split with, newest first; q narrows by name. */
+  splitCandidates: (q: string | null) =>
+    api.get<WhoseCandidate[]>('/people/split-candidates', { params: { q: q || undefined } }).then((r) => r.data),
+  /** Money in that could have paid this part, its own person first. */
+  partCredits: (partId: string) =>
+    api.get<PartCredit[]>(`/people/split-parts/${partId}/credits`).then((r) => r.data),
+  /** Marks a part paid: by a credit (creditId) or in cash (creditId null, amount required). */
+  payPart: (partId: string, payment: { creditId: string | null; amount?: number }) =>
+    api.post<BillSplit>(`/people/split-parts/${partId}/payments`, payment).then((r) => r.data),
+  unpayPart: (paymentId: string) =>
+    api.delete<BillSplit>(`/people/split-payments/${paymentId}`).then((r) => r.data),
+  letPartGo: (partId: string) =>
+    api.post<BillSplit>(`/people/split-parts/${partId}/let-go`).then((r) => r.data),
+  undoLetPartGo: (partId: string) =>
+    api.delete<BillSplit>(`/people/split-parts/${partId}/let-go`).then((r) => r.data),
   person: (personKey: string) =>
     api.get<PersonDetail>('/people/person', { params: { key: personKey } }).then((r) => r.data),
   /** Who they are to the user (relationships spec §5); null clears the tag. A service tag also files
