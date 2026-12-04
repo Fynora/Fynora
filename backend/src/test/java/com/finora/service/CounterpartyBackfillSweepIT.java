@@ -424,6 +424,22 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aRelationshipFilingFollowsItsPayment() {
+        UUID moved = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF103", "name:old sunil");
+        UUID category = newCategory("Household help");
+        UUID filing = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO person_relationship_filings (id, batch_id, user_id, person_key, relationship, "
+                        + "txn_id, category_id, before_category_manually_set, before_needs_category_review) "
+                        + "VALUES (?, ?, ?, ?, 'COOK', ?, ?, false, false)",
+                filing, UUID.randomUUID(), userId, "name:old sunil", moved, category);
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT person_key FROM person_relationship_filings WHERE id = ?",
+                String.class, filing)).isEqualTo("vpa:sampleuser");
+    }
+
+    @Test
     void aDeletedRowDoesNotHoldTheOldKey_andSplitRulesMoveBothTheirKeys() {
         seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF101", "name:old sunil");
         UUID deleted = seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF102", "name:old sunil");

@@ -37,6 +37,10 @@ class PayeeKeyReadersGuardTest {
             Map.entry("people/PeopleService.java", Side.MAPS),
             Map.entry("people/PeopleSuggestions.java", Side.MAPS),
             Map.entry("people/PersonNames.java", Side.MAPS),
+            // Relationship tags: a joined person is filed, tagged and put back as one.
+            Map.entry("people/PersonRelationshipFilingService.java", Side.MAPS),
+            Map.entry("people/PersonServiceTags.java", Side.MAPS),
+            Map.entry("transactions/TransactionExplanationService.java", Side.MAPS),
             Map.entry("service/RecurringService.java", Side.MAPS),
             // Read a name through PersonNames.namesFor, which gives every spelling the joined name.
             Map.entry("service/InsightsService.java", Side.BANK_KEY),

@@ -33,6 +33,7 @@ class TransactionExplanationServiceTest {
     private CategoryRuleRepository categoryRuleRepository;
     private MerchantRepository merchantRepository;
     private CategoryRepository categoryRepository;
+    private com.finora.people.PersonServiceTags personServiceTags;
     private TransactionExplanationService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -44,8 +45,11 @@ class TransactionExplanationServiceTest {
         categoryRuleRepository = mock(CategoryRuleRepository.class);
         merchantRepository = mock(MerchantRepository.class);
         categoryRepository = mock(CategoryRepository.class);
+        // Unstubbed: serviceTagFor() answers Optional.empty(), so no payee is tagged.
+        personServiceTags = mock(com.finora.people.PersonServiceTags.class);
         service = new TransactionExplanationService(
-                transactionRepository, categoryRuleRepository, merchantRepository, categoryRepository);
+                transactionRepository, categoryRuleRepository, merchantRepository, categoryRepository, personServiceTags,
+                mock(com.finora.repository.PersonRelationshipFilingRepository.class));
     }
 
     @Test
@@ -208,6 +212,42 @@ class TransactionExplanationServiceTest {
         TransactionExplanationDto result = service.explain(userId, txnId);
 
         assertThat(result.summary()).contains("\"Swiggy\"");
+    }
+
+    /** Relationships spec §5.6: the tag step labels its answer LEARNED_PATTERN; the panel must say the
+     *  tag did it, not that the customer filed this payee that way before. */
+    @Test
+    void aPaymentFiledByAServiceTagSaysSo() {
+        Transaction t = taggedCookPayment("Household help");
+        when(personServiceTags.serviceTagFor(userId, "vpa:samplecook", Transaction.Type.EXPENSE))
+                .thenReturn(Optional.of(com.finora.people.PersonRelationship.COOK));
+
+        TransactionExplanationDto result = service.explain(userId, txnId);
+
+        assertThat(result.decisionSource()).isEqualTo("LEARNED_PATTERN");
+        assertThat(result.summary()).isEqualTo("Filed as Household help because you tagged this person as Cook.");
+        assertThat(result.evidence()).containsExactly("Change or remove the tag on their page in People.");
+    }
+
+    @Test
+    void aTagForAnotherCategoryDoesNotClaimThePayment() {
+        taggedCookPayment("Groceries");
+        when(personServiceTags.serviceTagFor(userId, "vpa:samplecook", Transaction.Type.EXPENSE))
+                .thenReturn(Optional.of(com.finora.people.PersonRelationship.COOK));
+
+        assertThat(service.explain(userId, txnId).summary()).startsWith("Categorized based on how you've categorized");
+    }
+
+    private Transaction taggedCookPayment(String categoryName) {
+        Transaction t = transaction(Transaction.DecisionSource.LEARNED_PATTERN, null, Transaction.Source.CSV_IMPORT);
+        t.setMerchantId(UUID.randomUUID());
+        t.setTxnType(Transaction.Type.EXPENSE);
+        t.setCounterpartyKey("vpa:samplecook");
+        com.finora.entity.Category category = new com.finora.entity.Category();
+        category.setName(categoryName);
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+        when(categoryRepository.findById(t.getCategoryId())).thenReturn(Optional.of(category));
+        return t;
     }
 
     @Test

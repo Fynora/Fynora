@@ -61,6 +61,8 @@ public class PeopleService {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.finora.repository.CategoryRuleRepository categoryRules;
     private final PersonNames personNames;
+    private final PersonRelationshipFilingService relationshipFiling;
+    private final com.finora.service.AuditService audit;
 
     public PeopleService(ShareLinkRepository shareLinks, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
                          PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
@@ -69,7 +71,8 @@ public class PeopleService {
                          com.finora.repository.AccountRepository accounts, com.finora.repository.UserRepository users,
                          com.finora.repository.InsightAcknowledgementRepository acknowledgements,
                          org.springframework.jdbc.core.JdbcTemplate jdbc,
-                         com.finora.repository.CategoryRuleRepository categoryRules, PersonNames personNames) {
+                         com.finora.repository.CategoryRuleRepository categoryRules, PersonNames personNames,
+                         PersonRelationshipFilingService relationshipFiling, com.finora.service.AuditService audit) {
         this.shareLinks = shareLinks;
         this.splitRules = splitRules;
         this.loanEntries = loanEntries;
@@ -85,6 +88,8 @@ public class PeopleService {
         this.jdbc = jdbc;
         this.categoryRules = categoryRules;
         this.personNames = personNames;
+        this.relationshipFiling = relationshipFiling;
+        this.audit = audit;
     }
 
     /**
@@ -466,11 +471,12 @@ public class PeopleService {
         Map<String, PeopleLedger.Balance> balances = ledgers.forUser(userId).balances();
         if (balances.isEmpty()) return List.of();
         Set<String> family = familyKeys(userId);
+        Map<String, PersonRelationship> tags = relationships(userId);
         Map<String, String> labels = labels(userId, balances.keySet());
         return balances.values().stream()
                 .sorted(Comparator.comparing(PeopleLedger.Balance::owedToUser).reversed())
                 .map(b -> new PeopleDtos.PersonDto(b.personKey(), labels.getOrDefault(b.personKey(), "Unknown"),
-                        b.owedToUser(), b.since(), family.contains(b.personKey())))
+                        b.owedToUser(), b.since(), family.contains(b.personKey()), tags.get(b.personKey())))
                 .toList();
     }
 
@@ -514,7 +520,7 @@ public class PeopleService {
         return new PeopleDtos.PersonDetailDto(personKey, labels(userId, Set.of(personKey)).getOrDefault(personKey, "Unknown"),
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
                 familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null,
-                newestPayment(userId, personKey), openItems(ledger, personKey));
+                newestPayment(userId, personKey), openItems(ledger, personKey), relationshipOf(userId, personKey));
     }
 
     /** The longest note a summary line carries: past it, the note is cut and ends in an ellipsis. */
@@ -612,10 +618,106 @@ public class PeopleService {
             LoanEntry.Direction.LENT, LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED, LoanEntry.Direction.REPAID);
 
     @Transactional
-    public void setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
+    public PeopleDtos.PersonSettingsResponse setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
         oneWriteAtATime(userId);
-        // A joined person is one person: the switch is set for every spelling of them.
-        for (String k : joins(userId).keysOf(req.personKey())) personSettings.upsert(userId, k, req.family());
+        if (req.relationship() != null) {
+            if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+            PersonRelationship previous = relationshipOf(userId, req.personKey());
+            setRelationship(userId, req.personKey(), req.relationship());
+            PersonRelationshipFilingService.Filed filed = relationshipFiling.file(userId, req.personKey(), req.relationship());
+            // No person key, name or amount: the tags and a count only.
+            Map<String, Object> details = new HashMap<>();
+            details.put("relationship", req.relationship().name());
+            details.put("previousRelationship", previous == null ? "NONE" : previous.name());
+            details.put("filed", filed.count());
+            audit.record(userId, "PERSON_RELATIONSHIP_SET", "PersonSetting", null, details);
+            return new PeopleDtos.PersonSettingsResponse(filed.count(), filed.undoId());
+        } else if (Boolean.TRUE.equals(req.clearRelationship())) {
+            setRelationship(userId, req.personKey(), null);
+        } else if (req.family() != null) {
+            // The Family switch as apps sent it before tags (design §5.3).
+            PersonRelationship current = relationshipOf(userId, req.personKey());
+            if (req.family()) {
+                setRelationship(userId, req.personKey(),
+                        current != null && current.family() ? current : PersonRelationship.RELATIVE);
+            } else if (current != null && current.family()) {
+                setRelationship(userId, req.personKey(), null);
+            } else if (current == null) {
+                for (String k : joins(userId).keysOf(req.personKey())) personSettings.upsert(userId, k, false);
+            }
+        } else {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
+        return PeopleDtos.PersonSettingsResponse.NOTHING_FILED;
+    }
+
+    /** What saving {@code tag} on this person would re-file. Read-only. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.RelationshipPreviewDto relationshipPreview(UUID userId, String personKey, PersonRelationship tag) {
+        if (!CounterpartyIdentity.identifiesOnePayee(personKey)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        return relationshipFiling.preview(userId, personKey, tag);
+    }
+
+    /**
+     * The snackbar's Undo after saving a tag (spec §5.4): puts back the payments that save filed and
+     * the tag the person had before, family kept in step, without filing anything again.
+     */
+    @Transactional
+    public PeopleDtos.RelationshipUndoDto undoRelationship(UUID userId, PeopleDtos.RelationshipUndoRequest req) {
+        if (!CounterpartyIdentity.identifiesOnePayee(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        oneWriteAtATime(userId);
+        // A stale Undo (the tag changed again since that save) would put back rows the later tag
+        // moved and wipe the later tag: it does nothing instead. The tag the save set says so even
+        // when the save filed nothing or this Undo was already used (no records left to ask).
+        PersonRelationship current = relationshipOf(userId, req.personKey());
+        java.util.Optional<String> undone = relationshipFiling.tagOfSave(userId, req.personKey(), req.undoId());
+        if (current != req.relationship() || (undone.isPresent() && !undone.get().equals(current.name()))) {
+            return new PeopleDtos.RelationshipUndoDto(0);
+        }
+        int restored = relationshipFiling.undo(userId, req.personKey(), req.undoId());
+        setRelationship(userId, req.personKey(), req.previousRelationship());
+        Map<String, Object> details = new HashMap<>();
+        details.put("relationship", req.previousRelationship() == null ? "NONE" : req.previousRelationship().name());
+        details.put("restored", restored);
+        audit.record(userId, "PERSON_RELATIONSHIP_UNDONE", "PersonSetting", null, details);
+        return new PeopleDtos.RelationshipUndoDto(restored);
+    }
+
+    /** A joined person is one person: the tag is set for every spelling of them, as the Family
+     *  switch is, so categorising any spelling's payment finds it. */
+    private void setRelationship(UUID userId, String personKey, PersonRelationship tag) {
+        for (String k : joins(userId).keysOf(personKey)) {
+            personSettings.upsertRelationship(userId, k, tag == null ? null : tag.name(), tag != null && tag.family());
+        }
+    }
+
+    /** The tag on one person, the group's main spelling first; null for none. */
+    PersonRelationship relationshipOf(UUID userId, String personKey) {
+        for (String k : joins(userId).keysOf(personKey)) {
+            PersonRelationship r = personSettings.findByUserIdAndPersonKey(userId, k)
+                    .map(s -> PersonRelationship.ofStored(s.getRelationship())).orElse(null);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    /** Each tagged person's tag, under every spelling of a joined person (the main spelling's tag
+     *  first, as {@link #relationshipOf}). */
+    private Map<String, PersonRelationship> relationships(UUID userId) {
+        Map<String, PersonRelationship> own = new HashMap<>();
+        for (PersonSetting s : personSettings.findByUserId(userId)) {
+            PersonRelationship r = PersonRelationship.ofStored(s.getRelationship());
+            if (r != null) own.put(s.getPersonKey(), r);
+        }
+        com.finora.util.PayeeJoins joins = joins(userId);
+        if (joins.isEmpty()) return own;
+        Map<String, PersonRelationship> out = new HashMap<>(own);
+        for (String tagged : own.keySet()) {
+            Set<String> group = joins.keysOf(tagged);
+            PersonRelationship first = group.stream().map(own::get).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            for (String k : group) out.put(k, first);
+        }
+        return out;
     }
 
     /** Part 8: the name to call someone. Blank or null goes back to the bank's. */
