@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { divideByParts, divideEqually, exactRupees, partsFit } from './splitMath';
+import { divideByParts, divideEqually, partsFit } from './splitMath';
 
 // The same cases as the server's BillSplitServiceTest#divide: the apps preview what Save will store.
 describe('divideByParts', () => {
@@ -40,17 +40,5 @@ describe('partsFit', () => {
 
   it('leaves the rest as the user\'s', () => {
     expect(partsFit(3000, [1000, 0.01])).toEqual({ total: 1000.01, over: 0, yours: 1999.99 });
-  });
-});
-
-describe('exactRupees', () => {
-  it.each([
-    [1000, '₹1,000'],
-    [100000, '₹1,00,000'],
-    [1000.5, '₹1,000.50'],
-    [333.33, '₹333.33'],
-    [0.01, '₹0.01'],
-  ])('%s reads %s', (n, text) => {
-    expect(exactRupees(n)).toBe(text);
   });
 });

@@ -29,11 +29,3 @@ export function partsFit(available: number, amounts: number[]): { total: number;
   return { total: toRupees(total), over: toRupees(Math.max(0, total - cap)), yours: toRupees(Math.max(0, cap - total)) };
 }
 
-/** ₹1,000 or ₹1,000.50, as the server words it (BillSplitService.rupees): Indian grouping, the paise
- *  only when there are any. A split's parts are exact, so unlike a list's figures they aren't rounded. */
-export function exactRupees(n: number): string {
-  const paise = Math.abs(toPaise(n));
-  const whole = Math.floor(paise / 100).toLocaleString('en-IN');
-  const rest = paise % 100;
-  return (n < 0 ? '-₹' : '₹') + whole + (rest ? `.${String(rest).padStart(2, '0')}` : '');
-}

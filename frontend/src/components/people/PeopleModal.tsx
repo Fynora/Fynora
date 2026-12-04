@@ -5,7 +5,7 @@ import { peopleApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, rupees, serverMessage } from '../../lib/people';
-import { exactRupees } from '../../lib/splitMath';
+import { exactRupees } from '../../lib/shareAmount';
 import type { Transaction } from '../../types';
 import { SplitBillModal } from './SplitBillModal';
 import { WhosePicker } from './WhosePicker';

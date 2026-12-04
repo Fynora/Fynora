@@ -5,7 +5,8 @@ import { peopleApi, type BillSplit, type SplitMode, type SplitPart, type SplitRe
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, serverMessage } from '../../lib/people';
-import { divideByParts, divideEqually, exactRupees, partsFit } from '../../lib/splitMath';
+import { amountText, exactRupees, readShareAmount } from '../../lib/shareAmount';
+import { divideByParts, divideEqually, partsFit } from '../../lib/splitMath';
 import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
 
@@ -32,10 +33,11 @@ interface Row {
   parts: number;
 }
 
-/** An amount as an input shows it: 400, or 333.33. */
-const amountText = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(2));
-/** A typed amount in rupees, or NaN when it isn't one (more than two places after the point included). */
-const typedAmount = (text: string): number => (/^\d+(\.\d{1,2})?$/.test(text.trim()) ? Number(text.trim()) : NaN);
+/** A typed amount in rupees, read as the share field reads one (1,000 and 1000.50 included), or NaN. */
+const typedAmount = (text: string): number => {
+  const read = readShareAmount(text, Number.MAX_SAFE_INTEGER / 100);
+  return read.ok ? read.amount : NaN;
+};
 
 function rowsOf(split: BillSplit): Row[] {
   return split.parts.map((p) => ({
