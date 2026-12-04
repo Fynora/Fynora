@@ -7578,6 +7578,8 @@ export interface components {
             left?: number;
             letGo?: boolean;
             payments?: components["schemas"]["PartPaymentDto"][];
+            cashOnPersonPage?: number;
+            letGoOnPersonPage?: number;
         };
         PartPaymentDto: {
             /** Format: uuid */

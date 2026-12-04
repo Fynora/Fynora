@@ -35,7 +35,7 @@ const splitInTwo: BillSplit = {
   ...notSplit, mode: 'EQUAL', userParts: 1, yourShare: 12000,
   parts: ['Flatmate A', 'Flatmate B'].map((label, i) => ({
     partId: `p-${i}`, personKey: `name:${label}`, label, amount: 12000, parts: null, counted: 12000, paid: 0, left: 12000,
-    letGo: false, payments: [],
+    letGo: false, payments: [], cashOnPersonPage: 0, letGoOnPersonPage: 0,
   })),
 };
 

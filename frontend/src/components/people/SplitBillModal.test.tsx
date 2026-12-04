@@ -38,7 +38,7 @@ function notSplit(overrides: Partial<BillSplit> = {}): BillSplit {
 }
 const part = (overrides: Partial<SplitPart> = {}): SplitPart => ({
   partId: 'p-a', personKey: 'vpa:friend.a', label: 'Friend A', amount: 400, parts: null, counted: 400, paid: 0, left: 400,
-  letGo: false, payments: [], ...overrides,
+  letGo: false, payments: [], cashOnPersonPage: 0, letGoOnPersonPage: 0, ...overrides,
 });
 const splitWith = (parts: SplitPart[], overrides: Partial<BillSplit> = {}): BillSplit =>
   notSplit({ mode: 'AMOUNT', userParts: 1, parts, yourShare: 1000 - parts.reduce((a, p) => a + p.counted, 0), ...overrides });
@@ -188,6 +188,21 @@ describe('SplitBillModal', () => {
     await userEvent.click(within(row('Friend A')).getByRole('button', { name: 'Let go' }));
     expect(letPartGo).toHaveBeenCalledWith('p-a');
     expect(await within(row('Friend A')).findByText('let go')).toBeInTheDocument();
+  });
+
+  it('shows cash and let go marked on the person page, with no Undo here', async () => {
+    billSplit.mockResolvedValue(splitWith([
+      part({ paid: 150, left: 250, cashOnPersonPage: 150 }),
+      part({ partId: 'p-b', personKey: 'vpa:friend.b', label: 'Friend B', amount: 300, counted: 300, paid: 0, left: 0, letGoOnPersonPage: 300 }),
+    ]));
+    show();
+    const a = await screen.findByRole('group', { name: 'Friend A' });
+    expect(await within(a).findByText('₹250 left')).toBeInTheDocument();
+    expect(within(a).getByText('₹150 in cash, marked on their page')).toBeInTheDocument();
+    expect(within(a).getByRole('button', { name: 'Mark paid' })).toBeInTheDocument();
+    expect(within(row('Friend B')).getByText('let go')).toBeInTheDocument();
+    expect(within(row('Friend B')).getByText('₹300 let go on their page')).toBeInTheDocument();
+    expect(within(row('Friend B')).queryByRole('button', { name: /Undo/ })).toBeNull();
   });
 
   it('asks before undoing the split, then undoes it', async () => {

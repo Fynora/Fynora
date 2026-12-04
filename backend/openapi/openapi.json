@@ -17633,6 +17633,12 @@
                         "items": {
                             "$ref": "#/components/schemas/PartPaymentDto"
                         }
+                    },
+                    "cashOnPersonPage": {
+                        "type": "number"
+                    },
+                    "letGoOnPersonPage": {
+                        "type": "number"
                     }
                 }
             },

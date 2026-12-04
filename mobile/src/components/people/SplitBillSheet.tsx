@@ -59,6 +59,7 @@ function rowsOf(split: BillSplit): Row[] {
 /** Where a saved part stands: the chip's words, and the sentence a screen reader says. */
 function status(p: SplitPart): { chip: string; sentence: string } {
   if (p.letGo) return { chip: 'let go', sentence: `You let ${p.label}'s part go.` };
+  if (p.left <= 0 && p.letGoOnPersonPage > 0) return { chip: 'let go', sentence: `You let ${p.label}'s part go.` };
   if (p.left <= 0) return { chip: 'paid ✓', sentence: `${p.label} has paid their part.` };
   if (p.paid > 0) return { chip: `${exactRupees(p.left)} left`, sentence: `${p.label} has ${exactRupees(p.left)} left to pay.` };
   return { chip: 'waiting', sentence: `${p.label} hasn't paid yet.` };
@@ -397,6 +398,16 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
           </View>
         );
       })}
+      {part.cashOnPersonPage > 0 && (
+        <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+          {`${exactRupees(part.cashOnPersonPage)} in cash, marked on their page`}
+        </Text>
+      )}
+      {part.letGoOnPersonPage > 0 && (
+        <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+          {`${exactRupees(part.letGoOnPersonPage)} let go on their page`}
+        </Text>
+      )}
       {part.letGo ? (
         <View style={styles.row}>{link('Undo let go', () => write(() => peopleApi.undoLetPartGo(part.partId), 'Let go undone.'))}</View>
       ) : part.left > 0 && !paying ? (

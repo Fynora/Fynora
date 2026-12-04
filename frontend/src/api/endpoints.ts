@@ -1399,6 +1399,10 @@ export interface SplitPart {
   left: number;
   letGo: boolean;
   payments: PartPayment[];
+  /** Cash marked on the person page that reached this part (older loans take it first). */
+  cashOnPersonPage: number;
+  /** What the user let go on the person page that reached this part. */
+  letGoOnPersonPage: number;
 }
 /** A bill's split. mode null: not split yet. available: what the parts may take (the bill less shares
  *  the user linked to it). */

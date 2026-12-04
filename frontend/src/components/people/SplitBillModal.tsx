@@ -48,6 +48,7 @@ function rowsOf(split: BillSplit): Row[] {
 /** Where a saved part stands, in the words of the approved mockup. */
 function status(p: SplitPart): string {
   if (p.letGo) return 'let go';
+  if (p.left <= 0 && p.letGoOnPersonPage > 0) return 'let go';
   if (p.left <= 0) return 'paid ✓';
   if (p.paid > 0) return `${exactRupees(p.left)} left`;
   return 'waiting';
@@ -337,6 +338,12 @@ function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write 
           </div>
         );
       })}
+      {part.cashOnPersonPage > 0 && (
+        <p className="text-xs text-muted">{`${exactRupees(part.cashOnPersonPage)} in cash, marked on their page`}</p>
+      )}
+      {part.letGoOnPersonPage > 0 && (
+        <p className="text-xs text-muted">{`${exactRupees(part.letGoOnPersonPage)} let go on their page`}</p>
+      )}
       {part.letGo ? (
         <button type="button" disabled={busy} className={link} onClick={() => write(() => peopleApi.undoLetPartGo(part.partId))}>
           Undo let go
