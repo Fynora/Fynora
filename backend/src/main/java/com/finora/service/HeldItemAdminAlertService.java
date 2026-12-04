@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -292,11 +294,13 @@ public class HeldItemAdminAlertService {
                 + "<ul>"
                 + "<li><strong>Made by:</strong> " + escape(madeBy) + "</li>"
                 + "<li><strong>When:</strong> " + escape(formatTimestamp(event.copiedAt())) + "</li>"
-                + "<li><strong>Upload:</strong> " + escape(event.reference()) + "</li>"
+                + "<li><strong>Upload:</strong> <a href=\"" + adminLink("/import-trace", "ref", event.reference())
+                        + "\">" + escape(event.reference()) + "</a></li>"
                 + "<li><strong>Layout:</strong> " + escape(event.fingerprint()) + "</li>"
                 + "<li><strong>Reason:</strong> " + escape(event.reason()) + "</li>"
                 + "</ul>"
-                + "<p><a href=\"" + adminBaseUrl() + "/layout-intelligence\">Open Layout Intelligence</a></p>";
+                + "<p><a href=\"" + adminLink("/layout-intelligence", "layout", event.fingerprint())
+                        + "\">Open this layout in Layout Intelligence</a></p>";
         List<User> superAdmins = userRepository.findActiveUsersWithRole(User.SUPER_ADMIN_ROLE, User.STATUS_ACTIVE);
         if (superAdmins.isEmpty()) {
             log.warn("No active Super Admin -- no blanked-copy alert sent for upload {}", event.reference());
@@ -442,6 +446,13 @@ public class HeldItemAdminAlertService {
      *  HoldDecision.summary()}) -- not raw customer input -- but a filename IS attacker-chosen
      *  (see {@code StatementUpload}'s own doc comment), so escaping every field uniformly costs
      *  nothing and removes any doubt about which ones need it. */
+    /** An admin page opened on one thing; see LayoutReviewAlertService.adminLink. A null value
+     *  links to the page itself. */
+    private String adminLink(String path, String param, String value) {
+        if (value == null || value.isBlank()) return escape(adminBaseUrl() + path);
+        return escape(adminBaseUrl() + path + "?" + param + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+    }
+
     private static String escape(String value) {
         return value == null ? "" : HtmlUtils.htmlEscape(value);
     }

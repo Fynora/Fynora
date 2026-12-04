@@ -49,6 +49,12 @@ public enum NotificationType {
     // never who. Fixed copy, templates seeded in V272. Keyed "IMPORT_OPENED_FOR_FIX_" + job id +
     // the India date, so a second opening the same day sends nothing new.
     IMPORT_STATEMENT_OPENED_FOR_FIX,
+    // Sent when an admin asks a customer stuck on an upload to send the statement again -- see
+    // StuckCustomerResendService. EMAIL only, category FINANCIAL, support@ sender; the email is
+    // built from ResendRequestEmail, the template row (V352) is what the outbox stores. Params:
+    // firstName (may be absent) and failedOn (ISO date). Keyed "IMPORT_RESEND_REQUEST_" + the
+    // request's id, so each request the service allowed sends exactly one email.
+    IMPORT_RESEND_REQUESTED,
     // Referral milestone rewards (design spec at docs/superpowers/specs/
     // 2026-09-14-referral-milestone-rewards-design.md). Template rows for all three, per channel,
     // were seeded in V207 alongside this addition -- see this enum's own class comment on why

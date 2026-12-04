@@ -49,6 +49,9 @@ vi.mock('../api/endpoints', () => ({
   peopleApi: {
     billShares: vi.fn().mockResolvedValue([]),
     paymentPeople: vi.fn().mockRejectedValue(new Error('404')),
+    personOf: vi.fn(),
+    person: vi.fn(),
+    setRelationship: vi.fn(),
     link: vi.fn(), suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: vi.fn(),
     spendingAdjustments: vi.fn().mockResolvedValue({ notSpending: [], sharedByBill: {} }),
   },
@@ -111,8 +114,10 @@ function txn(overrides: Partial<Transaction> = {}): Transaction {
   };
 }
 
-function renderLedger(entry: string | { pathname: string; search?: string; state?: unknown } = '/') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderLedger(
+  entry: string | { pathname: string; search?: string; state?: unknown } = '/',
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
@@ -609,6 +614,30 @@ describe('Ledger — edit transaction category picker', () => {
       'txn-1',
       expect.objectContaining({ categoryName: 'Groceries', applyTo: 'SIMILAR' }),
     ));
+  });
+
+  // Relationships spec §5.6 (Sid 2026-12-03): a payment a service tag filed asks about the tag.
+  it('asks whether a tagged person still is what the tag says, and No takes it off and changes all', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 3, keptByUser: 0 });
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
+    vi.mocked(peopleApi.person).mockResolvedValue({
+      personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false,
+      timeline: [], rules: [], relationship: 'COOK',
+    });
+    vi.mocked(peopleApi.setRelationship).mockResolvedValue({ filed: 0, undoId: null });
+    renderLedger();
+
+    await pickGroceries(user);
+    await user.click(screen.getByRole('button', { name: /save changes/i }));
+    await user.click(await screen.findByRole('button', { name: 'No' }));
+
+    await waitFor(() => expect(transactionsApi.update).toHaveBeenCalledWith(
+      'txn-1',
+      expect.objectContaining({ categoryName: 'Groceries', applyTo: 'SIMILAR' }),
+    ));
+    expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
+    vi.mocked(peopleApi.personOf).mockReset();
   });
 
   it('does not save when the question is closed', async () => {
@@ -1584,6 +1613,7 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
   const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
 
   beforeEach(() => {
+    vi.mocked(peopleApi.personOf).mockReset().mockRejectedValue(new Error('404'));
     vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
       content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
     });
@@ -1602,7 +1632,7 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
     renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
 
     expect(await screen.findByText('Payments to RAVI K')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Show all payments' }));
+    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
 
     expect(screen.queryByText('Payments to RAVI K')).not.toBeInTheDocument();
     await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
@@ -1653,7 +1683,7 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
   it('the same See all clicked again after Show all payments narrows the list again', async () => {
     renderWithSeeAll();
     await userEvent.click(await screen.findByRole('button', { name: 'Test see all' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Show all payments' }));
+    await userEvent.click(await screen.findByRole('button', { name: "Show everyone's payments" }));
     await waitFor(() => expect(lastList()?.payeeOf).toBeUndefined());
 
     await userEvent.click(screen.getByRole('button', { name: 'Test see all' }));
@@ -1666,6 +1696,47 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
     renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K', incoming: true } });
 
     expect(await screen.findByText('Payments from RAVI K')).toBeInTheDocument();
+  });
+
+  // Back, or a reload, keeps the name the link was made with: from before a rename, or one taken back since.
+  it('shows what that person is called now, over the name in the link', async () => {
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
+
+    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
+    expect(peopleApi.personOf).toHaveBeenCalledWith(PAYEE_ROW);
+  });
+
+  it('keeps that name while another page of the list loads', async () => {
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
+    vi.mocked(transactionsApi.search).mockImplementation((r) => (r.page ?? 0) > 0 || r.after !== undefined
+      ? new Promise(() => {})
+      : Promise.resolve({ content: [txn({ personName: 'Bablu' })], page: 0, size: 10, totalElements: 14, totalPages: 2 }));
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
+    expect(await screen.findByText('Payments to Bablu')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+
+    await waitFor(() => expect(searched().some((r) => (r.page ?? 0) > 0 || r.after !== undefined)).toBe(true));
+    expect(screen.getByText('Payments to Bablu')).toBeInTheDocument();
+  });
+
+  it('keeps the name in the link when the person cannot be read', async () => {
+    vi.mocked(peopleApi.personOf).mockRejectedValue(new Error('422'));
+    renderLedger({ pathname: '/app/transactions', search: `?payee=${PAYEE_ROW}`, state: { payee: 'RAVI K' } });
+
+    await waitFor(() => expect(peopleApi.personOf).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Payments to RAVI K')).toBeInTheDocument();
+  });
+
+  it('does not ask when the link carried no name, or the list is everyone', async () => {
+    const first = renderLedger(`/app/transactions?payee=${PAYEE_ROW}`);
+    expect(await screen.findByText("One payee's payments")).toBeInTheDocument();
+    first.unmount();
+    renderLedger();
+    await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
+
+    expect(peopleApi.personOf).not.toHaveBeenCalled();
   });
 
   it('still says it is one payee when the link carried no name (a reload, a pasted link)', async () => {
@@ -1682,6 +1753,143 @@ describe("Ledger — Quick sort's See all (one payee)", () => {
 
     expect(screen.queryByText('Payments to RAVI K')).not.toBeInTheDocument();
     await waitFor(() => expect(searched()[searched().length - 1]?.payeeOf).toBeUndefined());
+  });
+});
+
+describe('Ledger — everything with one person (the person page)', () => {
+  const ROW = '5f0c1a2b-0000-4000-8000-000000000002';
+  const searched = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]);
+  const entry = { pathname: '/app/transactions', search: `?person=${ROW}`, state: { payee: 'RAVI K' } };
+
+  beforeEach(() => {
+    vi.mocked(peopleApi.personOf).mockReset().mockRejectedValue(new Error('404'));
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
+      content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1,
+    });
+    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+  });
+
+  it('asks only for that person, from the very first request, the totals included', async () => {
+    renderLedger(entry);
+
+    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
+    await waitFor(() => expect(searched().length).toBeGreaterThan(1));
+    expect(searched().every((r) => r.personOf === ROW && r.payeeOf === undefined)).toBe(true);
+  });
+
+  // Arriving from the person's page: their name was below the fold, under a question about someone else.
+  it('is the title of the page, with no question about anyone else above the list', async () => {
+    renderLedger(entry);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Payments with RAVI K' })).toBeInTheDocument();
+    expect(screen.getAllByText('Payments with RAVI K')).toHaveLength(1);
+    expect(screen.queryByTestId('quick-sort-card')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'See all waiting payments' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
+    expect(await screen.findByTestId('quick-sort-card')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /tells a story/ })).toBeInTheDocument();
+  });
+
+  it('is named by what the person is called now', async () => {
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:ravi', label: 'Bablu' });
+    renderLedger(entry);
+
+    expect(await screen.findByText('Payments with Bablu')).toBeInTheDocument();
+    expect(peopleApi.personOf).toHaveBeenCalledWith(ROW);
+  });
+
+  it('says it is one person when the link carried no name', async () => {
+    renderLedger(`/app/transactions?person=${ROW}`);
+
+    expect(await screen.findByText("One person's payments")).toBeInTheDocument();
+  });
+
+  it.each(["Show everyone's payments", 'Clear all filters'])('%s shows every payment again', async (name) => {
+    renderLedger(entry);
+    await screen.findByText('Payments with RAVI K');
+    await userEvent.click(name === 'Clear all filters' ? screen.getByTitle(name) : screen.getByRole('button', { name }));
+
+    expect(screen.queryByText('Payments with RAVI K')).not.toBeInTheDocument();
+    await waitFor(() => expect(searched()[searched().length - 1]?.personOf).toBeUndefined());
+  });
+
+  // Left in the address, the person came back on a reload, or on Back from someone's page.
+  it.each(["Show everyone's payments", 'Clear all filters'])('%s takes the person out of the address, and Back returns to them', async (name) => {
+    function Where() {
+      const l = useLocation();
+      const navigate = useNavigate();
+      return <button type="button" onClick={() => void navigate(-1)}>{`at ${l.pathname}${l.search}`}</button>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[entry]}><Where /><Ledger /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Payments with RAVI K');
+    await userEvent.click(name === 'Clear all filters' ? screen.getByTitle(name) : screen.getByRole('button', { name }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'at /app/transactions' }));
+    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
+    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ personOf: ROW }));
+  });
+
+  it('says that This Month still counts everyone', async () => {
+    renderLedger(entry);
+    await screen.findByText('Payments with RAVI K');
+    expect(await screen.findByText('This Month (everyone)')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: "Show everyone's payments" }));
+    expect(await screen.findByText('This Month')).toBeInTheDocument();
+  });
+
+  // The page stays mounted between its own links, so the list must follow the address: a search from
+  // the top bar that looked only inside one person would say a payment does not exist.
+  it.each([
+    ['a top-bar search', '/app/transactions?q=swiggy'],
+    ['the sidebar link', '/app/transactions'],
+  ])('%s leaves the person, and Back returns to them', async (_, to) => {
+    function Go() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => void navigate(to)}>go</button>
+          <button type="button" onClick={() => void navigate(-1)}>back</button>
+        </>
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[entry]}><Go /><Ledger /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Payments with RAVI K');
+    await userEvent.click(screen.getByRole('button', { name: 'go' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: "Show everyone's payments" })).not.toBeInTheDocument());
+    await waitFor(() => expect(searched()[searched().length - 1]?.personOf).toBeUndefined());
+    await userEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(await screen.findByText('Payments with RAVI K')).toBeInTheDocument();
+    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ personOf: ROW, keyword: undefined }));
+  });
+
+  it("a Quick sort See all from here leaves the person's list for the payee's", async () => {
+    function Go() {
+      const navigate = useNavigate();
+      return <button type="button" onClick={() => void navigate(`/app/transactions?payee=${ROW}`, { state: { payee: 'ASHA' } })}>go</button>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[entry]}><Go /><Ledger /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Payments with RAVI K');
+    await userEvent.click(screen.getByRole('button', { name: 'go' }));
+
+    expect(await screen.findByText('Payments to ASHA')).toBeInTheDocument();
+    await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ payeeOf: ROW }));
+    expect(searched()[searched().length - 1]?.personOf).toBeUndefined();
   });
 });
 

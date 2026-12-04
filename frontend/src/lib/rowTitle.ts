@@ -5,7 +5,7 @@
  * the web Ledger showed "sample landlord", and "dinner after balance entry" for a row typed
  * "Dinner after balance entry". Keep this file and the mobile one in step.
  */
-type TitleSource = { description?: string | null; merchant?: string | null };
+type TitleSource = { description?: string | null; merchant?: string | null; personName?: string | null };
 
 // A word is a run of the letters A to Z; an apostrophe between letters stays inside it, so
 // "DOMINO'S" is one word. Letters outside A to Z are left alone: statements print these names in
@@ -76,6 +76,9 @@ function printedTitle(description: string, merchant: string): string {
  * (docs/superpowers/specs/2026-10-11-mobile-transactions-redesign-design.md, "Row title").
  */
 export function rowTitle(t: TitleSource): string {
+  // People spec Part 8: the name the user gave the person on the other side, exactly as they typed it.
+  const given = (t.personName ?? '').trim();
+  if (given) return given;
   const description = (t.description ?? '').trim();
   const merchant = (t.merchant ?? '').trim();
   return softenCapitals(merchant ? printedTitle(description, merchant) : description || 'Transaction');

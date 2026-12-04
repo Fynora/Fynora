@@ -1,14 +1,26 @@
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, ScrollView, Share } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { peopleApi, type PersonDetail } from '../api/endpoints';
+import { payeeJoinsApi, peopleApi, type PersonDetail } from '../api/endpoints';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
+import { dismissCurrentAppAlert, getCurrentAppAlert } from '../lib/appAlert';
 import { PersonScreen } from './PersonScreen';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
-jest.mock('../api/endpoints', () => ({
-  peopleApi: { person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn() },
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ navigate: mockNavigate }),
 }));
+jest.mock('../api/endpoints', () => ({
+  peopleApi: {
+    person: jest.fn(), setRelationship: jest.fn(), relationshipPreview: jest.fn(), undoRelationship: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn(),
+    preferences: jest.fn(), setOwnUpiId: jest.fn(),
+  },
+  // Payee joins (2026-12-01): not offered here; PayeeJoinPicker.test.tsx covers it.
+  payeeJoinsApi: { view: jest.fn().mockResolvedValue({ joinsOffered: false, canJoin: false, joined: [] }) },
+}));
+jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 jest.mock('../lib/invalidateFinancialData', () => ({
   ...jest.requireActual('../lib/invalidateFinancialData'),
   invalidateFinancialData: jest.fn(),
@@ -16,10 +28,14 @@ jest.mock('../lib/invalidateFinancialData', () => ({
 jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
 
 const person = peopleApi.person as jest.Mock;
-const setFamily = peopleApi.setFamily as jest.Mock;
+const setRelationship = peopleApi.setRelationship as jest.Mock;
+const relationshipPreview = peopleApi.relationshipPreview as jest.Mock;
+const undoRelationship = peopleApi.undoRelationship as jest.Mock;
 const removeSplitRule = peopleApi.removeSplitRule as jest.Mock;
 const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 const settle = peopleApi.settle as jest.Mock;
+const renamePerson = peopleApi.renamePerson as jest.Mock;
+const preferences = peopleApi.preferences as jest.Mock;
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -44,11 +60,15 @@ function show(personKey = 'vpa:friend.k') {
 
 beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
-  setFamily.mockReset().mockResolvedValue(undefined);
+  setRelationship.mockReset().mockResolvedValue({ filed: 0, undoId: null });
+  relationshipPreview.mockReset().mockResolvedValue({ categoryName: 'Household help', willFile: 7, keptAsSet: 2 });
+  undoRelationship.mockReset().mockResolvedValue({ restored: 1 });
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   (invalidateFinancialData as jest.Mock).mockReset();
+  preferences.mockReset().mockResolvedValue({ ownUpiId: null });
 });
 
 describe('PersonScreen', () => {
@@ -101,13 +121,6 @@ describe('PersonScreen', () => {
     expect(await screen.findByText('Rent shares, every month')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Remove the Rent rule' }));
     await waitFor(() => expect(removeSplitRule).toHaveBeenCalledWith('r1'));
-    await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalled());
-  });
-
-  it('marks them family, which stops loan questions about them', async () => {
-    show();
-    fireEvent(await screen.findByLabelText('Family'), 'valueChange', true);
-    await waitFor(() => expect(setFamily).toHaveBeenCalledWith('vpa:friend.k', true));
     await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalled());
   });
 
@@ -210,3 +223,415 @@ describe('PersonScreen: settling up here, without waiting for Insights', () => {
   });
 });
 
+
+describe('PersonScreen: rename (people spec Part 8)', () => {
+  it('Rename opens a Name field with the current label, and Save stores what was typed and says so', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field.props.value).toBe('Friend K');
+    expect(field.props.maxLength).toBe(60);
+    fireEvent.changeText(field, 'Kiran');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Kiran'));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Name saved.'));
+    expect(invalidateFinancialData).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('Cancel closes the field without saving', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(renamePerson).not.toHaveBeenCalled();
+  });
+
+  it("while renamed, it shows the bank's name and offers to go back to it", async () => {
+    person.mockResolvedValue(detail({ label: 'Kiran', bankLabel: 'FRIEND K SAMPLE' }));
+    show();
+    expect(await screen.findByText('Kiran')).toBeTruthy();
+    expect(screen.getByText('Bank name: FRIEND K SAMPLE')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: "Use the bank's name" }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', null));
+  });
+
+  it('with no name given, there is no bank-name line', async () => {
+    show();
+    await screen.findByText('Friend K');
+    expect(screen.queryByText(/Bank name:/)).toBeNull();
+  });
+
+  it("a refused name shows the server's sentence and keeps the field open", async () => {
+    renamePerson.mockRejectedValue(Object.assign(new Error('refused'), {
+      isAxiosError: true, response: { status: 400, data: { message: 'Use up to 60 characters, all of them ones you can see.', errorCode: 'TXN_020' } },
+    }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Friend K bad');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeTruthy();
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+  });
+
+  it('a name being typed for one person never carries to the next', async () => {
+    person.mockImplementation(async (key: string) => detail({ personKey: key, label: key === 'vpa:two' ? 'Second P' : 'First P' }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const at = (personKey: string) => (
+      <QueryClientProvider client={client}>
+        <PersonScreen route={{ key: 'Person-1', name: 'Person' as const, params: { personKey } }} />
+      </QueryClientProvider>
+    );
+    const view = render(at('vpa:one'));
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Typed for one');
+    view.rerender(at('vpa:two'));
+    expect(await screen.findByText('Second P')).toBeTruthy();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('saving without a change sends nothing and says nothing', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), ' Friend K ');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(renamePerson).not.toHaveBeenCalled();
+  });
+
+  it("says it went back when the server kept the bank's name", async () => {
+    renamePerson.mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Friend K' });
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), '\u200B');
+    fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText("Back to the bank's name.")).toBeTruthy();
+  });
+
+  it('lets one tap reach Save and Cancel while the keyboard is open', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Rename' });
+    expect(screen.UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  it('never lets the keyboard correct a name', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Rename' }));
+    expect(screen.getByLabelText('Name').props).toMatchObject({ autoCorrect: false, spellCheck: false, autoCapitalize: 'words' });
+  });
+});
+
+describe('PersonScreen: show all payments (people spec Part 9)', () => {
+  it('opens Transactions on everything with this person', async () => {
+    person.mockResolvedValue(detail({ paymentTxnId: 'txn-9' }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Show all payments' }));
+
+    expect(mockNavigate).toHaveBeenCalledWith('Transactions', {
+      filters: { personOf: 'txn-9', payeeKey: 'vpa:friend.k', label: 'Payments with Friend K', nonce: expect.any(Number) },
+    });
+  });
+
+  it.each([null, undefined])('is not offered with no payment to show or by an older server (%s)', async (paymentTxnId) => {
+    person.mockResolvedValue(detail({ paymentTxnId }));
+    show();
+    expect(await screen.findByText('Friend K')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Show all payments' })).toBeNull();
+  });
+});
+
+describe('PersonScreen: share a summary (people spec Part 10)', () => {
+  const OPEN = [
+    { date: '2026-11-02', left: 700, original: 1000, kind: 'LENT' as const, note: 'dinner' },
+    { date: '2026-11-09', left: 500, original: 500, kind: 'LENT' as const, note: null },
+  ];
+  let share: jest.SpyInstance;
+  beforeEach(() => {
+    share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+  });
+  afterEach(() => share.mockRestore());
+  async function openAndShare() {
+    fireEvent.press(await screen.findByRole('button', { name: 'Share summary' }));
+    await screen.findByRole('header', { name: 'Share with Friend K' });
+    fireEvent.press(screen.getByRole('button', { name: 'Share' }));
+  }
+
+  it('shows the exact text first, and shares nothing until Share is pressed', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Share summary' }));
+    expect(await screen.findByRole('header', { name: 'Share with Friend K' })).toBeTruthy();
+    expect(screen.getByText(/₹700 left of ₹1,000 dinner on 2 Nov/)).toBeTruthy();
+    expect(screen.getByText('Your notes on these payments are in it. Check it before you send it.')).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Share with Friend K' })).not.toBeOnTheScreen());
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about notes when none are in it', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 500, openItems: [{ date: '2026-11-09', left: 500, original: 500, kind: 'LENT', note: null }] }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Share summary' }));
+    await screen.findByRole('header', { name: 'Share with Friend K' });
+    expect(screen.queryByText(/Your notes/)).toBeNull();
+  });
+
+  it('closes the preview once shared', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(screen.queryByRole('header', { name: 'Share with Friend K' })).not.toBeOnTheScreen());
+  });
+
+  it('shares what they owe, written to them, with the pay link to the saved UPI id', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledWith({
+      message: "Hi Friend, here's what's open between us: ₹700 left of ₹1,000 dinner on 2 Nov, ₹500 on 9 Nov. ₹1,200 in all.\n"
+        + 'Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=1200.00&cu=INR',
+    }));
+  });
+
+  it('with no UPI id saved, shares it without a link and never asks for one', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].message).not.toContain('upi://');
+    expect(screen.queryByLabelText('Your UPI id')).toBeNull();
+  });
+
+  it('when the user owes them, says so and never adds a pay link', async () => {
+    person.mockResolvedValue(detail({
+      owedToUser: -800, openItems: [{ date: '2026-11-04', left: 800, original: 800, kind: 'BORROWED', note: null }],
+    }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: "Hi Friend, here's what I owe you: ₹800 borrowed on 4 Nov." }));
+  });
+
+  it('still shares, without a link, when the saved UPI id cannot be read', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    preferences.mockRejectedValue(new Error('offline'));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].message).not.toContain('upi://');
+  });
+
+  it('is not offered when all is settled', async () => {
+    person.mockResolvedValueOnce(detail({ owedToUser: 0, timeline: [], openItems: [] }));
+    show();
+    expect(await screen.findByText('All settled')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share summary' })).toBeNull();
+  });
+
+  it('is not offered by an older server that leaves the open items out', async () => {
+    person.mockResolvedValueOnce(detail({ owedToUser: 500 }));
+    show();
+    expect(await screen.findByText('Owes you ₹500')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share summary' })).toBeNull();
+  });
+
+describe('PersonScreen, payee joins', () => {
+  it('offers "Same person as…" for their newest payment while the server offers joining', async () => {
+    (payeeJoinsApi.view as jest.Mock).mockResolvedValueOnce({ joinsOffered: true, canJoin: true, joined: [] });
+    person.mockResolvedValueOnce(detail({ paymentTxnId: 't9' }));
+    show();
+    expect(await screen.findByText('Same person as…')).toBeOnTheScreen();
+    expect(payeeJoinsApi.view).toHaveBeenCalledWith('t9');
+  });
+});
+});
+
+
+describe('PersonScreen, who they are to you', () => {
+  const picker = () => screen.findByRole('button', { name: 'Who is Friend K to you?' });
+  const shown = async () => (await picker()).props.accessibilityValue?.text;
+  const undoButton = () => screen.findByRole('button', { name: /^Undo$/ });
+
+  async function choose(label: string) {
+    fireEvent.press(await picker());
+    fireEvent.press(await screen.findByTestId(`option-${label}`));
+  }
+
+  /** The confirm "File them" asks, once the preview has come back. */
+  async function confirmShown() {
+    await waitFor(() => expect(getCurrentAppAlert()).toBeDefined());
+    return getCurrentAppAlert()!;
+  }
+
+  function press(text: string) {
+    const alert = getCurrentAppAlert()!;
+    const button = alert.buttons.find((b) => b.text === text)!;
+    dismissCurrentAppAlert();
+    button.onPress?.();
+  }
+
+  afterEach(() => {
+    while (getCurrentAppAlert()) dismissCurrentAppAlert();
+  });
+
+  it('shows the tag they have, and what it does', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COOK' }));
+    show();
+    expect(await shown()).toBe('Cook');
+    expect(screen.getByText('Payments to Friend K file as Household help.')).toBeTruthy();
+  });
+
+  it('shows Relative for someone marked family before tags', async () => {
+    person.mockResolvedValue(detail({ family: true }));
+    show();
+    expect(await shown()).toBe('Relative');
+    expect(screen.getByText('Money with family is never asked about as a loan.')).toBeTruthy();
+  });
+
+  it('shows None for someone with no tag', async () => {
+    show();
+    expect(await shown()).toBe('None');
+  });
+
+  it('lists the tags in their groups', async () => {
+    show();
+    fireEvent.press(await picker());
+    for (const group of ['Family', 'Shared money', 'Service', 'Other']) {
+      expect(await screen.findByRole('header', { name: group })).toBeTruthy();
+    }
+    expect(screen.getByTestId('option-None')).toBeTruthy();
+    expect(screen.getByTestId('option-Dhobi')).toBeTruthy();
+  });
+
+  it('asks before a service tag files their payments, then saves it and offers Undo', async () => {
+    setRelationship.mockResolvedValue({ filed: 7, undoId: 'u1' });
+    show();
+    await choose('Cook');
+    await waitFor(() => expect(relationshipPreview).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    const confirm = await confirmShown();
+    expect(confirm.title).toBe('File 7 payments to Friend K as Household help?');
+    expect(confirm.message).toBe('2 you set yourself stay as they are.');
+    expect(confirm.buttons.map((b) => b.text)).toEqual(['Cancel', 'File them']);
+    expect(setRelationship).not.toHaveBeenCalled();
+
+    press('File them');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+
+    fireEvent.press(await undoButton());
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: 'u1', relationship: 'COOK', previousRelationship: null,
+    }));
+    expect(await screen.findByText('Undone.')).toBeTruthy();
+  });
+
+  it('names one payment as one, and leaves out the line about payments set by hand when there are none', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Rent', willFile: 1, keptAsSet: 0 });
+    show();
+    await choose('Landlord');
+    const confirm = await confirmShown();
+    expect(confirm.title).toBe('File 1 payment to Friend K as Rent?');
+    expect(confirm.message).toBeUndefined();
+  });
+
+  it('saves a service tag straight away when it has nothing to file', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Household help', willFile: 0, keptAsSet: 1 });
+    show();
+    await choose('Maid');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'MAID'));
+    expect(getCurrentAppAlert()).toBeUndefined();
+  });
+
+  it('saves nothing when the confirm is cancelled, and shows the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Cook');
+    await confirmShown();
+    press('Cancel');
+    expect(setRelationship).not.toHaveBeenCalled();
+    expect(await shown()).toBe('Friend');
+  });
+
+  it('saves a family tag without asking, and Undo puts back the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Spouse');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    expect(relationshipPreview).not.toHaveBeenCalled();
+    expect(getCurrentAppAlert()).toBeUndefined();
+    expect(await shown()).toBe('Spouse');
+    fireEvent.press(await undoButton());
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: null, relationship: 'SPOUSE', previousRelationship: 'FRIEND',
+    }));
+  });
+
+  it('clears the tag with None, and Undo saves the tag they had again', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    show();
+    await choose('None');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', null));
+    fireEvent.press(await undoButton());
+    await waitFor(() => expect(setRelationship).toHaveBeenLastCalledWith('vpa:friend.k', 'COLLEAGUE'));
+    expect(undoRelationship).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the tag they have is picked again', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COOK' }));
+    show();
+    await choose('Cook');
+    expect(relationshipPreview).not.toHaveBeenCalled();
+    expect(setRelationship).not.toHaveBeenCalled();
+  });
+
+  it('says so when Undo finds the tag changed since, instead of claiming it undid it', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Spouse');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    // Changed on another device since: the server's Undo does nothing.
+    undoRelationship.mockResolvedValue({ restored: 0 });
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    fireEvent.press(await undoButton());
+    expect(await screen.findByText('Nothing to undo: who they are was changed since.')).toBeTruthy();
+    expect(screen.queryByText('Undone.')).toBeNull();
+  });
+
+  it('keeps the Undo of a save when the next tag is cancelled', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Spouse');
+    await undoButton();
+    await choose('Cook');
+    await confirmShown();
+    press('Cancel');
+    expect(await undoButton()).toBeTruthy();
+  });
+
+  it('says nothing more for a shared-money tag', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FLATMATE' }));
+    show();
+    expect(await shown()).toBe('Flatmate');
+    expect(screen.queryByText(/file as|never asked about/)).toBeNull();
+  });
+
+  it('keeps the page and says so when saving fails', async () => {
+    setRelationship.mockRejectedValue(new Error('offline'));
+    show();
+    await choose('Spouse');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(screen.queryByRole('button', { name: /^Undo$/ })).toBeNull();
+  });
+
+  it('says so when the preview cannot be read, and saves nothing', async () => {
+    relationshipPreview.mockRejectedValue(new Error('offline'));
+    show();
+    await choose('Cook');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(setRelationship).not.toHaveBeenCalled();
+  });
+});

@@ -69,6 +69,7 @@ class ChangeStampControllerIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.SplitRuleRepository splitRuleRepository;
     @Autowired private com.finora.repository.LoanEntryRepository loanEntryRepository;
     @Autowired private com.finora.repository.PersonSettingRepository personSettingRepository;
+    @Autowired private com.finora.repository.PaymentPersonRepository paymentPersonRepository;
 
     private User user;
     private Account account;
@@ -213,6 +214,27 @@ class ChangeStampControllerIT extends AbstractIntegrationTest {
 
         personSettingRepository.save(new com.finora.entity.PersonSetting(user.getId(), "vpa:friend.k", true));
         assertMovedOnly(afterEntry, stampOf(user), "transactions");
+    }
+
+    /** "Whose payment is this?" (people spec Part 5): choosing, changing or clearing who an unclear
+     *  payment was moves balances and the row's title without touching a transaction row. */
+    @Test
+    void movesOnlyTransactionsWhenWhosePaymentItIsIsChosenChangedOrCleared() {
+        Transaction unclear = newTransaction("UPI/CUT/500");
+        Map<String, String> before = stampOf(user);
+
+        com.finora.entity.PaymentPerson chosen = paymentPersonRepository.save(
+                new com.finora.entity.PaymentPerson(user.getId(), unclear.getId(), "vpa:friend.k"));
+        Map<String, String> afterChoice = stampOf(user);
+        assertMovedOnly(before, afterChoice, "transactions");
+
+        chosen.setPersonKey("manual:" + UUID.randomUUID());
+        paymentPersonRepository.save(chosen);
+        Map<String, String> afterChange = stampOf(user);
+        assertMovedOnly(afterChoice, afterChange, "transactions");
+
+        paymentPersonRepository.delete(chosen);
+        assertMovedOnly(afterChange, stampOf(user), "transactions");
     }
 
     @Test

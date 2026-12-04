@@ -63,6 +63,12 @@ public class DocumentContext {
         this.parser = parser;
     }
 
+    /** The header names recorded so far, in the order they were read, each once: the names
+     *  {@link #buildFingerprint()} hashes. */
+    public List<String> headerNames() {
+        return List.copyOf(headers);
+    }
+
     public void recordHeaders(List<String> headerNames) {
         for (String h : headerNames) {
             if (h != null && !h.isBlank() && !headers.contains(h)) headers.add(h);

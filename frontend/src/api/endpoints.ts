@@ -3,6 +3,7 @@ import { markActivity } from '../lib/idleSignOut';
 import type { SignupAttribution } from '../lib/signupAttribution';
 import { downloadBlob } from '../lib/download';
 import type { DiscardReason } from '../lib/discardReasons';
+import type { Relationship } from '../lib/relationships';
 import type { ConvertedStatement } from '../pages/converter/statementSheets';
 import type { components } from './generated-types';
 
@@ -220,6 +221,9 @@ export interface TransactionFilters {
   // A transaction id: only the payments to (or from) that row's payee that Quick sort's pattern line
   // counts -- what its "See all N in Transactions" opens, so the list holds exactly N rows.
   payeeOf?: string;
+  // A transaction id: every payment with that row's person, sent and received (the person page's
+  // "Show all payments").
+  personOf?: string;
 }
 
 // Mirrors the backend's com.finora.dto.PagedResponse<T> -- a real total, not just "however many
@@ -1272,6 +1276,20 @@ export interface PersonBalance {
   owedToUser: number;
   since: string | null;
   family: boolean;
+  /** Who they are to the user; null with no tag. An older server leaves it out. */
+  relationship?: Relationship | null;
+}
+/** What saving a tag did: payments a service tag filed, and the name of the save for Undo. */
+export interface RelationshipSaved {
+  filed: number;
+  undoId: string | null;
+}
+/** What a tag would do: its category (null for a tag that files nothing), the payments it would file,
+ *  and the ones the user set by hand, which stay as they are. */
+export interface RelationshipPreview {
+  categoryName: string | null;
+  willFile: number;
+  keptAsSet: number;
 }
 export type LoanDirection = 'LENT' | 'PAID_BACK' | 'BORROWED' | 'REPAID' | 'CASH_SETTLED' | 'LET_GO';
 export interface PersonTimelineItem {
@@ -1295,6 +1313,26 @@ export interface SplitRule {
 export interface PersonDetail extends PersonBalance {
   timeline: PersonTimelineItem[];
   rules: SplitRule[];
+  /** The bank's name for them while the user has given one (label is then the user's); null otherwise.
+   *  An older server leaves it out. */
+  bankLabel?: string | null;
+  /** Their newest payment, for the list of every payment with them; null with none. An older server
+   *  leaves it out, and would list everyone. */
+  paymentTxnId?: string | null;
+  /** What is still open with them, oldest first (people Part 10, the summary to share). An older
+   *  server leaves it out. */
+  openItems?: OpenItem[];
+}
+/** One thing still open with a person, on the side the balance is on. */
+export interface OpenItem {
+  date: string;
+  /** How much of it is still open. */
+  left: number;
+  /** The whole of it. */
+  original: number;
+  kind: LoanDirection;
+  /** The first line of the user's own note on its payment, at most 40 characters; null with none. */
+  note: string | null;
 }
 export interface BillShare {
   creditId: string;
@@ -1327,6 +1365,19 @@ export interface PaymentPeople {
   /** The person's balance: positive, they owe the user; negative, the user owes them. Missing from an
    *  older server. */
   owedToUser?: number;
+  /** People spec Part 5: the bank didn't say who this was with, so the user can say whose payment it
+   *  is ("Whose payment is this?"). Missing from an older server. */
+  canChoosePerson?: boolean | null;
+  /** The user said whose payment this is; Change and "Not their payment" undo it. */
+  personChosen?: boolean | null;
+}
+
+/** One person an unclear payment can be said to be. typed: typed in by name, with no payment of their own. */
+export interface WhoseCandidate {
+  personKey: string;
+  label: string;
+  latest: string | null;
+  typed: boolean;
 }
 
 /** A payment a share link can still take, and how much of it is left. */
@@ -1356,14 +1407,69 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<PersonTimelineItem, GeneratedSchemas['TimelineItem']>,
   FieldsOf<SplitRule, GeneratedSchemas['SplitRuleDto']>,
   FieldsOf<PersonDetail, GeneratedSchemas['PersonDetailDto']>,
+  FieldsOf<OpenItem, GeneratedSchemas['OpenItemDto']>,
   FieldsOf<BillShare, GeneratedSchemas['ShareDto']>,
   FieldsOf<LoanEntry, GeneratedSchemas['EntryDto']>,
   FieldsOf<PersonRef, GeneratedSchemas['PersonRefDto']>,
   FieldsOf<PaymentPeople, GeneratedSchemas['PaymentPeopleDto']>,
+  FieldsOf<WhoseCandidate, GeneratedSchemas['WhoseCandidate']>,
   FieldsOf<Linkable, GeneratedSchemas['LinkableDto']>,
   FieldsOf<SpendingAdjustments, GeneratedSchemas['SpendingAdjustmentsDto']>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
+
+// ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
+// A payee is named by one of its payments, never by its key. An older server has none of these
+// endpoints (404): the page then shows no join controls.
+
+/** For one payment: whether joining is offered, and the spellings already joined to its payee. */
+export interface JoinsView {
+  joinsOffered: boolean;
+  canJoin: boolean;
+  joined: JoinedPayee[];
+}
+export interface JoinedPayee { id: string; label: string; payments: number }
+/** A person typed in by name (people spec Part 5) has no payment: anchorTxnId and latest are null and
+ *  mainKey names them. An older server sends neither null nor mainKey. */
+export interface JoinCandidate { anchorTxnId: string | null; label: string; payments: number; latest: string | null; mainKey?: string | null }
+/** What a join joins to: one of its payments, or a person typed in by name. */
+export type JoinMain = { mainTxnId: string } | { mainKey: string };
+export interface JoinBalance { label: string; owedToUser: number }
+/** What a join would do. balanceJoined comes from the ledger with the join in place, not a sum. */
+export interface JoinPreview {
+  payments: number;
+  askWho: boolean;
+  suggestedType: CounterpartyAnswerType | null;
+  notes: string[];
+  balancesNow: JoinBalance[];
+  balanceJoined: number;
+}
+export interface JoinResult { id: string | null; alreadyJoined: boolean }
+export interface JoinUndoPreview { balancesAfter: JoinBalance[]; balanceNow: number; notes: string[] }
+
+const _joinShapesMatchTheServer: [
+  FieldsOf<JoinsView, GeneratedSchemas['JoinsView']>,
+  FieldsOf<JoinedPayee, GeneratedSchemas['JoinedPayee']>,
+  FieldsOf<JoinCandidate, GeneratedSchemas['JoinCandidate']>,
+  FieldsOf<JoinBalance, GeneratedSchemas['JoinBalance']>,
+  FieldsOf<JoinPreview, GeneratedSchemas['JoinPreview']>,
+  FieldsOf<JoinResult, GeneratedSchemas['JoinDto']>,
+  FieldsOf<JoinUndoPreview, GeneratedSchemas['JoinUndoPreview']>,
+] = [true, true, true, true, true, true, true];
+void _joinShapesMatchTheServer;
+
+export const payeeJoinsApi = {
+  view: (txnId: string) => api.get<JoinsView>('/payees/joins', { params: { txnId } }).then((r) => r.data),
+  candidates: (txnId: string, q: string | null) =>
+    api.get<JoinCandidate[]>('/payees/joins/candidates', { params: { txnId, q: q || undefined } }).then((r) => r.data),
+  preview: (txnId: string, main: JoinMain) =>
+    api.post<JoinPreview>('/payees/joins/preview', { txnId, ...main }).then((r) => r.data),
+  /** whoType: the answer to "Who is this?" when the preview asked it; null for "Not sure". */
+  join: (txnId: string, main: JoinMain, whoType: CounterpartyAnswerType | null) =>
+    api.post<JoinResult>('/payees/joins', { txnId, ...main, whoType }).then((r) => r.data),
+  undoPreview: (joinId: string) => api.post<JoinUndoPreview>(`/payees/joins/${joinId}/undo-preview`).then((r) => r.data),
+  undo: (joinId: string) => api.delete<void>(`/payees/joins/${joinId}`).then(() => undefined),
+};
 
 export const peopleApi = {
   /** Everyone with an open balance, both directions. */
@@ -1383,13 +1489,42 @@ export const peopleApi = {
   spendingAdjustments: () => api.get<SpendingAdjustments>('/people/spending-adjustments').then((r) => r.data),
   paymentPeople: (txnId: string) =>
     api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
+  /** People spec Part 5: who an unclear payment could be, newest first; q narrows by name. */
+  whose: (txnId: string, q: string | null) =>
+    api.get<WhoseCandidate[]>(`/people/transactions/${txnId}/whose`, { params: { q: q || undefined } }).then((r) => r.data),
+  /** Says whose an unclear payment is: one of the candidates, or someone new typed in by name. */
+  choosePerson: (txnId: string, who: { personKey: string } | { newName: string }) =>
+    api.put<PaymentPeople>(`/people/transactions/${txnId}/person`, who).then((r) => r.data),
+  /** "Not their payment": unclear again. Refused while a loan answer is on it. */
+  clearPerson: (txnId: string) =>
+    api.delete<PaymentPeople>(`/people/transactions/${txnId}/person`).then((r) => r.data),
   person: (personKey: string) =>
     api.get<PersonDetail>('/people/person', { params: { key: personKey } }).then((r) => r.data),
-  setFamily: (personKey: string, family: boolean) =>
-    api.put<void>('/people/person/settings', { personKey, family }).then(() => undefined),
+  /** Who they are to the user (relationships spec §5); null clears the tag. A service tag also files
+   *  their past money-out payments; {@code undoId} names this save for Undo, null when it filed none. */
+  setRelationship: (personKey: string, relationship: Relationship | null) =>
+    api.put<RelationshipSaved>('/people/person/settings',
+      relationship ? { personKey, relationship } : { personKey, clearRelationship: true }).then((r) => r.data),
+  /** What saving this tag would file, for the confirm (spec §5.1). Saves nothing. */
+  relationshipPreview: (personKey: string, relationship: Relationship) =>
+    api.get<RelationshipPreview>('/people/person/relationship-preview', { params: { key: personKey, relationship } })
+      .then((r) => r.data),
+  /** Undo of one save of a tag: puts back the tag before it and the payments it filed. Does nothing once
+   *  the tag has changed again since that save. */
+  undoRelationship: (undo: { personKey: string; undoId: string | null; relationship: Relationship; previousRelationship: Relationship | null }) =>
+    api.post<{ restored: number }>('/people/person/relationship-undo', undo).then((r) => r.data),
+  /** The person a payment was with, and what they are called now. Refused when its payee is not one person. */
+  personOf: (txnId: string) =>
+    api.get<PersonRef>(`/people/of-transaction/${txnId}`).then((r) => r.data),
+  /** People spec Part 8: the name to call them; null (or blank) goes back to the bank's name. */
+  renamePerson: (personKey: string, displayName: string | null) =>
+    api.put<PersonRef>('/people/person/name', { personKey, displayName }).then((r) => r.data),
   /** Without an amount: as much as fits, of what is left of the credit and of the bill. */
   link: (creditId: string, billId: string, amount?: number) =>
     api.post<BillShare>('/people/shares', { creditId, billId, amount }).then((r) => r.data),
+  /** People spec Part 11: several credits to one bill, in this order, each as much as fits; all or none. */
+  linkAll: (billId: string, creditIds: string[]) =>
+    api.post<BillShare[]>('/people/shares/batch', { billId, creditIds }).then((r) => r.data),
   unlink: (creditId: string, billId: string) =>
     api.delete<void>('/people/shares', { params: { creditId, billId } }).then(() => undefined),
   billShares: (billId: string) => api.get<BillShare[]>(`/people/bills/${billId}/shares`).then((r) => r.data),

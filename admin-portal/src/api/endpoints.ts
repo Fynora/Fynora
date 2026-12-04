@@ -21,7 +21,7 @@ import type {
   PlatformDiagnosticsDto, PlatformSettingsDto, PlatformStatsDto, ReconciliationStatsDto, RecentImportDto,
   RelationshipDto, RelationshipMergeRequest, RoleDto, RuleDto,
   SearchResultDto, TrustedSenderDto, SubscriptionHealthDto, SubscriptionSummaryDto, SystemHealthDto,
-  BackgroundJobDto, BackgroundJobFailureDto, DecisionQueueRow, ReadingQualityReport, StagedOutcomesReport,
+  BackgroundJobDto, BackgroundJobFailureDto, DecisionQueueRow, StuckCustomer, ResendPreview, ResendSent, ReadingQualityReport, StagedOutcomesReport,
   TestMerchantTemplateRequest, TestMerchantTemplateResult, TestRuleRequest, TestRuleResult,
   TopCategoryPoint, TopMerchantPoint, TransactionDto, TrendPoint,
   UpdateBankRequest, UpdateFeatureFlagRequest, UpdateMerchantTemplateRequest,
@@ -471,6 +471,17 @@ export const adminReadingQualityApi = {
 
 export const adminDecisionQueueApi = {
   list: () => api.get<DecisionQueueRow[]>('/admin/decision-queue').then((r) => r.data),
+};
+
+export const adminStuckCustomerApi = {
+  list: () => api.get<StuckCustomer[]>('/admin/stuck-customers').then((r) => r.data),
+  markHandled: (id: string) =>
+    api.post<void>(`/admin/stuck-customers/${encodeURIComponent(id)}/handled`).then(() => undefined),
+  resendPreview: (id: string) =>
+    api.get<ResendPreview>(`/admin/stuck-customers/${encodeURIComponent(id)}/resend-request`).then((r) => r.data),
+  requestResend: (id: string, reason: string, markHandled: boolean) =>
+    api.post<ResendSent>(`/admin/stuck-customers/${encodeURIComponent(id)}/resend-request`, { reason, markHandled })
+      .then((r) => r.data),
 };
 
 export const adminBackgroundJobsApi = {

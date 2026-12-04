@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   RefreshCw, FileSearch, AlertTriangle, CheckCircle2, Layers, Ruler, ChevronRight, ChevronDown, Upload,
   HelpCircle, Ban,
@@ -9,9 +10,11 @@ import { EntityDrawer } from '../components/EntityDrawer';
 import { Pagination } from '../components/Pagination';
 import { PasswordInput } from '../components/PasswordInput';
 import { RequirePermission } from '../components/ProtectedRoute';
+import { TableHeaderNames, unrecognisedSummary } from '../components/TableHeaderNames';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useNotify } from '../context/NotificationContext';
 import { adminStatementAnalysisApi, adminAnalysisRunApi } from '../api/endpoints';
+import { importTracePath, layoutIntelligencePath } from '../lib/adminLinks';
 import type {
   StatementAnalysisDto, StatementAnalysisSummaryDto, UnanchoredReasons,
 } from '../types';
@@ -211,15 +214,45 @@ function AnalysisDetailPanel({ reference }: { reference: string }) {
       </p>
 
       <div className="bg-card border border-border rounded-xl2 shadow-card divide-y divide-border">
-        <DetailRow label="Reference" value={analysis.reference} mono />
+        <DetailRow label="Reference" value={analysis.reference} mono to={importTracePath(analysis.reference)}
+          linkTitle="Open this upload's trace" />
         <DetailRow label="Bank" value={describeBank(analysis).bank} note={describeBank(analysis).note} />
         <DetailRow label="Statement type" value={describeStatementType(analysis.statementType) ?? '—'} />
         <DetailRow
           label="Statement format (fingerprint)"
           value={analysis.layoutFingerprint ?? 'Not identified'}
           mono
+          to={analysis.layoutFingerprint ? layoutIntelligencePath(analysis.layoutFingerprint) : undefined}
+          linkTitle="Open this layout in Layout Intelligence"
           note={analysis.layoutFingerprint ? undefined : 'The file failed before its design could be identified — a PDF with the wrong password never gets that far.'}
         />
+        {analysis.tableHeaders !== undefined && (
+          <div className="px-4 py-2.5">
+            <div className="flex items-center gap-3 mb-1.5">
+              <span className="text-sm text-muted flex-1">Column headers the reader found</span>
+              <span className="text-sm text-ink">
+                {analysis.tableHeaders.length === 0
+                  ? 'None recorded'
+                  : unrecognisedSummary(analysis.tableHeaders, analysis.unrecognisedHeaders)}
+              </span>
+            </div>
+            {analysis.tableHeaders.length === 0 ? (
+              <p className="text-xs text-muted">
+                The reader located no table or stopped before recording one, the upload is older than
+                this record, or its account was deleted.
+              </p>
+            ) : (
+              <>
+                <TableHeaderNames names={analysis.tableHeaders} unrecognised={analysis.unrecognisedHeaders} />
+                <p className="text-xs text-muted mt-1.5">
+                  What the reader took for column headers, in reading order, each name once across
+                  every table it located. Mostly unrecognised names on a failed read usually mean it
+                  picked the wrong row.
+                </p>
+              </>
+            )}
+          </div>
+        )}
         <DetailRow label="File type" value={analysis.sourceFormat ?? '—'} />
         {failed && <DetailRow label="Failure code" value={analysis.failureCode ?? '—'} mono />}
         {refused && <DetailRow label="Refusal code" value={analysis.failureCode ?? '—'} mono />}
@@ -300,12 +333,21 @@ function AnalysisDetailPanel({ reference }: { reference: string }) {
   );
 }
 
-function DetailRow({ label, value, mono, note }: { label: string; value: string; mono?: boolean; note?: string }) {
+function DetailRow({ label, value, mono, note, to, linkTitle }: {
+  label: string; value: string; mono?: boolean; note?: string;
+  /** Makes the value a link to the admin page that shows it (a trace, a layout). */
+  to?: string; linkTitle?: string;
+}) {
+  const valueClass = `text-sm text-right truncate max-w-[60%] ${mono ? 'font-mono' : ''}`;
   return (
     <div className="px-4 py-2.5">
       <div className="flex items-center gap-3">
         <span className="text-sm text-muted flex-1">{label}</span>
-        <span className={`text-sm text-ink text-right truncate max-w-[60%] ${mono ? 'font-mono' : ''}`} title={value}>{value}</span>
+        {to ? (
+          <Link to={to} className={`${valueClass} text-primary hover:underline`} title={linkTitle ?? value}>{value}</Link>
+        ) : (
+          <span className={`${valueClass} text-ink`} title={value}>{value}</span>
+        )}
       </div>
       {note && <p className="text-xs text-muted mt-1">{note}</p>}
     </div>
@@ -577,7 +619,13 @@ function AnalysisUploadPanel({ onAnalysed }: { onAnalysed: (reference: string) =
 }
 
 function LayoutStudioContent() {
-  const [selected, setSelected] = useState<string | null>(null);
+  // The open upload lives in the address (?ref=), so a link from the review queue or a trace opens
+  // its detail, and Back closes it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selected = searchParams.get('ref')?.trim() || null;
+  function setSelected(reference: string | null) {
+    setSearchParams(reference ? { ref: reference } : {});
+  }
   const [page, setPage] = useState(0);
   // The moment the list is frozen at: the newest row's createdAt, taken from the first page.
   // Every page is then read "as of" it, so an upload arriving mid-browse cannot push a row from

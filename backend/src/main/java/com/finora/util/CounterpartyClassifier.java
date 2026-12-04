@@ -64,10 +64,9 @@ public final class CounterpartyClassifier {
      * refactor that provably cannot change an answer.
      *
      * <p>Safe to re-type because a customer's own answer is protected: a row typed by the customer
-     * carries {@code counterparty_type_set_by_customer} (V341), which
-     * {@code TransactionRepository.findRowsNeedingCounterpartyTyping} and its bulk update both
-     * exclude, exactly as {@code category_manually_set} guards the category columns -- a version
-     * comparison alone would not protect a human's answer.
+     * carries {@code counterparty_type_set_by_customer} (V341), and the sweep gives such a row its new
+     * key only ({@code TransactionRepository.rekeyCustomerTyped}). When a bump changes a payee's key,
+     * {@code PayeeKeyCarry} takes what the customer said about the payee to the new one.
      */
     // 3: PersonToPersonTransferDetector reads the fixed name slot of slash-delimited UPI narrations
     //    (UPI/CR/<ref>/<name>/<bank>/..., UPIAB/..., "..._<name>" tails) -- measured on the corpus,

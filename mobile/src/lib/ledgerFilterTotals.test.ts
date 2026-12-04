@@ -40,6 +40,7 @@ describe('isNarrowedLedger', () => {
     ['end date', { dateTo: '2026-11-30' }],
     ['search', { keyword: 'swiggy' }],
     ['payee', { payeeOf: 't-1' }],
+    ['person', { personOf: 't-1' }],
   ])('is true for a %s', (_name, filter) => {
     expect(isNarrowedLedger({ ...DEFAULT_LEDGER_FILTERS, ...filter })).toBe(true);
   });

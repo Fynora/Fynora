@@ -17,6 +17,11 @@ public interface LoanEntryRepository extends JpaRepository<LoanEntry, UUID> {
 
     List<LoanEntry> findByUserIdAndTxnId(UUID userId, UUID txnId);
 
+    /** Which of these payments carry a People answer (lent, paid back, let go...): a relationship tag
+     *  leaves those in the category they have (PersonRelationshipFilingService). */
+    @Query("SELECT DISTINCT e.txnId FROM LoanEntry e WHERE e.userId = :userId AND e.txnId IN :txnIds")
+    List<UUID> answeredAmong(@Param("userId") UUID userId, @Param("txnIds") java.util.Collection<UUID> txnIds);
+
     /** Record an answer on a payment, or change its amount -- one statement, so two taps at once
      *  cannot both insert. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

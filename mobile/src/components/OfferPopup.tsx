@@ -85,7 +85,7 @@ function OfferSheet({ label, text, onClose }: { label: string; text: string; onC
   function getPlus() {
     onClose();
     trackNavigation('subscription', 'contextual');
-    navigation.navigate('More', { screen: 'Subscription' });
+    navigation.navigate('More', { screen: 'Subscription', initial: false });
   }
 
   return (

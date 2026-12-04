@@ -45,7 +45,7 @@ public final class QuickSortDto {
      *
      * @param id                  stable for the payee: its key and direction, or "row:" and the row's id
      * @param anchorTransactionId the payee's latest waiting row; answering files from it
-     * @param payee               the readable name (PayeeLabel), never the key
+     * @param payee               the name the user gave this person, else the readable one (PayeeLabel); never the key
      * @param largeOneOff         a single payment of at least Rs 5,000
      * @param currentCategory     the anchor's category now ("Other", "Personal Transfer" or a guess)
      * @param answers             up to five likely categories, best first; the client adds "More..."

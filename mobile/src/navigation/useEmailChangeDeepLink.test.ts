@@ -77,7 +77,7 @@ describe('useEmailChangeDeepLink', () => {
     urlListener?.({ url: 'finora://email-change-verify?sessionId=s1&token=t1' });
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
-      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' },
+      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' }, initial: false,
     });
   });
 
@@ -104,7 +104,7 @@ describe('useEmailChangeDeepLink', () => {
     rerender({ ready: true });
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
-      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' },
+      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' }, initial: false,
     });
   });
 
@@ -170,7 +170,7 @@ describe('useEmailChangeDeepLink', () => {
     // `!ready` ever having been observed -- otherwise this would regress the ordinary "tapped the
     // link while signed out, then signed in" flow the earlier test in this file already covers.
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
-      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' },
+      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' }, initial: false,
     });
   });
 
@@ -205,7 +205,7 @@ describe('useEmailChangeDeepLink', () => {
     rerender({ ready: true, signedIn: true });
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
-      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' },
+      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' }, initial: false,
     });
   });
 
@@ -217,7 +217,7 @@ describe('useEmailChangeDeepLink', () => {
     await Promise.resolve();
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
-      screen: 'VerifyEmailChange', params: { sessionId: 'cold', token: 'launch' },
+      screen: 'VerifyEmailChange', params: { sessionId: 'cold', token: 'launch' }, initial: false,
     });
   });
 
@@ -243,14 +243,14 @@ describe('useEmailChangeDeepLink', () => {
     result.current.onNavigationReady();
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
-      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' },
+      screen: 'VerifyEmailChange', params: { sessionId: 's1', token: 't1' }, initial: false,
     });
   });
 
   // The launch URL is module state, so each of these tests uses a URL no other test does.
   describe('launch URL replay after a remount (RootErrorBoundary "Try again")', () => {
     const LAUNCH = 'finora://email-change-verify?sessionId=remount&token=spent';
-    const expected = { screen: 'VerifyEmailChange', params: { sessionId: 'remount', token: 'spent' } };
+    const expected = { screen: 'VerifyEmailChange', params: { sessionId: 'remount', token: 'spent' }, initial: false };
 
     it('does not re-navigate to the confirm screen with a spent token when the hook remounts', async () => {
       getInitialURLSpy.mockResolvedValue(LAUNCH);
