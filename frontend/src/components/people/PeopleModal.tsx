@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { peopleApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
@@ -46,6 +46,7 @@ export function mayBeAPerson(t: Transaction): boolean {
  * marked lent; money from a person can be a share of a bill, paid back or borrowed.
  */
 export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, onOpenPerson }: Props) {
+  const queryClient = useQueryClient();
   const refreshFigures = useInvalidateMoneyFigures();
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -146,7 +147,11 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
         : "Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
     : null;
   const pick = (who: { personKey: string } | { newName: string }) =>
-    void save(() => peopleApi.choosePerson(t.id, who).then(() => setPicking(false)), 'Saved.');
+    void save(() => peopleApi.choosePerson(t.id, who).then(() => {
+      setPicking(false);
+      // Someone new can be joined to their UPI id at once: "Same person as…" lists them.
+      void queryClient.invalidateQueries({ queryKey: ['payee-joins'] });
+    }), 'Saved.');
   const sharedLine = !canAnswer ? null
     : part !== undefined ? `${rupees(shared)} of this is a share of a bill, so Paid back and Borrowed are for the other ${rupees(leftover)}.`
     : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'

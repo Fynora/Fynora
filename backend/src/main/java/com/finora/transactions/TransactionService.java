@@ -73,8 +73,8 @@ public class TransactionService {
         this.paymentPeople = paymentPeople;
     }
 
-    /** The names the user gave people, by payee key, and by payment for the unclear payments they said
-     *  were someone's (People Part 5). */
+    /** The names the user gave people, by payee key; and by payment, for the unclear payments they said
+     *  were someone's (People Part 5), that person's name, the bank's when the user gave none. */
     private record RowNames(Map<String, String> byKey, Map<UUID, String> byPayment, java.util.Set<UUID> chosen) {}
 
     private RowNames personNamesFor(UUID userId) {
@@ -82,12 +82,29 @@ public class TransactionService {
         List<com.finora.entity.PaymentPerson> chosen = paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId);
         java.util.Set<UUID> chosenIds = chosen.stream().map(com.finora.entity.PaymentPerson::getTxnId)
                 .collect(Collectors.toUnmodifiableSet());
-        if (names.isEmpty() || chosen.isEmpty()) return new RowNames(names, Map.of(), chosenIds);
+        if (chosen.isEmpty()) return new RowNames(names, Map.of(), chosenIds);
         com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         Map<UUID, String> byPayment = new java.util.HashMap<>();
+        // A chosen payment's own bank line names no one: it is titled as its person, by the name the user
+        // gave them, else the bank's name for them, as the person page names them.
+        Map<String, List<UUID>> unnamed = new java.util.HashMap<>();
         for (com.finora.entity.PaymentPerson p : chosen) {
-            String name = names.getOrDefault(p.getPersonKey(), names.get(joins.mainOf(p.getPersonKey())));
+            String main = joins.mainOf(p.getPersonKey());
+            String name = names.getOrDefault(p.getPersonKey(), names.get(main));
             if (name != null) byPayment.put(p.getTxnId(), name);
+            else unnamed.computeIfAbsent(main, k -> new ArrayList<>()).add(p.getTxnId());
+        }
+        if (!unnamed.isEmpty()) {
+            Set<String> spellings = new HashSet<>();
+            unnamed.keySet().forEach(main -> spellings.addAll(joins.keysOf(main)));
+            Map<String, List<Transaction>> theirs = new java.util.HashMap<>();
+            for (Transaction t : transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, spellings)) {
+                theirs.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()), k -> new ArrayList<>()).add(t);
+            }
+            Set<UUID> live = accountRepository.findByUserId(userId).stream().map(Account::getId).collect(Collectors.toSet());
+            unnamed.forEach((main, ids) -> com.finora.people.PersonNames.namingPayment(theirs.getOrDefault(main, List.of()), live)
+                    .map(com.finora.people.PersonNames::bankLabel)
+                    .ifPresent(label -> ids.forEach(id -> byPayment.put(id, label))));
         }
         return new RowNames(names, byPayment, chosenIds);
     }

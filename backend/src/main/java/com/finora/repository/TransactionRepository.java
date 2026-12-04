@@ -603,6 +603,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * plain UUID column with no JPA association to Category (see TransactionGroupingService's own
      * doc comment for the identical constraint on merchantId), so `t.categoryId IN :categoryIds`
      * is as close as this query can get to matching on a category's NAME directly.
+     *
+     * People names (Parts 5 and 8): a keyword finds what the list titles a row. A row under a person
+     * the user named, under a UPI id joined to one, and a payment the user said was someone's
+     * ("Whose payment is this?", V351) are each found by that person's name, the bank's included.
      */
     /**
      * Deleted-account leak (see {@link #findByUserIdAndAccountIdIn}'s own doc comment): when the
@@ -653,6 +657,24 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                     SELECT p.personKey FROM com.finora.entity.PersonSetting p
                     WHERE p.userId = :userId AND p.displayName IS NOT NULL
                       AND LOWER(p.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\')
+               OR t.counterpartyKey IN (
+                    SELECT j.payeeKey FROM com.finora.entity.PayeeJoin j
+                    WHERE j.userId = :userId AND j.mainKey IN (
+                         SELECT p2.personKey FROM com.finora.entity.PersonSetting p2
+                         WHERE p2.userId = :userId AND p2.displayName IS NOT NULL
+                           AND LOWER(p2.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'))
+               OR t.id IN (
+                    SELECT pp.txnId FROM com.finora.entity.PaymentPerson pp
+                    WHERE pp.userId = :userId AND (
+                         pp.personKey IN (
+                              SELECT p3.personKey FROM com.finora.entity.PersonSetting p3
+                              WHERE p3.userId = :userId AND p3.displayName IS NOT NULL
+                                AND LOWER(p3.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\')
+                      OR pp.personKey IN (
+                              SELECT t2.counterpartyKey FROM Transaction t2
+                              WHERE t2.userId = :userId
+                                AND (LOWER(t2.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
+                                     OR LOWER(t2.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'))))
                OR t.categoryId IN :categoryIds
                OR t.accountId IN (
                     SELECT a.id FROM Account a

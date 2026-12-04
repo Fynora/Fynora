@@ -188,6 +188,49 @@ class PersonPaymentsIT extends AbstractIntegrationTest {
         assertThat(listed).extracting(TransactionDto::personName).containsOnly("Asha");
     }
 
+    /** A payment said to be someone's is titled as that person in the list, as the person page names
+     *  them: the bank's name when the user gave none (its own bank line names no one). */
+    @Test
+    void aChosenPaymentIsTitledAsItsPerson_evenUnderTheBanksName() {
+        Transaction theirs = row(Transaction.Type.EXPENSE, 100, FRIEND);
+        theirs.setMerchant("SAMPLE FRIEND");
+        transactionRepository.save(theirs);
+        Transaction unclear = row(Transaction.Type.EXPENSE, 300, "cut:samplepay.12");
+        unclear.setDescription("UPI/CUT/300");
+        transactionRepository.save(unclear);
+        people.choosePerson(userId, unclear.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(FRIEND, null));
+        String label = people.personOf(userId, unclear.getId()).label();
+
+        var byId = transactionService.search(userId, filter(null, null, "date", "desc", null, 20)).content().stream()
+                .collect(java.util.stream.Collectors.toMap(TransactionDto::id, d -> String.valueOf(d.personName())));
+        assertThat(byId).containsEntry(unclear.getId(), label);
+        // Their own payment's bank line already names them: unchanged.
+        assertThat(byId).containsEntry(theirs.getId(), "null");
+    }
+
+    /** What the list titles a row is what a search for it finds: a payment said to be someone's is found
+     *  by their name, typed in or the bank's, and a UPI id joined to a typed-in person by theirs. */
+    @Test
+    void aChosenOrJoinedPaymentIsFoundByItsPersonsName() {
+        Transaction friends = row(Transaction.Type.EXPENSE, 100, FRIEND);
+        friends.setMerchant("SAMPLE FRIEND");
+        transactionRepository.save(friends);
+        Transaction toFriend = unclearRow(300, "UPI/CUT/300");
+        people.choosePerson(userId, toFriend.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(FRIEND, null));
+        Transaction toAsha = unclearRow(310, "UPI/CUT/310");
+        String asha = people.choosePerson(userId, toAsha.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(null, "Asha Sample"))
+                .person().personKey();
+        Transaction ashasUpi = row(Transaction.Type.INCOME, 120, "vpa:asha.sample.k");
+        ashasUpi.setDescription("UPI/ASHA K/120");
+        transactionRepository.save(ashasUpi);
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, ?, ?)", userId, "vpa:asha.sample.k", asha);
+        Transaction someoneElse = unclearRow(320, "UPI/CUT/320");
+
+        assertThat(ids(keyword("asha sample"))).containsExactlyInAnyOrder(toAsha.getId(), ashasUpi.getId());
+        assertThat(ids(keyword("sample friend"))).contains(friends.getId(), toFriend.getId())
+                .doesNotContain(someoneElse.getId(), toAsha.getId());
+    }
+
     @Test
     void eachRowSaysWhetherTheUserCanSayWhoseItIs() {
         Transaction clear = row(Transaction.Type.EXPENSE, 100, FRIEND);
@@ -212,6 +255,18 @@ class PersonPaymentsIT extends AbstractIntegrationTest {
 
     private List<UUID> ids(TransactionDto.FilterRequest f) {
         return transactionService.search(userId, f).content().stream().map(TransactionDto::id).toList();
+    }
+
+    private Transaction unclearRow(int amount, String description) {
+        Transaction t = row(Transaction.Type.EXPENSE, amount, "cut:samplepay.12");
+        t.setDescription(description);
+        t.setCounterpartyType(CounterpartyType.UNKNOWN);
+        return transactionRepository.save(t);
+    }
+
+    private static TransactionDto.FilterRequest keyword(String q) {
+        return new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, q,
+                0, 50, "date", "desc", null, null, null, null);
     }
 
     private static TransactionDto.FilterRequest request(UUID personOf) {

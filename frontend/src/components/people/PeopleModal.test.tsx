@@ -350,6 +350,19 @@ describe('PeopleModal: whose payment is this (Part 5)', () => {
     await waitFor(() => expect(choosePerson).toHaveBeenCalledWith('b-oct', { newName: 'Asha R' }));
   });
 
+  it('refreshes the "Same person as…" lists once someone new is typed in, so they can be joined at once', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    paymentPeople.mockResolvedValue(unclearRow);
+    choosePerson.mockResolvedValue(unclearRow);
+    show(txn({ amount: 1000 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Whose payment is this?' }));
+    await press('Someone new');
+    await userEvent.type(screen.getByLabelText('Their name'), 'Asha R');
+    await press('Save');
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payee-joins'] }));
+    invalidate.mockRestore();
+  });
+
   it('once chosen, names the person with Change and Not their payment, and the loan answers come back', async () => {
     paymentPeople.mockResolvedValue({
       trackable: true, person: { personKey: 'manual:1', label: 'Asha' }, answer: null, canChoosePerson: true, personChosen: true,

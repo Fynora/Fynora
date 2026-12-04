@@ -178,6 +178,21 @@ class PaymentPeopleIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aNameTypedInFullComesFirst_soTheListsCapNeverHidesThem() {
+        String asha = chooseNew(txn(userId, accountId, Transaction.Type.EXPENSE, 100, UNCLEAR, CounterpartyType.UNKNOWN,
+                today.minusDays(40)), "Asha").person().personKey();
+        for (int i = 1; i <= PeopleService.MAX_WHOSE_CANDIDATES; i++) {
+            chooseNew(unclear(Transaction.Type.EXPENSE, 100 + i), "Asha Sample " + i);
+        }
+        Transaction payment = unclear(Transaction.Type.EXPENSE, 1000);
+
+        assertThat(people.whoseCandidates(userId, payment.getId(), "asha")).hasSize(PeopleService.MAX_WHOSE_CANDIDATES)
+                .first().satisfies(c -> assertThat(c.personKey()).isEqualTo(asha));
+        assertThat(people.whoseCandidates(userId, payment.getId(), " ASHA ")).first()
+                .satisfies(c -> assertThat(c.personKey()).isEqualTo(asha));
+    }
+
+    @Test
     void aNameMustBeOneYouCanSee_andAtMost60() {
         Transaction payment = unclear(Transaction.Type.EXPENSE, 100);
 

@@ -614,7 +614,7 @@ public class PeopleService {
      * The people an unclear payment can be said to be: everyone the user has as a person (a payee Fynora
      * or the user reads as a person, anyone named, tagged or with money open), one per joined person,
      * plus people typed in by name; newest payment first, typed-in people with none last. {@code q}
-     * narrows by name, ignoring case.
+     * narrows by name, ignoring case, and anyone named exactly {@code q} comes first.
      */
     @Transactional(readOnly = true)
     public List<PeopleDtos.WhoseCandidate> whoseCandidates(UUID userId, UUID txnId, String q) {
@@ -648,7 +648,10 @@ public class PeopleService {
             if (needle != null && !label.toLowerCase(java.util.Locale.ROOT).contains(needle)) continue;
             out.add(new PeopleDtos.WhoseCandidate(person, label, latest.get(person), PersonKeys.isTyped(person)));
         }
-        out.sort(Comparator.comparing(PeopleDtos.WhoseCandidate::latest, Comparator.nullsLast(Comparator.reverseOrder()))
+        // A name typed in full comes first, so the cap never hides the person it names: the apps check a
+        // name typed under "Someone new" against this list ("You already have …").
+        out.sort(Comparator.comparing((PeopleDtos.WhoseCandidate w) -> !w.label().toLowerCase(java.util.Locale.ROOT).equals(needle))
+                .thenComparing(PeopleDtos.WhoseCandidate::latest, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(PeopleDtos.WhoseCandidate::label).thenComparing(PeopleDtos.WhoseCandidate::personKey));
         return out.size() > MAX_WHOSE_CANDIDATES ? out.subList(0, MAX_WHOSE_CANDIDATES) : out;
     }
@@ -919,24 +922,11 @@ public class PeopleService {
         return withJoined(out, joins(userId));
     }
 
-    /** Newest by day, then by when it was saved, then by id: one payment every time, even two on one day. */
-    private static final Comparator<Transaction> NEWEST = Comparator
-            .comparing(Transaction::getTxnDate, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(Transaction::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(Transaction::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
+    private static final Comparator<Transaction> NEWEST = PersonNames.NEWEST;
 
     private Set<UUID> liveAccounts(UUID userId) {
         return accounts.findByUserId(userId).stream().map(com.finora.entity.Account::getId)
                 .collect(java.util.stream.Collectors.toSet());
-    }
-
-    /** The payment a person is named from: their newest on the user's list, else (every account of theirs
-     *  deleted) their newest anywhere. The person page's list of joins starts from the same payment
-     *  ({@link #newestPayment}), so its heading and the list never name one spelling twice. */
-    private static java.util.Optional<Transaction> namingPayment(java.util.Collection<Transaction> rows, Set<UUID> live) {
-        java.util.Optional<Transaction> onList = rows.stream()
-                .filter(t -> t.getTxnDate() != null && live.contains(t.getAccountId())).max(NEWEST);
-        return onList.isPresent() ? onList : rows.stream().filter(t -> t.getTxnDate() != null).max(NEWEST);
     }
 
     /** Each key's name, from its naming payment -- for a joined person, under any spelling. */
@@ -950,7 +940,7 @@ public class PeopleService {
         Map<String, String> names = personNames.namesFor(userId);
         Map<String, String> out = new HashMap<>();
         for (String k : keys) {
-            namingPayment(byPerson.getOrDefault(joins.mainOf(k), List.of()), live)
+            PersonNames.namingPayment(byPerson.getOrDefault(joins.mainOf(k), List.of()), live)
                     .ifPresent(t -> out.put(k, PersonNames.label(t, names)));
         }
         // Named but with no payment left (all deleted): the name still answers for them.
@@ -987,7 +977,7 @@ public class PeopleService {
 
     /** The bank's name for one person (their naming payment's), whatever the user calls them; null with no payment. */
     private String bankLabel(UUID userId, String key) {
-        return namingPayment(transactions.findByUserIdAndCounterpartyKeyIn(userId, joins(userId).keysOf(key)), liveAccounts(userId))
+        return PersonNames.namingPayment(transactions.findByUserIdAndCounterpartyKeyIn(userId, joins(userId).keysOf(key)), liveAccounts(userId))
                 .map(PersonNames::bankLabel).orElse(null);
     }
 

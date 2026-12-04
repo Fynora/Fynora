@@ -387,6 +387,63 @@ describe('PeopleTransactionSection: whose payment is this (Part 5)', () => {
     expect(choosePerson).toHaveBeenCalledTimes(1);
   });
 
+  it('says who already has a typed name, offers them, and still lets a new person be saved', async () => {
+    paymentPeople.mockResolvedValue(unclearRow);
+    whose.mockImplementation(async (_txn: string, q: string | null) => (q
+      ? [
+          { personKey: 'manual:0001', label: 'Flatmate C', latest: '2026-11-02', typed: true },
+          { personKey: 'manual:0002', label: 'Flatmate Cee', latest: null, typed: true },
+        ]
+      : []));
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Whose payment is this?' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Someone new' }));
+    const input = await screen.findByLabelText('Their name');
+    fireEvent.changeText(input, ' flatmate  c ');
+    expect(await screen.findByText('You already have someone called Flatmate C. Is it them?')).toBeOnTheScreen();
+    expect(whose).toHaveBeenLastCalledWith('b-oct', 'flatmate  c');
+    expect(screen.queryByRole('button', { name: /Flatmate Cee/ })).toBeNull();
+
+    fireEvent(input, 'submitEditing');
+    expect(choosePerson).not.toHaveBeenCalled();
+    press('Flatmate C, Latest payment 2 Nov 2026');
+    await waitFor(() => expect(choosePerson).toHaveBeenCalledWith('b-oct', { personKey: 'manual:0001' }));
+  });
+
+  it('can still save a second person of a name the user already has', async () => {
+    paymentPeople.mockResolvedValue(unclearRow);
+    whose.mockImplementation(async (_txn: string, q: string | null) => (q
+      ? [
+          { personKey: 'manual:0001', label: 'Asha', latest: null, typed: true },
+          { personKey: 'manual:0002', label: 'ASHA', latest: null, typed: true },
+        ]
+      : []));
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Whose payment is this?' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Someone new' }));
+    fireEvent.changeText(await screen.findByLabelText('Their name'), 'Asha');
+    expect(await screen.findByText('You already have 2 people called Asha. Is it one of them?')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'ASHA, Typed in by you' })).toBeOnTheScreen();
+    press('Save as someone new');
+    await waitFor(() => expect(choosePerson).toHaveBeenCalledWith('b-oct', { newName: 'Asha' }));
+  });
+
+  it('saves a name no one has with the keyboard, and shows no hint', async () => {
+    paymentPeople.mockResolvedValue(unclearRow);
+    whose.mockImplementation(async (_txn: string, q: string | null) => (q
+      ? [{ personKey: 'manual:0001', label: 'Asha Sample', latest: null, typed: true }]
+      : []));
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Whose payment is this?' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Someone new' }));
+    const input = await screen.findByLabelText('Their name');
+    fireEvent.changeText(input, 'Asha');
+    await waitFor(() => expect(whose).toHaveBeenLastCalledWith('b-oct', 'Asha'));
+    expect(screen.queryByText(/You already have/)).toBeNull();
+    fireEvent(input, 'submitEditing');
+    await waitFor(() => expect(choosePerson).toHaveBeenCalledWith('b-oct', { newName: 'Asha' }));
+  });
+
   it('once chosen, says whose it is, with Change and Not their payment', async () => {
     paymentPeople.mockResolvedValue({
       trackable: true, person: { personKey: 'manual:0001', label: 'Flatmate C' }, answer: null,

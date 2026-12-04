@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { peopleApi } from '../../api/endpoints';
 import { Button } from '../../design-system';
+import { formatDate } from '../../utils/date';
 
 /** The longest name a person can be given (the server refuses longer). */
 const MAX_NAME = 60;
@@ -31,6 +32,22 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
   });
   const list = candidatesQ.data ?? [];
   const trimmed = name.trim();
+  // "You already have …": people already named what is being typed under "Someone new". A second
+  // person of the same name stays allowed (two friends can share one), so this only offers the pick.
+  const [nameDebounced, setNameDebounced] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setNameDebounced(trimmed), 250);
+    return () => clearTimeout(t);
+  }, [trimmed]);
+  const sameNameQ = useQuery({
+    queryKey: ['people', 'whose', txnId, nameDebounced],
+    queryFn: () => peopleApi.whose(txnId, nameDebounced),
+    enabled: typing && nameDebounced !== '',
+    retry: false,
+  });
+  const sameName = typing && trimmed !== '' && sameNameKey(nameDebounced) === sameNameKey(trimmed)
+    ? (sameNameQ.data ?? []).filter((c) => sameNameKey(c.label) === sameNameKey(trimmed))
+    : [];
 
   if (typing) {
     return (
@@ -49,10 +66,34 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
           maxLength={MAX_NAME}
           autoComplete="off"
           onChange={(e) => setName(e.target.value)}
+          // With someone of that name shown, Enter waits for a click: them, or Save as someone new.
+          onKeyDown={(e) => { if (e.key === 'Enter' && sameName.length > 0) e.preventDefault(); }}
           className="w-full rounded-md border border-border bg-card px-3 py-1.5 text-base text-ink"
         />
+        {sameName.length > 0 && (
+          <div className="space-y-1" role="status">
+            <p className="text-xs text-ink">
+              You already have {sameName.length === 1 ? 'someone' : `${sameName.length} people`} called {sameName[0].label}. Is it {sameName.length === 1 ? 'them' : 'one of them'}?
+            </p>
+            <ul>
+              {sameName.map((c) => (
+                <li key={c.personKey}>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onPick({ personKey: c.personKey })}
+                    className="w-full text-left flex items-center gap-3 py-2 text-sm border-b border-dashed last:border-b-0 hover:bg-card disabled:opacity-50"
+                  >
+                    <span className="flex-1 min-w-0 text-ink truncate">{c.label}</span>
+                    <span className="text-2xs text-muted">{whenLine(c)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="flex gap-2">
-          <Button size="sm" type="submit" disabled={disabled || !trimmed}>Save</Button>
+          <Button size="sm" type="submit" disabled={disabled || !trimmed}>{sameName.length > 0 ? 'Save as someone new' : 'Save'}</Button>
           <Button size="sm" variant="secondary" type="button" onClick={() => setTyping(false)}>Back</Button>
         </div>
       </form>
@@ -75,7 +116,8 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
       </div>
       {candidatesQ.isLoading ? (
         <p className="text-xs text-muted">Loading…</p>
-      ) : candidatesQ.isError ? (
+      ) : candidatesQ.isError && !candidatesQ.data ? (
+        // A failed refresh keeps the people already shown.
         <p className="text-xs text-muted">Couldn't load your people. Close and try again.</p>
       ) : list.length === 0 ? (
         <p className="text-xs text-muted">{debounced ? 'No one by that name.' : 'No people yet.'}</p>
@@ -99,4 +141,15 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
       <Button size="sm" variant="secondary" disabled={disabled} onClick={() => setTyping(true)}>Someone new</Button>
     </div>
   );
+}
+
+/** Names compare the way people read them: case and runs of spaces don't make a different name. */
+function sameNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+/** What tells two people of one name apart: their latest payment, or that the user typed them in. */
+function whenLine(c: { latest: string | null; typed: boolean }): string {
+  if (c.latest) return `Latest payment ${formatDate(c.latest)}`;
+  return c.typed ? 'Typed in by you' : '';
 }
