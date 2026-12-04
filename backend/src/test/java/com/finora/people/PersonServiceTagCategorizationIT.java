@@ -110,6 +110,18 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
         assertThat(live(null).category()).isEqualTo("Dining");
     }
 
+    /** Learned with no saved choice beside it: money out keeps the learned category, money in does not. */
+    @Test
+    void learnedWithNoSavedChoiceStillFilesMoneyOutOnly() {
+        UUID dining = categorization.resolveOrCreateCategory(userId, "Dining").getId();
+        categorization.learn(userId, NARRATION, dining);
+
+        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Dining");
+        assertThat(staged(true).category()).isEqualTo("Dining");
+        assertThat(live(Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
+        assertThat(staged(true, Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
+    }
+
     /** A choice the user made for the person's money in is what their money in gets. */
     @Test
     void moneyInGetsTheChoiceMadeForMoneyIn() {

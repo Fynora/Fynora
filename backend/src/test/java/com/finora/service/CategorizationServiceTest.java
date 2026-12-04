@@ -676,6 +676,57 @@ class CategorizationServiceTest {
         assertThat(suggestion.decisionSource()).isEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
     }
 
+    /** Money out to a person with no money-out choice saved keeps what was learned for them: some
+     *  payees learned a category without a saved choice beside it (prod, 2026-12-04: 16 payees). */
+    @Test
+    void suggest_personMoneyOut_withNoSavedChoice_keepsTheLearnedCategory() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(fynCategorizationFallbackService.suggestReadOnly(eq(userId), eq("vpa:sampleuser"), eq(Transaction.Type.EXPENSE)))
+                .thenReturn(Optional.empty());
+
+        var suggestion = categorizationService.suggest(userId,
+                "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234", null, null, Transaction.Type.EXPENSE);
+
+        assertThat(suggestion.category()).isEqualTo("Dining");
+        assertThat(suggestion.source()).isEqualTo("learned");
+    }
+
+    @Test
+    void suggestReadOnly_personMoneyOut_withNoSavedChoice_keepsTheLearnedCategory() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolveReadOnly(eq(userId), anyString()))
+                .thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(fynCategorizationFallbackService.suggestReadOnly(eq(userId), eq("vpa:sampleuser"),
+                eq(Transaction.Type.EXPENSE), any())).thenReturn(Optional.empty());
+
+        var suggestion = categorizationService.suggestReadOnly(List.of(), userId,
+                "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234", null, null, null, Transaction.Type.EXPENSE);
+
+        assertThat(suggestion.category()).isEqualTo("Dining");
+        assertThat(suggestion.source()).isEqualTo("learned");
+    }
+
+    /** A saved money-out choice still wins over the learned one for that person. */
+    @Test
+    void suggest_personMoneyOut_theSavedChoiceBeatsTheLearnedOne() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(fynCategorizationFallbackService.suggestReadOnly(eq(userId), eq("vpa:sampleuser"), eq(Transaction.Type.EXPENSE)))
+                .thenReturn(Optional.of(new SavedCategory("Household help", true)));
+
+        var suggestion = categorizationService.suggest(userId,
+                "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234", null, null, Transaction.Type.EXPENSE);
+
+        assertThat(suggestion.category()).isEqualTo("Household help");
+    }
+
     /** A shop is unchanged: its refund follows the shop's learned category. */
     @Test
     void suggest_shopMoneyIn_stillFollowsTheLearnedCategory() {

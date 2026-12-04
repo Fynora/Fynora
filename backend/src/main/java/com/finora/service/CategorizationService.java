@@ -271,12 +271,14 @@ public class CategorizationService {
         if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
         com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
-        if (merchantId != null && learnedIgnoresDirectionFor(typing, direction)) {
+        boolean person = merchantId != null && isPersonWithDirection(typing, direction);
+        if (person) {
             Optional<SavedCategory> chosen = !hasCounterpartyKey(typing.key()) ? Optional.empty()
                     : fynCategorizationFallbackService.suggestReadOnly(userId, typing.key(), direction)
                             .filter(SavedCategory::chosenByUser);
             if (chosen.isPresent()) return savedCategorySuggestion(chosen.get(), merchantId);
-        } else {
+        }
+        if (!person || direction == Transaction.Type.EXPENSE) {
             List<MerchantCategoryLearning> distribution = merchantId == null ? List.of()
                     : learningRepository.findByUserIdAndMerchantId(userId, merchantId);
             if (!distribution.isEmpty()) {
@@ -454,12 +456,14 @@ public class CategorizationService {
         if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
         com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
-        if (merchantId != null && learnedIgnoresDirectionFor(typing, direction)) {
+        boolean person = merchantId != null && isPersonWithDirection(typing, direction);
+        if (person) {
             Optional<SavedCategory> chosen = !hasCounterpartyKey(typing.key()) ? Optional.empty()
                     : fynCategorizationFallbackService.suggestReadOnly(userId, typing.key(), direction, resolutionIndex)
                             .filter(SavedCategory::chosenByUser);
             if (chosen.isPresent()) return savedCategorySuggestion(chosen.get(), merchantId);
-        } else if (merchantId != null) {
+        }
+        if (merchantId != null && (!person || direction == Transaction.Type.EXPENSE)) {
             List<MerchantCategoryLearning> distribution = learningRepository.findByUserIdAndMerchantId(userId, merchantId);
             if (!distribution.isEmpty()) {
                 MerchantCategoryLearning top = confidenceEngine.topCategory(distribution);
@@ -827,16 +831,18 @@ public class CategorizationService {
     private static final int REMEMBERED_CONFIDENCE = 100;
 
     /**
-     * Whether the learned step must not serve this row. What the user teaches for a payee is kept
-     * per merchant with no direction (merchant_category_learning), so "All N" on money out to a
-     * cook would file the cook's money in as Dining too. Money in and money out of a person mean
-     * different things -- a wage paid out, a loan paid back in -- so for a payee typed as a person,
-     * with the direction known, the learned step serves only the user's own saved choice for that
-     * direction (user_merchant_category_resolution, written beside every learn). A shop keeps its
-     * learned category for both directions: its refund belongs with what was bought there.
+     * Whether the learned step reads this row as a person's, direction known. What the user teaches
+     * for a payee is kept per merchant with no direction (merchant_category_learning), so "All N" on
+     * money out to a cook would file the cook's money in as Dining too. Money in and money out of a
+     * person mean different things -- a wage paid out, a loan paid back in -- so for a person the
+     * learned step first serves the user's own saved choice for that direction
+     * (user_merchant_category_resolution, written beside every learn). With none, money out still
+     * gets the learned category: most of it was taught on money out, and some payees learned one
+     * with no saved choice beside it (prod, 2026-12-04: 16 payees). Money in does not. A shop keeps
+     * its learned category for both directions: its refund belongs with what was bought there.
      */
-    private static boolean learnedIgnoresDirectionFor(com.finora.util.CounterpartyTyping typing,
-                                                      Transaction.Type direction) {
+    private static boolean isPersonWithDirection(com.finora.util.CounterpartyTyping typing,
+                                                 Transaction.Type direction) {
         return direction != null && typing.type() == com.finora.util.CounterpartyType.PERSON;
     }
 
