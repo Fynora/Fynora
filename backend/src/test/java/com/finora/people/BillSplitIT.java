@@ -234,7 +234,8 @@ class BillSplitIT extends AbstractIntegrationTest {
         UUID part = partOf(s, RAHUL).partId();
 
         assertThatThrownBy(() -> splits.pay(userId, part, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1201"))))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_MORE_THAN_LEFT));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_MORE_THAN_LEFT))
+                .hasMessage("Only ₹1,200 is left of this part.");
         s = splits.pay(userId, part, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1200")));
         assertThat(owes(RAHUL)).isEqualByComparingTo("0");
 

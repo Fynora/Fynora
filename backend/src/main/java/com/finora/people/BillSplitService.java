@@ -249,7 +249,10 @@ public class BillSplitService {
         if (req.creditId() == null) {
             if (req.amount() == null) throw new ApiException(ErrorCode.VALIDATION_ERROR);
             if (partLeft.signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
-            if (req.amount().compareTo(partLeft) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
+            // The code's own words are about money that came in; cash is held to the part.
+            if (req.amount().compareTo(partLeft) > 0) {
+                throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT, "Only " + rupees(partLeft) + " is left of this part.");
+            }
             row = new SplitPayment(part.getId(), userId, null, req.amount());
         } else {
             Transaction credit = people.owned(userId, req.creditId());
