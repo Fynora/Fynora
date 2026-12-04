@@ -56,6 +56,18 @@ describe('PayeeJoin', () => {
     expect(screen.queryByRole('button', { name: /same person as/i })).not.toBeInTheDocument();
   });
 
+  it('joins to a person typed in by name (people spec Part 5)', async () => {
+    api.candidates.mockResolvedValue([{ anchorTxnId: null, label: 'Asha', payments: 0, latest: null, mainKey: 'manual:1' }]);
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Same person as…' }));
+    const asha = await screen.findByRole('button', { name: /Asha/ });
+    expect(asha).toHaveTextContent('Typed in by you');
+    await userEvent.click(asha);
+    await waitFor(() => expect(api.preview).toHaveBeenCalledWith('t-ravi', { mainKey: 'manual:1' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Join' }));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainKey: 'manual:1' }, null));
+  });
+
   it('finds a payee by name, shows what changes, and joins on Join', async () => {
     api.preview.mockResolvedValueOnce({
       ...plainPreview, notes: ["They'll be called Ravi."],
@@ -74,7 +86,7 @@ describe('PayeeJoin', () => {
     expect(within(dialog).queryByRole('radiogroup')).not.toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Join' }));
-    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-kumar', null));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-kumar' }, null));
     expect(refreshed).toHaveBeenCalled();
     expect(await screen.findByRole('status')).toHaveTextContent('Joined.');
   });
@@ -89,7 +101,7 @@ describe('PayeeJoin', () => {
 
     await userEvent.click(within(dialog).getByRole('radio', { name: 'Not sure' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Join' }));
-    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-asha', null));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-asha' }, null));
   });
 
   it('saves nothing on Cancel', async () => {
@@ -154,6 +166,6 @@ describe('PayeeJoin', () => {
     expect(await screen.findByRole('group', { name: 'Same payee as Ravi Kumar?' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Join' }));
-    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-kumar', null));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-kumar' }, null));
   });
 });

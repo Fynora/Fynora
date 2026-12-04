@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  payeeJoinsApi, type JoinBalance, type JoinCandidate, type JoinPreview, type JoinUndoPreview,
+  payeeJoinsApi, type JoinBalance, type JoinCandidate, type JoinMain, type JoinPreview, type JoinUndoPreview,
 } from '../../api/endpoints';
 import type { CounterpartyAnswerType } from '../../types';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { rupees, serverMessage } from '../../lib/people';
+
+/** What a join joins to: the candidate's payment, or a person typed in by name (people spec Part 5). */
+function joinMainOf(c: JoinCandidate): JoinMain {
+  return c.anchorTxnId ? { mainTxnId: c.anchorTxnId } : { mainKey: c.mainKey ?? '' };
+}
 
 /**
  * "Same person as…" / "Same payee as…" (payee joins design, 2026-12-01): a bank prints one payee more
@@ -66,7 +71,7 @@ export default function PayeeJoin({ txnId, subject, inDialog = false }: {
     if (inFlight.current) return;
     setFailed(null);
     try {
-      setConfirming({ candidate, preview: await payeeJoinsApi.preview(txnId, candidate.anchorTxnId) });
+      setConfirming({ candidate, preview: await payeeJoinsApi.preview(txnId, joinMainOf(candidate)) });
     } catch (err) {
       setFailed(serverMessage(err, "Couldn't check that. Try again."));
     }
@@ -121,7 +126,7 @@ export default function PayeeJoin({ txnId, subject, inDialog = false }: {
           preview={confirming.preview}
           busy={busy}
           onCancel={() => setConfirming(null)}
-          onJoin={(who) => void run(() => payeeJoinsApi.join(txnId, confirming.candidate.anchorTxnId, who), 'Joined.')}
+          onJoin={(who) => void run(() => payeeJoinsApi.join(txnId, joinMainOf(confirming.candidate), who), 'Joined.')}
         />
       )}
       {undoing && (
@@ -176,7 +181,7 @@ function Picker({ txnId, disabled, onPick, onClose }: {
       ) : (
         <ul className="max-h-64 overflow-y-auto">
           {list.map((c) => (
-            <li key={c.anchorTxnId}>
+            <li key={c.anchorTxnId ?? c.mainKey ?? c.label}>
               <button
                 type="button"
                 disabled={disabled}
@@ -184,7 +189,9 @@ function Picker({ txnId, disabled, onPick, onClose }: {
                 className="w-full text-left flex items-center gap-3 py-2 text-sm border-b border-dashed last:border-b-0 hover:bg-card disabled:opacity-50"
               >
                 <span className="flex-1 min-w-0 text-ink truncate">{c.label}</span>
-                <span className="text-2xs text-muted">{`${c.payments} ${c.payments === 1 ? 'payment' : 'payments'}`}</span>
+                <span className="text-2xs text-muted">
+                  {c.anchorTxnId ? `${c.payments} ${c.payments === 1 ? 'payment' : 'payments'}` : 'Typed in by you'}
+                </span>
               </button>
             </li>
           ))}

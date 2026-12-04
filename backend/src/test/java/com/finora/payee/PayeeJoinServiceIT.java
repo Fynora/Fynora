@@ -104,6 +104,71 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
     private static ErrorCode codeOf(Throwable t) { return ((ApiException) t).getCode(); }
 
     @Test
+    void aPersonTypedInByNameIsJoinedToTheirUpiId_andUndone() {
+        Transaction cashLike = txn(Transaction.Type.EXPENSE, 1000, "masked:xx12", CounterpartyType.UNKNOWN, 9);
+        String asha = people.choosePerson(userId, cashLike.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(null, "Asha"))
+                .person().personKey();
+        people.addEntry(userId, new com.finora.people.PeopleDtos.EntryRequest(cashLike.getId(), com.finora.entity.LoanEntry.Direction.LENT));
+        Transaction back = txn(Transaction.Type.INCOME, 400, "vpa:asha.r", CounterpartyType.PERSON, 2);
+        people.addEntry(userId, new com.finora.people.PeopleDtos.EntryRequest(back.getId(), com.finora.entity.LoanEntry.Direction.PAID_BACK));
+
+        assertThat(joins.candidates(userId, back.getId(), "ash")).singleElement().satisfies(c -> {
+            assertThat(c.mainKey()).isEqualTo(asha);
+            assertThat(c.anchorTxnId()).isNull();
+            assertThat(c.label()).isEqualTo("Asha");
+        });
+        PayeeJoinDtos.JoinPreview preview = joins.preview(userId, back.getId(), null, asha);
+        assertThat(preview.askWho()).isFalse();
+        assertThat(preview.suggestedType()).isEqualTo(CounterpartyType.PERSON);
+        assertThat(preview.balanceJoined()).isEqualByComparingTo("600");
+
+        PayeeJoinDtos.JoinDto made = joins.join(userId, back.getId(), null, asha, null);
+
+        assertThat(people.people(userId)).singleElement().satisfies(p -> {
+            assertThat(p.personKey()).isEqualTo(asha);
+            assertThat(p.label()).isEqualTo("Asha");
+            assertThat(p.owedToUser()).isEqualByComparingTo("600");
+        });
+        assertThat(people.person(userId, "vpa:asha.r").personKey()).isEqualTo(asha);
+        assertThat(joins.candidates(userId, back.getId(), null)).noneMatch(c -> asha.equals(c.mainKey()));
+
+        joins.undo(userId, made.id());
+
+        // Two people again: Asha's loan is whole, and money back with no loan open caps at zero (settled).
+        assertThat(people.people(userId)).singleElement().satisfies(p -> {
+            assertThat(p.personKey()).isEqualTo(asha);
+            assertThat(p.owedToUser()).isEqualByComparingTo("1000");
+        });
+        assertThat(people.person(userId, "vpa:asha.r").personKey()).isEqualTo("vpa:asha.r");
+    }
+
+    @Test
+    void onlyTheUsersOwnTypedInPersonCanBeJoinedTo() {
+        UUID other = newUser();
+        UUID otherAccount = newAccount(other);
+        Transaction theirs = new Transaction();
+        theirs.setUserId(other);
+        theirs.setAccountId(otherAccount);
+        theirs.setTxnType(Transaction.Type.EXPENSE);
+        theirs.setAmount(BigDecimal.TEN);
+        theirs.setTxnDate(today);
+        theirs.setDescription("UPI masked");
+        theirs.setCounterpartyKey("masked:xx99");
+        theirs.setCounterpartyType(CounterpartyType.UNKNOWN);
+        theirs.setSource(Transaction.Source.MANUAL);
+        theirs = transactionRepository.save(theirs);
+        String theirTyped = people.choosePerson(other, theirs.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(null, "Zed"))
+                .person().personKey();
+        Transaction mine = paid("vpa:zed.q", 1);
+
+        assertThatThrownBy(() -> joins.join(userId, mine.getId(), null, theirTyped, null))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_NOT_ONE_PAYEE));
+        assertThatThrownBy(() -> joins.join(userId, mine.getId(), null, null, null))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.VALIDATION_ERROR));
+        assertThat(joinRows()).isZero();
+    }
+
+    @Test
     void joinsAndUndoes() {
         Transaction a = paid("name:ravi kumar", 5);
         Transaction b = paid("vpa:ravi.k", 3);
