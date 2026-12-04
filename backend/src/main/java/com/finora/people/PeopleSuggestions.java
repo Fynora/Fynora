@@ -116,6 +116,8 @@ public final class PeopleSuggestions {
         for (LoanEntry e : in.entries()) if (e.getTxnId() != null) entryTxns.add(e.getTxnId());
         Set<UUID> sharedCredits = new HashSet<>();
         for (PeopleLedger.Share s : in.ledger().allShares()) sharedCredits.add(s.creditId());
+        // A credit that pays a split part (Part 7) is spoken for the same way: only its leftover is asked about.
+        for (Transaction t : in.rows()) if (t.getId() != null && in.ledger().splitPaidFromCredit(t.getId()).signum() > 0) sharedCredits.add(t.getId());
         com.finora.util.PayeeJoins joins = in.ledger().joins();
         Map<String, Integer> monthsPaid = monthsPaidByKey(live, joins);
 
@@ -129,7 +131,7 @@ public final class PeopleSuggestions {
             // D. the part of a credit left over after the bills it is linked to: they owed you, or borrowed?
             if (sharedCredits.contains(c.getId()) && !entryTxns.contains(c.getId())
                     && CounterpartyIdentity.identifiesOnePayee(c.getCounterpartyKey())) {
-                BigDecimal leftover = c.getAmount().subtract(in.ledger().sharedFromCredit(c.getId()));
+                BigDecimal leftover = c.getAmount().subtract(in.ledger().usedFromCredit(c.getId()));
                 if (leftover.signum() > 0) {
                     items.add(new Suggestion("LEFTOVER_CHECK", c.getId().toString(), c.getId(), null, c.getCounterpartyKey(),
                             label(in, c), leftover, c.getTxnDate(), name(in, c.getCategoryId()), List.of(), null));

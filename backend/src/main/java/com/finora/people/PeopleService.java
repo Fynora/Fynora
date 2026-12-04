@@ -195,7 +195,7 @@ public class PeopleService {
         BigDecimal ownEarlier = ledger.sharesOf(bill.getId()).stream()
                 .filter(s -> s.creditId().equals(credit.getId()) && !s.fromRule())
                 .map(PeopleLedger.Share::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal creditLeft = credit.getAmount().subtract(ledger.sharedFromCredit(credit.getId())).add(ownEarlier)
+        BigDecimal creditLeft = credit.getAmount().subtract(ledger.usedFromCredit(credit.getId())).add(ownEarlier)
                 .subtract(answeredLeftover);
         BigDecimal billLeft = bill.getAmount().subtract(ledger.sharedByBillId().getOrDefault(bill.getId(), BigDecimal.ZERO))
                 .add(ownEarlier);
@@ -233,7 +233,7 @@ public class PeopleService {
         // With no share left on the credit, a leftover answer has nothing left over from: it would
         // read the whole credit as paid back while only part of it was answered.
         transactions.findById(creditId).filter(c -> userId.equals(c.getUserId())).ifPresent(credit -> {
-            if (ledgers.forUser(userId).sharedFromCredit(creditId).signum() == 0) {
+            if (ledgers.forUser(userId).usedFromCredit(creditId).signum() == 0) {
                 loanEntries.deleteAll(loanEntries.findByUserIdAndTxnId(userId, creditId).stream()
                         .filter(e -> isLeftover(e, credit)).toList());
             }
@@ -340,13 +340,13 @@ public class PeopleService {
         if (requestedAmount != null) {
             // Only part of the payment: on a credit, the part left over after the bills it is linked
             // to, which keeps its share links.
-            BigDecimal shared = out ? BigDecimal.ZERO : ledgers.forUser(userId).sharedFromCredit(t.getId());
+            BigDecimal shared = out ? BigDecimal.ZERO : ledgers.forUser(userId).usedFromCredit(t.getId());
             // Only the leftover beside a credit's shares can be answered in part: anywhere else the
             // rest of the payment would read as answered too.
             if (shared.signum() == 0) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
             if (requestedAmount.compareTo(t.getAmount().subtract(shared)) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
             amount = requestedAmount;
-        } else if (!out && ledgers.forUser(userId).sharedFromCredit(t.getId()).signum() > 0) {
+        } else if (!out && ledgers.forUser(userId).usedFromCredit(t.getId()).signum() > 0) {
             // The whole of money that is someone's share of a bill: answering it used to delete the
             // share, which an undo of the answer could not bring back. Only the leftover can be answered.
             throw new ApiException(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED);
@@ -532,7 +532,7 @@ public class PeopleService {
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : rows.get(e.getTxnId());
             // As the balance reads it: a corrected payment's amount, nothing for one that no longer fits.
-            BigDecimal amount = PeopleLedger.entryAmount(e, t, t == null ? BigDecimal.ZERO : ledger.sharedFromCredit(t.getId()));
+            BigDecimal amount = PeopleLedger.entryAmount(e, t, t == null ? BigDecimal.ZERO : ledger.usedFromCredit(t.getId()));
             if (amount == null) continue;
             LocalDate date = PeopleLedger.entryDay(e, t, zone);
             timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId(), e.getId()));
@@ -596,7 +596,7 @@ public class PeopleService {
         LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
                 .filter(e -> ANSWERS.contains(e.getDirection())).findFirst().orElse(null);
         PeopleLedger ledger = ledgers.forUser(userId, joins);
-        BigDecimal shared = PeopleLedger.isCredit(t) ? ledger.sharedFromCredit(t.getId()) : BigDecimal.ZERO;
+        BigDecimal shared = PeopleLedger.isCredit(t) ? ledger.usedFromCredit(t.getId()) : BigDecimal.ZERO;
         PeopleLedger.Balance balance = trackable ? ledger.balances().get(key) : null;
         BigDecimal amount = entry == null ? null : PeopleLedger.entryAmount(entry, t, shared);
         PeopleDtos.EntryDto answer = amount == null ? null
@@ -764,7 +764,7 @@ public class PeopleService {
                 BigDecimal answeredLeftover = entries.stream()
                         .filter(e -> t.getId().equals(e.getTxnId()) && isLeftover(e, t))
                         .map(LoanEntry::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-                left = t.getAmount().subtract(ledger.sharedFromCredit(t.getId())).subtract(answeredLeftover);
+                left = t.getAmount().subtract(ledger.usedFromCredit(t.getId())).subtract(answeredLeftover);
             }
             if (left != null && left.signum() > 0) out.add(new PeopleDtos.LinkableDto(t.getId(), left));
         }

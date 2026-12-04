@@ -56,6 +56,39 @@ public class PeopleLedgerService {
         this.users = users;
     }
 
+    /** Split bills (V353, spec Part 7); setter-injected like the joins. Unset reads none. */
+    private com.finora.repository.BillSplitRepository billSplits;
+    private com.finora.repository.SplitPartRepository splitParts;
+    private com.finora.repository.SplitPaymentRepository splitPayments;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSplits(com.finora.repository.BillSplitRepository billSplits, com.finora.repository.SplitPartRepository splitParts,
+                   com.finora.repository.SplitPaymentRepository splitPayments) {
+        this.billSplits = billSplits;
+        this.splitParts = splitParts;
+        this.splitPayments = splitPayments;
+    }
+
+    /** The user's split bills as the ledger reads them; cash is dated by the day it was saved, in {@code zone}. */
+    @Transactional(readOnly = true)
+    public List<PeopleLedger.SplitView> splitsOf(UUID userId, java.time.ZoneId zone) {
+        if (billSplits == null) return List.of();
+        List<com.finora.entity.BillSplit> splits = billSplits.findByUserId(userId);
+        if (splits.isEmpty()) return List.of();
+        Map<UUID, List<PeopleLedger.PayView>> pays = new java.util.HashMap<>();
+        for (com.finora.entity.SplitPayment p : splitPayments.findByUserId(userId)) {
+            pays.computeIfAbsent(p.getPartId(), k -> new java.util.ArrayList<>()).add(new PeopleLedger.PayView(p.getCreditTxnId(),
+                    p.getAmount(), p.getCreditTxnId() != null ? null : p.getCreatedAt().atZone(zone).toLocalDate()));
+        }
+        Map<UUID, List<PeopleLedger.PartView>> parts = new java.util.HashMap<>();
+        for (com.finora.entity.SplitPart p : splitParts.findByUserId(userId)) {
+            parts.computeIfAbsent(p.getSplitId(), k -> new java.util.ArrayList<>()).add(new PeopleLedger.PartView(p.getId(),
+                    p.getPersonKey(), p.getPosition(), p.getAmount(), p.getLetGoAt() != null, pays.getOrDefault(p.getId(), List.of())));
+        }
+        return splits.stream().map(s -> new PeopleLedger.SplitView(s.getId(), s.getBillTxnId(), parts.getOrDefault(s.getId(), List.of())))
+                .toList();
+    }
+
     /** Payee joins; setter-injected so nothing that builds this service changes. Unset reads none. */
     private PayeeJoinReader joinReader;
 
@@ -75,12 +108,18 @@ public class PeopleLedgerService {
         List<ShareLink> links = shareLinks.findByUserId(userId);
         List<SplitRule> rules = splitRules.findByUserId(userId).stream().filter(SplitRule::isActive).toList();
         List<LoanEntry> entries = loanEntries.findByUserId(userId);
-        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty()) return PeopleLedger.empty(joins);
+        java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+        List<PeopleLedger.SplitView> splits = splitsOf(userId, zone);
+        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty() && splits.isEmpty()) return PeopleLedger.empty(joins);
 
         Set<String> repaymentKeys = repaymentSenderKeys(userId);
         Set<UUID> ids = new HashSet<>();
         links.forEach(l -> { ids.add(l.getCreditTxnId()); ids.add(l.getBillTxnId()); });
         entries.forEach(e -> { if (e.getTxnId() != null) ids.add(e.getTxnId()); });
+        splits.forEach(s -> {
+            ids.add(s.billId());
+            s.parts().forEach(p -> p.payments().forEach(x -> { if (x.creditId() != null) ids.add(x.creditId()); }));
+        });
         Set<String> senderKeys = new HashSet<>(repaymentKeys);
         Set<UUID> ruleCategories = new HashSet<>();
         rules.forEach(r -> { senderKeys.add(r.getSenderKey()); ruleCategories.add(r.getBillCategoryId()); });
@@ -100,8 +139,7 @@ public class PeopleLedgerService {
         List<Transaction> live = rows.values().stream()
                 .filter(t -> userId.equals(t.getUserId()) && liveAccounts.contains(t.getAccountId())).toList();
         // "Paid in cash" has no payment: it counts on the day the user saved it, in their own zone.
-        return PeopleLedger.build(live, links, rules, entries, repaymentKeys,
-                com.finora.util.UserZone.forUser(users, userId), joins);
+        return PeopleLedger.build(live, links, rules, entries, splits, repaymentKeys, zone, joins);
     }
 
     /** Every sender the user gave a kind (any kind): what their money is, the user already said. */
