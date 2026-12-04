@@ -61,6 +61,9 @@ class PayeeKeyReadersGuardTest {
             Map.entry("repository/SharedMerchantCategoryRepository.java", Side.BANK_KEY),
             // Where keys are written, stored or exported as they are: each row keeps its own key.
             Map.entry("entity/Transaction.java", Side.BANK_KEY),
+            // Only asks whether the payment's own key names one payee ("Whose payment is this?" can be
+            // offered); a join links clear keys only, so it never changes that answer.
+            Map.entry("transactions/TransactionDto.java", Side.BANK_KEY),
             Map.entry("entity/LoanEntry.java", Side.BANK_KEY),
             Map.entry("entity/PaymentPerson.java", Side.BANK_KEY),
             Map.entry("entity/PersonSetting.java", Side.BANK_KEY),

@@ -16751,6 +16751,9 @@
                     },
                     "personName": {
                         "type": "string"
+                    },
+                    "canChoosePerson": {
+                        "type": "boolean"
                     }
                 }
             },

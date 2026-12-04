@@ -69,6 +69,13 @@ describe('qualifiesForPeople', () => {
     expect(qualifiesForPeople(txn({ type: 'INCOME', counterpartyType: 'BUSINESS' }))).toBe(false);
     expect(qualifiesForPeople(txn({ reconciliationStatus: 'TRANSFER' }))).toBe(false);
   });
+
+  it('takes "Not sure" money in only when the user can say whose it is (Part 5)', () => {
+    expect(qualifiesForPeople(txn({ type: 'INCOME', counterpartyType: 'UNKNOWN', canChoosePerson: true }))).toBe(true);
+    expect(qualifiesForPeople(txn({ type: 'INCOME', counterpartyType: 'UNKNOWN', canChoosePerson: false }))).toBe(false);
+    expect(qualifiesForPeople(txn({ type: 'INCOME', counterpartyType: 'UNKNOWN' }))).toBe(false);
+    expect(qualifiesForPeople(txn({ type: 'INCOME', counterpartyType: 'BUSINESS', canChoosePerson: true }))).toBe(false);
+  });
 });
 
 describe('PeopleModal: a bill', () => {
@@ -373,5 +380,56 @@ describe('PeopleModal: whose payment is this (Part 5)', () => {
     expect(await screen.findByText("Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
       .toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Whose payment is this?' })).not.toBeInTheDocument();
+  });
+
+  describe('on a "Not sure" payment', () => {
+    const notSure = (overrides: Partial<Transaction> = {}) =>
+      txn({ amount: 1000, counterpartyType: 'UNKNOWN', canChoosePerson: true, ...overrides });
+
+    it('asks whose it is when its bank details name no one', async () => {
+      paymentPeople.mockResolvedValue(unclearRow);
+      show(notSure());
+      expect(await screen.findByRole('button', { name: 'Whose payment is this?' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Lent' })).not.toBeInTheDocument();
+    });
+
+    it('never asks for its People row when its bank details name someone, or the server is older', async () => {
+      show(notSure({ canChoosePerson: false }));
+      expect(await screen.findByRole('button', { name: 'Split this' })).toBeInTheDocument();
+      show(notSure({ canChoosePerson: undefined }));
+      await waitFor(() => expect(billShares).toHaveBeenCalledTimes(2));
+      expect(paymentPeople).not.toHaveBeenCalled();
+    });
+
+    it('offers Lent once the user said whose it is', async () => {
+      paymentPeople.mockResolvedValue({
+        trackable: true, person: { personKey: 'manual:0001', label: 'Flatmate C' }, answer: null,
+        canChoosePerson: true, personChosen: true,
+      });
+      show(notSure());
+      expect(await screen.findByRole('button', { name: 'Lent' })).toBeInTheDocument();
+      expect(screen.getByText("You said this was Flatmate C's payment.")).toBeInTheDocument();
+    });
+
+    it('offers money in only the question until the user said whose it is, then Paid back and Borrowed', async () => {
+      paymentPeople.mockResolvedValue(unclearRow);
+      show(notSure({ type: 'INCOME' }));
+      expect(await screen.findByRole('button', { name: 'Whose payment is this?' })).toBeInTheDocument();
+      expect(screen.getByText("Your bank didn't show who this came from. Say whose payment it is to keep track of a loan."))
+        .toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Share of a bill' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Paid back' })).not.toBeInTheDocument();
+    });
+
+    it('treats chosen money in as from that person', async () => {
+      paymentPeople.mockResolvedValue({
+        trackable: true, person: { personKey: 'manual:0001', label: 'Flatmate C' }, answer: null,
+        canChoosePerson: true, personChosen: true,
+      });
+      show(notSure({ type: 'INCOME' }));
+      expect(await screen.findByRole('button', { name: 'Paid back' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Borrowed' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Share of a bill' })).toBeInTheDocument();
+    });
   });
 });

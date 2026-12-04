@@ -7277,6 +7277,7 @@ export interface components {
             cardInstalment?: boolean;
             logoDomain?: string;
             personName?: string;
+            canChoosePerson?: boolean;
         };
         SetChoiceRequest: {
             /** Format: uuid */

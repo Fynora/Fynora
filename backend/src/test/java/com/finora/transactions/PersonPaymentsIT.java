@@ -188,6 +188,28 @@ class PersonPaymentsIT extends AbstractIntegrationTest {
         assertThat(listed).extracting(TransactionDto::personName).containsOnly("Asha");
     }
 
+    @Test
+    void eachRowSaysWhetherTheUserCanSayWhoseItIs() {
+        Transaction clear = row(Transaction.Type.EXPENSE, 100, FRIEND);
+        Transaction unclear = row(Transaction.Type.INCOME, 300, "cut:samplepay.12");
+        Transaction noKey = row(Transaction.Type.EXPENSE, 200, null);
+        Transaction transfer = row(Transaction.Type.EXPENSE, 250, null);
+        status(transfer, Transaction.ReconciliationStatus.TRANSFER);
+        Transaction chosenThenClear = row(Transaction.Type.EXPENSE, 400, "cut:samplepay.12");
+        people.choosePerson(userId, chosenThenClear.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(FRIEND, null));
+        // A later key rule names one payee: the choice is still there to change or undo.
+        chosenThenClear.setCounterpartyKey("vpa:sample.later");
+        transactionRepository.save(chosenThenClear);
+
+        var byId = transactionService.search(userId, filter(null, null, "date", "desc", null, 20)).content().stream()
+                .collect(java.util.stream.Collectors.toMap(TransactionDto::id, TransactionDto::canChoosePerson));
+        assertThat(byId).containsEntry(clear.getId(), false)
+                .containsEntry(unclear.getId(), true)
+                .containsEntry(noKey.getId(), true)
+                .containsEntry(transfer.getId(), false)
+                .containsEntry(chosenThenClear.getId(), true);
+    }
+
     private List<UUID> ids(TransactionDto.FilterRequest f) {
         return transactionService.search(userId, f).content().stream().map(TransactionDto::id).toList();
     }

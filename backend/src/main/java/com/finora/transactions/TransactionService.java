@@ -75,18 +75,21 @@ public class TransactionService {
 
     /** The names the user gave people, by payee key, and by payment for the unclear payments they said
      *  were someone's (People Part 5). */
-    private record RowNames(Map<String, String> byKey, Map<UUID, String> byPayment) {}
+    private record RowNames(Map<String, String> byKey, Map<UUID, String> byPayment, java.util.Set<UUID> chosen) {}
 
     private RowNames personNamesFor(UUID userId) {
         Map<String, String> names = personNames == null ? Map.of() : personNames.namesFor(userId);
-        if (names.isEmpty() || paymentPeople == null) return new RowNames(names, Map.of());
+        List<com.finora.entity.PaymentPerson> chosen = paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId);
+        java.util.Set<UUID> chosenIds = chosen.stream().map(com.finora.entity.PaymentPerson::getTxnId)
+                .collect(Collectors.toUnmodifiableSet());
+        if (names.isEmpty() || chosen.isEmpty()) return new RowNames(names, Map.of(), chosenIds);
         com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         Map<UUID, String> byPayment = new java.util.HashMap<>();
-        for (com.finora.entity.PaymentPerson p : paymentPeople.findByUserId(userId)) {
+        for (com.finora.entity.PaymentPerson p : chosen) {
             String name = names.getOrDefault(p.getPersonKey(), names.get(joins.mainOf(p.getPersonKey())));
             if (name != null) byPayment.put(p.getTxnId(), name);
         }
-        return new RowNames(names, byPayment);
+        return new RowNames(names, byPayment, chosenIds);
     }
 
     /** {@code dto} with the user's name for {@code t}'s person, so a renamed person's row keeps its title. */
@@ -95,6 +98,7 @@ public class TransactionService {
     }
 
     private static TransactionDto withName(TransactionDto dto, Transaction t, RowNames names) {
+        if (t.getId() != null && names.chosen().contains(t.getId())) dto = dto.withPersonChosen();
         String name = t.getId() == null ? null : names.byPayment().get(t.getId());
         if (name == null) name = t.getCounterpartyKey() == null ? null : names.byKey().get(t.getCounterpartyKey());
         return name == null ? dto : dto.withPersonName(name);

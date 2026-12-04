@@ -28,7 +28,15 @@ const ANSWER_WORDS: Record<string, string> = {
  *  or plain money from a person. A transfer, refund or card payment is none of these. */
 export function qualifiesForPeople(t: Transaction): boolean {
   if (t.reconciliationStatus !== 'OK') return false;
-  return t.type === 'EXPENSE' || (t.type === 'INCOME' && t.counterpartyType === 'PERSON');
+  return t.type === 'EXPENSE' || (t.type === 'INCOME' && mayBeAPerson(t));
+}
+
+/**
+ * Whether the payment's People row is worth asking for: a payment to or from a person, or a "Not sure"
+ * one whose bank details name no one, which the user can say is someone's (People Part 5).
+ */
+export function mayBeAPerson(t: Transaction): boolean {
+  return t.counterpartyType === 'PERSON' || (t.counterpartyType === 'UNKNOWN' && t.canChoosePerson === true);
 }
 
 /**
@@ -47,14 +55,14 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
   const isBill = t.type === 'EXPENSE';
-  const fromPerson = t.type === 'INCOME' && t.counterpartyType === 'PERSON';
+  const incoming = t.type === 'INCOME';
   // An older server has no such endpoint: the shares are then simply not shown.
   const sharesQ = useQuery({ queryKey: ['people', 'bill', t.id], queryFn: () => peopleApi.billShares(t.id), enabled: isBill, retry: false });
   // Whether Fynora can tell who this payment was with, who, and what the user already answered on it.
   // An older server has no such endpoint: the row then offers what it always did.
   const rowQ = useQuery({
     queryKey: ['people', 'payment', t.id], queryFn: () => peopleApi.paymentPeople(t.id),
-    enabled: t.counterpartyType === 'PERSON', retry: false,
+    enabled: mayBeAPerson(t), retry: false,
   });
 
   async function save(write: () => Promise<unknown>, done: string | null) {
@@ -80,6 +88,9 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const amount = Math.abs(t.amount);
   const row = rowQ.data;
   const person = row?.person ?? null;
+  // A "Not sure" payment counts as a person's once the user said whose it is (People Part 5).
+  const isPerson = t.counterpartyType === 'PERSON' || row?.personChosen === true;
+  const fromPerson = incoming && isPerson;
   const answer = row?.answer ?? null;
   // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
   // server's failure brings back today's rules.
@@ -87,7 +98,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && !lentOrRepaid;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid;
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   // Money in that is already someone's share of a bill: only what is left beside the shares can be
@@ -127,10 +138,10 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   // Fynora can't tell who this was with: say so where the loan answers would be.
   const unclear = row?.trackable === false && !chosen
     ? (canChoose
-      ? (fromPerson
+      ? (incoming
         ? "Your bank didn't show who this came from. Say whose payment it is to keep track of a loan."
         : "Your bank didn't show who this was paid to. Say whose payment it is to keep track of a loan.")
-      : (fromPerson
+      : (incoming
         ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
         : "Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
     : null;

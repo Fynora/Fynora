@@ -47,7 +47,10 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
 
   const plain = t.reconciliationStatus === 'OK';
   const isBill = t.type === 'EXPENSE' && plain;
-  const fromPerson = t.type === 'INCOME' && plain && t.counterpartyType === 'PERSON';
+  const incoming = t.type === 'INCOME' && plain;
+  // A payment to or from a person, or a "Not sure" one whose bank details name no one, which the user
+  // can say is someone's (People Part 5): only these have a People row worth asking for.
+  const mayBeAPerson = t.counterpartyType === 'PERSON' || (t.counterpartyType === 'UNKNOWN' && t.canChoosePerson === true);
   // An older server has no such endpoint: the shares are then simply not shown.
   const sharesQ = useQuery({
     queryKey: ['people', 'bill', t.id],
@@ -60,11 +63,11 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const rowQ = useQuery({
     queryKey: ['people', 'payment', t.id],
     queryFn: () => peopleApi.paymentPeople(t.id),
-    enabled: plain && t.counterpartyType === 'PERSON',
+    enabled: plain && mayBeAPerson,
     retry: false,
   });
 
-  if (!isBill && !fromPerson) return null;
+  if (!isBill && !(incoming && mayBeAPerson)) return null;
 
   async function save(write: () => Promise<unknown>, done: string | null) {
     if (inFlight.current) return;
@@ -91,6 +94,9 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const shares = sharesQ.data ?? [];
   const row = rowQ.data;
   const person = row?.person ?? null;
+  // A "Not sure" payment counts as a person's once the user said whose it is.
+  const isPerson = t.counterpartyType === 'PERSON' || row?.personChosen === true;
+  const fromPerson = incoming && isPerson;
   const answer = row?.answer ?? null;
   // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
   // server's failure brings back today's rules.
@@ -98,7 +104,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && !lentOrRepaid;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid;
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   const cameBack = shares.reduce((sum, s) => sum + s.amount, 0);
@@ -141,10 +147,10 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   // Fynora can't tell who this was with: say so where the loan answers would be.
   const unclear = row?.trackable === false && !chosen
     ? (canChoose
-      ? (fromPerson
+      ? (incoming
         ? "Your bank didn't show who this came from. Say whose payment it is to keep track of a loan."
         : "Your bank didn't show who this was paid to. Say whose payment it is to keep track of a loan.")
-      : (fromPerson
+      : (incoming
         ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
         : "Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
     : null;
