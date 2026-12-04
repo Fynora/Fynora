@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi } from '../../api/endpoints';
 import { Button } from '../../design-system';
 import { formatDate } from '../../utils/date';
@@ -31,6 +31,8 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
     retry: false,
   });
   const list = candidatesQ.data ?? [];
+  // Two people of one name look alike in the list, so each says what tells them apart.
+  const sharedNames = namesSeenTwice(list);
   const trimmed = name.trim();
   // "You already have …": people already named what is being typed under "Someone new". A second
   // person of the same name stays allowed (two friends can share one), so this only offers the pick.
@@ -48,6 +50,33 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
   const sameName = typing && trimmed !== '' && sameNameKey(nameDebounced) === sameNameKey(trimmed)
     ? (sameNameQ.data ?? []).filter((c) => sameNameKey(c.label) === sameNameKey(trimmed))
     : [];
+  const queryClient = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  /**
+   * Save under "Someone new". With the hint on screen the user has seen it, so this saves. Otherwise
+   * the check may not have come back yet (Save pressed within a moment of typing): it is made here,
+   * and a match shows the hint instead of saving. A check that fails doesn't stop the save.
+   */
+  const saveNew = async () => {
+    if (!trimmed || disabled || checking) return;
+    if (sameName.length > 0) { onPick({ newName: trimmed }); return; }
+    setChecking(true);
+    let found: boolean;
+    try {
+      const people = await queryClient.fetchQuery({
+        queryKey: ['people', 'whose', txnId, trimmed],
+        queryFn: () => peopleApi.whose(txnId, trimmed),
+        retry: false,
+      });
+      found = people.some((c) => sameNameKey(c.label) === sameNameKey(trimmed));
+    } catch {
+      found = false;
+    } finally {
+      setChecking(false);
+    }
+    if (found) setNameDebounced(trimmed);
+    else onPick({ newName: trimmed });
+  };
 
   if (typing) {
     return (
@@ -55,7 +84,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
         className="rounded-lg border border-border bg-surface p-3 space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (trimmed) onPick({ newName: trimmed });
+          void saveNew();
         }}
       >
         <label htmlFor="whose-new-name" className="block text-xs font-medium text-ink">Their name</label>
@@ -93,7 +122,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
           </div>
         )}
         <div className="flex gap-2">
-          <Button size="sm" type="submit" disabled={disabled || !trimmed}>{sameName.length > 0 ? 'Save as someone new' : 'Save'}</Button>
+          <Button size="sm" type="submit" disabled={disabled || !trimmed || checking}>{sameName.length > 0 ? 'Save as someone new' : 'Save'}</Button>
           <Button size="sm" variant="secondary" type="button" onClick={() => setTyping(false)}>Back</Button>
         </div>
       </form>
@@ -132,7 +161,9 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
                 className="w-full text-left flex items-center gap-3 py-2 text-sm border-b border-dashed last:border-b-0 hover:bg-card disabled:opacity-50"
               >
                 <span className="flex-1 min-w-0 text-ink truncate">{c.label}</span>
-                {c.typed && <span className="text-2xs text-muted">Typed in by you</span>}
+                {sharedNames.has(sameNameKey(c.label))
+                  ? <span className="text-2xs text-muted">{whenLine(c)}</span>
+                  : c.typed && <span className="text-2xs text-muted">Typed in by you</span>}
               </button>
             </li>
           ))}
@@ -146,6 +177,18 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
 /** Names compare the way people read them: case and runs of spaces don't make a different name. */
 function sameNameKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+/** The names (as {@link sameNameKey} reads them) that more than one person in the list has. */
+function namesSeenTwice(list: { label: string }[]): Set<string> {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const c of list) {
+    const key = sameNameKey(c.label);
+    if (seen.has(key)) twice.add(key);
+    seen.add(key);
+  }
+  return twice;
 }
 
 /** What tells two people of one name apart: their latest payment, or that the user typed them in. */

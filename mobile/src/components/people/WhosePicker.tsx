@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi } from '../../api/endpoints';
 import { Button } from '../Button';
 import { fmtDate } from '../../lib/format';
@@ -35,6 +35,8 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
     retry: false,
   });
   const list = candidatesQ.data ?? [];
+  // Two people of one name look alike in the list, so each says what tells them apart.
+  const sharedNames = namesSeenTwice(list);
   const trimmed = name.trim();
   // "You already have …": people already named what is being typed under "Someone new". A second
   // person of the same name stays allowed (two friends can share one), so this only offers the pick.
@@ -52,6 +54,33 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
   const sameName = typing && trimmed !== '' && sameNameKey(nameDebounced) === sameNameKey(trimmed)
     ? (sameNameQ.data ?? []).filter((p) => sameNameKey(p.label) === sameNameKey(trimmed))
     : [];
+  const queryClient = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  /**
+   * Save under "Someone new". With the hint on screen the user has seen it, so this saves. Otherwise
+   * the check may not have come back yet (Save pressed within a moment of typing): it is made here,
+   * and a match shows the hint instead of saving. A check that fails doesn't stop the save.
+   */
+  const saveNew = async () => {
+    if (!trimmed || disabled || checking) return;
+    if (sameName.length > 0) { onPick({ newName: trimmed }); return; }
+    setChecking(true);
+    let found = false;
+    try {
+      const people = await queryClient.fetchQuery({
+        queryKey: ['people', 'whose', txnId, trimmed],
+        queryFn: () => peopleApi.whose(txnId, trimmed),
+        retry: false,
+      });
+      found = people.some((p) => sameNameKey(p.label) === sameNameKey(trimmed));
+    } catch {
+      found = false;
+    } finally {
+      setChecking(false);
+    }
+    if (found) setNameDebounced(trimmed);
+    else onPick({ newName: trimmed });
+  };
   const box = [styles.picker, { borderColor: c.border, backgroundColor: c.inputBg }];
   const input = [typography.bodyM, styles.input, { color: c.ink, borderColor: c.border }];
 
@@ -69,7 +98,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
           autoComplete="off"
           returnKeyType="done"
           // With someone of that name shown, the keyboard's Done waits for a tap: them, or Save as someone new.
-          onSubmitEditing={() => { if (trimmed && !disabled && sameName.length === 0) onPick({ newName: trimmed }); }}
+          onSubmitEditing={() => { if (sameName.length === 0) void saveNew(); }}
           style={input}
         />
         {sameName.length > 0 ? (
@@ -93,7 +122,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
           </View>
         ) : null}
         <View style={styles.row}>
-          <Button label={sameName.length > 0 ? 'Save as someone new' : 'Save'} disabled={disabled || !trimmed} onPress={() => onPick({ newName: trimmed })} />
+          <Button label={sameName.length > 0 ? 'Save as someone new' : 'Save'} disabled={disabled || !trimmed || checking} onPress={() => { void saveNew(); }} />
           <Button label="Back" variant="secondary" onPress={() => setTyping(false)} />
         </View>
       </View>
@@ -126,13 +155,17 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
           <Pressable
             key={p.personKey}
             accessibilityRole="button"
-            accessibilityLabel={p.typed ? `${p.label}, typed in by you` : p.label}
+            accessibilityLabel={sharedNames.has(sameNameKey(p.label)) && p.latest
+              ? `${p.label}, ${whenLine(p)}`
+              : p.typed ? `${p.label}, typed in by you` : p.label}
             disabled={disabled}
             onPress={() => onPick({ personKey: p.personKey })}
             style={[styles.row, styles.candidate, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
           >
             <Text style={[typography.bodyM, styles.grow, { color: c.ink }]} numberOfLines={1}>{p.label}</Text>
-            {p.typed ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Typed in by you</Text> : null}
+            {sharedNames.has(sameNameKey(p.label))
+              ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>{whenLine(p)}</Text>
+              : p.typed ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Typed in by you</Text> : null}
           </Pressable>
         ))
       )}
@@ -144,6 +177,18 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
 /** Names compare the way people read them: case and runs of spaces don't make a different name. */
 function sameNameKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+/** The names (as {@link sameNameKey} reads them) that more than one person in the list has. */
+function namesSeenTwice(list: { label: string }[]): Set<string> {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const p of list) {
+    const key = sameNameKey(p.label);
+    if (seen.has(key)) twice.add(key);
+    seen.add(key);
+  }
+  return twice;
 }
 
 /** What tells two people of one name apart: their latest payment, or that the user typed them in. */

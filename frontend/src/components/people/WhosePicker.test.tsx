@@ -20,7 +20,7 @@ function renderPicker(onPick = vi.fn()) {
 }
 
 describe('WhosePicker', () => {
-  beforeEach(() => whose.mockReset());
+  beforeEach(() => { whose.mockReset(); });
 
   it('says who already has a typed name, offers them, and still lets a new person be saved', async () => {
     whose.mockImplementation(async (_txn, q) => (q
@@ -44,6 +44,35 @@ describe('WhosePicker', () => {
     expect(onPick).toHaveBeenCalledWith({ personKey: 'manual:1' });
     fireEvent.click(screen.getByRole('button', { name: 'Save as someone new' }));
     expect(onPick).toHaveBeenLastCalledWith({ newName: 'flatmate   c' });
+  });
+
+  it('checks the name itself when Save is pressed before the check came back', async () => {
+    whose.mockImplementation(async (_txn, q) => (q
+      ? [{ personKey: 'manual:1', label: 'Flatmate C', latest: null, typed: true }]
+      : []));
+    const onPick = renderPicker();
+    fireEvent.click(await screen.findByRole('button', { name: 'Someone new' }));
+    fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Flatmate C' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('You already have someone called Flatmate C. Is it them?')).toBeInTheDocument();
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save as someone new' }));
+    expect(onPick).toHaveBeenCalledWith({ newName: 'Flatmate C' });
+  });
+
+  it('saves straight away when the early check finds no one, or cannot be made', async () => {
+    whose.mockResolvedValue([]);
+    const onPick = renderPicker();
+    fireEvent.click(await screen.findByRole('button', { name: 'Someone new' }));
+    fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Asha' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onPick).toHaveBeenCalledWith({ newName: 'Asha' }));
+
+    whose.mockImplementation(async () => { throw new Error('offline'); });
+    fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Ravi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onPick).toHaveBeenLastCalledWith({ newName: 'Ravi' }));
   });
 
   it('names how many share the name when there are several', async () => {
@@ -74,6 +103,19 @@ describe('WhosePicker', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Their name'), '{Enter}');
     expect(onPick).toHaveBeenCalledWith({ newName: 'Asha' });
+  });
+
+  it('tells apart two people of one name in the list by their latest payment', async () => {
+    whose.mockResolvedValue([
+      { personKey: 'manual:1', label: 'Flatmate C', latest: '2026-12-01', typed: true },
+      { personKey: 'manual:2', label: 'Flatmate C', latest: null, typed: true },
+      { personKey: 'vpa:asha', label: 'Asha Sample', latest: '2026-11-25', typed: false },
+    ]);
+    const onPick = renderPicker();
+    expect(await screen.findByRole('button', { name: /Flatmate C.*Latest payment/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Asha Sample/ })).not.toHaveTextContent('Latest payment');
+    fireEvent.click(screen.getByRole('button', { name: /Flatmate C.*Latest payment/ }));
+    expect(onPick).toHaveBeenCalledWith({ personKey: 'manual:1' });
   });
 
   it('keeps the people it has shown when a later refresh fails', async () => {
