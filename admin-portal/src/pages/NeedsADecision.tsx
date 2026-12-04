@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { STUCK_CUSTOMERS_KEY } from '../lib/stuckCustomersQuery';
 import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
@@ -118,7 +119,13 @@ function NeedsADecisionContent({ seesImports, seesStatements }: { seesImports: b
     queryFn: () => adminDecisionQueueApi.list(),
     refetchInterval: 60_000,
   });
+  const queryClient = useQueryClient();
   const now = useNow();
+  // Refresh covers the whole page: the customers stuck on an upload below the holds too.
+  const refreshAll = () => {
+    void refetch();
+    if (seesImports) void queryClient.refetchQueries({ queryKey: STUCK_CUSTOMERS_KEY });
+  };
 
   if (isLoading) return <p className="text-muted text-sm">Loading…</p>;
   if (!data) return <LoadError error={error} what="the holds waiting on a decision" />;
@@ -135,7 +142,7 @@ function NeedsADecisionContent({ seesImports, seesStatements }: { seesImports: b
             ? 'Nothing is waiting on a decision.'
             : `${data.length} waiting · ${nobody} with nobody on it${past > 0 ? ` · ${past} past the promise` : ''}`}
         </p>
-        <button type="button" onClick={() => refetch()} disabled={isFetching}
+        <button type="button" onClick={refreshAll} disabled={isFetching}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-ink border border-border rounded-lg px-4 py-3 sm:px-3.5 sm:py-2 hover:bg-bg disabled:opacity-50">
           <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} /> Refresh
         </button>

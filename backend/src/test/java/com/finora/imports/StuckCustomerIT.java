@@ -260,6 +260,51 @@ class StuckCustomerIT extends AbstractIntegrationTest {
         assertThat(listed(user)).singleElement().extracting(StuckCustomer::attempts).isEqualTo(3L);
     }
 
+    private int failedReads(User user) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM statement_analysis_sessions WHERE user_id = ? "
+                + "AND source = 'CUSTOMER_IMPORT' AND outcome = 'FAILED'", Integer.class, user.getId());
+        return n == null ? 0 : n;
+    }
+
+    @Test
+    void aTesterOrStaffAccount_retryingOneFile_isNoCustomerStuck() {
+        User tester = user();
+        tester.setInternalAccount(true);
+        userRepository.save(tester);
+        User staff = user();
+        staff.setAccountScope(User.SCOPE_ADMIN);
+        userRepository.save(staff);
+        byte[] file = unreadFile();
+
+        for (User account : List.of(tester, staff)) {
+            fail(account, file);
+            fail(account, file);
+            fail(account, file);
+            // The failed reads were recorded: it is the customer rule that keeps them off.
+            assertThat(failedReads(account)).isEqualTo(3);
+            assertThat(episodeIds(account)).isEmpty();
+        }
+        verify(alerts, never()).alertCustomerStuck(any());
+    }
+
+    @Test
+    void aCustomerMarkedInternal_orAskingForDeletion_leavesTheListAtOnce() {
+        User user = user();
+        byte[] file = unreadFile();
+        fail(user, file);
+        fail(user, file);
+        fail(user, file);
+        assertThat(listed(user)).hasSize(1);
+
+        jdbc.update("UPDATE users SET internal_account = true WHERE id = ?", user.getId());
+        assertThat(listed(user)).isEmpty();
+        jdbc.update("UPDATE users SET internal_account = false WHERE id = ?", user.getId());
+        assertThat(listed(user)).hasSize(1);
+
+        jdbc.update("UPDATE users SET status = ? WHERE id = ?", User.STATUS_PENDING_DELETION, user.getId());
+        assertThat(listed(user)).isEmpty();
+    }
+
     @Test
     void forgetUser_removesTheEpisodes() {
         User user = user();

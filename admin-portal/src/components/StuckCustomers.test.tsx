@@ -111,6 +111,35 @@ describe('StuckCustomersSection', () => {
     expect(screen.queryByText('No customer is stuck on an upload.')).not.toBeInTheDocument();
   });
 
+  it('keeps the list and says how old it is when a refresh fails', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValueOnce([stuck()]).mockRejectedValue(new Error('network down'));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter><StuckCustomersSection /></MemoryRouter>
+      </QueryClientProvider>
+    );
+    expect(await screen.findByTestId('stuck-row')).toBeInTheDocument();
+
+    await queryClient.refetchQueries({ queryKey: ['admin-stuck-customers'] });
+
+    expect(await screen.findByText(/Could not refresh\. This list is from/)).toBeInTheDocument();
+    expect(screen.getByTestId('stuck-row')).toBeInTheDocument();
+  });
+
+  it('says there may be more when the list comes back at its limit', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValue(Array.from({ length: 200 }, () => stuck()));
+    renderSection();
+    expect(await screen.findByText('Showing the 200 most recent. There may be more.')).toBeInTheDocument();
+  });
+
+  it('says nothing of a limit below it', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValue(Array.from({ length: 199 }, () => stuck()));
+    renderSection();
+    expect(await screen.findAllByTestId('stuck-row')).toHaveLength(199);
+    expect(screen.queryByText(/There may be more/)).not.toBeInTheDocument();
+  });
+
   it('marks one handled after confirming, then reloads the list', async () => {
     const one = stuck();
     vi.mocked(adminStuckCustomerApi.list).mockResolvedValueOnce([one]).mockResolvedValue([]);
