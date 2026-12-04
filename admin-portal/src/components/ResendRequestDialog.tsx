@@ -11,6 +11,7 @@ const MAX_REASON = 500;
 /** The server's own refusal words (StuckCustomerResendService.refusal), shown before a send is tried. */
 export const BLOCKED_TEXT: Record<ResendBlocked, string> = {
   NOT_REACHABLE: "This customer can't be emailed: the account isn't an active customer account.",
+  EMAIL_UNVERIFIED: "This customer hasn't verified their email address, so it may not be theirs. No email is sent to an unverified address.",
   EMAILS_OFF: 'This customer has turned off statement emails, so no email was sent.',
   RECENTLY_ASKED: 'This customer was already asked to resend this statement, or another of the same layout, in the last 7 days.',
 };
@@ -25,9 +26,10 @@ function errorText(err: unknown): string {
 /**
  * "Ask to resend" on a stuck customer: shows the email exactly as the customer would get it (their
  * first name is never shown here), then takes a reason for the team and sends it from support@.
- * The server refuses a customer who cannot be emailed, has switched statement emails off, or was
- * asked about this file or layout in the last 7 days; the preview says so up front and the send
- * button stays off. A failure keeps the dialog open with the reason still typed.
+ * The server refuses a customer who cannot be emailed, has not verified their email address, has
+ * switched statement emails off, or was asked about this file or layout in the last 7 days; the
+ * preview says so up front and the send button stays off. A failure keeps the dialog open with
+ * the reason still typed.
  */
 export function ResendRequestDialog({ stuck, onSent, onClose }: {
   stuck: StuckCustomer;

@@ -90,6 +90,7 @@ class StuckCustomerResendIT extends AbstractIntegrationTest {
         user.setPasswordHash("irrelevant-for-this-test");
         user.setFullName(fullName);
         user.setPhoneVerified(true);
+        user.setEmailVerified(true);
         User saved = userRepository.save(user);
         subscriptionService.provisionFreeSubscription(saved.getId());
         return saved;
@@ -310,6 +311,27 @@ class StuckCustomerResendIT extends AbstractIntegrationTest {
         assertThat(requests(user)).isZero();
         assertThat(emails(user)).isEmpty();
         assertThat(listed(episode)).isNotNull();
+    }
+
+    @Test
+    void aCustomerWhoNeverVerifiedTheirEmail_isNotEmailed_untilTheyDo() {
+        User user = user("Farah Synthetic");
+        User admin = admin();
+        UUID episode = stuck(user, unreadFile());
+        jdbc.update("UPDATE users SET email_verified = false WHERE id = ?", user.getId());
+
+        assertThat(resend.preview(episode).blocked()).isEqualTo(Blocked.EMAIL_UNVERIFIED);
+        refused(() -> resend.request(episode, admin.getId(), REASON, true), HttpStatus.CONFLICT,
+                "hasn't verified their email address");
+        assertThat(requests(user)).isZero();
+        assertThat(emails(user)).isEmpty();
+        assertThat(listed(episode)).isNotNull();
+
+        jdbc.update("UPDATE users SET email_verified = true WHERE id = ?", user.getId());
+        assertThat(resend.preview(episode).blocked()).isNull();
+        resend.request(episode, admin.getId(), REASON, false);
+        assertThat(requests(user)).isEqualTo(1);
+        assertThat(emails(user)).hasSize(1);
     }
 
     @Test

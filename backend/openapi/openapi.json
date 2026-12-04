@@ -34869,6 +34869,7 @@
                         "type": "string",
                         "enum": [
                             "NOT_REACHABLE",
+                            "EMAIL_UNVERIFIED",
                             "EMAILS_OFF",
                             "RECENTLY_ASKED"
                         ]

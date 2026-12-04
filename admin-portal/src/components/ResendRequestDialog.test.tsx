@@ -114,6 +114,7 @@ describe('ResendRequestDialog', () => {
   it.each([
     ['RECENTLY_ASKED', 'already asked to resend this statement, or another of the same layout, in the last 7 days'],
     ['EMAILS_OFF', 'turned off statement emails'],
+    ['EMAIL_UNVERIFIED', "hasn't verified their email address"],
     ['NOT_REACHABLE', "isn't an active customer account"],
   ] as const)('says why it cannot send when %s, and offers no send', async (blocked, words) => {
     vi.mocked(adminStuckCustomerApi.resendPreview).mockResolvedValue(preview({

@@ -44,6 +44,9 @@ import java.util.UUID;
  *       nothing since), and only for an active customer by {@link DashboardCustomerCounts#CUSTOMER}:
  *       never staff, an internal account, a suspended or stepped-away account, or one being
  *       deleted.</li>
+ *   <li>Only to a verified email address (V93), as the lockout notice and sign-in codes do: anyone
+ *       can register with an address that is not theirs and leave it unverified, and this email
+ *       names a failed bank-statement upload.</li>
  *   <li>Not when the customer has switched statement emails off (FINANCIAL, EMAIL), which is the
  *       outbox's own rule; the admin is told instead of being shown a send that would vanish.</li>
  *   <li>At most one request per customer and file, or customer and layout, every {@link #COOLDOWN}.
@@ -67,6 +70,8 @@ public class StuckCustomerResendService {
     public enum Blocked {
         /** Not an active customer: staff, internal, suspended, stepped away or being deleted. */
         NOT_REACHABLE,
+        /** The account's email address was never verified, so it may not be the customer's. */
+        EMAIL_UNVERIFIED,
         /** The customer has switched statement emails off. */
         EMAILS_OFF,
         /** Asked within the last {@link #COOLDOWN} for this file or layout. */
@@ -174,6 +179,7 @@ public class StuckCustomerResendService {
 
     private Blocked blocked(Target t, Instant lastAsked) {
         if (!t.customer() || !User.STATUS_ACTIVE.equals(t.status())) return Blocked.NOT_REACHABLE;
+        if (!t.emailVerified()) return Blocked.EMAIL_UNVERIFIED;
         if (!preferences.isEnabled(t.userId(), NotificationCategory.FINANCIAL, NotificationChannel.EMAIL)) {
             return Blocked.EMAILS_OFF;
         }
@@ -184,6 +190,7 @@ public class StuckCustomerResendService {
     static String refusal(Blocked blocked) {
         return switch (blocked) {
             case NOT_REACHABLE -> "This customer can't be emailed: the account isn't an active customer account.";
+            case EMAIL_UNVERIFIED -> "This customer hasn't verified their email address, so it may not be theirs. No email is sent to an unverified address.";
             case EMAILS_OFF -> "This customer has turned off statement emails, so no email was sent.";
             case RECENTLY_ASKED -> "This customer was already asked to resend this statement, or another of the same layout, in the last 7 days.";
         };
@@ -206,7 +213,7 @@ public class StuckCustomerResendService {
      */
     private Target target(UUID episodeId) {
         List<Target> found = jdbc.query("""
-                SELECT e.user_id, e.content_hash, u.full_name, u.status, u.timezone,
+                SELECT e.user_id, e.content_hash, u.full_name, u.status, u.email_verified, u.timezone,
                        (%s) AS customer,
                        last.reference, last.created_at, last.layout_fingerprint
                 FROM stuck_customer_episodes e
@@ -226,6 +233,7 @@ public class StuckCustomerResendService {
                         rs.getString("content_hash"),
                         rs.getString("full_name"),
                         rs.getString("status"),
+                        rs.getBoolean("email_verified"),
                         rs.getBoolean("customer"),
                         rs.getString("reference"),
                         rs.getObject("created_at", OffsetDateTime.class).toInstant()
@@ -236,6 +244,6 @@ public class StuckCustomerResendService {
         return found.get(0);
     }
 
-    private record Target(UUID userId, String contentHash, String fullName, String status, boolean customer,
+    private record Target(UUID userId, String contentHash, String fullName, String status, boolean emailVerified, boolean customer,
                           String lastReference, LocalDate failedOn, String layout) {}
 }

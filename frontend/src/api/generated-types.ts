@@ -14039,7 +14039,7 @@ export interface components {
         ResendPreview: {
             email?: components["schemas"]["ResendEmailContent"];
             /** @enum {string} */
-            blocked?: "NOT_REACHABLE" | "EMAILS_OFF" | "RECENTLY_ASKED";
+            blocked?: "NOT_REACHABLE" | "EMAIL_UNVERIFIED" | "EMAILS_OFF" | "RECENTLY_ASKED";
             /** Format: date-time */
             lastAskedAt?: string;
         };
