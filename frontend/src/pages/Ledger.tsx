@@ -1684,7 +1684,7 @@ function EditTransactionModal({
       const payeeUnchanged = description === (transaction.description ?? '') && type === transaction.type;
       let applyTo: CategoryScope | undefined;
       if (categoryChanged && payeeUnchanged) {
-        const scope = await ask(transaction.id);
+        const scope = await ask(transaction.id, { category, type: transaction.type });
         if (scope === null) return;
         applyTo = scope;
       }
