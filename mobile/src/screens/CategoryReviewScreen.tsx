@@ -169,7 +169,7 @@ export function CategoryReviewScreen() {
       const id = chosen.txn.id;
       // Asked before the row is hidden: it stays on screen while the question is open. Other rows
       // from the payee that SIMILAR changes leave with the refetch invalidateFinancialData starts.
-      const scope = await askCategoryScope(id);
+      const scope = await askCategoryScope(id, { category: categoryName, type: chosen.txn.type, queryClient });
       if (scope === null) return;
       setResolvedTxnIds((prev) => new Set(prev).add(id));
       const startedAt = requestStartedAt();

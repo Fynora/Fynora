@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { AlarmClock, AlertTriangle, Bot, Clock, Copy, CreditCard, LifeBuoy, Lock, ServerCrash, ShieldAlert, Tag } from 'lucide-react';
+import { AlarmClock, AlertTriangle, Bot, Clock, Copy, CreditCard, FileX2, LifeBuoy, Lock, ServerCrash, ShieldAlert, Tag } from 'lucide-react';
 import type { NeedsAttentionDto, OverdueHolds } from '../types';
 
 export interface NeedsAttentionItem {
@@ -14,6 +14,8 @@ export interface NeedsAttentionItem {
   /** A hold past the 48-hour promise: rendered in the danger style so it reads apart from the
    *  ordinary amber rows (Gate 1 spec §4, "shown distinctly"). */
   overdue?: boolean;
+  /** The count is a source's limit, and there may be more: shown as "200+". */
+  more?: boolean;
 }
 
 /**
@@ -31,6 +33,10 @@ const DECISIONS = ['IMPORT_TRIAGE_MANAGE', 'TRUST_REVIEW_MANAGE'] as const;
 export interface WaitingExtras {
   openTickets?: number;
   paymentsFailing?: number;
+  /** Customers stuck on an upload: the list under the holds on "Needs a decision". */
+  stuckCustomers?: number;
+  /** The stuck list came back at its limit: there may be more than `stuckCustomers`. */
+  stuckCustomersMore?: boolean;
 }
 
 /** Whether this admin can open the row's link: a link to a page they cannot open would lead to a
@@ -92,6 +98,19 @@ export function needsAttentionItems(
       to: '/needs-a-decision',
       linkLabel: 'Open Needs a decision',
       linkPermission: DECISIONS,
+    },
+    // A customer the same file failed to read for 3 times within 10 minutes, who has imported
+    // nothing since (StuckCustomerService). They may still be in the app, so the row sits with the
+    // holds. It is not one: no 48-hour promise, so not in the danger style.
+    {
+      count: extras.stuckCustomers ?? 0,
+      icon: FileX2,
+      label: (extras.stuckCustomers ?? 0) === 1 ? 'customer is stuck on an upload' : 'customers are stuck on an upload',
+      to: '/needs-a-decision',
+      linkLabel: 'Open Needs a decision',
+      // Needs a decision shows the stuck list only to admins who decide held imports.
+      linkPermission: 'IMPORT_TRIAGE_MANAGE',
+      more: extras.stuckCustomersMore === true,
     },
     // A scheduled job that crashed, partly failed or missed its schedule fails customers quietly
     // (a deletion not done, a notification not sent), so it reads in the danger style too.

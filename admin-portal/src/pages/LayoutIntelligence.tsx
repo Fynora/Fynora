@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { RefreshCw, AlertTriangle, Columns3, ScrollText, Scale, Flag, Layers } from 'lucide-react';
@@ -9,6 +9,7 @@ import { adminLayoutsApi, adminLayoutRegistryApi } from '../api/endpoints';
 import { ReviewQueuePanel, ProfilesPanel } from './LayoutRegistryPanels';
 import type { LayoutSummary, LayoutEvidenceReport, UnknownHeaderSummary } from '../types';
 import { withSep } from '../lib/withSep';
+import { scrollIntoViewOnce } from '../lib/scrollIntoViewOnce';
 
 /**
  * Layout Intelligence — the read side of the layout fingerprint every import has recorded since
@@ -127,11 +128,17 @@ function EvidencePanel({ report }: { report: LayoutEvidenceReport }) {
   );
 }
 
-function LayoutRow({ layout }: { layout: LayoutSummary }) {
+function LayoutRow({ layout, focused = false }: { layout: LayoutSummary; focused?: boolean }) {
   const recurring = layout.usageCount > 1;
   return (
-    <tr className="border-b border-border last:border-0 align-top">
-      <td className="py-2 pr-3 font-mono text-xs text-ink whitespace-nowrap">{layout.fingerprint}</td>
+    <tr
+      ref={focused ? scrollIntoViewOnce : undefined}
+      aria-current={focused ? 'true' : undefined}
+      className={`border-b border-border last:border-0 align-top ${focused ? 'bg-bg' : ''}`}
+    >
+      {/* The marked row: the page's selected-row background, which keeps text contrast, and a bar. */}
+      <td className={`py-2 pr-3 font-mono text-xs text-ink whitespace-nowrap ${
+        focused ? 'border-l-4 border-l-primary pl-2' : ''}`}>{layout.fingerprint}</td>
       <td className="py-2 pr-3 text-muted">{layout.sourceFormat}</td>
       <td className="py-2 pr-3 text-ink">{layout.columns}</td>
       <td className="py-2 pr-3 text-ink">
@@ -171,21 +178,45 @@ function UnknownHeaderRow({ header }: { header: UnknownHeaderSummary }) {
   );
 }
 
+type LayoutTab = 'review' | 'layouts' | 'drifting' | 'headers' | 'profiles';
+
+/** The tab a link asks for (?tab=), where this admin can see it. A named layout opens on the
+ *  queue first; a curator without diagnostics sees only the queue and profiles. */
+function initialTab(requested: string | null, focusFingerprint: string | null, canDiagnose: boolean): LayoutTab {
+  if (requested === 'review' || requested === 'profiles') return requested;
+  if (focusFingerprint !== null || !canDiagnose) return 'review';
+  if (requested === 'drifting' || requested === 'headers') return requested;
+  return 'layouts';
+}
+
 export default function LayoutIntelligence() {
-  // Opens on All layouts; ?tab=review (the layout review alert email's link) opens the queue.
+  // Opens on All layouts; ?tab= opens another tab. ?layout=<fingerprint> (the layout review
+  // alert email's link, and every page that names a layout) opens on that layout: its review-queue
+  // row while it is flagged, else its row in All layouts.
   const [searchParams] = useSearchParams();
+  const focusFingerprint = searchParams.get('layout')?.trim() || null;
   // Two ways in: PLATFORM_DIAGNOSTICS_VIEW sees the whole page; LAYOUT_REGISTRY_MANAGE alone (a
   // layout curator) sees only the review queue and profiles, whose endpoints it can read -- the
   // diagnostics reports would only answer it with 403s.
   const { hasPermission } = useAdminAuth();
   const canDiagnose = hasPermission('PLATFORM_DIAGNOSTICS_VIEW');
   const canCurate = hasPermission('LAYOUT_REGISTRY_MANAGE');
-  const [tab, setTab] = useState<'review' | 'layouts' | 'drifting' | 'headers' | 'profiles'>(
-    searchParams.get('tab') === 'review' || !canDiagnose ? 'review' : 'layouts');
+  const [tab, setTab] = useState<LayoutTab>(() => initialTab(searchParams.get('tab'), focusFingerprint, canDiagnose));
   // Drives the count on the Needs review tab; the panel itself reads the same cached query.
   const reviewQ = useQuery({
     queryKey: ['layout-review-queue'], queryFn: adminLayoutRegistryApi.reviewQueue, enabled: canDiagnose || canCurate,
   });
+  const focusInQueue = focusFingerprint !== null
+    && (reviewQ.data ?? []).some((entry) => entry.fingerprint === focusFingerprint);
+  // A named layout that is not flagged (resolved since, or an acknowledged one that came back) is
+  // shown in All layouts instead. Decided once, when the queue first answers, so the admin's own
+  // tab choice afterwards is not overridden by a refetch.
+  const focusPlaced = useRef(false);
+  useEffect(() => {
+    if (focusFingerprint === null || focusPlaced.current || !reviewQ.data) return;
+    focusPlaced.current = true;
+    if (!focusInQueue && canDiagnose) setTab('layouts');
+  }, [focusFingerprint, focusInQueue, reviewQ.data, canDiagnose]);
 
   // Independent queries, so one failing report degrades to one empty section instead of blanking
   // the page -- same reasoning the dashboards already use.
@@ -208,6 +239,17 @@ export default function LayoutIntelligence() {
 
   const layouts = tab === 'drifting' ? (driftingQ.data ?? []) : (overviewQ.data ?? []);
   const listQ = tab === 'drifting' ? driftingQ : overviewQ;
+  // What to say about a named layout that has no row to mark. Silent while the lists load.
+  const focusNote = focusFingerprint === null || focusInQueue || !reviewQ.data ? null
+    : !canDiagnose ? `Layout ${focusFingerprint} isn't in the review queue now. It may have been resolved.`
+    : !overviewQ.data ? null
+    : !overviewQ.data.some((l) => l.fingerprint === focusFingerprint)
+      // Not "no such layout": a layout seen only on an admin's Layout Studio upload, or on a file
+      // with no column headers, is never registered, yet its fingerprint is real and links here.
+      ? `Layout ${focusFingerprint} isn't in the review queue or in All layouts. A layout seen only on `
+        + 'an admin test upload, or on a file with no column headers, isn\'t listed here.'
+      : tab === 'layouts' ? `Layout ${focusFingerprint} isn't in the review queue now, so it's marked in All layouts below.`
+      : null;
 
   return (
     <AdminLayout
@@ -263,7 +305,9 @@ export default function LayoutIntelligence() {
           </p>
         )}
 
-        {tab === 'review' && <ReviewQueuePanel />}
+        {focusNote && <p role="status" className="text-sm text-muted mb-3">{focusNote}</p>}
+
+        {tab === 'review' && <ReviewQueuePanel focusFingerprint={focusFingerprint} />}
         {tab === 'profiles' && <ProfilesPanel />}
 
         {tab !== 'review' && tab !== 'profiles' && (
@@ -312,7 +356,9 @@ export default function LayoutIntelligence() {
                 </tr>
               </thead>
               <tbody>
-                {layouts.map((l) => <LayoutRow key={l.fingerprint} layout={l} />)}
+                {layouts.map((l) => (
+                  <LayoutRow key={l.fingerprint} layout={l} focused={l.fingerprint === focusFingerprint} />
+                ))}
               </tbody>
             </table>
           )}

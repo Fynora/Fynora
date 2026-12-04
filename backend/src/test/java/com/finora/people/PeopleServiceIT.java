@@ -32,6 +32,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PeopleServiceIT extends AbstractIntegrationTest {
 
     @Autowired private PeopleService people;
+    @Autowired private PeopleData peopleData;
+    @Autowired private com.finora.service.FynNameShields nameShields;
     @Autowired private com.finora.service.InsightsService insightsService;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private ReportService reportService;
@@ -96,6 +98,101 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         Transaction credit = txn(Transaction.Type.INCOME, 1500, "vpa:flatmate.a", rent.getId());
         PeopleDtos.ShareDto share = people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), null));
         assertThat(share.amount()).isEqualByComparingTo("1000");
+    }
+
+    // ---- People spec Part 11: several shares at once ----
+
+    private List<BigDecimal> sharedAmounts(Transaction bill) {
+        return people.billShares(userId, bill.getId()).stream().map(PeopleDtos.ShareDto::amount).toList();
+    }
+
+    private static BigDecimal bd(String v) { return new BigDecimal(v); }
+
+    @Test
+    void linkAllLinksInTheOrderGivenEachCappedByWhatIsLeft() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 2000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 800, "vpa:flatmate.a", rent.getId());
+        Transaction b = txn(Transaction.Type.INCOME, 700, "vpa:flatmate.b", rent.getId());
+        Transaction c = txn(Transaction.Type.INCOME, 900, "vpa:flatmate.c", rent.getId());
+        BigDecimal before = monthSpend();
+
+        List<PeopleDtos.ShareDto> linked = people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), b.getId(), c.getId())));
+
+        assertThat(linked).extracting(PeopleDtos.ShareDto::creditId).containsExactly(a.getId(), b.getId(), c.getId());
+        assertThat(linked).extracting(PeopleDtos.ShareDto::amount)
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(bd("800"), bd("700"), bd("500"));
+        assertThat(sharedAmounts(bill)).usingElementComparator(BigDecimal::compareTo)
+                .containsExactlyInAnyOrder(bd("800"), bd("700"), bd("500"));
+        assertThat(monthSpend()).isEqualByComparingTo(before.subtract(bd("2000")));
+    }
+
+    @Test
+    void linkAllLinksNoneWhenTheBillIsCoveredBeforeTheLast() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 600, "vpa:flatmate.a", rent.getId());
+        Transaction b = txn(Transaction.Type.INCOME, 500, "vpa:flatmate.b", rent.getId());
+        Transaction c = txn(Transaction.Type.INCOME, 300, "vpa:flatmate.c", rent.getId());
+        BigDecimal before = monthSpend();
+
+        assertThatThrownBy(() -> people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), b.getId(), c.getId()))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOTHING_LEFT));
+        assertThat(sharedAmounts(bill)).isEmpty();
+        assertThat(monthSpend()).isEqualByComparingTo(before);
+    }
+
+    @Test
+    void linkAllLinksNoneWhenOneIsRefused() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.a", rent.getId());
+        Transaction refund = txn(Transaction.Type.INCOME, 300, "vpa:flatmate.b", rent.getId());
+        refund.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        transactionRepository.save(refund);
+        // The first credit's paid-back answer, which its share would replace, must come back too.
+        people.addEntry(userId, new PeopleDtos.EntryRequest(a.getId(), LoanEntry.Direction.PAID_BACK));
+
+        assertThatThrownBy(() -> people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), refund.getId()))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
+        assertThat(sharedAmounts(bill)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM loan_entries WHERE txn_id = ?", Integer.class, a.getId()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void linkAllLinksNoneOfAnotherUsersMoney() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.a", rent.getId());
+        UUID mine = userId;
+        UUID myAccount = accountId;
+        userId = newUser();
+        Account other = new Account();
+        other.setUserId(userId);
+        other.setName("Other Savings");
+        other.setAccountType(Account.Type.SAVINGS);
+        other.setBalance(BigDecimal.valueOf(1000));
+        accountId = accountRepository.save(other).getId();
+        Transaction stranger = txn(Transaction.Type.INCOME, 300, "vpa:flatmate.x", null);
+        userId = mine;
+        accountId = myAccount;
+
+        assertThatThrownBy(() -> people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), stranger.getId()))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+        assertThat(sharedAmounts(bill)).isEmpty();
+    }
+
+    @Test
+    void linkAllTakesACreditGivenTwiceOnce() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1000, "vpa:owner.b", rent.getId());
+        Transaction a = txn(Transaction.Type.INCOME, 400, "vpa:flatmate.a", rent.getId());
+
+        List<PeopleDtos.ShareDto> linked = people.linkAll(userId,
+                new PeopleDtos.LinkSharesRequest(bill.getId(), List.of(a.getId(), a.getId())));
+
+        assertThat(linked).hasSize(1);
+        assertThat(sharedAmounts(bill)).usingElementComparator(BigDecimal::compareTo).containsExactly(bd("400"));
     }
 
     @Test
@@ -359,6 +456,270 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         for (Transaction t : List.of(credit, otherCredit, lent)) {
             assertThat(loanEntryRepository.findByUserIdAndTxnId(userId, t.getId())).isEmpty();
         }
+    }
+
+    // ---- Part 8: rename a person ----
+
+    /** People Part 9: which payment the person page's "Show all payments" is asked from. */
+    @Test
+    void aPersonsPageNamesTheirNewestPaymentInAnAccountTheUserStillHas() {
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isNull();
+        Transaction older = txn(Transaction.Type.EXPENSE, 100, "vpa:friend.k", null);
+        older.setTxnDate(month.atDay(1).minusDays(9));
+        transactionRepository.save(older);
+        txn(Transaction.Type.EXPENSE, 100, "vpa:other.k", null);
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isEqualTo(older.getId());
+        Transaction newest = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isEqualTo(newest.getId());
+
+        // A closed account's payments are not on the list, so they are not a way to it either.
+        Account closing = new Account();
+        closing.setUserId(userId);
+        closing.setName("Closing");
+        closing.setAccountType(Account.Type.SAVINGS);
+        closing.setBalance(BigDecimal.ONE);
+        UUID closingId = accountRepository.save(closing).getId();
+        Transaction inClosing = txn(Transaction.Type.EXPENSE, 100, "vpa:friend.k", null);
+        inClosing.setAccountId(closingId);
+        inClosing.setTxnDate(month.atDay(2));
+        transactionRepository.save(inClosing);
+        accountRepository.deleteById(closingId);
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isEqualTo(newest.getId());
+
+        transactionRepository.deleteById(older.getId());
+        transactionRepository.deleteById(newest.getId());
+        assertThat(people.person(userId, "vpa:friend.k").paymentTxnId()).isNull();
+
+        // A key that can hold several people: the list would be empty, so there is no way to it.
+        txn(Transaction.Type.EXPENSE, 100, "cut:abc", null);
+        assertThat(people.person(userId, "cut:abc").paymentTxnId()).isNull();
+    }
+
+    private Transaction named(Transaction.Type type, int amount, String key, String merchant) {
+        Transaction t = txn(type, amount, key, null);
+        t.setMerchant(merchant);
+        t.setTxnDate(java.time.LocalDate.now());
+        return transactionRepository.save(t);
+    }
+
+    private void rename(String key, String name) {
+        people.renamePerson(userId, new PeopleDtos.PersonNameRequest(key, name));
+    }
+
+    /** The name the user gives replaces the bank's in every people label: the list, the page, a
+     *  payment's person, a share, an Insights question. The page also keeps the bank's name. */
+    @Test
+    void renameShowsEverywhere() {
+        Transaction lent = named(Transaction.Type.EXPENSE, 2000, "vpa:rahul.k", "RAHUL KUMAR S");
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        Transaction back = named(Transaction.Type.INCOME, 500, "vpa:rahul.k", "RAHUL KUMAR S");
+        String bankName = people.person(userId, "vpa:rahul.k").label();
+
+        rename("vpa:rahul.k", "Rahul");
+
+        assertThat(people.people(userId)).extracting(PeopleDtos.PersonDto::label).containsExactly("Rahul");
+        PeopleDtos.PersonDetailDto page = people.person(userId, "vpa:rahul.k");
+        assertThat(page.label()).isEqualTo("Rahul");
+        assertThat(page.bankLabel()).isEqualTo(bankName);
+        assertThat(people.paymentPeople(userId, lent.getId()).person().label()).isEqualTo("Rahul");
+        assertThat(people.suggestions(userId).items()).filteredOn(i -> "vpa:rahul.k".equals(i.personKey()))
+                .isNotEmpty().allSatisfy(i -> assertThat(i.label()).isEqualTo("Rahul"));
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, "vpa:cafe.x", rent.getId());
+        Transaction share = named(Transaction.Type.INCOME, 300, "vpa:rahul.k", "RAHUL KUMAR S");
+        share.setCategoryId(rent.getId());
+        transactionRepository.save(share);
+        assertThat(people.link(userId, new PeopleDtos.LinkShareRequest(share.getId(), bill.getId(), null)).label())
+                .isEqualTo("Rahul");
+        assertThat(back.getId()).isNotNull();
+    }
+
+    @Test
+    void clearingGoesBackToTheBankName() {
+        Transaction lent = named(Transaction.Type.EXPENSE, 2000, "vpa:rahul.k", "RAHUL KUMAR S");
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        String bankName = people.person(userId, "vpa:rahul.k").label();
+        rename("vpa:rahul.k", "Rahul");
+
+        rename("vpa:rahul.k", "   ");
+
+        PeopleDtos.PersonDetailDto page = people.person(userId, "vpa:rahul.k");
+        assertThat(page.label()).isEqualTo(bankName);
+        assertThat(page.bankLabel()).isNull();
+        assertThat(jdbc.queryForObject("SELECT display_name FROM person_settings WHERE user_id = ? AND person_key = ?",
+                String.class, userId, "vpa:rahul.k")).isNull();
+    }
+
+    @Test
+    void renameKeepsFamilyAndCreatesARowWithoutIt() {
+        people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest("vpa:mom.k", true));
+        rename("vpa:mom.k", "Mom");
+        assertThat(people.familyKeys(userId)).contains("vpa:mom.k");
+
+        rename("vpa:new.p", "Neha");
+        assertThat(people.familyKeys(userId)).doesNotContain("vpa:new.p");
+        assertThat(jdbc.queryForObject("SELECT display_name FROM person_settings WHERE user_id = ? AND person_key = ?",
+                String.class, userId, "vpa:new.p")).isEqualTo("Neha");
+    }
+
+    @Test
+    void renameRefusesAKeyThatIsNotOnePerson() {
+        assertThatThrownBy(() -> rename("cut:abc", "Someone"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_ONE_PAYEE));
+    }
+
+    @Test
+    void renameRefusesControlCharactersAndTooLong() {
+        assertThatThrownBy(() -> rename("vpa:rahul.k", "Ra\u0007hul"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NAME_NOT_ALLOWED));
+        assertThatThrownBy(() -> rename("vpa:rahul.k", "x".repeat(61)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NAME_NOT_ALLOWED));
+        rename("vpa:rahul.k", "  " + "x".repeat(60) + "  ");
+        assertThat(jdbc.queryForObject("SELECT display_name FROM person_settings WHERE user_id = ? AND person_key = ?",
+                String.class, userId, "vpa:rahul.k")).isEqualTo("x".repeat(60));
+    }
+
+    private String storedName(String key) {
+        return jdbc.queryForObject("SELECT display_name FROM person_settings WHERE user_id = ? AND person_key = ?",
+                String.class, userId, key);
+    }
+
+    /** A name nobody can see is no name: it goes back to the bank's. */
+    @Test
+    void aNameWithNothingToSeeIsCleared() {
+        for (String blank : List.of("\u00A0", "\u200B\u200B", "\u3164", " \u200D ", "\u2800", "\uFEFF")) {
+            rename("vpa:rahul.k", "Rahul");
+            rename("vpa:rahul.k", blank);
+            assertThat(storedName("vpa:rahul.k")).as("U+%04X", (int) blank.charAt(0)).isNull();
+        }
+    }
+
+    /** Text-direction marks could show a label backwards, line breaks split it, half a character is unreadable. */
+    @Test
+    void renameRefusesDirectionMarksLineBreaksAndBrokenCharacters() {
+        for (String bad : List.of("Ra\u202Ehul", "\u2066Rahul", "Ra\u2028hul", "Ra\uD83Dhul", "Ra\nhul", "Ra\u200Ehul")) {
+            assertThatThrownBy(() -> rename("vpa:rahul.k", bad))
+                    .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NAME_NOT_ALLOWED));
+        }
+    }
+
+    /** Joiners are part of real names (Hindi) and emoji, and kept exactly. */
+    @Test
+    void renameKeepsIndianScriptsAndEmoji() {
+        for (String good : List.of("\u0930\u093E\u0939\u0941\u0932", "\u0936\u094D\u200D\u092F\u093E\u092E",
+                "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 Home", "D'Souza & Co. 2")) {
+            rename("vpa:rahul.k", good);
+            assertThat(storedName("vpa:rahul.k")).isEqualTo(good);
+        }
+    }
+
+    /** Pressing Save without editing must not freeze the bank's name as the user's. */
+    @Test
+    void theBanksOwnNameIsNotStored() {
+        Transaction lent = named(Transaction.Type.EXPENSE, 2000, "vpa:rahul.k", "RAHUL KUMAR S");
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        rename("vpa:rahul.k", people.person(userId, "vpa:rahul.k").label());
+        assertThat(storedName("vpa:rahul.k")).isNull();
+        assertThat(people.person(userId, "vpa:rahul.k").bankLabel()).isNull();
+    }
+
+    /** Two people given one name stay two: their payments are never added into one "top merchant", and
+     *  neither joins a shop of that name. */
+    @Test
+    void twoPeopleWithOneGivenNameAreNotAddedTogether() {
+        named(Transaction.Type.EXPENSE, 4000, "vpa:rahul.a", "rahul a");
+        named(Transaction.Type.EXPENSE, 3000, "vpa:rahul.b", "rahul b");
+        named(Transaction.Type.EXPENSE, 1000, "vpa:shop.r", "Rahul");
+        rename("vpa:rahul.a", "Rahul");
+        rename("vpa:rahul.b", "Rahul");
+        var top = insightsService.build(userId, month.toString()).topMerchant();
+        assertThat(top.name()).isEqualTo("Rahul");
+        assertThat(top.amount()).isEqualByComparingTo("4000");
+    }
+
+    /** "Unknown" is how Insights marks a payment with no name; a person called that still counts. */
+    @Test
+    void aPersonNamedUnknownIsStillTheTopMerchant() {
+        named(Transaction.Type.EXPENSE, 4000, "vpa:rahul.a", "rahul a");
+        rename("vpa:rahul.a", "Unknown");
+        assertThat(insightsService.build(userId, month.toString()).topMerchant().amount()).isEqualByComparingTo("4000");
+    }
+
+    /** What the user calls someone is hidden from the AI like the name the bank prints. */
+    @Test
+    void aGivenNameIsHiddenFromTheAi() {
+        rename("vpa:rahul.k", "Bablu Qzxfriend");
+        rename("vpa:two.k", "\u0930\u093E\u0939\u0941\u0932");
+        rename("vpa:three.k", "Rent");
+        String sent = nameShields.forUser(userId).shield("Did bablu or Qzxfriend or \u0930\u093E\u0939\u0941\u0932 pay rent?");
+        assertThat(sent).doesNotContainIgnoringCase("bablu").doesNotContainIgnoringCase("qzxfriend")
+                .doesNotContain("\u0930\u093E\u0939\u0941\u0932").contains("rent");
+    }
+
+    /** Payee joins design, section 5: joins are the customer's data, exported and purged with People. */
+    @Test
+    void joinsAreExportedAndPurged() {
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, 'vpa:two.k', 'vpa:rahul.k')", userId);
+
+        assertThat(peopleData.exportFor(userId).joins())
+                .singleElement().satisfies(j -> {
+                    assertThat(j.payeeKey()).isEqualTo("vpa:two.k");
+                    assertThat(j.mainKey()).isEqualTo("vpa:rahul.k");
+                });
+
+        transactions.executeWithoutResult(tx -> peopleData.deleteByUserId(userId));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payee_joins WHERE user_id = ?", Integer.class, userId)).isZero();
+    }
+
+    @Autowired private com.finora.service.ChangeStampService changeStamps;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
+
+    @Test
+    void aJoinMovesTheChangeStamp() {
+        var before = changeStamps.stampFor(userId);
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, 'vpa:two.k', 'vpa:rahul.k')", userId);
+
+        assertThat(changeStamps.stampFor(userId)).isNotEqualTo(before);
+    }
+
+    @Test
+    void exportCarriesTheName() {
+        rename("vpa:rahul.k", "Rahul");
+        assertThat(peopleData.exportFor(userId).people())
+                .anySatisfy(p -> {
+                    assertThat(p.personKey()).isEqualTo("vpa:rahul.k");
+                    assertThat(p.displayName()).isEqualTo("Rahul");
+                });
+    }
+
+    /** A renamed person you spend with is named that way in Insights' top merchant and in Reports'
+     *  biggest purchases (Sid, 2026-11-29: "add it"). */
+    @Test
+    void aRenamedPersonIsNamedInTopMerchantAndBiggestSpends() {
+        Transaction paid = txn(Transaction.Type.EXPENSE, 4000, "vpa:rahul.k", null);
+        paid.setMerchant("rahul kumar s");
+        transactionRepository.save(paid);
+        rename("vpa:rahul.k", "Rahul");
+
+        assertThat(insightsService.build(userId, month.toString()).sentences())
+                .anyMatch(s -> s.contains("top merchant") && s.contains("\"Rahul\""));
+        assertThat(reportService.forMonth(userId, month.toString()).biggestSpends())
+                .anySatisfy(b -> assertThat(b.label()).isEqualTo("Rahul"));
+    }
+
+    @Autowired private com.finora.repository.PayeeJoinRepository relationshipJoins;
+
+    /** Payee joins (#2710): a tag saved on the other spelling before the join shows on the person's row in
+     *  the People list, which is keyed by the main spelling, as their page reads it. */
+    @Test
+    void theListShowsATagSavedBeforeAJoinUnderTheOtherSpelling() {
+        people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest("vpa:friend.k", null, PersonRelationship.FRIEND, null));
+        relationshipJoins.save(new com.finora.entity.PayeeJoin(userId, "vpa:friend.k", "vpa:friend.main", null));
+        Transaction lent = txn(Transaction.Type.EXPENSE, 2000, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+
+        assertThat(people.people(userId)).singleElement()
+                .satisfies(p -> assertThat(p.relationship()).isEqualTo(PersonRelationship.FRIEND));
     }
 
     @Test
@@ -951,6 +1312,46 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(detail.family()).isTrue();
         assertThat(detail.owedToUser()).isEqualByComparingTo("2000");
         assertThat(detail.timeline()).singleElement().satisfies(i -> assertThat(i.kind()).isEqualTo("LENT"));
+    }
+
+    /** Part 10: the person page lists what is still open, oldest first, with each payment's note
+     *  (its first line, cut to 40 characters) to say what it was for. */
+    @Test
+    void personDetailListsWhatIsStillOpenWithEachNote() {
+        Transaction dinner = txn(Transaction.Type.EXPENSE, 1000, "vpa:friend.k", null);
+        dinner.setNotes("  Dinner at the   corner place\nsplit four ways");
+        transactionRepository.save(dinner);
+        Transaction cab = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        cab.setTxnDate(month.atDay(9));
+        cab.setNotes("A very long note about the cab ride home from the airport at night");
+        transactionRepository.save(cab);
+        Transaction back = txn(Transaction.Type.INCOME, 300, "vpa:friend.k", null);
+        back.setTxnDate(month.atDay(12));
+        transactionRepository.save(back);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(dinner.getId(), LoanEntry.Direction.LENT));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(cab.getId(), LoanEntry.Direction.LENT));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK));
+
+        List<PeopleDtos.OpenItemDto> open = people.person(userId, "vpa:friend.k").openItems();
+        assertThat(open).hasSize(2);
+        assertThat(open.get(0).date()).isEqualTo(month.atDay(1));
+        assertThat(open.get(0).left()).isEqualByComparingTo("700");
+        assertThat(open.get(0).original()).isEqualByComparingTo("1000");
+        assertThat(open.get(0).kind()).isEqualTo("LENT");
+        assertThat(open.get(0).note()).isEqualTo("Dinner at the corner place");
+        assertThat(open.get(1).left()).isEqualByComparingTo("500");
+        assertThat(open.get(1).note()).hasSize(40).endsWith("…").startsWith("A very long note about the cab");
+    }
+
+    /** Settled, or never seen: nothing open, an empty list (not null) for the apps to read. */
+    @Test
+    void personDetailOfASettledPersonHasNothingOpen() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 500, "vpa:friend.k", null);
+        Transaction back = txn(Transaction.Type.INCOME, 500, "vpa:friend.k", null);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK));
+        assertThat(people.person(userId, "vpa:friend.k").openItems()).isEmpty();
+        assertThat(people.person(userId, "vpa:nobody.k").openItems()).isEmpty();
     }
 
     /** "Paid in cash" saved at 1 am in India (7:30 pm the day before in UTC) shows on the person page

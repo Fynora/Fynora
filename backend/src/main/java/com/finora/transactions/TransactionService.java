@@ -54,9 +54,95 @@ public class TransactionService {
         this.counterpartyAnswerRepository = repository;
     }
 
+    /** People Part 8: the names the user gave people; setter-injected like the answers above. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
+    /** People Part 5: payee joins and "whose payment is this?" answers; setter-injected as above. */
+    private com.finora.people.PayeeJoinReader joinReader;
+    private com.finora.repository.PaymentPersonRepository paymentPeople;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPeopleReaders(com.finora.people.PayeeJoinReader joinReader,
+                          com.finora.repository.PaymentPersonRepository paymentPeople) {
+        this.joinReader = joinReader;
+        this.paymentPeople = paymentPeople;
+    }
+
+    /** The names the user gave people, by payee key; and by payment, for the unclear payments they said
+     *  were someone's (People Part 5), that person's name, the bank's when the user gave none. */
+    private record RowNames(Map<String, String> byKey, Map<UUID, String> byPayment, java.util.Set<UUID> chosen) {}
+
+    private RowNames personNamesFor(UUID userId) {
+        Map<String, String> names = personNames == null ? Map.of() : personNames.namesFor(userId);
+        List<com.finora.entity.PaymentPerson> chosen = paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId);
+        java.util.Set<UUID> chosenIds = chosen.stream().map(com.finora.entity.PaymentPerson::getTxnId)
+                .collect(Collectors.toUnmodifiableSet());
+        if (chosen.isEmpty()) return new RowNames(names, Map.of(), chosenIds);
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
+        Map<UUID, String> byPayment = new java.util.HashMap<>();
+        // A chosen payment's own bank line names no one: it is titled as its person, by the name the user
+        // gave them, else the bank's name for them, as the person page names them.
+        Map<String, List<UUID>> unnamed = new java.util.HashMap<>();
+        for (com.finora.entity.PaymentPerson p : chosen) {
+            String main = joins.mainOf(p.getPersonKey());
+            String name = names.getOrDefault(p.getPersonKey(), names.get(main));
+            if (name != null) byPayment.put(p.getTxnId(), name);
+            else unnamed.computeIfAbsent(main, k -> new ArrayList<>()).add(p.getTxnId());
+        }
+        if (!unnamed.isEmpty()) {
+            Set<String> spellings = new HashSet<>();
+            unnamed.keySet().forEach(main -> spellings.addAll(joins.keysOf(main)));
+            Map<String, List<Transaction>> theirs = new java.util.HashMap<>();
+            for (Transaction t : transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, spellings)) {
+                theirs.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()), k -> new ArrayList<>()).add(t);
+            }
+            Set<UUID> live = accountRepository.findByUserId(userId).stream().map(Account::getId).collect(Collectors.toSet());
+            unnamed.forEach((main, ids) -> com.finora.people.PersonNames.namingPayment(theirs.getOrDefault(main, List.of()), live)
+                    .map(com.finora.people.PersonNames::bankLabel)
+                    .ifPresent(label -> ids.forEach(id -> byPayment.put(id, label))));
+        }
+        return new RowNames(names, byPayment, chosenIds);
+    }
+
+    /** {@code dto} with the user's name for {@code t}'s person, so a renamed person's row keeps its title. */
+    private TransactionDto named(UUID userId, Transaction t, TransactionDto dto) {
+        return withName(dto, t, personNamesFor(userId));
+    }
+
+    private static TransactionDto withName(TransactionDto dto, Transaction t, RowNames names) {
+        if (t.getId() != null && names.chosen().contains(t.getId())) dto = dto.withPersonChosen();
+        String name = t.getId() == null ? null : names.byPayment().get(t.getId());
+        if (name == null) name = t.getCounterpartyKey() == null ? null : names.byKey().get(t.getCounterpartyKey());
+        return name == null ? dto : dto.withPersonName(name);
+    }
+
+    /** "Show all payments" on a person's page (People Parts 5 and 9): the person {@code personOf} reads as,
+     *  every spelling of them, and the unclear payments the user said were theirs. A payment that is not
+     *  the caller's, or reads as no one person, narrows the list to nothing. */
+    private TransactionRepository.PersonRows personRows(UUID userId, UUID personOf) {
+        Optional<Transaction> row = transactionRepository.findByIdAndUserIdIncludingDeleted(personOf, userId);
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
+        Map<UUID, String> chosen = new java.util.HashMap<>();
+        List<com.finora.entity.PaymentPerson> all = paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId);
+        all.forEach(p -> chosen.put(p.getTxnId(), p.getPersonKey()));
+        com.finora.people.PersonKeys keys = com.finora.people.PersonKeys.of(joins, chosen);
+        if (row.isEmpty() || !keys.hasPerson(row.get())) return new TransactionRepository.PersonRows(List.of(), List.of());
+        Set<String> spellings = joins.keysOf(keys.personOf(row.get()));
+        List<UUID> ids = all.stream().filter(p -> spellings.contains(p.getPersonKey()))
+                .map(com.finora.entity.PaymentPerson::getTxnId).toList();
+        List<String> clear = spellings.stream().filter(com.finora.util.CounterpartyIdentity::identifiesOnePayee).toList();
+        return new TransactionRepository.PersonRows(clear, ids);
+    }
+
     private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
         return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
-                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId),
+                        com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
     }
 
     private final TransactionRepository transactionRepository;
@@ -80,6 +166,7 @@ public class TransactionService {
     private final com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService;
     private final com.finora.observability.QuickSortMetrics quickSortMetrics;
     private final com.finora.service.GlobalRuleOverrides globalRuleOverrides;
+    private final com.finora.repository.PersonRelationshipFilingRepository tagFilings;
 
     public TransactionService(TransactionRepository transactionRepository, CategoryRepository categoryRepository,
                                AccountRepository accountRepository,
@@ -98,7 +185,9 @@ public class TransactionService {
                                com.finora.service.SharedCorpusService sharedCorpusService,
                                com.finora.service.UserMerchantCategoryResolutionService userMerchantCategoryResolutionService,
                                com.finora.observability.QuickSortMetrics quickSortMetrics,
-                               com.finora.service.GlobalRuleOverrides globalRuleOverrides) {
+                               com.finora.service.GlobalRuleOverrides globalRuleOverrides,
+                               com.finora.repository.PersonRelationshipFilingRepository tagFilings) {
+        this.tagFilings = tagFilings;
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.accountRepository = accountRepository;
@@ -243,6 +332,14 @@ public class TransactionService {
             payeeKey = payeeRow.map(Transaction::getCounterpartyKey).filter(k -> !k.isBlank()).orElse(NO_PAYEE_MATCH_SENTINEL);
             payeeType = payeeRow.map(Transaction::getTxnType).orElse(Transaction.Type.EXPENSE);
         }
+        // One payee under every spelling the user joined to it (payee joins design, section 6).
+        java.util.Collection<String> payeeKeys = payeeKey == null ? List.of("")
+                : com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(payeeKey);
+        if (payeeKeys.isEmpty()) payeeKeys = List.of(payeeKey);
+        // "Show all payments" on the person page: every row with that person, both directions (no type).
+        TransactionRepository.PersonRows person = f.payeeOf() == null && f.personOf() != null
+                ? personRows(userId, f.personOf()) : null;
+        TransactionRepository.PersonRows personFilter = TransactionRepository.PersonRows.orNone(person);
         Page<Transaction> page;
         if (lastRowHeld.isPresent()) {
             Transaction last = lastRowHeld.get();
@@ -254,7 +351,8 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType,
+                    payeeKey, payeeType, payeeKeys,
+                    personFilter.filter(), personFilter.keysOrSentinel(), personFilter.idsOrSentinel(),
                     place, last.getTxnDate(), last.getAmount(), last.getCreatedAt(), last.getId(),
                     // Always the first page of what is left: the place does the skipping.
                     PageRequest.of(0, safeSize, sort));
@@ -263,10 +361,12 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType, PageRequest.of(safePage, safeSize, sort));
+                    payeeKey, payeeType, payeeKeys, person, PageRequest.of(safePage, safeSize, sort));
         }
         Map<UUID, String> namesById = categoryNamesById(userId);
-        return PagedResponse.of(page.map(t -> TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized"))));
+        RowNames people = personNamesFor(userId);
+        return PagedResponse.of(page.map(t -> withName(
+                TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people)));
     }
 
     private Map<UUID, String> categoryNamesById(UUID userId) {
@@ -385,7 +485,7 @@ public class TransactionService {
                 String categoryName = categoryRepository.findById(existing.getCategoryId())
                         .map(Category::getName).orElse("Uncategorized");
                 requireSameRequest(existing, req, categoryName);
-                return TransactionDto.from(existing, categoryName);
+                return named(userId, existing, TransactionDto.from(existing, categoryName));
             }
         }
 
@@ -510,7 +610,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_CREATED", "Transaction", saved.getId(),
                 Map.of("amount", saved.getAmount(), "type", saved.getTxnType().name(), "source", saved.getSource().name()));
         sendTransactionAlert(userId, saved);
-        return TransactionDto.from(saved, category.getName());
+        return named(userId, saved, TransactionDto.from(saved, category.getName()));
     }
 
     /**
@@ -725,6 +825,7 @@ public class TransactionService {
         recordUserEdits(t, req);
         if (req.date() != null) t.setTxnDate(req.date());
         if (req.description() != null) {
+            boolean narrationChanged = !req.description().equals(t.getDescription());
             t.setDescription(req.description());
             // The counterparty is DERIVED from the narration, so editing the narration has to
             // re-derive it. Without this the row keeps whoever the old description named, and --
@@ -732,7 +833,13 @@ public class TransactionService {
             // never revisit it either, so the stale answer becomes permanent. Corrected here rather
             // than left to the sweep, since a user who has just retyped a description is the person
             // most likely to look at the result immediately.
-            t.applyCounterpartyTyping(req.description(), counterpartyAnswers(userId));
+            //
+            // Only when it changed, or was never typed. A row typed under an older key rule belongs to
+            // the sweep, which takes what the customer said about the payee along to the new key;
+            // re-keyed here by an edit of something else, it would leave that behind.
+            if (narrationChanged || t.getCounterpartyClassifierVersion() == null) {
+                t.applyCounterpartyTyping(req.description(), counterpartyAnswers(userId));
+            }
         }
         if (req.merchant() != null) t.setMerchant(req.merchant());
         if (req.amount() != null) {
@@ -777,7 +884,7 @@ public class TransactionService {
                 ? category.getName()
                 : categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized");
         auditService.record(userId, "TRANSACTION_UPDATED", "Transaction", txnId, Map.of("amount", saved.getAmount()));
-        return TransactionDto.from(saved, resolvedCategoryName);
+        return named(userId, saved, TransactionDto.from(saved, resolvedCategoryName));
     }
 
     /**
@@ -843,7 +950,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_CATEGORY_UPDATED", "Transaction", txnId,
                 Map.of("previousCategoryId", previousCategoryId, "newCategory", categoryName,
                         "scope", scope == null ? "UNSPECIFIED" : scope.name(), "similarChanged", similar.size()));
-        return TransactionDto.from(saved, category.getName());
+        return named(userId, saved, TransactionDto.from(saved, category.getName()));
     }
 
     /**
@@ -878,7 +985,8 @@ public class TransactionService {
     public TransactionDto.SimilarSummary similarSummary(UUID userId, UUID txnId) {
         Transaction t = getOwned(userId, txnId);
         List<Transaction> samePayee = samePayeeRows(userId, t);
-        int kept = (int) samePayee.stream().filter(Transaction::isCategoryManuallySet).count();
+        java.util.Set<UUID> tagFiled = stillWhereATagPutThem(userId, samePayee);
+        int kept = (int) samePayee.stream().filter(r -> chosenByHand(r, tagFiled)).count();
         return new TransactionDto.SimilarSummary(samePayee.size() - kept, kept);
     }
 
@@ -918,8 +1026,10 @@ public class TransactionService {
             userMerchantCategoryResolutionService.pin(userId, t.getCounterpartyKey(), t.getTxnType(), category.getId());
         }
         if (scope != TransactionDto.CategoryScope.SIMILAR) return List.of();
-        List<Transaction> similar = samePayeeRows(userId, t).stream()
-                .filter(other -> !other.isCategoryManuallySet())
+        List<Transaction> samePayee = samePayeeRows(userId, t);
+        java.util.Set<UUID> tagFiled = stillWhereATagPutThem(userId, samePayee);
+        List<Transaction> similar = samePayee.stream()
+                .filter(other -> !chosenByHand(other, tagFiled))
                 .toList();
         similar.forEach(other -> overridden.add(markChosen(other, category)));
         return similar;
@@ -947,6 +1057,31 @@ public class TransactionService {
         return owned.size();
     }
 
+    /**
+     * Of these rows, the ones a person's service tag filed that are still where it put them. Filing
+     * stores them as chosen (PersonRelationshipFilingService), but the customer chose the tag, not
+     * each payment: "apply to all similar" still reaches them, as a later tag does, so "not my cook
+     * any more" moves every payment the tag moved (Sid 2026-12-03, the drift question).
+     */
+    private java.util.Set<UUID> stillWhereATagPutThem(UUID userId, List<Transaction> rows) {
+        List<UUID> chosen = rows.stream().filter(Transaction::isCategoryManuallySet).map(Transaction::getId).toList();
+        if (chosen.isEmpty()) return java.util.Set.of();
+        Map<UUID, com.finora.entity.PersonRelationshipFiling> latest = new java.util.HashMap<>();
+        tagFilings.findByUserIdAndTxnIdIn(userId, chosen).stream()
+                .sorted(java.util.Comparator.comparing(com.finora.entity.PersonRelationshipFiling::getCreatedAt))
+                .forEach(f -> latest.put(f.getTxnId(), f));
+        java.util.Set<UUID> out = new java.util.HashSet<>();
+        for (Transaction r : rows) {
+            com.finora.entity.PersonRelationshipFiling f = latest.get(r.getId());
+            if (f != null && java.util.Objects.equals(r.getCategoryId(), f.getCategoryId())) out.add(r.getId());
+        }
+        return out;
+    }
+
+    private static boolean chosenByHand(Transaction t, java.util.Set<UUID> tagFiled) {
+        return t.isCategoryManuallySet() && !tagFiled.contains(t.getId());
+    }
+
     /** The user chose this category: it resolves the review flag, even "Other" picked on purpose.
      *  Returns the global rule whose category this replaces, if any (GlobalRuleOverrides), read
      *  before the decision is overwritten. */
@@ -972,8 +1107,41 @@ public class TransactionService {
         if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) return List.of();
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
-        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
-                userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        // Every spelling joined to this payee (payee joins design, section 6).
+        java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(t.getCounterpartyKey());
+        if (keys.size() == 1) {
+            return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
+                    userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        }
+        return transactionRepository.findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+                userId, keys, t.getTxnType(), t.getId(), liveAccountIds);
+    }
+
+    /**
+     * Every row with this payee and direction on the user's live accounts, by the same rules as
+     * "apply to all similar" ({@link #samePayeeRows}): none for a key that does not identify one
+     * payee. For a person's service tag (PersonRelationshipFilingService).
+     */
+    public List<Transaction> payeeRows(UUID userId, String counterpartyKey, Transaction.Type direction) {
+        if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(counterpartyKey)) return List.of();
+        List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
+        if (liveAccountIds.isEmpty()) return List.of();
+        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn(
+                userId, counterpartyKey, direction, liveAccountIds);
+    }
+
+    /**
+     * Files rows a person's service tag reaches into the tag's category, marked chosen exactly as
+     * "apply to all similar" marks the payee's rows ({@link #markChosen}), with one write and one
+     * reconciliation for the batch. No learning, no saved payee category and no shared corpus vote:
+     * the tag itself decides the person's future payments (spec §5.6) and never leaves the account.
+     */
+    @Transactional
+    public void fileForPersonTag(UUID userId, List<Transaction> rows, Category category) {
+        if (rows.isEmpty()) return;
+        globalRuleOverrides.record(rows.stream().map(t -> markChosen(t, category)).toList());
+        transactionRepository.saveAll(rows);
+        reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, rows, category);
     }
 
     /**
@@ -1082,8 +1250,8 @@ public class TransactionService {
         // reached.
         reconciliationMetrics.duplicateOverridden(saved.getSource());
 
-        return TransactionDto.from(saved,
-                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized"));
+        return named(userId, saved, TransactionDto.from(saved,
+                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized")));
     }
 
     /**
@@ -1104,13 +1272,13 @@ public class TransactionService {
         // row's correction history anyway, for a correction that never happened. Still a 200, so a
         // double tap stays harmless.
         if (!t.isPendingBankCorrection()) {
-            return TransactionDto.from(t, categoryNamesById(userId).getOrDefault(t.getCategoryId(), "Uncategorized"));
+            return named(userId, t, TransactionDto.from(t, categoryNamesById(userId).getOrDefault(t.getCategoryId(), "Uncategorized")));
         }
         t.setPendingBankCorrection(false);
         Transaction saved = transactionRepository.save(t);
         auditService.record(userId, "ACCOUNT_AGGREGATOR_CORRECTION_ACKNOWLEDGED", "Transaction", txnId);
-        return TransactionDto.from(saved,
-                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized"));
+        return named(userId, saved, TransactionDto.from(saved,
+                categoryNamesById(userId).getOrDefault(saved.getCategoryId(), "Uncategorized")));
     }
 
     /** The AuditLog actions Plan 6, Track B ever writes against a Transaction -- see
@@ -1190,7 +1358,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_MARKED_TRANSFER", "Transaction", txnId,
                 Map.of("pairedTransactionId", pairedTxnId.toString()));
 
-        return TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized"));
+        return named(userId, a, TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized")));
     }
 
     /**
@@ -1214,7 +1382,7 @@ public class TransactionService {
     public TransactionDto unmarkTransfer(UUID userId, UUID txnId) {
         Transaction a = getOwned(userId, txnId);
         if (!a.isTransfer()) {
-            return TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized"));
+            return named(userId, a, TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized")));
         }
         UUID pairedId = a.getTransferPairId();
 
@@ -1241,7 +1409,7 @@ public class TransactionService {
 
         auditService.record(userId, "TRANSACTION_UNMARKED_TRANSFER", "Transaction", txnId, Map.of());
 
-        return TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized"));
+        return named(userId, a, TransactionDto.from(a, categoryNamesById(userId).getOrDefault(a.getCategoryId(), "Uncategorized")));
     }
 
     /**
@@ -1297,7 +1465,7 @@ public class TransactionService {
         auditService.record(userId, "TRANSACTION_CATEGORY_UPDATED", "Transaction", txnId,
                 Map.of("previousCategoryId", previousCategoryId, "newCategory", category.getName(),
                         "actorId", actingAdminId.toString()));
-        return TransactionDto.from(saved, category.getName());
+        return named(userId, saved, TransactionDto.from(saved, category.getName()));
     }
 
     /** Backs the "Ask Once, Learn Forever" review queue — every transaction the engine wasn't
@@ -1324,6 +1492,7 @@ public class TransactionService {
                         userId, liveAccountIds);
         if (needsReview.isEmpty()) return List.of();
 
+        RowNames people = personNamesFor(userId);
         Set<UUID> groupedTransactionIds = new HashSet<>();
         for (TransactionGroupingService.MerchantGroup group : transactionGroupingService.groupNeedsReviewByMerchant(userId)) {
             groupedTransactionIds.addAll(group.transactionIds());
@@ -1332,7 +1501,7 @@ public class TransactionService {
         return needsReview.stream()
                 .filter(t -> t.getReconciliationStatus() != Transaction.ReconciliationStatus.DUPLICATE)
                 .filter(t -> !groupedTransactionIds.contains(t.getId()))
-                .map(t -> TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")))
+                .map(t -> withName(TransactionDto.from(t, namesById.getOrDefault(t.getCategoryId(), "Uncategorized")), t, people))
                 .toList();
     }
 

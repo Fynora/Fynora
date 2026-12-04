@@ -1458,6 +1458,12 @@ export interface StatementAnalysisDto {
   reviewOfferClient: string | null;
   /** Backend V343: the same file was then queued with its password kept. */
   reviewOfferAcceptedAt: string | null;
+  /** Backend V348: the column headers of the table(s) the reader located, in reading order -- the
+   *  names the fingerprint is hashed from. Empty when no table was located, on rows before V348,
+   *  and after the account was deleted. Optional: a server from before V348 does not send it. */
+  tableHeaders?: string[];
+  /** Those of tableHeaders no column hint recognises. */
+  unrecognisedHeaders?: string[];
 }
 
 export interface StatementAnalysisDetailDto {
@@ -1605,6 +1611,27 @@ export interface ImportTrace {
   verification: ImportTraceFinding[];
   learning: ImportTraceLearning;
   completion: ImportTraceCompletion;
+  /** Every upload of the same file by the same account. Null when it can't be told (no evidence row,
+   *  no file hash, or the account was deleted); absent from a server older than this. */
+  sameFile?: ImportTraceSameFile | null;
+}
+
+export interface ImportTraceSameFile {
+  /** How many there are, this one included. */
+  uploads: number;
+  /** The newest of them (at most 20), oldest first. */
+  attempts: ImportTraceAttempt[];
+}
+
+export interface ImportTraceAttempt {
+  reference: string;
+  outcome: string;
+  failureCode: string | null;
+  createdAt: string;
+  /** A confirm or a latest-month import was recorded. False on an older row doesn't prove it wasn't. */
+  imported: boolean;
+  /** The upload this trace is about. */
+  current: boolean;
 }
 
 export interface StatementAnalysisSummaryDto {
@@ -1814,6 +1841,57 @@ export interface DecisionQueueRow {
   alsoDecides: number;
   /** Assigned to the signed-in admin (the home page's "On you" line). */
   mine: boolean;
+}
+
+/** A customer stuck on an upload -- mirrors the backend's `StuckCustomerService.StuckCustomer`: the
+ *  same file failed to read for them 3 times within 10 minutes, and they have imported nothing
+ *  since. Upload references, failure codes and the layout only: no user id, name, email or file. */
+export interface StuckCustomer {
+  /** The episode, which "Handled" takes. */
+  id: string;
+  firstFailedAt: string;
+  lastFailedAt: string;
+  /** Failed reads of the file since the episode's first. */
+  attempts: number;
+  /** The latest failed read; its trace groups every upload of the file. */
+  lastReference: string;
+  lastFailureCode: string | null;
+  /** Null when no table was located. */
+  layout: string | null;
+  /** The account was at most a day old at the first failure. */
+  newAccount: boolean;
+  detectedAt: string;
+  /** The latest "Ask to resend" email for this customer and file, or null when none was sent.
+   *  Optional because an older backend does not send it. */
+  lastAskedAt?: string | null;
+}
+
+/** Why "Ask to resend" cannot send now -- `StuckCustomerResendService.Blocked`, from the generated
+ *  API types, so a value added on the server fails the type check of the dialog's wording table. */
+export type ResendBlocked = NonNullable<components['schemas']['ResendPreview']['blocked']>;
+
+/** The "Ask to resend" email as the customer would get it, greeting "[first name]" instead of the
+ *  name -- mirrors `StuckCustomerResendService.Preview`. */
+export interface ResendPreview {
+  email: {
+    subject: string;
+    greeting: string;
+    intro: string[];
+    steps: string[];
+    after: string[];
+    signOff: string;
+  };
+  /** Null when it can be sent now. */
+  blocked: ResendBlocked | null;
+  /** The latest request for this file or layout within the last 7 days, or null. */
+  lastAskedAt: string | null;
+}
+
+/** An "Ask to resend" email that was queued. */
+export interface ResendSent {
+  requestId: string;
+  requestedAt: string;
+  markedHandled: boolean;
 }
 
 /** A held import plus the diagnostics an engineer needs. Every fetch of this is audited. */
@@ -2165,6 +2243,46 @@ export interface RegistryEntry {
    *  the newest that raised a reason), checked as the copy itself would before reading anything. Only
    *  the review queue fills it; absent or null elsewhere, meaning not checked. */
   reviewCopy?: ReviewCopyAvailability | null;
+  /** Backend V348: the layout's column headers, from its newest upload that recorded them, and those
+   *  no column hint recognises. Only the review queue fills it; null when no upload recorded them. */
+  headers?: LayoutHeaders | null;
+  /** Who has run into the layout since it was flagged, in counts. Only the review queue fills it;
+   *  absent or null elsewhere, meaning not checked (and absent from a server older than this). */
+  uploads?: LayoutUploadSummary | null;
+}
+
+/**
+ * Customer uploads of a flagged layout since the upload that raised its flag. Counts only: no name,
+ * email or file name. Admin test uploads are not counted.
+ */
+export interface LayoutUploadSummary {
+  /** Where the window opens: the upload that raised the flag. */
+  since: string;
+  uploads: number;
+  /** Of those, how many failed to read. */
+  failed: number;
+  /** Of those, how many belong to an account deleted since; not counted as customers or files. */
+  fromDeletedAccounts: number;
+  customers: number;
+  /** Distinct files, by content hash. */
+  files: number;
+  /** Customers whose account was at most a day old at their first upload of the layout. */
+  newAccounts: number;
+  /** Customers who confirmed an import of any statement after their first upload of the layout. */
+  importedSince: number;
+  firstUpload: string | null;
+  lastUpload: string | null;
+  /** Uploads on which the send-to-our-team offer was made (V343), and how many were taken. */
+  offersMade: number;
+  offersTaken: number;
+  /** The app builds the offers went back to, newest first (raw, e.g. "MOBILE_ANDROID 1.2.2"). */
+  offerClients: string[];
+}
+
+/** A layout's column headers (backend V348), and those no column hint recognises. */
+export interface LayoutHeaders {
+  names: string[];
+  unrecognised: string[];
 }
 
 /** Why no blanked copy can be made, as a code. CUSTOMER_STOPPED does not say which customer choice

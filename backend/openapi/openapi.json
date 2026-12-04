@@ -300,6 +300,76 @@
                 }
             }
         },
+        "/api/v1/people/transactions/{txnId}/person": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleChoosePerson",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChoosePersonRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePaymentPeopleDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleClearPerson",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePaymentPeopleDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/preferences": {
             "get": {
                 "tags": [
@@ -370,7 +440,37 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                    "$ref": "#/components/schemas/ApiResponsePersonSettingsResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/person/name": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRenamePerson",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PersonNameRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePersonRefDto"
                                 }
                             }
                         }
@@ -2446,6 +2546,15 @@
                             "type": "string",
                             "format": "uuid"
                         }
+                    },
+                    {
+                        "name": "personOf",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "responses": {
@@ -3403,6 +3512,36 @@
                 }
             }
         },
+        "/api/v1/people/shares/batch": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleLinkShares",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LinkSharesRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListShareDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/settle": {
             "post": {
                 "tags": [
@@ -3433,6 +3572,36 @@
                 }
             }
         },
+        "/api/v1/people/person/relationship-undo": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRelationshipUndo",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RelationshipUndoRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseRelationshipUndoDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/entries": {
             "post": {
                 "tags": [
@@ -3456,6 +3625,126 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseEntryDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payees/joins": {
+            "get": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoins",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseJoinsView"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoin",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JoinRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseJoinDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payees/joins/{id}/undo-preview": {
+            "post": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinUndoPreview",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseJoinUndoPreview"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payees/joins/preview": {
+            "post": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinPreview",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JoinPreviewRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseJoinPreview"
                                 }
                             }
                         }
@@ -6583,6 +6872,107 @@
                 "parameters": [
                     {
                         "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/stuck-customers/{id}/resend-request": {
+            "get": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "resendPreview",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseResendPreview"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "requestResend",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResendRequestBody"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseResendSent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/stuck-customers/{id}/handled": {
+            "post": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "markHandled",
+                "parameters": [
+                    {
+                        "name": "id",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -10748,6 +11138,47 @@
                 }
             }
         },
+        "/api/v1/people/transactions/{txnId}/whose": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleWhoseCandidates",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "minLength": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListWhoseCandidate"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/suggestions": {
             "get": {
                 "tags": [
@@ -10826,6 +11257,65 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponsePersonDetailDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/person/relationship-preview": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRelationshipPreview",
+                "parameters": [
+                    {
+                        "name": "key",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "relationship",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "SPOUSE",
+                                "PARENT",
+                                "CHILD",
+                                "SIBLING",
+                                "RELATIVE",
+                                "FRIEND",
+                                "FLATMATE",
+                                "COLLEAGUE",
+                                "LANDLORD",
+                                "TUTOR",
+                                "DOCTOR",
+                                "COOK",
+                                "MAID",
+                                "DRIVER",
+                                "GARDENER",
+                                "WATCHMAN",
+                                "DHOBI",
+                                "OTHER"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseRelationshipPreviewDto"
                                 }
                             }
                         }
@@ -10924,6 +11414,45 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseListShareDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/payees/joins/candidates": {
+            "get": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinCandidates",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListJoinCandidate"
                                 }
                             }
                         }
@@ -12976,6 +13505,26 @@
                 }
             }
         },
+        "/api/v1/admin/stuck-customers": {
+            "get": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "list_25",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListStuckCustomer"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/stats/signup-sources": {
             "get": {
                 "tags": [
@@ -13192,7 +13741,7 @@
                 "tags": [
                     "admin-referral-controller"
                 ],
-                "operationId": "list_25",
+                "operationId": "list_26",
                 "parameters": [
                     {
                         "name": "page",
@@ -13403,7 +13952,7 @@
                 "tags": [
                     "admin-notification-controller"
                 ],
-                "operationId": "list_26",
+                "operationId": "list_27",
                 "parameters": [
                     {
                         "name": "status",
@@ -13780,7 +14329,7 @@
                 "tags": [
                     "admin-learning-queue-controller"
                 ],
-                "operationId": "list_27",
+                "operationId": "list_28",
                 "parameters": [
                     {
                         "name": "status",
@@ -14500,7 +15049,7 @@
                 "tags": [
                     "admin-held-statement-controller"
                 ],
-                "operationId": "list_28",
+                "operationId": "list_29",
                 "parameters": [
                     {
                         "name": "page",
@@ -14685,7 +15234,7 @@
                 "tags": [
                     "admin-held-import-controller"
                 ],
-                "operationId": "list_29",
+                "operationId": "list_30",
                 "parameters": [
                     {
                         "name": "page",
@@ -14778,7 +15327,7 @@
                 "tags": [
                     "admin-feedback-controller"
                 ],
-                "operationId": "list_30",
+                "operationId": "list_31",
                 "parameters": [
                     {
                         "name": "type",
@@ -14885,7 +15434,7 @@
                 "tags": [
                     "admin-feature-flag-controller"
                 ],
-                "operationId": "list_31",
+                "operationId": "list_32",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -14925,7 +15474,7 @@
                 "tags": [
                     "admin-decision-queue-controller"
                 ],
-                "operationId": "list_32",
+                "operationId": "list_33",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -15119,7 +15668,7 @@
                 "tags": [
                     "admin-background-jobs-controller"
                 ],
-                "operationId": "list_33",
+                "operationId": "list_34",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -15707,6 +16256,37 @@
                 }
             }
         },
+        "/api/v1/payees/joins/{id}": {
+            "delete": {
+                "tags": [
+                    "payee-join-controller"
+                ],
+                "operationId": "payeeJoinUndo",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/integrations/google/gmail/connection": {
             "delete": {
                 "tags": [
@@ -16238,6 +16818,12 @@
                     },
                     "logoDomain": {
                         "type": "string"
+                    },
+                    "personName": {
+                        "type": "string"
+                    },
+                    "canChoosePerson": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -16401,6 +16987,120 @@
                     }
                 }
             },
+            "ChoosePersonRequest": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "newName": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    }
+                }
+            },
+            "ApiResponsePaymentPeopleDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PaymentPeopleDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "EntryDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": [
+                            "LENT",
+                            "PAID_BACK",
+                            "BORROWED",
+                            "REPAID",
+                            "CASH_SETTLED",
+                            "LET_GO"
+                        ]
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "lentEntryId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            },
+            "PaymentPeopleDto": {
+                "type": "object",
+                "properties": {
+                    "trackable": {
+                        "type": "boolean"
+                    },
+                    "person": {
+                        "$ref": "#/components/schemas/PersonRefDto"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/EntryDto"
+                    },
+                    "shared": {
+                        "type": "number"
+                    },
+                    "owedToUser": {
+                        "type": "number"
+                    },
+                    "canChoosePerson": {
+                        "type": "boolean"
+                    },
+                    "personChosen": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PersonRefDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    }
+                }
+            },
             "PreferencesRequest": {
                 "type": "object",
                 "properties": {
@@ -16458,13 +17158,39 @@
                     },
                     "family": {
                         "type": "boolean"
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    },
+                    "clearRelationship": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "personKey"
                 ]
             },
-            "ApiResponseVoid": {
+            "ApiResponsePersonSettingsResponse": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -16473,7 +17199,68 @@
                     "message": {
                         "type": "string"
                     },
-                    "data": {},
+                    "data": {
+                        "$ref": "#/components/schemas/PersonSettingsResponse"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PersonSettingsResponse": {
+                "type": "object",
+                "properties": {
+                    "filed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "undoId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            },
+            "PersonNameRequest": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "displayName": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "personKey"
+                ]
+            },
+            "ApiResponsePersonRefDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PersonRefDto"
+                    },
                     "timestamp": {
                         "type": "string",
                         "format": "date-time"
@@ -17326,6 +18113,32 @@
                     "reason"
                 ]
             },
+            "ApiResponseVoid": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {},
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
             "UpdatePlatformSettingsRequest": {
                 "type": "object",
                 "properties": {
@@ -17886,6 +18699,23 @@
                     }
                 }
             },
+            "LayoutHeaders": {
+                "type": "object",
+                "properties": {
+                    "names": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "unrecognised": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "RegistryEntry": {
                 "type": "object",
                 "properties": {
@@ -17972,6 +18802,12 @@
                     },
                     "reviewCopy": {
                         "$ref": "#/components/schemas/ReviewCopy"
+                    },
+                    "headers": {
+                        "$ref": "#/components/schemas/LayoutHeaders"
+                    },
+                    "uploads": {
+                        "$ref": "#/components/schemas/UploadSummary"
                     }
                 }
             },
@@ -17986,6 +18822,65 @@
                     },
                     "reference": {
                         "type": "string"
+                    }
+                }
+            },
+            "UploadSummary": {
+                "type": "object",
+                "properties": {
+                    "since": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "uploads": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "failed": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "fromDeletedAccounts": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "customers": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "files": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "newAccounts": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "importedSince": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "firstUpload": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastUpload": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "offersMade": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "offersTaken": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "offerClients": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -20719,6 +21614,59 @@
                     }
                 }
             },
+            "LinkSharesRequest": {
+                "type": "object",
+                "properties": {
+                    "billId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "creditIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "billId",
+                    "creditIds"
+                ]
+            },
+            "ApiResponseListShareDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ShareDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
             "SettleRequest": {
                 "type": "object",
                 "properties": {
@@ -20739,6 +21687,107 @@
                     "how",
                     "personKey"
                 ]
+            },
+            "RelationshipUndoRequest": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "undoId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    },
+                    "previousRelationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    }
+                },
+                "required": [
+                    "personKey",
+                    "relationship"
+                ]
+            },
+            "ApiResponseRelationshipUndoDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/RelationshipUndoDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "RelationshipUndoDto": {
+                "type": "object",
+                "properties": {
+                    "restored": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
             },
             "EntryRequest": {
                 "type": "object",
@@ -20804,37 +21853,219 @@
                     }
                 }
             },
-            "EntryDto": {
+            "JoinRequest": {
+                "type": "object",
+                "properties": {
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "mainTxnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "whoType": {
+                        "type": "string",
+                        "enum": [
+                            "PERSON",
+                            "BUSINESS",
+                            "FINANCIAL_INSTITUTION",
+                            "GOVERNMENT",
+                            "UNKNOWN"
+                        ]
+                    },
+                    "mainKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "txnId"
+                ]
+            },
+            "ApiResponseJoinDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/JoinDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "JoinDto": {
                 "type": "object",
                 "properties": {
                     "id": {
                         "type": "string",
                         "format": "uuid"
                     },
-                    "personKey": {
+                    "alreadyJoined": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseJoinUndoPreview": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
                         "type": "string"
                     },
+                    "data": {
+                        "$ref": "#/components/schemas/JoinUndoPreview"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "JoinBalance": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "owedToUser": {
+                        "type": "number"
+                    }
+                }
+            },
+            "JoinUndoPreview": {
+                "type": "object",
+                "properties": {
+                    "balancesAfter": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/JoinBalance"
+                        }
+                    },
+                    "balanceNow": {
+                        "type": "number"
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "JoinPreviewRequest": {
+                "type": "object",
+                "properties": {
                     "txnId": {
                         "type": "string",
                         "format": "uuid"
                     },
-                    "direction": {
-                        "type": "string",
-                        "enum": [
-                            "LENT",
-                            "PAID_BACK",
-                            "BORROWED",
-                            "REPAID",
-                            "CASH_SETTLED",
-                            "LET_GO"
-                        ]
-                    },
-                    "amount": {
-                        "type": "number"
-                    },
-                    "lentEntryId": {
+                    "mainTxnId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "mainKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "txnId"
+                ]
+            },
+            "ApiResponseJoinPreview": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/JoinPreview"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "JoinPreview": {
+                "type": "object",
+                "properties": {
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "askWho": {
+                        "type": "boolean"
+                    },
+                    "suggestedType": {
+                        "type": "string",
+                        "enum": [
+                            "PERSON",
+                            "BUSINESS",
+                            "FINANCIAL_INSTITUTION",
+                            "GOVERNMENT",
+                            "UNKNOWN"
+                        ]
+                    },
+                    "notes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "balancesNow": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/JoinBalance"
+                        }
+                    },
+                    "balanceJoined": {
+                        "type": "number"
                     }
                 }
             },
@@ -23613,6 +24844,61 @@
                     }
                 }
             },
+            "ResendRequestBody": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "markHandled": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseResendSent": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ResendSent"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ResendSent": {
+                "type": "object",
+                "properties": {
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "requestedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "markedHandled": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "ApiResponseAppliedCorrection": {
                 "type": "object",
                 "properties": {
@@ -24834,6 +26120,18 @@
                     "reviewOfferAcceptedAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "tableHeaders": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "unrecognisedHeaders": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -28490,10 +29788,33 @@
                     },
                     "family": {
                         "type": "boolean"
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
                     }
                 }
             },
-            "ApiResponsePaymentPeopleDto": {
+            "ApiResponseListWhoseCandidate": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -28503,7 +29824,10 @@
                         "type": "string"
                     },
                     "data": {
-                        "$ref": "#/components/schemas/PaymentPeopleDto"
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhoseCandidate"
+                        }
                     },
                     "timestamp": {
                         "type": "string",
@@ -28521,27 +29845,7 @@
                     }
                 }
             },
-            "PaymentPeopleDto": {
-                "type": "object",
-                "properties": {
-                    "trackable": {
-                        "type": "boolean"
-                    },
-                    "person": {
-                        "$ref": "#/components/schemas/PersonRefDto"
-                    },
-                    "answer": {
-                        "$ref": "#/components/schemas/EntryDto"
-                    },
-                    "shared": {
-                        "type": "number"
-                    },
-                    "owedToUser": {
-                        "type": "number"
-                    }
-                }
-            },
-            "PersonRefDto": {
+            "WhoseCandidate": {
                 "type": "object",
                 "properties": {
                     "personKey": {
@@ -28549,6 +29853,13 @@
                     },
                     "label": {
                         "type": "string"
+                    },
+                    "latest": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "typed": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -28769,6 +30080,27 @@
                     }
                 }
             },
+            "OpenItemDto": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "left": {
+                        "type": "number"
+                    },
+                    "original": {
+                        "type": "number"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "note": {
+                        "type": "string"
+                    }
+                }
+            },
             "PersonDetailDto": {
                 "type": "object",
                 "properties": {
@@ -28799,6 +30131,42 @@
                         "items": {
                             "$ref": "#/components/schemas/SplitRuleDto"
                         }
+                    },
+                    "bankLabel": {
+                        "type": "string"
+                    },
+                    "paymentTxnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "openItems": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OpenItemDto"
+                        }
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
                     }
                 }
             },
@@ -28825,7 +30193,7 @@
                     }
                 }
             },
-            "ApiResponsePersonRefDto": {
+            "ApiResponseRelationshipPreviewDto": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -28835,7 +30203,7 @@
                         "type": "string"
                     },
                     "data": {
-                        "$ref": "#/components/schemas/PersonRefDto"
+                        "$ref": "#/components/schemas/RelationshipPreviewDto"
                     },
                     "timestamp": {
                         "type": "string",
@@ -28850,6 +30218,22 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "RelationshipPreviewDto": {
+                "type": "object",
+                "properties": {
+                    "categoryName": {
+                        "type": "string"
+                    },
+                    "willFile": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "keptAsSet": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },
@@ -28896,7 +30280,68 @@
                     }
                 }
             },
-            "ApiResponseListShareDto": {
+            "ApiResponseJoinsView": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/JoinsView"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "JoinedPayee": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "JoinsView": {
+                "type": "object",
+                "properties": {
+                    "joinsOffered": {
+                        "type": "boolean"
+                    },
+                    "canJoin": {
+                        "type": "boolean"
+                    },
+                    "joined": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/JoinedPayee"
+                        }
+                    }
+                }
+            },
+            "ApiResponseListJoinCandidate": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -28908,7 +30353,7 @@
                     "data": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/ShareDto"
+                            "$ref": "#/components/schemas/JoinCandidate"
                         }
                     },
                     "timestamp": {
@@ -28924,6 +30369,29 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "JoinCandidate": {
+                "type": "object",
+                "properties": {
+                    "anchorTxnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "payments": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "latest": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "mainKey": {
+                        "type": "string"
                     }
                 }
             },
@@ -33259,6 +34727,159 @@
                     }
                 }
             },
+            "ApiResponseListStuckCustomer": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StuckCustomer"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "StuckCustomer": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "firstFailedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastFailedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "attempts": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "lastReference": {
+                        "type": "string"
+                    },
+                    "lastFailureCode": {
+                        "type": "string"
+                    },
+                    "layout": {
+                        "type": "string"
+                    },
+                    "newAccount": {
+                        "type": "boolean"
+                    },
+                    "detectedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastAskedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "ApiResponseResendPreview": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ResendPreview"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ResendEmailContent": {
+                "type": "object",
+                "properties": {
+                    "subject": {
+                        "type": "string"
+                    },
+                    "greeting": {
+                        "type": "string"
+                    },
+                    "intro": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "after": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "signOff": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ResendPreview": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "$ref": "#/components/schemas/ResendEmailContent"
+                    },
+                    "blocked": {
+                        "type": "string",
+                        "enum": [
+                            "NOT_REACHABLE",
+                            "EMAIL_UNVERIFIED",
+                            "EMAILS_OFF",
+                            "RECENTLY_ASKED"
+                        ]
+                    },
+                    "lastAskedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
             "ApiResponseListSignupSourceCountDto": {
                 "type": "object",
                 "properties": {
@@ -35636,6 +37257,30 @@
                     }
                 }
             },
+            "Attempt": {
+                "type": "object",
+                "properties": {
+                    "reference": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "type": "string"
+                    },
+                    "failureCode": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "imported": {
+                        "type": "boolean"
+                    },
+                    "current": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "Completion": {
                 "type": "object",
                 "properties": {
@@ -35750,6 +37395,9 @@
                     },
                     "completion": {
                         "$ref": "#/components/schemas/Completion"
+                    },
+                    "sameFile": {
+                        "$ref": "#/components/schemas/SameFile"
                     }
                 }
             },
@@ -35831,6 +37479,21 @@
                     "createdAt": {
                         "type": "string",
                         "format": "date-time"
+                    }
+                }
+            },
+            "SameFile": {
+                "type": "object",
+                "properties": {
+                    "uploads": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "attempts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Attempt"
+                        }
                     }
                 }
             },

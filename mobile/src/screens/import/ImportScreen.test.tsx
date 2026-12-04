@@ -505,7 +505,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       expect(aiSortApi.offer).toHaveBeenCalledWith(['stmt-1']);
       fireEvent.press(screen.getByRole('button', { name: 'Sort with AI' }));
       fireEvent.press(await screen.findByRole('link', { name: 'Check them in Quick sort' }));
-      expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'CategoryReview' });
+      expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'CategoryReview', initial: false });
     });
 
     it('makes See Insights the main button when nothing is waiting', async () => {
@@ -1416,7 +1416,7 @@ describe('ImportScreen — Free plan one-month limit', () => {
 
     fireEvent.press(within(await screen.findByTestId('free-plan-limit-notice')).getByText('See plans'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Subscription' });
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Subscription', initial: false });
   });
 
   it('lets someone who has just upgraded past the button -- the backend still decides', async () => {
@@ -1619,7 +1619,7 @@ describe('ImportScreen — Free plan one-month limit', () => {
 
     expect(await screen.findByText(freePlanLimit.message)).toBeOnTheScreen();
     fireEvent.press(screen.getByText('See plans'));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Subscription' });
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Subscription', initial: false });
   });
 
   it('offers no plans button for an ordinary failure at Import', async () => {

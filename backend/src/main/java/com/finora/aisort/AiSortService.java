@@ -183,16 +183,25 @@ public class AiSortService {
         return null;
     }
 
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     /** The payees a tap would sort, the most money first (then by key, so the order is stable). */
     @Transactional(readOnly = true)
     public List<SortablePayee> sortablePayees(UUID userId, Collection<UUID> statementImportIds) {
         if (statementImportIds == null || statementImportIds.isEmpty()) return List.of();
         List<Transaction> waiting = transactions.findWaitingExpensesInImports(userId, statementImportIds);
         if (waiting.isEmpty()) return List.of();
+        // One payee under every spelling the user joined to it, asked about once (payee joins).
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         Map<String, List<Transaction>> byPayee = new LinkedHashMap<>();
         for (Transaction t : waiting) {
-            String key = t.getCounterpartyKey();
-            if (!CounterpartyIdentity.identifiesOnePayee(key)) continue;
+            String key = joins.mainOf(t.getCounterpartyKey());
+            if (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) continue;
             // Payments to people, and anything else the model may not see, are not counted: the AI
             // would never be asked about them.
             if (!CategorizationService.mayGoToModel(t.getDescription())) continue;
@@ -204,7 +213,9 @@ public class AiSortService {
         for (Map.Entry<String, List<Transaction>> e : byPayee.entrySet()) {
             if (fallback.suggestReadOnly(userId, e.getKey(), Transaction.Type.EXPENSE, saved).isPresent()) continue;
             BigDecimal amount = e.getValue().stream().map(t -> t.getAmount().abs()).reduce(BigDecimal.ZERO, BigDecimal::add);
-            out.add(new SortablePayee(e.getKey(), List.copyOf(e.getValue()), amount));
+            // The key asked about is the first payment's own, with that payment's narration: the model's
+            // understanding is cached for every customer, so it must be the key the bank printed there.
+            out.add(new SortablePayee(e.getValue().get(0).getCounterpartyKey(), List.copyOf(e.getValue()), amount));
         }
         out.sort(Comparator.comparing(SortablePayee::amount).reversed().thenComparing(SortablePayee::counterpartyKey));
         return out;

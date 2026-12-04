@@ -1,23 +1,33 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { peopleApi, type PersonDetail } from '../api/endpoints';
+import { payeeJoinsApi, peopleApi, type PersonDetail } from '../api/endpoints';
 import Person from './Person';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
-  peopleApi: { person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn() },
+  peopleApi: {
+    person: vi.fn(), setRelationship: vi.fn(), relationshipPreview: vi.fn(), undoRelationship: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn(),
+    preferences: vi.fn(), setOwnUpiId: vi.fn(),
+  },
+  // Payee joins (2026-12-01): not offered here; PayeeJoin.test.tsx covers it.
+  payeeJoinsApi: { view: vi.fn().mockResolvedValue({ joinsOffered: false, canJoin: false, joined: [] }) },
 }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
 
 const person = vi.mocked(peopleApi.person);
-const setFamily = vi.mocked(peopleApi.setFamily);
+const setRelationship = vi.mocked(peopleApi.setRelationship);
+const relationshipPreview = vi.mocked(peopleApi.relationshipPreview);
+const undoRelationship = vi.mocked(peopleApi.undoRelationship);
 const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const settle = vi.mocked(peopleApi.settle);
+const renamePerson = vi.mocked(peopleApi.renamePerson);
+const preferences = vi.mocked(peopleApi.preferences);
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -31,9 +41,10 @@ function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   };
 }
 
-function show(path = '/app/people/vpa%3Afriend.k') {
+function show(path = '/app/people/vpa%3Afriend.k',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes><Route path="/app/people/:personKey" element={<Person />} /></Routes>
       </MemoryRouter>
@@ -43,11 +54,15 @@ function show(path = '/app/people/vpa%3Afriend.k') {
 
 beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
-  setFamily.mockReset().mockResolvedValue(undefined);
+  setRelationship.mockReset().mockResolvedValue({ filed: 0, undoId: null });
+  relationshipPreview.mockReset().mockResolvedValue({ categoryName: 'Household help', willFile: 7, keptAsSet: 2 });
+  undoRelationship.mockReset().mockResolvedValue({ restored: 7 });
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
+  renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   refreshed.mockReset();
+  preferences.mockReset().mockResolvedValue({ ownUpiId: null });
 });
 
 describe('Person', () => {
@@ -100,13 +115,6 @@ describe('Person', () => {
     expect(await screen.findByText('Rent shares, every month')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove the Rent rule' }));
     await waitFor(() => expect(removeSplitRule).toHaveBeenCalledWith('r1'));
-    await waitFor(() => expect(refreshed).toHaveBeenCalled());
-  });
-
-  it('marks them family, which stops loan questions about them', async () => {
-    show();
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Family' }));
-    await waitFor(() => expect(setFamily).toHaveBeenCalledWith('vpa:friend.k', true));
     await waitFor(() => expect(refreshed).toHaveBeenCalled());
   });
 
@@ -196,3 +204,411 @@ describe('Person: settling up here, without waiting for Insights', () => {
   });
 });
 
+
+describe('Person: rename (people spec Part 8)', () => {
+  it('Rename opens a Name field with the current label, and Save stores what was typed', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field).toHaveValue('Friend K');
+    expect(field).toHaveAttribute('maxLength', '60');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Kiran');
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Kiran'));
+    expect(refreshed).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+  });
+
+  it('Enter saves and Escape cancels without saving', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '{Escape}');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(renamePerson).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' S{Enter}');
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', 'Friend K S'));
+  });
+
+  // Transactions' "See all" heading, gone back to after this, would otherwise show the old name first.
+  it('a saved name is already known to a list of that person\'s payments, and to no one else\'s', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['people', 'of-payment', 'txn-1'], { personKey: 'vpa:friend.k', label: 'Friend K' });
+    client.setQueryData(['people', 'of-payment', 'txn-2'], { personKey: 'vpa:other', label: 'Other' });
+    show(undefined, client);
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), 'Kiran');
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+
+    await waitFor(() => expect(client.getQueryData(['people', 'of-payment', 'txn-1']))
+      .toEqual({ personKey: 'vpa:friend.k', label: 'Kiran' }));
+    expect(client.getQueryData(['people', 'of-payment', 'txn-2'])).toEqual({ personKey: 'vpa:other', label: 'Other' });
+  });
+
+  it('while renamed, it shows the bank\'s name and offers to go back to it', async () => {
+    person.mockResolvedValue(detail({ label: 'Kiran', bankLabel: 'FRIEND K SAMPLE' }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'Kiran' })).toBeInTheDocument();
+    expect(screen.getByText('Bank name: FRIEND K SAMPLE')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: "Use the bank's name" }));
+    await waitFor(() => expect(renamePerson).toHaveBeenCalledWith('vpa:friend.k', null));
+  });
+
+  it('with no name given, there is no bank-name line and no way back to offer', async () => {
+    show();
+    await screen.findByRole('heading', { name: 'Friend K' });
+    expect(screen.queryByText(/Bank name:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Use the bank's name" })).not.toBeInTheDocument();
+  });
+
+  it('a refused name shows the server\'s sentence and keeps the field open', async () => {
+    renamePerson.mockRejectedValue({ response: { data: { errorCode: 'TXN_020', message: 'Use up to 60 characters, all of them ones you can see.' } } });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' bad');
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Use up to 60 characters, all of them ones you can see.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+  });
+
+  it('a name being typed for one person never carries to the next', async () => {
+    person.mockImplementation(async (key: string) => detail({ personKey: key, label: key === 'vpa:two' ? 'Second P' : 'First P' }));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <MemoryRouter initialEntries={['/app/people/vpa%3Aone']}>
+          <Link to="/app/people/vpa%3Atwo">next person</Link>
+          <Routes><Route path="/app/people/:personKey" element={<Person />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), ' edited');
+    await userEvent.click(screen.getByRole('link', { name: 'next person' }));
+    expect(await screen.findByRole('heading', { name: 'Second P' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+  });
+
+  it('puts the focus back on Rename when the field closes', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rename' })).toHaveFocus());
+  });
+
+  it('saving without a change sends nothing and says nothing', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.type(screen.getByLabelText('Name'), '  {Enter}');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(renamePerson).not.toHaveBeenCalled();
+    expect(screen.queryByText('Name saved.')).not.toBeInTheDocument();
+  });
+
+  it('says it went back when the server kept the bank\'s name', async () => {
+    renamePerson.mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Friend K' });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    await userEvent.clear(screen.getByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), '\u200B{Enter}');
+    expect(await screen.findByText("Back to the bank's name.")).toBeInTheDocument();
+  });
+
+  it('never lets the browser correct or fill in a name', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }));
+    const field = screen.getByLabelText('Name');
+    expect(field).toHaveAttribute('autocomplete', 'off');
+    expect(field).toHaveAttribute('autocorrect', 'off');
+    expect(field).toHaveAttribute('spellcheck', 'false');
+  });
+});
+
+describe('Person: show all payments (people spec Part 9)', () => {
+  it('opens Transactions on everything with this person, the name kept out of the address', async () => {
+    person.mockResolvedValue(detail({ paymentTxnId: 'txn-9' }));
+    function Landed() {
+      const l = useLocation();
+      return <p>{`landed ${l.pathname}${l.search} ${JSON.stringify(l.state)}`}</p>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <MemoryRouter initialEntries={['/app/people/vpa%3Afriend.k']}>
+          <Routes>
+            <Route path="/app/people/:personKey" element={<Person />} />
+            <Route path="/app/transactions" element={<Landed />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole('link', { name: 'Show all payments' }));
+
+    expect(await screen.findByText('landed /app/transactions?person=txn-9 {"payee":"Friend K","incoming":false}')).toBeInTheDocument();
+  });
+
+  it('is not offered with no payment to show, or by an older server, which would list everyone', async () => {
+    person.mockResolvedValue(detail({ paymentTxnId: null }));
+    show();
+    expect(await screen.findByRole('heading', { name: 'Friend K' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Show all payments' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered when the server does not send the payment', async () => {
+    show();
+    expect(await screen.findByRole('heading', { name: 'Friend K' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Show all payments' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Person: share a summary (people spec Part 10)', () => {
+  const OPEN = [
+    { date: '2026-11-02', left: 700, original: 1000, kind: 'LENT' as const, note: 'dinner' },
+    { date: '2026-11-09', left: 500, original: 500, kind: 'LENT' as const, note: null },
+  ];
+  let share: ReturnType<typeof vi.fn>;
+  let writeText: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    share = vi.fn().mockResolvedValue(undefined);
+    writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  });
+  afterEach(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+  });
+  async function openAndShare() {
+    await userEvent.click(await screen.findByRole('button', { name: 'Share summary' }));
+    const preview = await screen.findByRole('dialog', { name: 'Share with Friend K' });
+    await userEvent.click(within(preview).getByRole('button', { name: /^(Share|Copy)$/ }));
+  }
+
+  it('shows the exact text first, and shares nothing until Share is pressed', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Share summary' }));
+    const preview = await screen.findByRole('dialog', { name: 'Share with Friend K' });
+    expect(within(preview).getByText(/₹700 left of ₹1,000 dinner on 2 Nov/)).toBeInTheDocument();
+    expect(within(preview).getByText('Your notes on these payments are in it. Check it before you send it.')).toBeInTheDocument();
+    expect(share).not.toHaveBeenCalled();
+    await userEvent.click(within(preview).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(share).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about notes when none are in it', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 500, openItems: [{ date: '2026-11-09', left: 500, original: 500, kind: 'LENT', note: null }] }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Share summary' }));
+    const preview = await screen.findByRole('dialog', { name: 'Share with Friend K' });
+    expect(within(preview).queryByText(/Your notes/)).not.toBeInTheDocument();
+  });
+
+  it('closes the preview once shared', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('shares what they owe, written to them, with the pay link to the saved UPI id', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledWith({
+      text: "Hi Friend, here's what's open between us: ₹700 left of ₹1,000 dinner on 2 Nov, ₹500 on 9 Nov. ₹1,200 in all.\n"
+        + 'Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=1200.00&cu=INR',
+    }));
+  });
+
+  it('with no UPI id saved, shares it without a link and never asks for one', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].text).not.toContain('upi://');
+    expect(screen.queryByLabelText('Your UPI id')).not.toBeInTheDocument();
+  });
+
+  it('when the user owes them, says so and never adds a pay link', async () => {
+    person.mockResolvedValue(detail({
+      owedToUser: -800, openItems: [{ date: '2026-11-04', left: 800, original: 800, kind: 'BORROWED', note: null }],
+    }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ text: "Hi Friend, here's what I owe you: ₹800 borrowed on 4 Nov." }));
+  });
+
+  it('copies it where there is no share sheet, and says so', async () => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    show();
+    await openAndShare();
+    expect(await screen.findByText('Copied the summary. Send it to Friend K yourself.')).toBeInTheDocument();
+    expect(writeText.mock.calls[0][0]).toContain("Hi Friend, here's what's open between us");
+  });
+
+  it('still shares, without a link, when the saved UPI id cannot be read', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
+    preferences.mockRejectedValue(new Error('offline'));
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0].text).not.toContain('upi://');
+  });
+
+  it('is not offered when all is settled, or by an older server that sends nothing open', async () => {
+    person.mockResolvedValueOnce(detail({ owedToUser: 0, timeline: [], openItems: [] }));
+    show();
+    expect(await screen.findByText('All settled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share summary' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered by an older server that leaves the open items out', async () => {
+    person.mockResolvedValueOnce(detail({ owedToUser: 500 }));
+    show();
+    expect(await screen.findByText('Owes you ₹500')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share summary' })).not.toBeInTheDocument();
+  });
+
+describe('Person page, payee joins', () => {
+  it('offers "Same person as…" for their newest payment while the server offers joining', async () => {
+    vi.mocked(payeeJoinsApi.view).mockResolvedValueOnce({ joinsOffered: true, canJoin: true, joined: [] });
+    person.mockResolvedValueOnce(detail({ paymentTxnId: 't9' }));
+    show();
+    expect(await screen.findByRole('button', { name: 'Same person as…' })).toBeInTheDocument();
+    expect(payeeJoinsApi.view).toHaveBeenCalledWith('t9');
+  });
+});
+});
+
+describe('Person page, who they are to you', () => {
+  const picker = () => screen.findByRole('combobox', { name: 'Who is Friend K to you?' });
+
+  it('shows the tag they have, and what it does', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COOK' }));
+    show();
+    expect(await picker()).toHaveValue('COOK');
+    expect(screen.getByText('Payments to Friend K file as Household help.')).toBeInTheDocument();
+  });
+
+  it('shows Relative for someone marked family before tags', async () => {
+    person.mockResolvedValue(detail({ family: true }));
+    show();
+    expect(await picker()).toHaveValue('RELATIVE');
+    expect(screen.getByText('Money with family is never asked about as a loan.')).toBeInTheDocument();
+  });
+
+  it('asks before a service tag files their payments, then saves it and offers Undo', async () => {
+    setRelationship.mockResolvedValue({ filed: 7, undoId: 'u1' });
+    show();
+    await userEvent.selectOptions(await picker(), 'COOK');
+    await waitFor(() => expect(relationshipPreview).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    expect(within(confirm).getByText('2 you set yourself stay as they are.')).toBeInTheDocument();
+    expect(setRelationship).not.toHaveBeenCalled();
+
+    await userEvent.click(within(confirm).getByRole('button', { name: 'File them' }));
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    await waitFor(() => expect(refreshed).toHaveBeenCalled());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: 'u1', relationship: 'COOK', previousRelationship: null,
+    }));
+    expect(await screen.findByText('Undone.')).toBeInTheDocument();
+  });
+
+  it('leaves out the line about payments set by hand when there are none', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Rent', willFile: 3, keptAsSet: 0 });
+    show();
+    await userEvent.selectOptions(await picker(), 'LANDLORD');
+    const confirm = await screen.findByRole('dialog', { name: 'File 3 payments to Friend K as Rent?' });
+    expect(within(confirm).queryByText(/you set yourself/)).not.toBeInTheDocument();
+  });
+
+  it('saves a service tag straight away when it has nothing to file', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Household help', willFile: 0, keptAsSet: 1 });
+    show();
+    await userEvent.selectOptions(await picker(), 'MAID');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'MAID'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('saves nothing when the confirm is cancelled, and shows the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'COOK');
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(setRelationship).not.toHaveBeenCalled();
+    expect(await picker()).toHaveValue('FRIEND');
+  });
+
+  it('saves a family tag without asking, and Undo puts back the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    expect(relationshipPreview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: null, relationship: 'SPOUSE', previousRelationship: 'FRIEND',
+    }));
+  });
+
+  it('clears the tag with None, and Undo saves the tag they had again', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    show();
+    await userEvent.selectOptions(await picker(), '');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', null));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(setRelationship).toHaveBeenLastCalledWith('vpa:friend.k', 'COLLEAGUE'));
+    expect(undoRelationship).not.toHaveBeenCalled();
+  });
+
+  it('says so when Undo finds the tag changed since, instead of claiming it undid it', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    // Changed on another device since: the server's Undo does nothing.
+    undoRelationship.mockResolvedValue({ restored: 0 });
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing to undo: who they are was changed since.')).toBeInTheDocument();
+    expect(screen.queryByText('Undone.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Undo of a save when the next tag is cancelled', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    await userEvent.selectOptions(await picker(), 'COOK');
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+
+  it('says nothing more for a shared-money tag', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FLATMATE' }));
+    show();
+    expect(await picker()).toHaveValue('FLATMATE');
+    expect(screen.queryByText(/file as|never asked about/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the page and says so when saving fails', async () => {
+    setRelationship.mockRejectedValue(new Error('offline'));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+});

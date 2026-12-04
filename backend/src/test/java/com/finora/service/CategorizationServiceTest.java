@@ -67,7 +67,9 @@ class CategorizationServiceTest {
                 learningRepository,
                 new ConfidenceEngine(), categoryRepository, ruleEngineService, workspaceSettingsService,
                 sharedCorpusService, fynCategorizationFallbackService, // ConfidenceEngine is pure logic — real instance is fine
-                narrationCategoryMemory);
+                narrationCategoryMemory,
+                // Unstubbed: categoryFor() answers Optional.empty(), so no payee is tagged.
+                mock(com.finora.people.PersonServiceTags.class));
     }
 
     private Merchant merchantWithId(UUID id) {

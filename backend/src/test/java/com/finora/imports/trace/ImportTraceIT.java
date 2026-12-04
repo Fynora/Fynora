@@ -27,6 +27,7 @@ import com.finora.repository.StatementImportRepository;
 import com.finora.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
 import java.time.Instant;
@@ -60,6 +61,7 @@ class ImportTraceIT extends AbstractIntegrationTest {
     @Autowired private ImportStageRecorder stageRecorder;
     @Autowired private ImportJobStore jobStore;
     @Autowired private UserRepository userRepository;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired private AccountRepository accountRepository;
     @Autowired private ImportSessionRepository importSessionRepository;
     @Autowired private StatementImportRepository statementImportRepository;
@@ -392,5 +394,69 @@ class ImportTraceIT extends AbstractIntegrationTest {
         assertThat(trace.verification())
                 .as("nothing staged, so no rule ran -- empty, not a fabricated pass")
                 .isEmpty();
+    }
+
+    // --- the same file, uploaded again --------------------------------------------------------------
+
+    private String failedUpload(User owner, String contentHash) {
+        return analysisRecorder.recordFailed(owner.getId(), StatementAnalysisSession.Source.CUSTOMER_IMPORT,
+                "statement.pdf", "PDF", 8192L, "FP-TEST-RETRY", "IMPORT_007", "No transactions", 40L,
+                ParseDiagnostics.of(0, Map.of()), contentHash);
+    }
+
+    private static String hash() {
+        return (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
+    }
+
+    @Test
+    void repeatedAttemptsAtOneFileReadAsOneGroup_withThisOneMarked() {
+        User owner = user();
+        User someoneElse = user();
+        String file = hash();
+        String first = failedUpload(owner, file);
+        String second = failedUpload(owner, file);
+        String third = failedUpload(owner, file);
+        failedUpload(owner, hash());          // another file: not an attempt at this one
+        failedUpload(someoneElse, file);      // the same file from another account: not theirs
+        jdbc.update("UPDATE statement_analysis_sessions SET confirmed_at = now() WHERE reference = ?", third);
+
+        ImportTraceDto.SameFile sameFile = traceService.byAnalysisReference(second).orElseThrow().sameFile();
+
+        assertThat(sameFile.uploads()).isEqualTo(3);
+        assertThat(sameFile.attempts()).extracting(ImportTraceDto.Attempt::reference)
+                .containsExactly(first, second, third);
+        assertThat(sameFile.attempts()).extracting(ImportTraceDto.Attempt::current)
+                .containsExactly(false, true, false);
+        assertThat(sameFile.attempts()).extracting(ImportTraceDto.Attempt::imported)
+                .containsExactly(false, false, true);
+        assertThat(sameFile.attempts().get(0).outcome()).isEqualTo("FAILED");
+        assertThat(sameFile.attempts().get(0).failureCode()).isEqualTo("IMPORT_007");
+    }
+
+    @Test
+    void aSingleUploadIsAGroupOfOne_andARowWithoutAHashHasNone() {
+        User owner = user();
+        String only = failedUpload(owner, hash());
+        String unhashed = failedUpload(owner, null);
+
+        ImportTraceDto.SameFile one = traceService.byAnalysisReference(only).orElseThrow().sameFile();
+        assertThat(one.uploads()).isEqualTo(1);
+        assertThat(one.attempts()).singleElement().extracting(ImportTraceDto.Attempt::current).isEqualTo(true);
+        assertThat(traceService.byAnalysisReference(unhashed).orElseThrow().sameFile()).isNull();
+    }
+
+    @Test
+    void manyAttemptsListTheNewestOnes_andCountThemAll() {
+        User owner = user();
+        String file = hash();
+        String newest = null;
+        for (int i = 0; i < ImportTraceService.SAME_FILE_LIMIT + 2; i++) newest = failedUpload(owner, file);
+
+        ImportTraceDto.SameFile sameFile = traceService.byAnalysisReference(newest).orElseThrow().sameFile();
+
+        assertThat(sameFile.uploads()).isEqualTo(ImportTraceService.SAME_FILE_LIMIT + 2);
+        assertThat(sameFile.attempts()).hasSize(ImportTraceService.SAME_FILE_LIMIT);
+        assertThat(sameFile.attempts().getLast().reference()).isEqualTo(newest);
+        assertThat(sameFile.attempts().getLast().current()).isTrue();
     }
 }

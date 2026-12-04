@@ -139,14 +139,14 @@ function NeedsAttentionSection({ data, extras, failures }: {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {items.map((item) => {
-        const { count, icon: Icon, label, to, linkLabel, overdue } = item;
+        const { count, icon: Icon, label, to, linkLabel, overdue, more } = item;
         return (
         <div key={label} data-overdue={overdue ? 'true' : undefined}
           className={`flex items-start gap-3 rounded-lg px-3.5 py-3 ${overdue ? 'bg-danger-bg' : 'bg-warning-bg'}`}>
           <Icon size={16} className={`flex-shrink-0 mt-0.5 ${overdue ? 'text-danger' : 'text-warning'}`} />
           <div className="min-w-0">
             <p className={`text-sm ${overdue ? 'text-danger' : 'text-warning'}`}>
-              <span className="font-mono font-bold">{count}</span> {label}
+              <span className="font-mono font-bold">{count}{more ? '+' : ''}</span> {label}
             </p>
             {to && canOpenLink(item, hasPermission) && (
               <Link to={to} className={`text-xs font-medium underline underline-offset-2 ${overdue ? 'text-danger' : 'text-warning'}`}>
@@ -471,7 +471,7 @@ function DashboardContent() {
                 {dataUpdatedAt ? `Updated ${formatRelativeTime(dataUpdatedAt)}` : ''}
               </span>
               <button
-                onClick={() => refetch()}
+                onClick={() => { void refetch(); waiting.refetch(); }}
                 disabled={isFetching}
                 className="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-black/5 disabled:opacity-50 transition-colors"
                 title="Refresh"

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { EditTransactionSheet } from './EditTransactionSheet';
-import { categoriesApi, transactionsApi } from '../api/endpoints';
+import { categoriesApi, transactionsApi, peopleApi } from '../api/endpoints';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { AppAlert } from '../lib/appAlert';
 import type { Transaction } from '../types';
@@ -10,6 +10,11 @@ import { expectHaptics } from '../test/haptics';
 jest.mock('../api/endpoints', () => ({
   transactionsApi: { update: jest.fn(), similar: jest.fn() },
   categoriesApi: { list: jest.fn(), options: jest.fn() },
+  // The tag question (relationships spec §5.6): no one person unless a test says so.
+  peopleApi: {
+    personOf: jest.fn().mockRejectedValue(new Error('not one payee')), person: jest.fn(),
+    setRelationship: jest.fn().mockResolvedValue({ filed: 0, undoId: null }),
+  },
 }));
 
 jest.mock('../lib/invalidateFinancialData', () => ({
@@ -201,6 +206,26 @@ describe('EditTransactionSheet', () => {
     alertSpy.mockRestore();
   });
 
+  it('asks whether a tagged person still is what the tag says; Yes changes only this payment', async () => {
+    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    transactions.similar.mockResolvedValue({ similar: 1, keptByUser: 0 });
+    transactions.update.mockResolvedValue({ ...TXN, categoryName: 'Travel' });
+    taggedCook();
+    renderSheet();
+
+    await pickTravel();
+    fireEvent.press(screen.getByRole('button', { name: /^Save Changes$/ }));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
+      'Is Sample Cook still your Cook?', expect.anything(), expect.anything(), expect.anything()));
+    const buttons = alertSpy.mock.calls[0][2]!;
+    await act(async () => { buttons.find((b) => b.text === 'Yes')!.onPress!(); });
+
+    await waitFor(() => expect(transactions.update).toHaveBeenCalledWith('t-1',
+      expect.objectContaining({ categoryName: 'Travel', applyTo: 'ONLY_THIS' })));
+    expect(peopleApi.setRelationship).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
+  });
+
   it('keeps the sheet open and saves nothing when the payee question is cancelled', async () => {
     const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
     transactions.similar.mockResolvedValue({ similar: 1, keptByUser: 0 });
@@ -246,3 +271,12 @@ describe('EditTransactionSheet', () => {
     expect(screen.getByText('Travel')).toBeTruthy();
   });
 });
+
+/** Their person, tagged Cook: a tag that files their payments into Household help. Invented names. */
+function taggedCook() {
+  (peopleApi.personOf as jest.Mock).mockResolvedValueOnce({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
+  (peopleApi.person as jest.Mock).mockResolvedValueOnce({
+    personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false, timeline: [], rules: [],
+    relationship: 'COOK',
+  });
+}

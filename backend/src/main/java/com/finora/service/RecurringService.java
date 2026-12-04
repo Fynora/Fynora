@@ -210,7 +210,7 @@ public class RecurringService {
         for (Transaction t : group) {
             for (com.finora.people.PeopleLedger.Share s : people.sharesOf(t.getId())) {
                 Transaction credit = rowsById.get(s.creditId());
-                senders.add(credit == null || credit.getCounterpartyKey() == null ? s.creditId().toString() : credit.getCounterpartyKey());
+                senders.add(credit == null || credit.getCounterpartyKey() == null ? s.creditId().toString() : people.personOf(credit.getCounterpartyKey()));
             }
         }
         return senders.isEmpty() ? null : senders.size();

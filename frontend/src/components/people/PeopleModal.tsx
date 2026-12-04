@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { peopleApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, rupees, serverMessage } from '../../lib/people';
 import type { Transaction } from '../../types';
+import { WhosePicker } from './WhosePicker';
 
 interface Props {
   transaction: Transaction;
@@ -27,7 +28,15 @@ const ANSWER_WORDS: Record<string, string> = {
  *  or plain money from a person. A transfer, refund or card payment is none of these. */
 export function qualifiesForPeople(t: Transaction): boolean {
   if (t.reconciliationStatus !== 'OK') return false;
-  return t.type === 'EXPENSE' || (t.type === 'INCOME' && t.counterpartyType === 'PERSON');
+  return t.type === 'EXPENSE' || (t.type === 'INCOME' && mayBeAPerson(t));
+}
+
+/**
+ * Whether the payment's People row is worth asking for: a payment to or from a person, or a "Not sure"
+ * one whose bank details name no one, which the user can say is someone's (People Part 5).
+ */
+export function mayBeAPerson(t: Transaction): boolean {
+  return t.counterpartyType === 'PERSON' || (t.counterpartyType === 'UNKNOWN' && t.canChoosePerson === true);
 }
 
 /**
@@ -37,22 +46,24 @@ export function qualifiesForPeople(t: Transaction): boolean {
  * marked lent; money from a person can be a share of a bill, paid back or borrowed.
  */
 export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, onOpenPerson }: Props) {
+  const queryClient = useQueryClient();
   const refreshFigures = useInvalidateMoneyFigures();
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const inFlight = useRef(false);
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
   const isBill = t.type === 'EXPENSE';
-  const fromPerson = t.type === 'INCOME' && t.counterpartyType === 'PERSON';
+  const incoming = t.type === 'INCOME';
   // An older server has no such endpoint: the shares are then simply not shown.
   const sharesQ = useQuery({ queryKey: ['people', 'bill', t.id], queryFn: () => peopleApi.billShares(t.id), enabled: isBill, retry: false });
   // Whether Fynora can tell who this payment was with, who, and what the user already answered on it.
   // An older server has no such endpoint: the row then offers what it always did.
   const rowQ = useQuery({
     queryKey: ['people', 'payment', t.id], queryFn: () => peopleApi.paymentPeople(t.id),
-    enabled: t.counterpartyType === 'PERSON', retry: false,
+    enabled: mayBeAPerson(t), retry: false,
   });
 
   async function save(write: () => Promise<unknown>, done: string | null) {
@@ -78,6 +89,9 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const amount = Math.abs(t.amount);
   const row = rowQ.data;
   const person = row?.person ?? null;
+  // A "Not sure" payment counts as a person's once the user said whose it is (People Part 5).
+  const isPerson = t.counterpartyType === 'PERSON' || row?.personChosen === true;
+  const fromPerson = incoming && isPerson;
   const answer = row?.answer ?? null;
   // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
   // server's failure brings back today's rules.
@@ -85,7 +99,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && !lentOrRepaid;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid;
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   // Money in that is already someone's share of a bill: only what is left beside the shares can be
@@ -119,12 +133,25 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
       : []),
     ...(person ? [{ label: `See ${person.label}`, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
+  // People spec Part 5: the user can say whose an unclear payment is (an older server can't).
+  const canChoose = row?.canChoosePerson === true;
+  const chosen = row?.personChosen === true;
   // Fynora can't tell who this was with: say so where the loan answers would be.
-  const unclear = row?.trackable === false
-    ? (fromPerson
-      ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
-      : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+  const unclear = row?.trackable === false && !chosen
+    ? (canChoose
+      ? (incoming
+        ? "Your bank didn't show who this came from. Say whose payment it is to keep track of a loan."
+        : "Your bank didn't show who this was paid to. Say whose payment it is to keep track of a loan.")
+      : (incoming
+        ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
+        : "Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
     : null;
+  const pick = (who: { personKey: string } | { newName: string }) =>
+    void save(() => peopleApi.choosePerson(t.id, who).then(() => {
+      setPicking(false);
+      // Someone new can be joined to their UPI id at once: "Same person as…" lists them.
+      void queryClient.invalidateQueries({ queryKey: ['payee-joins'] });
+    }), 'Saved.');
   const sharedLine = !canAnswer ? null
     : part !== undefined ? `${rupees(shared)} of this is a share of a bill, so Paid back and Borrowed are for the other ${rupees(leftover)}.`
     : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'
@@ -196,7 +223,42 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
               </button>
             </div>
           )}
+          {chosen && person && (
+            <div className="flex items-center gap-3 mb-2">
+              <p className="flex-1 text-sm text-ink">
+                {`You said this was ${person.label}'s payment.`}
+                {/* The answer was saved under this person: the server refuses a change until it is undone. */}
+                {answer && <span className="block text-xs text-muted">Undo the answer first to change whose payment this is.</span>}
+              </p>
+              {!answer && (<>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setPicking(true)}
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Change
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void save(() => peopleApi.clearPerson(t.id), 'Done. Fynora no longer says whose payment this is.')}
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Not their payment
+              </button>
+              </>)}
+            </div>
+          )}
+          {picking ? (
+            <WhosePicker txnId={t.id} disabled={busy} onPick={pick} onClose={() => setPicking(false)} />
+          ) : (
           <div className="flex flex-wrap gap-2">
+            {canChoose && !chosen && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPicking(true)}>
+                Whose payment is this?
+              </Button>
+            )}
             {actions.map(({ label, go }) => (
               <Button
                 key={label}
@@ -209,6 +271,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
               </Button>
             ))}
           </div>
+          )}
           {unclear && <p className="text-xs text-muted mt-2">{unclear}</p>}
           {sharedLine && <p className="text-xs text-muted mt-2">{sharedLine}</p>}
           {saved && <p role="status" className="text-success text-xs mt-2">{saved}</p>}

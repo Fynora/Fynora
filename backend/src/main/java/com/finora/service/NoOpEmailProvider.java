@@ -140,6 +140,12 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
+    public EmailResult sendResendRequestEmail(String toEmail, String firstName, java.time.LocalDate failedOn) {
+        log.info("No email provider configured — would have sent a resend-request email to {}", LogSanitizer.sanitize(toEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
     public EmailResult sendSupportTicketReceivedEmail(String toEmail, String ticketNumber, String ticketId) {
         log.info("No email provider configured — would have sent a support-ticket-received email to {}", LogSanitizer.sanitize(toEmail));
         return EmailResult.failure(ProviderType.RESEND, "No email provider configured");

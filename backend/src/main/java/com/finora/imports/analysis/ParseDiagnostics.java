@@ -33,20 +33,38 @@ import java.util.Map;
  *                          statement content.
  * @param identity          which bank and statement type the engine read the document as; never
  *                          null ({@link DocumentIdentity#NONE} when nothing was identified).
+ * @param tableHeaders      the column headers of the table(s) the reader located, in the order it
+ *                          read them (V348). The same names the layout fingerprint is hashed from,
+ *                          so they say what the fingerprint stands for -- and, when a read fails,
+ *                          which row the reader took for the header. Header names only, never a
+ *                          cell value (Sid, 2026-10-22: header names stay unmasked). Empty when no
+ *                          table was located. Capped by {@link #MAX_HEADERS} and
+ *                          {@link #MAX_HEADER_LENGTH}, because a wrongly picked "header" row is
+ *                          whatever text the reader took for one.
  */
 public record ParseDiagnostics(Integer rowCount, Map<String, Integer> unanchoredReasons,
-                               DocumentIdentity identity) {
+                               DocumentIdentity identity, List<String> tableHeaders) {
 
     /** Nothing measured. Distinct from "measured, and the answer was zero". */
     public static final ParseDiagnostics NONE = new ParseDiagnostics(null, Map.of());
 
+    /** More columns than any statement layout has; past it the rest are dropped. */
+    public static final int MAX_HEADERS = 40;
+    /** Longer than any real column name; a longer one is cut to this many characters. */
+    public static final int MAX_HEADER_LENGTH = 80;
+
     public ParseDiagnostics {
         unanchoredReasons = byCountDescending(unanchoredReasons);
         if (identity == null) identity = DocumentIdentity.NONE;
+        tableHeaders = capped(tableHeaders);
+    }
+
+    public ParseDiagnostics(Integer rowCount, Map<String, Integer> unanchoredReasons, DocumentIdentity identity) {
+        this(rowCount, unanchoredReasons, identity, List.of());
     }
 
     public ParseDiagnostics(Integer rowCount, Map<String, Integer> unanchoredReasons) {
-        this(rowCount, unanchoredReasons, DocumentIdentity.NONE);
+        this(rowCount, unanchoredReasons, DocumentIdentity.NONE, List.of());
     }
 
     public static ParseDiagnostics of(int rowCount, Map<String, Integer> unanchoredReasons) {
@@ -55,7 +73,27 @@ public record ParseDiagnostics(Integer rowCount, Map<String, Integer> unanchored
 
     /** The same measurements, with what the engine identified the document as. */
     public ParseDiagnostics withIdentity(DocumentIdentity documentIdentity) {
-        return new ParseDiagnostics(rowCount, unanchoredReasons, documentIdentity);
+        return new ParseDiagnostics(rowCount, unanchoredReasons, documentIdentity, tableHeaders);
+    }
+
+    /** The same measurements, with the column headers of the table(s) the reader located. */
+    public ParseDiagnostics withTableHeaders(List<String> headers) {
+        return new ParseDiagnostics(rowCount, unanchoredReasons, identity, headers);
+    }
+
+    /** Blank names dropped, each name trimmed and cut, at most {@link #MAX_HEADERS}; never null. */
+    private static List<String> capped(List<String> headers) {
+        if (headers == null || headers.isEmpty()) return List.of();
+        List<String> kept = new ArrayList<>();
+        for (String header : headers) {
+            if (kept.size() == MAX_HEADERS) break;
+            if (header == null || header.isBlank()) continue;
+            String name = header.strip();
+            // By code point, so a cut never splits a character in two.
+            kept.add(name.codePointCount(0, name.length()) > MAX_HEADER_LENGTH
+                    ? name.substring(0, name.offsetByCodePoints(0, MAX_HEADER_LENGTH)) : name);
+        }
+        return List.copyOf(kept);
     }
 
     /** Total rows that could not be anchored, however they failed. */

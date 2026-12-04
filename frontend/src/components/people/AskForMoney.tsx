@@ -27,23 +27,7 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
   const opening = useRef(false);
 
   async function hand(ownUpiId: string, who: Ask) {
-    const url = upiRequestUrl(ownUpiId, fullName, who.owed);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ text: url });
-        return;
-      } catch (err) {
-        // A closed share sheet is the user's choice. Anything else -- the browser refusing it, as it
-        // does once the click is a few awaits behind -- falls through to copying.
-        if ((err as { name?: string } | null)?.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      setNotice(`Copied the UPI request. Send it to ${who.label} yourself.`);
-    } catch {
-      setNotice(`Copy this UPI request and send it to ${who.label} yourself: ${url}`);
-    }
+    setNotice(await handOver(upiRequestUrl(ownUpiId, fullName, who.owed), 'UPI request', who.label));
   }
 
   async function ask(who: Ask) {
@@ -81,6 +65,31 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
       </>
     ),
   };
+}
+
+/**
+ * Hands text to the user to send themselves: the browser's share sheet where it has one, else the
+ * clipboard, else the text itself to copy by hand. Returns what the page should say afterwards, or
+ * null after the share sheet (which says it all) or once the user closed it. {@code what} names it
+ * ("UPI request", "summary").
+ */
+export async function handOver(text: string, what: string, to: string): Promise<string | null> {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ text });
+      return null;
+    } catch (err) {
+      // A closed share sheet is the user's choice. Anything else -- the browser refusing it, as it
+      // does once the click is a few awaits behind -- falls through to copying.
+      if ((err as { name?: string } | null)?.name === 'AbortError') return null;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return `Copied the ${what}. Send it to ${to} yourself.`;
+  } catch {
+    return `Copy this ${what} and send it to ${to} yourself: ${text}`;
+  }
 }
 
 function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void; onSaved: (ownUpiId: string) => Promise<void> }) {

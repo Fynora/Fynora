@@ -90,6 +90,46 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(data.get(0).get("amount").decimalValue()).isEqualByComparingTo("1000");
     }
 
+    /** People spec Part 11: several credits to one bill in one call. */
+    @Test
+    void linkSeveralSharesAtOnce() throws Exception {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        Transaction a = txn(user, Transaction.Type.INCOME, 1000, "vpa:flatmate.a");
+        Transaction b = txn(user, Transaction.Type.INCOME, 2500, "vpa:flatmate.b");
+        ResponseEntity<String> linked = post(user, "/shares/batch",
+                "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[\"" + a.getId() + "\",\"" + b.getId() + "\"]}");
+        assertThat(linked.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(linked.getBody()).get("data");
+        assertThat(data).hasSize(2);
+        assertThat(data.get(0).get("amount").decimalValue()).isEqualByComparingTo("1000");
+        assertThat(data.get(1).get("amount").decimalValue()).isEqualByComparingTo("2000");
+    }
+
+    @Test
+    void linkSeveralSharesNeedsAtLeastOne() {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[]}").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    /** At most 50 in one call, and no empty id; neither links anything. */
+    @Test
+    void linkSeveralSharesRefusesMoreThanFiftyOrAMissingId() {
+        User user = createUser();
+        Transaction bill = txn(user, Transaction.Type.EXPENSE, 3000, "vpa:owner.b");
+        Transaction credit = txn(user, Transaction.Type.INCOME, 1000, "vpa:flatmate.a");
+        String fiftyOne = String.join(",", java.util.Collections.nCopies(51, "\"" + credit.getId() + "\""));
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[" + fiftyOne + "]}")
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[\"" + credit.getId() + "\",null]}")
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        String fifty = String.join(",", java.util.Collections.nCopies(50, "\"" + credit.getId() + "\""));
+        assertThat(post(user, "/shares/batch", "{\"billId\":\"" + bill.getId() + "\",\"creditIds\":[" + fifty + "]}")
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
     @Test
     void anotherUsersTransactionIs404() {
         User owner = createUser();
@@ -314,6 +354,138 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         assertThat(refused.getBody()).contains("TXN_018").contains("That earlier payment went to someone else.");
     }
 
+    private ResponseEntity<String> rename(User user, String key, String name) {
+        String body = "{\"personKey\":\"" + key + "\",\"displayName\":" + (name == null ? "null" : "\"" + name + "\"") + "}";
+        return restTemplate.exchange("/api/v1/people/person/name", HttpMethod.PUT, new HttpEntity<>(body, bearerFor(user)), String.class);
+    }
+
+    /** People Part 8 over HTTP: a name is saved and answered with the label now in force; too long is a
+     *  400 with its sentence; blank goes back to the bank's name; the person page says both names. */
+    @Test
+    void renameOverHttp() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        assertThat(post(user, "/entries", "{\"txnId\":\"" + lent.getId() + "\",\"direction\":\"LENT\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        String bankName = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("label").asText();
+
+        ResponseEntity<String> saved = rename(user, "vpa:friend.k", "Kiran");
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(saved.getBody()).get("data").get("label").asText()).isEqualTo("Kiran");
+        JsonNode page = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data");
+        assertThat(page.get("label").asText()).isEqualTo("Kiran");
+        assertThat(page.get("bankLabel").asText()).isEqualTo(bankName);
+
+        ResponseEntity<String> tooLong = rename(user, "vpa:friend.k", "x".repeat(61));
+        assertThat(tooLong.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(tooLong.getBody()).contains("TXN_020").contains("Use up to 60 characters, all of them ones you can see.");
+
+        ResponseEntity<String> cleared = rename(user, "vpa:friend.k", "  ");
+        assertThat(mapper.readTree(cleared.getBody()).get("data").get("label").asText()).isEqualTo(bankName);
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("bankLabel").isNull()).isTrue();
+    }
+
+    private ResponseEntity<String> putSettings(User user, String body) {
+        return restTemplate.exchange("/api/v1/people/person/settings", HttpMethod.PUT, new HttpEntity<>(body, bearerFor(user)), String.class);
+    }
+
+    /** Relationships over HTTP: an app from before tags still sends only {personKey, family} and gets
+     *  Relative; the preview counts what a Cook tag would file; saving files it and Undo puts it back;
+     *  a tag this build does not know is a 400. Synthetic payees only. */
+    @Test
+    void relationshipsOverHttp_andAnOldAppsFamilySwitchStillWorks() throws Exception {
+        User user = createUser();
+        txn(user, Transaction.Type.EXPENSE, 500, "vpa:cook.k");
+        txn(user, Transaction.Type.INCOME, 100, "vpa:cook.k");
+
+        ResponseEntity<String> oldApp = putSettings(user, "{\"personKey\":\"vpa:mom.k\",\"family\":true}");
+        assertThat(oldApp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(oldApp.getBody()).get("data").get("filed").asInt()).isZero();
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:mom.k").getBody()).get("data").get("relationship").asText())
+                .isEqualTo("RELATIVE");
+
+        JsonNode preview = mapper.readTree(get(user, "/person/relationship-preview?key=vpa:cook.k&relationship=COOK").getBody()).get("data");
+        assertThat(preview.get("categoryName").asText()).isEqualTo("Household help");
+        assertThat(preview.get("willFile").asInt()).isEqualTo(1);
+        assertThat(preview.get("keptAsSet").asInt()).isZero();
+        assertThat(get(user, "/person/relationship-preview?key=vpa:cook.k&relationship=BOSS").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        JsonNode saved = mapper.readTree(putSettings(user, "{\"personKey\":\"vpa:cook.k\",\"relationship\":\"COOK\"}").getBody()).get("data");
+        assertThat(saved.get("filed").asInt()).isEqualTo(1);
+        String undoId = saved.get("undoId").asText();
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:cook.k").getBody()).get("data").get("relationship").asText())
+                .isEqualTo("COOK");
+
+        // The tag the save set is required: without it a stale Undo could not be told apart.
+        assertThat(post(user, "/person/relationship-undo",
+                "{\"personKey\":\"vpa:cook.k\",\"undoId\":\"" + undoId + "\"}").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        ResponseEntity<String> undone = post(user, "/person/relationship-undo",
+                "{\"personKey\":\"vpa:cook.k\",\"undoId\":\"" + undoId + "\",\"relationship\":\"COOK\",\"previousRelationship\":null}");
+        assertThat(undone.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(undone.getBody()).get("data").get("restored").asInt()).isEqualTo(1);
+        assertThat(mapper.readTree(get(user, "/person?key=vpa:cook.k").getBody()).get("data").get("relationship").isNull())
+                .isTrue();
+    }
+
+    /** Part 8 in the Transactions list: a renamed person's payments carry the name (personName), other
+     *  payments carry none, and an edit's reply keeps it so the row does not flip back to the bank's name. */
+    @Test
+    void renamedPersonNamesTheirPaymentsInTheTransactionsList() throws Exception {
+        User user = createUser();
+        Transaction theirs = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        Transaction other = txn(user, Transaction.Type.EXPENSE, 90, "vpa:shop.z");
+        assertThat(rename(user, "vpa:friend.k", "Kiran").getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JsonNode content = mapper.readTree(restTemplate.exchange("/api/v1/transactions?size=50", HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class).getBody()).get("data").get("content");
+        java.util.Map<String, JsonNode> byId = new java.util.HashMap<>();
+        content.forEach(n -> byId.put(n.get("id").asText(), n));
+        assertThat(byId.get(theirs.getId().toString()).get("personName").asText()).isEqualTo("Kiran");
+        assertThat(byId.get(other.getId().toString()).get("personName").isNull()).isTrue();
+
+        ResponseEntity<String> edited = restTemplate.exchange("/api/v1/transactions/" + theirs.getId() + "/category",
+                HttpMethod.PATCH, new HttpEntity<>("{\"category\":\"Gifts & Donations\",\"applyTo\":\"ONLY_THIS\"}",
+                        bearerFor(user)), String.class);
+        assertThat(edited.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(edited.getBody()).get("data").get("personName").asText()).isEqualTo("Kiran");
+    }
+
+    private JsonNode listed(User user, String query) throws Exception {
+        return mapper.readTree(restTemplate.exchange("/api/v1/transactions" + query, HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class).getBody()).get("data");
+    }
+
+    /** The name is on the row, so searching for it finds the row: only their payments, only for this user. */
+    @Test
+    void searchFindsARenamedPersonByTheGivenName() throws Exception {
+        User user = createUser();
+        User other = createUser();
+        Transaction theirs = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        txn(user, Transaction.Type.EXPENSE, 90, "vpa:shop.z");
+        txn(other, Transaction.Type.EXPENSE, 55, "vpa:friend.k");
+        rename(user, "vpa:friend.k", "Kiran 100%");
+
+        assertThat(listed(user, "?keyword=kiran&size=50").get("content").findValuesAsText("id"))
+                .containsExactly(theirs.getId().toString());
+        assertThat(listed(other, "?keyword=kiran&size=50").get("content")).isEmpty();
+        rename(user, "vpa:friend.k", null);
+        assertThat(listed(user, "?keyword=kiran&size=50").get("content")).isEmpty();
+    }
+
+    @Test
+    void theReviewListNamesARenamedPersonToo() throws Exception {
+        User user = createUser();
+        Transaction t = txn(user, Transaction.Type.EXPENSE, 700, "vpa:friend.k");
+        t.setNeedsCategoryReview(true);
+        transactionRepository.save(t);
+        rename(user, "vpa:friend.k", "Kiran");
+        JsonNode rows = listed(user, "/needs-review");
+        assertThat(rows.findValuesAsText("id")).contains(t.getId().toString());
+        assertThat(rows.findValuesAsText("personName")).contains("Kiran");
+    }
+
     @Test
     void aWeakKeyRefusalSaysWhyInPlainWords() throws Exception {
         User user = createUser();
@@ -369,6 +541,40 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         JsonNode data = mapper.readTree(response.getBody()).get("data");
         assertThat(data.get("personKey").asText()).isEqualTo("vpa:friend.k");
         assertThat(data.get("label").asText()).isNotBlank();
+    }
+
+    /** People Part 10, over HTTP: the person page carries what is still open, for the summary to share. */
+    @Test
+    void aPersonsPageCarriesWhatIsStillOpen() throws Exception {
+        User user = createUser();
+        Transaction lent = txn(user, Transaction.Type.EXPENSE, 2000, "vpa:friend.k");
+        post(user, "/entries", "{\"txnId\":\"" + lent.getId() + "\",\"direction\":\"LENT\"}");
+
+        JsonNode open = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("openItems");
+        assertThat(open).hasSize(1);
+        assertThat(open.get(0).get("left").decimalValue()).isEqualByComparingTo("2000");
+        assertThat(open.get(0).get("original").decimalValue()).isEqualByComparingTo("2000");
+        assertThat(open.get(0).get("kind").asText()).isEqualTo("LENT");
+        assertThat(open.get(0).get("note").isNull()).isTrue();
+        assertThat(open.get(0).get("date").asText()).isNotBlank();
+    }
+
+    /** People Part 9, over HTTP: the person page's own answer opens the list of everything with them. */
+    @Test
+    void aPersonsPageOpensEveryPaymentWithThem() throws Exception {
+        User user = createUser();
+        Transaction sent = txn(user, Transaction.Type.EXPENSE, 2000, "vpa:friend.k");
+        Transaction received = txn(user, Transaction.Type.INCOME, 500, "vpa:friend.k");
+        txn(user, Transaction.Type.EXPENSE, 900, "vpa:other.k");
+
+        String from = mapper.readTree(get(user, "/person?key=vpa:friend.k").getBody()).get("data").get("paymentTxnId").asText();
+        ResponseEntity<String> list = restTemplate.exchange("/api/v1/transactions?personOf=" + from, HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class);
+
+        assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        mapper.readTree(list.getBody()).get("data").get("content").forEach(t -> ids.add(t.get("id").asText()));
+        assertThat(ids).containsExactlyInAnyOrder(sent.getId().toString(), received.getId().toString());
     }
 
     @Test

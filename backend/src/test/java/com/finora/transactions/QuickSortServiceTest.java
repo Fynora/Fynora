@@ -373,6 +373,22 @@ class QuickSortServiceTest {
         assertThat(service.batch(userId, 0).questions().get(0).answersByWho()).isEmpty();
     }
 
+    /** People Part 8: the card and the payment rows around it call a person by the same name. */
+    @Test
+    void aRenamedPersonIsAskedAboutByTheNameTheUserGave() {
+        com.finora.people.PersonNames names = mock(com.finora.people.PersonNames.class);
+        when(names.namesFor(userId)).thenReturn(Map.of("vpa:samplea", "Bablu"));
+        service.setPersonNames(names);
+        person("vpa:samplea", 500); person("vpa:samplea", 400); person("vpa:sampleb", 800); person(null, 700);
+
+        // The bank's printed name stays for anyone not renamed, and for a row whose key names no one.
+        assertThat(service.batch(userId, 0).questions()).extracting(QuickSortDto.Question::payee)
+                .containsExactly("Bablu", "vpa:sampleb", "REF");
+        // Only the name changes: the narrations, which identify the payment, stay as the bank printed them.
+        assertThat(service.batch(userId, 0).questions().get(0).samples())
+                .allSatisfy(x -> assertThat(x.description()).contains("SAMPLE PAYEE"));
+    }
+
     private Transaction shop(String key, double amount) {
         return row(key, amount, Transaction.DecisionSource.MERCHANT_DEFAULT, CounterpartyType.BUSINESS);
     }
