@@ -374,7 +374,7 @@ describe('HeldImports', () => {
     await userEvent.click(screen.getByRole('button', { name: /details/i }));
     await screen.findByText(/no header row found/);
 
-    expect(screen.getByTestId('claude-fix-line')).toHaveTextContent('Claude opened a fix: PR #41 (Finora), #7 (private)');
+    expect(screen.getByTestId('claude-fix-line')).toHaveTextContent('Claude opened a fix: PR #41 (Fynora), #7 (private)');
   });
 
   it('says nothing about the Claude fix when the backend sends nothing', async () => {

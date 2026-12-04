@@ -64,7 +64,7 @@ class HeldItemAdminAlertServiceTest {
         ImportJob job = new ImportJob(UUID.randomUUID(), "Paytm_Statement_January_2026.pdf",
                 "hash", "objects/key", "PDF");
         job.markClaimed("worker", Instant.now());
-        job.recordFailure("Finora could not find a transaction table anywhere in this statement.",
+        job.recordFailure("Fynora could not find a transaction table anywhere in this statement.",
                 "IMPORT_NO_HEADER_DETECTED", ErrorCode.RetryPolicy.FAIL_FAST, Instant.now());
         job.holdForReview("IMPORT_NO_HEADER_DETECTED", Instant.now());
         return job;
@@ -98,7 +98,7 @@ class HeldItemAdminAlertServiceTest {
         verify(emailProvider).send(captor.capture());
         EmailMessage sent = captor.getValue();
         assertThat(sent.html()).contains("Paytm_Statement_January_2026.pdf");
-        assertThat(sent.html()).contains("Finora could not find a transaction table anywhere in this statement.");
+        assertThat(sent.html()).contains("Fynora could not find a transaction table anywhere in this statement.");
         // Straight to this hold's details, not the queue: the email is often opened on a phone.
         assertThat(sent.html()).contains("https://admin.example.com/held-imports?job=" + job.getId());
     }
@@ -472,7 +472,7 @@ class HeldItemAdminAlertServiceTest {
 
         assertThat(overdueImportEmailWith(com.finora.imports.fix.ClaudeFixStatus.of(job, 50)))
                 .contains("<li><strong>Claude:</strong> PR #41 opened (<a href=\"https://github.com/Fynora/finora/pull/41\">"
-                        + "Finora PR #41</a>)</li>")
+                        + "Fynora PR #41</a>)</li>")
                 .doesNotContain("finora-statement-traces");
     }
 

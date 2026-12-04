@@ -166,11 +166,11 @@ class TotpGeneratorTest {
     @Test
     void provisioningUriPercentEncodesTheAccountNameAndCarriesTheSecret() {
         String secret = TotpGenerator.generateSecret();
-        String uri = TotpGenerator.provisioningUri(secret, "Finora Admin", "jane admin@example.com");
+        String uri = TotpGenerator.provisioningUri(secret, "Fynora Admin", "jane admin@example.com");
 
-        assertThat(uri).startsWith("otpauth://totp/Finora%20Admin:jane%20admin%40example.com");
+        assertThat(uri).startsWith("otpauth://totp/Fynora%20Admin:jane%20admin%40example.com");
         assertThat(uri).contains("secret=" + secret);
-        assertThat(uri).contains("issuer=Finora%20Admin");
+        assertThat(uri).contains("issuer=Fynora%20Admin");
         assertThat(uri).contains("algorithm=SHA1&digits=6&period=30");
     }
 }

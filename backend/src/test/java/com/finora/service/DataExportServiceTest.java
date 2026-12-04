@@ -1663,6 +1663,12 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         assertThat(includedNames).doesNotContain("manifest.json", "README.txt");
 
         assertThat(entries).containsKey("README.txt");
+        // The customer reads both files: they name the product by its current name, never the old one.
+        assertThat(new String(entries.get("README.txt"), java.nio.charset.StandardCharsets.UTF_8))
+                .startsWith("This is your data export from Fynora, generated on request.");
+        assertThat(new String(entries.get("manifest.json"), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("Every credit and debit to your Fynora wallet.")
+                .doesNotContain("Finora");
     }
 
     /** F-03 fix (security/privacy audit, 2026-09-18): fyn_chat_conversations.json/
