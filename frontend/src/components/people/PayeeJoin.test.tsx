@@ -166,6 +166,6 @@ describe('PayeeJoin', () => {
     expect(await screen.findByRole('group', { name: 'Same payee as Ravi Kumar?' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Join' }));
-    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-kumar', null));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-kumar' }, null));
   });
 });

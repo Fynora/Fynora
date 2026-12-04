@@ -168,7 +168,7 @@ describe('PayeeJoinPicker', () => {
     expect(await screen.findByText('Same payee as Ravi Kumar?')).toBeOnTheScreen();
     expect(modal).not.toHaveBeenCalled();
     fireEvent.press(screen.getByText('Join'));
-    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-kumar', null));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-kumar' }, null));
     modal.mockRestore();
   });
 });
