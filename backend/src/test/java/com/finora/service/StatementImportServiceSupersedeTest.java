@@ -444,4 +444,21 @@ class StatementImportServiceSupersedeTest {
 
         assertThatThrownBy(() -> service.supersede(userId, oldId, newId)).isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void rejectsTwoStatementsThatBothHaveNoPrintedPeriod() {
+        // Objects.equals(null, null) is true -- two statements with no period at all would otherwise
+        // pass the period-match check purely because neither one HAS a period to disagree about.
+        // Guards the endpoint itself against a client that calls it directly.
+        StatementImport old = statement(oldId, StatementImport.BalanceApplicationMode.NONE);
+        old.setStatementPeriodStart(null);
+        old.setStatementPeriodEnd(null);
+        StatementImport replacement = statement(newId, StatementImport.BalanceApplicationMode.ABSOLUTE);
+        replacement.setStatementPeriodStart(null);
+        replacement.setStatementPeriodEnd(null);
+        stub(old, replacement);
+
+        assertThatThrownBy(() -> service.supersede(userId, oldId, newId)).isInstanceOf(ApiException.class);
+        verify(statementImportRepository, never()).save(any());
+    }
 }
