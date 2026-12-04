@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { peopleApi, transactionsApi, type CategoryScope, type PersonRef, type SimilarSummary } from '../api/endpoints';
 import { useDialogA11y } from '../design-system';
 import { relationshipCategory, relationshipLabel, type Relationship } from '../lib/relationships';
@@ -148,6 +149,8 @@ function TagDriftDialog({ drift, onAnswer }: { drift: Drift; onAnswer: (answer: 
   const panelRef = useDialogA11y({ onClose: () => onAnswer(null) });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // Read without requiring a provider: the app always has one; a bare render (tests) has none.
+  const queryClient = useContext(QueryClientContext);
   const { label: name, personKey } = drift.person;
   const tag = relationshipLabel(drift.tag);
 
@@ -156,6 +159,8 @@ function TagDriftDialog({ drift, onAnswer }: { drift: Drift; onAnswer: (answer: 
     setFailed(null);
     try {
       await peopleApi.setRelationship(personKey, null);
+      // Their page and the People lists stop showing the tag (cached for 30 s otherwise).
+      void queryClient?.invalidateQueries({ queryKey: ['people'] });
       onAnswer('SIMILAR');
     } catch (err) {
       setFailed(serverMessage(err, "Couldn't save that. Try again."));

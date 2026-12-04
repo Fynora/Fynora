@@ -573,6 +573,30 @@ describe('Person page, who they are to you', () => {
     expect(undoRelationship).not.toHaveBeenCalled();
   });
 
+  it('says so when Undo finds the tag changed since, instead of claiming it undid it', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    // Changed on another device since: the server's Undo does nothing.
+    undoRelationship.mockResolvedValue({ restored: 0 });
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing to undo: who they are was changed since.')).toBeInTheDocument();
+    expect(screen.queryByText('Undone.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Undo of a save when the next tag is cancelled', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    await userEvent.selectOptions(await picker(), 'COOK');
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+
   it('says nothing more for a shared-money tag', async () => {
     person.mockResolvedValue(detail({ relationship: 'FLATMATE' }));
     show();

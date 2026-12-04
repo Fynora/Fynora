@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCategoryScopePrompt, type ScopeAnswer } from './CategoryScopePrompt';
 import { peopleApi, transactionsApi, type PersonDetail } from '../api/endpoints';
 
@@ -128,6 +129,17 @@ describe('useCategoryScopePrompt, a payment its person\'s tag filed', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'No' }));
     await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('SIMILAR'));
     expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
+  });
+
+  it('No refreshes what the app knows about people, so their page shows the tag gone', async () => {
+    tagged('COOK');
+    const client = new QueryClient();
+    const refreshed = vi.spyOn(client, 'invalidateQueries');
+    render(<QueryClientProvider client={client}><Harness change={toGroceries} /></QueryClientProvider>);
+    await userEvent.click(screen.getByText('save'));
+    await userEvent.click(await screen.findByRole('button', { name: 'No' }));
+    await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('SIMILAR'));
+    expect(refreshed).toHaveBeenCalledWith({ queryKey: ['people'] });
   });
 
   it('keeps the question open and says so when the tag cannot be taken off', async () => {

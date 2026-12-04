@@ -54,11 +54,11 @@ function PersonPage({ personKey }: { personKey: string }) {
   const inFlight = useRef(false);
   // What the Undo beside "Saved." does: the server's Undo of a tag save, or (after None, which the
   // server's Undo cannot name) saving the tag they had again.
-  const [undo, setUndo] = useState<(() => Promise<unknown>) | null>(null);
+  const [undo, setUndo] = useState<{ run: () => Promise<unknown>; previous: Relationship | null } | null>(null);
   // A service tag waiting on "File them" (spec §5.1).
   const [confirm, setConfirm] = useState<{ tag: Relationship; previous: Relationship | null; preview: RelationshipPreview } | null>(null);
 
-  async function save(write: () => Promise<unknown>, done: string | null = null) {
+  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -69,7 +69,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       await write();
       refreshFigures();
       void queryClient.invalidateQueries({ queryKey: ['people'] });
-      setSaved(done);
+      setSaved(typeof done === 'function' ? done() : done);
     } catch (err) {
       setFailed(serverMessage(err, "Couldn't save that. Try again."));
     } finally {
@@ -119,10 +119,24 @@ function PersonPage({ personKey }: { personKey: string }) {
       showTag(tag);
       // The server's Undo needs the tag the save set; after None it is saving the old tag again. The
       // page shows what the server then holds: a stale Undo (the tag changed since) does nothing.
-      setUndo(() => tag
-        ? () => peopleApi.undoRelationship({ personKey, undoId: done.undoId, relationship: tag, previousRelationship: previous })
-        : () => peopleApi.setRelationship(personKey, previous));
+      setUndo({
+        run: tag
+          ? () => peopleApi.undoRelationship({ personKey, undoId: done.undoId, relationship: tag, previousRelationship: previous })
+          : () => peopleApi.setRelationship(personKey, previous),
+        previous,
+      });
     }, 'Saved.');
+  }
+
+  /** Undo, then reads the person back: a stale Undo (the tag changed since, here or on another
+   *  device) does nothing on the server, and the page says so rather than "Undone." */
+  function runUndo(u: { run: () => Promise<unknown>; previous: Relationship | null }) {
+    let undone = true;
+    return save(async () => {
+      await u.run();
+      const now = await peopleApi.person(personKey);
+      undone = shownRelationship(now) === u.previous;
+    }, () => (undone ? 'Undone.' : 'Nothing to undo: who they are was changed since.'));
   }
 
   async function chooseTag(tag: Relationship | null) {
@@ -133,11 +147,11 @@ function PersonPage({ personKey }: { personKey: string }) {
       void saveTag(tag, previous);
       return;
     }
-    // A service tag says first what it will file; with nothing to file there is nothing to ask.
+    // A service tag says first what it will file; with nothing to file there is nothing to ask. The
+    // last save's Undo stays until another save starts: Cancel here must not lose it.
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
-    setSaved(null);
     let preview: RelationshipPreview;
     try {
       preview = await peopleApi.relationshipPreview(personKey, tag);
@@ -391,7 +405,7 @@ function PersonPage({ personKey }: { personKey: string }) {
                 <>
                   {' '}
                   <button type="button" disabled={busy} className="font-medium text-primary hover:underline disabled:opacity-50"
-                    onClick={() => { const run = undo; void save(run, 'Undone.'); }}>
+                    onClick={() => void runUndo(undo)}>
                     Undo
                   </button>
                 </>
