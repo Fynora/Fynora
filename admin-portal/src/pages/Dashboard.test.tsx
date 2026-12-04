@@ -7,7 +7,7 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
 import {
   adminActivationApi, adminDashboardApi, adminStatsApi, adminSystemApi, adminSupportTicketApi, adminSubscriptionsApi,
-  adminImportHealthApi, adminLayoutRegistryApi, adminLayoutsApi,
+  adminImportHealthApi, adminLayoutRegistryApi, adminLayoutsApi, adminStuckCustomerApi,
 } from '../api/endpoints';
 import type { OperationalDashboardDto } from '../types';
 
@@ -47,6 +47,7 @@ vi.mock('../api/endpoints', () => ({
   adminHeldImportApi: { summary: vi.fn(async () => ({ held: 0, reprocessing: 0 })) },
   adminImportHealthApi: { refresh: vi.fn(async () => ({ parserVersion: null, statementsAwaitingCheck: 0, byStatus: [] })), failures: vi.fn(async () => []) },
   adminLayoutsApi: { drifting: vi.fn(async () => []), unknownHeaders: vi.fn(async () => []) },
+  adminStuckCustomerApi: { list: vi.fn(async () => []) },
 }));
 
 function renderPage() {
@@ -699,6 +700,17 @@ describe('Dashboard — waiting rows beyond the overview', () => {
     expect(await screen.findByText('support tickets not picked up yet')).toBeInTheDocument();
     expect(within(screen.getByRole('main')).getByRole('link', { name: /Open Support Tickets/i }))
       .toHaveAttribute('href', '/support-tickets?status=OPEN');
+    expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
+  });
+
+  it('shows customers stuck on an upload among the waiting rows, linked to Needs a decision', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValueOnce([{ id: 'a' }] as never);
+    mockAuth(['PLATFORM_STATS_VIEW', 'IMPORT_TRIAGE_MANAGE']);
+    renderPage();
+
+    expect(await screen.findByText('customer is stuck on an upload')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: /Open Needs a decision/i }))
+      .toHaveAttribute('href', '/needs-a-decision');
     expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
   });
 
