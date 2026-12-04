@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus, X } from 'lucide-react';
 import { peopleApi, type BillSplit, type SplitMode, type SplitPart, type SplitRequest } from '../../api/endpoints';
@@ -85,14 +85,15 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
   const nextKey = useRef(0);
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
-  // What the server holds, each time it changes, unless the user has edits of their own on screen.
-  useEffect(() => {
-    if (!data || edited) return;
+  // What the server holds, each time it changes, unless the user has edits of their own on screen
+  // (set while rendering, React's way to follow a value without an effect).
+  const [seededFrom, setSeededFrom] = useState<BillSplit | null>(null);
+  if (data && data !== seededFrom && !edited) {
+    setSeededFrom(data);
     setMode(data.mode ?? 'EQUAL');
     setUserParts(data.userParts ?? 1);
     setRows(rowsOf(data));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
+  }
 
   async function write(call: () => Promise<BillSplit | void>, after?: () => void) {
     if (inFlight.current) return;
