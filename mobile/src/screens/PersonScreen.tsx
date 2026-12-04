@@ -3,9 +3,8 @@ import { AccessibilityInfo, Pressable, ScrollView, Share, StyleSheet, Text, Text
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { peopleApi, type PersonTimelineItem } from '../api/endpoints';
+import { peopleApi, type PersonDetail, type PersonTimelineItem, type RelationshipPreview } from '../api/endpoints';
 import { AppRefreshControl } from '../components/AppRefreshControl';
-import { AppSwitch } from '../components/AppSwitch';
 import { Card, SectionHeading } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
@@ -17,6 +16,12 @@ import { upiRequestUrl } from '../components/people/AskForMoney';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
+import { OptionPickerModal } from '../components/OptionPickerModal';
+import { AppAlert } from '../lib/appAlert';
+import {
+  RELATIONSHIP_GROUPS, isFamilyTag, relationshipCategory, relationshipHelper, relationshipLabel, shownRelationship,
+  type Relationship,
+} from '../lib/relationships';
 import { Button } from '../components/Button';
 import { GlassSurface } from '../components/GlassSurface';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,6 +33,18 @@ import { trackNavigation } from '../lib/trackNavigation';
 import type { AppTabParamList, MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { radius, spacing, typography, useTheme } from '../theme';
+
+const NONE = 'None';
+
+/** The tag as the picker lists it; None for no tag. */
+function tagName(tag: Relationship | null): string {
+  return tag ? relationshipLabel(tag) : NONE;
+}
+
+/** The tag a picker row names; null for None. */
+function tagOf(name: string): Relationship | null {
+  return RELATIONSHIP_GROUPS.flatMap((g) => g.tags).find((t) => relationshipLabel(t) === name) ?? null;
+}
 
 /** One line of the history, in the words of the approved loan mockup. */
 function describe(item: PersonTimelineItem): string {
@@ -45,8 +62,9 @@ function describe(item: PersonTimelineItem): string {
 
 /**
  * One person (spec §7, "Person page"): the balance both ways, the history of lent, back and shares,
- * the every-month rules for them (removed here), and whether they are family -- a family person is
- * never asked "lent?" or "settle it?".
+ * the every-month rules for them (removed here), and who they are to the user (relationships spec
+ * §5.1) -- a family person is never asked "lent?" or "settle it?", and a service tag files their
+ * money-out payments into its category.
  */
 export function PersonScreen({ route }: { route: RouteProp<MoreStackParamList, 'Person'> }) {
   // A fresh page per person: a name being typed, or a message, never carries from one to the next.
@@ -57,7 +75,7 @@ function PersonPage({ personKey }: { personKey: string }) {
   // Names and amounts of a real person's money: the same exposure the other money screens guard.
   usePreventScreenCapture();
   const c = useTheme();
-  // The floating tab pill sits over this screen: room under the list, so the Family switch shows.
+  // The floating tab pill sits over this screen: room under the list, so the relationship picker shows.
   const tabBar = useTabBarSpace();
   const queryClient = useQueryClient();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey) });
@@ -65,17 +83,24 @@ function PersonPage({ personKey }: { personKey: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  // What the Undo beside "Saved." does: the server's Undo of a tag save, or (after None, which the
+  // server's Undo cannot name) saving the tag they had again.
+  const [undo, setUndo] = useState<{ run: () => Promise<unknown>; previous: Relationship | null } | null>(null);
+  const [picking, setPicking] = useState(false);
 
-  /** `done`: what to say when it is saved; a write that only knows afterwards returns it. */
-  async function save(write: () => Promise<unknown>, done: string | null = null) {
+  /** `done`: what to say when it is saved, or a function that knows once the write is done; a write
+   *  that only knows afterwards may also return it. */
+  async function save(write: () => Promise<unknown>, done: string | null | (() => string | null) = null) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setFailed(null);
     setSaved(null);
+    setUndo(null);
     try {
       const result = await write();
-      const outcome = done ?? (typeof result === 'string' ? result : null);
+      const said = typeof done === 'function' ? done() : done;
+      const outcome = said ?? (typeof result === 'string' ? result : null);
       hapticSuccess();
       invalidateFinancialData(queryClient);
       setSaved(outcome);
@@ -96,6 +121,78 @@ function PersonPage({ personKey }: { personKey: string }) {
   }
 
   const p = personQ.data;
+
+  /** Shows the tag at once, before the person is read again. */
+  function showTag(tag: Relationship | null) {
+    queryClient.setQueryData<PersonDetail>(['people', 'person', personKey],
+      (known) => (known ? { ...known, relationship: tag, family: tag !== null && isFamilyTag(tag) } : known));
+  }
+
+  function saveTag(tag: Relationship | null, previous: Relationship | null) {
+    return save(async () => {
+      const done = await peopleApi.setRelationship(personKey, tag);
+      showTag(tag);
+      // The server's Undo needs the tag the save set; after None it is saving the old tag again. The
+      // page shows what the server then holds: a stale Undo (the tag changed since) does nothing.
+      setUndo({
+        run: tag
+          ? () => peopleApi.undoRelationship({ personKey, undoId: done.undoId, relationship: tag, previousRelationship: previous })
+          : () => peopleApi.setRelationship(personKey, previous),
+        previous,
+      });
+    }, 'Saved.');
+  }
+
+  /** Undo, then reads the person back: a stale Undo (the tag changed since, here or on another
+   *  device) does nothing on the server, and the page says so rather than "Undone." */
+  function runUndo(u: { run: () => Promise<unknown>; previous: Relationship | null }) {
+    let undone = true;
+    return save(async () => {
+      await u.run();
+      const now = await peopleApi.person(personKey);
+      undone = shownRelationship(now) === u.previous;
+    }, () => (undone ? 'Undone.' : 'Nothing to undo: who they are was changed since.'));
+  }
+
+  /** The confirm before a service tag files their payments (spec §5.1). */
+  function confirmFiling(name: string, preview: RelationshipPreview, onFile: () => void) {
+    const n = preview.willFile;
+    AppAlert.alert(
+      `File ${n} ${n === 1 ? 'payment' : 'payments'} to ${name} as ${preview.categoryName}?`,
+      preview.keptAsSet > 0 ? `${preview.keptAsSet} you set yourself stay as they are.` : undefined,
+      [{ text: 'Cancel', style: 'cancel' }, { text: 'File them', onPress: onFile }],
+      { cancelable: true },
+    );
+  }
+
+  async function chooseTag(tag: Relationship | null) {
+    if (!p || inFlight.current) return;
+    const previous = shownRelationship(p);
+    if (tag === previous) return;
+    if (!tag || !relationshipCategory(tag)) {
+      void saveTag(tag, previous);
+      return;
+    }
+    // A service tag says first what it will file; with nothing to file there is nothing to ask. The
+    // last save's Undo stays until another save starts: Cancel here must not lose it.
+    inFlight.current = true;
+    setBusy(true);
+    setFailed(null);
+    let preview: RelationshipPreview;
+    try {
+      preview = await peopleApi.relationshipPreview(personKey, tag);
+    } catch (err) {
+      hapticError();
+      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      return;
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+    if (preview.willFile > 0) confirmFiling(p.label, preview, () => void saveTag(tag, previous));
+    else void saveTag(tag, previous);
+  }
+
   const navigation = useNavigation<BottomTabNavigationProp<AppTabParamList>>();
 
   // Rename (people spec Part 8): null while not editing, else what is in the Name field. A refused
@@ -365,24 +462,52 @@ function PersonPage({ personKey }: { personKey: string }) {
 
             <View style={styles.section}>
               <Card>
-                <View style={styles.row}>
-                  <View style={styles.grow}>
-                    <Text style={[typography.labelM, { color: c.ink }]}>Family</Text>
-                    <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-                      Money with family is never asked about as a loan.
-                    </Text>
-                  </View>
-                  <AppSwitch
-                    value={p.family}
-                    onValueChange={(family) => void save(() => peopleApi.setFamily(personKey, family))}
-                    accessibilityLabel="Family"
-                    trackColor={{ true: c.primary, false: c.border }}
-                    thumbColor={p.family ? c.onPrimary : undefined}
-                  />
-                </View>
+                <Pressable
+                  onPress={() => setPicking(true)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Who is ${p.label} to you?`}
+                  accessibilityValue={{ text: tagName(shownRelationship(p)) }}
+                  accessibilityState={{ disabled: busy }}
+                  style={[styles.row, busy && styles.disabled]}
+                >
+                  <Text style={[typography.labelM, styles.grow, { color: c.ink }]}>{`Who is ${p.label} to you?`}</Text>
+                  <Text style={[typography.labelM, { color: c.primary }]}>{tagName(shownRelationship(p))}</Text>
+                </Pressable>
+                {relationshipHelper(shownRelationship(p), p.label) ? (
+                  <Text style={[typography.bodyS, { color: c.mutedInk }]}>{relationshipHelper(shownRelationship(p), p.label)}</Text>
+                ) : null}
               </Card>
             </View>
-            {saved ? <Text style={[typography.bodyS, { color: c.successInk }]}>{saved}</Text> : null}
+            <OptionPickerModal
+              visible={picking}
+              title={`Who is ${p.label} to you?`}
+              options={[NONE]}
+              groups={RELATIONSHIP_GROUPS.map((g) => ({ title: g.title, options: g.tags.map(relationshipLabel) }))}
+              selected={tagName(shownRelationship(p))}
+              onSelect={(name) => {
+                setPicking(false);
+                void chooseTag(tagOf(name));
+              }}
+              onClose={() => setPicking(false)}
+            />
+            {saved ? (
+              <View style={styles.titleRow}>
+                <Text style={[typography.bodyS, styles.grow, { color: c.successInk }]}>{saved}</Text>
+                {undo ? (
+                  <Pressable
+                    onPress={() => void runUndo(undo)}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Undo"
+                    accessibilityState={{ disabled: busy }}
+                    style={[styles.remove, busy && styles.disabled]}
+                  >
+                    <Text style={[typography.labelS, { color: c.primary }]}>Undo</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
             {failed ? (
               <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text>
             ) : null}

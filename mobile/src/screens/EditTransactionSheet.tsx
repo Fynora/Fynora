@@ -82,7 +82,7 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
         const payeeUnchanged = description === (transaction.description ?? '') && type === transaction.type;
         let applyTo: CategoryScope | undefined;
         if (categoryChanged && payeeUnchanged) {
-          const scope = await askCategoryScope(transaction.id);
+          const scope = await askCategoryScope(transaction.id, { category, type, queryClient });
           if (scope === null) return;
           applyTo = scope;
         }

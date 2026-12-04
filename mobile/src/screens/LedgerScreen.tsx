@@ -442,7 +442,7 @@ export function LedgerScreen() {
     // row. The double-submit it protects against is a non-event anyway -- PATCH .../category sets
     // an explicit category rather than mutating a running value, so applying the same one twice
     // is indistinguishable from applying it once.
-    const scope = await askCategoryScope(t.id);
+    const scope = await askCategoryScope(t.id, { category: categoryName, type: t.type, queryClient });
     if (scope === null) return;
     const startedAt = requestStartedAt();
     try {

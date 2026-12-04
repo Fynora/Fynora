@@ -4,7 +4,8 @@ import { Dimensions, StyleSheet } from 'react-native';
 import { CategoryReviewScreen } from './CategoryReviewScreen';
 import { CategoryPickerModal } from '../components/CategoryPickerModal';
 import { MerchantLogo, logoDevUrl } from '../components/MerchantLogo';
-import { categoriesApi, transactionsApi } from '../api/endpoints';
+import { categoriesApi, peopleApi, transactionsApi } from '../api/endpoints';
+import { dismissCurrentAppAlert, getCurrentAppAlert } from '../lib/appAlert';
 import { ToastProvider } from '../context/ToastContext';
 import { fmtDate } from '../lib/format';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
@@ -22,6 +23,11 @@ jest.mock('../api/endpoints', () => ({
     bulkRecategorize: jest.fn(),
   },
   categoriesApi: { list: jest.fn() },
+  // The tag question (relationships spec §5.6): no one person unless a test says so.
+  peopleApi: {
+    personOf: jest.fn().mockRejectedValue(new Error('not one payee')), person: jest.fn(),
+    setRelationship: jest.fn().mockResolvedValue({ filed: 0, undoId: null }),
+  },
 }));
 
 jest.mock('../lib/invalidateFinancialData', () => ({
@@ -432,6 +438,30 @@ describe('resolving a counterparty group', () => {
 
     await waitFor(() => expect(screen.queryByText('Ravi Kumar')).toBeNull());
     expect(screen.getByText('Swiggy')).toBeTruthy();
+  });
+});
+
+describe('resolving a payment its person\'s tag filed', () => {
+  afterEach(() => {
+    while (getCurrentAppAlert()) dismissCurrentAppAlert();
+  });
+
+  it('asks whether they still are what the tag says; Yes changes only this payment', async () => {
+    transactions.needsReview.mockResolvedValue([txn()]);
+    transactions.updateCategory.mockResolvedValue({} as never);
+    taggedCook();
+
+    renderScreen();
+    fireEvent.press(await screen.findByText('Bank transfer to a person'));
+    fireEvent.press(await screen.findByText('Food'));
+
+    await waitFor(() => expect(getCurrentAppAlert()?.title).toBe('Is Sample Cook still your Cook?'));
+    const alert = getCurrentAppAlert()!;
+    dismissCurrentAppAlert();
+    alert.buttons.find((b) => b.text === 'Yes')!.onPress!();
+
+    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-1', 'Food', 'ONLY_THIS'));
+    expect(peopleApi.setRelationship).not.toHaveBeenCalled();
   });
 });
 
@@ -907,3 +937,12 @@ describe("a person's payments", () => {
     expect(screen.getByText('and 2 more')).toBeTruthy();
   });
 });
+
+/** Their person, tagged Cook: a tag that files their payments into Household help. Invented names. */
+function taggedCook() {
+  (peopleApi.personOf as jest.Mock).mockResolvedValueOnce({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
+  (peopleApi.person as jest.Mock).mockResolvedValueOnce({
+    personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false, timeline: [], rules: [],
+    relationship: 'COOK',
+  });
+}
