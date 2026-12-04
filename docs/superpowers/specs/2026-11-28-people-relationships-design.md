@@ -64,16 +64,20 @@ on every person question in Quick sort, not only on monthly ones.
 |---|---|---|---|
 | Family | Spouse, Parent, Child, Sibling, Relative | unchanged | off |
 | Shared money | Friend, Flatmate, Colleague | unchanged | on |
-| Service | Landlord | `Rent` | off |
-| Service | Tutor | `Education` | off |
-| Service | Doctor | `Health` | off |
-| Service | Cook, Maid, Driver, Gardener, Watchman, Dhobi | **Household help** (new) | off |
+| Service | Landlord | `Rent` | on, money in only |
+| Service | Tutor | `Education` | on, money in only |
+| Service | Doctor | `Health` | on, money in only |
+| Service | Cook, Maid, Driver, Gardener, Watchman, Dhobi | **Household help** (new) | on, money in only |
 | Other | Other | unchanged | on |
 
 - One new system category, **Household help** (Sid 2026-11-28: one category, not one per role).
 - "Unchanged" means the tag does not touch categories.
 - "Loan questions off" means what Family means today: no "lent?" question, no "settle it" nudge, not in
   the Insights "With people" list (`PeopleSuggestions` lines 91, 138, 162; `insightsFeed.ts` withPeople).
+- "On, money in only" (Sid 2026-12-04, resolving this table against §5.3): a service tag does not turn
+  loan questions off. Money in from a service-tagged person (a cook paying something back, a landlord
+  returning a deposit) is still asked about, because it can be a real loan. Money out is never asked
+  "lent?": a payment the tag filed counts as the user's own choice of category.
 - One tag per person.
 
 ## 5. Part A: tag on the person page

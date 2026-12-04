@@ -2,21 +2,25 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCategoryScopePrompt, type ScopeAnswer } from './CategoryScopePrompt';
-import { transactionsApi } from '../api/endpoints';
+import { peopleApi, transactionsApi, type PersonDetail } from '../api/endpoints';
 
 vi.mock('../api/endpoints', () => ({
   transactionsApi: { similar: vi.fn() },
+  peopleApi: { personOf: vi.fn(), person: vi.fn(), setRelationship: vi.fn() },
 }));
 
+type Change = { category: string; type: 'INCOME' | 'EXPENSE' };
+
 /** Asks on click and prints the answer, the way a caller awaits it before saving. */
-function Harness() {
+function Harness({ change }: { change?: Change }) {
   const { ask, prompt } = useCategoryScopePrompt();
   const [answer, setAnswer] = useState<string>('none yet');
   return (
     <>
       <button onClick={async () => {
-        const a: ScopeAnswer = await ask('t1');
+        const a: ScopeAnswer = await ask('t1', change);
         setAnswer(a === null ? 'closed' : a === undefined ? 'no scope' : a);
       }}>save</button>
       <p data-testid="answer">{answer}</p>
@@ -83,5 +87,101 @@ describe('useCategoryScopePrompt', () => {
     await userEvent.click(screen.getByText('save'));
 
     await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('no scope'));
+  });
+});
+
+// Relationships spec §5.4/§5.6 (Sid 2026-12-03, "Offer to remove tag"). Every name is invented.
+describe('useCategoryScopePrompt, a payment its person\'s tag filed', () => {
+  const cook = { personKey: 'vpa:sample.cook', label: 'Sample Cook' };
+  function tagged(relationship: PersonDetail['relationship']) {
+    vi.mocked(peopleApi.personOf).mockResolvedValue(cook);
+    vi.mocked(peopleApi.person).mockResolvedValue({
+      personKey: cook.personKey, label: cook.label, owedToUser: 0, since: null, family: false, timeline: [], rules: [], relationship,
+    });
+    vi.mocked(peopleApi.setRelationship).mockResolvedValue({ filed: 0, undoId: null });
+    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 4, keptByUser: 0 });
+  }
+  const toGroceries: Change = { category: 'Groceries', type: 'EXPENSE' };
+
+  it('asks whether they still are what the tag says, instead of which rows', async () => {
+    tagged('COOK');
+    render(<Harness change={toGroceries} />);
+    await userEvent.click(screen.getByText('save'));
+    expect(await screen.findByRole('dialog', { name: 'Is Sample Cook still your Cook?' })).toBeInTheDocument();
+    expect(peopleApi.personOf).toHaveBeenCalledWith('t1');
+  });
+
+  it('Yes keeps the tag and changes only this payment', async () => {
+    tagged('COOK');
+    vi.mocked(peopleApi.setRelationship).mockClear();
+    render(<Harness change={toGroceries} />);
+    await userEvent.click(screen.getByText('save'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('ONLY_THIS'));
+    expect(peopleApi.setRelationship).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('No takes the tag off and changes all their payments', async () => {
+    tagged('COOK');
+    render(<Harness change={toGroceries} />);
+    await userEvent.click(screen.getByText('save'));
+    await userEvent.click(await screen.findByRole('button', { name: 'No' }));
+    await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('SIMILAR'));
+    expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
+  });
+
+  it('No refreshes what the app knows about people, so their page shows the tag gone', async () => {
+    tagged('COOK');
+    const client = new QueryClient();
+    const refreshed = vi.spyOn(client, 'invalidateQueries');
+    render(<QueryClientProvider client={client}><Harness change={toGroceries} /></QueryClientProvider>);
+    await userEvent.click(screen.getByText('save'));
+    await userEvent.click(await screen.findByRole('button', { name: 'No' }));
+    await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('SIMILAR'));
+    expect(refreshed).toHaveBeenCalledWith({ queryKey: ['people'] });
+  });
+
+  it('keeps the question open and says so when the tag cannot be taken off', async () => {
+    tagged('COOK');
+    vi.mocked(peopleApi.setRelationship).mockRejectedValue(new Error('offline'));
+    render(<Harness change={toGroceries} />);
+    await userEvent.click(screen.getByText('save'));
+    await userEvent.click(await screen.findByRole('button', { name: 'No' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(screen.getByTestId('answer')).toHaveTextContent('none yet');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('closed'));
+  });
+
+  it('asks the usual question when the new category is the tag\'s own', async () => {
+    tagged('COOK');
+    render(<Harness change={{ category: 'household help', type: 'EXPENSE' }} />);
+    await userEvent.click(screen.getByText('save'));
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
+  });
+
+  it('does not ask about a tag that files nothing', async () => {
+    tagged('SPOUSE');
+    render(<Harness change={toGroceries} />);
+    await userEvent.click(screen.getByText('save'));
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
+  });
+
+  it('does not ask about money in, which a tag never files', async () => {
+    tagged('COOK');
+    vi.mocked(peopleApi.personOf).mockClear();
+    render(<Harness change={{ category: 'Groceries', type: 'INCOME' }} />);
+    await userEvent.click(screen.getByText('save'));
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
+    expect(peopleApi.personOf).not.toHaveBeenCalled();
+  });
+
+  it('asks the usual question when the payment has no one person', async () => {
+    tagged('COOK');
+    vi.mocked(peopleApi.personOf).mockRejectedValue(new Error('not one payee'));
+    render(<Harness change={toGroceries} />);
+    await userEvent.click(screen.getByText('save'));
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
   });
 });

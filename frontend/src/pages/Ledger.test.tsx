@@ -50,6 +50,8 @@ vi.mock('../api/endpoints', () => ({
     billShares: vi.fn().mockResolvedValue([]),
     paymentPeople: vi.fn().mockRejectedValue(new Error('404')),
     personOf: vi.fn(),
+    person: vi.fn(),
+    setRelationship: vi.fn(),
     link: vi.fn(), suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: vi.fn(),
     spendingAdjustments: vi.fn().mockResolvedValue({ notSpending: [], sharedByBill: {} }),
   },
@@ -612,6 +614,30 @@ describe('Ledger — edit transaction category picker', () => {
       'txn-1',
       expect.objectContaining({ categoryName: 'Groceries', applyTo: 'SIMILAR' }),
     ));
+  });
+
+  // Relationships spec §5.6 (Sid 2026-12-03): a payment a service tag filed asks about the tag.
+  it('asks whether a tagged person still is what the tag says, and No takes it off and changes all', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 3, keptByUser: 0 });
+    vi.mocked(peopleApi.personOf).mockResolvedValue({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
+    vi.mocked(peopleApi.person).mockResolvedValue({
+      personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false,
+      timeline: [], rules: [], relationship: 'COOK',
+    });
+    vi.mocked(peopleApi.setRelationship).mockResolvedValue({ filed: 0, undoId: null });
+    renderLedger();
+
+    await pickGroceries(user);
+    await user.click(screen.getByRole('button', { name: /save changes/i }));
+    await user.click(await screen.findByRole('button', { name: 'No' }));
+
+    await waitFor(() => expect(transactionsApi.update).toHaveBeenCalledWith(
+      'txn-1',
+      expect.objectContaining({ categoryName: 'Groceries', applyTo: 'SIMILAR' }),
+    ));
+    expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
+    vi.mocked(peopleApi.personOf).mockReset();
   });
 
   it('does not save when the question is closed', async () => {
