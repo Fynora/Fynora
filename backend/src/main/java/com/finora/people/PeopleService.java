@@ -423,7 +423,8 @@ public class PeopleService {
         com.finora.util.PayeeJoins joins = joins(userId);
         // A joined person is settled as one, on the group's main key (payee joins design, section 8).
         String person = joins.mainOf(req.personKey());
-        PeopleLedger.Balance balance = ledgers.forUser(userId, joins).balances().get(person);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        PeopleLedger.Balance balance = ledger.balances().get(person);
         if (balance == null || balance.owedToUser().signum() == 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
         BigDecimal open = balance.owedToUser();
         if (req.how() == PeopleDtos.SettleHow.CASH) {
@@ -449,14 +450,18 @@ public class PeopleService {
                 .map(LoanEntry::getTxnId).toList());
         List<Transaction> lent = rows.values().stream()
                 .sorted(Comparator.comparing(Transaction::getTxnDate).reversed()).toList();
+        // What is still owed on their split parts is no lent payment's: only the rest is let go on those
+        // payments, or an older loan already paid back would take a let-go its money back cancels.
+        BigDecimal onParts = ledger.partsLeftOf(person).min(open);
+        BigDecimal onLoans = open.subtract(onParts);
         for (Transaction debit : lent) {
-            if (open.signum() <= 0) break;
+            if (onLoans.signum() <= 0) break;
             // Already let go (in part, the rest having come back): that payment is closed.
             if (alreadyGone.containsKey(debit.getId())) continue;
             // A lent payment since edited into money in is no loan any more (PeopleLedger.entryAmount).
             if (!PeopleLedger.isBill(debit)) continue;
             BigDecimal stillOut = debit.getAmount();
-            BigDecimal gone = stillOut.min(open);
+            BigDecimal gone = stillOut.min(onLoans);
             if (gone.signum() <= 0) continue;
             // What the payment was filed under before it becomes a gift, for an undo to put back.
             Transaction.CategoryChoice before = Transaction.CategoryChoice.of(debit);
@@ -467,6 +472,7 @@ public class PeopleService {
             letGo.keepCategoryBeforeLetGo(before, gift.categoryId());
             loanEntries.save(letGo);
             open = open.subtract(gone);
+            onLoans = onLoans.subtract(gone);
         }
         if (open.signum() > 0) {
             loanEntries.save(new LoanEntry(userId, person, null, LoanEntry.Direction.LET_GO, open));

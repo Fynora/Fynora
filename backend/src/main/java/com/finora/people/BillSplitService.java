@@ -140,16 +140,21 @@ public class BillSplitService {
         com.finora.util.PayeeJoins joins = people.joins(userId);
 
         // Who: an existing part, one of the user's people, or someone new by name (made only once all else fits).
+        // Two parts a payee join has since made one person's stay two parts, each sent by its id.
         List<String> keys = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
+        List<SplitPart> olds = new ArrayList<>();
+        Set<UUID> claimed = new HashSet<>();
+        Set<String> byKey = new HashSet<>();
+        Set<String> byPart = new HashSet<>();
         for (PeopleDtos.PartRequest p : req.parts()) {
             int given = (p.partId() != null ? 1 : 0) + (p.newName() != null ? 1 : 0)
                     + (p.personKey() != null && p.partId() == null ? 1 : 0);
             if (given != 1) throw new ApiException(ErrorCode.VALIDATION_ERROR);
             String key;
+            SplitPart old = null;
             if (p.partId() != null) {
-                SplitPart old = existingById.get(p.partId());
-                if (old == null) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+                old = existingById.get(p.partId());
+                if (old == null || !claimed.add(old.getId())) throw new ApiException(ErrorCode.VALIDATION_ERROR);
                 key = joins.mainOf(old.getPersonKey());
             } else if (p.personKey() != null) {
                 if (!PersonKeys.isOnePerson(p.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
@@ -160,12 +165,23 @@ public class BillSplitService {
                 if (name == null || name.length() > 60 || !PersonNames.allowed(name)) throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
                 key = null;
             }
-            if (key != null && !seen.add(key)) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+            // One person twice is refused, except as parts already saved, each by its id.
+            if (key != null) {
+                boolean twice = p.partId() != null ? byKey.contains(key) : byKey.contains(key) || byPart.contains(key);
+                if (twice) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+                (p.partId() != null ? byPart : byKey).add(key);
+            }
             keys.add(key);
+            olds.add(old);
         }
         // An existing person sent by key, not by part id, keeps their part (and its payments).
-        Map<String, SplitPart> existingByKey = new HashMap<>();
-        existing.forEach(p -> existingByKey.putIfAbsent(joins.mainOf(p.getPersonKey()), p));
+        for (int i = 0; i < keys.size(); i++) {
+            if (olds.get(i) != null || keys.get(i) == null) continue;
+            String key = keys.get(i);
+            SplitPart same = existing.stream().filter(e -> !claimed.contains(e.getId()) && key.equals(joins.mainOf(e.getPersonKey())))
+                    .findFirst().orElse(null);
+            if (same != null) { claimed.add(same.getId()); olds.set(i, same); }
+        }
 
         BigDecimal available = available(userId, bill);
         List<BigDecimal> amounts = amounts(req, available);
@@ -177,7 +193,7 @@ public class BillSplitService {
         PeopleLedger ledger = ledgers.forUser(userId, joins);
         Set<UUID> kept = new HashSet<>();
         for (int i = 0; i < keys.size(); i++) {
-            SplitPart old = keys.get(i) == null ? null : existingByKey.get(keys.get(i));
+            SplitPart old = olds.get(i);
             if (old == null) continue;
             kept.add(old.getId());
             BigDecimal paid = paidOf(old, ledger);
@@ -204,7 +220,7 @@ public class BillSplitService {
         for (int i = 0; i < keys.size(); i++) {
             PeopleDtos.PartRequest p = req.parts().get(i);
             Integer partCount = req.mode() == BillSplit.Mode.PARTS ? p.parts() : null;
-            SplitPart old = keys.get(i) == null ? null : existingByKey.get(keys.get(i));
+            SplitPart old = olds.get(i);
             if (old != null) {
                 old.setAmount(amounts.get(i));
                 old.setParts(partCount);
@@ -304,6 +320,8 @@ public class BillSplitService {
             PeopleLedger.PartStatus status = ledgers.forUser(userId).partStatus().get(part.getId());
             if (status == null || status.left().signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
             part.setLetGoAt(java.time.Instant.now());
+            // Cash and let go on the person's page stay counted; only the rest comes back to the user.
+            part.setLetGoPageClosed(status.cashOnPersonPage().add(status.letGoOnPersonPage()));
             parts.save(part);
             audit.record(userId, "SPLIT_PART_LET_GO", "Transaction", split.getBillTxnId(), Map.of());
         }
@@ -317,6 +335,7 @@ public class BillSplitService {
         BillSplit split = splits.findById(part.getSplitId()).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
         if (part.getLetGoAt() != null) {
             part.setLetGoAt(null);
+            part.setLetGoPageClosed(null);
             parts.save(part);
             audit.record(userId, "SPLIT_PART_LET_GO_UNDONE", "Transaction", split.getBillTxnId(), Map.of());
         }

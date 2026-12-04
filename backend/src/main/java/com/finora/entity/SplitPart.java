@@ -40,6 +40,10 @@ public class SplitPart {
     @Column(name = "let_go_at")
     private Instant letGoAt;
 
+    /** When let go: what the person's page (cash, let go) had closed of it then, which still lowers the bill (V354). */
+    @Column(name = "let_go_page_closed", precision = 15, scale = 2)
+    private BigDecimal letGoPageClosed;
+
     protected SplitPart() {}
 
     public SplitPart(UUID splitId, UUID userId, String personKey, int position, BigDecimal amount, Integer parts) {
@@ -63,4 +67,6 @@ public class SplitPart {
     public void setParts(Integer parts) { this.parts = parts; }
     public Instant getLetGoAt() { return letGoAt; }
     public void setLetGoAt(Instant letGoAt) { this.letGoAt = letGoAt; }
+    public BigDecimal getLetGoPageClosed() { return letGoPageClosed; }
+    public void setLetGoPageClosed(BigDecimal letGoPageClosed) { this.letGoPageClosed = letGoPageClosed; }
 }

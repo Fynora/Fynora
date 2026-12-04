@@ -83,7 +83,8 @@ public class PeopleLedgerService {
         Map<UUID, List<PeopleLedger.PartView>> parts = new java.util.HashMap<>();
         for (com.finora.entity.SplitPart p : splitParts.findByUserId(userId)) {
             parts.computeIfAbsent(p.getSplitId(), k -> new java.util.ArrayList<>()).add(new PeopleLedger.PartView(p.getId(),
-                    p.getPersonKey(), p.getPosition(), p.getAmount(), p.getLetGoAt() != null, pays.getOrDefault(p.getId(), List.of())));
+                    p.getPersonKey(), p.getPosition(), p.getAmount(), p.getLetGoAt() != null, pays.getOrDefault(p.getId(), List.of()),
+                    p.getLetGoPageClosed() == null ? java.math.BigDecimal.ZERO : p.getLetGoPageClosed()));
         }
         return splits.stream().map(s -> new PeopleLedger.SplitView(s.getId(), s.getBillTxnId(), parts.getOrDefault(s.getId(), List.of())))
                 .toList();

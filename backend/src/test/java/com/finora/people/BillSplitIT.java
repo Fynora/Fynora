@@ -170,6 +170,82 @@ class BillSplitIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void personPageLetGoClosesEverything_whenAnOlderLoanWasPartlyPaidBack() {
+        // Rahul borrowed ₹500 and sent ₹200 back; then his part of a dinner is ₹400. He owes ₹700.
+        Transaction lent = txn(Transaction.Type.EXPENSE, 500, RAHUL, null, 1);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        Transaction back = txn(Transaction.Type.INCOME, 200, RAHUL, null, 1);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK));
+        Transaction bill = dinner(1000);
+        UUID partId = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "400")))).parts().get(0).partId();
+        assertThat(owes(RAHUL)).isEqualByComparingTo("700");
+
+        people.settle(userId, new PeopleDtos.SettleRequest(RAHUL, PeopleDtos.SettleHow.LET_GO));
+
+        // Letting it all go leaves nothing owed: the loan lets go only the ₹300 still out.
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+        PeopleDtos.PartDto part = splits.split(userId, bill.getId()).parts().get(0);
+        assertThat(part.partId()).isEqualTo(partId);
+        assertThat(part.left()).isEqualByComparingTo("0");
+        assertThat(part.letGoOnPersonPage()).isEqualByComparingTo("400");
+    }
+
+    @Test
+    void twoPartsJoinedIntoOnePersonCanStillBeEdited() {
+        Transaction bill = dinner(1000);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "300"), amount(PRIYA, "200"))));
+        UUID rahulPart = partOf(s, RAHUL).partId();
+        UUID priyaPart = partOf(s, PRIYA).partId();
+        splits.pay(userId, priyaPart, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("50")));
+        // The user says Priya's UPI id is Rahul's: both parts are Rahul's now.
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, ?, ?)", userId, PRIYA, RAHUL);
+
+        PeopleDtos.SplitDto both = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(new PeopleDtos.PartRequest(rahulPart, null, null, new BigDecimal("350"), null),
+                        new PeopleDtos.PartRequest(priyaPart, null, null, new BigDecimal("250"), null))));
+        assertThat(both.parts()).extracting(PeopleDtos.PartDto::partId).containsExactly(rahulPart, priyaPart);
+        assertThat(both.parts()).extracting(PeopleDtos.PartDto::paid).usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(BigDecimal.ZERO, new BigDecimal("50"));
+        assertThat(owes(RAHUL)).isEqualByComparingTo("550");
+
+        // Taking off the unpaid one keeps the other, with its payment.
+        PeopleDtos.SplitDto one = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(new PeopleDtos.PartRequest(priyaPart, null, null, new BigDecimal("250"), null))));
+        assertThat(one.parts()).singleElement().satisfies(p -> {
+            assertThat(p.partId()).isEqualTo(priyaPart);
+            assertThat(p.paid()).isEqualByComparingTo("50");
+        });
+        // Sent by key as well as by part id, one person twice is still refused.
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(new PeopleDtos.PartRequest(priyaPart, null, null, new BigDecimal("250"), null), amount(RAHUL, "100")))))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    }
+
+    @Test
+    void lettingAPartGoKeepsTheCashMarkedOnThePersonPage() {
+        Transaction bill = dinner(1000);
+        BigDecimal before = spend();
+        UUID partId = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "400")))).parts().get(0).partId();
+        people.settle(userId, new PeopleDtos.SettleRequest(RAHUL, PeopleDtos.SettleHow.CASH));
+        // The part is raised to ₹600 after he paid ₹400 in cash; the ₹200 more is let go.
+        splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(new PeopleDtos.PartRequest(partId, null, null, new BigDecimal("600"), null))));
+        assertThat(owes(RAHUL)).isEqualByComparingTo("200");
+
+        PeopleDtos.PartDto part = splits.letGo(userId, partId).parts().get(0);
+
+        // His ₹400 in cash still lowers the bill; only the ₹200 he never paid comes back to the user.
+        assertThat(part.paid()).isEqualByComparingTo("400");
+        assertThat(part.cashOnPersonPage()).isEqualByComparingTo("400");
+        assertThat(part.left()).isEqualByComparingTo("0");
+        assertThat(before.subtract(spend())).isEqualByComparingTo("400");
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+    }
+
+    @Test
     void byPartsDividesByEachPersonsParts() {
         Transaction rent = dinner(3000);
         PeopleDtos.SplitDto s = splits.save(userId, rent.getId(),
