@@ -8,7 +8,10 @@ import { PeopleModal, qualifiesForPeople } from './PeopleModal';
 
 // Every name and amount here is invented.
 vi.mock('../../api/endpoints', () => ({
-  peopleApi: { billShares: vi.fn(), unlink: vi.fn(), addEntry: vi.fn(), deleteEntry: vi.fn(), paymentPeople: vi.fn() },
+  peopleApi: {
+    billShares: vi.fn(), unlink: vi.fn(), addEntry: vi.fn(), deleteEntry: vi.fn(), paymentPeople: vi.fn(),
+    whose: vi.fn(), choosePerson: vi.fn(), clearPerson: vi.fn(),
+  },
 }));
 const refreshed = vi.fn();
 vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
@@ -18,6 +21,9 @@ const unlink = vi.mocked(peopleApi.unlink);
 const addEntry = vi.mocked(peopleApi.addEntry);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const paymentPeople = vi.mocked(peopleApi.paymentPeople);
+const whose = vi.mocked(peopleApi.whose);
+const choosePerson = vi.mocked(peopleApi.choosePerson);
+const clearPerson = vi.mocked(peopleApi.clearPerson);
 
 function txn(overrides: Partial<Transaction> = {}): Transaction {
   return {
@@ -49,6 +55,9 @@ beforeEach(() => {
   addEntry.mockReset().mockResolvedValue({} as never);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   paymentPeople.mockReset().mockResolvedValue({ trackable: true, person: { personKey: 'vpa:friend.k', label: 'Friend K' }, answer: null });
+  whose.mockReset().mockResolvedValue([]);
+  choosePerson.mockReset().mockResolvedValue({} as never);
+  clearPerson.mockReset().mockResolvedValue({} as never);
   refreshed.mockReset();
 });
 
@@ -292,3 +301,77 @@ describe('paying back someone the user owes', () => {
   });
 });
 
+
+describe('PeopleModal: whose payment is this (Part 5)', () => {
+  const unclearRow = { trackable: false, person: null, answer: null, canChoosePerson: true, personChosen: false };
+
+  it('offers "Whose payment is this?" in place of the loan answers on an unclear payment', async () => {
+    paymentPeople.mockResolvedValue(unclearRow);
+    show(txn({ amount: 1000 }));
+    expect(await screen.findByRole('button', { name: 'Whose payment is this?' })).toBeInTheDocument();
+    expect(screen.getByText("Your bank didn't show who this was paid to. Say whose payment it is to keep track of a loan."))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lent' })).not.toBeInTheDocument();
+  });
+
+  it('picks one of the user\'s people', async () => {
+    paymentPeople.mockResolvedValue(unclearRow);
+    whose.mockResolvedValue([
+      { personKey: 'vpa:friend.k', label: 'Friend K', latest: '2026-10-02', typed: false },
+      { personKey: 'manual:1', label: 'Asha', latest: null, typed: true },
+    ]);
+    show(txn({ amount: 1000 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Whose payment is this?' }));
+    expect(await screen.findByText('Typed in by you')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Friend K/ }));
+    await waitFor(() => expect(choosePerson).toHaveBeenCalledWith('b-oct', { personKey: 'vpa:friend.k' }));
+    expect(refreshed).toHaveBeenCalled();
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('types in someone new, trimmed, and saves nothing for a blank name', async () => {
+    paymentPeople.mockResolvedValue(unclearRow);
+    show(txn({ amount: 1000 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Whose payment is this?' }));
+    await press('Someone new');
+    const field = screen.getByLabelText('Their name');
+    await userEvent.type(field, '   ');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.clear(field);
+    await userEvent.type(field, '  Asha R ');
+    await press('Save');
+    await waitFor(() => expect(choosePerson).toHaveBeenCalledWith('b-oct', { newName: 'Asha R' }));
+  });
+
+  it('once chosen, names the person with Change and Not their payment, and the loan answers come back', async () => {
+    paymentPeople.mockResolvedValue({
+      trackable: true, person: { personKey: 'manual:1', label: 'Asha' }, answer: null, canChoosePerson: true, personChosen: true,
+    });
+    show(txn({ amount: 1000 }));
+    expect(await screen.findByText("You said this was Asha's payment.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lent' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Whose payment is this?' })).not.toBeInTheDocument();
+    await press('Not their payment');
+    await waitFor(() => expect(clearPerson).toHaveBeenCalledWith('b-oct'));
+  });
+
+  it('says why when the server refuses to change it while a loan answer is on it', async () => {
+    paymentPeople.mockResolvedValue({
+      trackable: true, person: { personKey: 'manual:1', label: 'Asha' },
+      answer: { id: 'e1', personKey: 'manual:1', txnId: 'b-oct', direction: 'LENT', amount: 1000 },
+      canChoosePerson: true, personChosen: true,
+    });
+    clearPerson.mockRejectedValue(refused('This payment has a loan answer saved for that person. Undo it first, then change whose payment this is.'));
+    show(txn({ amount: 1000 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Not their payment' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Undo it first');
+  });
+
+  it('keeps today\'s wording, with no picker, for an older server', async () => {
+    paymentPeople.mockResolvedValue({ trackable: false, person: null, answer: null });
+    show(txn({ amount: 1000 }));
+    expect(await screen.findByText("Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Whose payment is this?' })).not.toBeInTheDocument();
+  });
+});

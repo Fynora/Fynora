@@ -161,6 +161,15 @@ class PaymentPeopleIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void thePersonPageIsAnchoredOnTheirOwnPayeesPayment_whenTheyHaveOne() {
+        Transaction own = txn(Transaction.Type.EXPENSE, 100, RAVI, today.minusDays(20));
+        Transaction chosen = unclear(Transaction.Type.EXPENSE, 1000);
+        choose(chosen, RAVI);
+
+        assertThat(people.person(userId, RAVI).paymentTxnId()).isEqualTo(own.getId());
+    }
+
+    @Test
     void twoPeopleCanShareAName() {
         String first = chooseNew(unclear(Transaction.Type.EXPENSE, 100), "Asha").person().personKey();
         String second = chooseNew(unclear(Transaction.Type.EXPENSE, 200), "Asha").person().personKey();

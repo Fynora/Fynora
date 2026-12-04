@@ -300,6 +300,76 @@
                 }
             }
         },
+        "/api/v1/people/transactions/{txnId}/person": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleChoosePerson",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChoosePersonRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePaymentPeopleDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleClearPerson",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePaymentPeopleDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/preferences": {
             "get": {
                 "tags": [
@@ -10998,6 +11068,47 @@
                 }
             }
         },
+        "/api/v1/people/transactions/{txnId}/whose": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleWhoseCandidates",
+                "parameters": [
+                    {
+                        "name": "txnId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "minLength": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListWhoseCandidate"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/suggestions": {
             "get": {
                 "tags": [
@@ -16803,6 +16914,120 @@
                     }
                 }
             },
+            "ChoosePersonRequest": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "newName": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    }
+                }
+            },
+            "ApiResponsePaymentPeopleDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PaymentPeopleDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "EntryDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": [
+                            "LENT",
+                            "PAID_BACK",
+                            "BORROWED",
+                            "REPAID",
+                            "CASH_SETTLED",
+                            "LET_GO"
+                        ]
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "lentEntryId": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            },
+            "PaymentPeopleDto": {
+                "type": "object",
+                "properties": {
+                    "trackable": {
+                        "type": "boolean"
+                    },
+                    "person": {
+                        "$ref": "#/components/schemas/PersonRefDto"
+                    },
+                    "answer": {
+                        "$ref": "#/components/schemas/EntryDto"
+                    },
+                    "shared": {
+                        "type": "number"
+                    },
+                    "owedToUser": {
+                        "type": "number"
+                    },
+                    "canChoosePerson": {
+                        "type": "boolean"
+                    },
+                    "personChosen": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PersonRefDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    }
+                }
+            },
             "PreferencesRequest": {
                 "type": "object",
                 "properties": {
@@ -16976,17 +17201,6 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
-                    }
-                }
-            },
-            "PersonRefDto": {
-                "type": "object",
-                "properties": {
-                    "personKey": {
-                        "type": "string"
-                    },
-                    "label": {
-                        "type": "string"
                     }
                 }
             },
@@ -21566,40 +21780,6 @@
                     }
                 }
             },
-            "EntryDto": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "personKey": {
-                        "type": "string"
-                    },
-                    "txnId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "direction": {
-                        "type": "string",
-                        "enum": [
-                            "LENT",
-                            "PAID_BACK",
-                            "BORROWED",
-                            "REPAID",
-                            "CASH_SETTLED",
-                            "LET_GO"
-                        ]
-                    },
-                    "amount": {
-                        "type": "number"
-                    },
-                    "lentEntryId": {
-                        "type": "string",
-                        "format": "uuid"
-                    }
-                }
-            },
             "JoinRequest": {
                 "type": "object",
                 "properties": {
@@ -21620,10 +21800,14 @@
                             "GOVERNMENT",
                             "UNKNOWN"
                         ]
+                    },
+                    "mainKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
                     }
                 },
                 "required": [
-                    "mainTxnId",
                     "txnId"
                 ]
             },
@@ -21736,10 +21920,14 @@
                     "mainTxnId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "mainKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
                     }
                 },
                 "required": [
-                    "mainTxnId",
                     "txnId"
                 ]
             },
@@ -29498,7 +29686,7 @@
                     }
                 }
             },
-            "ApiResponsePaymentPeopleDto": {
+            "ApiResponseListWhoseCandidate": {
                 "type": "object",
                 "properties": {
                     "success": {
@@ -29508,7 +29696,10 @@
                         "type": "string"
                     },
                     "data": {
-                        "$ref": "#/components/schemas/PaymentPeopleDto"
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WhoseCandidate"
+                        }
                     },
                     "timestamp": {
                         "type": "string",
@@ -29526,23 +29717,21 @@
                     }
                 }
             },
-            "PaymentPeopleDto": {
+            "WhoseCandidate": {
                 "type": "object",
                 "properties": {
-                    "trackable": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "latest": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "typed": {
                         "type": "boolean"
-                    },
-                    "person": {
-                        "$ref": "#/components/schemas/PersonRefDto"
-                    },
-                    "answer": {
-                        "$ref": "#/components/schemas/EntryDto"
-                    },
-                    "shared": {
-                        "type": "number"
-                    },
-                    "owedToUser": {
-                        "type": "number"
                     }
                 }
             },
@@ -30072,6 +30261,9 @@
                     "latest": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "mainKey": {
+                        "type": "string"
                     }
                 }
             },

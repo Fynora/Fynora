@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/transactions/{txnId}/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleChoosePerson"];
+        post?: never;
+        delete: operations["peopleClearPerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/preferences": {
         parameters: {
             query?: never;
@@ -4436,6 +4452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/transactions/{txnId}/whose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleWhoseCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/suggestions": {
         parameters: {
             query?: never;
@@ -7306,6 +7338,47 @@ export interface components {
             /** @enum {string} */
             type?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
         };
+        ChoosePersonRequest: {
+            personKey?: string;
+            newName?: string;
+        };
+        ApiResponsePaymentPeopleDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PaymentPeopleDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        EntryDto: {
+            /** Format: uuid */
+            id?: string;
+            personKey?: string;
+            /** Format: uuid */
+            txnId?: string;
+            /** @enum {string} */
+            direction?: "LENT" | "PAID_BACK" | "BORROWED" | "REPAID" | "CASH_SETTLED" | "LET_GO";
+            amount?: number;
+            /** Format: uuid */
+            lentEntryId?: string;
+        };
+        PaymentPeopleDto: {
+            trackable?: boolean;
+            person?: components["schemas"]["PersonRefDto"];
+            answer?: components["schemas"]["EntryDto"];
+            shared?: number;
+            owedToUser?: number;
+            canChoosePerson?: boolean;
+            personChosen?: boolean;
+        };
+        PersonRefDto: {
+            personKey?: string;
+            label?: string;
+        };
         PreferencesRequest: {
             ownUpiId?: string;
         };
@@ -7364,10 +7437,6 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
-        };
-        PersonRefDto: {
-            personKey?: string;
-            label?: string;
         };
         UpdatePreferenceRequest: {
             /** @enum {string} */
@@ -9017,25 +9086,14 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        EntryDto: {
-            /** Format: uuid */
-            id?: string;
-            personKey?: string;
-            /** Format: uuid */
-            txnId?: string;
-            /** @enum {string} */
-            direction?: "LENT" | "PAID_BACK" | "BORROWED" | "REPAID" | "CASH_SETTLED" | "LET_GO";
-            amount?: number;
-            /** Format: uuid */
-            lentEntryId?: string;
-        };
         JoinRequest: {
             /** Format: uuid */
             txnId: string;
             /** Format: uuid */
-            mainTxnId: string;
+            mainTxnId?: string;
             /** @enum {string} */
             whoType?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
+            mainKey?: string;
         };
         ApiResponseJoinDto: {
             success?: boolean;
@@ -9079,7 +9137,8 @@ export interface components {
             /** Format: uuid */
             txnId: string;
             /** Format: uuid */
-            mainTxnId: string;
+            mainTxnId?: string;
+            mainKey?: string;
         };
         ApiResponseJoinPreview: {
             success?: boolean;
@@ -11975,10 +12034,10 @@ export interface components {
             /** @enum {string} */
             relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
-        ApiResponsePaymentPeopleDto: {
+        ApiResponseListWhoseCandidate: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["PaymentPeopleDto"];
+            data?: components["schemas"]["WhoseCandidate"][];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -11987,12 +12046,12 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        PaymentPeopleDto: {
-            trackable?: boolean;
-            person?: components["schemas"]["PersonRefDto"];
-            answer?: components["schemas"]["EntryDto"];
-            shared?: number;
-            owedToUser?: number;
+        WhoseCandidate: {
+            personKey?: string;
+            label?: string;
+            /** Format: date */
+            latest?: string;
+            typed?: boolean;
         };
         ApiResponsePeopleSuggestionsResult: {
             success?: boolean;
@@ -12191,6 +12250,7 @@ export interface components {
             payments?: number;
             /** Format: date */
             latest?: string;
+            mainKey?: string;
         };
         ApiResponseChecklistResponse: {
             success?: boolean;
@@ -16709,6 +16769,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseCounterpartyAnswerResult"];
+                };
+            };
+        };
+    };
+    peopleChoosePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoosePersonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePaymentPeopleDto"];
+                };
+            };
+        };
+    };
+    peopleClearPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePaymentPeopleDto"];
                 };
             };
         };
@@ -24409,6 +24517,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePaymentPeopleDto"];
+                };
+            };
+        };
+    };
+    peopleWhoseCandidates: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                txnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListWhoseCandidate"];
                 };
             };
         };

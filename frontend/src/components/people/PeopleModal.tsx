@@ -6,6 +6,7 @@ import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, rupees, serverMessage } from '../../lib/people';
 import type { Transaction } from '../../types';
+import { WhosePicker } from './WhosePicker';
 
 interface Props {
   transaction: Transaction;
@@ -41,6 +42,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const inFlight = useRef(false);
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
@@ -119,12 +121,21 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
       : []),
     ...(person ? [{ label: `See ${person.label}`, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
+  // People spec Part 5: the user can say whose an unclear payment is (an older server can't).
+  const canChoose = row?.canChoosePerson === true;
+  const chosen = row?.personChosen === true;
   // Fynora can't tell who this was with: say so where the loan answers would be.
-  const unclear = row?.trackable === false
-    ? (fromPerson
-      ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
-      : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+  const unclear = row?.trackable === false && !chosen
+    ? (canChoose
+      ? (fromPerson
+        ? "Your bank didn't show who this came from. Say whose payment it is to keep track of a loan."
+        : "Your bank didn't show who this was paid to. Say whose payment it is to keep track of a loan.")
+      : (fromPerson
+        ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
+        : "Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
     : null;
+  const pick = (who: { personKey: string } | { newName: string }) =>
+    void save(() => peopleApi.choosePerson(t.id, who).then(() => setPicking(false)), 'Saved.');
   const sharedLine = !canAnswer ? null
     : part !== undefined ? `${rupees(shared)} of this is a share of a bill, so Paid back and Borrowed are for the other ${rupees(leftover)}.`
     : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'
@@ -196,7 +207,36 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
               </button>
             </div>
           )}
+          {chosen && person && (
+            <div className="flex items-center gap-3 mb-2">
+              <p className="flex-1 text-sm text-ink">{`You said this was ${person.label}'s payment.`}</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setPicking(true)}
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Change
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void save(() => peopleApi.clearPerson(t.id), 'Done. Fynora no longer says whose payment this is.')}
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Not their payment
+              </button>
+            </div>
+          )}
+          {picking ? (
+            <WhosePicker txnId={t.id} disabled={busy} onPick={pick} onClose={() => setPicking(false)} />
+          ) : (
           <div className="flex flex-wrap gap-2">
+            {canChoose && !chosen && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPicking(true)}>
+                Whose payment is this?
+              </Button>
+            )}
             {actions.map(({ label, go }) => (
               <Button
                 key={label}
@@ -209,6 +249,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
               </Button>
             ))}
           </div>
+          )}
           {unclear && <p className="text-xs text-muted mt-2">{unclear}</p>}
           {sharedLine && <p className="text-xs text-muted mt-2">{sharedLine}</p>}
           {saved && <p role="status" className="text-success text-xs mt-2">{saved}</p>}

@@ -944,9 +944,13 @@ public class PeopleService {
         if (!PersonKeys.isOnePerson(key)) return null;
         Set<UUID> live = accounts.findByUserId(userId).stream()
                 .map(com.finora.entity.Account::getId).collect(java.util.stream.Collectors.toSet());
+        // A payment under their own payee key first: the page's joins are read from it, and a payment the
+        // user said was theirs (Part 5) has no payee key to read them from.
         return paymentsOf(userId, key).stream()
                 .filter(t -> live.contains(t.getAccountId()))
-                .max(java.util.Comparator.comparing(Transaction::getTxnDate)).map(Transaction::getId).orElse(null);
+                .max(java.util.Comparator.comparing((Transaction t) -> CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()))
+                        .thenComparing(Transaction::getTxnDate))
+                .map(Transaction::getId).orElse(null);
     }
 
     /** Every payment read as {@code key}'s person: under any of their spellings, and the unclear
