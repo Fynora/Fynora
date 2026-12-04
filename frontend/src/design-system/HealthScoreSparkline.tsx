@@ -25,8 +25,24 @@ function splitIntoRuns(points: Point[]): Point[][] {
   return runs;
 }
 
+/** The runs the sparkline can draw: 2+ consecutive months. A lone month has no line to draw. */
+function drawableRuns(points: Point[]): Point[][] {
+  return splitIntoRuns(points).filter((run) => run.length >= 2);
+}
+
+/**
+ * True when the sparkline would draw at least one line. Callers gate the trend label on this, not
+ * on the point count: two months with a gap between them are two lone points and draw nothing, so
+ * a count check showed the label over an empty space. Same rule as mobile's hasDrawableTrend in
+ * mobile/src/components/dashboard/HealthSparkline.tsx.
+ */
+export function hasDrawableTrend(points: Point[]): boolean {
+  return drawableRuns(points).length > 0;
+}
+
 export function HealthScoreSparkline({ points }: { points: Point[] }) {
-  const runs = splitIntoRuns(points).filter((run) => run.length >= 2);
+  const runs = drawableRuns(points);
+  if (runs.length === 0) return null;
   const width = 200;
   const height = 40;
   const xFor = (i: number) => (points.length <= 1 ? 0 : (i / (points.length - 1)) * width);

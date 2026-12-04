@@ -8,7 +8,7 @@ import { GAUGE_SIZE, GAUGE_STROKE, gaugeArcPath } from '../../lib/heroGauge';
 import { heroTones } from '../../lib/heroTones';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import { useReduceTransparency } from '../../lib/useReduceTransparency';
-import { HealthSparkline } from './HealthSparkline';
+import { HealthSparkline, hasDrawableTrend } from './HealthSparkline';
 import { ProgressBar } from './ProgressBar';
 import { radius, shadows, spacing, typography, useTheme } from '../../theme';
 import type { HealthScorePoint } from '../../types';
@@ -204,7 +204,7 @@ export function HealthHero({
         </View>
       </View>
 
-      {healthSparkline.length >= 2 ? (
+      {hasDrawableTrend(healthSparkline) ? (
         <>
           <View style={[styles.divider, { backgroundColor: t.divider }]} />
           <View style={styles.trendRow}>
