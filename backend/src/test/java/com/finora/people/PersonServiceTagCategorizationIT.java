@@ -32,6 +32,7 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
     @Autowired private CategoryRuleRepository ruleRepository;
     @Autowired private com.finora.service.RuleEngineService rules;
     @Autowired private com.finora.service.UserMerchantCategoryResolutionService resolutions;
+    @Autowired private com.finora.repository.UserCounterpartyAnswerRepository answers;
 
     private UUID userId;
     private String key;
@@ -120,6 +121,23 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
         assertThat(staged(true).category()).isEqualTo("Dining");
         assertThat(live(Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
         assertThat(staged(true, Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
+    }
+
+    /** The customer said the payee is a business (as on a small shop paid to a personal UPI id): its
+     *  rows are typed BUSINESS, so its money in keeps the learned category, as a shop's refund does. */
+    @Test
+    void moneyInFromAPayeeTheCustomerCalledABusinessKeepsTheLearnedCategory() {
+        UUID groceries = categorization.resolveOrCreateCategory(userId, "Groceries").getId();
+        categorization.learn(userId, NARRATION, groceries);
+        com.finora.entity.UserCounterpartyAnswer answer = new com.finora.entity.UserCounterpartyAnswer();
+        answer.setUserId(userId);
+        answer.setCounterpartyKey(key);
+        answer.setCounterpartyType(com.finora.util.CounterpartyType.BUSINESS);
+        answers.save(answer);
+
+        assertThat(live(Transaction.Type.INCOME).category()).isEqualTo("Groceries");
+        assertThat(staged(true, Transaction.Type.INCOME).category()).isEqualTo("Groceries");
+        assertThat(staged(false, Transaction.Type.INCOME).category()).isEqualTo("Groceries");
     }
 
     /** A choice the user made for the person's money in is what their money in gets. */

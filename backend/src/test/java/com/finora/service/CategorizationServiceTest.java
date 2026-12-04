@@ -757,6 +757,81 @@ class CategorizationServiceTest {
         assertThat(suggestion.source()).isEqualTo("learned");
     }
 
+    private com.finora.repository.UserCounterpartyAnswerRepository answered(String key,
+                                                                          com.finora.util.CounterpartyType type) {
+        com.finora.entity.UserCounterpartyAnswer answer = new com.finora.entity.UserCounterpartyAnswer();
+        answer.setUserId(userId);
+        answer.setCounterpartyKey(key);
+        answer.setCounterpartyType(type);
+        var repository = mock(com.finora.repository.UserCounterpartyAnswerRepository.class);
+        when(repository.findByUserId(userId)).thenReturn(List.of(answer));
+        categorizationService.setCounterpartyAnswerRepository(repository);
+        return repository;
+    }
+
+    /** The customer said this payee is a business: the row is typed BUSINESS (Transaction.applyCounterpartyTyping),
+     *  so its money in keeps the learned category, as a shop's refund does. */
+    @Test
+    void suggest_moneyIn_fromAPayeeTheCustomerSaidIsABusiness_keepsTheLearnedCategory() {
+        String narration = "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234";
+        assertThat(com.finora.util.CounterpartyTyping.of(narration).type())
+                .as("precondition: the classifier reads a person").isEqualTo(com.finora.util.CounterpartyType.PERSON);
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning groceries = learnedPair(merchantId, "Groceries");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(groceries));
+        answered("vpa:sampleuser", com.finora.util.CounterpartyType.BUSINESS);
+
+        var suggestion = categorizationService.suggest(userId, narration, null, null, Transaction.Type.INCOME);
+
+        assertThat(suggestion.category()).isEqualTo("Groceries");
+        assertThat(suggestion.decisionSource()).isEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
+    }
+
+    /** The same answer, read from the index a staging pass built once, not once per row. */
+    @Test
+    void suggestReadOnly_moneyIn_fromAPayeeTheCustomerSaidIsABusiness_keepsTheLearnedCategory_fromTheIndex() {
+        String narration = "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234";
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolveReadOnly(eq(userId), anyString()))
+                .thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning groceries = learnedPair(merchantId, "Groceries");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(groceries));
+        var repository = answered("vpa:sampleuser", com.finora.util.CounterpartyType.BUSINESS);
+        when(fynCategorizationFallbackService.indexFor(userId)).thenReturn(com.finora.imports.ResolutionIndex.empty());
+        var index = categorizationService.resolutionIndexFor(userId);
+
+        var first = categorizationService.suggestReadOnly(List.of(), userId, narration, null, null, null,
+                Transaction.Type.INCOME, index);
+        var second = categorizationService.suggestReadOnly(List.of(), userId, narration, null, null, null,
+                Transaction.Type.INCOME, index);
+
+        assertThat(first.category()).isEqualTo("Groceries");
+        assertThat(second.category()).isEqualTo("Groceries");
+        verify(repository, times(1)).findByUserId(userId);
+    }
+
+    /** The customer said this payee is a person, though the narration reads as a business: their
+     *  money in is not filed by what was learned on money out. */
+    @Test
+    void suggest_moneyIn_fromAPayeeTheCustomerSaidIsAPerson_isNotFiledByTheLearnedCategory() {
+        String narration = "UPI-RAJESH KUMAR-sampleuser@ybl-HOUSE RENT-REF881234";
+        var typing = com.finora.util.CounterpartyTyping.of(narration);
+        assertThat(typing.type()).as("precondition: the classifier reads no person")
+                .isNotEqualTo(com.finora.util.CounterpartyType.PERSON);
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(sharedCorpusService.findTrustedSuggestion(any(), any(), any())).thenReturn(Optional.empty());
+        answered(typing.key(), com.finora.util.CounterpartyType.PERSON);
+
+        var suggestion = categorizationService.suggest(userId, narration, null, null, Transaction.Type.INCOME);
+
+        assertThat(suggestion.category()).isNotEqualTo("Dining");
+        assertThat(suggestion.decisionSource()).isNotEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
+    }
+
     /** Measured shapes of a person payment the classifier does not type PERSON: a spaced
      *  "UPI NAME number" narration (UNKNOWN) and one naming the payer's own bank
      *  (FINANCIAL_INSTITUTION). Both go to the model only with the names masked -- and the first,

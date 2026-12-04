@@ -125,6 +125,22 @@ public class CategorizationService {
     private final NarrationCategoryMemory narrationCategoryMemory;
     private final com.finora.people.PersonServiceTags personServiceTags;
 
+    /** The customer's "who is this?" answers; setter-injected so the tests that build this by hand
+     *  need no change. Null there: every payee is then typed from its narration alone. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+    /** Payee joins, through which a joined payee's answer is read (as Transaction typing reads it). */
+    private com.finora.people.PayeeJoinReader payeeJoinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPayeeJoinReader(com.finora.people.PayeeJoinReader reader) {
+        this.payeeJoinReader = reader;
+    }
+
     public CategorizationService(MerchantNormalizationEngine merchantNormalizationEngine,
                                   MerchantLearningService merchantLearningService,
                                   MerchantLearningEventPublisher learningEventPublisher,
@@ -190,7 +206,8 @@ public class CategorizationService {
     public com.finora.imports.ResolutionIndex resolutionIndexFor(UUID userId) {
         com.finora.imports.ResolutionIndex saved = fynCategorizationFallbackService.indexFor(userId);
         return (saved == null ? com.finora.imports.ResolutionIndex.empty() : saved)
-                .withServiceTags(personServiceTags.categoriesFor(userId));
+                .withServiceTags(personServiceTags.categoriesFor(userId))
+                .withCounterpartyAnswers(counterpartyAnswersFor(userId));
     }
 
     /** The names of every category the user has, loaded once -- see
@@ -271,7 +288,7 @@ public class CategorizationService {
         if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
         com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
-        boolean person = merchantId != null && isPersonWithDirection(typing, direction);
+        boolean person = merchantId != null && isPersonWithDirection(userId, typing, direction, null);
         if (person) {
             Optional<SavedCategory> chosen = !hasCounterpartyKey(typing.key()) ? Optional.empty()
                     : fynCategorizationFallbackService.suggestReadOnly(userId, typing.key(), direction)
@@ -456,7 +473,7 @@ public class CategorizationService {
         if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
         com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
-        boolean person = merchantId != null && isPersonWithDirection(typing, direction);
+        boolean person = merchantId != null && isPersonWithDirection(userId, typing, direction, resolutionIndex);
         if (person) {
             Optional<SavedCategory> chosen = !hasCounterpartyKey(typing.key()) ? Optional.empty()
                     : fynCategorizationFallbackService.suggestReadOnly(userId, typing.key(), direction, resolutionIndex)
@@ -840,10 +857,27 @@ public class CategorizationService {
      * gets the learned category: most of it was taught on money out, and some payees learned one
      * with no saved choice beside it (prod, 2026-12-04: 16 payees). Money in does not. A shop keeps
      * its learned category for both directions: its refund belongs with what was bought there.
+     *
+     * <p>Person or not is read as the row itself is typed ({@code Transaction.applyCounterpartyTyping}):
+     * the customer's own "who is this?" answer for the payee first, else the narration. A payee the
+     * customer called a business keeps its learned category both ways; one they called a person is
+     * read as a person even when the narration reads otherwise. {@code index} answers for a staging
+     * pass that loaded the answers once; without one, or one built without them, they are read live.
      */
-    private static boolean isPersonWithDirection(com.finora.util.CounterpartyTyping typing,
-                                                 Transaction.Type direction) {
-        return direction != null && typing.type() == com.finora.util.CounterpartyType.PERSON;
+    private boolean isPersonWithDirection(UUID userId, com.finora.util.CounterpartyTyping typing,
+                                          Transaction.Type direction, com.finora.imports.ResolutionIndex index) {
+        if (direction == null) return false;
+        com.finora.util.CounterpartyAnswers answers = index != null && index.counterpartyAnswers() != null
+                ? index.counterpartyAnswers() : counterpartyAnswersFor(userId);
+        return answers.forKey(typing.key()).orElse(typing.type()) == com.finora.util.CounterpartyType.PERSON;
+    }
+
+    /** The user's "who is this?" answers, read through their payee joins -- the same load
+     *  {@code ImportService} and {@code StatementRefreshService} type rows with. */
+    private com.finora.util.CounterpartyAnswers counterpartyAnswersFor(UUID userId) {
+        return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId),
+                        com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId));
     }
 
     /**
