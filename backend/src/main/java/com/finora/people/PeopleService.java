@@ -19,7 +19,6 @@ import com.finora.repository.TransactionRepository;
 import com.finora.transactions.TransactionDto;
 import com.finora.transactions.TransactionService;
 import com.finora.util.CounterpartyIdentity;
-import com.finora.util.PayeeLabel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,6 +60,9 @@ public class PeopleService {
     private final com.finora.repository.InsightAcknowledgementRepository acknowledgements;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.finora.repository.CategoryRuleRepository categoryRules;
+    private final PersonNames personNames;
+    private final PersonRelationshipFilingService relationshipFiling;
+    private final com.finora.service.AuditService audit;
 
     public PeopleService(ShareLinkRepository shareLinks, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
                          PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
@@ -68,7 +71,8 @@ public class PeopleService {
                          com.finora.repository.AccountRepository accounts, com.finora.repository.UserRepository users,
                          com.finora.repository.InsightAcknowledgementRepository acknowledgements,
                          org.springframework.jdbc.core.JdbcTemplate jdbc,
-                         com.finora.repository.CategoryRuleRepository categoryRules) {
+                         com.finora.repository.CategoryRuleRepository categoryRules, PersonNames personNames,
+                         PersonRelationshipFilingService relationshipFiling, com.finora.service.AuditService audit) {
         this.shareLinks = shareLinks;
         this.splitRules = splitRules;
         this.loanEntries = loanEntries;
@@ -83,6 +87,9 @@ public class PeopleService {
         this.acknowledgements = acknowledgements;
         this.jdbc = jdbc;
         this.categoryRules = categoryRules;
+        this.personNames = personNames;
+        this.relationshipFiling = relationshipFiling;
+        this.audit = audit;
     }
 
     /**
@@ -90,6 +97,47 @@ public class PeopleService {
      * user's balances or links and then writes from what it read: without this, two taps at once
      * ("Paid in cash" twice) both read the same open balance and settle it twice.
      */
+    /** Payee joins; setter-injected so nothing that builds this service changes. Unset reads none. */
+    private PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
+    /** The payees this user said are the same (payee joins design, section 6). */
+    private com.finora.util.PayeeJoins joins(UUID userId) {
+        return PayeeJoinReader.forUser(joinReader, userId);
+    }
+
+    /** "Whose payment is this?" answers (Part 5); setter-injected as the join reader is. */
+    private com.finora.repository.PaymentPersonRepository paymentPeople;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPaymentPeople(com.finora.repository.PaymentPersonRepository paymentPeople) {
+        this.paymentPeople = paymentPeople;
+    }
+
+    /** How this user's payments read as people: their joins and the persons they chose (Part 5). */
+    PersonKeys personKeys(UUID userId) {
+        return personKeys(userId, joins(userId));
+    }
+
+    private PersonKeys personKeys(UUID userId, com.finora.util.PayeeJoins joins) {
+        if (paymentPeople == null) return PersonKeys.of(joins, Map.of());
+        Map<UUID, String> chosen = new HashMap<>();
+        for (com.finora.entity.PaymentPerson p : paymentPeople.findByUserId(userId)) chosen.put(p.getTxnId(), p.getPersonKey());
+        return PersonKeys.of(joins, chosen);
+    }
+
+    /** Every key in each of {@code keys}' groups: what a saved key must be matched against. */
+    private static Set<String> withJoined(Set<String> keys, com.finora.util.PayeeJoins joins) {
+        if (joins.isEmpty()) return keys;
+        Set<String> out = new HashSet<>();
+        for (String k : keys) out.addAll(joins.keysOf(k));
+        return out;
+    }
+
     private void oneWriteAtATime(UUID userId) {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "people:" + userId);
     }
@@ -114,9 +162,12 @@ public class PeopleService {
         acknowledgements.findByUserId(userId).forEach(a -> acked.add(a.getKind() + "|" + a.getItemKey()));
         LocalDate today = LocalDate.now(com.finora.util.UserZone.of(
                 users.findById(userId).map(com.finora.entity.User::getTimezone).orElse(null)));
-        return PeopleSuggestions.build(new PeopleSuggestions.Input(ledgers.forUser(userId), rows, categoryNames, acked,
+        com.finora.util.PayeeJoins joins = joins(userId);
+        return PeopleSuggestions.build(new PeopleSuggestions.Input(ledgers.forUser(userId, joins), rows, categoryNames, acked,
                 familyKeys(userId), splitRules.findByUserId(userId), loanEntries.findByUserId(userId),
-                ledgers.repaymentSenderKeys(userId), today, ledgers.senderKeysWithAKind(userId), also));
+                withJoined(ledgers.repaymentSenderKeys(userId), joins), today,
+                withJoined(ledgers.senderKeysWithAKind(userId), joins), also,
+                personNames.namesFor(userId)));
     }
 
     // ---- shares ----
@@ -153,8 +204,24 @@ public class PeopleService {
         if (amount.signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_LEFT);
         // One statement, so a double tap cannot race into the (credit, bill) unique key.
         shareLinks.upsert(userId, credit.getId(), bill.getId(), amount);
-        return new PeopleDtos.ShareDto(credit.getId(), bill.getId(), PayeeLabel.of(credit, "Unknown"),
+        return new PeopleDtos.ShareDto(credit.getId(), bill.getId(), PersonNames.label(credit, personNames.namesFor(userId)),
                 credit.getTxnDate(), amount, false);
+    }
+
+    /**
+     * People spec Part 11: several credits to one bill, in the order given, each as much as fits after
+     * the ones before it. All or none: one refusal (nothing left, not plain, not the user's) rolls
+     * every link of the call back, and any paid-back answer a link replaced with it.
+     */
+    @Transactional
+    public List<PeopleDtos.ShareDto> linkAll(UUID userId, PeopleDtos.LinkSharesRequest req) {
+        oneWriteAtATime(userId);
+        List<PeopleDtos.ShareDto> linked = new ArrayList<>();
+        // A credit given twice is linked once: a second link of the same pair would only replace the first.
+        for (UUID creditId : new LinkedHashSet<>(req.creditIds())) {
+            linked.add(link(userId, new PeopleDtos.LinkShareRequest(creditId, req.billId(), null)));
+        }
+        return linked;
     }
 
     @Transactional
@@ -191,9 +258,17 @@ public class PeopleService {
         owned(userId, billId);
         List<PeopleLedger.Share> shares = ledgers.forUser(userId).sharesOf(billId);
         Map<UUID, Transaction> credits = byId(shares.stream().map(PeopleLedger.Share::creditId).toList());
+        Map<String, String> names = personNames.namesFor(userId);
+        // A credit the user said was someone's (Part 5) is named as that person.
+        PersonKeys keys = personKeys(userId);
+        Set<String> chosenPeople = new HashSet<>();
+        credits.values().forEach(c -> { if (keys.chosen(c)) chosenPeople.add(keys.personOf(c)); });
+        Map<String, String> chosenLabels = chosenPeople.isEmpty() ? Map.of() : labels(userId, chosenPeople);
         return shares.stream().map(s -> {
             Transaction c = credits.get(s.creditId());
-            return new PeopleDtos.ShareDto(s.creditId(), billId, c == null ? "Unknown" : PayeeLabel.of(c, "Unknown"),
+            String label = c != null && keys.chosen(c) && chosenLabels.containsKey(keys.personOf(c))
+                    ? chosenLabels.get(keys.personOf(c)) : PersonNames.label(c, names);
+            return new PeopleDtos.ShareDto(s.creditId(), billId, label,
                     c == null ? null : c.getTxnDate(), s.amount(), s.fromRule());
         }).toList();
     }
@@ -220,7 +295,8 @@ public class PeopleService {
         Transaction lent = owned(userId, req.lentTxnId());
         if (!PeopleLedger.isPlain(lent)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
         if (!PeopleLedger.isBill(lent)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
-        if (lent.getCounterpartyKey() == null || !lent.getCounterpartyKey().equals(t.getCounterpartyKey())) {
+        PersonKeys keys = personKeys(userId);
+        if (!keys.hasPerson(lent) || !keys.hasPerson(t) || !keys.personOf(lent).equals(keys.personOf(t))) {
             throw new ApiException(ErrorCode.PEOPLE_NOT_THE_SAME_PERSON);
         }
         // Asked about while neither had an answer; one was answered another way since (another tab, the
@@ -252,8 +328,9 @@ public class PeopleService {
             case CASH_SETTLED, LET_GO -> false;
         };
         if (!fits) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
-        String person = t.getCounterpartyKey();
-        if (!CounterpartyIdentity.identifiesOnePayee(person)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        // The person the user chose for an unclear payment (Part 5), else the payment's own payee.
+        String person = personKeys(userId).keyOf(t);
+        if (!PersonKeys.isOnePerson(person)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
         // One answer per payment. A bill other people paid shares of is not a loan; a credit's
         // share links give way to the new answer; any earlier answer on this payment is replaced.
         if (out && !shareLinks.findByUserIdAndBillTxnId(userId, t.getId()).isEmpty()) {
@@ -320,19 +397,25 @@ public class PeopleService {
     @Transactional
     public void settle(UUID userId, PeopleDtos.SettleRequest req) {
         oneWriteAtATime(userId);
-        PeopleLedger.Balance balance = ledgers.forUser(userId).balances().get(req.personKey());
+        com.finora.util.PayeeJoins joins = joins(userId);
+        // A joined person is settled as one, on the group's main key (payee joins design, section 8).
+        String person = joins.mainOf(req.personKey());
+        PeopleLedger.Balance balance = ledgers.forUser(userId, joins).balances().get(person);
         if (balance == null || balance.owedToUser().signum() == 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
         BigDecimal open = balance.owedToUser();
         if (req.how() == PeopleDtos.SettleHow.CASH) {
             // Either side (spec Part 3): what they owe, or what the user owes them, paid in cash.
-            LoanEntry cash = new LoanEntry(userId, req.personKey(), null, LoanEntry.Direction.CASH_SETTLED, open.abs());
+            LoanEntry cash = new LoanEntry(userId, person, null, LoanEntry.Direction.CASH_SETTLED, open.abs());
             cash.setCashFromUser(open.signum() < 0);
             loanEntries.save(cash);
             return;
         }
         // "They let it go" for what the user owes is not offered (D2).
         if (open.signum() < 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
-        List<LoanEntry> entries = loanEntries.findByUserIdAndPersonKey(userId, req.personKey());
+        List<LoanEntry> entries = entriesOf(userId, person, joins);
+        // A let-go on a payment stays with the key that payment's loan is under.
+        Map<UUID, String> lentUnder = new HashMap<>();
+        for (LoanEntry e : entries) if (e.getDirection() == LoanEntry.Direction.LENT) lentUnder.put(e.getTxnId(), e.getPersonKey());
         Map<UUID, BigDecimal> alreadyGone = new HashMap<>();
         for (LoanEntry e : entries) {
             if (e.getDirection() == LoanEntry.Direction.LET_GO && e.getTxnId() != null) {
@@ -356,14 +439,22 @@ public class PeopleService {
             Transaction.CategoryChoice before = Transaction.CategoryChoice.of(debit);
             TransactionDto gift = transactionService.updateCategory(userId, debit.getId(), GIFTS_CATEGORY,
                     TransactionDto.CategoryScope.ONLY_THIS);
-            LoanEntry letGo = new LoanEntry(userId, req.personKey(), debit.getId(), LoanEntry.Direction.LET_GO, gone);
+            LoanEntry letGo = new LoanEntry(userId, lentUnder.getOrDefault(debit.getId(), person), debit.getId(),
+                    LoanEntry.Direction.LET_GO, gone);
             letGo.keepCategoryBeforeLetGo(before, gift.categoryId());
             loanEntries.save(letGo);
             open = open.subtract(gone);
         }
         if (open.signum() > 0) {
-            loanEntries.save(new LoanEntry(userId, req.personKey(), null, LoanEntry.Direction.LET_GO, open));
+            loanEntries.save(new LoanEntry(userId, person, null, LoanEntry.Direction.LET_GO, open));
         }
+    }
+
+    /** Every loan line of a person, under any key joined to them. */
+    private List<LoanEntry> entriesOf(UUID userId, String person, com.finora.util.PayeeJoins joins) {
+        List<LoanEntry> out = new ArrayList<>();
+        for (String k : joins.keysOf(person)) out.addAll(loanEntries.findByUserIdAndPersonKey(userId, k));
+        return out;
     }
 
     // ---- split rules ----
@@ -381,10 +472,11 @@ public class PeopleService {
         String payee = CounterpartyIdentity.identifiesOnePayee(bill.getCounterpartyKey()) ? bill.getCounterpartyKey() : null;
         String merchant = payee == null && bill.getMerchant() != null && !bill.getMerchant().isBlank() ? bill.getMerchant() : null;
         if (payee == null && merchant == null) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        com.finora.util.PayeeJoins joins = joins(userId);
         SplitRule rule = splitRules.findByUserId(userId).stream()
-                .filter(r -> r.isActive() && r.getSenderKey().equals(credit.getCounterpartyKey())
+                .filter(r -> r.isActive() && joins.same(r.getSenderKey(), credit.getCounterpartyKey())
                         && r.getBillCategoryId().equals(bill.getCategoryId())
-                        && java.util.Objects.equals(r.getBillPayeeKey(), payee)
+                        && (java.util.Objects.equals(r.getBillPayeeKey(), payee) || joins.same(r.getBillPayeeKey(), payee))
                         && java.util.Objects.equals(r.getBillMerchant(), merchant))
                 .findFirst()
                 .orElseGet(() -> splitRules.save(new SplitRule(userId, credit.getCounterpartyKey(), bill.getCategoryId(), payee, merchant)));
@@ -408,28 +500,33 @@ public class PeopleService {
         Map<String, PeopleLedger.Balance> balances = ledgers.forUser(userId).balances();
         if (balances.isEmpty()) return List.of();
         Set<String> family = familyKeys(userId);
+        Map<String, PersonRelationship> tags = relationships(userId);
         Map<String, String> labels = labels(userId, balances.keySet());
         return balances.values().stream()
                 .sorted(Comparator.comparing(PeopleLedger.Balance::owedToUser).reversed())
                 .map(b -> new PeopleDtos.PersonDto(b.personKey(), labels.getOrDefault(b.personKey(), "Unknown"),
-                        b.owedToUser(), b.since(), family.contains(b.personKey())))
+                        b.owedToUser(), b.since(), family.contains(b.personKey()), tags.get(b.personKey())))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public PeopleDtos.PersonRefDto personOf(UUID userId, UUID txnId) {
         Transaction t = owned(userId, txnId);
-        String key = t.getCounterpartyKey();
-        if (!CounterpartyIdentity.identifiesOnePayee(key)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        PersonKeys keys = personKeys(userId);
+        if (!keys.hasPerson(t)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        String key = keys.personOf(t);
         return new PeopleDtos.PersonRefDto(key, labels(userId, Set.of(key)).getOrDefault(key, "Unknown"));
     }
 
     @Transactional(readOnly = true)
-    public PeopleDtos.PersonDetailDto person(UUID userId, String personKey) {
-        PeopleLedger ledger = ledgers.forUser(userId);
+    public PeopleDtos.PersonDetailDto person(UUID userId, String key) {
+        com.finora.util.PayeeJoins joins = joins(userId);
+        // Any spelling opens the person it was joined to: an old link or an older app keeps working.
+        String personKey = joins.mainOf(key);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
         PeopleLedger.Balance balance = ledger.balances().get(personKey);
         List<PeopleDtos.TimelineItem> timeline = new ArrayList<>();
-        List<LoanEntry> entries = loanEntries.findByUserIdAndPersonKey(userId, personKey);
+        List<LoanEntry> entries = entriesOf(userId, personKey, joins);
         Map<UUID, Transaction> rows = byId(entries.stream().map(LoanEntry::getTxnId).filter(java.util.Objects::nonNull).toList());
         java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
         for (LoanEntry e : entries) {
@@ -441,18 +538,41 @@ public class PeopleService {
             timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId(), e.getId()));
         }
         Map<UUID, Transaction> credits = byId(ledger.allShares().stream().map(PeopleLedger.Share::creditId).toList());
+        PersonKeys keys = personKeys(userId, joins);
         for (PeopleLedger.Share s : ledger.allShares()) {
             Transaction c = credits.get(s.creditId());
-            if (c != null && personKey.equals(c.getCounterpartyKey())) {
+            if (c != null && keys.hasPerson(c) && personKey.equals(keys.personOf(c))) {
                 timeline.add(new PeopleDtos.TimelineItem(c.getTxnDate(), "SHARE", s.amount(), c.getId(), null));
             }
         }
         timeline.sort(Comparator.comparing(PeopleDtos.TimelineItem::date));
         List<PeopleDtos.SplitRuleDto> rules = splitRules.findByUserId(userId).stream()
-                .filter(r -> r.isActive() && r.getSenderKey().equals(personKey)).map(this::ruleDto).toList();
+                .filter(r -> r.isActive() && joins.same(r.getSenderKey(), personKey)).map(this::ruleDto).toList();
         return new PeopleDtos.PersonDetailDto(personKey, labels(userId, Set.of(personKey)).getOrDefault(personKey, "Unknown"),
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
-                familyKeys(userId).contains(personKey), timeline, rules);
+                familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null,
+                newestPayment(userId, personKey), openItems(ledger, personKey), relationshipOf(userId, personKey));
+    }
+
+    /** The longest note a summary line carries: past it, the note is cut and ends in an ellipsis. */
+    static final int SUMMARY_NOTE_MAX = 40;
+
+    private List<PeopleDtos.OpenItemDto> openItems(PeopleLedger ledger, String personKey) {
+        List<PeopleLedger.OpenItem> open = ledger.openItems(personKey);
+        Map<UUID, Transaction> rows = byId(open.stream().map(PeopleLedger.OpenItem::txnId).filter(java.util.Objects::nonNull).toList());
+        return open.stream().map(i -> {
+            Transaction t = i.txnId() == null ? null : rows.get(i.txnId());
+            return new PeopleDtos.OpenItemDto(i.date(), i.left(), i.original(), i.kind(), summaryNote(t == null ? null : t.getNotes()));
+        }).toList();
+    }
+
+    /** A note as a summary line says it: its first line, spaces collapsed, at most {@link #SUMMARY_NOTE_MAX}
+     *  characters; null when there is nothing to say. */
+    static String summaryNote(String notes) {
+        if (notes == null) return null;
+        String line = notes.strip().split("\\R", 2)[0].replaceAll("\\s+", " ").strip();
+        if (line.isEmpty()) return null;
+        return line.length() <= SUMMARY_NOTE_MAX ? line : line.substring(0, SUMMARY_NOTE_MAX - 1).stripTrailing() + "…";
     }
 
     /** A payment's row: whether its person can be tracked, who, and the loan answer already on it. A
@@ -460,8 +580,14 @@ public class PeopleService {
     @Transactional(readOnly = true)
     public PeopleDtos.PaymentPeopleDto paymentPeople(UUID userId, UUID txnId) {
         Transaction t = owned(userId, txnId);
-        String key = t.getCounterpartyKey();
-        boolean trackable = PeopleLedger.isPlain(t) && CounterpartyIdentity.identifiesOnePayee(key);
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PersonKeys keys = personKeys(userId, joins);
+        boolean plain = PeopleLedger.isPlain(t);
+        boolean trackable = plain && keys.hasPerson(t);
+        // Part 5: an unclear payment can be said to be one person's; a clear one never needs it, unless
+        // it was chosen while unclear (a later key rule made it clear): that choice can still be undone.
+        boolean canChoose = plain && (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()) || keys.chosen(t));
+        String key = keys.personOf(t);
         PeopleDtos.PersonRefDto person = trackable
                 ? new PeopleDtos.PersonRefDto(key, labels(userId, Set.of(key)).getOrDefault(key, "Unknown"))
                 : null;
@@ -469,25 +595,144 @@ public class PeopleService {
         // at all once the payment no longer fits it (a lent payment edited into money in).
         LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
                 .filter(e -> ANSWERS.contains(e.getDirection())).findFirst().orElse(null);
-        PeopleLedger ledger = ledgers.forUser(userId);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
         BigDecimal shared = PeopleLedger.isCredit(t) ? ledger.sharedFromCredit(t.getId()) : BigDecimal.ZERO;
         PeopleLedger.Balance balance = trackable ? ledger.balances().get(key) : null;
         BigDecimal amount = entry == null ? null : PeopleLedger.entryAmount(entry, t, shared);
         PeopleDtos.EntryDto answer = amount == null ? null
                 : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount, null);
         return new PeopleDtos.PaymentPeopleDto(trackable, person, answer, shared,
-                balance == null ? BigDecimal.ZERO : balance.owedToUser());
+                balance == null ? BigDecimal.ZERO : balance.owedToUser(), canChoose, keys.chosen(t));
+    }
+
+    // ---- whose payment is this (Part 5) ----
+
+    /** At most this many people in the "Whose payment is this?" list. */
+    static final int MAX_WHOSE_CANDIDATES = 50;
+
+    /**
+     * The people an unclear payment can be said to be: everyone the user has as a person (a payee Fynora
+     * or the user reads as a person, anyone named, tagged or with money open), one per joined person,
+     * plus people typed in by name; newest payment first, typed-in people with none last. {@code q}
+     * narrows by name, ignoring case, and anyone named exactly {@code q} comes first.
+     */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.WhoseCandidate> whoseCandidates(UUID userId, UUID txnId, String q) {
+        Transaction payment = owned(userId, txnId);
+        if (!PeopleLedger.isPlain(payment) || CounterpartyIdentity.identifiesOnePayee(payment.getCounterpartyKey())) return List.of();
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PersonKeys keys = personKeys(userId, joins);
+        Set<String> people = new HashSet<>();
+        for (PersonSetting ps : personSettings.findByUserId(userId)) {
+            if (PersonKeys.isOnePerson(ps.getPersonKey())) people.add(joins.mainOf(ps.getPersonKey()));
+        }
+        people.addAll(ledgers.forUser(userId, joins).balances().keySet());
+        Set<UUID> live = accounts.findByUserId(userId).stream()
+                .map(com.finora.entity.Account::getId).collect(java.util.stream.Collectors.toSet());
+        Map<String, LocalDate> latest = new HashMap<>();
+        for (Transaction t : transactions.findByUserIdAndAccountIdIn(userId, live)) {
+            if (!keys.hasPerson(t) || t.getTxnDate() == null) continue;
+            String person = keys.personOf(t);
+            boolean isPerson = keys.chosen(t) || t.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON
+                    || joins.joinedType(t.getCounterpartyKey()).orElse(null) == com.finora.util.CounterpartyType.PERSON;
+            if (isPerson) people.add(person);
+            latest.merge(person, t.getTxnDate(), (a, b) -> a.isAfter(b) ? a : b);
+        }
+        people.removeIf(k -> !PersonKeys.isOnePerson(k));
+        Map<String, String> labels = labels(userId, people);
+        String needle = q == null || q.isBlank() ? null : q.strip().toLowerCase(java.util.Locale.ROOT);
+        List<PeopleDtos.WhoseCandidate> out = new ArrayList<>();
+        for (String person : people) {
+            String label = labels.get(person);
+            if (label == null) continue;
+            if (needle != null && !label.toLowerCase(java.util.Locale.ROOT).contains(needle)) continue;
+            out.add(new PeopleDtos.WhoseCandidate(person, label, latest.get(person), PersonKeys.isTyped(person)));
+        }
+        // A name typed in full comes first, so the cap never hides the person it names: the apps check a
+        // name typed under "Someone new" against this list ("You already have …").
+        out.sort(Comparator.comparing((PeopleDtos.WhoseCandidate w) -> !w.label().toLowerCase(java.util.Locale.ROOT).equals(needle))
+                .thenComparing(PeopleDtos.WhoseCandidate::latest, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(PeopleDtos.WhoseCandidate::label).thenComparing(PeopleDtos.WhoseCandidate::personKey));
+        return out.size() > MAX_WHOSE_CANDIDATES ? out.subList(0, MAX_WHOSE_CANDIDATES) : out;
+    }
+
+    /**
+     * "Whose payment is this?": the user says an unclear payment was one person's, an existing one or
+     * someone new typed in by name. Refused on a clear payment (its payee says who), on a transfer, and
+     * while a loan answer saved for the person it was is on it.
+     */
+    @Transactional
+    public PeopleDtos.PaymentPeopleDto choosePerson(UUID userId, UUID txnId, PeopleDtos.ChoosePersonRequest req) {
+        oneWriteAtATime(userId);
+        Transaction t = owned(userId, txnId);
+        java.util.Optional<com.finora.entity.PaymentPerson> existing = paymentPeople.findByUserIdAndTxnId(userId, t.getId());
+        // Changing an earlier choice is fine even after a key rule made the payment clear.
+        if (existing.isEmpty()) requireChoosable(t);
+        else if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
+        com.finora.util.PayeeJoins joins = joins(userId);
+        String personKey;
+        if (req.newName() != null) {
+            if (req.personKey() != null) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+            String name = PersonNames.trimmed(req.newName());
+            if (name == null || name.length() > 60 || !PersonNames.allowed(name)) throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
+            requireNoAnswer(userId, t, null);
+            personKey = PersonKeys.TYPED_PREFIX + UUID.randomUUID();
+            personSettings.upsertDisplayName(userId, personKey, name);
+        } else {
+            if (req.personKey() == null || !PersonKeys.isOnePerson(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+            personKey = joins.mainOf(req.personKey());
+            if (!knownPerson(userId, personKey, joins)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+            requireNoAnswer(userId, t, personKey);
+        }
+        com.finora.entity.PaymentPerson row = existing.orElseGet(() -> new com.finora.entity.PaymentPerson(userId, t.getId(), null));
+        row.setPersonKey(personKey);
+        paymentPeople.save(row);
+        audit.record(userId, "PAYMENT_PERSON_CHOSEN", "Transaction", t.getId(),
+                Map.<String, Object>of("typedIn", PersonKeys.isTyped(personKey), "newName", req.newName() != null));
+        return paymentPeople(userId, txnId);
+    }
+
+    /** "Not their payment": the payment is unclear again. Refused while a loan answer is on it. */
+    @Transactional
+    public PeopleDtos.PaymentPeopleDto clearPerson(UUID userId, UUID txnId) {
+        oneWriteAtATime(userId);
+        Transaction t = owned(userId, txnId);
+        paymentPeople.findByUserIdAndTxnId(userId, t.getId()).ifPresent(row -> {
+            requireNoAnswer(userId, t, null);
+            paymentPeople.delete(row);
+            audit.record(userId, "PAYMENT_PERSON_CLEARED", "Transaction", t.getId());
+        });
+        return paymentPeople(userId, txnId);
+    }
+
+    private static void requireChoosable(Transaction t) {
+        if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
+        if (CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) throw new ApiException(ErrorCode.PEOPLE_PAYEE_IS_CLEAR);
+    }
+
+    /** A loan answer on the payment was saved under the person it was: changing who would leave it with
+     *  them. {@code keeping}: the person being chosen; choosing the same one again changes nothing. */
+    private void requireNoAnswer(UUID userId, Transaction t, String keeping) {
+        boolean answered = !loanEntries.findByUserIdAndTxnId(userId, t.getId()).isEmpty();
+        if (!answered) return;
+        if (keeping != null && keeping.equals(personKeys(userId).personOf(t))) return;
+        throw new ApiException(ErrorCode.PEOPLE_PERSON_HAS_ANSWER);
+    }
+
+    /** One of the user's own people: a typed-in person they made, or a payee on one of their payments. */
+    private boolean knownPerson(UUID userId, String personKey, com.finora.util.PayeeJoins joins) {
+        if (PersonKeys.isTyped(personKey)) {
+            return personSettings.findByUserIdAndPersonKey(userId, personKey).map(ps -> ps.getDisplayName() != null).orElse(false);
+        }
+        return !transactions.findByUserIdAndCounterpartyKeyIn(userId, joins.keysOf(personKey)).isEmpty();
     }
 
     /** At most this many ids per call: one screenful of a picker's list. */
     static final int MAX_LINKABLE_IDS = 100;
 
-    /**
-     * Of these payments, the ones a share link can still take, with what is left of each -- the same
-     * limits {@link #link} applies, so a picker never lists one the link would refuse: a bill with a
-     * loan answer (PEOPLE_ALREADY_LENT), and a bill or a credit with nothing left
-     * (PEOPLE_NOTHING_LEFT). Another user's ids, and transfers, refunds and reversals, are left out.
-     */
+    /** At most this many credits in one batch link: the picker lists at most 50 payments. */
+    static final int MAX_SHARES_AT_ONCE = 50;
+
     /** The people answers a raw sum of rows must take out to match Reports (see the DTO). */
     @Transactional(readOnly = true)
     public PeopleDtos.SpendingAdjustmentsDto spendingAdjustments(UUID userId) {
@@ -495,6 +740,12 @@ public class PeopleService {
         return new PeopleDtos.SpendingAdjustmentsDto(ledger.droppedIds(), ledger.sharedByBillId());
     }
 
+    /**
+     * Of these payments, the ones a share link can still take, with what is left of each -- the same
+     * limits {@link #link} applies, so a picker never lists one the link would refuse: a bill with a
+     * loan answer (PEOPLE_ALREADY_LENT), and a bill or a credit with nothing left
+     * (PEOPLE_NOTHING_LEFT). Another user's ids, and transfers, refunds and reversals, are left out.
+     */
     @Transactional(readOnly = true)
     public List<PeopleDtos.LinkableDto> linkable(UUID userId, List<UUID> ids) {
         List<UUID> asked = ids.stream().distinct().limit(MAX_LINKABLE_IDS).toList();
@@ -525,9 +776,129 @@ public class PeopleService {
             LoanEntry.Direction.LENT, LoanEntry.Direction.PAID_BACK, LoanEntry.Direction.BORROWED, LoanEntry.Direction.REPAID);
 
     @Transactional
-    public void setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
+    public PeopleDtos.PersonSettingsResponse setPersonSettings(UUID userId, PeopleDtos.PersonSettingsRequest req) {
         oneWriteAtATime(userId);
-        personSettings.upsert(userId, req.personKey(), req.family());
+        if (req.relationship() != null) {
+            if (!PersonKeys.isOnePerson(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+            PersonRelationship previous = relationshipOf(userId, req.personKey());
+            setRelationship(userId, req.personKey(), req.relationship());
+            PersonRelationshipFilingService.Filed filed = relationshipFiling.file(userId, req.personKey(), req.relationship());
+            // No person key, name or amount: the tags and a count only.
+            Map<String, Object> details = new HashMap<>();
+            details.put("relationship", req.relationship().name());
+            details.put("previousRelationship", previous == null ? "NONE" : previous.name());
+            details.put("filed", filed.count());
+            audit.record(userId, "PERSON_RELATIONSHIP_SET", "PersonSetting", null, details);
+            return new PeopleDtos.PersonSettingsResponse(filed.count(), filed.undoId());
+        } else if (Boolean.TRUE.equals(req.clearRelationship())) {
+            setRelationship(userId, req.personKey(), null);
+        } else if (req.family() != null) {
+            // The Family switch as apps sent it before tags (design §5.3).
+            PersonRelationship current = relationshipOf(userId, req.personKey());
+            if (req.family()) {
+                setRelationship(userId, req.personKey(),
+                        current != null && current.family() ? current : PersonRelationship.RELATIVE);
+            } else if (current != null && current.family()) {
+                setRelationship(userId, req.personKey(), null);
+            } else if (current == null) {
+                for (String k : joins(userId).keysOf(req.personKey())) personSettings.upsert(userId, k, false);
+            }
+        } else {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
+        return PeopleDtos.PersonSettingsResponse.NOTHING_FILED;
+    }
+
+    /** What saving {@code tag} on this person would re-file. Read-only. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.RelationshipPreviewDto relationshipPreview(UUID userId, String personKey, PersonRelationship tag) {
+        if (!PersonKeys.isOnePerson(personKey)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        return relationshipFiling.preview(userId, personKey, tag);
+    }
+
+    /**
+     * The snackbar's Undo after saving a tag (spec §5.4): puts back the payments that save filed and
+     * the tag the person had before, family kept in step, without filing anything again.
+     */
+    @Transactional
+    public PeopleDtos.RelationshipUndoDto undoRelationship(UUID userId, PeopleDtos.RelationshipUndoRequest req) {
+        if (!PersonKeys.isOnePerson(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        oneWriteAtATime(userId);
+        // A stale Undo (the tag changed again since that save) would put back rows the later tag
+        // moved and wipe the later tag: it does nothing instead. The tag the save set says so even
+        // when the save filed nothing or this Undo was already used (no records left to ask).
+        PersonRelationship current = relationshipOf(userId, req.personKey());
+        java.util.Optional<String> undone = relationshipFiling.tagOfSave(userId, req.personKey(), req.undoId());
+        if (current != req.relationship() || (undone.isPresent() && !undone.get().equals(current.name()))) {
+            return new PeopleDtos.RelationshipUndoDto(0);
+        }
+        int restored = relationshipFiling.undo(userId, req.personKey(), req.undoId());
+        setRelationship(userId, req.personKey(), req.previousRelationship());
+        Map<String, Object> details = new HashMap<>();
+        details.put("relationship", req.previousRelationship() == null ? "NONE" : req.previousRelationship().name());
+        details.put("restored", restored);
+        audit.record(userId, "PERSON_RELATIONSHIP_UNDONE", "PersonSetting", null, details);
+        return new PeopleDtos.RelationshipUndoDto(restored);
+    }
+
+    /** A joined person is one person: the tag is set for every spelling of them, as the Family
+     *  switch is, so categorising any spelling's payment finds it. */
+    private void setRelationship(UUID userId, String personKey, PersonRelationship tag) {
+        for (String k : joins(userId).keysOf(personKey)) {
+            personSettings.upsertRelationship(userId, k, tag == null ? null : tag.name(), tag != null && tag.family());
+        }
+    }
+
+    /** The tag on one person, the group's main spelling first; null for none. */
+    PersonRelationship relationshipOf(UUID userId, String personKey) {
+        for (String k : joins(userId).keysOf(personKey)) {
+            PersonRelationship r = personSettings.findByUserIdAndPersonKey(userId, k)
+                    .map(s -> PersonRelationship.ofStored(s.getRelationship())).orElse(null);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    /** Each tagged person's tag, under every spelling of a joined person (the main spelling's tag
+     *  first, as {@link #relationshipOf}). */
+    private Map<String, PersonRelationship> relationships(UUID userId) {
+        Map<String, PersonRelationship> own = new HashMap<>();
+        for (PersonSetting s : personSettings.findByUserId(userId)) {
+            PersonRelationship r = PersonRelationship.ofStored(s.getRelationship());
+            if (r != null) own.put(s.getPersonKey(), r);
+        }
+        com.finora.util.PayeeJoins joins = joins(userId);
+        if (joins.isEmpty()) return own;
+        Map<String, PersonRelationship> out = new HashMap<>(own);
+        for (String tagged : own.keySet()) {
+            Set<String> group = joins.keysOf(tagged);
+            PersonRelationship first = group.stream().map(own::get).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            for (String k : group) out.put(k, first);
+        }
+        return out;
+    }
+
+    /** Part 8: the name to call someone. Blank or null goes back to the bank's. */
+    @Transactional
+    public PeopleDtos.PersonRefDto renamePerson(UUID userId, PeopleDtos.PersonNameRequest req) {
+        if (!PersonKeys.isOnePerson(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        String name = PersonNames.trimmed(req.displayName());
+        // A person typed in by name has no bank name to go back to: the name stays.
+        if (name == null && PersonKeys.isTyped(joins(userId).mainOf(req.personKey()))) {
+            throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
+        }
+        // Saved unedited: still the bank's name, which must keep following the bank.
+        com.finora.util.PayeeJoins joins = joins(userId);
+        // A typed-in person's name is all they have, even one that matches a joined spelling's bank name.
+        if (name != null && !PersonKeys.isTyped(joins.mainOf(req.personKey()))
+                && name.equals(bankLabel(userId, joins.mainOf(req.personKey())))) name = null;
+        if (name != null && (name.length() > 60 || !PersonNames.allowed(name))) {
+            throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
+        }
+        oneWriteAtATime(userId);
+        for (String k : joins.keysOf(req.personKey())) personSettings.upsertDisplayName(userId, k, name);
+        String person = joins.mainOf(req.personKey());
+        return new PeopleDtos.PersonRefDto(person, labels(userId, Set.of(person)).getOrDefault(person, "Unknown"));
     }
 
     @Transactional(readOnly = true)
@@ -543,23 +914,71 @@ public class PeopleService {
         return new PeopleDtos.PreferencesDto(upi);
     }
 
-    /** Keys of the people the user marked as family. */
+    /** Keys of the people the user marked as family, with every spelling joined to one of them: a
+     *  joined person is family if either was (payee joins design, section 7). */
     Set<String> familyKeys(UUID userId) {
         Set<String> out = new HashSet<>();
         for (PersonSetting s : personSettings.findByUserId(userId)) if (s.isFamily()) out.add(s.getPersonKey());
+        return withJoined(out, joins(userId));
+    }
+
+    private static final Comparator<Transaction> NEWEST = PersonNames.NEWEST;
+
+    private Set<UUID> liveAccounts(UUID userId) {
+        return accounts.findByUserId(userId).stream().map(com.finora.entity.Account::getId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** Each key's name, from its naming payment -- for a joined person, under any spelling. */
+    Map<String, String> labels(UUID userId, Set<String> keys) {
+        com.finora.util.PayeeJoins joins = joins(userId);
+        Map<String, List<Transaction>> byPerson = new HashMap<>();
+        for (Transaction t : transactions.findByUserIdAndCounterpartyKeyIn(userId, withJoined(keys, joins))) {
+            byPerson.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()), k -> new ArrayList<>()).add(t);
+        }
+        Set<UUID> live = byPerson.isEmpty() ? Set.of() : liveAccounts(userId);
+        Map<String, String> names = personNames.namesFor(userId);
+        Map<String, String> out = new HashMap<>();
+        for (String k : keys) {
+            PersonNames.namingPayment(byPerson.getOrDefault(joins.mainOf(k), List.of()), live)
+                    .ifPresent(t -> out.put(k, PersonNames.label(t, names)));
+        }
+        // Named but with no payment left (all deleted): the name still answers for them.
+        for (String k : keys) if (names.containsKey(k)) out.put(k, names.get(k));
         return out;
     }
 
-    /** Each key's name, from its newest row. */
-    Map<String, String> labels(UUID userId, Set<String> keys) {
-        Map<String, Transaction> newest = new HashMap<>();
-        for (Transaction t : transactions.findByUserIdAndCounterpartyKeyIn(userId, keys)) {
-            Transaction seen = newest.get(t.getCounterpartyKey());
-            if (seen == null || t.getTxnDate().isAfter(seen.getTxnDate())) newest.put(t.getCounterpartyKey(), t);
+    /** Their newest payment on the user's list: a deleted account's payments are not on it. */
+    private UUID newestPayment(UUID userId, String key) {
+        if (!PersonKeys.isOnePerson(key)) return null;
+        Set<UUID> live = liveAccounts(userId);
+        // A payment under their own payee key first: the page's joins are read from it, and a payment the
+        // user said was theirs (Part 5) has no payee key to read them from.
+        return paymentsOf(userId, key).stream()
+                .filter(t -> t.getTxnDate() != null && live.contains(t.getAccountId()))
+                .max(Comparator.comparing((Transaction t) -> CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()))
+                        .thenComparing(NEWEST))
+                .map(Transaction::getId).orElse(null);
+    }
+
+    /** Every payment read as {@code key}'s person: under any of their spellings, and the unclear
+     *  payments the user said were theirs (Part 5). */
+    private List<Transaction> paymentsOf(UUID userId, String key) {
+        Set<String> spellings = joins(userId).keysOf(key);
+        Map<UUID, Transaction> out = new java.util.LinkedHashMap<>();
+        for (Transaction t : transactions.findByUserIdAndCounterpartyKeyIn(userId, spellings)) out.put(t.getId(), t);
+        if (paymentPeople != null) {
+            List<UUID> chosen = paymentPeople.findByUserIdAndPersonKeyIn(userId, spellings).stream()
+                    .map(com.finora.entity.PaymentPerson::getTxnId).toList();
+            transactions.findAllById(chosen).forEach(t -> { if (userId.equals(t.getUserId())) out.put(t.getId(), t); });
         }
-        Map<String, String> out = new HashMap<>();
-        newest.forEach((k, t) -> out.put(k, PayeeLabel.of(t, "Unknown")));
-        return out;
+        return new ArrayList<>(out.values());
+    }
+
+    /** The bank's name for one person (their naming payment's), whatever the user calls them; null with no payment. */
+    private String bankLabel(UUID userId, String key) {
+        return PersonNames.namingPayment(transactions.findByUserIdAndCounterpartyKeyIn(userId, joins(userId).keysOf(key)), liveAccounts(userId))
+                .map(PersonNames::bankLabel).orElse(null);
     }
 
     private Transaction owned(UUID userId, UUID txnId) {

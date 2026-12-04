@@ -3,13 +3,15 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskOnceCard } from './AskOnceCard';
-import { transactionsApi, categoriesApi } from '../api/endpoints';
+import { transactionsApi, categoriesApi, peopleApi } from '../api/endpoints';
 import type { Transaction } from '../types';
 import { formatDate } from '../utils/date';
 
 vi.mock('../api/endpoints', () => ({
   transactionsApi: { needsReview: vi.fn(), updateCategory: vi.fn(), similar: vi.fn() },
   categoriesApi: { list: vi.fn(), options: vi.fn(), create: vi.fn() },
+  // No person behind a row unless a test says so: then no question about their tag.
+  peopleApi: { personOf: vi.fn().mockRejectedValue(new Error('404')), person: vi.fn(), setRelationship: vi.fn() },
 }));
 
 // No other row from the payee unless a test says so: then saving asks nothing.
@@ -225,6 +227,27 @@ describe('AskOnceCard: all from this payee, or only this one', () => {
     await waitFor(() => expect(transactionsApi.updateCategory).toHaveBeenCalledWith('t1', 'Transport', 'SIMILAR'));
     await waitFor(() => expect(screen.queryByText('Metro fare 2')).not.toBeInTheDocument());
     expect(screen.getByText('Coffee')).toBeInTheDocument();
+  });
+
+  // Relationships spec §5.6 (Sid 2026-12-03): Yes keeps the tag, so only this payment changes.
+  it('keeps a tagged person\'s tag and changes only this payment when they still are', async () => {
+    const user = userEvent.setup();
+    vi.mocked(transactionsApi.needsReview).mockResolvedValue([txn('t1', 'Metro fare 1'), txn('t2', 'Metro fare 2')]);
+    vi.mocked(transactionsApi.similar).mockResolvedValue({ similar: 1, keptByUser: 0 });
+    vi.mocked(transactionsApi.updateCategory).mockResolvedValue(txn('t1', 'Metro fare 1'));
+    vi.mocked(peopleApi.personOf).mockResolvedValueOnce({ personKey: 'vpa:sample.driver', label: 'Sample Driver' });
+    vi.mocked(peopleApi.person).mockResolvedValueOnce({
+      personKey: 'vpa:sample.driver', label: 'Sample Driver', owedToUser: 0, since: null, family: false,
+      timeline: [], rules: [], relationship: 'DRIVER',
+    });
+    renderCard();
+
+    await pickAndConfirm(user);
+    expect(await screen.findByRole('dialog', { name: 'Is Sample Driver still your Driver?' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yes' }));
+
+    await waitFor(() => expect(transactionsApi.updateCategory).toHaveBeenCalledWith('t1', 'Transport', 'ONLY_THIS'));
+    expect(peopleApi.setRelationship).not.toHaveBeenCalled();
   });
 
   it('changes only this one when asked to', async () => {

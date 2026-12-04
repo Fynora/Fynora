@@ -60,7 +60,26 @@ class LayoutReviewAlertServiceTest {
                 .contains("Most transactions staged with no description")
                 .contains("SA-000123")
                 .contains("Kotak Mahindra Bank &mdash; Credit Card v2")
-                .contains("https://admin.example.com/layout-intelligence?tab=review");
+                .contains("<a href=\"https://admin.example.com/layout-intelligence?layout=FP-1-ABCDEF12\">"
+                        + "Open this layout in the review queue</a>")
+                .contains("<a href=\"https://admin.example.com/import-trace?ref=SA-000123\">SA-000123</a>")
+                .contains("<a href=\"https://admin.example.com/layout-studio?ref=SA-000123\">Layout Studio</a>");
+    }
+
+    @Test
+    void linkValuesAreUrlEncodedAndEscaped_andNoReferenceMeansNoTraceLink() {
+        when(userRepository.findByPermissionNameAndAccountScope("LAYOUT_REGISTRY_MANAGE", User.SCOPE_ADMIN))
+                .thenReturn(List.of(admin("a@example.com")));
+
+        service.alertLayoutNeedsReview("FP 1&<x>", List.of("NEW_LAYOUT"), null, null, List.of(),
+                LayoutAlertTier.DIGEST);
+
+        ArgumentCaptor<EmailMessage> sent = ArgumentCaptor.forClass(EmailMessage.class);
+        verify(emailProvider).send(sent.capture());
+        assertThat(sent.getValue().html())
+                .contains("href=\"https://admin.example.com/layout-intelligence?layout=FP+1%26%3Cx%3E\"")
+                .doesNotContain("import-trace")
+                .doesNotContain("layout-studio");
     }
 
     @Test
@@ -82,8 +101,10 @@ class LayoutReviewAlertServiceTest {
                 .contains("was not flagged again")
                 .contains("The layout was recognised but staging failed")
                 .contains("SA-000200")
-                .contains("this layout is not in the review queue")
-                .doesNotContain("Open the layout review queue");
+                .contains("<a href=\"https://admin.example.com/layout-intelligence?layout=FP-1-ABCDEF12\">"
+                        + "Open this layout in Layout Intelligence (it is not in the review queue)</a>")
+                .contains("https://admin.example.com/import-trace?ref=SA-000200")
+                .doesNotContain("Open this layout in the review queue");
     }
 
     @Test

@@ -50,6 +50,14 @@ import java.util.stream.Collectors;
  */
 @Service
 public class AnalyticsService {
+    /** People Part 8: the names the user gave people; setter-injected so hand-built instances keep working. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
 
     private static final int TOP_MERCHANTS_LIMIT = 10;
     private static final int TREND_MONTHS = 6;
@@ -105,6 +113,16 @@ public class AnalyticsService {
 
     /** Top merchants by total EXPENSE spend for the given month (all-time if month is null). */
     public List<AnalyticsDto.TopMerchant> topMerchants(UUID userId, YearMonth month) {
+        return topMerchants(userId, month, com.finora.people.PersonNames.namesOrNone(personNames, userId));
+    }
+
+    /** {@link #topMerchants} for the admin view of a customer: the bank's names only. A name the customer
+     *  gave someone (People Part 8) is their own note, not the support desk's. */
+    public List<AnalyticsDto.TopMerchant> topMerchantsAsBankNames(UUID userId, YearMonth month) {
+        return topMerchants(userId, month, Map.of());
+    }
+
+    private List<AnalyticsDto.TopMerchant> topMerchants(UUID userId, YearMonth month, Map<String, String> givenNames) {
         Map<UUID, String> merchantNames = merchantNamesFor(userId);
 
         RefundNetting refunds = refundsFor(userId);
@@ -120,9 +138,12 @@ public class AnalyticsService {
                         e.getValue().size()))
                 .sorted(Comparator.comparing(AnalyticsDto.TopMerchant::totalSpend).reversed())
                 .limit(TOP_MERCHANTS_LIMIT)
-                // After the limit: only the merchants returned have their narrations read.
+                // After the limit: only the merchants returned have their narrations read. A merchant
+                // whose payments all went to one person the user renamed shows that name (Part 8).
                 .map(top -> new AnalyticsDto.TopMerchant(top.merchantId(),
-                        shownName(top.merchantName(), byMerchant.get(top.merchantId())),
+                        java.util.Optional.ofNullable(com.finora.people.PersonNames.givenName(
+                                        byMerchant.get(top.merchantId()), givenNames))
+                                .orElseGet(() -> shownName(top.merchantName(), byMerchant.get(top.merchantId()))),
                         top.totalSpend(), top.transactionCount()))
                 .toList();
     }

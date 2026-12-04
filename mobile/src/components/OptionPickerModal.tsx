@@ -1,4 +1,4 @@
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { AppModal } from './AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticSelectionIfChanged } from '../lib/haptics';
@@ -14,15 +14,54 @@ import { GlassSurface } from '../components/GlassSurface';
 interface Props {
   visible: boolean;
   title: string;
+  /** With groups: the options above the first group, under no name ("None"). */
   options: string[];
+  /** Options listed under a group name each, after {@link options}: the web's optgroups. */
+  groups?: { title: string; options: string[] }[];
   selected: string | null;
   onSelect: (option: string) => void;
   onClose: () => void;
 }
 
-export function OptionPickerModal({ visible, title, options, selected, onSelect, onClose }: Props) {
+export function OptionPickerModal({ visible, title, options, groups, selected, onSelect, onClose }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+
+  function renderOption({ item }: { item: string }) {
+    const isSelected = item === selected;
+    return (
+      <Pressable
+        onPress={() => {
+          hapticSelectionIfChanged(selected, item);
+          onSelect(item);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }}
+        // Disambiguates this row from an unrelated same-named element elsewhere on a
+        // screen using this picker (Track C/C4: BudgetsScreen's own category name is now
+        // ALSO a drill-through button's accessible name, and RNTL's role/name query
+        // matches on substring, not exact equality, so "Groceries" alone can't tell the
+        // two apart by accessibility props either).
+        testID={`option-${item}`}
+        style={[styles.option, { borderBottomColor: c.border }]}
+        android_ripple={{ color: c.border }}
+      >
+        <Text style={[styles.optionText, { color: isSelected ? c.primary : c.ink }]}>{item}</Text>
+        {/* Decorative: accessibilityState.selected above already conveys this, so without
+            hiding it the row announces "Groceries, check mark, selected" -- the same
+            treatment the Dashboard nudge's chevron gets. */}
+        {isSelected ? (
+          <Text
+            style={[styles.check, { color: c.primary }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            ✓
+          </Text>
+        ) : null}
+      </Pressable>
+    );
+  }
 
   return (
     <AppModal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -49,46 +88,29 @@ export function OptionPickerModal({ visible, title, options, selected, onSelect,
           </Pressable>
         </View>
 
-        <FlatList
-          data={options}
-          keyExtractor={(item) => item}
-          style={styles.list}
-          renderItem={({ item }) => {
-            const isSelected = item === selected;
-            return (
-              <Pressable
-                onPress={() => {
-                  hapticSelectionIfChanged(selected, item);
-                  onSelect(item);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-                // Disambiguates this row from an unrelated same-named element elsewhere on a
-                // screen using this picker (Track C/C4: BudgetsScreen's own category name is now
-                // ALSO a drill-through button's accessible name, and RNTL's role/name query
-                // matches on substring, not exact equality, so "Groceries" alone can't tell the
-                // two apart by accessibility props either).
-                testID={`option-${item}`}
-                style={[styles.option, { borderBottomColor: c.border }]}
-                android_ripple={{ color: c.border }}
-              >
-                <Text style={[styles.optionText, { color: isSelected ? c.primary : c.ink }]}>{item}</Text>
-                {/* Decorative: accessibilityState.selected above already conveys this, so without
-                    hiding it the row announces "Groceries, check mark, selected" -- the same
-                    treatment the Dashboard nudge's chevron gets. */}
-                {isSelected ? (
-                  <Text
-                    style={[styles.check, { color: c.primary }]}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
-                  >
-                    ✓
-                  </Text>
-                ) : null}
-              </Pressable>
-            );
-          }}
-        />
+        {groups ? (
+          <SectionList
+            sections={[{ title: null as string | null, data: options }, ...groups.map((g) => ({ title: g.title, data: g.options }))]}
+            keyExtractor={(item) => item}
+            style={styles.list}
+            renderItem={renderOption}
+            renderSectionHeader={({ section }) => (section.title ? (
+              <Text style={[styles.group, { color: c.mutedInk }]} accessibilityRole="header">{section.title}</Text>
+            ) : null)}
+            stickySectionHeadersEnabled={false}
+            // A short list, drawn whole: the default first batch of ten left the later groups out until
+            // a scroll, and reading the list out should reach every group. The list counts a header
+            // and a footer per section among its rows.
+            initialNumToRender={options.length + groups.reduce((n, g) => n + g.options.length, 0) + 2 * (groups.length + 1)}
+          />
+        ) : (
+          <FlatList
+            data={options}
+            keyExtractor={(item) => item}
+            style={styles.list}
+            renderItem={renderOption}
+          />
+        )}
       </GlassSurface>
     </AppModal>
   );
@@ -130,5 +152,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   optionText: { fontSize: 15 },
+  group: { fontSize: 13, fontWeight: '600', paddingTop: spacing.md, paddingBottom: spacing.xs },
   check: { fontSize: 16, fontWeight: '700' },
 });

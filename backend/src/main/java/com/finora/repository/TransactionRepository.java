@@ -110,6 +110,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
         /** The type it carries now -- a changed type can change what reconciliation decides (a
          *  refund is linked by name only for an organisation), so the sweep re-reconciles that user. */
         com.finora.util.CounterpartyType getCounterpartyType();
+        /** The customer said who this payee is (V341): such a row gets its new key, never a new
+         *  derived type -- see {@link #rekeyCustomerTyped}. */
+        boolean getSetByCustomer();
     }
 
     /**
@@ -129,17 +132,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * and that is the behaviour wanted: typing a row the user cannot see is wasted work, and if one
      * is ever restored it re-enters this query still carrying a NULL version.
      *
-     * <p><b>A row whose type the customer set is never a candidate</b> ({@code
-     * counterpartyTypeSetByCustomer}, V341) -- the same role {@code category_manually_set} plays for
-     * the category columns. A version comparison alone would happily overwrite a human's answer.
+     * <p><b>A row whose type the customer set</b> ({@code counterpartyTypeSetByCustomer}, V341) is a
+     * candidate for its KEY only, and is written by {@link #rekeyCustomerTyped}: its type is a
+     * human's answer. Left out altogether, it kept the old key while the payee's new payments got the
+     * new one, and the customer was asked again about a payee they had answered.
      */
     @Query("""
             SELECT t.id AS id, t.description AS description, t.userId AS userId, t.counterpartyKey AS counterpartyKey,
-                   t.counterpartyType AS counterpartyType
+                   t.counterpartyType AS counterpartyType, t.counterpartyTypeSetByCustomer AS setByCustomer
             FROM Transaction t
             WHERE (t.counterpartyClassifierVersion IS NULL
                    OR t.counterpartyClassifierVersion < :version)
-              AND t.counterpartyTypeSetByCustomer = false
             """)
     List<CounterpartyBackfillRow> findRowsNeedingCounterpartyTyping(@Param("version") short version,
                                                                      Pageable pageable);
@@ -176,6 +179,22 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                  @Param("key") String key,
                                  @Param("version") short version,
                                  @Param("setByCustomer") boolean setByCustomer);
+
+    /**
+     * The same write for a row whose type the customer set: its key and version, never its type.
+     * Silent, as {@link #applyCounterpartyTyping} is, and for the same reasons.
+     *
+     * @return 0 when the row is gone or the customer went back to the automatic answer meanwhile; the
+     *         next pass finds it as an ordinary row
+     */
+    @Modifying
+    @Query("""
+            UPDATE Transaction t
+            SET t.counterpartyKey = :key, t.counterpartyClassifierVersion = :version
+            WHERE t.id = :id
+              AND t.counterpartyTypeSetByCustomer = true
+            """)
+    int rekeyCustomerTyped(@Param("id") UUID id, @Param("key") String key, @Param("version") short version);
 
     /**
      * Quick sort's "Stop asking about these": the rows keep their category and leave the review
@@ -219,6 +238,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                 @Param("type") com.finora.util.CounterpartyType type,
                                 @Param("accountIds") java.util.Collection<UUID> accountIds,
                                 @Param("at") java.time.Instant at);
+
+    /** The same stamp on every row of several keys: one payee under the spellings joined to it
+     *  (payee joins design, section 7). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Transaction t
+            SET t.counterpartyType = :type, t.counterpartyTypeSetByCustomer = true,
+                t.version = t.version + 1, t.updatedAt = :at
+            WHERE t.userId = :userId AND t.counterpartyKey IN :keys AND t.accountId IN :accountIds
+            """)
+    int stampCounterpartyAnswerOnKeys(@Param("userId") UUID userId, @Param("keys") java.util.Collection<String> keys,
+                                      @Param("type") com.finora.util.CounterpartyType type,
+                                      @Param("accountIds") java.util.Collection<UUID> accountIds,
+                                      @Param("at") java.time.Instant at);
 
     /** The same stamp on one row only -- for a payee key too weak to carry an answer to others. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -406,6 +439,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     /** PeopleLedgerService: a split or repayment rule's sender's rows. */
     List<Transaction> findByUserIdAndCounterpartyKeyIn(UUID userId, java.util.Collection<String> counterpartyKeys);
 
+    /** As {@link #findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn}, over every spelling of a
+     *  joined payee. */
+    List<Transaction> findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+            UUID userId, java.util.Collection<String> counterpartyKeys, Transaction.Type txnType, UUID id,
+            java.util.Collection<UUID> accountIds);
+
+    /** As {@link #findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn}, over every spelling of a joined payee. */
+    List<Transaction> findByUserIdAndCounterpartyKeyInAndTxnTypeAndAccountIdIn(
+            UUID userId, java.util.Collection<String> counterpartyKeys, Transaction.Type txnType,
+            java.util.Collection<UUID> accountIds);
+
     /** PeopleLedgerService: the bills a split rule can fill. */
     List<Transaction> findByUserIdAndCategoryIdIn(UUID userId, java.util.Collection<UUID> categoryIds);
 
@@ -559,6 +603,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * plain UUID column with no JPA association to Category (see TransactionGroupingService's own
      * doc comment for the identical constraint on merchantId), so `t.categoryId IN :categoryIds`
      * is as close as this query can get to matching on a category's NAME directly.
+     *
+     * People names (Parts 5 and 8): a keyword finds what the list titles a row. A row under a person
+     * the user named, under a UPI id joined to one, and a payment the user said was someone's
+     * ("Whose payment is this?", V351) are each found by that person's name, the bank's included.
      */
     /**
      * Deleted-account leak (see {@link #findByUserIdAndAccountIdIn}'s own doc comment): when the
@@ -594,16 +642,39 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
           AND (:amountMax IS NULL OR t.amount <= :amountMax)
           AND (CAST(:international AS Boolean) IS NULL OR t.international = :international)
           AND (CAST(:payeeKey AS string) IS NULL
-               OR (t.counterpartyKey = :payeeKey AND t.txnType = :payeeType
+               OR (t.counterpartyKey IN :payeeKeys AND (CAST(:payeeType AS string) IS NULL OR (t.txnType = :payeeType
                    AND t.isDuplicateOf IS NULL AND t.isTransfer = false
                    AND (t.reconciliationStatus IS NULL OR t.reconciliationStatus NOT IN (
                         com.finora.entity.Transaction.ReconciliationStatus.DUPLICATE,
                         com.finora.entity.Transaction.ReconciliationStatus.SUPERSEDED,
                         com.finora.entity.Transaction.ReconciliationStatus.REFUND,
-                        com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))
+                        com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))))
+          AND (:personFilter = 0 OR t.counterpartyKey IN :personKeys OR t.id IN :personTxnIds)
           AND (:keyword IS NULL
                OR LOWER(t.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
                OR LOWER(t.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
+               OR t.counterpartyKey IN (
+                    SELECT p.personKey FROM com.finora.entity.PersonSetting p
+                    WHERE p.userId = :userId AND p.displayName IS NOT NULL
+                      AND LOWER(p.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\')
+               OR t.counterpartyKey IN (
+                    SELECT j.payeeKey FROM com.finora.entity.PayeeJoin j
+                    WHERE j.userId = :userId AND j.mainKey IN (
+                         SELECT p2.personKey FROM com.finora.entity.PersonSetting p2
+                         WHERE p2.userId = :userId AND p2.displayName IS NOT NULL
+                           AND LOWER(p2.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'))
+               OR t.id IN (
+                    SELECT pp.txnId FROM com.finora.entity.PaymentPerson pp
+                    WHERE pp.userId = :userId AND (
+                         pp.personKey IN (
+                              SELECT p3.personKey FROM com.finora.entity.PersonSetting p3
+                              WHERE p3.userId = :userId AND p3.displayName IS NOT NULL
+                                AND LOWER(p3.displayName) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\')
+                      OR pp.personKey IN (
+                              SELECT t2.counterpartyKey FROM Transaction t2
+                              WHERE t2.userId = :userId
+                                AND (LOWER(t2.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
+                                     OR LOWER(t2.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'))))
                OR t.categoryId IN :categoryIds
                OR t.accountId IN (
                     SELECT a.id FROM Account a
@@ -643,6 +714,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("international") Boolean international,
             @Param("payeeKey") String payeeKey,
             @Param("payeeType") Transaction.Type payeeType,
+            @Param("payeeKeys") java.util.Collection<String> payeeKeys,
+            @Param("personFilter") int personFilter,
+            @Param("personKeys") List<String> personKeys,
+            @Param("personTxnIds") List<UUID> personTxnIds,
             @Param("place") int place,
             @Param("placeDate") LocalDate placeDate,
             @Param("placeAmount") BigDecimal placeAmount,
@@ -680,9 +755,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     /**
      * The whole list, as above, optionally narrowed to one payee: {@code payeeKey} and
-     * {@code payeeType} (a counterparty key and direction, both or neither) keep only the rows Quick
+     * {@code payeeType} (a counterparty key and direction) keep only the rows Quick
      * sort's pattern line counts for that payee -- the same rule as
      * {@link com.finora.transactions.PayeePattern#counts}, so "See all 14" opens exactly 14 rows.
+     * A key with no type keeps every row with that key, both directions (people spec Part 9).
      * Null {@code payeeKey}: no payee condition.
      */
     default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
@@ -691,9 +767,38 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                      List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
                                      Boolean international, String payeeKey, Transaction.Type payeeType,
                                      Pageable pageable) {
-        return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
+        return search(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
                 keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType,
+                payeeKey == null ? List.of("") : List.of(payeeKey), null, pageable);
+    }
+
+    /**
+     * As above, where the payee may be several keys (one payee under every spelling joined to it,
+     * {@code payeeKeys}, holding {@code payeeKey}), and optionally narrowed to one person ({@code person},
+     * people spec Parts 5 and 9): every row under one of their spellings, and the unclear payments the
+     * user said were theirs. Null {@code person}: no person condition.
+     */
+    default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
+                                     Transaction.ReconciliationStatus status, LocalDate dateFrom, LocalDate dateTo,
+                                     BigDecimal amountMin, BigDecimal amountMax, String keyword,
+                                     List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
+                                     Boolean international, String payeeKey, Transaction.Type payeeType,
+                                     java.util.Collection<String> payeeKeys, PersonRows person, Pageable pageable) {
+        PersonRows p = PersonRows.orNone(person);
+        return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
+                keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType, payeeKeys,
+                p.filter(), p.keysOrSentinel(), p.idsOrSentinel(),
                 WHOLE_LIST, LocalDate.EPOCH, BigDecimal.ZERO, Instant.EPOCH, new UUID(0L, 0L), pageable);
+    }
+
+    /** One person's rows for the search: their payee keys and the payments chosen as theirs. Lists are
+     *  never bound empty (an empty IN list is not portable): a sentinel that matches nothing stands in. */
+    record PersonRows(List<String> keys, List<UUID> txnIds) {
+        static final PersonRows NONE = new PersonRows(null, null);
+        public static PersonRows orNone(PersonRows p) { return p == null ? NONE : p; }
+        public int filter() { return keys == null && txnIds == null ? 0 : 1; }
+        public List<String> keysOrSentinel() { return keys == null || keys.isEmpty() ? List.of("none:no-person") : keys; }
+        public List<UUID> idsOrSentinel() { return txnIds == null || txnIds.isEmpty() ? List.of(new UUID(0L, 0L)) : txnIds; }
     }
 
     /**

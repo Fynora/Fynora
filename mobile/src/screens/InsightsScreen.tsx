@@ -326,13 +326,13 @@ export function InsightsScreen() {
 
   function openReports() {
     trackNavigation('reports', 'contextual');
-    navigation.navigate('More', { screen: 'Reports', params: reportingMonth ? { month: reportingMonth } : undefined });
+    navigation.navigate('More', { screen: 'Reports', params: reportingMonth ? { month: reportingMonth } : undefined, initial: false });
   }
 
   // The plans live in the More stack, as from Import.
   function openPlans() {
     trackNavigation('subscription', 'contextual');
-    navigation.navigate('More', { screen: 'Subscription' });
+    navigation.navigate('More', { screen: 'Subscription', initial: false });
   }
 
   function openImport() {
@@ -360,7 +360,9 @@ export function InsightsScreen() {
   // Not tracked: a person's page is not a navigation-taxonomy destination, and trackNavigation
   // drops anything outside it.
   function openPerson(personKey: string) {
-    navigation.navigate('More', { screen: 'Person', params: { personKey } });
+    // initial: false keeps the More menu underneath when the tab was never opened: without it the
+    // person is the stack's only screen, with no way back to the menu.
+    navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
   }
 
   // "Paid for something": that day's payments, to give this one a category. By date alone: the
@@ -429,7 +431,7 @@ export function InsightsScreen() {
               ) : null}
             </View>
             <Pressable
-              onPress={() => { trackNavigation('settings', 'contextual'); navigation.navigate('More', { screen: 'Settings' }); }}
+              onPress={() => { trackNavigation('settings', 'contextual'); navigation.navigate('More', { screen: 'Settings', initial: false }); }}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Settings"

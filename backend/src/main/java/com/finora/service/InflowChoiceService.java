@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,6 +39,14 @@ public class InflowChoiceService {
         this.peopleLedgerService = peopleLedgerService;
     }
 
+    /** Payee joins; setter-injected so the unit tests that build this by hand need no change. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     @Transactional(readOnly = true)
     public InflowChoices forUser(UUID userId) {
         List<InflowKind> all = kinds.findByUserId(userId);
@@ -45,6 +55,19 @@ public class InflowChoiceService {
         for (InflowKind k : all) byId.put(k.getId(), k);
         Map<String, UUID> bySender = new HashMap<>();
         for (SenderInflowRule r : rules.findByUserId(userId)) bySender.put(r.getCounterpartyKey(), r.getInflowKindId());
+        // A joined sender's kind counts for every spelling of them: the main spelling's, else the
+        // first in key order (payee joins design, section 7).
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
+        if (!joins.isEmpty() && !bySender.isEmpty()) {
+            Map<String, UUID> own = new HashMap<>(bySender);
+            Set<String> done = new HashSet<>();
+            for (String k : new java.util.TreeSet<>(own.keySet())) {
+                String main = joins.mainOf(k);
+                if (!done.add(main)) continue;
+                UUID kind = own.containsKey(main) ? own.get(main) : own.get(k);
+                for (String g : joins.keysOf(k)) bySender.put(g, kind);
+            }
+        }
         return new InflowChoices(byId, bySender);
     }
 
