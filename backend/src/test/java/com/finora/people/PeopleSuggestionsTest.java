@@ -32,6 +32,7 @@ class PeopleSuggestionsTest {
 
     private final List<Transaction> rows = new ArrayList<>();
     private final List<ShareLink> links = new ArrayList<>();
+    private final List<PeopleLedger.SplitView> splits = new ArrayList<>();
     private final List<SplitRule> rules = new ArrayList<>();
     private final List<LoanEntry> entries = new ArrayList<>();
     private final Set<String> acks = new HashSet<>();
@@ -76,7 +77,8 @@ class PeopleSuggestionsTest {
     }
 
     private PeopleSuggestions.PeopleSuggestionsResult build() {
-        PeopleLedger ledger = PeopleLedger.build(rows, links, rules, entries, repaymentKeys);
+        PeopleLedger ledger = PeopleLedger.build(rows, links, rules, entries, splits, repaymentKeys,
+                com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
         return PeopleSuggestions.build(new PeopleSuggestions.Input(ledger, rows, categories, acks, family,
                 rules, entries, repaymentKeys, TODAY, kindSenderKeys, also, names));
     }
@@ -207,6 +209,31 @@ class PeopleSuggestionsTest {
         assertThat(s.txnId()).isEqualTo(c.getId());
         assertThat(s.amount()).isEqualByComparingTo("500");
         assertThat(s.ackKey()).isEqualTo(c.getId().toString());
+    }
+
+    /** Part 7: a friend who paid more than their part of a split bill is asked about the extra. */
+    @Test
+    void leftoverCheckForTheExtraBeyondASplitPart() {
+        Transaction bill = debit(3000, TODAY.minusDays(5), "vpa:cafe.x", FOOD);
+        Transaction c = credit(1500, TODAY.minusDays(3), "vpa:friend.k", FOOD);
+        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(new PeopleLedger.PartView(UUID.randomUUID(),
+                "vpa:friend.k", 0, BigDecimal.valueOf(1200), false,
+                List.of(new PeopleLedger.PayView(c.getId(), BigDecimal.valueOf(1500), null))))));
+        PeopleSuggestions.Suggestion s = build().items().get(0);
+        assertThat(s.kind()).isEqualTo("LEFTOVER_CHECK");
+        assertThat(s.txnId()).isEqualTo(c.getId());
+        assertThat(s.amount()).isEqualByComparingTo("300");
+    }
+
+    /** Part 7: a credit that paid exactly a part is answered; nothing more is asked about it. */
+    @Test
+    void noQuestionOnACreditThatPaidExactlyASplitPart() {
+        Transaction bill = debit(3000, TODAY.minusDays(5), "vpa:cafe.x", FOOD);
+        Transaction c = credit(1200, TODAY.minusDays(3), "vpa:friend.k", FOOD);
+        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(new PeopleLedger.PartView(UUID.randomUUID(),
+                "vpa:friend.k", 0, BigDecimal.valueOf(1200), false,
+                List.of(new PeopleLedger.PayView(c.getId(), BigDecimal.valueOf(1200), null))))));
+        assertThat(build().items()).noneMatch(i -> c.getId().equals(i.txnId()));
     }
 
     @Test

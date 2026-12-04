@@ -700,4 +700,257 @@ class PeopleLedgerTest {
         assertThat(build(List.of(), List.of(), entries, Set.of(), com.finora.util.PayeeJoins.NONE).balances())
                 .isEqualTo(build(List.of(), List.of(), entries, Set.of()).balances());
     }
+
+    // ---- Part 7: splitting a bill ----
+
+    private static final String RAHUL = "vpa:rahul.k";
+    private static final String PRIYA = "vpa:priya.k";
+
+    private static PeopleLedger.PartView part(String key, int position, int amount, boolean letGo, PeopleLedger.PayView... pays) {
+        return new PeopleLedger.PartView(UUID.randomUUID(), key, position, BigDecimal.valueOf(amount), letGo, List.of(pays));
+    }
+    private static PeopleLedger.PayView pay(Transaction credit, int amount) {
+        return new PeopleLedger.PayView(credit.getId(), BigDecimal.valueOf(amount), null);
+    }
+    private static PeopleLedger.SplitView split(Transaction bill, PeopleLedger.PartView... parts) {
+        return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(parts));
+    }
+    private PeopleLedger buildSplits(Collection<ShareLink> links, Collection<LoanEntry> entries, PeopleLedger.SplitView... splits) {
+        return PeopleLedger.build(rows, links, List.of(), entries, List.of(splits), Set.of(),
+                com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
+    }
+    private Transaction dinner(int amount, LocalDate date) { return row(Transaction.Type.EXPENSE, amount, date, "vpa:cafe.x", RENT); }
+    private Transaction from(String key, int amount, LocalDate date) { return row(Transaction.Type.INCOME, amount, date, key, null); }
+
+    @Test
+    void aSplitLowersTheBillAndRaisesEachBalance() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, part(RAHUL, 0, 1200, false), part(PRIYA, 1, 800, false)));
+
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("2000");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("1200");
+        assertThat(l.balances().get(RAHUL).since()).isEqualTo(d(11, 12));
+        assertThat(l.balances().get(PRIYA).owedToUser()).isEqualByComparingTo("800");
+        assertThat(l.droppedIds()).doesNotContain(bill.getId());
+    }
+
+    @Test
+    void aPaymentClosesItsPartAndLeavesIncome() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1200, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false, pay(credit, 1200));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, rahul, part(PRIYA, 1, 800, false)));
+
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.droppedIds()).contains(credit.getId());
+        assertThat(l.creditDecision(credit)).isEqualTo(new FlowClassifier.FlowDecision(
+                FlowClassifier.FlowClass.ADJUSTMENT, FlowClassifier.FlowReason.PAID_BACK));
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("2000");
+        assertThat(l.partStatus().get(rahul.partId()).left()).isEqualByComparingTo("0");
+        assertThat(l.partStatus().get(rahul.partId()).paid()).isEqualByComparingTo("1200");
+    }
+
+    @Test
+    void payingLessLeavesTheRestOwed() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1000, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false, pay(credit, 1000));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, rahul));
+
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("200");
+        assertThat(l.partStatus().get(rahul.partId()).left()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void payingMoreUsesOnlyThePart_theRestIsLeftover() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1500, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false, pay(credit, 1500));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, rahul));
+
+        assertThat(l.splitPaidFromCredit(credit.getId())).isEqualByComparingTo("1200");
+        assertThat(l.usedFromCredit(credit.getId())).isEqualByComparingTo("1200");
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+    }
+
+    @Test
+    void aCreditBothSharedAndPayingAPartIsUsedOnce() {
+        Transaction other = dinner(500, d(11, 10));
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1500, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false, pay(credit, 1200));
+        PeopleLedger l = buildSplits(List.of(link(credit, other, "500")), List.of(), split(bill, rahul));
+
+        assertThat(l.usedFromCredit(credit.getId())).isEqualByComparingTo("1500");
+        assertThat(l.splitPaidFromCredit(credit.getId())).isEqualByComparingTo("1000");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void letGoReturnsTheUnpaidRestToTheBill() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(PRIYA, 300, d(11, 14));
+        PeopleLedger.PartView priya = part(PRIYA, 1, 800, true, pay(credit, 300));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, part(RAHUL, 0, 1200, false), priya));
+
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("1500");
+        assertThat(l.balances()).doesNotContainKey(PRIYA);
+        assertThat(l.partStatus().get(priya.partId()).counted()).isEqualByComparingTo("300");
+        assertThat(l.partStatus().get(priya.partId()).left()).isEqualByComparingTo("0");
+    }
+
+    // Sid 2026-12-04: "Paid in cash" and "Let go" on the person's page count on their parts too. They
+    // close what is open with the person oldest first, as the balance does; a part shows what reached it.
+
+    @Test
+    void cashOnThePersonPageReachesTheirPart() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 500)),
+                split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.paid()).isEqualByComparingTo("500");
+        assertThat(s.left()).isEqualByComparingTo("700");
+        assertThat(s.cashOnPersonPage()).isEqualByComparingTo("500");
+        assertThat(s.letGoOnPersonPage()).isEqualByComparingTo("0");
+        assertThat(s.counted()).isEqualByComparingTo("1200");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("700");
+        // The bill stays lowered by the whole part: cash is money back, not the user's spending.
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("1200");
+    }
+
+    @Test
+    void letGoOnThePersonPageClosesTheirPart() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, null, LoanEntry.Direction.LET_GO, 1200)),
+                split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.left()).isEqualByComparingTo("0");
+        assertThat(s.paid()).isEqualByComparingTo("0");
+        assertThat(s.letGoOnPersonPage()).isEqualByComparingTo("1200");
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+    }
+
+    @Test
+    void personPageCashClosesAnOlderLoanBeforeThePart() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 500, d(11, 1), RAHUL, null);
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, lent, LoanEntry.Direction.LENT, 500),
+                entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 700)), split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.cashOnPersonPage()).isEqualByComparingTo("200");
+        assertThat(s.left()).isEqualByComparingTo("1000");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void aPaidPartTakesNothingMoreFromThePersonPage() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1200, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false, pay(credit, 1200));
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 300)),
+                split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.paid()).isEqualByComparingTo("1200");
+        assertThat(s.cashOnPersonPage()).isEqualByComparingTo("0");
+        assertThat(s.left()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aLetGoPartWithNothingPaidLowersNothing() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, part(PRIYA, 0, 800, true)));
+
+        assertThat(l.sharedByBillId()).doesNotContainKey(bill.getId());
+        assertThat(l.balances()).isEmpty();
+    }
+
+    @Test
+    void partsNeverPassTheBillAfterShares() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction shared = from(FRIEND, 1000, d(11, 13));
+        PeopleLedger.PartView first = part(RAHUL, 0, 2500, false);
+        PeopleLedger.PartView second = part(PRIYA, 1, 500, false);
+        PeopleLedger l = buildSplits(List.of(link(shared, bill, "1000")), List.of(), split(bill, first, second));
+
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("3000");
+        assertThat(l.partStatus().get(first.partId()).counted()).isEqualByComparingTo("2000");
+        assertThat(l.partStatus().get(second.partId()).counted()).isEqualByComparingTo("0");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("2000");
+        assertThat(l.balances()).doesNotContainKey(PRIYA);
+    }
+
+    @Test
+    void aGoneBillTakesItsSplitWithIt() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1200, d(11, 14));
+        bill.setReconciliationStatus(Transaction.ReconciliationStatus.SUPERSEDED);
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, part(RAHUL, 0, 1200, false, pay(credit, 1200))));
+
+        assertThat(l.sharedByBillId()).isEmpty();
+        assertThat(l.balances()).isEmpty();
+        assertThat(l.droppedIds()).doesNotContain(credit.getId());
+        assertThat(l.creditDecision(credit)).isNull();
+    }
+
+    @Test
+    void aGoneCreditTakesItsPaymentWithIt() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1200, d(11, 14));
+        credit.setIsDuplicateOf(UUID.randomUUID());
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, part(RAHUL, 0, 1200, false, pay(credit, 1200))));
+
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("1200");
+        assertThat(l.droppedIds()).doesNotContain(credit.getId());
+    }
+
+    @Test
+    void cashClosesThePart() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false,
+                new PeopleLedger.PayView(null, BigDecimal.valueOf(1200), d(11, 20)));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, rahul));
+
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.partStatus().get(rahul.partId()).paid()).isEqualByComparingTo("1200");
+    }
+
+    @Test
+    void aBillAnsweredAsLentIsNotAlsoSplit() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger l = buildSplits(List.of(), List.of(entry(bill, LoanEntry.Direction.LENT, 3000)),
+                split(bill, part(RAHUL, 0, 1200, false)));
+
+        assertThat(l.sharedByBillId()).doesNotContainKey(bill.getId());
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+        assertThat(l.balances().get(FRIEND).owedToUser()).isEqualByComparingTo("3000");
+    }
+
+    @Test
+    void aPartPaidBeforeTheBillStillCloses() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1200, d(11, 10));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, part(RAHUL, 0, 1200, false, pay(credit, 1200))));
+
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+    }
+
+    @Test
+    void aCreditPayingAPartIsNotReadAgainByARule() {
+        Transaction bill = bill(3000, d(11, 1));
+        Transaction credit = share(1000, d(11, 3));
+        PeopleLedger l = PeopleLedger.build(rows, List.of(), List.of(rentRule()), List.of(),
+                List.of(split(bill, part(FLATMATE, 0, 1000, false, pay(credit, 1000)))), Set.of(),
+                com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
+
+        assertThat(l.sharesOf(bill.getId())).isEmpty();
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("1000");
+        assertThat(l.balances()).doesNotContainKey(FLATMATE);
+    }
 }

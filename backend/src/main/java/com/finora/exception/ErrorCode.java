@@ -66,6 +66,12 @@ public enum ErrorCode {
             "This payment has a loan answer saved for that person. Undo it first, then change whose payment this is."),
     PEOPLE_PAYEE_IS_CLEAR("TXN_022", HttpStatus.UNPROCESSABLE_ENTITY,
             "Your bank already shows who this payment was with."),
+    /** Split a bill (people spec Part 7). */
+    PEOPLE_SPLIT_TOO_MUCH("TXN_023", HttpStatus.UNPROCESSABLE_ENTITY, "Those parts add up to more than the bill."),
+    /** Thrown with a message naming who paid and how much. */
+    PEOPLE_SPLIT_PAID_PART("TXN_024", HttpStatus.UNPROCESSABLE_ENTITY,
+            "Someone has already paid part of this, so their part can't be less than that."),
+    PEOPLE_SPLIT_PART_LET_GO("TXN_025", HttpStatus.UNPROCESSABLE_ENTITY, "You let this part go. Undo that first."),
     /** Payee joins (2026-12-01). TXN_031 on, clear of the People parts still being built. */
     PAYEE_JOIN_SAME_PAYEE("TXN_031", HttpStatus.UNPROCESSABLE_ENTITY, "That's the same payee."),
     PAYEE_JOINS_OFF("TXN_032", HttpStatus.CONFLICT, "Joining payees isn't available yet."),

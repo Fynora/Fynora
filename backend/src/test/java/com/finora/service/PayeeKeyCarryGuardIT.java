@@ -34,6 +34,7 @@ class PayeeKeyCarryGuardIT extends AbstractIntegrationTest {
             Map.entry("payee_joins.payee_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
             Map.entry("payee_joins.main_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
             Map.entry("payment_people.person_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
+            Map.entry("split_parts.person_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
             Map.entry("transactions.counterparty_key", "exempt: the row the sweep re-keys"),
             Map.entry("counterparty_category_observation.counterparty_key", "exempt: a vote in the corpus all customers share, under the key the bank's narration gave")));
 

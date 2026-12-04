@@ -35,17 +35,30 @@ public class PeopleData {
     /** "Whose payment is this?" (V351): the person the user said an unclear payment was. */
     public record PaymentPersonExport(UUID transactionId, String personKey, Instant createdAt) {}
 
+    /** Money that paid a split part (V353): {@code creditTransactionId} null for cash. */
+    public record SplitPaymentExport(UUID creditTransactionId, BigDecimal amount, Instant createdAt) {}
+    /** One person's part of a split (V353). */
+    public record SplitPartExport(String personKey, int position, BigDecimal amount, Integer parts, Instant letGoAt,
+                                  List<SplitPaymentExport> payments) {}
+    /** A bill split among people (V353, people spec Part 7). */
+    public record SplitExport(UUID billTransactionId, String mode, Integer userParts, Instant createdAt,
+                              List<SplitPartExport> parts) {
+        int rows() {
+            return 1 + parts.size() + parts.stream().mapToInt(p -> p.payments().size()).sum();
+        }
+    }
+
     /** shared_payments.json. */
     public record PeopleExport(List<ShareExport> shares, List<SplitRuleExport> splitRules,
                                List<LoanEntryExport> loanEntries, List<PersonExport> people, String ownUpiId,
-                               List<JoinExport> joins, List<PaymentPersonExport> paymentPeople) {
+                               List<JoinExport> joins, List<PaymentPersonExport> paymentPeople, List<SplitExport> splits) {
         public static final PeopleExport EMPTY = new PeopleExport(List.of(), List.of(), List.of(), List.of(), null, List.of(),
-                List.of());
+                List.of(), List.of());
 
         /** The manifest's row count. */
         public int size() {
             return shares.size() + splitRules.size() + loanEntries.size() + people.size() + (ownUpiId == null ? 0 : 1)
-                    + joins.size() + paymentPeople.size();
+                    + joins.size() + paymentPeople.size() + splits.stream().mapToInt(SplitExport::rows).sum();
         }
     }
 
@@ -62,6 +75,19 @@ public class PeopleData {
     @org.springframework.beans.factory.annotation.Autowired
     void setPaymentPeople(com.finora.repository.PaymentPersonRepository paymentPeople) {
         this.paymentPeople = paymentPeople;
+    }
+
+    /** V353; setter-injected for the same reason. */
+    private com.finora.repository.BillSplitRepository billSplits;
+    private com.finora.repository.SplitPartRepository splitParts;
+    private com.finora.repository.SplitPaymentRepository splitPayments;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSplits(com.finora.repository.BillSplitRepository billSplits, com.finora.repository.SplitPartRepository splitParts,
+                   com.finora.repository.SplitPaymentRepository splitPayments) {
+        this.billSplits = billSplits;
+        this.splitParts = splitParts;
+        this.splitPayments = splitPayments;
     }
 
     public PeopleData(ShareLinkRepository shares, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
@@ -83,6 +109,11 @@ public class PeopleData {
         preferences.deleteByUserId(userId);
         joins.deleteByUserId(userId);
         if (paymentPeople != null) paymentPeople.deleteByUserId(userId);
+        if (billSplits != null) {
+            splitPayments.deleteByUserId(userId);
+            splitParts.deleteByUserId(userId);
+            billSplits.deleteByUserId(userId);
+        }
     }
 
     public PeopleExport exportFor(UUID userId) {
@@ -102,6 +133,26 @@ public class PeopleData {
                         .map(j -> new JoinExport(j.getPayeeKey(), j.getMainKey(),
                                 j.getWhoType() == null ? null : j.getWhoType().name(), j.getCreatedAt())).toList(),
                 paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId).stream()
-                        .map(p -> new PaymentPersonExport(p.getTxnId(), p.getPersonKey(), p.getCreatedAt())).toList());
+                        .map(p -> new PaymentPersonExport(p.getTxnId(), p.getPersonKey(), p.getCreatedAt())).toList(),
+                splitsOf(userId));
+    }
+
+    private List<SplitExport> splitsOf(UUID userId) {
+        if (billSplits == null) return List.of();
+        java.util.Map<UUID, List<com.finora.entity.SplitPayment>> paysByPart = new java.util.HashMap<>();
+        for (com.finora.entity.SplitPayment p : splitPayments.findByUserId(userId)) {
+            paysByPart.computeIfAbsent(p.getPartId(), k -> new java.util.ArrayList<>()).add(p);
+        }
+        java.util.Map<UUID, List<com.finora.entity.SplitPart>> partsBySplit = new java.util.HashMap<>();
+        for (com.finora.entity.SplitPart p : splitParts.findByUserId(userId)) {
+            partsBySplit.computeIfAbsent(p.getSplitId(), k -> new java.util.ArrayList<>()).add(p);
+        }
+        return billSplits.findByUserId(userId).stream().map(s -> new SplitExport(s.getBillTxnId(), s.getMode().name(),
+                s.getUserParts(), s.getCreatedAt(), partsBySplit.getOrDefault(s.getId(), List.of()).stream()
+                        .sorted(java.util.Comparator.comparingInt(com.finora.entity.SplitPart::getPosition))
+                        .map(p -> new SplitPartExport(p.getPersonKey(), p.getPosition(), p.getAmount(), p.getParts(), p.getLetGoAt(),
+                                paysByPart.getOrDefault(p.getId(), List.of()).stream()
+                                        .map(x -> new SplitPaymentExport(x.getCreditTxnId(), x.getAmount(), x.getCreatedAt())).toList()))
+                        .toList())).toList();
     }
 }

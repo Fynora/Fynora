@@ -122,6 +122,8 @@ public class PayeeKeyCarry {
         jdbc.update("UPDATE split_rules SET bill_payee_key = ? WHERE user_id = ? AND bill_payee_key = ?", winner, userId, oldKey);
         // "Whose payment is this?" (people spec Part 5): an unclear payment said to be this payee's.
         jdbc.update("UPDATE payment_people SET person_key = ? WHERE user_id = ? AND person_key = ?", winner, userId, oldKey);
+        // A part of a split bill (people spec Part 7): what this person owes of it.
+        jdbc.update("UPDATE split_parts SET person_key = ? WHERE user_id = ? AND person_key = ?", winner, userId, oldKey);
         joins(userId, oldKey, winner);
     }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { peopleApi } from '../../api/endpoints';
+import { peopleApi, type WhoseCandidate } from '../../api/endpoints';
 import { Button } from '../../design-system';
 import { formatDate } from '../../utils/date';
 
@@ -11,12 +11,17 @@ const MAX_NAME = 60;
  * "Whose payment is this?" (people spec Part 5): the user's people, newest first, and "Someone new"
  * to type a name. A pick is handed to {@code onPick}; nothing is saved here.
  */
-export function WhosePicker({ txnId, disabled, onPick, onClose }: {
+export function WhosePicker({ txnId, disabled, onPick, onClose, find }: {
   txnId: string;
   disabled: boolean;
-  onPick: (who: { personKey: string } | { newName: string }) => void;
+  /** The pick, and the name to show for it. */
+  onPick: (who: { personKey: string } | { newName: string }, label: string) => void;
   onClose: () => void;
+  /** Where the list comes from; by default, who this payment could be. The Split screen lists the
+   *  user's people (People Part 7). */
+  find?: (q: string | null) => Promise<WhoseCandidate[]>;
 }) {
+  const search = find ?? ((q: string | null) => peopleApi.whose(txnId, q));
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [typing, setTyping] = useState(false);
@@ -27,7 +32,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
   }, [q]);
   const candidatesQ = useQuery({
     queryKey: ['people', 'whose', txnId, debounced],
-    queryFn: () => peopleApi.whose(txnId, debounced || null),
+    queryFn: () => search(debounced || null),
     retry: false,
   });
   const list = candidatesQ.data ?? [];
@@ -43,7 +48,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
   }, [trimmed]);
   const sameNameQ = useQuery({
     queryKey: ['people', 'whose', txnId, nameDebounced],
-    queryFn: () => peopleApi.whose(txnId, nameDebounced),
+    queryFn: () => search(nameDebounced),
     enabled: typing && nameDebounced !== '',
     retry: false,
   });
@@ -59,13 +64,13 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
    */
   const saveNew = async () => {
     if (!trimmed || disabled || checking) return;
-    if (sameName.length > 0) { onPick({ newName: trimmed }); return; }
+    if (sameName.length > 0) { onPick({ newName: trimmed }, trimmed); return; }
     setChecking(true);
     let found: boolean;
     try {
       const people = await queryClient.fetchQuery({
         queryKey: ['people', 'whose', txnId, trimmed],
-        queryFn: () => peopleApi.whose(txnId, trimmed),
+        queryFn: () => search(trimmed),
         retry: false,
       });
       found = people.some((c) => sameNameKey(c.label) === sameNameKey(trimmed));
@@ -75,7 +80,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
       setChecking(false);
     }
     if (found) setNameDebounced(trimmed);
-    else onPick({ newName: trimmed });
+    else onPick({ newName: trimmed }, trimmed);
   };
 
   if (typing) {
@@ -110,7 +115,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => onPick({ personKey: c.personKey })}
+                    onClick={() => onPick({ personKey: c.personKey }, c.label)}
                     className="w-full text-left flex items-center gap-3 py-2 text-sm border-b border-dashed last:border-b-0 hover:bg-card disabled:opacity-50"
                   >
                     <span className="flex-1 min-w-0 text-ink truncate">{c.label}</span>
@@ -157,7 +162,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
               <button
                 type="button"
                 disabled={disabled}
-                onClick={() => onPick({ personKey: c.personKey })}
+                onClick={() => onPick({ personKey: c.personKey }, c.label)}
                 className="w-full text-left flex items-center gap-3 py-2 text-sm border-b border-dashed last:border-b-0 hover:bg-card disabled:opacity-50"
               >
                 <span className="flex-1 min-w-0 text-ink truncate">{c.label}</span>

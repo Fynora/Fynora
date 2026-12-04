@@ -106,7 +106,7 @@ public class PeopleService {
     }
 
     /** The payees this user said are the same (payee joins design, section 6). */
-    private com.finora.util.PayeeJoins joins(UUID userId) {
+    com.finora.util.PayeeJoins joins(UUID userId) {
         return PayeeJoinReader.forUser(joinReader, userId);
     }
 
@@ -118,12 +118,27 @@ public class PeopleService {
         this.paymentPeople = paymentPeople;
     }
 
+    /** Split bills (Part 7); setter-injected as the join reader is. Unset: no bill is split. */
+    private com.finora.repository.BillSplitRepository billSplits;
+    private com.finora.repository.SplitPartRepository splitParts;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSplits(com.finora.repository.BillSplitRepository billSplits, com.finora.repository.SplitPartRepository splitParts) {
+        this.billSplits = billSplits;
+        this.splitParts = splitParts;
+    }
+
+    /** The split on this bill, if it has one. */
+    java.util.Optional<com.finora.entity.BillSplit> splitOf(UUID userId, UUID billId) {
+        return billSplits == null ? java.util.Optional.empty() : billSplits.findByUserIdAndBillTxnId(userId, billId);
+    }
+
     /** How this user's payments read as people: their joins and the persons they chose (Part 5). */
     PersonKeys personKeys(UUID userId) {
         return personKeys(userId, joins(userId));
     }
 
-    private PersonKeys personKeys(UUID userId, com.finora.util.PayeeJoins joins) {
+    PersonKeys personKeys(UUID userId, com.finora.util.PayeeJoins joins) {
         if (paymentPeople == null) return PersonKeys.of(joins, Map.of());
         Map<UUID, String> chosen = new HashMap<>();
         for (com.finora.entity.PaymentPerson p : paymentPeople.findByUserId(userId)) chosen.put(p.getTxnId(), p.getPersonKey());
@@ -138,7 +153,7 @@ public class PeopleService {
         return out;
     }
 
-    private void oneWriteAtATime(UUID userId) {
+    void oneWriteAtATime(UUID userId) {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "people:" + userId);
     }
 
@@ -195,7 +210,7 @@ public class PeopleService {
         BigDecimal ownEarlier = ledger.sharesOf(bill.getId()).stream()
                 .filter(s -> s.creditId().equals(credit.getId()) && !s.fromRule())
                 .map(PeopleLedger.Share::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal creditLeft = credit.getAmount().subtract(ledger.sharedFromCredit(credit.getId())).add(ownEarlier)
+        BigDecimal creditLeft = credit.getAmount().subtract(ledger.usedFromCredit(credit.getId())).add(ownEarlier)
                 .subtract(answeredLeftover);
         BigDecimal billLeft = bill.getAmount().subtract(ledger.sharedByBillId().getOrDefault(bill.getId(), BigDecimal.ZERO))
                 .add(ownEarlier);
@@ -233,7 +248,7 @@ public class PeopleService {
         // With no share left on the credit, a leftover answer has nothing left over from: it would
         // read the whole credit as paid back while only part of it was answered.
         transactions.findById(creditId).filter(c -> userId.equals(c.getUserId())).ifPresent(credit -> {
-            if (ledgers.forUser(userId).sharedFromCredit(creditId).signum() == 0) {
+            if (ledgers.forUser(userId).usedFromCredit(creditId).signum() == 0) {
                 loanEntries.deleteAll(loanEntries.findByUserIdAndTxnId(userId, creditId).stream()
                         .filter(e -> isLeftover(e, credit)).toList());
             }
@@ -336,19 +351,27 @@ public class PeopleService {
         if (out && !shareLinks.findByUserIdAndBillTxnId(userId, t.getId()).isEmpty()) {
             throw new ApiException(ErrorCode.PEOPLE_BILL_ALREADY_SHARED);
         }
+        // A split bill (Part 7) already says who owes what of it.
+        if (out && splitOf(userId, t.getId()).isPresent()) {
+            throw new ApiException(ErrorCode.PEOPLE_BILL_ALREADY_SHARED, "This bill is split. Undo the split first to mark it lent.");
+        }
         BigDecimal amount = t.getAmount();
         if (requestedAmount != null) {
             // Only part of the payment: on a credit, the part left over after the bills it is linked
             // to, which keeps its share links.
-            BigDecimal shared = out ? BigDecimal.ZERO : ledgers.forUser(userId).sharedFromCredit(t.getId());
+            BigDecimal shared = out ? BigDecimal.ZERO : ledgers.forUser(userId).usedFromCredit(t.getId());
             // Only the leftover beside a credit's shares can be answered in part: anywhere else the
             // rest of the payment would read as answered too.
             if (shared.signum() == 0) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
             if (requestedAmount.compareTo(t.getAmount().subtract(shared)) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
             amount = requestedAmount;
-        } else if (!out && ledgers.forUser(userId).sharedFromCredit(t.getId()).signum() > 0) {
+        } else if (!out && ledgers.forUser(userId).usedFromCredit(t.getId()).signum() > 0) {
             // The whole of money that is someone's share of a bill: answering it used to delete the
             // share, which an undo of the answer could not bring back. Only the leftover can be answered.
+            if (ledgers.forUser(userId).splitPaidFromCredit(t.getId()).signum() > 0) {
+                throw new ApiException(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED,
+                        "This money paid a part of a split bill. Undo that first, or answer only what's left.");
+            }
             throw new ApiException(ErrorCode.PEOPLE_CREDIT_ALREADY_SHARED);
         }
         loanEntries.deleteAll(loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
@@ -400,7 +423,8 @@ public class PeopleService {
         com.finora.util.PayeeJoins joins = joins(userId);
         // A joined person is settled as one, on the group's main key (payee joins design, section 8).
         String person = joins.mainOf(req.personKey());
-        PeopleLedger.Balance balance = ledgers.forUser(userId, joins).balances().get(person);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        PeopleLedger.Balance balance = ledger.balances().get(person);
         if (balance == null || balance.owedToUser().signum() == 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
         BigDecimal open = balance.owedToUser();
         if (req.how() == PeopleDtos.SettleHow.CASH) {
@@ -426,14 +450,18 @@ public class PeopleService {
                 .map(LoanEntry::getTxnId).toList());
         List<Transaction> lent = rows.values().stream()
                 .sorted(Comparator.comparing(Transaction::getTxnDate).reversed()).toList();
+        // What is still owed on their split parts is no lent payment's: only the rest is let go on those
+        // payments, or an older loan already paid back would take a let-go its money back cancels.
+        BigDecimal onParts = ledger.partsLeftOf(person).min(open);
+        BigDecimal onLoans = open.subtract(onParts);
         for (Transaction debit : lent) {
-            if (open.signum() <= 0) break;
+            if (onLoans.signum() <= 0) break;
             // Already let go (in part, the rest having come back): that payment is closed.
             if (alreadyGone.containsKey(debit.getId())) continue;
             // A lent payment since edited into money in is no loan any more (PeopleLedger.entryAmount).
             if (!PeopleLedger.isBill(debit)) continue;
             BigDecimal stillOut = debit.getAmount();
-            BigDecimal gone = stillOut.min(open);
+            BigDecimal gone = stillOut.min(onLoans);
             if (gone.signum() <= 0) continue;
             // What the payment was filed under before it becomes a gift, for an undo to put back.
             Transaction.CategoryChoice before = Transaction.CategoryChoice.of(debit);
@@ -444,6 +472,7 @@ public class PeopleService {
             letGo.keepCategoryBeforeLetGo(before, gift.categoryId());
             loanEntries.save(letGo);
             open = open.subtract(gone);
+            onLoans = onLoans.subtract(gone);
         }
         if (open.signum() > 0) {
             loanEntries.save(new LoanEntry(userId, person, null, LoanEntry.Direction.LET_GO, open));
@@ -532,7 +561,7 @@ public class PeopleService {
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : rows.get(e.getTxnId());
             // As the balance reads it: a corrected payment's amount, nothing for one that no longer fits.
-            BigDecimal amount = PeopleLedger.entryAmount(e, t, t == null ? BigDecimal.ZERO : ledger.sharedFromCredit(t.getId()));
+            BigDecimal amount = PeopleLedger.entryAmount(e, t, t == null ? BigDecimal.ZERO : ledger.usedFromCredit(t.getId()));
             if (amount == null) continue;
             LocalDate date = PeopleLedger.entryDay(e, t, zone);
             timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId(), e.getId()));
@@ -545,6 +574,7 @@ public class PeopleService {
                 timeline.add(new PeopleDtos.TimelineItem(c.getTxnDate(), "SHARE", s.amount(), c.getId(), null));
             }
         }
+        timeline.addAll(splitTimeline(userId, personKey, ledger, joins));
         timeline.sort(Comparator.comparing(PeopleDtos.TimelineItem::date));
         List<PeopleDtos.SplitRuleDto> rules = splitRules.findByUserId(userId).stream()
                 .filter(r -> r.isActive() && joins.same(r.getSenderKey(), personKey)).map(this::ruleDto).toList();
@@ -552,6 +582,41 @@ public class PeopleService {
                 balance == null ? BigDecimal.ZERO : balance.owedToUser(), balance == null ? null : balance.since(),
                 familyKeys(userId).contains(personKey), timeline, rules, personNames.namesFor(userId).containsKey(personKey) ? bankLabel(userId, personKey) : null,
                 newestPayment(userId, personKey), openItems(ledger, personKey), relationshipOf(userId, personKey));
+    }
+
+    /**
+     * A person's parts of split bills (Part 7), as the balance reads them: their part as LENT on the bill's
+     * day, and what paid it as PAID_BACK -- the words an older app already has. {@code splitBillId} lets a
+     * newer one say "their part of a split bill". No {@code entryId}: a part is changed on its bill.
+     */
+    private List<PeopleDtos.TimelineItem> splitTimeline(UUID userId, String personKey, PeopleLedger ledger,
+                                                        com.finora.util.PayeeJoins joins) {
+        if (billSplits == null) return List.of();
+        List<PeopleDtos.TimelineItem> out = new ArrayList<>();
+        java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+        for (PeopleLedger.SplitView split : ledgers.splitsOf(userId, zone)) {
+            List<PeopleLedger.PartView> mine = split.parts().stream().filter(p -> personKey.equals(joins.mainOf(p.personKey()))).toList();
+            if (mine.isEmpty()) continue;
+            Map<UUID, Transaction> rows = byId(java.util.stream.Stream.concat(java.util.stream.Stream.of(split.billId()),
+                    mine.stream().flatMap(p -> p.payments().stream()).map(PeopleLedger.PayView::creditId).filter(java.util.Objects::nonNull)).toList());
+            Transaction bill = rows.get(split.billId());
+            for (PeopleLedger.PartView p : mine) {
+                PeopleLedger.PartStatus status = ledger.partStatus().get(p.partId());
+                if (status == null || bill == null || status.counted().signum() <= 0) continue;
+                out.add(new PeopleDtos.TimelineItem(bill.getTxnDate(), "LENT", status.counted(), bill.getId(), null, bill.getId()));
+                BigDecimal room = status.paid();
+                for (PeopleLedger.PayView pay : p.payments()) {
+                    if (room.signum() <= 0) break;
+                    Transaction credit = pay.creditId() == null ? null : rows.get(pay.creditId());
+                    LocalDate day = credit != null ? credit.getTxnDate() : pay.cashDay();
+                    if (day == null) continue;
+                    BigDecimal amount = pay.amount().min(room);
+                    room = room.subtract(amount);
+                    out.add(new PeopleDtos.TimelineItem(day, "PAID_BACK", amount, pay.creditId(), null, bill.getId()));
+                }
+            }
+        }
+        return out;
     }
 
     /** The longest note a summary line carries: past it, the note is cut and ends in an ellipsis. */
@@ -596,13 +661,18 @@ public class PeopleService {
         LoanEntry entry = loanEntries.findByUserIdAndTxnId(userId, t.getId()).stream()
                 .filter(e -> ANSWERS.contains(e.getDirection())).findFirst().orElse(null);
         PeopleLedger ledger = ledgers.forUser(userId, joins);
-        BigDecimal shared = PeopleLedger.isCredit(t) ? ledger.sharedFromCredit(t.getId()) : BigDecimal.ZERO;
+        BigDecimal shared = PeopleLedger.isCredit(t) ? ledger.usedFromCredit(t.getId()) : BigDecimal.ZERO;
         PeopleLedger.Balance balance = trackable ? ledger.balances().get(key) : null;
         BigDecimal amount = entry == null ? null : PeopleLedger.entryAmount(entry, t, shared);
         PeopleDtos.EntryDto answer = amount == null ? null
                 : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount, null);
+        // Part 7: a plain bill with no loan answer can be split; a split one says how much of it others owe.
+        boolean canSplit = PeopleLedger.isBill(t) && loanEntries.findByUserIdAndTxnId(userId, t.getId()).isEmpty();
+        BigDecimal splitTotal = splitOf(userId, t.getId()).map(sp -> splitParts.findBySplitIdOrderByPositionAsc(sp.getId()).stream()
+                .map(p -> ledger.partStatus().get(p.getId())).filter(java.util.Objects::nonNull)
+                .map(PeopleLedger.PartStatus::counted).reduce(BigDecimal.ZERO, BigDecimal::add)).orElse(null);
         return new PeopleDtos.PaymentPeopleDto(trackable, person, answer, shared,
-                balance == null ? BigDecimal.ZERO : balance.owedToUser(), canChoose, keys.chosen(t));
+                balance == null ? BigDecimal.ZERO : balance.owedToUser(), canChoose, keys.chosen(t), canSplit, splitTotal);
     }
 
     // ---- whose payment is this (Part 5) ----
@@ -620,6 +690,16 @@ public class PeopleService {
     public List<PeopleDtos.WhoseCandidate> whoseCandidates(UUID userId, UUID txnId, String q) {
         Transaction payment = owned(userId, txnId);
         if (!PeopleLedger.isPlain(payment) || CounterpartyIdentity.identifiesOnePayee(payment.getCounterpartyKey())) return List.of();
+        return candidates(userId, q);
+    }
+
+    /** The people a bill can be split with (Part 7): the same list as "Whose payment is this?". */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.WhoseCandidate> splitCandidates(UUID userId, String q) {
+        return candidates(userId, q);
+    }
+
+    private List<PeopleDtos.WhoseCandidate> candidates(UUID userId, String q) {
         com.finora.util.PayeeJoins joins = joins(userId);
         PersonKeys keys = personKeys(userId, joins);
         Set<String> people = new HashSet<>();
@@ -673,11 +753,8 @@ public class PeopleService {
         String personKey;
         if (req.newName() != null) {
             if (req.personKey() != null) throw new ApiException(ErrorCode.VALIDATION_ERROR);
-            String name = PersonNames.trimmed(req.newName());
-            if (name == null || name.length() > 60 || !PersonNames.allowed(name)) throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
             requireNoAnswer(userId, t, null);
-            personKey = PersonKeys.TYPED_PREFIX + UUID.randomUUID();
-            personSettings.upsertDisplayName(userId, personKey, name);
+            personKey = newTypedPerson(userId, req.newName());
         } else {
             if (req.personKey() == null || !PersonKeys.isOnePerson(req.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
             personKey = joins.mainOf(req.personKey());
@@ -690,6 +767,15 @@ public class PeopleService {
         audit.record(userId, "PAYMENT_PERSON_CHOSEN", "Transaction", t.getId(),
                 Map.<String, Object>of("typedIn", PersonKeys.isTyped(personKey), "newName", req.newName() != null));
         return paymentPeople(userId, txnId);
+    }
+
+    /** Someone new, typed in by name (Part 5): a person with no payment of their own. Returns their key. */
+    String newTypedPerson(UUID userId, String newName) {
+        String name = PersonNames.trimmed(newName);
+        if (name == null || name.length() > 60 || !PersonNames.allowed(name)) throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
+        String personKey = PersonKeys.TYPED_PREFIX + UUID.randomUUID();
+        personSettings.upsertDisplayName(userId, personKey, name);
+        return personKey;
     }
 
     /** "Not their payment": the payment is unclear again. Refused while a loan answer is on it. */
@@ -720,7 +806,7 @@ public class PeopleService {
     }
 
     /** One of the user's own people: a typed-in person they made, or a payee on one of their payments. */
-    private boolean knownPerson(UUID userId, String personKey, com.finora.util.PayeeJoins joins) {
+    boolean knownPerson(UUID userId, String personKey, com.finora.util.PayeeJoins joins) {
         if (PersonKeys.isTyped(personKey)) {
             return personSettings.findByUserIdAndPersonKey(userId, personKey).map(ps -> ps.getDisplayName() != null).orElse(false);
         }
@@ -764,7 +850,7 @@ public class PeopleService {
                 BigDecimal answeredLeftover = entries.stream()
                         .filter(e -> t.getId().equals(e.getTxnId()) && isLeftover(e, t))
                         .map(LoanEntry::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-                left = t.getAmount().subtract(ledger.sharedFromCredit(t.getId())).subtract(answeredLeftover);
+                left = t.getAmount().subtract(ledger.usedFromCredit(t.getId())).subtract(answeredLeftover);
             }
             if (left != null && left.signum() > 0) out.add(new PeopleDtos.LinkableDto(t.getId(), left));
         }
@@ -924,7 +1010,7 @@ public class PeopleService {
 
     private static final Comparator<Transaction> NEWEST = PersonNames.NEWEST;
 
-    private Set<UUID> liveAccounts(UUID userId) {
+    Set<UUID> liveAccounts(UUID userId) {
         return accounts.findByUserId(userId).stream().map(com.finora.entity.Account::getId)
                 .collect(java.util.stream.Collectors.toSet());
     }
@@ -981,7 +1067,7 @@ public class PeopleService {
                 .map(PersonNames::bankLabel).orElse(null);
     }
 
-    private Transaction owned(UUID userId, UUID txnId) {
+    Transaction owned(UUID userId, UUID txnId) {
         return transactions.findById(txnId).filter(t -> userId.equals(t.getUserId()))
                 .orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
     }

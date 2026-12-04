@@ -7,6 +7,7 @@ import { toUserMessage } from '../../lib/apiError';
 import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
+import { exactRupees } from '../../lib/shareAmount';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
@@ -15,8 +16,11 @@ interface Props {
   transaction: Transaction;
   /** A credit: pick the bill it is a share of. The host closes its own sheet first. */
   onShareOfABill: () => void;
-  /** A bill: pick whose money was a share of it. */
+  /** A bill: pick whose money was a share of it (an older server's "Split this"; the Split sheet's
+   *  "Link it" reaches the same picker through the host). */
   onSplit: () => void;
+  /** A bill: the Split sheet (people Part 7). The host closes its own sheet first. */
+  onSplitBill: () => void;
   /** The person's page, by their key. */
   onOpenPerson: (personKey: string) => void;
 }
@@ -36,13 +40,14 @@ const ANSWER_WORDS: Record<string, string> = {
   LENT: 'Marked as lent', PAID_BACK: 'Marked as paid back', BORROWED: 'Marked as borrowed', REPAID: 'Marked as paid back to them',
 };
 
-export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSplit, onOpenPerson }: Props) {
+export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSplit, onSplitBill, onOpenPerson }: Props) {
   const c = useTheme();
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [undoingSplit, setUndoingSplit] = useState(false);
   const inFlight = useRef(false);
 
   const plain = t.reconciliationStatus === 'OK';
@@ -66,6 +71,16 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
     enabled: plain && mayBeAPerson,
     retry: false,
   });
+
+  // People spec Part 7: the bill's split. An older server has none: "Split this" then links money in.
+  const splitQ = useQuery({
+    queryKey: ['people', 'split', t.id],
+    queryFn: () => peopleApi.billSplit(t.id),
+    enabled: isBill,
+    retry: false,
+  });
+  const split = splitQ.data;
+  const isSplit = split?.mode != null;
 
   if (!isBill && !(incoming && mayBeAPerson)) return null;
 
@@ -104,7 +119,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid && !isSplit;
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   const cameBack = shares.reduce((sum, s) => sum + s.amount, 0);
@@ -123,7 +138,10 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   type Go = { then: () => void } | { write: () => Promise<unknown>; done: string };
   const actions: { label: string; icon: keyof typeof Ionicons.glyphMap; go: Go }[] = [
     // A lent bill is not a shared bill (the server refuses the link).
-    ...(isBill && !lentOrRepaid ? [{ label: 'Split this', icon: 'people-outline' as const, go: { then: onSplit } }] : []),
+    // Once split, the summary's Edit opens it; a bill the server says can't be split offers nothing.
+    ...(isBill && !lentOrRepaid && !isSplit && split?.canSplit !== false
+      ? [{ label: 'Split this', icon: 'people-outline' as const, go: { then: () => (splitQ.isError ? onSplit() : onSplitBill()) } }]
+      : []),
     // A bill with shares is not a loan (the server refuses it). Once answered either way, the answer
     // line and its Undo say it; to someone the user owes, it is a repayment, not a loan (Part 3).
     ...(payOut && !owesThem
@@ -164,9 +182,72 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   return (
     <View style={styles.section}>
       <Text style={[typography.labelS, styles.heading, { color: c.mutedInk }]}>With people</Text>
+      {split && isSplit ? (
+        <View style={[styles.shares, { borderColor: c.border }]}>
+          <View style={styles.shareRow}>
+            <Text style={[typography.numberS, styles.shareText, { color: c.ink }]}>
+              {`Split with ${split.parts.length} · your share ${exactRupees(split.yourShare)}`}
+            </Text>
+            <Pressable
+              onPress={onSplitBill}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Edit the split"
+              accessibilityState={{ disabled: busy }}
+              hitSlop={8}
+              style={[styles.undo, busy && styles.disabled]}
+            >
+              <Text style={[typography.labelS, { color: c.primary }]}>Edit</Text>
+            </Pressable>
+            {undoingSplit ? null : (
+              <Pressable
+                onPress={() => setUndoingSplit(true)}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel="Undo split"
+                accessibilityState={{ disabled: busy }}
+                hitSlop={8}
+                style={[styles.undo, busy && styles.disabled]}
+              >
+                <Text style={[typography.labelS, { color: c.primary }]}>Undo split</Text>
+              </Pressable>
+            )}
+          </View>
+          {undoingSplit ? (
+            <View style={styles.confirm}>
+              <Text style={[typography.bodyS, { color: c.ink }]}>Undo this split? Its parts, and any payments marked on them, are removed.</Text>
+              <View style={styles.shareRow}>
+                <Pressable
+                  onPress={() => void save(async () => {
+                    await peopleApi.undoBillSplit(t.id);
+                    setUndoingSplit(false);
+                    await queryClient.invalidateQueries({ queryKey: ['people', 'split', t.id] });
+                  }, 'Split undone.')}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Yes, undo it"
+                  accessibilityState={{ disabled: busy }}
+                  style={[styles.undo, busy && styles.disabled]}
+                >
+                  <Text style={[typography.labelS, { color: c.dangerInk }]}>Yes, undo it</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setUndoingSplit(false)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Keep it"
+                  style={styles.undo}
+                >
+                  <Text style={[typography.labelS, { color: c.primary }]}>Keep it</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {isBill && shares.length > 0 ? (
         <View style={[styles.shares, { borderColor: c.border }]}>
-          <Text style={[typography.numberS, { color: c.ink }]}>{`Your share ${fmtCurrency(Math.max(0, amount - cameBack))}`}</Text>
+          <Text style={[typography.numberS, { color: c.ink }]}>{`Your share ${fmtCurrency(split && isSplit ? split.yourShare : Math.max(0, amount - cameBack))}`}</Text>
           <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`Paid ${fmtCurrency(amount)} · ${fmtCurrency(cameBack)} came back`}</Text>
           {shares.map((s) => (
             <View key={s.creditId} style={styles.shareRow}>
@@ -306,4 +387,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   status: { marginTop: spacing.xs },
   answer: { marginBottom: spacing.xs },
+  confirm: { gap: spacing.xs },
 });

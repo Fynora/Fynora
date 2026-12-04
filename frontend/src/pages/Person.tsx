@@ -21,7 +21,8 @@ import {
 function describe(item: PersonTimelineItem): string {
   const amount = rupees(item.amount);
   switch (item.kind) {
-    case 'LENT': return `You lent ${amount}`;
+    // Their part of a bill the user split (people Part 7) comes as a loan they owe.
+    case 'LENT': return item.splitBillId ? `Their part of a split bill ${amount}` : `You lent ${amount}`;
     case 'PAID_BACK': return `Paid back ${amount}`;
     case 'BORROWED': return `You borrowed ${amount}`;
     case 'REPAID': return `You paid back ${amount}`;

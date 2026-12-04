@@ -70,6 +70,7 @@ class ChangeStampControllerIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.LoanEntryRepository loanEntryRepository;
     @Autowired private com.finora.repository.PersonSettingRepository personSettingRepository;
     @Autowired private com.finora.repository.PaymentPersonRepository paymentPersonRepository;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private User user;
     private Account account;
@@ -235,6 +236,32 @@ class ChangeStampControllerIT extends AbstractIntegrationTest {
 
         paymentPersonRepository.delete(chosen);
         assertMovedOnly(afterChange, stampOf(user), "transactions");
+    }
+
+    /** Part 7: saving, paying and undoing a split moves balances and spending without touching a
+     *  transaction row, so the phone must still see a change. */
+    @Test
+    void movesOnlyTransactionsWhenABillIsSplitPaidOrUndone() {
+        Transaction bill = newTransaction("UPI/CAFE/3000");
+        Map<String, String> before = stampOf(user);
+
+        UUID splitId = jdbc.queryForObject("INSERT INTO bill_splits (user_id, bill_txn_id, mode) VALUES (?, ?, 'EQUAL') RETURNING id",
+                UUID.class, user.getId(), bill.getId());
+        UUID partId = jdbc.queryForObject("INSERT INTO split_parts (split_id, user_id, person_key, position, amount) "
+                + "VALUES (?, ?, 'vpa:friend.k', 0, 100) RETURNING id", UUID.class, splitId, user.getId());
+        Map<String, String> afterSplit = stampOf(user);
+        assertMovedOnly(before, afterSplit, "transactions");
+
+        jdbc.update("INSERT INTO split_payments (part_id, user_id, amount) VALUES (?, ?, 100)", partId, user.getId());
+        Map<String, String> afterPay = stampOf(user);
+        assertMovedOnly(afterSplit, afterPay, "transactions");
+
+        jdbc.update("UPDATE split_parts SET let_go_at = now() WHERE id = ?", partId);
+        Map<String, String> afterLetGo = stampOf(user);
+        assertMovedOnly(afterPay, afterLetGo, "transactions");
+
+        jdbc.update("DELETE FROM bill_splits WHERE id = ?", splitId);
+        assertMovedOnly(afterLetGo, stampOf(user), "transactions");
     }
 
     @Test

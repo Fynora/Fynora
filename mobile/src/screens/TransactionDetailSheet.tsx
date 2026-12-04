@@ -32,6 +32,8 @@ interface Props {
   /** Shared payments and loans: each opens its own sheet or page, so the host closes this one first. */
   onShareOfABill: () => void;
   onSplit: () => void;
+  /** People Part 7: the Split sheet. */
+  onSplitBill: () => void;
   onOpenPerson: (personKey: string) => void;
 }
 
@@ -57,7 +59,7 @@ interface Props {
 export function TransactionDetailSheet({
   transaction: t, onClose, onChangeCategory, onEdit, onViewSource, onExplainCategory,
   onMarkTransfer, onUnmarkTransfer, unmarking, onViewCorrection, onDelete, deleting,
-  onShareOfABill, onSplit, onOpenPerson,
+  onShareOfABill, onSplit, onSplitBill, onOpenPerson,
 }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -195,6 +197,7 @@ export function TransactionDetailSheet({
               transaction={t}
               onShareOfABill={onShareOfABill}
               onSplit={onSplit}
+              onSplitBill={onSplitBill}
               onOpenPerson={onOpenPerson}
             />
 

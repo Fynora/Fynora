@@ -1,0 +1,237 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { peopleApi, type BillSplit, type SplitPart } from '../../api/endpoints';
+import type { Transaction } from '../../types';
+import { SplitBillModal } from './SplitBillModal';
+
+// Every name and amount here is invented.
+vi.mock('../../api/endpoints', () => ({
+  peopleApi: {
+    billSplit: vi.fn(), saveBillSplit: vi.fn(), undoBillSplit: vi.fn(), splitCandidates: vi.fn(),
+    partCredits: vi.fn(), payPart: vi.fn(), unpayPart: vi.fn(), letPartGo: vi.fn(), undoLetPartGo: vi.fn(),
+  },
+}));
+const refreshed = vi.fn();
+vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
+
+const billSplit = vi.mocked(peopleApi.billSplit);
+const saveBillSplit = vi.mocked(peopleApi.saveBillSplit);
+const undoBillSplit = vi.mocked(peopleApi.undoBillSplit);
+const splitCandidates = vi.mocked(peopleApi.splitCandidates);
+const partCredits = vi.mocked(peopleApi.partCredits);
+const payPart = vi.mocked(peopleApi.payPart);
+const unpayPart = vi.mocked(peopleApi.unpayPart);
+const letPartGo = vi.mocked(peopleApi.letPartGo);
+
+const bill = {
+  id: 'b-1', accountId: 'a', categoryId: 'cat', categoryName: 'Food', date: '2026-11-20', description: 'SAMPLE CAFE',
+  merchant: 'sample cafe', amount: 1000, type: 'EXPENSE', reconciliationStatus: 'OK', counterpartyType: 'BUSINESS',
+} as Transaction;
+
+function notSplit(overrides: Partial<BillSplit> = {}): BillSplit {
+  return {
+    billId: 'b-1', billAmount: 1000, available: 1000, mode: null, userParts: null, yourShare: 1000, parts: [],
+    canSplit: true, cannotSplitReason: null, ...overrides,
+  };
+}
+const part = (overrides: Partial<SplitPart> = {}): SplitPart => ({
+  partId: 'p-a', personKey: 'vpa:friend.a', label: 'Friend A', amount: 400, parts: null, counted: 400, paid: 0, left: 400,
+  letGo: false, payments: [], cashOnPersonPage: 0, letGoOnPersonPage: 0, ...overrides,
+});
+const splitWith = (parts: SplitPart[], overrides: Partial<BillSplit> = {}): BillSplit =>
+  notSplit({ mode: 'AMOUNT', userParts: 1, parts, yourShare: 1000 - parts.reduce((a, p) => a + p.counted, 0), ...overrides });
+
+function show() {
+  const handlers = { onClose: vi.fn(), onLinkIt: vi.fn() };
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <SplitBillModal transaction={bill} {...handlers} />
+    </QueryClientProvider>,
+  );
+  return handlers;
+}
+
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const refused = (message: string) => Object.assign(new Error(message), { response: { status: 422, data: { message } } });
+const row = (label: string) => screen.getByRole('group', { name: label });
+
+async function addSomeone(label: string) {
+  await userEvent.click(await screen.findByRole('button', { name: '+ Add someone' }));
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(label) }));
+}
+
+beforeEach(() => {
+  billSplit.mockReset().mockResolvedValue(notSplit());
+  saveBillSplit.mockReset();
+  undoBillSplit.mockReset().mockResolvedValue(undefined);
+  splitCandidates.mockReset().mockResolvedValue([
+    { personKey: 'vpa:friend.a', label: 'Friend A', latest: '2026-11-01', typed: false },
+    { personKey: 'vpa:friend.b', label: 'Friend B', latest: '2026-10-01', typed: false },
+  ]);
+  partCredits.mockReset().mockResolvedValue([]);
+  payPart.mockReset();
+  unpayPart.mockReset();
+  letPartGo.mockReset();
+  refreshed.mockReset();
+});
+
+describe('SplitBillModal', () => {
+  it('divides equally as the server does, the odd paisa staying with the user', async () => {
+    show();
+    await addSomeone('Friend A');
+    await addSomeone('Friend B');
+    expect(within(row('Friend A')).getByText('₹333.33')).toBeInTheDocument();
+    expect(within(row('Friend B')).getByText('₹333.33')).toBeInTheDocument();
+    expect(within(row('You')).getByText('₹333.34')).toBeInTheDocument();
+    expect(screen.getByText('Total ₹1,000 ✓')).toBeInTheDocument();
+  });
+
+  it('saves equally with each person by key', async () => {
+    saveBillSplit.mockResolvedValue(splitWith([part({ amount: 500, counted: 500, left: 500 })], { mode: 'EQUAL' }));
+    show();
+    await addSomeone('Friend A');
+    await press('Save');
+    expect(saveBillSplit).toHaveBeenCalledWith('b-1', { mode: 'EQUAL', userParts: 1, parts: [{ personKey: 'vpa:friend.a' }] });
+    expect(refreshed).toHaveBeenCalled();
+  });
+
+  it('divides by parts, the user\'s own parts counting too', async () => {
+    show();
+    await addSomeone('Friend A');
+    await userEvent.click(screen.getByRole('tab', { name: 'By parts' }));
+    await userEvent.click(within(row('Friend A')).getByRole('button', { name: 'More parts for Friend A' }));
+    await userEvent.click(within(row('Friend A')).getByRole('button', { name: 'More parts for Friend A' }));
+    // Friend A 3 parts, the user 1: ₹750 and ₹250.
+    expect(within(row('Friend A')).getByText('₹750')).toBeInTheDocument();
+    expect(within(row('You')).getByText('₹250')).toBeInTheDocument();
+  });
+
+  it('keeps Save off while the parts come to more than the bill', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ amount: 600, counted: 600, left: 600 })]));
+    show();
+    const amount = await within(await screen.findByRole('group', { name: 'Friend A' })).findByLabelText('Amount for Friend A');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '1200');
+    expect(screen.getByText('₹200 over')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('opens a split bill filled in, each part saying where it stands', async () => {
+    billSplit.mockResolvedValue(splitWith([
+      part({ paid: 400, left: 0, payments: [{ paymentId: 'pay-1', creditId: 'c-1', date: '2026-11-21', amount: 400 }] }),
+      part({ partId: 'p-b', personKey: 'vpa:friend.b', label: 'Friend B', amount: 300, counted: 300, paid: 100, left: 200 }),
+      part({ partId: 'p-c', personKey: 'name:friend c', label: 'Friend C', amount: 100, counted: 100, left: 100 }),
+    ]));
+    show();
+    expect(await within(await screen.findByRole('group', { name: 'Friend A' })).findByText('paid ✓')).toBeInTheDocument();
+    expect(within(row('Friend B')).getByText('₹200 left')).toBeInTheDocument();
+    expect(within(row('Friend C')).getByText('waiting')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'By amount' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(row('You')).getByText('₹200')).toBeInTheDocument();
+  });
+
+  it('sends a kept part by its id, so its payments stay', async () => {
+    billSplit.mockResolvedValue(splitWith([part()]));
+    saveBillSplit.mockResolvedValue(splitWith([part({ amount: 450, counted: 450, left: 450 })]));
+    show();
+    const amount = await within(await screen.findByRole('group', { name: 'Friend A' })).findByLabelText('Amount for Friend A');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '450');
+    await press('Save');
+    expect(saveBillSplit).toHaveBeenCalledWith('b-1', { mode: 'AMOUNT', userParts: 1, parts: [{ partId: 'p-a', amount: 450 }] });
+  });
+
+  it('shows the server\'s refusal', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ paid: 400, left: 0 })]));
+    saveBillSplit.mockRejectedValue(refused('Friend A has already paid ₹400, so their part can\'t be less than that.'));
+    show();
+    const amount = await within(await screen.findByRole('group', { name: 'Friend A' })).findByLabelText('Amount for Friend A');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '300');
+    await press('Save');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Friend A has already paid ₹400');
+  });
+
+  it('marks a part paid with money that came in', async () => {
+    billSplit.mockResolvedValue(splitWith([part()]));
+    partCredits.mockResolvedValue([{ creditId: 'c-9', label: 'Friend A', date: '2026-11-22', remaining: 400, samePerson: true }]);
+    payPart.mockResolvedValue(splitWith([part({ paid: 400, left: 0 })]));
+    show();
+    await userEvent.click(await within(await screen.findByRole('group', { name: 'Friend A' })).findByRole('button', { name: 'Mark paid' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Friend A · 22 Nov · ₹400/ }));
+    expect(payPart).toHaveBeenCalledWith('p-a', { creditId: 'c-9' });
+    expect(await within(row('Friend A')).findByText('paid ✓')).toBeInTheDocument();
+  });
+
+  it('marks a part paid in cash, what is left filled in', async () => {
+    billSplit.mockResolvedValue(splitWith([part()]));
+    payPart.mockResolvedValue(splitWith([part({ paid: 400, left: 0 })]));
+    show();
+    await userEvent.click(await within(await screen.findByRole('group', { name: 'Friend A' })).findByRole('button', { name: 'Mark paid' }));
+    await press('Paid in cash');
+    expect(screen.getByLabelText('Cash from Friend A')).toHaveValue('400');
+    await press('Save cash');
+    expect(payPart).toHaveBeenCalledWith('p-a', { creditId: null, amount: 400 });
+  });
+
+  it('lets a part go, and takes a payment off', async () => {
+    billSplit.mockResolvedValue(splitWith([
+      part({ paid: 100, left: 300, payments: [{ paymentId: 'pay-1', creditId: null, date: '2026-11-21', amount: 100 }] }),
+    ]));
+    letPartGo.mockResolvedValue(splitWith([part({ letGo: true, counted: 100, paid: 100, left: 0 })]));
+    unpayPart.mockResolvedValue(splitWith([part()]));
+    show();
+    await userEvent.click(await within(await screen.findByRole('group', { name: 'Friend A' })).findByRole('button', { name: 'Undo ₹100 in cash' }));
+    expect(unpayPart).toHaveBeenCalledWith('pay-1');
+    await userEvent.click(within(row('Friend A')).getByRole('button', { name: 'Let go' }));
+    expect(letPartGo).toHaveBeenCalledWith('p-a');
+    expect(await within(row('Friend A')).findByText('let go')).toBeInTheDocument();
+  });
+
+  it('shows cash and let go marked on the person page, with no Undo here', async () => {
+    billSplit.mockResolvedValue(splitWith([
+      part({ paid: 150, left: 250, cashOnPersonPage: 150 }),
+      part({ partId: 'p-b', personKey: 'vpa:friend.b', label: 'Friend B', amount: 300, counted: 300, paid: 0, left: 0, letGoOnPersonPage: 300 }),
+    ]));
+    show();
+    const a = await screen.findByRole('group', { name: 'Friend A' });
+    expect(await within(a).findByText('₹250 left')).toBeInTheDocument();
+    expect(within(a).getByText('₹150 in cash, marked on their page')).toBeInTheDocument();
+    expect(within(a).getByRole('button', { name: 'Mark paid' })).toBeInTheDocument();
+    expect(within(row('Friend B')).getByText('let go')).toBeInTheDocument();
+    expect(within(row('Friend B')).getByText('₹300 let go on their page')).toBeInTheDocument();
+    expect(within(row('Friend B')).queryByRole('button', { name: /Undo/ })).toBeNull();
+  });
+
+  it('asks before undoing the split, then undoes it', async () => {
+    billSplit.mockResolvedValue(splitWith([part()]));
+    const { onClose } = show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo split' }));
+    expect(undoBillSplit).not.toHaveBeenCalled();
+    await press('Yes, undo it');
+    expect(undoBillSplit).toHaveBeenCalledWith('b-1');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('offers the old link for money already received', async () => {
+    const { onLinkIt } = show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Link it' }));
+    expect(onLinkIt).toHaveBeenCalled();
+  });
+
+  it('keeps what it shows when a refresh fails', async () => {
+    billSplit.mockResolvedValueOnce(splitWith([part()])).mockRejectedValue(new Error('offline'));
+    show();
+    expect(await screen.findByRole('group', { name: 'Friend A' })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load this split. Close and try again.")).not.toBeInTheDocument();
+  });
+
+  it('says why a bill can\'t be split', async () => {
+    billSplit.mockResolvedValue(notSplit({ canSplit: false, cannotSplitReason: 'This is already marked as lent.' }));
+    show();
+    expect(await screen.findByText('This is already marked as lent.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+});

@@ -104,10 +104,14 @@ describe('PersonScreen', () => {
         { date: '2026-09-02', kind: 'REPAID', amount: 300, txnId: 'b' },
         { date: '2026-09-03', kind: 'CASH_SETTLED', amount: 200, txnId: null },
         { date: '2026-09-04', kind: 'LET_GO', amount: 100, txnId: null },
+        { date: '2026-09-05', kind: 'LENT', amount: 400, txnId: 'c', splitBillId: 'c' },
+        { date: '2026-09-06', kind: 'LENT', amount: 700, txnId: 'd' },
       ],
     }));
     show();
     expect(await screen.findByText('Their share of a bill ₹9,000')).toBeTruthy();
+    expect(screen.getByText('Their part of a split bill ₹400')).toBeTruthy();
+    expect(screen.getByText('You lent ₹700')).toBeTruthy();
     expect(screen.getByText('You paid back ₹300')).toBeTruthy();
     expect(screen.getByText('Settled in cash ₹200')).toBeTruthy();
     expect(screen.getByText('Let go ₹100')).toBeTruthy();

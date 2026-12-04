@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/bills/{billId}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleBillSplit"];
+        put: operations["peopleSaveBillSplit"];
+        post?: never;
+        delete: operations["peopleUndoBillSplit"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notification-preferences": {
         parameters: {
             query?: never;
@@ -1167,6 +1183,38 @@ export interface paths {
         put?: never;
         post: operations["peopleAddSplitRule"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/split-parts/{partId}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peoplePaySplitPart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/split-parts/{partId}/let-go": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleLetSplitPartGo"];
+        delete: operations["peopleUndoSplitPartLetGo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4500,6 +4548,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/split-parts/{partId}/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleSplitPartCredits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/split-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleSplitCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/spending-adjustments": {
         parameters: {
             query?: never;
@@ -7044,6 +7124,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/split-payments/{paymentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["peopleUnpaySplitPart"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/entries/{id}": {
         parameters: {
             query?: never;
@@ -7391,6 +7487,8 @@ export interface components {
             owedToUser?: number;
             canChoosePerson?: boolean;
             personChosen?: boolean;
+            canSplit?: boolean;
+            splitTotal?: number;
         };
         PersonRefDto: {
             personKey?: string;
@@ -7454,6 +7552,72 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        PartRequest: {
+            /** Format: uuid */
+            partId?: string;
+            personKey?: string;
+            newName?: string;
+            amount?: number;
+            /** Format: int32 */
+            parts?: number;
+        };
+        SplitRequest: {
+            /** @enum {string} */
+            mode: "EQUAL" | "AMOUNT" | "PARTS";
+            /** Format: int32 */
+            userParts?: number;
+            parts: components["schemas"]["PartRequest"][];
+        };
+        ApiResponseSplitDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["SplitDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PartDto: {
+            /** Format: uuid */
+            partId?: string;
+            personKey?: string;
+            label?: string;
+            amount?: number;
+            /** Format: int32 */
+            parts?: number;
+            counted?: number;
+            paid?: number;
+            left?: number;
+            letGo?: boolean;
+            payments?: components["schemas"]["PartPaymentDto"][];
+            cashOnPersonPage?: number;
+            letGoOnPersonPage?: number;
+        };
+        PartPaymentDto: {
+            /** Format: uuid */
+            paymentId?: string;
+            /** Format: uuid */
+            creditId?: string;
+            /** Format: date */
+            date?: string;
+            amount?: number;
+        };
+        SplitDto: {
+            /** Format: uuid */
+            billId?: string;
+            billAmount?: number;
+            available?: number;
+            mode?: string;
+            /** Format: int32 */
+            userParts?: number;
+            yourShare?: number;
+            parts?: components["schemas"]["PartDto"][];
+            canSplit?: boolean;
+            cannotSplitReason?: string;
         };
         UpdatePreferenceRequest: {
             /** @enum {string} */
@@ -9003,6 +9167,11 @@ export interface components {
             billCategory?: string;
             billPayeeKey?: string;
             billMerchant?: string;
+        };
+        PartPaymentRequest: {
+            /** Format: uuid */
+            creditId?: string;
+            amount?: number;
         };
         LinkShareRequest: {
             /** Format: uuid */
@@ -12146,6 +12315,27 @@ export interface components {
             owed?: number;
             trackable?: boolean;
         };
+        ApiResponseListPartCreditDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PartCreditDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PartCreditDto: {
+            /** Format: uuid */
+            creditId?: string;
+            label?: string;
+            /** Format: date */
+            date?: string;
+            remaining?: number;
+            samePerson?: boolean;
+        };
         ApiResponseSpendingAdjustmentsDto: {
             success?: boolean;
             message?: string;
@@ -12209,6 +12399,8 @@ export interface components {
             txnId?: string;
             /** Format: uuid */
             entryId?: string;
+            /** Format: uuid */
+            splitBillId?: string;
         };
         ApiResponseRelationshipPreviewDto: {
             success?: boolean;
@@ -16982,6 +17174,76 @@ export interface operations {
             };
         };
     };
+    peopleBillSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSplitDto"];
+                };
+            };
+        };
+    };
+    peopleSaveBillSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSplitDto"];
+                };
+            };
+        };
+    };
+    peopleUndoBillSplit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     list: {
         parameters: {
             query?: {
@@ -18995,6 +19257,76 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSplitRuleDto"];
+                };
+            };
+        };
+    };
+    peoplePaySplitPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSplitDto"];
+                };
+            };
+        };
+    };
+    peopleLetSplitPartGo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSplitDto"];
+                };
+            };
+        };
+    };
+    peopleUndoSplitPartLetGo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSplitDto"];
                 };
             };
         };
@@ -24684,6 +25016,50 @@ export interface operations {
             };
         };
     };
+    peopleSplitPartCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPartCreditDto"];
+                };
+            };
+        };
+    };
+    peopleSplitCandidates: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListWhoseCandidate"];
+                };
+            };
+        };
+    };
     peopleSpendingAdjustments: {
         parameters: {
             query?: never;
@@ -28149,6 +28525,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    peopleUnpaySplitPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSplitDto"];
                 };
             };
         };

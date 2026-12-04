@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,7 +39,35 @@ public final class PeopleLedger {
     static final int RULE_WINDOW_DAYS = 14;
 
     public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(),
-            com.finora.util.PayeeJoins.NONE);
+            com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), Map.of());
+
+    /** A bill split among people (V353, spec Part 7), as the ledger reads it. */
+    public record SplitView(UUID splitId, UUID billId, List<PartView> parts) {}
+
+    /** One person's part: {@code amount} as saved; {@code letGo}: the unpaid rest goes back to the user.
+     *  {@code letGoPageClosed}: what the person's page had closed of it when it was let go, which stays counted. */
+    public record PartView(UUID partId, String personKey, int position, BigDecimal amount, boolean letGo, List<PayView> payments,
+                           BigDecimal letGoPageClosed) {
+        public PartView(UUID partId, String personKey, int position, BigDecimal amount, boolean letGo, List<PayView> payments) {
+            this(partId, personKey, position, amount, letGo, payments, BigDecimal.ZERO);
+        }
+    }
+
+    /** Money that paid a part: a credit, or cash on {@code cashDay} when {@code creditId} is null. */
+    public record PayView(UUID creditId, BigDecimal amount, LocalDate cashDay) {}
+
+    /** What a part counts for now. {@code counted}: what it lowers the bill by and opens the person's
+     *  balance with (capped by the bill; a let-go part, only what was paid). {@code paid}: what money
+     *  closed of it, its own payments and {@code cashOnPersonPage}; {@code left}: still owed.
+     *  {@code cashOnPersonPage} / {@code letGoOnPersonPage}: how much "Paid in cash" and "Let go" on the
+     *  person's page closed of it -- they close what is open with the person oldest first, as the
+     *  balance does (Sid 2026-12-04: they count on the part too). */
+    public record PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
+                             BigDecimal letGoOnPersonPage) {
+        PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left) {
+            this(counted, paid, left, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+    }
 
     public record Share(UUID creditId, UUID billId, BigDecimal amount, boolean fromRule) {}
 
@@ -67,9 +96,18 @@ public final class PeopleLedger {
     private final Map<String, Balance> balances;
     private final Map<String, List<OpenItem>> openItems;
 
+    private final Map<UUID, PartStatus> partStatus;
+    private final Map<UUID, BigDecimal> splitPaidByCredit;
+    private final Map<String, BigDecimal> partsLeftByPerson;
+
     private PeopleLedger(Map<UUID, BigDecimal> sharedByBillId, Map<UUID, List<Share>> sharesByBillId, Set<UUID> droppedIds,
                          Map<UUID, FlowClassifier.FlowDecision> creditDecisions, Map<String, Balance> balances,
-                         Map<String, List<OpenItem>> openItems, com.finora.util.PayeeJoins joins) {
+                         Map<String, List<OpenItem>> openItems, com.finora.util.PayeeJoins joins,
+                         Map<UUID, PartStatus> partStatus, Map<UUID, BigDecimal> splitPaidByCredit,
+                         Map<String, BigDecimal> partsLeftByPerson) {
+        this.partsLeftByPerson = partsLeftByPerson;
+        this.partStatus = partStatus;
+        this.splitPaidByCredit = splitPaidByCredit;
         this.sharedByBillId = sharedByBillId;
         this.sharesByBillId = sharesByBillId;
         this.droppedIds = droppedIds;
@@ -83,7 +121,8 @@ public final class PeopleLedger {
 
     /** Nothing linked or answered yet, read with {@code joins}: a question still compares spellings. */
     public static PeopleLedger empty(com.finora.util.PayeeJoins joins) {
-        return joins.isEmpty() ? EMPTY : new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), joins);
+        return joins.isEmpty() ? EMPTY : new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), joins,
+                Map.of(), Map.of(), Map.of());
     }
 
     /** The person a payee key is read as: its group's main key once joined (payee joins), else itself.
@@ -116,6 +155,20 @@ public final class PeopleLedger {
         return allShares().stream().filter(s -> s.creditId().equals(creditId))
                 .map(Share::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
+
+    /** Part id -> what the part counts for now (spec Part 7); absent for a part whose bill is gone. */
+    public Map<UUID, PartStatus> partStatus() { return partStatus; }
+
+    /** How much of this credit pays split parts. */
+    public BigDecimal splitPaidFromCredit(UUID creditId) { return splitPaidByCredit.getOrDefault(creditId, BigDecimal.ZERO); }
+
+    /** What is still owed on a person's split parts (by main key): the part of their balance no lent
+     *  payment carries, so a let-go of their lent payments leaves it to the let-go with no payment. */
+    public BigDecimal partsLeftOf(String personKey) { return partsLeftByPerson.getOrDefault(personKey, BigDecimal.ZERO); }
+
+    /** How much of this credit is spoken for: its shares and the split parts it pays. What is left of it
+     *  is the leftover the user is asked about. */
+    public BigDecimal usedFromCredit(UUID creditId) { return sharedFromCredit(creditId).add(splitPaidFromCredit(creditId)); }
 
     /** By person key; a settled person (balance exactly zero) is absent. */
     public Map<String, Balance> balances() { return balances; }
@@ -152,6 +205,19 @@ public final class PeopleLedger {
                                      Collection<SplitRule> rules, Collection<LoanEntry> entries,
                                      Set<String> repaymentSenderKeys, java.time.ZoneId zone,
                                      com.finora.util.PayeeJoins joins) {
+        return build(rows, links, rules, entries, List.of(), repaymentSenderKeys, zone, joins);
+    }
+
+    /**
+     * {@code splits}: the user's split bills (spec Part 7, approach a). A part lowers its bill straight away
+     * and opens the person's balance on the bill's day; money that paid it closes it and leaves income.
+     * Parts come after the explicit shares on a bill and never take it below zero; a bill answered as a
+     * loan is not also split.
+     */
+    public static PeopleLedger build(Collection<Transaction> rows, Collection<ShareLink> links,
+                                     Collection<SplitRule> rules, Collection<LoanEntry> entries,
+                                     Collection<SplitView> splits, Set<String> repaymentSenderKeys,
+                                     java.time.ZoneId zone, com.finora.util.PayeeJoins joins) {
         Set<String> repaymentMains = new HashSet<>();
         for (String k : repaymentSenderKeys) repaymentMains.add(joins.mainOf(k));
         Map<UUID, Transaction> live = new HashMap<>();
@@ -181,6 +247,60 @@ public final class PeopleLedger {
                     record(credit, bill, amount, false, creditLeft, billLeft, sharesByBill);
                 });
 
+        // 1b. Split bills (Part 7): parts in order, each capped by what the shares left of the bill; the
+        //     money that paid a part, capped by what is left of the credit and of the part.
+        Map<UUID, PartStatus> partStatus = new HashMap<>();
+        Map<UUID, BigDecimal> splitPaidByCredit = new HashMap<>();
+        Map<UUID, BigDecimal> splitLowered = new HashMap<>();
+        List<Event> splitEvents = new ArrayList<>();
+        // Each part's own Event, so the balance walk can say what person-page cash and let-go closed of it.
+        Map<UUID, Event> partEvents = new HashMap<>();
+        for (SplitView split : splits) {
+            Transaction bill = live.get(split.billId());
+            if (!isBill(bill) || answered.contains(bill.getId())) continue;
+            List<PartView> parts = split.parts().stream().sorted(Comparator.comparingInt(PartView::position)).toList();
+            for (PartView part : parts) {
+                BigDecimal cap = part.amount().min(left(billLeft, bill)).max(BigDecimal.ZERO);
+                BigDecimal paid = BigDecimal.ZERO;
+                for (PayView pay : part.payments()) {
+                    BigDecimal room = cap.subtract(paid);
+                    if (room.signum() <= 0) break;
+                    BigDecimal amount;
+                    LocalDate day;
+                    UUID creditId = null;
+                    if (pay.creditId() == null) {
+                        amount = pay.amount().min(room);
+                        day = pay.cashDay();
+                    } else {
+                        Transaction credit = live.get(pay.creditId());
+                        if (!isCredit(credit)) continue;
+                        amount = pay.amount().min(room).min(left(creditLeft, credit));
+                        if (amount.signum() <= 0) continue;
+                        creditLeft.put(credit.getId(), left(creditLeft, credit).subtract(amount));
+                        splitPaidByCredit.merge(credit.getId(), amount, BigDecimal::add);
+                        day = credit.getTxnDate();
+                        creditId = credit.getId();
+                    }
+                    if (amount.signum() <= 0 || day == null) continue;
+                    paid = paid.add(amount);
+                    splitEvents.add(new Event(joins.mainOf(part.personKey()), day, amount.negate(), Cap.NONE, false, creditId,
+                            LoanEntry.Direction.PAID_BACK.name()));
+                }
+                // Let go: what was paid, its own payments and what the person's page had closed of it then.
+                BigDecimal counted = part.letGo() ? paid.add(part.letGoPageClosed()).min(cap) : cap;
+                partStatus.put(part.partId(), new PartStatus(counted, paid, counted.subtract(paid)));
+                if (counted.signum() <= 0) continue;
+                billLeft.put(bill.getId(), left(billLeft, bill).subtract(counted));
+                splitLowered.merge(bill.getId(), counted, BigDecimal::add);
+                Event opened = new Event(joins.mainOf(part.personKey()), bill.getTxnDate(), counted, Cap.NONE, false, bill.getId(),
+                        LoanEntry.Direction.LENT.name());
+                splitEvents.add(opened);
+                partEvents.put(part.partId(), opened);
+            }
+        }
+        // A credit that paid a part is answered: no rule reads it as a share, and the repayment rule skips it.
+        Set<UUID> paidParts = new HashSet<>(splitPaidByCredit.keySet());
+
         // 2. Split rules: credits from the sender with no explicit link and no loan entry, in date order.
         List<Transaction> byDate = live.values().stream()
                 .sorted(Comparator.comparing(Transaction::getTxnDate).thenComparing(Transaction::getId)).toList();
@@ -188,7 +308,8 @@ public final class PeopleLedger {
             if (!rule.isActive() || !CounterpartyIdentity.identifiesOnePayee(rule.getSenderKey())) continue;
             for (Transaction credit : byDate) {
                 if (!isCredit(credit) || !joins.same(rule.getSenderKey(), credit.getCounterpartyKey())) continue;
-                if (explicitlyLinked.contains(credit.getId()) || answered.contains(credit.getId())) continue;
+                if (explicitlyLinked.contains(credit.getId()) || answered.contains(credit.getId())
+                        || paidParts.contains(credit.getId())) continue;
                 for (Transaction bill : ruleCandidates(rule, credit, byDate, joins)) {
                     // A bill the user answered as a loan is not a shared bill.
                     if (answered.contains(bill.getId())) continue;
@@ -210,11 +331,19 @@ public final class PeopleLedger {
             }
         });
 
+        splitLowered.forEach((billId, amount) -> shared.merge(billId, amount, BigDecimal::add));
+        for (UUID creditId : paidParts) {
+            dropped.add(creditId);
+            decisions.putIfAbsent(creditId, PAID_BACK);
+        }
+
         // 3. Loan entries, each for what its payment says now (entryAmount): an entry whose payment was
         //    corrected follows the correction, and one whose payment no longer fits it is gone.
         Map<UUID, BigDecimal> sharedFromCredit = new HashMap<>();
         sharesByBill.values().forEach(list -> list.forEach(s -> sharedFromCredit.merge(s.creditId(), s.amount(), BigDecimal::add)));
-        List<Event> events = new ArrayList<>();
+        // An entry on a credit beside the parts it pays is its leftover, as beside shares.
+        splitPaidByCredit.forEach((id, amount) -> sharedFromCredit.merge(id, amount, BigDecimal::add));
+        List<Event> events = new ArrayList<>(splitEvents);
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : live.get(e.getTxnId());
             BigDecimal amount = entryAmount(e, t, t == null ? BigDecimal.ZERO : sharedFromCredit.getOrDefault(t.getId(), BigDecimal.ZERO));
@@ -262,7 +391,24 @@ public final class PeopleLedger {
 
         Map<UUID, BigDecimal> reclaimed = new HashMap<>();
         Map<String, List<OpenItem>> openItems = new HashMap<>();
-        Map<String, Balance> balances = balances(events, reclaimed, openItems);
+        Map<Event, BigDecimal[]> closedOnPersonPage = new IdentityHashMap<>();
+        partEvents.values().forEach(ev -> closedOnPersonPage.put(ev, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO}));
+        Map<String, Balance> balances = balances(events, reclaimed, openItems, closedOnPersonPage);
+        // A part's own payments come first; what person-page cash and let-go reached of it closes the rest.
+        partEvents.forEach((partId, ev) -> {
+            PartStatus own = partStatus.get(partId);
+            BigDecimal[] closed = closedOnPersonPage.get(ev);
+            BigDecimal cash = closed[0].min(own.left()).max(BigDecimal.ZERO);
+            BigDecimal letGo = closed[1].min(own.left().subtract(cash)).max(BigDecimal.ZERO);
+            if (cash.signum() == 0 && letGo.signum() == 0) return;
+            partStatus.put(partId, new PartStatus(own.counted(), own.paid().add(cash), own.left().subtract(cash).subtract(letGo),
+                    cash, letGo));
+        });
+        Map<String, BigDecimal> partsLeftByPerson = new HashMap<>();
+        partEvents.forEach((partId, ev) -> {
+            BigDecimal left = partStatus.get(partId).left();
+            if (left.signum() > 0) partsLeftByPerson.merge(ev.personKey(), left, BigDecimal::add);
+        });
 
         // A lent payment let go becomes spending, but only the part that never came back: the rest
         // nets off it the way a share does, so a half-repaid loan let go costs half. Money back marked
@@ -288,7 +434,8 @@ public final class PeopleLedger {
         });
 
         return new PeopleLedger(Map.copyOf(shared), Map.copyOf(sharesByBill), Set.copyOf(dropped),
-                Map.copyOf(decisions), balances, Map.copyOf(openItems), joins);
+                Map.copyOf(decisions), balances, Map.copyOf(openItems), joins, Map.copyOf(partStatus),
+                Map.copyOf(splitPaidByCredit), Map.copyOf(partsLeftByPerson));
     }
 
     /**
@@ -343,7 +490,8 @@ public final class PeopleLedger {
      * and {@code reclaimed} gets, per lent payment, how much of its let-go came back.
      */
     private static Map<String, Balance> balances(List<Event> events, Map<UUID, BigDecimal> reclaimed,
-                                                 Map<String, List<OpenItem>> openItems) {
+                                                 Map<String, List<OpenItem>> openItems,
+                                                 Map<Event, BigDecimal[]> closedOnPersonPage) {
         Map<String, List<Event>> byPerson = new LinkedHashMap<>();
         for (Event e : events) byPerson.computeIfAbsent(e.personKey(), k -> new ArrayList<>()).add(e);
         Map<String, Balance> out = new LinkedHashMap<>();
@@ -380,6 +528,13 @@ public final class PeopleLedger {
                         && ((BigDecimal) open.peekFirst()[1]).signum() != rest.signum()) {
                     Object[] head = open.peekFirst();
                     BigDecimal headAmt = (BigDecimal) head[1];
+                    // Person-page cash (from them) or a let-go closing a watched part: {cash, let go}.
+                    BigDecimal[] watched = closedOnPersonPage.get((Event) head[2]);
+                    if (watched != null && rest.signum() < 0) {
+                        BigDecimal take = headAmt.abs().min(rest.abs());
+                        if (e.letGo()) watched[1] = watched[1].add(take);
+                        else if (LoanEntry.Direction.CASH_SETTLED.name().equals(e.kind())) watched[0] = watched[0].add(take);
+                    }
                     BigDecimal sum = headAmt.add(rest);
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }
                     else { open.pollFirst(); rest = sum; }

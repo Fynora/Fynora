@@ -1,7 +1,7 @@
 import { AccessibilityInfo } from 'react-native';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { peopleApi, type BillShare } from '../../api/endpoints';
+import { peopleApi, type BillShare, type BillSplit } from '../../api/endpoints';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import type { Transaction } from '../../types';
 import { PeopleTransactionSection } from './PeopleTransactionSection';
@@ -9,7 +9,7 @@ import { PeopleTransactionSection } from './PeopleTransactionSection';
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
   peopleApi: { billShares: jest.fn(), unlink: jest.fn(), addEntry: jest.fn(), deleteEntry: jest.fn(), paymentPeople: jest.fn(),
-    whose: jest.fn(), choosePerson: jest.fn(), clearPerson: jest.fn() },
+    whose: jest.fn(), choosePerson: jest.fn(), clearPerson: jest.fn(), billSplit: jest.fn(), undoBillSplit: jest.fn() },
 }));
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
 
@@ -21,6 +21,19 @@ const paymentPeople = peopleApi.paymentPeople as jest.Mock;
 const whose = peopleApi.whose as jest.Mock;
 const choosePerson = peopleApi.choosePerson as jest.Mock;
 const clearPerson = peopleApi.clearPerson as jest.Mock;
+const billSplit = peopleApi.billSplit as jest.Mock;
+const undoBillSplit = peopleApi.undoBillSplit as jest.Mock;
+const notSplit: BillSplit = {
+  billId: 'b-oct', billAmount: 36000, available: 36000, mode: null, userParts: null, yourShare: 36000, parts: [],
+  canSplit: true, cannotSplitReason: null,
+};
+const splitInTwo: BillSplit = {
+  ...notSplit, mode: 'EQUAL', userParts: 1, yourShare: 12000,
+  parts: ['Flatmate A', 'Flatmate B'].map((label, i) => ({
+    partId: `p-${i}`, personKey: `name:${label}`, label, amount: 12000, parts: null, counted: 12000, paid: 0, left: 12000,
+    letGo: false, payments: [], cashOnPersonPage: 0, letGoOnPersonPage: 0,
+  })),
+};
 
 function txn(overrides: Partial<Transaction> = {}): Transaction {
   return {
@@ -37,13 +50,14 @@ const share = (overrides: Partial<BillShare> = {}): BillShare => ({
 });
 
 function show(t: Transaction) {
-  const handlers = { onShareOfABill: jest.fn(), onSplit: jest.fn(), onOpenPerson: jest.fn() };
+  const handlers = { onShareOfABill: jest.fn(), onSplit: jest.fn(), onSplitBill: jest.fn(), onOpenPerson: jest.fn() };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={client}>
       <PeopleTransactionSection transaction={t} {...handlers} />
     </QueryClientProvider>,
   );
-  return handlers;
+  return { ...handlers, client };
 }
 
 // How the server refuses an answer it cannot keep: an answered error with its own sentence.
@@ -62,7 +76,52 @@ beforeEach(() => {
   whose.mockReset().mockResolvedValue([]);
   choosePerson.mockReset().mockResolvedValue({});
   clearPerson.mockReset().mockResolvedValue({});
+  billSplit.mockReset().mockResolvedValue(notSplit);
+  undoBillSplit.mockReset().mockResolvedValue(undefined);
   (invalidateFinancialData as jest.Mock).mockReset();
+});
+
+describe('PeopleTransactionSection: a split bill (people Part 7)', () => {
+  it('an older server, with no Split sheet, keeps the older flow', async () => {
+    billSplit.mockRejectedValue(new Error('older server'));
+    const { onSplit, onSplitBill, client } = show(txn());
+    // Wait for the read to have failed: until then, "Split this" opens the sheet, which says it couldn't load.
+    await waitFor(() => expect(client.getQueryState(['people', 'split', 'b-oct'])?.status).toBe('error'));
+    // The cache fails first; React Query tells the screen on a later timer, which this lets run.
+    await act(() => new Promise((done) => setTimeout(done, 0)));
+    press('Split this');
+    expect(onSplit).toHaveBeenCalledTimes(1);
+    expect(onSplitBill).not.toHaveBeenCalled();
+  });
+
+  it('says who it is split with, offers Edit, and no Lent', async () => {
+    billSplit.mockResolvedValue(splitInTwo);
+    const { onSplitBill } = show(txn());
+    expect(await screen.findByText('Split with 2 · your share ₹12,000')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Split this' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Lent' })).toBeNull();
+    press('Edit the split');
+    expect(onSplitBill).toHaveBeenCalledTimes(1);
+  });
+
+  it('Undo split asks first', async () => {
+    billSplit.mockResolvedValue(splitInTwo);
+    show(txn());
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo split' }));
+    expect(undoBillSplit).not.toHaveBeenCalled();
+    billSplit.mockResolvedValue(notSplit);
+    press('Yes, undo it');
+    await waitFor(() => expect(undoBillSplit).toHaveBeenCalledWith('b-oct'));
+    expect(await screen.findByRole('button', { name: 'Split this' })).toBeOnTheScreen();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+  });
+
+  it('a bill the server says can\'t be split offers no Split this', async () => {
+    billSplit.mockResolvedValue({ ...notSplit, canSplit: false, cannotSplitReason: 'Only money you paid can be split.' });
+    show(txn({ counterpartyType: 'BUSINESS' }));
+    await waitFor(() => expect(billSplit).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Split this' })).toBeNull());
+  });
 });
 
 describe('PeopleTransactionSection: a bill', () => {
@@ -87,10 +146,11 @@ describe('PeopleTransactionSection: a bill', () => {
   });
 
   it('offers "Split this" on any expense, and "Lent" on a payment to a person', async () => {
-    const { onSplit } = show(txn());
-    await waitFor(() => expect(billShares).toHaveBeenCalledWith('b-oct'));
+    const { onSplit, onSplitBill } = show(txn());
+    await waitFor(() => expect(billSplit).toHaveBeenCalledWith('b-oct'));
     press('Split this');
-    expect(onSplit).toHaveBeenCalledTimes(1);
+    expect(onSplitBill).toHaveBeenCalledTimes(1);
+    expect(onSplit).not.toHaveBeenCalled();
     fireEvent.press(await screen.findByRole('button', { name: 'Lent' }));
     await waitFor(() => expect(addEntry).toHaveBeenCalledWith('b-oct', 'LENT'));
     expect(await screen.findByText('Saved as lent.')).toBeTruthy();
