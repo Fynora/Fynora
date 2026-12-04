@@ -189,11 +189,13 @@ public final class PeopleDtos {
 
     /** {@code amount}: as saved; {@code counted}: what it lowers the bill by now (less once shares leave less of
      *  the bill, or only what was paid once let go); {@code paid} and {@code left} of that. */
-    /** {@code paid} includes {@code cashOnPersonPage}. {@code cashOnPersonPage} / {@code letGoOnPersonPage}: what
-     *  "Paid in cash" and "Let go" on the person's page closed of this part (undone there, not here). */
+    /** {@code paid} includes {@code cashOnPersonPage} and {@code paidBackOnPersonPage}. {@code cashOnPersonPage} /
+     *  {@code letGoOnPersonPage}: what "Paid in cash" and "Let go" on the person's page closed of this part (undone
+     *  there, not here). {@code paidBackOnPersonPage}: money in answered "paid back" (or so filed by the
+     *  always-paid-back rule) that closed it; undone where it was answered. */
     public record PartDto(UUID partId, String personKey, String label, BigDecimal amount, Integer parts, BigDecimal counted,
                           BigDecimal paid, BigDecimal left, boolean letGo, List<PartPaymentDto> payments,
-                          BigDecimal cashOnPersonPage, BigDecimal letGoOnPersonPage) {}
+                          BigDecimal cashOnPersonPage, BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {}
 
     /** A bill's split. {@code available}: the bill less what is linked to it as shares, which the parts may
      *  take; {@code yourShare}: what the bill counts as the user's spending now. {@code parts} is empty for a
@@ -208,8 +210,11 @@ public final class PeopleDtos {
                               @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Amount" + MoneyLimits.TOO_LARGE)
                               @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount) {}
 
-    /** Money in that could have paid a part. {@code samePerson}: from the part's own person. */
-    public record PartCreditDto(UUID creditId, String label, LocalDate date, BigDecimal remaining, boolean samePerson) {}
+    /** Money in that could have paid a part. {@code samePerson}: from the part's own person. {@code suggested}
+     *  (Part 7b): within 14 days of the bill and from them -- or, for a person typed in by name, exactly what is
+     *  left of the part; listed first. */
+    public record PartCreditDto(UUID creditId, String label, LocalDate date, BigDecimal remaining, boolean samePerson,
+                                boolean suggested) {}
 
     /** "Whose payment is this?" (Part 5): one person the payment can be said to be. {@code typed}: a
      *  person typed in by name, with no payment of their own. {@code latest}: their newest payment's

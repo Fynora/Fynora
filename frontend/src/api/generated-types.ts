@@ -7596,6 +7596,7 @@ export interface components {
             payments?: components["schemas"]["PartPaymentDto"][];
             cashOnPersonPage?: number;
             letGoOnPersonPage?: number;
+            paidBackOnPersonPage?: number;
         };
         PartPaymentDto: {
             /** Format: uuid */
@@ -12294,6 +12295,16 @@ export interface components {
             /** Format: uuid */
             ruleId?: string;
         };
+        PartOffer: {
+            /** Format: uuid */
+            partId?: string;
+            personKey?: string;
+            label?: string;
+            /** Format: date */
+            billDate?: string;
+            samePerson?: boolean;
+            canJoin?: boolean;
+        };
         PeopleSuggestionsResult: {
             items?: components["schemas"]["Suggestion"][];
             expected?: components["schemas"]["ExpectedShare"][];
@@ -12314,6 +12325,7 @@ export interface components {
             bills?: components["schemas"]["BillOption"][];
             owed?: number;
             trackable?: boolean;
+            part?: components["schemas"]["PartOffer"];
         };
         ApiResponseListPartCreditDto: {
             success?: boolean;
@@ -12335,6 +12347,7 @@ export interface components {
             date?: string;
             remaining?: number;
             samePerson?: boolean;
+            suggested?: boolean;
         };
         ApiResponseSpendingAdjustmentsDto: {
             success?: boolean;

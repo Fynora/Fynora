@@ -171,6 +171,27 @@ describe('SplitBillSheet', () => {
     expect(await screen.findByText('paid ✓')).toBeOnTheScreen();
   });
 
+  it('tags the money Fynora suggests for the part (Part 7b)', async () => {
+    billSplit.mockResolvedValue(splitWith([part()]));
+    partCredits.mockResolvedValue([
+      { creditId: 'c-9', label: 'Friend A', date: '2026-11-22', remaining: 400, samePerson: true, suggested: true },
+      { creditId: 'c-8', label: 'Friend C', date: '2026-11-23', remaining: 400, samePerson: false, suggested: false },
+    ]);
+    show();
+    await findRow('Friend A');
+    fireEvent.press(within(row('Friend A')).getByRole('button', { name: 'Mark paid' }));
+    expect(await screen.findByRole('button', { name: 'Friend A · 22 Nov · ₹400, suggested' })).toBeOnTheScreen();
+    expect(screen.getByText('Suggested')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Friend C · 23 Nov · ₹400' })).toBeOnTheScreen();
+  });
+
+  it('shows money answered paid back on the person page (Part 7b)', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ paid: 400, left: 0, paidBackOnPersonPage: 400 })]));
+    show();
+    await findRow('Friend A');
+    expect(within(row('Friend A')).getByText('₹400 paid back, marked on their page')).toBeOnTheScreen();
+  });
+
   it('marks a part paid in cash, what is left filled in', async () => {
     billSplit.mockResolvedValue(splitWith([part()]));
     payPart.mockResolvedValue(splitWith([part({ paid: 400, left: 0 })]));

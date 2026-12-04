@@ -19,6 +19,7 @@ import com.finora.repository.TransactionRepository;
 import com.finora.transactions.TransactionDto;
 import com.finora.transactions.TransactionService;
 import com.finora.util.CounterpartyIdentity;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -159,6 +160,10 @@ public class PeopleService {
 
     // ---- suggestions ----
 
+    /** Payee joins switched on ({@code PAYEE_JOINS_OFFERED}): off, a PART_CHECK offers no join. */
+    @Value("${app.payee-joins.offered:true}")
+    private boolean joinsOffered = true;
+
     /** The Insights rows that ask about money with people, and the shares expected in (spec §6, §7). */
     @Transactional(readOnly = true)
     public PeopleSuggestions.PeopleSuggestionsResult suggestions(UUID userId) {
@@ -178,11 +183,15 @@ public class PeopleService {
         LocalDate today = LocalDate.now(com.finora.util.UserZone.of(
                 users.findById(userId).map(com.finora.entity.User::getTimezone).orElse(null)));
         com.finora.util.PayeeJoins joins = joins(userId);
-        return PeopleSuggestions.build(new PeopleSuggestions.Input(ledgers.forUser(userId, joins), rows, categoryNames, acked,
+        PeopleSuggestions.PeopleSuggestionsResult built = PeopleSuggestions.build(new PeopleSuggestions.Input(
+                ledgers.forUser(userId, joins), rows, categoryNames, acked,
                 familyKeys(userId), splitRules.findByUserId(userId), loanEntries.findByUserId(userId),
                 withJoined(ledgers.repaymentSenderKeys(userId), joins), today,
                 withJoined(ledgers.senderKeysWithAKind(userId), joins), also,
-                personNames.namesFor(userId)));
+                personNames.namesFor(userId), personKeys(userId, joins)));
+        if (joinsOffered) return built;
+        return new PeopleSuggestions.PeopleSuggestionsResult(
+                built.items().stream().map(PeopleSuggestions.Suggestion::withoutJoin).toList(), built.expected());
     }
 
     // ---- shares ----

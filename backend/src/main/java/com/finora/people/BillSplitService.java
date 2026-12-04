@@ -85,7 +85,8 @@ public class BillSplitService {
     }
 
     /** Money in that could have paid {@code partId}: plain credits near the bill with something left, none
-     *  answered as a loan; the part's own person first, then the newest. */
+     *  answered as a loan; suggested first (Part 7b: the money the Insights question would offer for this
+     *  part), then the part's own person, then the newest. */
     @Transactional(readOnly = true)
     public List<PeopleDtos.PartCreditDto> credits(UUID userId, UUID partId) {
         SplitPart part = ownedPart(userId, partId);
@@ -112,15 +113,23 @@ public class BillSplitService {
         Set<String> senders = new HashSet<>();
         found.forEach(t -> { if (keys.hasPerson(t)) senders.add(keys.personOf(t)); });
         Map<String, String> labels = people.labels(userId, senders);
+        BigDecimal partLeft = ledger.partStatus().containsKey(partId) ? ledger.partStatus().get(partId).left() : BigDecimal.ZERO;
+        java.util.function.Predicate<Transaction> suggested = t -> {
+            if (Math.abs(java.time.temporal.ChronoUnit.DAYS.between(bill.getTxnDate(), t.getTxnDate())) > PeopleSuggestions.PART_WINDOW_DAYS
+                    || partLeft.signum() <= 0) return false;
+            if (keys.hasPerson(t) && person.equals(keys.personOf(t))) return true;
+            return PersonKeys.isTyped(person) && t.getAmount().subtract(ledger.usedFromCredit(t.getId())).compareTo(partLeft) == 0;
+        };
         return found.stream()
-                .sorted(Comparator.comparing((Transaction t) -> !(keys.hasPerson(t) && person.equals(keys.personOf(t))))
+                .sorted(Comparator.comparing((Transaction t) -> !suggested.test(t))
+                        .thenComparing((Transaction t) -> !(keys.hasPerson(t) && person.equals(keys.personOf(t))))
                         .thenComparing(Transaction::getTxnDate, Comparator.reverseOrder()).thenComparing(Transaction::getId))
                 .limit(MAX_CREDITS)
                 .map(t -> {
                     boolean same = keys.hasPerson(t) && person.equals(keys.personOf(t));
                     String label = keys.hasPerson(t) ? labels.get(keys.personOf(t)) : null;
                     return new PeopleDtos.PartCreditDto(t.getId(), label != null ? label : PersonNames.bankLabel(t), t.getTxnDate(),
-                            t.getAmount().subtract(ledger.usedFromCredit(t.getId())), same);
+                            t.getAmount().subtract(ledger.usedFromCredit(t.getId())), same, suggested.test(t));
                 }).toList();
     }
 
@@ -321,7 +330,7 @@ public class BillSplitService {
             if (status == null || status.left().signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
             part.setLetGoAt(java.time.Instant.now());
             // Cash and let go on the person's page stay counted; only the rest comes back to the user.
-            part.setLetGoPageClosed(status.cashOnPersonPage().add(status.letGoOnPersonPage()));
+            part.setLetGoPageClosed(status.cashOnPersonPage().add(status.letGoOnPersonPage()).add(status.paidBackOnPersonPage()));
             parts.save(part);
             audit.record(userId, "SPLIT_PART_LET_GO", "Transaction", split.getBillTxnId(), Map.of());
         }
@@ -457,7 +466,8 @@ public class BillSplitService {
                     p.getParts(), status == null ? BigDecimal.ZERO : status.counted(), status == null ? BigDecimal.ZERO : status.paid(),
                     status == null ? BigDecimal.ZERO : status.left(), p.getLetGoAt() != null, paid,
                     status == null ? BigDecimal.ZERO : status.cashOnPersonPage(),
-                    status == null ? BigDecimal.ZERO : status.letGoOnPersonPage());
+                    status == null ? BigDecimal.ZERO : status.letGoOnPersonPage(),
+                    status == null ? BigDecimal.ZERO : status.paidBackOnPersonPage());
         }).toList();
     }
 }

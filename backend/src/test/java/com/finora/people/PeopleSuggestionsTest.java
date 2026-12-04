@@ -76,9 +76,11 @@ class PeopleSuggestionsTest {
         return e;
     }
 
+    private com.finora.util.PayeeJoins joins = com.finora.util.PayeeJoins.NONE;
+
     private PeopleSuggestions.PeopleSuggestionsResult build() {
         PeopleLedger ledger = PeopleLedger.build(rows, links, rules, entries, splits, repaymentKeys,
-                com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
+                com.finora.util.UserZone.DEFAULT, joins);
         return PeopleSuggestions.build(new PeopleSuggestions.Input(ledger, rows, categories, acks, family,
                 rules, entries, repaymentKeys, TODAY, kindSenderKeys, also, names));
     }
@@ -529,5 +531,159 @@ class PeopleSuggestionsTest {
         borrowed(500, TODAY.minusDays(61));
         debit(300, TODAY.minusDays(2), "vpa:friend.k", null);
         assertThat(kinds()).isEmpty();
+    }
+
+    // ---- Part 7b: money in that may pay a split part ----
+
+    private static final String RAHUL = "vpa:rahul.k";
+    private static final String TYPED = PersonKeys.TYPED_PREFIX + "4b7e2c1a-0000-0000-0000-000000000001";
+
+    private PeopleLedger.PartView splitOf(Transaction bill, String key, int amount) {
+        PeopleLedger.PartView part = new PeopleLedger.PartView(UUID.randomUUID(), key, 0, BigDecimal.valueOf(amount), false, List.of());
+        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(part)));
+        return part;
+    }
+
+    private PeopleSuggestions.Suggestion only(UUID creditId) {
+        List<PeopleSuggestions.Suggestion> about = build().items().stream().filter(i -> creditId.equals(i.txnId())).toList();
+        assertThat(about).hasSize(1);
+        return about.get(0);
+    }
+
+    @Test
+    void partCheckForMoneyFromSomeoneWithAnOpenPart_anyAmount() {
+        also.add("PART_CHECK");
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        PeopleLedger.PartView part = splitOf(bill, RAHUL, 1200);
+        Transaction c = credit(1000, TODAY.minusDays(3), RAHUL, REPAY);
+
+        PeopleSuggestions.Suggestion s = only(c.getId());
+        assertThat(s.kind()).isEqualTo("PART_CHECK");
+        assertThat(s.relatedTxnId()).isEqualTo(bill.getId());
+        assertThat(s.amount()).isEqualByComparingTo("1000");
+        assertThat(s.owed()).isEqualByComparingTo("1200");
+        assertThat(s.category()).isEqualTo("Food");
+        assertThat(s.part().partId()).isEqualTo(part.partId());
+        assertThat(s.part().personKey()).isEqualTo(RAHUL);
+        assertThat(s.part().samePerson()).isTrue();
+        assertThat(s.part().canJoin()).isFalse();
+        assertThat(s.part().billDate()).isEqualTo(bill.getTxnDate());
+    }
+
+    @Test
+    void anOlderAppGetsTheQuestionItAlreadyKnows() {
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        splitOf(bill, RAHUL, 1200);
+        Transaction c = credit(1000, TODAY.minusDays(3), RAHUL, REPAY);
+
+        // The question this money got before Part 7b ("Friend Repayment", nothing sent to them before).
+        assertThat(only(c.getId()).kind()).isEqualTo("SHARE_CHECK");
+    }
+
+    @Test
+    void partCheckOnlyWithinFourteenDaysEitherSideOfTheBill() {
+        also.add("PART_CHECK");
+        Transaction bill = debit(3000, TODAY.minusDays(30), "vpa:cafe.x", FOOD);
+        splitOf(bill, RAHUL, 1200);
+        Transaction before = credit(400, TODAY.minusDays(44), RAHUL, REPAY);
+        Transaction after = credit(400, TODAY.minusDays(16), RAHUL, REPAY);
+        Transaction tooEarly = credit(400, TODAY.minusDays(45), RAHUL, REPAY);
+        Transaction tooLate = credit(400, TODAY.minusDays(15), RAHUL, REPAY);
+
+        List<PeopleSuggestions.Suggestion> items = build().items();
+        assertThat(items).filteredOn(i -> i.kind().equals("PART_CHECK")).extracting(PeopleSuggestions.Suggestion::txnId)
+                .containsExactlyInAnyOrder(before.getId(), after.getId())
+                .doesNotContain(tooEarly.getId(), tooLate.getId());
+    }
+
+    @Test
+    void aTypedInPersonsPartMatchesMoneyFromAnyIdOnlyAtTheExactAmount() {
+        also.add("PART_CHECK");
+        names.put(TYPED, "Asha");
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        PeopleLedger.PartView part = splitOf(bill, TYPED, 800);
+        Transaction exact = credit(800, TODAY.minusDays(3), "vpa:asha.new", REPAY);
+        Transaction near = credit(799, TODAY.minusDays(4), "vpa:someone.x", REPAY);
+
+        PeopleSuggestions.Suggestion s = only(exact.getId());
+        assertThat(s.kind()).isEqualTo("PART_CHECK");
+        assertThat(s.personKey()).isEqualTo("vpa:asha.new");
+        assertThat(s.part().partId()).isEqualTo(part.partId());
+        assertThat(s.part().label()).isEqualTo("Asha");
+        assertThat(s.part().samePerson()).isFalse();
+        assertThat(s.part().canJoin()).isTrue();
+        assertThat(build().items()).noneMatch(i -> i.kind().equals("PART_CHECK") && near.getId().equals(i.txnId()));
+    }
+
+    @Test
+    void noJoinOfferedWhenTheSenderIsAlreadyJoinedToSomeone() {
+        also.add("PART_CHECK");
+        joins = com.finora.util.PayeeJoins.of(List.of(new com.finora.entity.PayeeJoin(USER, "vpa:asha.new", "vpa:asha.old", null)));
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        splitOf(bill, TYPED, 800);
+        Transaction exact = credit(800, TODAY.minusDays(3), "vpa:asha.new", REPAY);
+
+        PeopleSuggestions.Suggestion s = only(exact.getId());
+        assertThat(s.kind()).isEqualTo("PART_CHECK");
+        // Joining now would quietly take their whole group along; the join screen shows that, this row does not.
+        assertThat(s.part().canJoin()).isFalse();
+    }
+
+    @Test
+    void aClearPersonsPartIsNotOfferedMoneyFromSomeoneElse() {
+        also.add("PART_CHECK");
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        splitOf(bill, RAHUL, 800);
+        Transaction c = credit(800, TODAY.minusDays(3), "vpa:priya.k", REPAY);
+
+        assertThat(build().items()).noneMatch(i -> i.kind().equals("PART_CHECK"));
+    }
+
+    @Test
+    void theNearestBillsPartIsOffered() {
+        also.add("PART_CHECK");
+        Transaction older = debit(1000, TODAY.minusDays(20), "vpa:cafe.x", FOOD);
+        Transaction newer = debit(1000, TODAY.minusDays(8), "vpa:cafe.y", FOOD);
+        splitOf(older, RAHUL, 500);
+        PeopleLedger.PartView near = splitOf(newer, RAHUL, 500);
+        Transaction c = credit(500, TODAY.minusDays(7), RAHUL, REPAY);
+
+        assertThat(only(c.getId()).part().partId()).isEqualTo(near.partId());
+    }
+
+    @Test
+    void noPartCheckOnceThePartIsPaid_orTheMoneyAnswered() {
+        also.add("PART_CHECK");
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        Transaction paid = credit(1200, TODAY.minusDays(5), RAHUL, REPAY);
+        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(new PeopleLedger.PartView(UUID.randomUUID(),
+                RAHUL, 0, BigDecimal.valueOf(1200), false, List.of(new PeopleLedger.PayView(paid.getId(), BigDecimal.valueOf(1200), null))))));
+        Transaction later = credit(300, TODAY.minusDays(3), RAHUL, REPAY);
+
+        assertThat(build().items()).noneMatch(i -> i.kind().equals("PART_CHECK"));
+        assertThat(build().items()).noneMatch(i -> paid.getId().equals(i.txnId()));
+        assertThat(later).isNotNull();
+    }
+
+    @Test
+    void gotItOnAPartCheckFallsBackToTheUsualQuestion() {
+        also.add("PART_CHECK");
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        PeopleLedger.PartView part = splitOf(bill, RAHUL, 1200);
+        Transaction c = credit(1000, TODAY.minusDays(3), RAHUL, REPAY);
+        acks.add("PART_CHECK|" + c.getId() + "|" + part.partId());
+
+        assertThat(only(c.getId()).kind()).isEqualTo("SHARE_CHECK");
+    }
+
+    @Test
+    void noPartCheckForFamily() {
+        also.add("PART_CHECK");
+        family.add(RAHUL);
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        splitOf(bill, RAHUL, 1200);
+        credit(1000, TODAY.minusDays(3), RAHUL, REPAY);
+
+        assertThat(kinds()).doesNotContain("PART_CHECK");
     }
 }
