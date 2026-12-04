@@ -156,7 +156,15 @@ public final class PeopleDtos {
      *  (zero for a payment out); only what is left beside it can be answered. {@code owedToUser}: the
      *  person's balance (positive: they owe the user; negative: the user owes them), zero when untracked. */
     public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared,
-                                   BigDecimal owedToUser) {}
+                                   BigDecimal owedToUser, Boolean canChoosePerson, Boolean personChosen) {}
+
+    /** "Whose payment is this?" (Part 5): one person the payment can be said to be. {@code typed}: a
+     *  person typed in by name, with no payment of their own. {@code latest}: their newest payment's
+     *  day, null for a typed-in person with none. */
+    public record WhoseCandidate(String personKey, String label, LocalDate latest, boolean typed) {}
+
+    /** {@code personKey}: one of the candidates; or {@code newName}: someone new, typed in by name. */
+    public record ChoosePersonRequest(@Size(max = 200) String personKey, @Size(max = 200) String newName) {}
 
     /** A payment a share link can still take, and how much of it is left: a bill with no loan answer,
      *  or a credit, with something left after its shares (and, for a credit, its answered leftover). */

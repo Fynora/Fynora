@@ -69,6 +69,29 @@ public class PeopleController {
         return ApiResponse.ok(people.paymentPeople(currentUser.id(), txnId));
     }
 
+    /** "Whose payment is this?" (Part 5): the people an unclear payment can be said to be. Empty for a
+     *  payment whose bank line already says who. */
+    @GetMapping("/transactions/{txnId}/whose")
+    public ApiResponse<List<PeopleDtos.WhoseCandidate>> peopleWhoseCandidates(
+            @PathVariable UUID txnId,
+            @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 60) String q) {
+        return ApiResponse.ok(people.whoseCandidates(currentUser.id(), txnId, q));
+    }
+
+    /** Says an unclear payment was one person's (an existing one, or someone new by name); returns the
+     *  payment's row as it now reads. */
+    @PutMapping("/transactions/{txnId}/person")
+    public ApiResponse<PeopleDtos.PaymentPeopleDto> peopleChoosePerson(
+            @PathVariable UUID txnId, @Valid @RequestBody PeopleDtos.ChoosePersonRequest request) {
+        return ApiResponse.ok(people.choosePerson(currentUser.id(), txnId, request), "Saved");
+    }
+
+    /** "Not their payment": the payment is unclear again. */
+    @DeleteMapping("/transactions/{txnId}/person")
+    public ApiResponse<PeopleDtos.PaymentPeopleDto> peopleClearPerson(@PathVariable UUID txnId) {
+        return ApiResponse.ok(people.clearPerson(currentUser.id(), txnId), "Removed");
+    }
+
     /** Of these payments, the ones a share link can still take and what is left of each, so a picker
      *  lists only what the link would accept. At most 100 ids. */
     @GetMapping("/linkable")

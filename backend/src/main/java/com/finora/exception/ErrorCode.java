@@ -62,6 +62,10 @@ public enum ErrorCode {
     PEOPLE_NOT_THE_SAME_PERSON("TXN_018", HttpStatus.UNPROCESSABLE_ENTITY, "That earlier payment went to someone else."),
     PEOPLE_NAME_NOT_ALLOWED("TXN_020", HttpStatus.BAD_REQUEST,
             "Use up to 60 characters, all of them ones you can see."),
+    PEOPLE_PERSON_HAS_ANSWER("TXN_021", HttpStatus.UNPROCESSABLE_ENTITY,
+            "This payment has a loan answer saved for that person. Undo it first, then change whose payment this is."),
+    PEOPLE_PAYEE_IS_CLEAR("TXN_022", HttpStatus.UNPROCESSABLE_ENTITY,
+            "Your bank already shows who this payment was with."),
     /** Payee joins (2026-12-01). TXN_031 on, clear of the People parts still being built. */
     PAYEE_JOIN_SAME_PAYEE("TXN_031", HttpStatus.UNPROCESSABLE_ENTITY, "That's the same payee."),
     PAYEE_JOINS_OFF("TXN_032", HttpStatus.CONFLICT, "Joining payees isn't available yet."),
