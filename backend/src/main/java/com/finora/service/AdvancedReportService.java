@@ -439,10 +439,14 @@ public class AdvancedReportService {
                 ranked.size());
     }
 
-    /** Purchases (not refunds) that name a merchant, in the rows spending is read from. */
+    /** Purchases (not refunds) that name a merchant, in the rows spending is read from. The bank's own
+     *  line (an instalment, a charge, GST) is left out, as in Analytics' and Insights' merchant rankings:
+     *  it is not a shop the user bought from, though it still counts in the spending total. */
     private static List<Transaction> purchasesWithMerchant(View v) {
         return v.forTotals().stream()
-                .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && t.getMerchantId() != null).toList();
+                .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && t.getMerchantId() != null)
+                .filter(t -> !com.finora.util.BankActivityCategory.namesBanksOwnCharge(t.getDescription()))
+                .toList();
     }
 
     private AdvancedIncome income(View now, View before, boolean reliable, RefundNetting refunds,
