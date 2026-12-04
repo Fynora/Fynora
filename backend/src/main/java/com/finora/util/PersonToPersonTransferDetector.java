@@ -166,8 +166,18 @@ public final class PersonToPersonTransferDetector {
      * type that friend BUSINESS. Added 2026-09-28 for a resort and a "shopee" whose type had come
      * from the bank branch printed after them: they now stop the payee reading as a person, and
      * with nothing else to say what they are, read UNKNOWN.
+     *
+     * <p>The purchase words (2026-12-04) are the one-word purposes {@code MerchantIdentityLookup}
+     * already sets apart as "not an identity" -- what was bought, not who sold it. Its own comment
+     * assumed {@link #hasBusinessToken} covered such words; it did not, so a payee line printed with
+     * no UPI id ("UPI-METRO CARD RECHARGE") read as a three-word name, was typed PERSON, and the
+     * People tab asked whether the user had lent the metro money. Measured on the corpus (1,965
+     * rows): no row typed PERSON carries any of these words, so no person is lost; a payer's remark
+     * ("FUEL MONEY") beside a friend's name leaves the name's own segment untouched. "BILL" stays
+     * out: two corpus rows typed PERSON carry it, as a remark about a shared bill.
      */
-    private static final Set<String> NEVER_A_NAME_TRADE_TOKENS = Set.of("RESORT", "RESORTS", "SHOPEE");
+    private static final Set<String> NEVER_A_NAME_TRADE_TOKENS = Set.of("RESORT", "RESORTS", "SHOPEE",
+            "RECHARGE", "METRO", "FUEL", "PETROL", "PARKING", "ELECTRICITY", "BROADBAND", "GROCERY", "GROCERIES");
 
     /**
      * The subset of {@link #BUSINESS_SUFFIX_TOKENS} that also appears in a STATEMENT ISSUER's own

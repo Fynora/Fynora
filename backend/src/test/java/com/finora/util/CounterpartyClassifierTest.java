@@ -120,6 +120,39 @@ class CounterpartyClassifierTest {
     }
 
     @Test
+    void aPayeeLineThatSaysWhatWasBoughtIsNotAPerson() {
+        // A bank that prints only the payee's words, with no UPI id, left "UPI-<three words>" to the
+        // name-shape check, and a metro card top-up read as a person's name -- so the People tab
+        // asked whether the user had lent it money. These words say what was bought; nobody is
+        // named them. They are not a business veto either (a payer can write one in a remark), so
+        // with nothing else to go on the payee reads UNKNOWN.
+        assertThat(CounterpartyClassifier.classify("UPI-METRO CARD RECHARGE")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-Metro Card Recharge")).isEqualTo(CounterpartyType.UNKNOWN);
+        // A whole word only: a name that merely starts with one is still a name.
+        assertThat(CounterpartyClassifier.classify("UPI-METROPOLIS RAO")).isEqualTo(CounterpartyType.PERSON);
+        assertThat(CounterpartyClassifier.classify("UPI-CITY FUEL POINT")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-MALL PARKING")).isEqualTo(CounterpartyType.BUSINESS); // MALL vetoes
+        assertThat(CounterpartyClassifier.classify("UPI/CITY PETROL PUMP/100000000001")) // synthetic-ok
+                .isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-HOME BROADBAND PLAN")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-STATE ELECTRICITY BOARD")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-DAILY GROCERY NEEDS")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-WEEKLY GROCERIES RUN")).isEqualTo(CounterpartyType.UNKNOWN);
+    }
+
+    @Test
+    void aPurchaseWordInAPayersRemarkStillLeavesAFriendAPerson() {
+        // The same words in a remark beside a person's name: the name's own segment is untouched.
+        assertThat(CounterpartyClassifier.classify("UPI/SUNITA RAO/REF7/METRO RECHARGE")).isEqualTo(CounterpartyType.PERSON);
+        assertThat(CounterpartyClassifier.classify("UPI/SUNITA RAO/REF8/FUEL MONEY")).isEqualTo(CounterpartyType.PERSON);
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-SUNITA RAO-sampleuser@oksbi-XXXX0001234-100000000001-RECHARGE")) // synthetic-ok
+                .isEqualTo(CounterpartyType.PERSON);
+        // And a person paid straight from the plain "UPI-<name>" layout is still a person.
+        assertThat(CounterpartyClassifier.classify("UPI-SUNITA RAO")).isEqualTo(CounterpartyType.PERSON);
+    }
+
+    @Test
     void aTradeWordInAPayersRemarkDoesNotMakeAFriendABusiness() {
         assertThat(CounterpartyClassifier.classify("UPI/SUNITA RAO/REF5/RESORT SHARE")).isEqualTo(CounterpartyType.PERSON);
         assertThat(CounterpartyClassifier.classify("UPI/SUNITA RAO/REF6/SHOPEE ORDER")).isEqualTo(CounterpartyType.PERSON);

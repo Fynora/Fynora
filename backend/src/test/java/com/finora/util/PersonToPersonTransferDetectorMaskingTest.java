@@ -29,6 +29,12 @@ class PersonToPersonTransferDetectorMaskingTest {
     }
 
     @Test
+    void aPayeeLineThatSaysWhatWasBought_stays_andANameBesideIt_isStillMasked() {
+        assertThat(mask("UPI-METRO CARD RECHARGE")).isEqualTo("UPI-METRO CARD RECHARGE");
+        assertThat(mask("UPI/SUNITA RAO/REF7/METRO RECHARGE")).isEqualTo("UPI/[name]/REF7/METRO RECHARGE");
+    }
+
+    @Test
     void personPaymentsTheClassifierMistypes_areMasked() {
         // Typed UNKNOWN: a spaced payee before a bare reference.
         assertThat(mask("UPI RAVI SHANKAR KUMAR 412345678901")).isEqualTo("UPI [name] 412345678901"); // synthetic-ok
