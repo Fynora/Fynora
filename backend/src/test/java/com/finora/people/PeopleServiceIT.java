@@ -655,6 +655,40 @@ class PeopleServiceIT extends AbstractIntegrationTest {
                 .doesNotContain("\u0930\u093E\u0939\u0941\u0932").contains("rent");
     }
 
+    /** Part 7: a split, its parts and their payments are the customer's data, exported and purged with People. */
+    @Test
+    void splitsAreExportedAndPurged() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 3000, "vpa:cafe.x", null);
+        Transaction credit = txn(Transaction.Type.INCOME, 1200, "vpa:rahul.k", null);
+        UUID splitId = jdbc.queryForObject("INSERT INTO bill_splits (user_id, bill_txn_id, mode) VALUES (?, ?, 'AMOUNT') RETURNING id",
+                UUID.class, userId, bill.getId());
+        UUID partId = jdbc.queryForObject("INSERT INTO split_parts (split_id, user_id, person_key, position, amount) "
+                + "VALUES (?, ?, 'vpa:rahul.k', 0, 1200) RETURNING id", UUID.class, splitId, userId);
+        jdbc.update("INSERT INTO split_payments (part_id, user_id, credit_txn_id, amount) VALUES (?, ?, ?, 1200)",
+                partId, userId, credit.getId());
+
+        assertThat(peopleData.exportFor(userId).splits()).singleElement().satisfies(s -> {
+            assertThat(s.billTransactionId()).isEqualTo(bill.getId());
+            assertThat(s.mode()).isEqualTo("AMOUNT");
+            assertThat(s.parts()).singleElement().satisfies(part -> {
+                assertThat(part.personKey()).isEqualTo("vpa:rahul.k");
+                assertThat(part.amount()).isEqualByComparingTo("1200");
+                assertThat(part.payments()).singleElement().satisfies(pay -> {
+                    assertThat(pay.creditTransactionId()).isEqualTo(credit.getId());
+                    assertThat(pay.amount()).isEqualByComparingTo("1200");
+                });
+            });
+        });
+        assertThat(peopleData.exportFor(userId).size()).isGreaterThanOrEqualTo(1);
+
+        transactions.executeWithoutResult(tx -> peopleData.deleteByUserId(userId));
+
+        for (String table : List.of("bill_splits", "split_parts", "split_payments")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE user_id = ?", Integer.class, userId))
+                    .as(table).isZero();
+        }
+    }
+
     /** Payee joins design, section 5: joins are the customer's data, exported and purged with People. */
     @Test
     void joinsAreExportedAndPurged() {

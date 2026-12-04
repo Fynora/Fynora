@@ -577,6 +577,22 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
                 .isEqualTo("vpa:sampleuser");
     }
 
+    /** People spec Part 7: a person's part of a split bill follows their key change. */
+    @Test
+    void aSplitPartFollowsItsPersonsKeyChange() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF120", "name:old sunil");
+        UUID bill = seedTypedWithOldKey("UPI-CAFE-cafe.x@ybl-REF121", "vpa:cafe.x");
+        UUID split = jdbcTemplate.queryForObject("INSERT INTO bill_splits (user_id, bill_txn_id, mode) VALUES (?, ?, 'EQUAL') RETURNING id",
+                UUID.class, userId, bill);
+        UUID part = jdbcTemplate.queryForObject("INSERT INTO split_parts (split_id, user_id, person_key, position, amount) "
+                + "VALUES (?, ?, 'name:old sunil', 0, 100) RETURNING id", UUID.class, split, userId);
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT person_key FROM split_parts WHERE id = ?", String.class, part))
+                .isEqualTo("vpa:sampleuser");
+    }
+
     @Test
     void aJoinThatTheNewKeysMakeOneIsDroppedAndItsAnswerKept() {
         seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF117", "name:old sunil");
