@@ -71,6 +71,18 @@ import java.util.regex.Pattern;
  * so stored rows sit at 0, and a row the first phase itself moved to "Transfer" through the loose
  * rule carries 8 (version 9 shipped with the strict rule).
  *
+ * <h2>Third phase: a person's money in filed by the learned step</h2>
+ *
+ * <p>Until PR #2726 the learned step had no direction: a category the user taught for money out to
+ * a person (a cook's payments as "Dining") also filed that person's money in. The first phase
+ * applied it to waiting money-in rows and took them out of the queue, so the user was never asked
+ * (a read-only prod count on 2026-12-04 found such rows, all stamped 6 or 7). This phase re-checks a
+ * money-in row typed PERSON, filed by the learned step, never chosen by the user, and stamped above 0,
+ * which means the re-check wrote it rather than the import the user reviewed. The waterfall now
+ * serves a person's money in only the user's saved money-in choice; if that gives the row's
+ * category back it is only stamped, otherwise the row gets what a fresh import of it would, normally
+ * the person guess and back in the review queue. Written through the entity, like the second phase.
+ *
  * <h2>Shape</h2>
  *
  * <p>Same as {@link CounterpartyBackfillSweepService}: no job table, a discovery predicate a done
@@ -97,6 +109,9 @@ public class CategorySuggestionSweepService {
      * so every later import is filed by the strict one. A restart scans once more.
      */
     private volatile boolean looseTransfersDrained;
+
+    /** The third phase's counterpart of {@link #looseTransfersDrained}, for the same reason. */
+    private volatile boolean personCreditsDrained;
 
     private final TransactionRepository transactionRepository;
     private final CategorizationService categorizationService;
@@ -144,8 +159,11 @@ public class CategorySuggestionSweepService {
                 .findWaitingRowsBelowSuggestionVersion(version, PageRequest.of(0, batchSize));
         List<UUID> looseTransfers = looseTransfersDrained ? List.of() : transactionRepository
                 .findKeywordTransfersNamingABankCredBelowSuggestionVersion(version, PageRequest.of(0, batchSize));
-        if (candidates.isEmpty() && looseTransfers.isEmpty()) {
+        List<UUID> personCredits = personCreditsDrained ? List.of() : transactionRepository
+                .findPersonCreditsTheLearnedStepFiledBelowSuggestionVersion(version, PageRequest.of(0, batchSize));
+        if (candidates.isEmpty() && looseTransfers.isEmpty() && personCredits.isEmpty()) {
             looseTransfersDrained = true;
+            personCreditsDrained = true;
             return new Result(0, 0, 0, 0, true);
         }
 
@@ -187,6 +205,22 @@ public class CategorySuggestionSweepService {
             }
         }
         if (looseTransfers.size() < batchSize && counts[FAILED] == failedBeforeLoose) looseTransfersDrained = true;
+        int failedBeforePersonCredits = counts[FAILED];
+        for (UUID id : personCredits) {
+            try {
+                transactionTemplate.executeWithoutResult(tx -> {
+                    UUID[] changedUser = new UUID[1];
+                    int outcome = recheckPersonCredit(id, version, rulesByUser, changedUser);
+                    counts[outcome]++;
+                    if (outcome == CHANGED) changedUsers.add(changedUser[0]);
+                });
+            } catch (RuntimeException e) {
+                BackgroundJobReport.itemFailed(e);
+                counts[FAILED]++;
+                log.error("Person money-in re-check failed for transaction {}: {}", id, e.toString());
+            }
+        }
+        if (personCredits.size() < batchSize && counts[FAILED] == failedBeforePersonCredits) personCreditsDrained = true;
 
         // A new category can change what reconciliation concludes (an investment's exclusion, a card
         // bill), and nothing else re-runs it until the user next imports or edits. One transaction
@@ -200,7 +234,8 @@ public class CategorySuggestionSweepService {
             }
         }
 
-        boolean drained = candidates.size() < batchSize && looseTransfers.size() < batchSize && counts[3] == 0;
+        boolean drained = candidates.size() < batchSize && looseTransfers.size() < batchSize
+                && personCredits.size() < batchSize && counts[3] == 0;
         return new Result(counts[0], counts[1], counts[2], counts[3], drained);
     }
 
@@ -277,6 +312,40 @@ public class CategorySuggestionSweepService {
         transactionRepository.save(t);
         categorizationService.recordRuleMatch(s.ruleId());
         changedUser[0] = t.getUserId();
+        return CHANGED;
+    }
+
+    /** Re-checks one money-in row from a person that the learned step filed; see the class comment. */
+    private int recheckPersonCredit(UUID id, short version, Map<UUID, List<CategoryRule>> rulesByUser,
+                                    UUID[] changedUser) {
+        Transaction t = transactionRepository.findById(id).orElse(null);
+        // Re-read: the row may have been chosen, re-filed, re-typed or deleted since discovery.
+        if (t == null || t.isCategoryManuallySet() || t.isTransfer()
+                || t.getTxnType() == Transaction.Type.EXPENSE // money in only; matching, not a total
+                || t.getCounterpartyType() != com.finora.util.CounterpartyType.PERSON
+                || t.getDecisionSource() != Transaction.DecisionSource.LEARNED_PATTERN
+                || t.getSuggestionVersion() <= 0 || t.getSuggestionVersion() >= version) {
+            return SKIPPED;
+        }
+        UUID userId = t.getUserId();
+        List<CategoryRule> rules = rulesByUser.computeIfAbsent(userId, categorizationService::ruleSetFor);
+        CategorizationService.Suggestion s = categorizationService.suggestReadOnly(rules, userId,
+                t.getDescription(), t.getAmount(), null, null, t.getTxnType());
+        Category category = categorizationService.resolveOrCreateCategory(userId, s.category());
+        if (category.getId().equals(t.getCategoryId())) {
+            return transactionRepository.stampSuggestionVersion(id, version) > 0 ? STAMPED : SKIPPED;
+        }
+        boolean needsReview = categorizationService.needsCategoryReview(userId,
+                CategorizationService.isUnconfirmedGuess(s.source(), s.category()), s.confidence());
+        t.setCategoryId(category.getId());
+        t.setDecisionSource(s.decisionSource());
+        t.setDecisionRuleId(s.ruleId());
+        t.setDecisionConfidence(s.confidence());
+        t.setNeedsCategoryReview(needsReview);
+        t.setSuggestionVersion(version);
+        transactionRepository.save(t);
+        categorizationService.recordRuleMatch(s.ruleId());
+        changedUser[0] = userId;
         return CHANGED;
     }
 

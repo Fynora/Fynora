@@ -99,7 +99,10 @@ public class CategorizationService {
     //    (BankActivityCategory, 2026-11-27).
     // Not raised for the second phase (2026-11-28): it finds its rows without that. See
     // CategorySuggestionSweepService.
-    public static final short SUGGESTION_VERSION = 9;
+    // 10: a person's money in no longer takes the category learned for money out (PR #2726); the
+    //     re-check's third phase re-files the money-in rows earlier passes filed that way, which
+    //     includes any the first phase files at 9 before this ships.
+    public static final short SUGGESTION_VERSION = 10;
 
     /** {@code Suggestion.source()} for a Trusted shared-corpus row (spec §5/§9). */
     public static final String SHARED_CORPUS_SOURCE = "shared_corpus";
@@ -124,6 +127,22 @@ public class CategorizationService {
     private final FynCategorizationFallbackService fynCategorizationFallbackService;
     private final NarrationCategoryMemory narrationCategoryMemory;
     private final com.finora.people.PersonServiceTags personServiceTags;
+
+    /** The customer's "who is this?" answers; setter-injected so the tests that build this by hand
+     *  need no change. Null there: every payee is then typed from its narration alone. */
+    private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
+    /** Payee joins, through which a joined payee's answer is read (as Transaction typing reads it). */
+    private com.finora.people.PayeeJoinReader payeeJoinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCounterpartyAnswerRepository(com.finora.repository.UserCounterpartyAnswerRepository repository) {
+        this.counterpartyAnswerRepository = repository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPayeeJoinReader(com.finora.people.PayeeJoinReader reader) {
+        this.payeeJoinReader = reader;
+    }
 
     public CategorizationService(MerchantNormalizationEngine merchantNormalizationEngine,
                                   MerchantLearningService merchantLearningService,
@@ -190,7 +209,8 @@ public class CategorizationService {
     public com.finora.imports.ResolutionIndex resolutionIndexFor(UUID userId) {
         com.finora.imports.ResolutionIndex saved = fynCategorizationFallbackService.indexFor(userId);
         return (saved == null ? com.finora.imports.ResolutionIndex.empty() : saved)
-                .withServiceTags(personServiceTags.categoriesFor(userId));
+                .withServiceTags(personServiceTags.categoriesFor(userId))
+                .withCounterpartyAnswers(counterpartyAnswersFor(userId));
     }
 
     /** The names of every category the user has, loaded once -- see
@@ -270,15 +290,25 @@ public class CategorizationService {
         if (tagged.isPresent()) return tagged.get();
         if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
-        List<MerchantCategoryLearning> distribution = merchantId == null ? List.of()
-                : learningRepository.findByUserIdAndMerchantId(userId, merchantId);
-        if (!distribution.isEmpty()) {
-            MerchantCategoryLearning top = confidenceEngine.topCategory(distribution);
-            if (top != null) {
-                Category cat = categoryRepository.findById(top.getCategoryId()).orElse(null);
-                if (cat != null) {
-                    Integer confidence = confidenceEngine.recomputeDistribution(distribution).get(top.getCategoryId());
-                    return new Suggestion(cat.getName(), "learned", merchantId, Transaction.DecisionSource.LEARNED_PATTERN, null, confidence);
+        com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
+        boolean person = merchantId != null && isPersonWithDirection(userId, typing, direction, null);
+        if (person) {
+            Optional<SavedCategory> chosen = !hasCounterpartyKey(typing.key()) ? Optional.empty()
+                    : fynCategorizationFallbackService.suggestReadOnly(userId, typing.key(), direction)
+                            .filter(SavedCategory::chosenByUser);
+            if (chosen.isPresent()) return savedCategorySuggestion(chosen.get(), merchantId);
+        }
+        if (!person || direction == Transaction.Type.EXPENSE) {
+            List<MerchantCategoryLearning> distribution = merchantId == null ? List.of()
+                    : learningRepository.findByUserIdAndMerchantId(userId, merchantId);
+            if (!distribution.isEmpty()) {
+                MerchantCategoryLearning top = confidenceEngine.topCategory(distribution);
+                if (top != null) {
+                    Category cat = categoryRepository.findById(top.getCategoryId()).orElse(null);
+                    if (cat != null) {
+                        Integer confidence = confidenceEngine.recomputeDistribution(distribution).get(top.getCategoryId());
+                        return new Suggestion(cat.getName(), "learned", merchantId, Transaction.DecisionSource.LEARNED_PATTERN, null, confidence);
+                    }
                 }
             }
         }
@@ -291,7 +321,6 @@ public class CategorizationService {
                     ConfidenceEngine.INITIAL_RULE_CONFIDENCE);
         }
 
-        com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
         Optional<String> corpusMatch = direction == null ? Optional.empty()
                 : sharedCorpusService.findTrustedSuggestion(typing.key(), typing.type(), direction);
         if (corpusMatch.isPresent()) {
@@ -446,7 +475,15 @@ public class CategorizationService {
         if (tagged.isPresent()) return tagged.get();
         if (ruleMatch.isPresent()) return ruleSuggestion(ruleMatch.get(), merchantId);
 
-        if (merchantId != null) {
+        com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
+        boolean person = merchantId != null && isPersonWithDirection(userId, typing, direction, resolutionIndex);
+        if (person) {
+            Optional<SavedCategory> chosen = !hasCounterpartyKey(typing.key()) ? Optional.empty()
+                    : fynCategorizationFallbackService.suggestReadOnly(userId, typing.key(), direction, resolutionIndex)
+                            .filter(SavedCategory::chosenByUser);
+            if (chosen.isPresent()) return savedCategorySuggestion(chosen.get(), merchantId);
+        }
+        if (merchantId != null && (!person || direction == Transaction.Type.EXPENSE)) {
             List<MerchantCategoryLearning> distribution = learningRepository.findByUserIdAndMerchantId(userId, merchantId);
             if (!distribution.isEmpty()) {
                 MerchantCategoryLearning top = confidenceEngine.topCategory(distribution);
@@ -469,7 +506,6 @@ public class CategorizationService {
                     ConfidenceEngine.INITIAL_RULE_CONFIDENCE);
         }
 
-        com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
         Optional<String> corpusMatch = direction == null ? Optional.empty()
                 : sharedCorpusService.findTrustedSuggestion(typing.key(), typing.type(), direction);
         if (corpusMatch.isPresent()) {
@@ -813,6 +849,39 @@ public class CategorizationService {
      *  category the user chose ({@link #savedCategorySuggestion}): one person's answer for exactly
      *  that payee. */
     private static final int REMEMBERED_CONFIDENCE = 100;
+
+    /**
+     * Whether the learned step reads this row as a person's, direction known. What the user teaches
+     * for a payee is kept per merchant with no direction (merchant_category_learning), so "All N" on
+     * money out to a cook would file the cook's money in as Dining too. Money in and money out of a
+     * person mean different things -- a wage paid out, a loan paid back in -- so for a person the
+     * learned step first serves the user's own saved choice for that direction
+     * (user_merchant_category_resolution, written beside every learn). With none, money out still
+     * gets the learned category: most of it was taught on money out, and some payees learned one
+     * with no saved choice beside it (prod, 2026-12-04: 16 payees). Money in does not. A shop keeps
+     * its learned category for both directions: its refund belongs with what was bought there.
+     *
+     * <p>Person or not is read as the row itself is typed ({@code Transaction.applyCounterpartyTyping}):
+     * the customer's own "who is this?" answer for the payee first, else the narration. A payee the
+     * customer called a business keeps its learned category both ways; one they called a person is
+     * read as a person even when the narration reads otherwise. {@code index} answers for a staging
+     * pass that loaded the answers once; without one, or one built without them, they are read live.
+     */
+    private boolean isPersonWithDirection(UUID userId, com.finora.util.CounterpartyTyping typing,
+                                          Transaction.Type direction, com.finora.imports.ResolutionIndex index) {
+        if (direction == null) return false;
+        com.finora.util.CounterpartyAnswers answers = index != null && index.counterpartyAnswers() != null
+                ? index.counterpartyAnswers() : counterpartyAnswersFor(userId);
+        return answers.forKey(typing.key()).orElse(typing.type()) == com.finora.util.CounterpartyType.PERSON;
+    }
+
+    /** The user's "who is this?" answers, read through their payee joins -- the same load
+     *  {@code ImportService} and {@code StatementRefreshService} type rows with. */
+    private com.finora.util.CounterpartyAnswers counterpartyAnswersFor(UUID userId) {
+        return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId),
+                        com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId));
+    }
 
     /**
      * The AI step's answer for a payee, labelled by who chose it. The step reads the user's saved

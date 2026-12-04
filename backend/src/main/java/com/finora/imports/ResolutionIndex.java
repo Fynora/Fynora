@@ -48,15 +48,17 @@ public final class ResolutionIndex {
 
     public ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey,
                            com.finora.util.PayeeJoins joins) {
-        this(savedByDirectionThenKey, joins, null);
+        this(savedByDirectionThenKey, joins, null, null);
     }
 
     private ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey,
                             com.finora.util.PayeeJoins joins,
-                            Map<String, String> serviceTagCategoryByKey) {
+                            Map<String, String> serviceTagCategoryByKey,
+                            com.finora.util.CounterpartyAnswers counterpartyAnswers) {
         this.savedByDirectionThenKey = savedByDirectionThenKey;
         this.joins = joins == null ? com.finora.util.PayeeJoins.NONE : joins;
         this.serviceTagCategoryByKey = serviceTagCategoryByKey;
+        this.counterpartyAnswers = counterpartyAnswers;
     }
 
     /**
@@ -68,7 +70,25 @@ public final class ResolutionIndex {
 
     /** This index plus the user's service tags, loaded once for the same staging pass; keeps the joins. */
     public ResolutionIndex withServiceTags(Map<String, String> serviceTagCategoryByKey) {
-        return new ResolutionIndex(savedByDirectionThenKey, joins, Map.copyOf(serviceTagCategoryByKey));
+        return new ResolutionIndex(savedByDirectionThenKey, joins, Map.copyOf(serviceTagCategoryByKey),
+                counterpartyAnswers);
+    }
+
+    /**
+     * The user's "who is this?" answers ({@code user_counterparty_answers}), or null when this index
+     * was built without them: the caller then reads them live, so an index that never loaded them
+     * cannot hide one.
+     */
+    private final com.finora.util.CounterpartyAnswers counterpartyAnswers;
+
+    /** This index plus the user's "who is this?" answers, loaded once for the same staging pass. */
+    public ResolutionIndex withCounterpartyAnswers(com.finora.util.CounterpartyAnswers answers) {
+        return new ResolutionIndex(savedByDirectionThenKey, joins, serviceTagCategoryByKey, answers);
+    }
+
+    /** The answers this index was built with; null when it was built without them. */
+    public com.finora.util.CounterpartyAnswers counterpartyAnswers() {
+        return counterpartyAnswers;
     }
 
     public static ResolutionIndex empty() {
