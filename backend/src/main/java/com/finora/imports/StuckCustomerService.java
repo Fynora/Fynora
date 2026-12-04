@@ -1,6 +1,7 @@
 package com.finora.imports;
 
 import com.finora.service.AuditService;
+import com.finora.service.DashboardCustomerCounts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -40,6 +41,14 @@ import java.util.UUID;
  *       a new episode: the customer has to fail {@value #ATTEMPTS} more times after it to come back.</li>
  * </ul>
  *
+ * <h2>Customers only</h2>
+ *
+ * <p>Only a customer by {@link DashboardCustomerCounts#CUSTOMER} -- the admin home's rule -- opens an
+ * episode or shows on the list: not staff, not an account marked internal (testers, store-review
+ * robots), not one pending deletion. A tester retrying a bad file would otherwise email the triage
+ * team about a "customer", and home would count them. The list applies the rule at read time, so a
+ * customer marked internal or asking for deletion after their episode opened leaves it at once.
+ *
  * <p>No user id, name, email, file name or file hash leaves this class: the list carries upload
  * references, failure codes, the layout and times.
  *
@@ -63,7 +72,8 @@ public class StuckCustomerService {
     /** A customer whose account was at most this old at the episode's first failure counts as new. */
     static final Duration NEW_ACCOUNT = Duration.ofHours(24);
 
-    /** At most this many open episodes are listed; the list is expected to be a handful. */
+    /** At most this many open episodes are listed; the list is expected to be a handful. The admin
+     *  portal mirrors it (STUCK_LIST_LIMIT) to show "200+" rather than a count it cannot know. */
     static final int LIST_LIMIT = 200;
 
     private final JdbcTemplate jdbc;
@@ -118,6 +128,10 @@ public class StuckCustomerService {
     }
 
     private Opened detect(UUID userId, String contentHash, String reference) {
+        Boolean customer = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND "
+                + DashboardCustomerCounts.CUSTOMER + ")", Boolean.class, userId);
+        if (!Boolean.TRUE.equals(customer)) return null;
+
         List<OffsetDateTime> at = jdbc.query("""
                 SELECT created_at FROM statement_analysis_sessions
                 WHERE reference = ? AND user_id = ? AND content_hash = ?
@@ -195,9 +209,10 @@ public class StuckCustomerService {
                 WHERE e.closed_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM statement_imports si
                                    WHERE si.user_id = e.user_id AND si.created_at >= e.first_failed_at)
+                  AND (%s)
                 ORDER BY last.created_at DESC, e.id
                 LIMIT ?
-                """, (rs, i) -> new StuckCustomer(
+                """.formatted(DashboardCustomerCounts.CUSTOMER), (rs, i) -> new StuckCustomer(
                         rs.getObject("id", UUID.class),
                         rs.getObject("first_failed_at", OffsetDateTime.class).toInstant(),
                         rs.getObject("last_at", OffsetDateTime.class).toInstant(),

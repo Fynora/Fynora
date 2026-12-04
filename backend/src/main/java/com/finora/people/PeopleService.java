@@ -919,20 +919,39 @@ public class PeopleService {
         return withJoined(out, joins(userId));
     }
 
-    /** Each key's name, from its newest row -- for a joined person, the newest row under any spelling. */
+    /** Newest by day, then by when it was saved, then by id: one payment every time, even two on one day. */
+    private static final Comparator<Transaction> NEWEST = Comparator
+            .comparing(Transaction::getTxnDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(Transaction::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(Transaction::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
+
+    private Set<UUID> liveAccounts(UUID userId) {
+        return accounts.findByUserId(userId).stream().map(com.finora.entity.Account::getId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** The payment a person is named from: their newest on the user's list, else (every account of theirs
+     *  deleted) their newest anywhere. The person page's list of joins starts from the same payment
+     *  ({@link #newestPayment}), so its heading and the list never name one spelling twice. */
+    private static java.util.Optional<Transaction> namingPayment(java.util.Collection<Transaction> rows, Set<UUID> live) {
+        java.util.Optional<Transaction> onList = rows.stream()
+                .filter(t -> t.getTxnDate() != null && live.contains(t.getAccountId())).max(NEWEST);
+        return onList.isPresent() ? onList : rows.stream().filter(t -> t.getTxnDate() != null).max(NEWEST);
+    }
+
+    /** Each key's name, from its naming payment -- for a joined person, under any spelling. */
     Map<String, String> labels(UUID userId, Set<String> keys) {
         com.finora.util.PayeeJoins joins = joins(userId);
-        Map<String, Transaction> newest = new HashMap<>();
+        Map<String, List<Transaction>> byPerson = new HashMap<>();
         for (Transaction t : transactions.findByUserIdAndCounterpartyKeyIn(userId, withJoined(keys, joins))) {
-            String main = joins.mainOf(t.getCounterpartyKey());
-            Transaction seen = newest.get(main);
-            if (seen == null || t.getTxnDate().isAfter(seen.getTxnDate())) newest.put(main, t);
+            byPerson.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()), k -> new ArrayList<>()).add(t);
         }
+        Set<UUID> live = byPerson.isEmpty() ? Set.of() : liveAccounts(userId);
         Map<String, String> names = personNames.namesFor(userId);
         Map<String, String> out = new HashMap<>();
         for (String k : keys) {
-            Transaction t = newest.get(joins.mainOf(k));
-            if (t != null) out.put(k, PersonNames.label(t, names));
+            namingPayment(byPerson.getOrDefault(joins.mainOf(k), List.of()), live)
+                    .ifPresent(t -> out.put(k, PersonNames.label(t, names)));
         }
         // Named but with no payment left (all deleted): the name still answers for them.
         for (String k : keys) if (names.containsKey(k)) out.put(k, names.get(k));
@@ -942,14 +961,13 @@ public class PeopleService {
     /** Their newest payment on the user's list: a deleted account's payments are not on it. */
     private UUID newestPayment(UUID userId, String key) {
         if (!PersonKeys.isOnePerson(key)) return null;
-        Set<UUID> live = accounts.findByUserId(userId).stream()
-                .map(com.finora.entity.Account::getId).collect(java.util.stream.Collectors.toSet());
+        Set<UUID> live = liveAccounts(userId);
         // A payment under their own payee key first: the page's joins are read from it, and a payment the
         // user said was theirs (Part 5) has no payee key to read them from.
         return paymentsOf(userId, key).stream()
-                .filter(t -> live.contains(t.getAccountId()))
-                .max(java.util.Comparator.comparing((Transaction t) -> CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()))
-                        .thenComparing(Transaction::getTxnDate))
+                .filter(t -> t.getTxnDate() != null && live.contains(t.getAccountId()))
+                .max(Comparator.comparing((Transaction t) -> CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()))
+                        .thenComparing(NEWEST))
                 .map(Transaction::getId).orElse(null);
     }
 
@@ -967,10 +985,9 @@ public class PeopleService {
         return new ArrayList<>(out.values());
     }
 
-    /** The bank's name for one person (the newest payment's), whatever the user calls them; null with no payment. */
+    /** The bank's name for one person (their naming payment's), whatever the user calls them; null with no payment. */
     private String bankLabel(UUID userId, String key) {
-        return transactions.findByUserIdAndCounterpartyKeyIn(userId, joins(userId).keysOf(key)).stream()
-                .max(java.util.Comparator.comparing(Transaction::getTxnDate))
+        return namingPayment(transactions.findByUserIdAndCounterpartyKeyIn(userId, joins(userId).keysOf(key)), liveAccounts(userId))
                 .map(PersonNames::bankLabel).orElse(null);
     }
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { adminStuckCustomerApi } from '../api/endpoints';
+import { STUCK_CUSTOMERS_KEY, STUCK_LIST_LIMIT, stuckCustomersQuery } from '../lib/stuckCustomersQuery';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { importTracePath, layoutIntelligencePath } from '../lib/adminLinks';
 import { formatIst } from '../lib/istTime';
@@ -73,16 +74,12 @@ export function StuckCustomersSection() {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<StuckCustomer | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const { data, error, isLoading } = useQuery({
-    queryKey: ['admin-stuck-customers'],
-    queryFn: () => adminStuckCustomerApi.list(),
-    refetchInterval: 60_000,
-  });
+  const { data, error, isError, isLoading, dataUpdatedAt } = useQuery(stuckCustomersQuery);
   const handled = useMutation({
     mutationFn: (id: string) => adminStuckCustomerApi.markHandled(id),
     onSuccess: () => setActionError(null),
     onError: (e) => setActionError(errorMessage(e)),
-    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['admin-stuck-customers'] }); },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: STUCK_CUSTOMERS_KEY }); },
   });
 
   return (
@@ -95,6 +92,15 @@ export function StuckCustomersSection() {
         </p>
       </div>
       {actionError && <p role="alert" className="text-sm text-danger">{actionError}</p>}
+      {/* A refresh that failed keeps the last list: say how old it is rather than pass it off as current. */}
+      {isError && data && (
+        <p className="text-sm text-danger">
+          Could not refresh. This list is from {formatIst(new Date(dataUpdatedAt).toISOString())} and may be out of date.
+        </p>
+      )}
+      {data && data.length >= STUCK_LIST_LIMIT && (
+        <p className="text-sm text-muted">Showing the {STUCK_LIST_LIMIT} most recent. There may be more.</p>
+      )}
       {isLoading
         ? <p className="text-muted text-sm">Loading…</p>
         : !data

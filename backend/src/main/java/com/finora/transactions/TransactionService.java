@@ -124,7 +124,8 @@ public class TransactionService {
 
     private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
         return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
-                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId),
+                        com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
     }
 
     private final TransactionRepository transactionRepository;
@@ -314,6 +315,10 @@ public class TransactionService {
             payeeKey = payeeRow.map(Transaction::getCounterpartyKey).filter(k -> !k.isBlank()).orElse(NO_PAYEE_MATCH_SENTINEL);
             payeeType = payeeRow.map(Transaction::getTxnType).orElse(Transaction.Type.EXPENSE);
         }
+        // One payee under every spelling the user joined to it (payee joins design, section 6).
+        java.util.Collection<String> payeeKeys = payeeKey == null ? List.of("")
+                : com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(payeeKey);
+        if (payeeKeys.isEmpty()) payeeKeys = List.of(payeeKey);
         // "Show all payments" on the person page: every row with that person, both directions (no type).
         TransactionRepository.PersonRows person = f.payeeOf() == null && f.personOf() != null
                 ? personRows(userId, f.personOf()) : null;
@@ -329,7 +334,7 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType,
+                    payeeKey, payeeType, payeeKeys,
                     personFilter.filter(), personFilter.keysOrSentinel(), personFilter.idsOrSentinel(),
                     place, last.getTxnDate(), last.getAmount(), last.getCreatedAt(), last.getId(),
                     // Always the first page of what is left: the place does the skipping.
@@ -339,7 +344,7 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType, person, PageRequest.of(safePage, safeSize, sort));
+                    payeeKey, payeeType, payeeKeys, person, PageRequest.of(safePage, safeSize, sort));
         }
         Map<UUID, String> namesById = categoryNamesById(userId);
         RowNames people = personNamesFor(userId);
@@ -1085,8 +1090,14 @@ public class TransactionService {
         if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) return List.of();
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
-        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
-                userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        // Every spelling joined to this payee (payee joins design, section 6).
+        java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(t.getCounterpartyKey());
+        if (keys.size() == 1) {
+            return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
+                    userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        }
+        return transactionRepository.findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+                userId, keys, t.getTxnType(), t.getId(), liveAccountIds);
     }
 
     /**

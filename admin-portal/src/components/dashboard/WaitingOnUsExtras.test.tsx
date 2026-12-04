@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { OnYouLine, WorkQueuesStrip, useWaitingRowExtras } from './WaitingOnUsExtras';
@@ -7,7 +7,7 @@ import { useAdminAuth } from '../../context/AdminAuthContext';
 import { mockAdminAuthState } from '../../test/mockAdminAuth';
 import {
   adminDecisionQueueApi, adminHeldImportApi, adminImportHealthApi, adminLayoutRegistryApi,
-  adminLearningQueueApi, adminMerchantReviewApi, adminSubscriptionsApi, adminSupportTicketApi,
+  adminLearningQueueApi, adminMerchantReviewApi, adminStuckCustomerApi, adminSubscriptionsApi, adminSupportTicketApi,
 } from '../../api/endpoints';
 
 vi.mock('../../context/AdminAuthContext', () => ({ useAdminAuth: vi.fn() }));
@@ -20,6 +20,7 @@ vi.mock('../../api/endpoints', () => ({
   adminLayoutRegistryApi: { reviewQueue: vi.fn() },
   adminHeldImportApi: { summary: vi.fn() },
   adminImportHealthApi: { refresh: vi.fn() },
+  adminStuckCustomerApi: { list: vi.fn() },
 }));
 
 function mockAuth(permissions: string[]) {
@@ -42,7 +43,7 @@ const paged = (totalElements: number) => ({ content: [], page: 0, size: 1, total
 
 function ExtrasProbe() {
   const { extras, failures } = useWaitingRowExtras();
-  return <p>{`tickets=${extras.openTickets ?? '-'} payments=${extras.paymentsFailing ?? '-'} failures=${failures.join('|')}`}</p>;
+  return <p>{`tickets=${extras.openTickets ?? '-'} payments=${extras.paymentsFailing ?? '-'} stuck=${extras.stuckCustomers ?? '-'}${extras.stuckCustomersMore ? '+' : ''} failures=${failures.join('|')}`}</p>;
 }
 
 describe('useWaitingRowExtras', () => {
@@ -51,13 +52,14 @@ describe('useWaitingRowExtras', () => {
     vi.mocked(adminSubscriptionsApi.health).mockReset().mockResolvedValue({
       activeCount: 9, pastDueCount: 2, paymentFailedCount: 1, cancelledCount: 0, pendingOrderCount: 0, pausedCount: 0,
     });
+    vi.mocked(adminStuckCustomerApi.list).mockReset().mockResolvedValue([{ id: 'a' }, { id: 'b' }] as never);
   });
 
   it('counts open tickets and failing payments for an admin who may see them', async () => {
     mockAuth(['SUPPORT_MANAGE', 'SUBSCRIPTION_MANAGEMENT_VIEW']);
     wrap(<ExtrasProbe />);
 
-    expect(await screen.findByText('tickets=2 payments=3 failures=')).toBeInTheDocument();
+    expect(await screen.findByText('tickets=2 payments=3 stuck=- failures=')).toBeInTheDocument();
     expect(adminSupportTicketApi.list).toHaveBeenCalledWith({ status: 'OPEN', size: 1 });
   });
 
@@ -65,9 +67,10 @@ describe('useWaitingRowExtras', () => {
     mockAuth([]);
     wrap(<ExtrasProbe />);
 
-    expect(await screen.findByText('tickets=- payments=- failures=')).toBeInTheDocument();
+    expect(await screen.findByText('tickets=- payments=- stuck=- failures=')).toBeInTheDocument();
     expect(adminSupportTicketApi.list).not.toHaveBeenCalled();
     expect(adminSubscriptionsApi.health).not.toHaveBeenCalled();
+    expect(adminStuckCustomerApi.list).not.toHaveBeenCalled();
   });
 
   it('names each source that failed', async () => {
@@ -75,7 +78,62 @@ describe('useWaitingRowExtras', () => {
     mockAuth(['SUPPORT_MANAGE', 'SUBSCRIPTION_MANAGEMENT_VIEW']);
     wrap(<ExtrasProbe />);
 
-    expect(await screen.findByText('tickets=- payments=3 failures=support tickets')).toBeInTheDocument();
+    expect(await screen.findByText('tickets=- payments=3 stuck=- failures=support tickets')).toBeInTheDocument();
+  });
+});
+
+describe('useWaitingRowExtras: customers stuck on an upload', () => {
+  beforeEach(() => {
+    vi.mocked(adminStuckCustomerApi.list).mockReset().mockResolvedValue([{ id: 'a' }, { id: 'b' }] as never);
+  });
+
+  it('counts them for an admin who decides held imports, and only for one', async () => {
+    mockAuth(['IMPORT_TRIAGE_MANAGE']);
+    wrap(<ExtrasProbe />);
+
+    expect(await screen.findByText('tickets=- payments=- stuck=2 failures=')).toBeInTheDocument();
+  });
+
+  it('asks again every minute, so a customer stuck while home is open shows up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockAuth(['IMPORT_TRIAGE_MANAGE']);
+      wrap(<ExtrasProbe />);
+      expect(await screen.findByText('tickets=- payments=- stuck=2 failures=')).toBeInTheDocument();
+      expect(adminStuckCustomerApi.list).toHaveBeenCalledTimes(1);
+
+      vi.mocked(adminStuckCustomerApi.list).mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }] as never);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+
+      expect(await screen.findByText('tickets=- payments=- stuck=3 failures=')).toBeInTheDocument();
+      expect(adminStuckCustomerApi.list).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('flags a list that came back at its limit', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ id: String(i) })) as never);
+    mockAuth(['IMPORT_TRIAGE_MANAGE']);
+    wrap(<ExtrasProbe />);
+
+    expect(await screen.findByText('tickets=- payments=- stuck=200+ failures=')).toBeInTheDocument();
+  });
+
+  it('asks nothing of an admin who decides only trust holds', async () => {
+    mockAuth(['TRUST_REVIEW_MANAGE']);
+    wrap(<ExtrasProbe />);
+
+    expect(await screen.findByText('tickets=- payments=- stuck=- failures=')).toBeInTheDocument();
+    expect(adminStuckCustomerApi.list).not.toHaveBeenCalled();
+  });
+
+  it('names the list when it fails, never reading it as nobody stuck', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockRejectedValue(new Error('500'));
+    mockAuth(['IMPORT_TRIAGE_MANAGE']);
+    wrap(<ExtrasProbe />);
+
+    expect(await screen.findByText('tickets=- payments=- stuck=- failures=customers stuck on an upload')).toBeInTheDocument();
   });
 });
 

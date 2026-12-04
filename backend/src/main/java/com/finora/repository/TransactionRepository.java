@@ -239,6 +239,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                 @Param("accountIds") java.util.Collection<UUID> accountIds,
                                 @Param("at") java.time.Instant at);
 
+    /** The same stamp on every row of several keys: one payee under the spellings joined to it
+     *  (payee joins design, section 7). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Transaction t
+            SET t.counterpartyType = :type, t.counterpartyTypeSetByCustomer = true,
+                t.version = t.version + 1, t.updatedAt = :at
+            WHERE t.userId = :userId AND t.counterpartyKey IN :keys AND t.accountId IN :accountIds
+            """)
+    int stampCounterpartyAnswerOnKeys(@Param("userId") UUID userId, @Param("keys") java.util.Collection<String> keys,
+                                      @Param("type") com.finora.util.CounterpartyType type,
+                                      @Param("accountIds") java.util.Collection<UUID> accountIds,
+                                      @Param("at") java.time.Instant at);
+
     /** The same stamp on one row only -- for a payee key too weak to carry an answer to others. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -424,6 +438,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     /** PeopleLedgerService: a split or repayment rule's sender's rows. */
     List<Transaction> findByUserIdAndCounterpartyKeyIn(UUID userId, java.util.Collection<String> counterpartyKeys);
+
+    /** As {@link #findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn}, over every spelling of a
+     *  joined payee. */
+    List<Transaction> findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+            UUID userId, java.util.Collection<String> counterpartyKeys, Transaction.Type txnType, UUID id,
+            java.util.Collection<UUID> accountIds);
+
+    /** As {@link #findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn}, over every spelling of a joined payee. */
+    List<Transaction> findByUserIdAndCounterpartyKeyInAndTxnTypeAndAccountIdIn(
+            UUID userId, java.util.Collection<String> counterpartyKeys, Transaction.Type txnType,
+            java.util.Collection<UUID> accountIds);
 
     /** PeopleLedgerService: the bills a split rule can fill. */
     List<Transaction> findByUserIdAndCategoryIdIn(UUID userId, java.util.Collection<UUID> categoryIds);
@@ -613,7 +638,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
           AND (:amountMax IS NULL OR t.amount <= :amountMax)
           AND (CAST(:international AS Boolean) IS NULL OR t.international = :international)
           AND (CAST(:payeeKey AS string) IS NULL
-               OR (t.counterpartyKey = :payeeKey AND (CAST(:payeeType AS string) IS NULL OR (t.txnType = :payeeType
+               OR (t.counterpartyKey IN :payeeKeys AND (CAST(:payeeType AS string) IS NULL OR (t.txnType = :payeeType
                    AND t.isDuplicateOf IS NULL AND t.isTransfer = false
                    AND (t.reconciliationStatus IS NULL OR t.reconciliationStatus NOT IN (
                         com.finora.entity.Transaction.ReconciliationStatus.DUPLICATE,
@@ -667,6 +692,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("international") Boolean international,
             @Param("payeeKey") String payeeKey,
             @Param("payeeType") Transaction.Type payeeType,
+            @Param("payeeKeys") java.util.Collection<String> payeeKeys,
             @Param("personFilter") int personFilter,
             @Param("personKeys") List<String> personKeys,
             @Param("personTxnIds") List<UUID> personTxnIds,
@@ -720,23 +746,25 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                      Boolean international, String payeeKey, Transaction.Type payeeType,
                                      Pageable pageable) {
         return search(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
-                keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType, null, pageable);
+                keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType,
+                payeeKey == null ? List.of("") : List.of(payeeKey), null, pageable);
     }
 
     /**
-     * As above, and optionally narrowed to one person ({@code person}, people spec Parts 5 and 9): every
-     * row under one of their spellings, and the unclear payments the user said were theirs. Null: no
-     * person condition.
+     * As above, where the payee may be several keys (one payee under every spelling joined to it,
+     * {@code payeeKeys}, holding {@code payeeKey}), and optionally narrowed to one person ({@code person},
+     * people spec Parts 5 and 9): every row under one of their spellings, and the unclear payments the
+     * user said were theirs. Null {@code person}: no person condition.
      */
     default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
                                      Transaction.ReconciliationStatus status, LocalDate dateFrom, LocalDate dateTo,
                                      BigDecimal amountMin, BigDecimal amountMax, String keyword,
                                      List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
                                      Boolean international, String payeeKey, Transaction.Type payeeType,
-                                     PersonRows person, Pageable pageable) {
+                                     java.util.Collection<String> payeeKeys, PersonRows person, Pageable pageable) {
         PersonRows p = PersonRows.orNone(person);
         return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
-                keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType,
+                keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType, payeeKeys,
                 p.filter(), p.keysOrSentinel(), p.idsOrSentinel(),
                 WHOLE_LIST, LocalDate.EPOCH, BigDecimal.ZERO, Instant.EPOCH, new UUID(0L, 0L), pageable);
     }

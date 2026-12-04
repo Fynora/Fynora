@@ -16,9 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Payee joins design, section 6. Every class that reads a payee key is placed on one side here: it
  * maps keys through {@code PayeeJoins} (a per-customer reader), it must keep the key the bank printed
- * (the tables every customer shares, and the writers of keys), or it is still to be mapped by the third
- * PR. A new reader fails this test until it is placed, so no screen silently goes on showing a joined
- * payee as two.
+ * (the tables every customer shares, and the writers of keys). A new reader fails this test until
+ * it is placed, so no screen silently goes on showing a joined payee as two.
  */
 class PayeeKeyReadersGuardTest {
 
@@ -27,7 +26,7 @@ class PayeeKeyReadersGuardTest {
     private static final Pattern READS_A_KEY = Pattern.compile(
             "getCounterpartyKey\\(|ounterpartyKey[A-Z(]|ByUserIdAndCounterpartyKey|getPersonKey\\(|getSenderKey\\(|getBillPayeeKey\\(");
 
-    enum Side { MAPS, BANK_KEY, PENDING_PR3 }
+    enum Side { MAPS, BANK_KEY }
 
     private static final Map<String, Side> PLACED = new TreeMap<>(Map.ofEntries(
             // Per customer, mapped now.
@@ -81,24 +80,26 @@ class PayeeKeyReadersGuardTest {
             Map.entry("service/CounterpartyBackfillSweepService.java", Side.BANK_KEY),
             // A saved recurring answer keeps its own names and ids for its payee (design, section 2).
             Map.entry("service/RecurringAnswerService.java", Side.BANK_KEY),
-            // The third PR (design, section 11).
-            Map.entry("aisort/AiSortRunner.java", Side.PENDING_PR3),
-            Map.entry("aisort/AiSortService.java", Side.PENDING_PR3),
-            Map.entry("imports/ImportService.java", Side.PENDING_PR3),
-            Map.entry("inflow/InflowKindService.java", Side.PENDING_PR3),
-            Map.entry("inflow/InflowReviewService.java", Side.PENDING_PR3),
-            Map.entry("service/AiInsightRowSheetBuilder.java", Side.PENDING_PR3),
-            Map.entry("service/CategorizationService.java", Side.PENDING_PR3),
-            Map.entry("service/CategorySuggestionSweepService.java", Side.PENDING_PR3),
-            Map.entry("service/InflowChoiceService.java", Side.PENDING_PR3),
-            Map.entry("service/InflowChoices.java", Side.PENDING_PR3),
-            Map.entry("service/TransactionGroupingService.java", Side.PENDING_PR3),
-            Map.entry("service/UserMerchantCategoryResolutionService.java", Side.PENDING_PR3),
-            Map.entry("transactions/CounterpartyAnswerService.java", Side.PENDING_PR3),
-            Map.entry("transactions/QuickSortService.java", Side.PENDING_PR3),
-            Map.entry("transactions/TransactionService.java", Side.PENDING_PR3),
-            Map.entry("transactions/UnknownPayees.java", Side.PENDING_PR3),
-            Map.entry("util/CounterpartyAnswers.java", Side.PENDING_PR3)));
+            Map.entry("aisort/AiSortRunner.java", Side.MAPS),
+            Map.entry("aisort/AiSortService.java", Side.MAPS),
+            Map.entry("inflow/InflowKindService.java", Side.MAPS),
+            Map.entry("inflow/InflowReviewService.java", Side.MAPS),
+            Map.entry("service/AiInsightRowSheetBuilder.java", Side.MAPS),
+            Map.entry("service/CategorySuggestionSweepService.java", Side.MAPS),
+            Map.entry("service/InflowChoiceService.java", Side.MAPS),
+            Map.entry("service/TransactionGroupingService.java", Side.MAPS),
+            Map.entry("service/UserMerchantCategoryResolutionService.java", Side.MAPS),
+            Map.entry("transactions/CounterpartyAnswerService.java", Side.MAPS),
+            Map.entry("transactions/QuickSortService.java", Side.MAPS),
+            Map.entry("transactions/TransactionService.java", Side.MAPS),
+            Map.entry("transactions/UnknownPayees.java", Side.MAPS),
+            Map.entry("util/CounterpartyAnswers.java", Side.MAPS),
+            // Pass a payment's own key on: the per-customer saved category is mapped inside
+            // UserMerchantCategoryResolutionService, and the shared corpus and AI get the bank's key.
+            Map.entry("imports/ImportService.java", Side.BANK_KEY),
+            Map.entry("service/CategorizationService.java", Side.BANK_KEY),
+            // Reads the sender's kind through InflowChoiceService's map, which holds every spelling.
+            Map.entry("service/InflowChoices.java", Side.BANK_KEY)));
 
     private static TreeSet<String> readers() throws IOException {
         TreeSet<String> found = new TreeSet<>();
@@ -130,7 +131,9 @@ class PayeeKeyReadersGuardTest {
         for (var e : PLACED.entrySet()) {
             if (e.getValue() != Side.MAPS) continue;
             String source = Files.readString(MAIN.resolve(e.getKey()));
-            if (!source.contains("PayeeJoins") && !source.contains("personOf(")) notMapping.add(e.getKey());
+            if (!source.contains("PayeeJoins") && !source.contains("PayeeJoinReader") && !source.contains("personOf(")) {
+                notMapping.add(e.getKey());
+            }
         }
         assertThat(notMapping).isEmpty();
     }

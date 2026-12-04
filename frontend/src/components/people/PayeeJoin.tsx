@@ -8,6 +8,11 @@ import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { rupees, serverMessage } from '../../lib/people';
 
+/** What a join joins to: the candidate's payment, or a person typed in by name (people spec Part 5). */
+function joinMainOf(c: JoinCandidate): JoinMain {
+  return c.anchorTxnId ? { mainTxnId: c.anchorTxnId } : { mainKey: c.mainKey ?? '' };
+}
+
 /**
  * "Same person as…" / "Same payee as…" (payee joins design, 2026-12-01): a bank prints one payee more
  * than one way, and the customer says they are the same. Nothing is joined until the confirm step,
@@ -16,12 +21,13 @@ import { rupees, serverMessage } from '../../lib/people';
  * Shown only while the server says joining is offered. An older server has no such endpoint, and the
  * page then shows nothing here.
  */
-/** What a join joins to: the candidate's payment, or a person typed in by name (people spec Part 5). */
-function joinMainOf(c: JoinCandidate): JoinMain {
-  return c.anchorTxnId ? { mainTxnId: c.anchorTxnId } : { mainKey: c.mainKey ?? '' };
-}
-
-export default function PayeeJoin({ txnId, subject }: { txnId: string; subject: 'person' | 'payee' }) {
+export default function PayeeJoin({ txnId, subject, inDialog = false }: {
+  txnId: string;
+  subject: 'person' | 'payee';
+  /** Shown inside a dialog already (the edit window): the confirm step is drawn in place, not as a
+   *  second dialog over it. */
+  inDialog?: boolean;
+}) {
   const queryClient = useQueryClient();
   const refreshFigures = useInvalidateMoneyFigures();
   const viewQ = useQuery({ queryKey: ['payee-joins', txnId], queryFn: () => payeeJoinsApi.view(txnId), retry: false });
@@ -114,6 +120,7 @@ export default function PayeeJoin({ txnId, subject }: { txnId: string; subject: 
       {picking && <Picker txnId={txnId} disabled={busy} onPick={(c) => void choose(c)} onClose={() => setPicking(false)} />}
       {confirming && (
         <ConfirmJoin
+          inDialog={inDialog}
           word={word}
           candidate={confirming.candidate}
           preview={confirming.preview}
@@ -124,6 +131,7 @@ export default function PayeeJoin({ txnId, subject }: { txnId: string; subject: 
       )}
       {undoing && (
         <ConfirmUndo
+          inDialog={inDialog}
           word={word}
           label={undoing.label}
           preview={undoing.preview}
@@ -205,7 +213,21 @@ function owes(b: number): string {
   return b > 0 ? `owes you ${rupees(b)}` : b < 0 ? `you owe ${rupees(-b)}` : 'all settled';
 }
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Dialog({ title, onClose, inDialog, children }: {
+  title: string; onClose: () => void; inDialog: boolean; children: React.ReactNode;
+}) {
+  if (inDialog) {
+    return (
+      <div role="group" aria-label={title} className="rounded-lg border border-border bg-surface p-3 space-y-3">
+        <h4 className="font-semibold text-ink text-sm">{title}</h4>
+        {children}
+      </div>
+    );
+  }
+  return <OwnDialog title={title} onClose={onClose}>{children}</OwnDialog>;
+}
+
+function OwnDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const panelRef = useDialogA11y({ onClose });
   return (
     <>
@@ -236,14 +258,14 @@ function Balances({ list }: { list: JoinBalance[] }) {
   );
 }
 
-function ConfirmJoin({ word, candidate, preview, busy, onCancel, onJoin }: {
-  word: string; candidate: JoinCandidate; preview: JoinPreview; busy: boolean;
+function ConfirmJoin({ inDialog, word, candidate, preview, busy, onCancel, onJoin }: {
+  inDialog: boolean; word: string; candidate: JoinCandidate; preview: JoinPreview; busy: boolean;
   onCancel: () => void; onJoin: (who: CounterpartyAnswerType | null) => void;
 }) {
   const [who, setWho] = useState<CounterpartyAnswerType | null>(preview.suggestedType);
   const owing = preview.balancesNow.length > 0 || preview.balanceJoined !== 0;
   return (
-    <Dialog title={`Same ${word} as ${candidate.label}?`} onClose={onCancel}>
+    <Dialog title={`Same ${word} as ${candidate.label}?`} onClose={onCancel} inDialog={inDialog}>
       <p className="text-sm text-ink">{`Fynora will read ${preview.payments} payments as one ${word}.`}</p>
       {owing && (
         <div className="text-sm text-ink">
@@ -278,11 +300,11 @@ function ConfirmJoin({ word, candidate, preview, busy, onCancel, onJoin }: {
   );
 }
 
-function ConfirmUndo({ word, label, preview, busy, onCancel, onUndo }: {
-  word: string; label: string; preview: JoinUndoPreview; busy: boolean; onCancel: () => void; onUndo: () => void;
+function ConfirmUndo({ inDialog, word, label, preview, busy, onCancel, onUndo }: {
+  inDialog: boolean; word: string; label: string; preview: JoinUndoPreview; busy: boolean; onCancel: () => void; onUndo: () => void;
 }) {
   return (
-    <Dialog title={`${label} is not the same ${word}?`} onClose={onCancel}>
+    <Dialog title={`${label} is not the same ${word}?`} onClose={onCancel} inDialog={inDialog}>
       <p className="text-sm text-ink">Afterwards:</p>
       <Balances list={preview.balancesAfter} />
       {preview.notes.length > 0 && (

@@ -259,4 +259,24 @@ describe('NeedsADecision page', () => {
     // Not a hold: the holds' count line does not count it.
     expect(screen.getByText('Nothing is waiting on a decision.')).toBeInTheDocument();
   });
+
+  it('refreshes the customers stuck on an upload with the holds, only for those who see them', async () => {
+    vi.mocked(adminDecisionQueueApi.list).mockResolvedValue([]);
+    vi.mocked(adminStuckCustomerApi.list).mockClear();
+    mockAuth(['IMPORT_TRIAGE_MANAGE']);
+    const { unmount } = renderPage();
+    expect(await screen.findByText('No customer is stuck on an upload.')).toBeInTheDocument();
+    expect(adminStuckCustomerApi.list).toHaveBeenCalledTimes(1);
+
+    await act(async () => { screen.getByRole('button', { name: /Refresh/ }).click(); });
+    expect(adminStuckCustomerApi.list).toHaveBeenCalledTimes(2);
+    unmount();
+
+    vi.mocked(adminStuckCustomerApi.list).mockClear();
+    mockAuth(['TRUST_REVIEW_MANAGE']);
+    renderPage();
+    expect(await screen.findByText('Nothing is waiting on a decision.')).toBeInTheDocument();
+    await act(async () => { screen.getByRole('button', { name: /Refresh/ }).click(); });
+    expect(adminStuckCustomerApi.list).not.toHaveBeenCalled();
+  });
 });
