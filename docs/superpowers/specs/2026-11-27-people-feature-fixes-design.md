@@ -178,6 +178,8 @@ rewritten). (b) Rewrite `counterparty_key` on rows: not undoable, and re-imports
 overwrite it. (c) Match by name automatically: a wrong join silently moves one person's money onto
 another, an anti-goal.
 
+**Names (Part 8):** A joined person takes the target's name: the join is one change in `PersonNames`, which reads person labels from `PersonNames` (the name the user gave, else the bank's). `PersonLabelGuardTest` fails on any other way.
+
 ### Part 6. "Yes, paid back" in one step (P10)
 
 `POST /people/entries` accepts an optional `lentTxnId`. With it, the server marks that earlier payment
@@ -189,6 +191,8 @@ Lent and this one Paid back in one transaction, or neither.
 
 Replaces the earlier "split before a friend pays" idea and "split equally". Sid asked for unequal
 splits alongside equal ones.
+
+**Names (Part 8):** The Split screen reads person labels from `PersonNames` (the name the user gave, else the bank's). `PersonLabelGuardTest` fails on any other way.
 
 **What the user sees** (from "Split this" on any plain bill):
 
@@ -275,6 +279,8 @@ On the person page, "Share summary" builds text like "Rahul owes you ₹1,500: �
 ₹500 cab on 9 Nov", from the open items since the balance was last zero, plus the user's UPI payment
 link when they have saved their own UPI id (as "Ask" does today). It opens the share sheet or copies,
 like `AskForMoney`. Plain, friendly wording; no totals of other people.
+
+**Names (Part 8):** The summary reads person labels from `PersonNames` (the name the user gave, else the bank's). `PersonLabelGuardTest` fails on any other way.
 
 ### Part 11. Link several shares at once
 

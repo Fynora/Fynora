@@ -21,6 +21,14 @@ import java.util.stream.Collectors;
 
 @Service
 public class ReportService {
+    /** People Part 8: the names the user gave people; setter-injected so hand-built instances keep working. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
 
     private final TransactionRepository transactionRepository;
     private final AccountRepository accountRepository;
@@ -119,6 +127,8 @@ public class ReportService {
         // above (txns filtered by countsAsSpend, amounts through spendAmount), so a row listed here
         // is something the report counted as spend, never a transfer it left out.
         List<Transaction> spendRows = txns.stream().filter(spend::countsAsSpend).toList();
+        // People Part 8: a purchase from a person the user renamed is listed under that name.
+        Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
         List<ReportDto.BiggestSpend> biggestSpends = spendRows.stream()
                 .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && spend.spendAmount(t).signum() > 0)
                 // Amount, then the later date, then id: a total order, so a tie cannot reshuffle
@@ -128,7 +138,7 @@ public class ReportService {
                         .thenComparing(Transaction::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .limit(MAX_BIGGEST_SPENDS)
                 .map(t -> new ReportDto.BiggestSpend(
-                        t.getId(), t.getTxnDate(), spendLabel(t),
+                        t.getId(), t.getTxnDate(), spendLabel(t, givenNames),
                         categoriesById.containsKey(t.getCategoryId()) ? categoriesById.get(t.getCategoryId()).getName() : "Uncategorized",
                         spend.spendAmount(t)))
                 .toList();
@@ -257,6 +267,14 @@ public class ReportService {
 
     /** How many of the month's largest purchases the report lists. */
     private static final int MAX_BIGGEST_SPENDS = 3;
+
+    /** What a purchase is called on the report: the name the user gave its person, else the merchant,
+     *  else the description, never blank. */
+    static String spendLabel(Transaction t, Map<String, String> givenNames) {
+        String given = t.getCounterpartyKey() == null ? null : givenNames.get(t.getCounterpartyKey());
+        if (given != null) return given;
+        return spendLabel(t);
+    }
 
     /** What a purchase is called on the report: the merchant, else the description, never blank. */
     static String spendLabel(Transaction t) {

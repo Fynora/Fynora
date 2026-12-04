@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import { RefreshControl, Text } from 'react-native';
 import { AppRefreshControl } from './AppRefreshControl';
 import { expectHaptics } from '../test/haptics';
@@ -37,4 +37,54 @@ it('the refresh still runs, without a haptic, when haptics are off', () => {
   view.UNSAFE_getByType(RefreshControl).props.onRefresh();
   expect(onRefresh).toHaveBeenCalledTimes(1);
   expectHaptics({});
+});
+
+// A background fetch (a stale list reloading as its tab opens) told iOS to refresh for a tenth of a
+// second, and iOS kept the space the spinner had made: an empty band over the screen until it was left.
+describe('only a pull shows the spinner', () => {
+  const shown = (view: ReturnType<typeof render>) => view.UNSAFE_getByType(RefreshControl).props.refreshing;
+  const control = (refreshing: boolean, onRefresh = jest.fn()) => <AppRefreshControl refreshing={refreshing} onRefresh={onRefresh} />;
+  const pull = (view: ReturnType<typeof render>) => act(() => view.UNSAFE_getByType(RefreshControl).props.onRefresh());
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('not a fetch that started by itself', () => {
+    const view = render(control(false));
+    view.rerender(control(true));
+    expect(shown(view)).toBe(false);
+    view.rerender(control(false));
+    expect(shown(view)).toBe(false);
+  });
+
+  it('from the pull until its refresh ends, then not for the next fetch', () => {
+    const view = render(control(false));
+    pull(view);
+    view.rerender(control(true));
+    expect(shown(view)).toBe(true);
+    act(() => { jest.advanceTimersByTime(60_000); });
+    expect(shown(view)).toBe(true); // a slow refresh keeps it
+    view.rerender(control(false));
+    expect(shown(view)).toBe(false);
+    view.rerender(control(true));
+    expect(shown(view)).toBe(false);
+  });
+
+  it('a pull while a fetch is already running', () => {
+    const view = render(control(true));
+    expect(shown(view)).toBe(false);
+    pull(view);
+    expect(shown(view)).toBe(true);
+    view.rerender(control(false));
+    expect(shown(view)).toBe(false);
+  });
+
+  // Offline, say: nothing was fetched, so nothing ends. A fetch much later is not that pull's.
+  it('a pull that starts no fetch is over', () => {
+    const view = render(control(false));
+    pull(view);
+    act(() => { jest.advanceTimersByTime(3_000); });
+    view.rerender(control(true));
+    expect(shown(view)).toBe(false);
+  });
 });

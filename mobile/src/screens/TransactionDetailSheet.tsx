@@ -6,6 +6,7 @@ import { Button } from '../components/Button';
 import { MerchantLogo } from '../components/MerchantLogo';
 import { PeopleTransactionSection } from '../components/people/PeopleTransactionSection';
 import { CounterpartyChangeRow } from '../components/CounterpartyChangeRow';
+import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { fmtDate, fmtForeignAmount, fmtStatementBalance } from '../lib/format';
 import { rowTitle } from '../lib/ledgerRows';
 import { reconciliationBadge } from '../lib/reconciliationBadge';
@@ -171,6 +172,9 @@ export function TransactionDetailSheet({
               {t.paymentMethod ? <InfoRow label="Payment Method" value={t.paymentMethod} /> : null}
               <CounterpartyChangeRow transactionId={t.id} direction={t.type} counterpartyType={t.counterpartyType}
                 setByCustomer={t.counterpartySetByCustomer ?? false} />
+              {/* Payee joins: one payee the bank prints two ways. Shown only while the server offers it;
+                  in place, never a sheet over this sheet. */}
+              <PayeeJoinPicker txnId={t.id} subject="payee" inSheet />
               {/* The statement's own domestic/international split, with the original-currency
                   amount when it printed one (GST and FX-markup rows print none). */}
               {t.international ? (

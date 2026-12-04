@@ -41,7 +41,8 @@ import java.util.UUID;
  * a kind or sender choice made on the web changes which rows count as income without touching any
  * transaction row, so without them the phone's income and review list would stay stale. The shared
  * payments tables (V281) are hashed in for the same reason: a share, a split rule, a loan entry or a
- * person's family switch changes what the figures count.
+ * person's family switch changes what the figures count. So are payee joins and "whose payment is this?"
+ * choices (V351): a choice moves a person's balance and the row's title.
  *
  * <p>{@code preferences} (timezone and low-balance threshold) is its own value, not part of the
  * profile: the server computes the dashboard's "this month" and its alerts from them, so a change
@@ -76,7 +77,9 @@ public class ChangeStampService {
                 || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM share_links x WHERE x.user_id = ?), '')
                 || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM split_rules x WHERE x.user_id = ?), '')
                 || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM loan_entries x WHERE x.user_id = ?), '')
-                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM person_settings x WHERE x.user_id = ?), ''),
+                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM person_settings x WHERE x.user_id = ?), '')
+                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM payee_joins x WHERE x.user_id = ?), '')
+                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM payment_people x WHERE x.user_id = ?), ''),
               (SELECT count(*) || ':' || coalesce(sum(version), 0) || ':' || coalesce(max(created_at)::text, '')
                  FROM accounts WHERE user_id = ? AND deleted_at IS NULL),
               (SELECT count(*) || ':' || coalesce(sum(version), 0) || ':' || coalesce(max(created_at)::text, '')
@@ -114,7 +117,7 @@ public class ChangeStampService {
                     sha256Prefix(rs.getString(6)), sha256Prefix(rs.getString(7)), sha256Prefix(rs.getString(8)),
                     sha256Prefix(rs.getString(9)));
         }, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId,
-                userId, userId, userId, userId);
+                userId, userId, userId, userId, userId, userId);
     }
 
     /** Hashed so the value is opaque: a client compares it, it does not read counts out of it. */

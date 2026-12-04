@@ -1,7 +1,7 @@
-import type { ComponentType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
-import { AppTabs } from './AppTabs';
+import { AppTabs, MoreNavigator } from './AppTabs';
 import { TourTargetProvider, useTourTarget } from '../onboarding/TourTargetRegistry';
 import { expectHaptics } from '../test/haptics';
 
@@ -48,10 +48,16 @@ jest.mock('@react-navigation/bottom-tabs', () => {
   };
 });
 
+/** Every screen on the More stack, with the title it was given. */
+const mockStackTitles = new Map<string, string | undefined>();
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({
     Navigator: ({ children }: { children: ReactNode }) => children,
-    Screen: ({ component: Component }: { component: ComponentType }) => <Component />,
+    // Only its title is recorded: the screens themselves have their own tests.
+    Screen: ({ name, options }: { name: string; options?: { title?: string } }) => {
+      mockStackTitles.set(name, options?.title);
+      return null;
+    },
   }),
 }));
 
@@ -143,6 +149,19 @@ describe('AppTabs tour target registration', () => {
   });
 });
 
+// iOS labels the next screen's back button with the title of the screen under it, even one whose own
+// header is hidden, and falls back to the route name: a person opened over Category review read
+// "CategoryReview".
+describe('More stack titles', () => {
+  it('gives no back button a route name run together', () => {
+    render(<MoreNavigator />);
+    expect(mockStackTitles.size).toBeGreaterThan(20);
+    const runTogether = [...mockStackTitles].filter(([name, title]) => title === undefined && /[a-z][A-Z]/.test(name));
+    expect(runTogether).toEqual([]);
+    expect(mockStackTitles.get('CategoryReview')).toBe('Review categories');
+  });
+});
+
 describe('AppTabs floating tab pill', () => {
   it('draws the tabs in the floating glass pill, "+" in the middle', () => {
     render(
@@ -180,7 +199,7 @@ describe('AppTabs floating + button', () => {
 
     fireEvent.press(screen.getByLabelText('Quick actions'));
     fireEvent.press(screen.getByText('Add Goal'));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Goals' });
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Goals', initial: false });
   });
 
   it('ticks once on "+", and not again for the row that opens a screen', () => {

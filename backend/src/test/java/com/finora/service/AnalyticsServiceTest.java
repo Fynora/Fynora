@@ -143,6 +143,29 @@ class AnalyticsServiceTest {
         assertThat(result.get(1).transactionCount()).isEqualTo(2);
     }
 
+    /** People Part 8: a merchant whose every payment goes to one person the user renamed shows that name. */
+    @Test
+    void topMerchants_showsTheNameTheUserGaveAPerson() {
+        UUID rahul = UUID.randomUUID();
+        UUID shop = UUID.randomUUID();
+        Transaction toRahul = expense(rahul, LocalDate.of(2026, 7, 1), new BigDecimal("5000"));
+        toRahul.setCounterpartyKey("vpa:rahul.k");
+        Transaction toShop = expense(shop, LocalDate.of(2026, 7, 2), new BigDecimal("400"));
+        toShop.setCounterpartyKey("vpa:shop.z");
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(List.of(toRahul, toShop));
+        when(merchantRepository.findByUserId(userId)).thenReturn(List.of(merchant(rahul, "rahul kumar s"), merchant(shop, "Shop")));
+        com.finora.people.PersonNames names = mock(com.finora.people.PersonNames.class);
+        when(names.namesFor(userId)).thenReturn(java.util.Map.of("vpa:rahul.k", "Rahul"));
+        analyticsService.setPersonNames(names);
+
+        var result = analyticsService.topMerchants(userId, null);
+
+        assertThat(result.get(0).merchantName()).isEqualTo("Rahul");
+        assertThat(result.get(1).merchantName()).isEqualTo("Shop");
+        // A name a customer typed is their own: the admin view of their merchants keeps the bank's.
+        assertThat(analyticsService.topMerchantsAsBankNames(userId, null).get(0).merchantName()).isNotEqualTo("Rahul");
+    }
+
     /**
      * A merchant created before 2026-10-03 is stored under its narration's first four words, rail
      * word first. Top Merchants printed that stored name. It now shows the payee the merchant's own

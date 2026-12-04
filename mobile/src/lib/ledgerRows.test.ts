@@ -270,3 +270,15 @@ describe('buildDayPieces', () => {
     expect(buildDayPieces([], today)).toEqual([]);
   });
 });
+
+describe('rowTitle: a renamed person (people spec Part 8)', () => {
+  it('shows the name the user gave, as typed, not the narration', () => {
+    expect(rowTitle({ description: 'UPI/RAHUL KUMAR S/4321', merchant: 'rahul kumar s', personName: 'Rahul' })).toBe('Rahul');
+  });
+
+  it('keeps the bank title when no name was given, and ignores a blank one', () => {
+    const bank = rowTitle({ description: 'UPI/RAHUL KUMAR S/4321', merchant: 'rahul kumar s' });
+    expect(rowTitle({ description: 'UPI/RAHUL KUMAR S/4321', merchant: 'rahul kumar s', personName: null })).toBe(bank);
+    expect(rowTitle({ description: 'UPI/RAHUL KUMAR S/4321', merchant: 'rahul kumar s', personName: '  ' })).toBe(bank);
+  });
+});

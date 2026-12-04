@@ -171,49 +171,22 @@ ACCEPTED = [
     # 1.4.2 is published, mobile's lockfile moved to it (Expo's own `^1.4.0` ranges allow it, so no
     # override), and this check then stopped reporting the advisory for mobile.
 
-    Accepted(
-        "GHSA-3g3m-2fjr-6pw4",
-        {"mobile"},
-        "glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal",
-        "The shipped copy is glob 13.0.6. As re-read from the lockfile on 2026-11-22 (audit D-01), "
-        "its only non-dev parent is @sentry/bundler-plugins 10.78.0 (`^13.0.6`), pinned by "
-        "@sentry/react-native; the Expo packages that declared `^13.0.0` on 2026-10-31 no longer "
-        "depend on glob at all. The patch is glob 14.0.2, a major. @sentry/bundler-plugins 11.16.0 "
-        "declares `^14.0.3`, but the newest @sentry/react-native (8.36.0, checked 2026-11-22) still "
-        "pins 10.78.0. The plugin runs while the app is built, on the developer's own project "
-        "files, not on input from an app user. The advisory is about a search cancelled through an "
-        "AbortSignal; the plugin's one call into glob passes none, and nothing in its build "
-        "mentions AbortSignal or AbortController. Measured 2026-10-31 and again 2026-11-22: `npx "
-        "expo export --platform android --platform ios --source-maps` on this lockfile, then a "
-        "read of each sourcemap's `sources` list (every module in the bundle: 2554 files for "
-        "Android, 2550 for iOS) found no file under glob or @sentry/bundler-plugins, while "
-        "react-native, expo, @sentry/core and @sentry/react-native, searched the same way, were "
-        "found, so the check does see packages. The other glob copies (10.5.0, 7.2.3) are jest "
-        "and test-exclude, dev-only.",
-        "When an @sentry/react-native release pins an @sentry/bundler-plugins that declares glob "
-        "^14.0.2 or later, update the lockfile and delete this entry. Re-check at once if app "
-        "code, or a runtime part of a package the app bundles, starts importing glob: repeat the "
-        "sourcemap search above. An npm override to glob 14 is the alternative; it puts a major "
-        "version under the build tools, which `expo export` can exercise but a native prebuild or "
-        "EAS build, which this repo cannot run locally, cannot be checked against.",
-    ),
-    Accepted(
-        "GHSA-g3hv-75wg-m249",
-        {"mobile"},
-        "minimatch: potential denial of service via globparts amplification",
-        "The shipped copies are minimatch 10.2.6, under @expo/fingerprint 0.21.10 (declared "
-        "`^10.2.6`) and under glob 13 (`^10.2.2`, above). The patch is minimatch 11.0.1, a major "
-        "its parents do not accept: 0.21.10 is the newest @expo/fingerprint (checked 2026-11-22). "
-        "@expo/fingerprint uses minimatch in one file (utils/Path.js), to match file paths "
-        "against a list of ignore paths; where every such list comes from was not traced. Measured "
-        "2026-10-31 and again 2026-11-22 (audit D-01) by the same sourcemap search as the glob "
-        "entry: no file under minimatch or @expo/fingerprint is in the Android or the iOS bundle. "
-        "The other copies are under jest, eslint, typescript-eslint and test-exclude, all marked "
-        "dev in the lockfile.",
-        "When @expo/fingerprint and glob declare minimatch ^11.0.1 or later, update the lockfile "
-        "and delete this entry. Re-check at once if app code, or a runtime part of a package the "
-        "app bundles, starts importing minimatch: repeat the sourcemap search above.",
-    ),
+    # GHSA-g3hv-75wg-m249 (minimatch: denial of service via globparts amplification) and
+    # GHSA-c859-jr93-m5j4 (minimatch: escape() output matches more or less than the literal input)
+    # were accepted here for mobile and removed on 2026-12-04: every minimatch in mobile's lockfile
+    # is now 11.0.10, past both patches (11.0.1 and 11.0.8). @expo/fingerprint, the shipped parent,
+    # still declares `^10.2.6` (0.22.0, the newest on 2026-12-04), so mobile/package.json overrides
+    # its minimatch to ^11.0.8. minimatch 11 is a major that drops makeRe(), Minimatch#regexp and
+    # RegExp items in Minimatch.set; @expo/fingerprint uses only new Minimatch(), .pattern, .negate
+    # and .match() (utils/Path.js), and createFingerprintAsync on the mobile app gave the same hash
+    # and the same 76 sources under 10.2.6 and 11.0.10. The dev copies moved too: typescript-eslint
+    # 8.74 declares ^11.0.1, and test-exclude 7 is overridden to glob ^14.0.6 and minimatch ^11.0.8
+    # (same shouldInstrument result for all 826 mobile files). npm does not warn when an override
+    # breaks a declared range, so re-check on every Expo SDK update: run
+    # `grep -rn minimatch node_modules/@expo/fingerprint/build --include=*.js` in mobile/, and if it
+    # uses more than those four members, compare the fingerprint under both versions again. Once
+    # @expo/fingerprint declares minimatch ^11.0.8 or later itself, delete the override.
+
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to
     # move to on the Spring line Boot 3.5 uses.
@@ -246,6 +219,28 @@ ACCEPTED = [
         "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), or a Boot 3.5 "
         "release manages a fixed spring-webmvc, delete this entry. Re-check at once if backend code "
         "adds XsltView or any server-side view rendering.",
+    ),
+    # Accepted by Sid on 2026-12-04, after main's CI turned red on this advisory with no code change.
+    Accepted(
+        "GHSA-549f-4rpc-3rw9",
+        {"backend"},
+        "spring-web: cross-site scripting via EscapedErrors field-error accessors",
+        "Needs a data-binding Errors object with HTML escaping switched on (EscapedErrors, as JSP "
+        "form tags and RequestContext hand out) whose field errors are then rendered into an HTML "
+        "page through the no-argument getFieldErrors()/getFieldError(). On 2026-12-04 nothing under "
+        "backend/src/main mentions EscapedErrors, RequestContext, BindStatus, ModelAndView or a "
+        "ViewResolver; there is no template engine in backend/pom.xml, no resources/templates and "
+        "no webapp folder; every controller is a @RestController. The one getFieldErrors() call, in "
+        "GlobalExceptionHandler.handleValidation, reads the plain BindingResult of "
+        "MethodArgumentNotValidException (no escaping wrapper) and returns the text inside a JSON "
+        "ApiResponse, never an HTML page. The backend's other HTML escaping is HtmlUtils.htmlEscape in "
+        "email builders, which the advisory does not involve. spring-web 6.2.19 is what Spring Boot "
+        "3.5.16 manages, and 3.5.16 is the newest Boot 3.5.x on Maven Central (checked 2026-12-04); "
+        "the 6.2 fix (6.2.20) is Enterprise Support only, and the first open-source fix is 7.0.9, "
+        "i.e. Spring Boot 4.",
+        "When the backend moves to Spring Boot 4 (Spring Framework 7.0.9 or later), or a Boot 3.5 "
+        "release manages a fixed spring-web, delete this entry. Re-check at once if backend code "
+        "starts rendering server-side views or HTML pages that show validation errors.",
     ),
     # GHSA-fc5q-39xc-vjpf (picomatch: ReDoS through single-branch repeated extglobs) was accepted here
     # for mobile on 2026-11-18 and removed on 2026-11-20: GitHub WITHDREW the advisory at 15:38 UTC

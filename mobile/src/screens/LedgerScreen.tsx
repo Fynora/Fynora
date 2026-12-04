@@ -34,6 +34,8 @@ import { TransactionDetailSheet } from './TransactionDetailSheet';
 import { BillPickerSheet } from '../components/people/BillPickerSheet';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { toUserMessage } from '../lib/apiError';
+import { payeeChip } from '../lib/payeePattern';
+import { usePersonLabel } from '../lib/personLabel';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
 import { hapticError, hapticImpact, hapticSuccess } from '../lib/haptics';
 import { useDashboardKpis } from '../lib/useDashboardKpis';
@@ -252,6 +254,8 @@ export function LedgerScreen() {
   // "Clear" would have nothing to set to null (params themselves are the caller's, not this
   // screen's, to clear), and the stale params would simply reapply on the next render.
   const [activeDrillThrough, setActiveDrillThrough] = useState<LedgerDrillThroughFilters | null>(null);
+  // Quick sort's See all sets the nonce to the time it was pressed.
+  const renamedPayee = usePersonLabel(activeDrillThrough?.payeeKey, activeDrillThrough?.nonce ?? 0);
   const [consumedNonce, setConsumedNonce] = useState<number | null>(null);
   // A keyword arriving via drill-through (Insights' Top Merchant). It filters at once, with no
   // typing pause to wait for (setKeyword applies it immediately too): the search box and the
@@ -289,11 +293,17 @@ export function LedgerScreen() {
     setDrillThroughKeyword(incomingFilters.keyword ?? null);
     // Quick sort's See all promises exactly that payee's payments: a type, status or international
     // filter left on from an earlier visit would show fewer.
-    if (incomingFilters.payeeOf) {
+    if (incomingFilters.payeeOf || incomingFilters.personOf) {
       setTypeFilter('ALL');
       setStatusFilter('ALL');
       setInternationalOnly(false);
     }
+  }
+
+  const everything = route.params?.everything;
+  if (everything !== undefined && everything !== consumedNonce) {
+    setConsumedNonce(everything);
+    clearAllFilters();
   }
 
   // Loaded lazily: only fetched once, cheap, and the picker needs it the instant a row is tapped.
@@ -338,6 +348,7 @@ export function LedgerScreen() {
       accountId: activeDrillThrough?.accountId,
       // Quick sort's "See all": one payee's counted payments (see LedgerDrillThroughFilters.payeeOf).
       payeeOf: activeDrillThrough?.payeeOf,
+      personOf: activeDrillThrough?.personOf,
       categoryId: resolvedCategoryId,
       dateFrom: manualDateFrom ?? activeDrillThrough?.dateFrom ?? undefined,
       dateTo: manualDateTo ?? activeDrillThrough?.dateTo ?? undefined,
@@ -431,7 +442,7 @@ export function LedgerScreen() {
     // row. The double-submit it protects against is a non-event anyway -- PATCH .../category sets
     // an explicit category rather than mutating a running value, so applying the same one twice
     // is indistinguishable from applying it once.
-    const scope = await askCategoryScope(t.id);
+    const scope = await askCategoryScope(t.id, { category: categoryName, type: t.type, queryClient });
     if (scope === null) return;
     const startedAt = requestStartedAt();
     try {
@@ -593,7 +604,11 @@ export function LedgerScreen() {
   // is shown rather than silently applied: a narrowed list with nothing on screen explaining why
   // reads as "the list is broken".
   const chips: ActiveFilterChip[] = [];
-  if (activeDrillThrough) chips.push({ key: 'arrived', label: activeDrillThrough.label, onClear: clearDrillThrough });
+  if (activeDrillThrough) {
+    const label = renamedPayee ? payeeChip(renamedPayee,
+      activeDrillThrough.personOf ? 'both' : activeDrillThrough.incoming ? 'from' : 'to') : activeDrillThrough.label;
+    chips.push({ key: 'arrived', label, onClear: clearDrillThrough });
+  }
   if (statusFilter !== 'ALL') {
     chips.push({ key: 'status', label: statusFilterLabel(statusFilter), onClear: () => setStatusFilter('ALL') });
   }
@@ -888,7 +903,9 @@ export function LedgerScreen() {
           onSplit={() => { setViewingDetail(null); setPickingShare({ mode: 'credit', transaction: viewingDetail }); }}
           onOpenPerson={(personKey) => {
             setViewingDetail(null);
-            navigation.navigate('More', { screen: 'Person', params: { personKey } });
+            // initial: false keeps the More menu underneath when the tab was never opened: without it the
+            // person is the stack's only screen, with no way back to the menu.
+            navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
           }}
         />
       ) : null}

@@ -129,6 +129,15 @@ public class ResendEmailProvider implements EmailProvider {
                 : address;
     }
 
+    /**
+     * A value from outside this template (a customer's name, a plan or bank name, a device label),
+     * HTML-escaped for a body built with {@code formatted}. A name such as "Asha <b>K</b>" or
+     * "A & B" must show as typed, never as markup; null shows as nothing.
+     */
+    static String escaped(String value) {
+        return value == null ? "" : HtmlUtils.htmlEscape(value);
+    }
+
     private static String applyTemplateVariables(String content, Map<String, String> variables) {
         if (content == null || variables.isEmpty()) return content;
         String result = content;
@@ -200,7 +209,7 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>Use this code to sign in to your Fynora account:</p>
                 <p style="font-size:28px;font-weight:700;letter-spacing:0.3em;text-align:center;margin:24px 0;">%s</p>
                 <p>This code expires in 5 minutes. If you didn't request this, you can safely ignore this email.</p>
-                """.formatted(code);
+                """.formatted(escaped(code));
         String html = EmailLayout.wrap("Your Fynora sign-in code", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
         return EmailMessage.html(toEmail, "Your Fynora sign-in code", html);
@@ -224,7 +233,7 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>Your Fynora account has been created.</p>
                 <p>One step left: verify your phone number to finish setting up your account and
                 start importing your bank statements.</p>
-                """.formatted(fullName);
+                """.formatted(escaped(fullName));
         String verifyPhoneUrl = emailProperties.resolveBaseUrl(null) + "/verify-phone";
         String html = EmailLayout.wrap("Welcome to Fynora", bodyHtml,
                 new EmailLayout.CtaButton("Verify Phone", verifyPhoneUrl), EmailLayout.Footer.SUPPORT_LINK,
@@ -262,9 +271,9 @@ public class ResendEmailProvider implements EmailProvider {
         // Best-effort labels degrade to omission, not a placeholder like "Unknown" that would read
         // as a real (if unhelpful) fact about the request.
         String deviceLine = (device != null && !device.isBlank())
-                ? "<p>Device: %s</p>".formatted(device) : "";
+                ? "<p>Device: %s</p>".formatted(escaped(device)) : "";
         String ipLine = (ip != null && !ip.isBlank())
-                ? "<p>IP address: %s</p>".formatted(ip) : "";
+                ? "<p>IP address: %s</p>".formatted(escaped(ip)) : "";
         String bodyHtml = """
                 <p>Your Fynora account was deactivated on %s (UTC).</p>
                 %s%s
@@ -284,9 +293,9 @@ public class ResendEmailProvider implements EmailProvider {
     EmailMessage buildAccountLockedMessage(String toEmail, Instant lockedAt, Instant unlocksAt, String device, String ip) {
         String locked = DEACTIVATED_AT_FORMAT.format(lockedAt.atZone(ZoneOffset.UTC));
         String unlocks = DEACTIVATED_AT_FORMAT.format(unlocksAt.atZone(ZoneOffset.UTC));
-        // Unlike the deactivated email above, the labels are HTML-escaped here: they describe a
-        // request made by someone who is, in this email, a suspected attacker, and the IP comes
-        // from a request header. Omitted when unavailable, never a placeholder.
+        // The labels are HTML-escaped, as in the deactivated email above: they describe a request
+        // made by someone who is, in this email, a suspected attacker, and the IP comes from a
+        // request header. Omitted when unavailable, never a placeholder.
         String deviceLine = (device != null && !device.isBlank())
                 ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
         // The caveat is not decoration: the address the app records is often a shared network or VPN
@@ -319,7 +328,7 @@ public class ResendEmailProvider implements EmailProvider {
         String storeLine = storeName != null
                 ? ("<p>Your Fynora Plus subscription is paid through %s. Fynora can't stop it, so cancel it "
                         + "in %s if you don't want to be charged again.</p>")
-                        .formatted(storeName, storeName)
+                        .formatted(escaped(storeName), escaped(storeName))
                 : "";
         String bodyHtml = """
                 <p>We've suspended your Fynora account. %s</p>
@@ -403,7 +412,7 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>You can review your plan, payment history, or make changes any time from Billing in
                 the app.</p>
                 <p>Questions about this charge? Just reply to this email.</p>
-                """.formatted(fullName, planName, cadence);
+                """.formatted(escaped(fullName), escaped(planName), cadence);
         String html = EmailLayout.wrap("Subscription active", bodyHtml, null,
                 EmailLayout.Footer.NONE, emailProperties.getSupportFromAddress());
         EmailMessage plain = EmailMessage.html(toEmail, "Your Fynora " + planName + " subscription is active", html);
@@ -424,7 +433,7 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>Thank you for your payment. Your invoice for the Fynora <strong>%s</strong> plan is
                 attached.</p>
                 <p>You can also view or download it any time from Billing in the app.</p>
-                """.formatted(fullName, planName);
+                """.formatted(escaped(fullName), escaped(planName));
         String billingUrl = emailProperties.resolveBaseUrl(null) + "/app/billing";
         String html = EmailLayout.wrap("Payment received", bodyHtml,
                 new EmailLayout.CtaButton("Open Billing", billingUrl), EmailLayout.Footer.NONE,
@@ -441,7 +450,7 @@ public class ResendEmailProvider implements EmailProvider {
         String bodyHtml = """
                 <p>We've finished double-checking your %s statement.</p>
                 <p>It's now ready for review and import in Fynora.</p>
-                """.formatted(bankName);
+                """.formatted(escaped(bankName));
         String statementUrl = emailProperties.resolveBaseUrl(null) + "/app/imports/" + jobId;
         String html = EmailLayout.wrap("Statement ready", bodyHtml,
                 new EmailLayout.CtaButton("Review Statement", statementUrl),
@@ -514,6 +523,30 @@ public class ResendEmailProvider implements EmailProvider {
                 EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
                 notificationSettingsUrl());
         return EmailMessage.html(toEmail, heading, html, EmailMessage.Sender.SUPPORT);
+    }
+
+    @Override
+    public EmailResult sendResendRequestEmail(String toEmail, String firstName, java.time.LocalDate failedOn) {
+        return send(buildResendRequestMessage(toEmail, firstName, failedOn));
+    }
+
+    EmailMessage buildResendRequestMessage(String toEmail, String firstName, java.time.LocalDate failedOn) {
+        String importUrl = emailProperties.resolveBaseUrl(null) + "/app/import";
+        ResendRequestEmail.ResendEmailContent c = ResendRequestEmail.content(firstName, failedOn, importUrl);
+        // Every line is escaped: the first name comes from the account, not from this template.
+        StringBuilder body = new StringBuilder();
+        body.append("<p>").append(HtmlUtils.htmlEscape(c.greeting())).append("</p>\n");
+        c.intro().forEach(p -> body.append("<p>").append(HtmlUtils.htmlEscape(p)).append("</p>\n"));
+        body.append("<ol>\n");
+        c.steps().forEach(s -> body.append("<li>").append(HtmlUtils.htmlEscape(s)).append("</li>\n"));
+        body.append("</ol>\n");
+        c.after().forEach(p -> body.append("<p>").append(HtmlUtils.htmlEscape(p)).append("</p>\n"));
+        body.append("<p>").append(HtmlUtils.htmlEscape(c.signOff())).append("</p>\n");
+        String html = EmailLayout.wrap(c.subject(), body.toString(),
+                new EmailLayout.CtaButton("Open Import", importUrl),
+                EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
+                notificationSettingsUrl());
+        return EmailMessage.html(toEmail, c.subject(), html, EmailMessage.Sender.SUPPORT);
     }
 
     @Override
