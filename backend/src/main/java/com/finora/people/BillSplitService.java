@@ -433,7 +433,9 @@ public class BillSplitService {
             String key = joins.mainOf(p.getPersonKey());
             return new PeopleDtos.PartDto(p.getId(), key, labels.getOrDefault(key, "Unknown"), p.getAmount(),
                     p.getParts(), status == null ? BigDecimal.ZERO : status.counted(), status == null ? BigDecimal.ZERO : status.paid(),
-                    status == null ? BigDecimal.ZERO : status.left(), p.getLetGoAt() != null, paid);
+                    status == null ? BigDecimal.ZERO : status.left(), p.getLetGoAt() != null, paid,
+                    status == null ? BigDecimal.ZERO : status.cashOnPersonPage(),
+                    status == null ? BigDecimal.ZERO : status.letGoOnPersonPage());
         }).toList();
     }
 }

@@ -189,8 +189,11 @@ public final class PeopleDtos {
 
     /** {@code amount}: as saved; {@code counted}: what it lowers the bill by now (less once shares leave less of
      *  the bill, or only what was paid once let go); {@code paid} and {@code left} of that. */
+    /** {@code paid} includes {@code cashOnPersonPage}. {@code cashOnPersonPage} / {@code letGoOnPersonPage}: what
+     *  "Paid in cash" and "Let go" on the person's page closed of this part (undone there, not here). */
     public record PartDto(UUID partId, String personKey, String label, BigDecimal amount, Integer parts, BigDecimal counted,
-                          BigDecimal paid, BigDecimal left, boolean letGo, List<PartPaymentDto> payments) {}
+                          BigDecimal paid, BigDecimal left, boolean letGo, List<PartPaymentDto> payments,
+                          BigDecimal cashOnPersonPage, BigDecimal letGoOnPersonPage) {}
 
     /** A bill's split. {@code available}: the bill less what is linked to it as shares, which the parts may
      *  take; {@code yourShare}: what the bill counts as the user's spending now. {@code parts} is empty for a

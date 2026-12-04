@@ -799,6 +799,69 @@ class PeopleLedgerTest {
         assertThat(l.partStatus().get(priya.partId()).left()).isEqualByComparingTo("0");
     }
 
+    // Sid 2026-12-04: "Paid in cash" and "Let go" on the person's page count on their parts too. They
+    // close what is open with the person oldest first, as the balance does; a part shows what reached it.
+
+    @Test
+    void cashOnThePersonPageReachesTheirPart() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 500)),
+                split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.paid()).isEqualByComparingTo("500");
+        assertThat(s.left()).isEqualByComparingTo("700");
+        assertThat(s.cashOnPersonPage()).isEqualByComparingTo("500");
+        assertThat(s.letGoOnPersonPage()).isEqualByComparingTo("0");
+        assertThat(s.counted()).isEqualByComparingTo("1200");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("700");
+        // The bill stays lowered by the whole part: cash is money back, not the user's spending.
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("1200");
+    }
+
+    @Test
+    void letGoOnThePersonPageClosesTheirPart() {
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, null, LoanEntry.Direction.LET_GO, 1200)),
+                split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.left()).isEqualByComparingTo("0");
+        assertThat(s.paid()).isEqualByComparingTo("0");
+        assertThat(s.letGoOnPersonPage()).isEqualByComparingTo("1200");
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+    }
+
+    @Test
+    void personPageCashClosesAnOlderLoanBeforeThePart() {
+        Transaction lent = row(Transaction.Type.EXPENSE, 500, d(11, 1), RAHUL, null);
+        Transaction bill = dinner(3000, d(11, 12));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, lent, LoanEntry.Direction.LENT, 500),
+                entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 700)), split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.cashOnPersonPage()).isEqualByComparingTo("200");
+        assertThat(s.left()).isEqualByComparingTo("1000");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void aPaidPartTakesNothingMoreFromThePersonPage() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1200, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false, pay(credit, 1200));
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, null, LoanEntry.Direction.CASH_SETTLED, 300)),
+                split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.paid()).isEqualByComparingTo("1200");
+        assertThat(s.cashOnPersonPage()).isEqualByComparingTo("0");
+        assertThat(s.left()).isEqualByComparingTo("0");
+    }
+
     @Test
     void aLetGoPartWithNothingPaidLowersNothing() {
         Transaction bill = dinner(3000, d(11, 12));

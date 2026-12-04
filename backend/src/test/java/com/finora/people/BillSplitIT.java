@@ -147,6 +147,29 @@ class BillSplitIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void personPageCashAndLetGoShowOnThePart() {
+        Transaction bill = dinner(1000);
+        splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "400"), amount(PRIYA, "300"))));
+
+        people.settle(userId, new PeopleDtos.SettleRequest(RAHUL, PeopleDtos.SettleHow.CASH));
+        people.settle(userId, new PeopleDtos.SettleRequest(PRIYA, PeopleDtos.SettleHow.LET_GO));
+        PeopleDtos.SplitDto s = splits.split(userId, bill.getId());
+
+        PeopleDtos.PartDto rahul = partOf(s, RAHUL);
+        assertThat(rahul.paid()).isEqualByComparingTo("400");
+        assertThat(rahul.left()).isEqualByComparingTo("0");
+        assertThat(rahul.cashOnPersonPage()).isEqualByComparingTo("400");
+        PeopleDtos.PartDto priya = partOf(s, PRIYA);
+        assertThat(priya.left()).isEqualByComparingTo("0");
+        assertThat(priya.letGo()).isFalse();
+        assertThat(priya.letGoOnPersonPage()).isEqualByComparingTo("300");
+        // Nothing is left of either part to mark paid.
+        assertThatThrownBy(() -> splits.pay(userId, rahul.partId(), new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1"))))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_NOTHING_OWED));
+    }
+
+    @Test
     void byPartsDividesByEachPersonsParts() {
         Transaction rent = dinner(3000);
         PeopleDtos.SplitDto s = splits.save(userId, rent.getId(),

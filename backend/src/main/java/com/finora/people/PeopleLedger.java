@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,8 +52,16 @@ public final class PeopleLedger {
 
     /** What a part counts for now. {@code counted}: what it lowers the bill by and opens the person's
      *  balance with (capped by the bill; a let-go part, only what was paid). {@code paid}: what money
-     *  closed of it; {@code left}: still owed. */
-    public record PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left) {}
+     *  closed of it, its own payments and {@code cashOnPersonPage}; {@code left}: still owed.
+     *  {@code cashOnPersonPage} / {@code letGoOnPersonPage}: how much "Paid in cash" and "Let go" on the
+     *  person's page closed of it -- they close what is open with the person oldest first, as the
+     *  balance does (Sid 2026-12-04: they count on the part too). */
+    public record PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
+                             BigDecimal letGoOnPersonPage) {
+        PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left) {
+            this(counted, paid, left, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+    }
 
     public record Share(UUID creditId, UUID billId, BigDecimal amount, boolean fromRule) {}
 
@@ -231,6 +240,8 @@ public final class PeopleLedger {
         Map<UUID, BigDecimal> splitPaidByCredit = new HashMap<>();
         Map<UUID, BigDecimal> splitLowered = new HashMap<>();
         List<Event> splitEvents = new ArrayList<>();
+        // Each part's own Event, so the balance walk can say what person-page cash and let-go closed of it.
+        Map<UUID, Event> partEvents = new HashMap<>();
         for (SplitView split : splits) {
             Transaction bill = live.get(split.billId());
             if (!isBill(bill) || answered.contains(bill.getId())) continue;
@@ -267,8 +278,10 @@ public final class PeopleLedger {
                 if (counted.signum() <= 0) continue;
                 billLeft.put(bill.getId(), left(billLeft, bill).subtract(counted));
                 splitLowered.merge(bill.getId(), counted, BigDecimal::add);
-                splitEvents.add(new Event(joins.mainOf(part.personKey()), bill.getTxnDate(), counted, Cap.NONE, false, bill.getId(),
-                        LoanEntry.Direction.LENT.name()));
+                Event opened = new Event(joins.mainOf(part.personKey()), bill.getTxnDate(), counted, Cap.NONE, false, bill.getId(),
+                        LoanEntry.Direction.LENT.name());
+                splitEvents.add(opened);
+                partEvents.put(part.partId(), opened);
             }
         }
         // A credit that paid a part is answered: no rule reads it as a share, and the repayment rule skips it.
@@ -364,7 +377,19 @@ public final class PeopleLedger {
 
         Map<UUID, BigDecimal> reclaimed = new HashMap<>();
         Map<String, List<OpenItem>> openItems = new HashMap<>();
-        Map<String, Balance> balances = balances(events, reclaimed, openItems);
+        Map<Event, BigDecimal[]> closedOnPersonPage = new IdentityHashMap<>();
+        partEvents.values().forEach(ev -> closedOnPersonPage.put(ev, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO}));
+        Map<String, Balance> balances = balances(events, reclaimed, openItems, closedOnPersonPage);
+        // A part's own payments come first; what person-page cash and let-go reached of it closes the rest.
+        partEvents.forEach((partId, ev) -> {
+            PartStatus own = partStatus.get(partId);
+            BigDecimal[] closed = closedOnPersonPage.get(ev);
+            BigDecimal cash = closed[0].min(own.left()).max(BigDecimal.ZERO);
+            BigDecimal letGo = closed[1].min(own.left().subtract(cash)).max(BigDecimal.ZERO);
+            if (cash.signum() == 0 && letGo.signum() == 0) return;
+            partStatus.put(partId, new PartStatus(own.counted(), own.paid().add(cash), own.left().subtract(cash).subtract(letGo),
+                    cash, letGo));
+        });
 
         // A lent payment let go becomes spending, but only the part that never came back: the rest
         // nets off it the way a share does, so a half-repaid loan let go costs half. Money back marked
@@ -446,7 +471,8 @@ public final class PeopleLedger {
      * and {@code reclaimed} gets, per lent payment, how much of its let-go came back.
      */
     private static Map<String, Balance> balances(List<Event> events, Map<UUID, BigDecimal> reclaimed,
-                                                 Map<String, List<OpenItem>> openItems) {
+                                                 Map<String, List<OpenItem>> openItems,
+                                                 Map<Event, BigDecimal[]> closedOnPersonPage) {
         Map<String, List<Event>> byPerson = new LinkedHashMap<>();
         for (Event e : events) byPerson.computeIfAbsent(e.personKey(), k -> new ArrayList<>()).add(e);
         Map<String, Balance> out = new LinkedHashMap<>();
@@ -483,6 +509,13 @@ public final class PeopleLedger {
                         && ((BigDecimal) open.peekFirst()[1]).signum() != rest.signum()) {
                     Object[] head = open.peekFirst();
                     BigDecimal headAmt = (BigDecimal) head[1];
+                    // Person-page cash (from them) or a let-go closing a watched part: {cash, let go}.
+                    BigDecimal[] watched = closedOnPersonPage.get((Event) head[2]);
+                    if (watched != null && rest.signum() < 0) {
+                        BigDecimal take = headAmt.abs().min(rest.abs());
+                        if (e.letGo()) watched[1] = watched[1].add(take);
+                        else if (LoanEntry.Direction.CASH_SETTLED.name().equals(e.kind())) watched[0] = watched[0].add(take);
+                    }
                     BigDecimal sum = headAmt.add(rest);
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }
                     else { open.pollFirst(); rest = sum; }
