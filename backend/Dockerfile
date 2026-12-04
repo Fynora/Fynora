@@ -64,7 +64,15 @@ WORKDIR /app
 # in 1.1.10-r0) on each of the four nights from 2026-11-21 to 2026-11-24, and Alpine's repository
 # offers 1.1.10-r0 for the base's release. Drop the name once the pinned base ships 1.1.10-r0 or
 # later.
-RUN apk add --no-cache --upgrade libexpat libfontenc musl-utils tesseract-ocr tesseract-ocr-data-eng
+#
+# openssl, libcrypto3, libssl3, busybox, busybox-binsh and ssl_client are named for the same reason:
+# the pinned base holds OpenSSL 3.5.8-r0 and BusyBox 1.37.0-r31. The nightly image scan failed on
+# 2026-12-01 on CVE-2026-124709 (HIGH, OpenSSL, fixed in 3.5.9-r2), and on 2026-12-03 and 2026-12-04
+# also on CVE-2026-107494 (HIGH, OpenSSL, fixed in 3.5.10-r0) and CVE-2026-140044 (HIGH, BusyBox,
+# fixed in 1.37.0-r32). Drop the six names once the pinned base ships 3.5.10-r0 and 1.37.0-r32 or
+# later.
+RUN apk add --no-cache --upgrade libexpat libfontenc musl-utils openssl libcrypto3 libssl3 \
+    busybox busybox-binsh ssl_client tesseract-ocr tesseract-ocr-data-eng
 
 # The English model OCR was evaluated and tuned against: tessdata_fast 4.1.0, pinned by checksum.
 # Alpine's tesseract-ocr-data-eng ships the larger standard model instead, and every OCR measurement
