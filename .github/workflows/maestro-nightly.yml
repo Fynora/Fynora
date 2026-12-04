@@ -109,6 +109,7 @@ jobs:
       # form installs both and exposes JAVA_HOME_25_X64 / JAVA_HOME_21_X64 so each step below picks
       # the one it needs rather than fighting over a single JAVA_HOME.
       - uses: actions/setup-java@v6
+        id: java
         with:
           distribution: temurin
           java-version: |
@@ -117,6 +118,16 @@ jobs:
           cache: maven
           # Restore only. ci.yml's `backend` job is the one writer of this cache; see its setup-java step.
           cache-read-only: true
+
+      # setup-java restores an exact key only, a hash of pom.xml, so after a pom.xml change this job
+      # would fetch everything from Maven Central. Restore only; see scripts/check-maven-cache-writer.py.
+      - name: Restore the previous Maven cache when pom.xml changed
+        if: steps.java.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-previous
+          restore-keys: setup-java-${{ runner.os }}-x64-maven-
 
       - uses: actions/setup-node@v7
         with:

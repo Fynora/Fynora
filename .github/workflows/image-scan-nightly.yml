@@ -60,10 +60,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Restore only: ci.yml's backend-image job saves this from main. Only the build stage is in
+      # it, so the runtime stage, the packages this job scans, is still built fresh below.
+      - name: Restore the image's build-stage cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/buildx-cache
+          key: backend-image-build-stage-${{ runner.os }}-${{ hashFiles('backend/Dockerfile', 'backend/pom.xml') }}
+
       # The same build ci.yml's backend-image job and the Railway deploy perform -- the scan must
-      # look at what production would actually run, not a CI-only variant.
+      # look at what production would actually run, not a CI-only variant. Two builds for the
+      # reason given at ci.yml's "Build the image": the cache may feed the build stage, never the
+      # runtime stage, or the scan would read packages as they were when the cache was saved.
       - name: Build the image
-        run: docker build --tag finora-backend:scan backend
+        env:
+          CACHE: ${{ runner.temp }}/buildx-cache
+        run: |
+          docker buildx create --use --driver docker-container --name finora-scan
+          docker buildx build --target build --cache-from "type=local,src=$CACHE" backend
+          docker buildx build --tag finora-backend:scan --load backend
 
       # Trivy reads a tarball, so the scanner container needs no access to the host's Docker
       # socket -- it gets one read-only file and nothing else.

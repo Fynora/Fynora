@@ -711,6 +711,10 @@ jobs:
           # answered 429 and integration shards on main failed. "Complete the Maven cache" below
           # makes what this job saves cover the whole lifecycle, and
           # scripts/check-maven-cache-writer.py fails if either half is undone.
+          #
+          # After a pom.xml change every reader falls back to the previous cache, so it fetches only
+          # what changed. This job does not: it saves, and an inherited cache would keep every past
+          # pom.xml's jars and only grow. It fetches its own complete set, once per pom.xml change.
           cache: 'maven'
 
       # No explicit Docker setup step: the suite's Testcontainers integration tests need a Docker
@@ -919,12 +923,23 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
+        id: java
         with:
           java-version: '25'
           distribution: 'temurin'
           cache: 'maven'
           # Restore only. ci.yml's `backend` job is the one writer of this cache; see its setup-java step.
           cache-read-only: true
+
+      # setup-java restores an exact key only, a hash of pom.xml, so after a pom.xml change this job
+      # would fetch everything from Maven Central. Restore only; see scripts/check-maven-cache-writer.py.
+      - name: Restore the previous Maven cache when pom.xml changed
+        if: steps.java.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-previous
+          restore-keys: setup-java-${{ runner.os }}-x64-maven-
 
       # -Dtest=NONE + failIfNoSpecifiedTests=false: surefire runs no unit test here (the backend
       # job does). -Dit.test: failsafe runs only this shard's classes, overriding its **/*IT.java
@@ -1040,12 +1055,23 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
+        id: java
         with:
           java-version: '25'
           distribution: 'temurin'
           cache: 'maven'
           # Restore only. ci.yml's `backend` job is the one writer of this cache; see its setup-java step.
           cache-read-only: true
+
+      # setup-java restores an exact key only, a hash of pom.xml, so after a pom.xml change this job
+      # would fetch everything from Maven Central. Restore only; see scripts/check-maven-cache-writer.py.
+      - name: Restore the previous Maven cache when pom.xml changed
+        if: steps.java.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-previous
+          restore-keys: setup-java-${{ runner.os }}-x64-maven-
 
       # Self-test first, same discipline every other guard script in this job runs under (see the
       # backend job's own fixture-hygiene/import-cross-reference/corpus-diff self-tests): asserts
@@ -1431,12 +1457,23 @@ jobs:
       # release target fails here with "release version N not supported" even though nothing about
       # the smoke tests changed. Raise both together.
       - uses: actions/setup-java@v6
+        id: java
         with:
           java-version: '25'
           distribution: temurin
           cache: maven
           # Restore only. ci.yml's `backend` job is the one writer of this cache; see its setup-java step.
           cache-read-only: true
+
+      # setup-java restores an exact key only, a hash of pom.xml, so after a pom.xml change this job
+      # would fetch everything from Maven Central. Restore only; see scripts/check-maven-cache-writer.py.
+      - name: Restore the previous Maven cache when pom.xml changed
+        if: steps.java.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-previous
+          restore-keys: setup-java-${{ runner.os }}-x64-maven-
 
 
       # cache-dependency-path lists all three lockfiles this job installs below (frontend,
@@ -1768,12 +1805,23 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
+        id: java
         with:
           java-version: '25'
           distribution: temurin
           cache: maven
           # Restore only. ci.yml's `backend` job is the one writer of this cache; see its setup-java step.
           cache-read-only: true
+
+      # setup-java restores an exact key only, a hash of pom.xml, so after a pom.xml change this job
+      # would fetch everything from Maven Central. Restore only; see scripts/check-maven-cache-writer.py.
+      - name: Restore the previous Maven cache when pom.xml changed
+        if: steps.java.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-previous
+          restore-keys: setup-java-${{ runner.os }}-x64-maven-
 
       - uses: actions/setup-node@v7
         with:
@@ -1894,11 +1942,50 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The Dockerfile's build stage fetches every Maven dependency from Central, about 2,900 files
+      # on a cold build. With nothing cached, four merges inside a minute meant four builds doing
+      # that at once, and on 2026-12-04 Central answered 429 and this job failed on main. So the
+      # BUILD STAGE ONLY is cached here, keyed on the two files that decide it; a warm build of a new
+      # commit then fetched about 137 (the plugins `mvn package` resolves itself), measured locally.
+      #
+      # Saved only from main, and only on a miss, so pull requests restore and never add their own
+      # ~750 MB entry to a cache budget that is already full. The nightly image scan restores it too.
+      - name: Restore the image's build-stage cache
+        id: image-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/buildx-cache
+          key: backend-image-build-stage-${{ runner.os }}-${{ hashFiles('backend/Dockerfile', 'backend/pom.xml') }}
+
       # Same context and file the Railway deploy uses (railway.json: dockerfilePath "Dockerfile",
       # with backend/ as the service root) -- this must build what production builds, not a
-      # CI-only variant of it.
+      # CI-only variant of it. The Dockerfile is unchanged; only where the build stage's layers
+      # come from is.
+      #
+      # Two builds on one builder, on purpose. The first builds only the `build` stage, from the
+      # restored cache. The second builds the image; the builder already holds the build stage, and
+      # the runtime stage is built FRESH, every run. Caching it would freeze `apk add --upgrade` at
+      # whatever the cache saw, so a failing `apk add` would pass here and the nightly scan would
+      # look at stale packages. Measured: the second build ran `apk add` with the cache restored.
+      # scripts/check-maven-cache-writer.py fails a `--cache-from` on anything but `--target build`.
       - name: Build the image
-        run: docker build --tag finora-backend:ci backend
+        env:
+          CACHE: ${{ runner.temp }}/buildx-cache
+          SAVE: ${{ steps.image-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          docker buildx create --use --driver docker-container --name finora-ci
+          save=()
+          if [ "$SAVE" = true ]; then save=(--cache-to "type=local,dest=$CACHE-new,mode=max"); fi
+          docker buildx build --target build --cache-from "type=local,src=$CACHE" "${save[@]}" backend
+          docker buildx build --tag finora-backend:ci --load backend
+          if [ "$SAVE" = true ]; then rm -rf "$CACHE" && mv "$CACHE-new" "$CACHE"; fi
+
+      - name: Save the image's build-stage cache
+        if: steps.image-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/buildx-cache
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
 
       # Every check pins something the Dockerfile promises in a comment (non-root user, Tesseract
       # with English data, a working JRE, the entrypoint and jar) so a future edit that quietly
