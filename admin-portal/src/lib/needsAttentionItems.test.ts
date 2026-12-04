@@ -226,6 +226,11 @@ describe('needsAttentionItems', () => {
     expect(canOpenLink(items[1], holds('TRUST_REVIEW_MANAGE'))).toBe(false);
   });
 
+  it('marks the stuck count as "more" only when the list came back at its limit', () => {
+    expect(needsAttentionItems(data(), Date.now(), { stuckCustomers: 200, stuckCustomersMore: true })[0].more).toBe(true);
+    expect(needsAttentionItems(data(), Date.now(), { stuckCustomers: 199, stuckCustomersMore: false })[0].more).toBe(false);
+  });
+
   it('says one customer, not one customers', () => {
     expect(needsAttentionItems(data(), Date.now(), { stuckCustomers: 1 }).map((i) => i.label))
       .toEqual(['customer is stuck on an upload']);

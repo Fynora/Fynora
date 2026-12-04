@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { OnYouLine, WorkQueuesStrip, useWaitingRowExtras } from './WaitingOnUsExtras';
@@ -43,7 +43,7 @@ const paged = (totalElements: number) => ({ content: [], page: 0, size: 1, total
 
 function ExtrasProbe() {
   const { extras, failures } = useWaitingRowExtras();
-  return <p>{`tickets=${extras.openTickets ?? '-'} payments=${extras.paymentsFailing ?? '-'} stuck=${extras.stuckCustomers ?? '-'} failures=${failures.join('|')}`}</p>;
+  return <p>{`tickets=${extras.openTickets ?? '-'} payments=${extras.paymentsFailing ?? '-'} stuck=${extras.stuckCustomers ?? '-'}${extras.stuckCustomersMore ? '+' : ''} failures=${failures.join('|')}`}</p>;
 }
 
 describe('useWaitingRowExtras', () => {
@@ -92,6 +92,32 @@ describe('useWaitingRowExtras: customers stuck on an upload', () => {
     wrap(<ExtrasProbe />);
 
     expect(await screen.findByText('tickets=- payments=- stuck=2 failures=')).toBeInTheDocument();
+  });
+
+  it('asks again every minute, so a customer stuck while home is open shows up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockAuth(['IMPORT_TRIAGE_MANAGE']);
+      wrap(<ExtrasProbe />);
+      expect(await screen.findByText('tickets=- payments=- stuck=2 failures=')).toBeInTheDocument();
+      expect(adminStuckCustomerApi.list).toHaveBeenCalledTimes(1);
+
+      vi.mocked(adminStuckCustomerApi.list).mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }] as never);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+
+      expect(await screen.findByText('tickets=- payments=- stuck=3 failures=')).toBeInTheDocument();
+      expect(adminStuckCustomerApi.list).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('flags a list that came back at its limit', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ id: String(i) })) as never);
+    mockAuth(['IMPORT_TRIAGE_MANAGE']);
+    wrap(<ExtrasProbe />);
+
+    expect(await screen.findByText('tickets=- payments=- stuck=200+ failures=')).toBeInTheDocument();
   });
 
   it('asks nothing of an admin who decides only trust holds', async () => {

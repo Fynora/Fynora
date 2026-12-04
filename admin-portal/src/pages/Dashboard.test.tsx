@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Dashboard from './Dashboard';
@@ -712,6 +712,33 @@ describe('Dashboard — waiting rows beyond the overview', () => {
     expect(within(screen.getByRole('main')).getByRole('link', { name: /Open Needs a decision/i }))
       .toHaveAttribute('href', '/needs-a-decision');
     expect(screen.queryByText('Nothing needs attention right now.')).not.toBeInTheDocument();
+  });
+
+  it('shows "200+" when the stuck list came back at its limit', async () => {
+    vi.mocked(adminStuckCustomerApi.list).mockResolvedValueOnce(Array.from({ length: 200 }, (_, i) => ({ id: String(i) })) as never);
+    mockAuth(['PLATFORM_STATS_VIEW', 'IMPORT_TRIAGE_MANAGE']);
+    renderPage();
+
+    const label = await screen.findByText('customers are stuck on an upload');
+    expect(label.parentElement).toHaveTextContent('200+ customers are stuck on an upload');
+  });
+
+  it('refreshes the waiting rows with the overview, asking only what this admin may see', async () => {
+    mockAuth(['PLATFORM_STATS_VIEW', 'IMPORT_TRIAGE_MANAGE', 'SUPPORT_MANAGE']);
+    renderPage();
+    await waitFor(() => expect(adminStuckCustomerApi.list).toHaveBeenCalled());
+    await waitFor(() => expect(adminSupportTicketApi.list).toHaveBeenCalled());
+    vi.mocked(adminStuckCustomerApi.list).mockClear();
+    vi.mocked(adminSupportTicketApi.list).mockClear();
+    vi.mocked(adminSubscriptionsApi.health).mockClear();
+    vi.mocked(adminDashboardApi.overview).mockClear();
+
+    await act(async () => { screen.getByTitle('Refresh').click(); });
+
+    expect(adminDashboardApi.overview).toHaveBeenCalledTimes(1);
+    expect(adminStuckCustomerApi.list).toHaveBeenCalledTimes(1);
+    expect(adminSupportTicketApi.list).toHaveBeenCalledWith({ status: 'OPEN', size: 1 });
+    expect(adminSubscriptionsApi.health).not.toHaveBeenCalled();
   });
 
   it('never says nothing needs attention when a waiting source failed', async () => {

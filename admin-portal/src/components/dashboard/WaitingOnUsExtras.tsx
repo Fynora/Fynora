@@ -2,10 +2,11 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   adminDecisionQueueApi, adminHeldImportApi, adminImportHealthApi, adminLayoutRegistryApi,
-  adminLearningQueueApi, adminMerchantReviewApi, adminStuckCustomerApi, adminSubscriptionsApi, adminSupportTicketApi,
+  adminLearningQueueApi, adminMerchantReviewApi, adminSubscriptionsApi, adminSupportTicketApi,
 } from '../../api/endpoints';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import type { WaitingExtras } from '../../lib/needsAttentionItems';
+import { STUCK_LIST_LIMIT, stuckCustomersQuery } from '../../lib/stuckCustomersQuery';
 
 /**
  * The parts of the admin home's "Waiting on us" band that do not come from the overview (admin
@@ -19,7 +20,7 @@ const DECISION_PERMISSIONS = ['IMPORT_TRIAGE_MANAGE', 'TRUST_REVIEW_MANAGE'];
 
 /** Rows that join the overview's waiting rows: tickets nobody has picked up, payments failing,
  *  customers stuck on an upload. */
-export function useWaitingRowExtras(): { extras: WaitingExtras; failures: string[] } {
+export function useWaitingRowExtras(): { extras: WaitingExtras; failures: string[]; refetch: () => void } {
   const { hasPermission } = useAdminAuth();
   // v1 tickets have no reply thread, so OPEN -- not yet picked up -- is the honest "waiting".
   const tickets = useQuery({
@@ -32,13 +33,10 @@ export function useWaitingRowExtras(): { extras: WaitingExtras; failures: string
     queryFn: () => adminSubscriptionsApi.health(),
     enabled: hasPermission('SUBSCRIPTION_MANAGEMENT_VIEW'),
   });
-  // The same query as the list on "Needs a decision" (its key and its call), so marking one handled
-  // there updates this count, and the two never disagree.
-  const stuck = useQuery({
-    queryKey: ['admin-stuck-customers'],
-    queryFn: () => adminStuckCustomerApi.list(),
-    enabled: hasPermission('IMPORT_TRIAGE_MANAGE'),
-  });
+  // The same query as the list on "Needs a decision" (its key, its call, its one-minute poll), so
+  // marking one handled there updates this count, and a customer who gets stuck while home is open
+  // shows up without a reload.
+  const stuck = useQuery({ ...stuckCustomersQuery, enabled: hasPermission('IMPORT_TRIAGE_MANAGE') });
   const failures: string[] = [];
   if (tickets.isError && !tickets.data) failures.push('support tickets');
   if (payments.isError && !payments.data) failures.push('payments');
@@ -48,8 +46,15 @@ export function useWaitingRowExtras(): { extras: WaitingExtras; failures: string
       openTickets: tickets.data?.totalElements,
       paymentsFailing: payments.data ? payments.data.paymentFailedCount + payments.data.pastDueCount : undefined,
       stuckCustomers: stuck.data?.length,
+      stuckCustomersMore: (stuck.data?.length ?? 0) >= STUCK_LIST_LIMIT,
     },
     failures,
+    // Home's Refresh button: these rows as well as the overview. A disabled query is not asked.
+    refetch: () => {
+      if (tickets.isEnabled) void tickets.refetch();
+      if (payments.isEnabled) void payments.refetch();
+      if (stuck.isEnabled) void stuck.refetch();
+    },
   };
 }
 
