@@ -389,16 +389,22 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
      * The Insights "Got it" record (V277). Its ON DELETE CASCADE never fires here either, since the
      * purge anonymizes the users row; it needs its own explicit delete.
      */
-    /** V350: a stuck-on-an-upload episode carries the file's hash, so it goes with the account. */
+    /** V350: a stuck-on-an-upload episode carries the file's hash, so it goes with the account; so
+     *  does each "Ask to resend" request about it (V352), which carries the hash and the reason. */
     @Test
     @Transactional
     void purgeDeletesStuckCustomerEpisodes() {
         entityManager.flush(); // the user row, for the episode's foreign key
-        jdbcTemplate.update("INSERT INTO stuck_customer_episodes (user_id, content_hash, first_failed_at, detected_at, "
-                + "detected_reference) VALUES (?, ?, now(), now(), ?)", userId, "a".repeat(64), "SA-20261203-0001");
+        UUID episodeId = jdbcTemplate.queryForObject("INSERT INTO stuck_customer_episodes (user_id, content_hash, "
+                + "first_failed_at, detected_at, detected_reference) VALUES (?, ?, now(), now(), ?) RETURNING id",
+                UUID.class, userId, "a".repeat(64), "SA-20261203-0001");
+        jdbcTemplate.update("INSERT INTO import_resend_requests (user_id, episode_id, content_hash, reason, requested_at) "
+                + "VALUES (?, ?, ?, ?, now())", userId, episodeId, "a".repeat(64), "Synthetic reason for the purge test");
 
         sweepAndAssertOwnUserPurged();
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM stuck_customer_episodes WHERE user_id = ?",
+                Long.class, userId)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM import_resend_requests WHERE user_id = ?",
                 Long.class, userId)).isZero();
     }
 

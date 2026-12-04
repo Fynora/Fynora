@@ -2676,6 +2676,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stuck-customers/{id}/resend-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resendPreview"];
+        put?: never;
+        post: operations["requestResend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/stuck-customers/{id}/handled": {
         parameters: {
             query?: never;
@@ -10327,6 +10343,29 @@ export interface components {
             duplicateOfTicketId?: string;
             duplicateOfTicketNumber?: string;
         };
+        ResendRequestBody: {
+            reason?: string;
+            markHandled?: boolean;
+        };
+        ApiResponseResendSent: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ResendSent"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ResendSent: {
+            /** Format: uuid */
+            requestId?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            markedHandled?: boolean;
+        };
         ApiResponseAppliedCorrection: {
             success?: boolean;
             message?: string;
@@ -14166,6 +14205,35 @@ export interface components {
             newAccount?: boolean;
             /** Format: date-time */
             detectedAt?: string;
+            /** Format: date-time */
+            lastAskedAt?: string;
+        };
+        ApiResponseResendPreview: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ResendPreview"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ResendEmailContent: {
+            subject?: string;
+            greeting?: string;
+            intro?: string[];
+            steps?: string[];
+            after?: string[];
+            signOff?: string;
+        };
+        ResendPreview: {
+            email?: components["schemas"]["ResendEmailContent"];
+            /** @enum {string} */
+            blocked?: "NOT_REACHABLE" | "EMAIL_UNVERIFIED" | "EMAILS_OFF" | "RECENTLY_ASKED";
+            /** Format: date-time */
+            lastAskedAt?: string;
         };
         ApiResponseListSignupSourceCountDto: {
             success?: boolean;
@@ -21793,6 +21861,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    resendPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseResendPreview"];
+                };
+            };
+        };
+    };
+    requestResend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseResendSent"];
                 };
             };
         };

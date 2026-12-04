@@ -1861,6 +1861,37 @@ export interface StuckCustomer {
   /** The account was at most a day old at the first failure. */
   newAccount: boolean;
   detectedAt: string;
+  /** The latest "Ask to resend" email for this customer and file, or null when none was sent.
+   *  Optional because an older backend does not send it. */
+  lastAskedAt?: string | null;
+}
+
+/** Why "Ask to resend" cannot send now -- `StuckCustomerResendService.Blocked`, from the generated
+ *  API types, so a value added on the server fails the type check of the dialog's wording table. */
+export type ResendBlocked = NonNullable<components['schemas']['ResendPreview']['blocked']>;
+
+/** The "Ask to resend" email as the customer would get it, greeting "[first name]" instead of the
+ *  name -- mirrors `StuckCustomerResendService.Preview`. */
+export interface ResendPreview {
+  email: {
+    subject: string;
+    greeting: string;
+    intro: string[];
+    steps: string[];
+    after: string[];
+    signOff: string;
+  };
+  /** Null when it can be sent now. */
+  blocked: ResendBlocked | null;
+  /** The latest request for this file or layout within the last 7 days, or null. */
+  lastAskedAt: string | null;
+}
+
+/** An "Ask to resend" email that was queued. */
+export interface ResendSent {
+  requestId: string;
+  requestedAt: string;
+  markedHandled: boolean;
 }
 
 /** A held import plus the diagnostics an engineer needs. Every fetch of this is audited. */

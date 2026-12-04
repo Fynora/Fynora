@@ -242,6 +242,30 @@ class EmailNotificationProviderTest {
         verify(emailProvider, never()).send(any());
     }
 
+    @Test
+    void send_delegatesTheResendRequestToItsBuilder_withTheNameAndDay() {
+        when(userRepository.findById(any())).thenReturn(Optional.of(activeUser()));
+        when(emailProvider.sendResendRequestEmail(any(), any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+
+        provider.send(notification(NotificationType.IMPORT_RESEND_REQUESTED,
+                Map.of("firstName", "Asha", "failedOn", "2026-11-29")));
+
+        verify(emailProvider).sendResendRequestEmail("user@example.com", "Asha", java.time.LocalDate.of(2026, 11, 29));
+        verify(emailProvider, never()).send(any());
+    }
+
+    @Test
+    void send_resendRequestWithoutAName_passesNull() {
+        when(userRepository.findById(any())).thenReturn(Optional.of(activeUser()));
+        when(emailProvider.sendResendRequestEmail(any(), any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+
+        provider.send(notification(NotificationType.IMPORT_RESEND_REQUESTED, Map.of("failedOn", "2026-11-29")));
+
+        verify(emailProvider).sendResendRequestEmail("user@example.com", null, java.time.LocalDate.of(2026, 11, 29));
+    }
+
     /**
      * An admin's reply about a statement is exactly the email a person will answer, so it goes out as
      * support@ like the held and ready emails, not noreply@.
