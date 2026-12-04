@@ -12,10 +12,11 @@ const lookedUp = (p: Record<string, unknown>) =>
 jest.mock('../components/people/PeopleTransactionSection', () => {
   const { Pressable: MockPressable } = jest.requireActual('react-native');
   return {
-    PeopleTransactionSection: (p: { onShareOfABill: () => void; onSplit: () => void; onOpenPerson: (k: string) => void }) => (
+    PeopleTransactionSection: (p: { onShareOfABill: () => void; onSplit: () => void; onSplitBill: () => void; onOpenPerson: (k: string) => void }) => (
       <>
         <MockPressable accessibilityRole="button" accessibilityLabel="people: share of a bill" onPress={p.onShareOfABill} />
         <MockPressable accessibilityRole="button" accessibilityLabel="people: split" onPress={p.onSplit} />
+        <MockPressable accessibilityRole="button" accessibilityLabel="people: split bill" onPress={p.onSplitBill} />
         <MockPressable accessibilityRole="button" accessibilityLabel="people: person" onPress={() => p.onOpenPerson('vpa:friend.k')} />
       </>
     ),
@@ -59,6 +60,7 @@ function callbacks() {
     onDelete: jest.fn(),
     onShareOfABill: jest.fn(),
     onSplit: jest.fn(),
+    onSplitBill: jest.fn(),
     onOpenPerson: jest.fn(),
   };
 }
@@ -103,9 +105,11 @@ describe('TransactionDetailSheet', () => {
     const cb = renderSheet();
     fireEvent.press(screen.getByRole('button', { name: 'people: share of a bill' }));
     fireEvent.press(screen.getByRole('button', { name: 'people: split' }));
+    fireEvent.press(screen.getByRole('button', { name: 'people: split bill' }));
     fireEvent.press(screen.getByRole('button', { name: 'people: person' }));
     expect(cb.onShareOfABill).toHaveBeenCalledTimes(1);
     expect(cb.onSplit).toHaveBeenCalledTimes(1);
+    expect(cb.onSplitBill).toHaveBeenCalledTimes(1);
     expect(cb.onOpenPerson).toHaveBeenCalledWith('vpa:friend.k');
   });
 

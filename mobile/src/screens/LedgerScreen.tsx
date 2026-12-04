@@ -32,6 +32,7 @@ import { AddTransactionSheet } from './AddTransactionSheet';
 import { EditTransactionSheet } from './EditTransactionSheet';
 import { TransactionDetailSheet } from './TransactionDetailSheet';
 import { BillPickerSheet } from '../components/people/BillPickerSheet';
+import { SplitBillSheet } from '../components/people/SplitBillSheet';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { toUserMessage } from '../lib/apiError';
 import { payeeChip } from '../lib/payeePattern';
@@ -220,6 +221,8 @@ export function LedgerScreen() {
   // Shared payments: the bill picker for a credit ("Share of a bill") or a bill ("Split this"),
   // opened after the details sheet closes, as every other sheet from it is.
   const [pickingShare, setPickingShare] = useState<{ mode: 'bill' | 'credit'; transaction: Transaction } | null>(null);
+  // People Part 7: the bill being split. Opened after the detail sheet closes, never over it.
+  const [splittingBill, setSplittingBill] = useState<Transaction | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // The pinned bar is shown once the list has moved far enough for the large title to reach it.
   const [barShown, setBarShown] = useState(false);
@@ -901,12 +904,21 @@ export function LedgerScreen() {
           deleting={deletingId === viewingDetail.id}
           onShareOfABill={() => { setViewingDetail(null); setPickingShare({ mode: 'bill', transaction: viewingDetail }); }}
           onSplit={() => { setViewingDetail(null); setPickingShare({ mode: 'credit', transaction: viewingDetail }); }}
+          onSplitBill={() => { setViewingDetail(null); setSplittingBill(viewingDetail); }}
           onOpenPerson={(personKey) => {
             setViewingDetail(null);
             // initial: false keeps the More menu underneath when the tab was never opened: without it the
             // person is the stack's only screen, with no way back to the menu.
             navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
           }}
+        />
+      ) : null}
+
+      {splittingBill ? (
+        <SplitBillSheet
+          transaction={splittingBill}
+          onClose={() => setSplittingBill(null)}
+          onLinkIt={() => { setSplittingBill(null); setPickingShare({ mode: 'credit', transaction: splittingBill }); }}
         />
       ) : null}
 

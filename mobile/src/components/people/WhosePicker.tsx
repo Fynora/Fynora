@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { peopleApi } from '../../api/endpoints';
+import { peopleApi, type WhoseCandidate } from '../../api/endpoints';
 import { Button } from '../Button';
 import { fmtDate } from '../../lib/format';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -14,12 +14,17 @@ const MAX_NAME = 60;
  * to type a name. Drawn inline in the payment's sheet, never as a second native modal (stacked native
  * modals freeze iOS). A pick is handed to {@code onPick}; nothing is saved here.
  */
-export function WhosePicker({ txnId, disabled, onPick, onClose }: {
+export function WhosePicker({ txnId, disabled, onPick, onClose, find }: {
   txnId: string;
   disabled: boolean;
-  onPick: (who: { personKey: string } | { newName: string }) => void;
+  /** The pick, and the name to show for it. */
+  onPick: (who: { personKey: string } | { newName: string }, label: string) => void;
   onClose: () => void;
+  /** Where the list comes from; by default, who this payment could be. The Split sheet lists the
+   *  user's people (People Part 7). */
+  find?: (q: string | null) => Promise<WhoseCandidate[]>;
 }) {
+  const search = find ?? ((q: string | null) => peopleApi.whose(txnId, q));
   const c = useTheme();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -31,7 +36,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
   }, [q]);
   const candidatesQ = useQuery({
     queryKey: ['people', 'whose', txnId, debounced],
-    queryFn: () => peopleApi.whose(txnId, debounced || null),
+    queryFn: () => search(debounced || null),
     retry: false,
   });
   const list = candidatesQ.data ?? [];
@@ -47,7 +52,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
   }, [trimmed]);
   const sameNameQ = useQuery({
     queryKey: ['people', 'whose', txnId, nameDebounced],
-    queryFn: () => peopleApi.whose(txnId, nameDebounced),
+    queryFn: () => search(nameDebounced),
     enabled: typing && nameDebounced !== '',
     retry: false,
   });
@@ -63,13 +68,13 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
    */
   const saveNew = async () => {
     if (!trimmed || disabled || checking) return;
-    if (sameName.length > 0) { onPick({ newName: trimmed }); return; }
+    if (sameName.length > 0) { onPick({ newName: trimmed }, trimmed); return; }
     setChecking(true);
     let found = false;
     try {
       const people = await queryClient.fetchQuery({
         queryKey: ['people', 'whose', txnId, trimmed],
-        queryFn: () => peopleApi.whose(txnId, trimmed),
+        queryFn: () => search(trimmed),
         retry: false,
       });
       found = people.some((p) => sameNameKey(p.label) === sameNameKey(trimmed));
@@ -79,7 +84,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
       setChecking(false);
     }
     if (found) setNameDebounced(trimmed);
-    else onPick({ newName: trimmed });
+    else onPick({ newName: trimmed }, trimmed);
   };
   const box = [styles.picker, { borderColor: c.border, backgroundColor: c.inputBg }];
   const input = [typography.bodyM, styles.input, { color: c.ink, borderColor: c.border }];
@@ -112,7 +117,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
                 accessibilityRole="button"
                 accessibilityLabel={`${p.label}, ${whenLine(p)}`}
                 disabled={disabled}
-                onPress={() => onPick({ personKey: p.personKey })}
+                onPress={() => onPick({ personKey: p.personKey }, p.label)}
                 style={[styles.row, styles.candidate, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
               >
                 <Text style={[typography.bodyM, styles.grow, { color: c.ink }]} numberOfLines={1}>{p.label}</Text>
@@ -159,7 +164,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose }: {
               ? `${p.label}, ${whenLine(p)}`
               : p.typed ? `${p.label}, typed in by you` : p.label}
             disabled={disabled}
-            onPress={() => onPick({ personKey: p.personKey })}
+            onPress={() => onPick({ personKey: p.personKey }, p.label)}
             style={[styles.row, styles.candidate, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
           >
             <Text style={[typography.bodyM, styles.grow, { color: c.ink }]} numberOfLines={1}>{p.label}</Text>
