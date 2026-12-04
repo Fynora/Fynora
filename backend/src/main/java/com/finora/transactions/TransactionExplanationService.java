@@ -32,15 +32,21 @@ public class TransactionExplanationService {
     private final CategoryRuleRepository categoryRuleRepository;
     private final MerchantRepository merchantRepository;
     private final CategoryRepository categoryRepository;
+    private final com.finora.people.PersonServiceTags personServiceTags;
+    private final com.finora.repository.PersonRelationshipFilingRepository tagFilings;
 
     public TransactionExplanationService(TransactionRepository transactionRepository,
                                           CategoryRuleRepository categoryRuleRepository,
                                           MerchantRepository merchantRepository,
-                                          CategoryRepository categoryRepository) {
+                                          CategoryRepository categoryRepository,
+                                          com.finora.people.PersonServiceTags personServiceTags,
+                                          com.finora.repository.PersonRelationshipFilingRepository tagFilings) {
+        this.tagFilings = tagFilings;
         this.transactionRepository = transactionRepository;
         this.categoryRuleRepository = categoryRuleRepository;
         this.merchantRepository = merchantRepository;
         this.categoryRepository = categoryRepository;
+        this.personServiceTags = personServiceTags;
     }
 
     public TransactionExplanationDto explain(UUID userId, UUID transactionId) {
@@ -50,15 +56,15 @@ public class TransactionExplanationService {
         TransactionExplanationDto.ReconciliationExplanationDto reconciliation = reconciliationExplanationFor(t);
 
         return switch (t.getDecisionSource()) {
-            case MANUAL -> new TransactionExplanationDto(
-                    "MANUAL", "You set this category yourself.", List.of(), confidence, reconciliation);
+            case MANUAL -> filedByTagSave(userId, t, confidence, reconciliation).orElseGet(() -> new TransactionExplanationDto(
+                    "MANUAL", "You set this category yourself.", List.of(), confidence, reconciliation));
             case USER_RULE -> ruleExplanation(t, "USER_RULE",
                     "Matched a rule you created.", confidence, reconciliation);
             case GLOBAL_RULE -> ruleExplanation(t, "GLOBAL_RULE",
                     "Matched one of Finora's built-in rules.", confidence, reconciliation);
             // No merchant: a line that names nobody, filed as the person filed the same line before
             // (NarrationCategoryMemory). "That merchant" would name something the row does not have.
-            case LEARNED_PATTERN -> t.getMerchantId() == null
+            case LEARNED_PATTERN -> filedByServiceTag(userId, t, confidence, reconciliation).orElseGet(() -> t.getMerchantId() == null
                     ? new TransactionExplanationDto(
                             "LEARNED_PATTERN",
                             "Categorized the way you categorized this same line before.",
@@ -68,7 +74,7 @@ public class TransactionExplanationService {
                             "LEARNED_PATTERN",
                             "Categorized based on how you've categorized " + merchantPhrase(t) + " before.",
                             List.of("Every time you confirm or correct a category, Finora remembers it for that merchant."),
-                            confidence, reconciliation);
+                            confidence, reconciliation));
             case KEYWORD_MATCH -> new TransactionExplanationDto(
                     "KEYWORD_MATCH",
                     "Matched a keyword Finora recognizes in the description.",
@@ -369,5 +375,45 @@ public class TransactionExplanationService {
         String[] parts = rule.getComparisonValue().split(",", 2);
         return parts.length == 2 ? parts[0].trim() + " and " + parts[1].trim()
                 : "\"" + rule.getComparisonValue() + "\"";
+    }
+
+    /**
+     * A past payment a service tag re-filed when it was saved: stored as chosen, as "apply to all
+     * similar" stores it, but what the customer chose was the tag. Said so while the payment is still
+     * where the tag put it; once the customer moves it, the choice is theirs.
+     */
+    private java.util.Optional<TransactionExplanationDto> filedByTagSave(
+            UUID userId, Transaction t, Integer confidence,
+            TransactionExplanationDto.ReconciliationExplanationDto reconciliation) {
+        if (t.getCategoryId() == null) return java.util.Optional.empty();
+        return tagFilings.findFirstByUserIdAndTxnIdOrderByCreatedAtDesc(userId, t.getId())
+                .filter(f -> t.getCategoryId().equals(f.getCategoryId()))
+                .flatMap(f -> java.util.Optional.ofNullable(com.finora.people.PersonRelationship.ofStored(f.getRelationship())))
+                .flatMap(tag -> categoryRepository.findById(t.getCategoryId()).map(c -> new TransactionExplanationDto("MANUAL",
+                        "Filed as " + c.getName() + " because you tagged this person as " + tag.label() + ".",
+                        List.of("Change or remove the tag on their page in People."), confidence, reconciliation)));
+    }
+
+    /**
+     * A person's service tag files their money-out payments, labelled LEARNED_PATTERN
+     * ({@code CategorizationService.serviceTagSuggestion}). When the row's payee carries a tag whose
+     * category is the row's own, the tag is why: "how you've categorized them before" would name
+     * choices the customer never made.
+     */
+    private java.util.Optional<TransactionExplanationDto> filedByServiceTag(
+            UUID userId, Transaction t, Integer confidence,
+            TransactionExplanationDto.ReconciliationExplanationDto reconciliation) {
+        // PersonServiceTags maps the payment's key through the customer's PayeeJoins, so a tag on
+        // any spelling of a joined person explains this payment.
+        return personServiceTags.serviceTagFor(userId, t.getCounterpartyKey(), t.getTxnType()).flatMap(tag -> {
+            String categoryName = t.getCategoryId() == null ? null
+                    : categoryRepository.findById(t.getCategoryId()).map(c -> c.getName()).orElse(null);
+            if (categoryName == null || !tag.categoryName().map(categoryName::equalsIgnoreCase).orElse(false)) {
+                return java.util.Optional.empty();
+            }
+            return java.util.Optional.of(new TransactionExplanationDto("LEARNED_PATTERN",
+                    "Filed as " + categoryName + " because you tagged this person as " + tag.label() + ".",
+                    List.of("Change or remove the tag on their page in People."), confidence, reconciliation));
+        });
     }
 }

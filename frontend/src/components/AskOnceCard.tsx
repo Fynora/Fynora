@@ -67,7 +67,8 @@ export function AskOnceCard() {
     const category = picks[id];
     if (!category) return;
     // Asked before the optimistic removal: the row stays put while the question is open.
-    const scope = await ask(id);
+    const row = items.find((t) => t.id === id);
+    const scope = await ask(id, row ? { category, type: row.type } : undefined);
     if (scope === null) return;
     const index = items.findIndex((t) => t.id === id);
     if (index === -1) return;

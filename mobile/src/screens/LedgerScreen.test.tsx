@@ -22,7 +22,7 @@ import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 
 // Controllable stand-in for useRoute, same pattern ImportScreen.test.tsx uses for its own
 // reimport-arrival params (Track C/C4).
-let mockRouteParams: { filters?: LedgerDrillThroughFilters } | undefined;
+let mockRouteParams: { filters?: LedgerDrillThroughFilters; everything?: number } | undefined;
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: mockRouteParams }),
@@ -70,6 +70,9 @@ jest.mock('../api/endpoints', () => ({
     billShares: jest.fn().mockResolvedValue([]),
     paymentPeople: jest.fn().mockRejectedValue(new Error('404')),
     link: jest.fn(), suggestions: jest.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: jest.fn(),
+    // The tag question (relationships spec §5.6): no one person unless a test says so.
+    personOf: jest.fn().mockRejectedValue(new Error('not one payee')), person: jest.fn(),
+    setRelationship: jest.fn().mockResolvedValue({ filed: 0, undoId: null }),
   },
 }));
 
@@ -131,10 +134,12 @@ function page(content: Transaction[], over: Record<string, unknown> = {}) {
 // mid-hang), on two separate runs, both times with a creation timestamp landing inside this exact
 // file's own test block.
 const activeScreens: { unmount: () => void }[] = [];
+let lastQueryClient: QueryClient;
 function renderScreen() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
+  lastQueryClient = queryClient;
   // ToastProvider as App.tsx mounts it: the screen confirms a change, and reports a failed one, there.
   const result = render(
     <QueryClientProvider client={queryClient}>
@@ -863,6 +868,28 @@ describe('correcting a category from the ledger', () => {
     alertSpy.mockRestore();
   });
 
+  it('asks whether a tagged person still is what the tag says; No takes the tag off and changes all', async () => {
+    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    transactions.updateCategory.mockResolvedValue({} as never);
+    taggedCook();
+
+    renderScreen();
+    fireEvent.press(await screen.findByText('Grocery run'));
+    fireEvent.press(await screen.findByTestId('category-button-t-1'));
+    fireEvent.press(await screen.findByText('Travel'));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
+      'Is Sample Cook still your Cook?', expect.anything(), expect.anything(), expect.anything()));
+    expect(peopleApi.personOf).toHaveBeenCalledWith('t-1');
+    const buttons = alertSpy.mock.calls[0][2]!;
+    await act(async () => { buttons.find((b) => b.text === 'No')!.onPress!(); });
+
+    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-1', 'Travel', 'SIMILAR'));
+    expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
+    alertSpy.mockRestore();
+  });
+
   it('saves nothing when the payee question is cancelled', async () => {
     const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
     transactions.search.mockResolvedValue(page([txn()]) as never);
@@ -1100,6 +1127,104 @@ describe('drill-through filters (Track C/C4)', () => {
     await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
       expect.objectContaining({ payeeOf: undefined })
     ));
+  });
+
+  // This tab stays mounted under the person page, so its chip must follow a rename made there.
+  it("the See all chip takes a name given to that person after it was set", async () => {
+    mockRouteParams = { filters: filters({
+      payeeOf: 'txn-1', payeeKey: 'vpa:ravi', incoming: false, label: 'Payments to RAVI K', nonce: Date.now(),
+    }) };
+    renderScreen();
+    await screen.findByLabelText('Clear filter: Payments to RAVI K');
+    const read = (label: string, at: number) => act(async () => {
+      lastQueryClient.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label }, { updatedAt: at });
+      await new Promise((r) => setTimeout(r, 20)); // react-query tells its watchers on a later tick
+    });
+
+    await read('Old name', Date.now() - 60_000);
+    expect(screen.getByLabelText('Clear filter: Payments to RAVI K')).toBeOnTheScreen();
+
+    await read('Bablu', Date.now() + 1000);
+    expect(screen.getByLabelText('Clear filter: Payments to Bablu')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Clear filter: Payments to RAVI K')).toBeNull();
+  });
+
+  // Home's search and "See all" mean every payment: still narrowed to the last person, a search said
+  // a payment did not exist. A tap on the tab itself keeps the list as it was left.
+  it('arriving for everything drops what an earlier visit left on, once', async () => {
+    transactions.search.mockResolvedValue(page([]) as never);
+    mockRouteParams = { filters: filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: 1 }) };
+    const view = renderScreen();
+    const again = () => view.rerender(
+      <QueryClientProvider client={lastQueryClient}>
+        <ToastProvider>
+          <LedgerScreen />
+        </ToastProvider>
+      </QueryClientProvider>
+    );
+    await screen.findByLabelText('Clear filter: Payments with Ravi');
+    openFilters();
+    fireEvent.press(screen.getByLabelText('Show only international transactions'));
+    await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
+
+    mockRouteParams = { everything: 2 };
+    again();
+
+    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
+      expect.objectContaining({ personOf: undefined, international: undefined })
+    ));
+    expect(screen.queryByLabelText('Clear filter: Payments with Ravi')).toBeNull();
+
+    // The same params stay on the tab: they are not a new arrival.
+    openFilters();
+    fireEvent.press(screen.getByLabelText('Show only international transactions'));
+    again();
+    await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(expect.objectContaining({ international: true })));
+  });
+
+  describe('everything with one person, from the person page', () => {
+    const arrival = (over: Partial<LedgerDrillThroughFilters> = {}) =>
+      filters({ personOf: 'txn-9', payeeKey: 'vpa:ravi', label: 'Payments with Ravi', nonce: Date.now(), ...over });
+
+    it('narrows the list, follows a rename, and clearing it shows every payment', async () => {
+      mockRouteParams = { filters: arrival() };
+      renderScreen();
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
+        expect.objectContaining({ personOf: 'txn-9', payeeOf: undefined })
+      ));
+
+      await act(async () => {
+        lastQueryClient.setQueryData(['people', 'person', 'vpa:ravi'], { personKey: 'vpa:ravi', label: 'Bablu' }, { updatedAt: Date.now() + 1000 });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      transactions.search.mockClear();
+      fireEvent.press(screen.getByLabelText('Clear filter: Payments with Bablu'));
+
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(
+        expect.objectContaining({ personOf: undefined })
+      ));
+    });
+
+    it('drops filters left on from before, which would show fewer', async () => {
+      transactions.search.mockResolvedValue(page([]) as never);
+      const view = renderScreen();
+      openFilters();
+      fireEvent.press(screen.getByLabelText('Show only international transactions'));
+      await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ international: true })));
+
+      mockRouteParams = { filters: arrival({ nonce: 2 }) };
+      view.rerender(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+          <ToastProvider>
+            <LedgerScreen />
+          </ToastProvider>
+        </QueryClientProvider>
+      );
+
+      await waitFor(() => expect(transactions.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ personOf: 'txn-9', international: undefined, type: undefined, status: undefined })
+      ));
+    });
   });
 
   // "See all 14" promises exactly that payee's 14 payments, so a filter left on from an earlier
@@ -2441,7 +2566,7 @@ describe('money with people, from the detail sheet', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('Flatmate share'));
     fireEvent.press(await screen.findByRole('button', { name: 'See Flatmate A' }));
-    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' } });
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' }, initial: false });
     await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
   });
 });
@@ -2774,3 +2899,12 @@ describe('LedgerScreen summary card follows the filters', () => {
     await waitFor(() => expect(totalsRequests()).toBeGreaterThan(before));
   });
 });
+
+/** Their person, tagged Cook: a tag that files their payments into Household help. Invented names. */
+function taggedCook() {
+  (peopleApi.personOf as jest.Mock).mockResolvedValueOnce({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
+  (peopleApi.person as jest.Mock).mockResolvedValueOnce({
+    personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false, timeline: [], rules: [],
+    relationship: 'COOK',
+  });
+}

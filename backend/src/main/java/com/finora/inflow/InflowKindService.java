@@ -145,6 +145,18 @@ public class InflowKindService {
 
     // ---- choices ----
 
+    /** Payee joins; setter-injected so the unit tests that build this by hand need no change. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
+    private com.finora.util.PayeeJoins joins(UUID userId) {
+        return com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
+    }
+
     @Transactional
     public InflowDtos.CountsAsDto setChoice(UUID userId, UUID txnId, InflowDtos.SetChoiceRequest req) {
         Transaction t = ownedTransaction(userId, txnId);
@@ -159,7 +171,9 @@ public class InflowKindService {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         "We can't tell who sent this payment, so it can only be set on its own.");
             }
-            rules.remember(userId, key, kind.getId());
+            // Every spelling joined to this sender gets the answer (payee joins design, section 8).
+            java.util.Set<String> senderKeys = joins(userId).keysOf(key);
+            for (String k : senderKeys) rules.remember(userId, k, kind.getId());
             // Otherwise the sender choice would not reach the very row the user chose it on.
             if (t.getInflowKindId() != null) {
                 t.setInflowKindId(null);
@@ -170,7 +184,8 @@ public class InflowKindService {
             // the flag, and the "Needs Review" badge would stay on payments the user answered.
             // Only the payments the choice can decide: the same test the choice itself passed.
             // Each one remembers that this answer cleared its flag, so Undo gives back exactly that.
-            for (Transaction waiting : transactions.findByUserIdAndCounterpartyKeyAndNeedsCategoryReviewTrue(userId, key)) {
+            for (Transaction waiting : transactions.findByUserIdAndCounterpartyKeyIn(userId, senderKeys)) {
+                if (!waiting.isNeedsCategoryReview()) continue;
                 if (notChoosableReason(waiting) != null) continue;
                 waiting.setNeedsCategoryReview(false);
                 waiting.setReviewClearedByInflowAnswer(true);
@@ -194,12 +209,13 @@ public class InflowKindService {
         List<Transaction> touched;
         if (scope == InflowChoices.Scope.SENDER) {
             String key = t.getCounterpartyKey();
-            if (key != null && !key.isBlank()) rules.findByUserIdAndCounterpartyKey(userId, key).ifPresent(rules::delete);
+            java.util.Set<String> senderKeys = joins(userId).keysOf(key);
+            for (String k : senderKeys) rules.findByUserIdAndCounterpartyKey(userId, k).ifPresent(rules::delete);
             // A key that names no one sender (missing, masked, cut, a gateway's own id) is shared by
             // different people: setChoice never makes a sender answer for it, so an Undo for it is
             // about this payment only -- never every stranger who shares the key.
             touched = com.finora.util.CounterpartyIdentity.identifiesOnePayee(key)
-                    ? transactions.findByUserIdAndCounterpartyKey(userId, key) : List.of(t);
+                    ? transactions.findByUserIdAndCounterpartyKeyIn(userId, senderKeys) : List.of(t);
         } else {
             if (t.getInflowKindId() != null) {
                 t.setInflowKindId(null);
@@ -252,7 +268,7 @@ public class InflowKindService {
                 chosen == null ? null : chosen.scope().name(),
                 refusal == null, refusal, senderAvailable,
                 senderAvailable ? SenderLabel.of(t) : null,
-                senderAvailable ? transactions.countLiveCreditsBySender(userId, key) : 0L,
+                senderAvailable ? joins(userId).keysOf(key).stream().mapToLong(k -> transactions.countLiveCreditsBySender(userId, k)).sum() : 0L,
                 summary);
     }
 

@@ -201,6 +201,12 @@ export interface LedgerDrillThroughFilters {
   // keeps (the server's payeeOf), so it holds exactly N rows. A name search missed many of a payee's
   // payments and showed other payees' rows.
   payeeOf?: string;
+  // The person page's "Show all payments": a transaction id whose person's payments the list keeps,
+  // sent and received.
+  personOf?: string;
+  // That payee's key and direction, so the chip follows a rename made on their person page.
+  payeeKey?: string;
+  incoming?: boolean;
   label: string;
   nonce: number;
 }
@@ -220,7 +226,8 @@ export type AppTabParamList = {
   Home: { openAddTransaction?: boolean; nonce?: number } | undefined;
   // Params only ever set when arriving via a drill-through (Track C/C4); a normal tap on the
   // Transactions tab carries none and the screen shows everything, as always.
-  Transactions: { filters: LedgerDrillThroughFilters } | undefined;
+  // `everything` (a per-arrival nonce): every payment, whatever an earlier visit narrowed the tab to.
+  Transactions: { filters?: LedgerDrillThroughFilters; everything?: number } | undefined;
   // Params only ever set when arriving from "Re-import" on the Statement History screen; a normal
   // tap on the Import tab carries none and the screen starts at its upload step as always.
   Import:

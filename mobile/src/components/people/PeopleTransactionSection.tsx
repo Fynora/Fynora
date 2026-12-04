@@ -9,6 +9,7 @@ import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
+import { WhosePicker } from './WhosePicker';
 
 interface Props {
   transaction: Transaction;
@@ -41,11 +42,15 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const inFlight = useRef(false);
 
   const plain = t.reconciliationStatus === 'OK';
   const isBill = t.type === 'EXPENSE' && plain;
-  const fromPerson = t.type === 'INCOME' && plain && t.counterpartyType === 'PERSON';
+  const incoming = t.type === 'INCOME' && plain;
+  // A payment to or from a person, or a "Not sure" one whose bank details name no one, which the user
+  // can say is someone's (People Part 5): only these have a People row worth asking for.
+  const mayBeAPerson = t.counterpartyType === 'PERSON' || (t.counterpartyType === 'UNKNOWN' && t.canChoosePerson === true);
   // An older server has no such endpoint: the shares are then simply not shown.
   const sharesQ = useQuery({
     queryKey: ['people', 'bill', t.id],
@@ -58,11 +63,11 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const rowQ = useQuery({
     queryKey: ['people', 'payment', t.id],
     queryFn: () => peopleApi.paymentPeople(t.id),
-    enabled: plain && t.counterpartyType === 'PERSON',
+    enabled: plain && mayBeAPerson,
     retry: false,
   });
 
-  if (!isBill && !fromPerson) return null;
+  if (!isBill && !(incoming && mayBeAPerson)) return null;
 
   async function save(write: () => Promise<unknown>, done: string | null) {
     if (inFlight.current) return;
@@ -89,6 +94,9 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const shares = sharesQ.data ?? [];
   const row = rowQ.data;
   const person = row?.person ?? null;
+  // A "Not sure" payment counts as a person's once the user said whose it is.
+  const isPerson = t.counterpartyType === 'PERSON' || row?.personChosen === true;
+  const fromPerson = incoming && isPerson;
   const answer = row?.answer ?? null;
   // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
   // server's failure brings back today's rules.
@@ -96,7 +104,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const lentOrRepaid = answer?.direction === 'LENT' || answer?.direction === 'REPAID';
   const notAnswered = (direction: string) => answer?.direction !== direction;
   // A payment out that can carry a loan answer, not yet answered either way.
-  const payOut = isBill && t.counterpartyType === 'PERSON' && canAnswer && shares.length === 0 && !lentOrRepaid;
+  const payOut = isBill && isPerson && canAnswer && shares.length === 0 && !lentOrRepaid;
   // The user owes this person: paying them is paying back (an older server sends no balance).
   const owesThem = (row?.owedToUser ?? 0) < 0;
   const cameBack = shares.reduce((sum, s) => sum + s.amount, 0);
@@ -133,12 +141,21 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       : []),
     ...(person ? [{ label: `See ${person.label}`, icon: 'person-outline' as const, go: { then: () => onOpenPerson(person.personKey) } }] : []),
   ];
+  // People spec Part 5: the user can say whose an unclear payment is (an older server can't).
+  const canChoose = row?.canChoosePerson === true;
+  const chosen = row?.personChosen === true;
   // Fynora can't tell who this was with: say so where the loan answers would be.
-  const unclear = row?.trackable === false
-    ? (fromPerson
-      ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
-      : "Your bank didn't show who this was paid to clearly enough to keep track of a loan.")
+  const unclear = row?.trackable === false && !chosen
+    ? (canChoose
+      ? (incoming
+        ? "Your bank didn't show who this came from. Say whose payment it is to keep track of a loan."
+        : "Your bank didn't show who this was paid to. Say whose payment it is to keep track of a loan.")
+      : (incoming
+        ? "Your bank didn't show who this came from clearly enough to keep track of a loan."
+        : "Your bank didn't show who this was paid to clearly enough to keep track of a loan."))
     : null;
+  const pick = (who: { personKey: string } | { newName: string }) =>
+    void save(() => peopleApi.choosePerson(t.id, who).then(() => setPicking(false)), 'Saved.');
   const sharedLine = !canAnswer ? null
     : part !== undefined ? `${fmtCurrency(shared)} of this is a share of a bill, so Paid back and Borrowed are for the other ${fmtCurrency(leftover)}.`
     : allShared ? 'All of this is linked as shares of bills. Undo a share on its bill to mark it paid back or borrowed.'
@@ -193,7 +210,59 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           </Pressable>
         </View>
       ) : null}
+      {chosen && person ? (
+        <View style={[styles.shareRow, styles.answer]}>
+          <View style={styles.shareText}>
+            <Text style={[typography.bodyM, { color: c.ink }]}>{`You said this was ${person.label}'s payment.`}</Text>
+            {/* The answer was saved under this person: the server refuses a change until it is undone. */}
+            {answer ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Undo the answer first to change whose payment this is.</Text>
+            ) : null}
+          </View>
+          {answer ? null : (<>
+          <Pressable
+            onPress={() => { setSaved(null); setFailed(null); setPicking(true); }}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Change whose payment this is"
+            accessibilityState={{ disabled: busy }}
+            hitSlop={8}
+            style={[styles.undo, busy && styles.disabled]}
+          >
+            <Text style={[typography.labelS, { color: c.primary }]}>Change</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void save(() => peopleApi.clearPerson(t.id), 'Done. Fynora no longer says whose payment this is.')}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Not their payment"
+            accessibilityState={{ disabled: busy }}
+            hitSlop={8}
+            style={[styles.undo, busy && styles.disabled]}
+          >
+            <Text style={[typography.labelS, { color: c.primary }]}>Not their payment</Text>
+          </Pressable>
+          </>)}
+        </View>
+      ) : null}
+      {picking ? (
+        <WhosePicker txnId={t.id} disabled={busy} onPick={pick} onClose={() => setPicking(false)} />
+      ) : (
       <View>
+        {canChoose && !chosen ? (
+          <Pressable
+            onPress={() => { setSaved(null); setFailed(null); setPicking(true); }}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Whose payment is this?"
+            accessibilityState={{ disabled: busy }}
+            style={[styles.action, { borderBottomColor: c.border }, busy && styles.disabled]}
+          >
+            <Ionicons name="person-add-outline" size={20} color={c.ink} style={styles.actionIcon} />
+            <Text style={[styles.actionLabel, { color: c.ink }]}>Whose payment is this?</Text>
+            <Ionicons name="chevron-forward" size={18} color={c.muted} />
+          </Pressable>
+        ) : null}
         {actions.map(({ label, icon, go }) => (
           <Pressable
             key={label}
@@ -210,6 +279,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           </Pressable>
         ))}
       </View>
+      )}
       {unclear ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{unclear}</Text> : null}
       {sharedLine ? <Text style={[typography.bodyS, styles.status, { color: c.mutedInk }]}>{sharedLine}</Text> : null}
       {saved ? <Text style={[typography.bodyS, styles.status, { color: c.successInk }]}>{saved}</Text> : null}

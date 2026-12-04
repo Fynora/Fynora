@@ -37,7 +37,7 @@ The Privacy Policy quotes this register, so a change to a rule here must change 
 | Uploaded file of a failed import | Retry without re-upload | Until the account is deleted | Account purge | Privacy Policy, Data Retention; no sweep | | **Yes**: proposed N days |
 | Import job rows (file name) | Import history | Until the account is deleted, including after the statement is deleted | Account purge | #2428 "Not in this PR" | | **Yes** |
 | Saved statement passwords | Refresh a locked PDF | Until withdrawn, or the statement or account is deleted | `StatementPasswordService` | code | | |
-| Upload attempt records (`statement_analysis_sessions`) | Find and fix import problems | Kept with no time limit. On account deletion the link, file name and reason text are removed. | Account purge (anonymise) | `StatementAnalysisSessionRepository.anonymizeByUserId` | | **Yes** |
+| Upload attempt records (`statement_analysis_sessions`) | Find and fix import problems | Kept with no time limit. On account deletion the link, file name, reason text, file hash and the column headings read from it (V348) are removed. | Account purge (anonymise) | `StatementAnalysisSessionRepository.anonymizeByUserId` | | **Yes** |
 
 ## AI
 

@@ -140,7 +140,7 @@ class AiInsightMonthSheetBuilderTest {
     void noPayeeOrPersonNameAppearsInModelJson() {
         given(List.of(mover("Friend K rent", "12000", "9000", 33.3)), Map.of("Friend K rent", 3));
         when(peopleService.people(userId)).thenReturn(List.of(
-                new PeopleDtos.PersonDto("vpa:flatmate.a", "Friend K", new BigDecimal("4000"), LocalDate.parse("2026-08-01"), false)));
+                new PeopleDtos.PersonDto("vpa:flatmate.a", "Friend K", new BigDecimal("4000"), LocalDate.parse("2026-08-01"), false, null)));
         givenRows(List.of(
                 LookAtRowDto.amountChanged("vpa:flatmate.a", "Rent", new BigDecimal("649"), "2026-09-12", "vpa:flatmate.a|2026-09-12"),
                 LookAtRowDto.runningHigh("Friend K rent", new BigDecimal("12000"), new BigDecimal("9000"), "2026-09",
@@ -163,10 +163,10 @@ class AiInsightMonthSheetBuilderTest {
     void familyBalancesAreLeftOut() {
         given(List.of(), Map.of());
         when(peopleService.people(userId)).thenReturn(List.of(
-                new PeopleDtos.PersonDto("vpa:flatmate.a", "Flatmate A", new BigDecimal("4000"), LocalDate.parse("2026-08-01"), false),
-                new PeopleDtos.PersonDto("vpa:parent.p", "Parent P", new BigDecimal("50000"), LocalDate.parse("2026-08-01"), true),
-                new PeopleDtos.PersonDto("vpa:friend.k", "Friend K", new BigDecimal("-1500"), LocalDate.parse("2026-08-01"), false),
-                new PeopleDtos.PersonDto("vpa:sibling.s", "Sibling S", new BigDecimal("-9000"), LocalDate.parse("2026-08-01"), true)));
+                new PeopleDtos.PersonDto("vpa:flatmate.a", "Flatmate A", new BigDecimal("4000"), LocalDate.parse("2026-08-01"), false, null),
+                new PeopleDtos.PersonDto("vpa:parent.p", "Parent P", new BigDecimal("50000"), LocalDate.parse("2026-08-01"), true, null),
+                new PeopleDtos.PersonDto("vpa:friend.k", "Friend K", new BigDecimal("-1500"), LocalDate.parse("2026-08-01"), false, null),
+                new PeopleDtos.PersonDto("vpa:sibling.s", "Sibling S", new BigDecimal("-9000"), LocalDate.parse("2026-08-01"), true, null)));
 
         FactSheet sheet = builder.build(userId, "2026-09").orElseThrow();
 

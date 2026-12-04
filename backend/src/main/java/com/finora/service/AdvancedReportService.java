@@ -64,6 +64,14 @@ import java.util.stream.Collectors;
  */
 @Service
 public class AdvancedReportService {
+    /** People Part 8: the names the user gave people; setter-injected so hand-built instances keep working. */
+    private com.finora.people.PersonNames personNames;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPersonNames(com.finora.people.PersonNames personNames) {
+        this.personNames = personNames;
+    }
+
 
     static final int TOP_ROWS = 8;
     static final int MAX_INSIGHTS = 5;
@@ -405,6 +413,7 @@ public class AdvancedReportService {
         BigDecimal attributed = ranked.stream().map(amounts::get).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal topFive = ranked.stream().limit(5).map(amounts::get).reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
         List<AdvancedMerchant> rows = ranked.stream().limit(TOP_ROWS).map(id -> {
             BigDecimal amount = amounts.get(id);
             BigDecimal prev = reliable ? previous.getOrDefault(id, BigDecimal.ZERO) : null;
@@ -416,7 +425,9 @@ public class AdvancedReportService {
                                 && t.getReconciliationStatus() != Transaction.ReconciliationStatus.INVESTMENT_TRANSFER)
                         .map(refunds::reportableAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
             }
-            String name = MerchantNames.forDisplay(storedNames.getOrDefault(id, "Unknown"),
+            // People Part 8: a merchant whose payments all went to one person the user renamed shows that name.
+            String given = com.finora.people.PersonNames.givenName(byMerchant.get(id), givenNames);
+            String name = given != null ? given : MerchantNames.forDisplay(storedNames.getOrDefault(id, "Unknown"),
                     byMerchant.get(id).stream().map(Transaction::getDescription).toList());
             boolean anyPerson = byMerchant.get(id).stream().anyMatch(t -> t.getCounterpartyType() == CounterpartyType.PERSON);
             return new AdvancedMerchant(id, name,
