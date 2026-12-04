@@ -86,4 +86,25 @@ describe('OptionPickerModal', () => {
       expect(screen.queryByText('✓')).toBeNull();
     });
   });
+  it('lists grouped options under their group names, and selects any of them', () => {
+    const onSelect = jest.fn();
+    render(
+      <OptionPickerModal
+        visible
+        title="Who is Sample Cook to you?"
+        options={['None']}
+        groups={[{ title: 'Family', options: ['Spouse', 'Parent'] }, { title: 'Service', options: ['Cook'] }]}
+        selected="Cook"
+        onSelect={onSelect}
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(screen.getByRole('header', { name: 'Family' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Service' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'None' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cook' }).props.accessibilityState).toEqual({ selected: true });
+    fireEvent.press(screen.getByRole('button', { name: 'Parent' }));
+    expect(onSelect).toHaveBeenCalledWith('Parent');
+  });
 });

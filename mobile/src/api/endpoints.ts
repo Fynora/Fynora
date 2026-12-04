@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import type { DiscardReason } from '../lib/discardReasons';
+import type { Relationship } from '../lib/relationships';
 import * as Sharing from 'expo-sharing';
 import { api, rawApi, type ApiEnvelope } from './client';
 import type { components } from './generated-types';
@@ -1402,6 +1403,20 @@ export interface PersonBalance {
   owedToUser: number;
   since: string | null;
   family: boolean;
+  /** Who they are to the user (relationships spec §4); null with none. An older server leaves it out. */
+  relationship?: Relationship | null;
+}
+/** One save of a tag: how many payments it filed, and the id Undo names it by (null when it filed none). */
+export interface RelationshipSaved {
+  filed: number;
+  undoId: string | null;
+}
+/** What a tag would do: its category (null for a tag that files nothing), the payments it would file,
+ *  and the ones the user set by hand, which stay as they are. */
+export interface RelationshipPreview {
+  categoryName: string | null;
+  willFile: number;
+  keptAsSet: number;
 }
 export type LoanDirection = 'LENT' | 'PAID_BACK' | 'BORROWED' | 'REPAID' | 'CASH_SETTLED' | 'LET_GO';
 export interface PersonTimelineItem {
@@ -1582,8 +1597,22 @@ export const peopleApi = {
     api.get<PaymentPeople>(`/people/transactions/${txnId}`).then((r) => r.data),
   person: (personKey: string) =>
     api.get<PersonDetail>('/people/person', { params: { key: personKey } }).then((r) => r.data),
-  setFamily: (personKey: string, family: boolean) =>
-    api.put<void>('/people/person/settings', { personKey, family }).then(() => undefined),
+  /** Who they are to the user (relationships spec §5); null clears the tag. A service tag also files
+   *  their past money-out payments; {@code undoId} names this save for Undo, null when it filed none. */
+  setRelationship: (personKey: string, relationship: Relationship | null) =>
+    api.put<RelationshipSaved>('/people/person/settings',
+      relationship ? { personKey, relationship } : { personKey, clearRelationship: true }).then((r) => r.data),
+  /** What saving this tag would file, for the confirm (spec §5.1). Saves nothing. */
+  relationshipPreview: (personKey: string, relationship: Relationship) =>
+    api.get<RelationshipPreview>('/people/person/relationship-preview', { params: { key: personKey, relationship } })
+      .then((r) => r.data),
+  /** Undo of one save of a tag: puts back the tag before it and the payments it filed. Does nothing once
+   *  the tag has changed again since that save. */
+  undoRelationship: (undo: { personKey: string; undoId: string | null; relationship: Relationship; previousRelationship: Relationship | null }) =>
+    api.post<{ restored: number }>('/people/person/relationship-undo', undo).then((r) => r.data),
+  /** The person a payment was with, and what they are called now. Refused when its payee is not one person. */
+  personOf: (txnId: string) =>
+    api.get<PersonRef>(`/people/of-transaction/${txnId}`).then((r) => r.data),
   /** People spec Part 8: the name to call them; null (or blank) goes back to the bank's name. */
   renamePerson: (personKey: string, displayName: string | null) =>
     api.put<PersonRef>('/people/person/name', { personKey, displayName }).then((r) => r.data),

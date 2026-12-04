@@ -70,6 +70,9 @@ jest.mock('../api/endpoints', () => ({
     billShares: jest.fn().mockResolvedValue([]),
     paymentPeople: jest.fn().mockRejectedValue(new Error('404')),
     link: jest.fn(), suggestions: jest.fn().mockResolvedValue({ items: [], expected: [] }), addEntry: jest.fn(),
+    // The tag question (relationships spec §5.6): no one person unless a test says so.
+    personOf: jest.fn().mockRejectedValue(new Error('not one payee')), person: jest.fn(),
+    setRelationship: jest.fn().mockResolvedValue({ filed: 0, undoId: null }),
   },
 }));
 
@@ -862,6 +865,28 @@ describe('correcting a category from the ledger', () => {
     await act(async () => { buttons.find((b) => b.text === 'Only this one')!.onPress!(); });
 
     await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-1', 'Travel', 'ONLY_THIS'));
+    alertSpy.mockRestore();
+  });
+
+  it('asks whether a tagged person still is what the tag says; No takes the tag off and changes all', async () => {
+    const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
+    transactions.search.mockResolvedValue(page([txn()]) as never);
+    transactions.updateCategory.mockResolvedValue({} as never);
+    taggedCook();
+
+    renderScreen();
+    fireEvent.press(await screen.findByText('Grocery run'));
+    fireEvent.press(await screen.findByTestId('category-button-t-1'));
+    fireEvent.press(await screen.findByText('Travel'));
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
+      'Is Sample Cook still your Cook?', expect.anything(), expect.anything(), expect.anything()));
+    expect(peopleApi.personOf).toHaveBeenCalledWith('t-1');
+    const buttons = alertSpy.mock.calls[0][2]!;
+    await act(async () => { buttons.find((b) => b.text === 'No')!.onPress!(); });
+
+    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-1', 'Travel', 'SIMILAR'));
+    expect(peopleApi.setRelationship).toHaveBeenCalledWith('vpa:sample.cook', null);
     alertSpy.mockRestore();
   });
 
@@ -2874,3 +2899,12 @@ describe('LedgerScreen summary card follows the filters', () => {
     await waitFor(() => expect(totalsRequests()).toBeGreaterThan(before));
   });
 });
+
+/** Their person, tagged Cook: a tag that files their payments into Household help. Invented names. */
+function taggedCook() {
+  (peopleApi.personOf as jest.Mock).mockResolvedValueOnce({ personKey: 'vpa:sample.cook', label: 'Sample Cook' });
+  (peopleApi.person as jest.Mock).mockResolvedValueOnce({
+    personKey: 'vpa:sample.cook', label: 'Sample Cook', owedToUser: 0, since: null, family: false, timeline: [], rules: [],
+    relationship: 'COOK',
+  });
+}

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { payeeJoinsApi, peopleApi, type PersonDetail } from '../api/endpoints';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
+import { dismissCurrentAppAlert, getCurrentAppAlert } from '../lib/appAlert';
 import { PersonScreen } from './PersonScreen';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
@@ -13,7 +14,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../api/endpoints', () => ({
   peopleApi: {
-    person: jest.fn(), setFamily: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn(),
+    person: jest.fn(), setRelationship: jest.fn(), relationshipPreview: jest.fn(), undoRelationship: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn(),
     preferences: jest.fn(), setOwnUpiId: jest.fn(),
   },
   // Payee joins (2026-12-01): not offered here; PayeeJoinPicker.test.tsx covers it.
@@ -27,7 +28,9 @@ jest.mock('../lib/invalidateFinancialData', () => ({
 jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
 
 const person = peopleApi.person as jest.Mock;
-const setFamily = peopleApi.setFamily as jest.Mock;
+const setRelationship = peopleApi.setRelationship as jest.Mock;
+const relationshipPreview = peopleApi.relationshipPreview as jest.Mock;
+const undoRelationship = peopleApi.undoRelationship as jest.Mock;
 const removeSplitRule = peopleApi.removeSplitRule as jest.Mock;
 const deleteEntry = peopleApi.deleteEntry as jest.Mock;
 const settle = peopleApi.settle as jest.Mock;
@@ -57,7 +60,9 @@ function show(personKey = 'vpa:friend.k') {
 
 beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
-  setFamily.mockReset().mockResolvedValue(undefined);
+  setRelationship.mockReset().mockResolvedValue({ filed: 0, undoId: null });
+  relationshipPreview.mockReset().mockResolvedValue({ categoryName: 'Household help', willFile: 7, keptAsSet: 2 });
+  undoRelationship.mockReset().mockResolvedValue({ restored: 1 });
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
@@ -116,13 +121,6 @@ describe('PersonScreen', () => {
     expect(await screen.findByText('Rent shares, every month')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Remove the Rent rule' }));
     await waitFor(() => expect(removeSplitRule).toHaveBeenCalledWith('r1'));
-    await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalled());
-  });
-
-  it('marks them family, which stops loan questions about them', async () => {
-    show();
-    fireEvent(await screen.findByLabelText('Family'), 'valueChange', true);
-    await waitFor(() => expect(setFamily).toHaveBeenCalledWith('vpa:friend.k', true));
     await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalled());
   });
 
@@ -451,3 +449,189 @@ describe('PersonScreen, payee joins', () => {
 });
 });
 
+
+describe('PersonScreen, who they are to you', () => {
+  const picker = () => screen.findByRole('button', { name: 'Who is Friend K to you?' });
+  const shown = async () => (await picker()).props.accessibilityValue?.text;
+  const undoButton = () => screen.findByRole('button', { name: /^Undo$/ });
+
+  async function choose(label: string) {
+    fireEvent.press(await picker());
+    fireEvent.press(await screen.findByTestId(`option-${label}`));
+  }
+
+  /** The confirm "File them" asks, once the preview has come back. */
+  async function confirmShown() {
+    await waitFor(() => expect(getCurrentAppAlert()).toBeDefined());
+    return getCurrentAppAlert()!;
+  }
+
+  function press(text: string) {
+    const alert = getCurrentAppAlert()!;
+    const button = alert.buttons.find((b) => b.text === text)!;
+    dismissCurrentAppAlert();
+    button.onPress?.();
+  }
+
+  afterEach(() => {
+    while (getCurrentAppAlert()) dismissCurrentAppAlert();
+  });
+
+  it('shows the tag they have, and what it does', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COOK' }));
+    show();
+    expect(await shown()).toBe('Cook');
+    expect(screen.getByText('Payments to Friend K file as Household help.')).toBeTruthy();
+  });
+
+  it('shows Relative for someone marked family before tags', async () => {
+    person.mockResolvedValue(detail({ family: true }));
+    show();
+    expect(await shown()).toBe('Relative');
+    expect(screen.getByText('Money with family is never asked about as a loan.')).toBeTruthy();
+  });
+
+  it('shows None for someone with no tag', async () => {
+    show();
+    expect(await shown()).toBe('None');
+  });
+
+  it('lists the tags in their groups', async () => {
+    show();
+    fireEvent.press(await picker());
+    for (const group of ['Family', 'Shared money', 'Service', 'Other']) {
+      expect(await screen.findByRole('header', { name: group })).toBeTruthy();
+    }
+    expect(screen.getByTestId('option-None')).toBeTruthy();
+    expect(screen.getByTestId('option-Dhobi')).toBeTruthy();
+  });
+
+  it('asks before a service tag files their payments, then saves it and offers Undo', async () => {
+    setRelationship.mockResolvedValue({ filed: 7, undoId: 'u1' });
+    show();
+    await choose('Cook');
+    await waitFor(() => expect(relationshipPreview).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    const confirm = await confirmShown();
+    expect(confirm.title).toBe('File 7 payments to Friend K as Household help?');
+    expect(confirm.message).toBe('2 you set yourself stay as they are.');
+    expect(confirm.buttons.map((b) => b.text)).toEqual(['Cancel', 'File them']);
+    expect(setRelationship).not.toHaveBeenCalled();
+
+    press('File them');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(invalidateFinancialData).toHaveBeenCalled();
+
+    fireEvent.press(await undoButton());
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: 'u1', relationship: 'COOK', previousRelationship: null,
+    }));
+    expect(await screen.findByText('Undone.')).toBeTruthy();
+  });
+
+  it('names one payment as one, and leaves out the line about payments set by hand when there are none', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Rent', willFile: 1, keptAsSet: 0 });
+    show();
+    await choose('Landlord');
+    const confirm = await confirmShown();
+    expect(confirm.title).toBe('File 1 payment to Friend K as Rent?');
+    expect(confirm.message).toBeUndefined();
+  });
+
+  it('saves a service tag straight away when it has nothing to file', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Household help', willFile: 0, keptAsSet: 1 });
+    show();
+    await choose('Maid');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'MAID'));
+    expect(getCurrentAppAlert()).toBeUndefined();
+  });
+
+  it('saves nothing when the confirm is cancelled, and shows the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Cook');
+    await confirmShown();
+    press('Cancel');
+    expect(setRelationship).not.toHaveBeenCalled();
+    expect(await shown()).toBe('Friend');
+  });
+
+  it('saves a family tag without asking, and Undo puts back the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Spouse');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    expect(relationshipPreview).not.toHaveBeenCalled();
+    expect(getCurrentAppAlert()).toBeUndefined();
+    expect(await shown()).toBe('Spouse');
+    fireEvent.press(await undoButton());
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: null, relationship: 'SPOUSE', previousRelationship: 'FRIEND',
+    }));
+  });
+
+  it('clears the tag with None, and Undo saves the tag they had again', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    show();
+    await choose('None');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', null));
+    fireEvent.press(await undoButton());
+    await waitFor(() => expect(setRelationship).toHaveBeenLastCalledWith('vpa:friend.k', 'COLLEAGUE'));
+    expect(undoRelationship).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the tag they have is picked again', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COOK' }));
+    show();
+    await choose('Cook');
+    expect(relationshipPreview).not.toHaveBeenCalled();
+    expect(setRelationship).not.toHaveBeenCalled();
+  });
+
+  it('says so when Undo finds the tag changed since, instead of claiming it undid it', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Spouse');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    // Changed on another device since: the server's Undo does nothing.
+    undoRelationship.mockResolvedValue({ restored: 0 });
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    fireEvent.press(await undoButton());
+    expect(await screen.findByText('Nothing to undo: who they are was changed since.')).toBeTruthy();
+    expect(screen.queryByText('Undone.')).toBeNull();
+  });
+
+  it('keeps the Undo of a save when the next tag is cancelled', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await choose('Spouse');
+    await undoButton();
+    await choose('Cook');
+    await confirmShown();
+    press('Cancel');
+    expect(await undoButton()).toBeTruthy();
+  });
+
+  it('says nothing more for a shared-money tag', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FLATMATE' }));
+    show();
+    expect(await shown()).toBe('Flatmate');
+    expect(screen.queryByText(/file as|never asked about/)).toBeNull();
+  });
+
+  it('keeps the page and says so when saving fails', async () => {
+    setRelationship.mockRejectedValue(new Error('offline'));
+    show();
+    await choose('Spouse');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(screen.queryByRole('button', { name: /^Undo$/ })).toBeNull();
+  });
+
+  it('says so when the preview cannot be read, and saves nothing', async () => {
+    relationshipPreview.mockRejectedValue(new Error('offline'));
+    show();
+    await choose('Cook');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(setRelationship).not.toHaveBeenCalled();
+  });
+});
