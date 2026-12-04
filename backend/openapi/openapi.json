@@ -6824,6 +6824,76 @@
                 }
             }
         },
+        "/api/v1/admin/stuck-customers/{id}/resend-request": {
+            "get": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "resendPreview",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseResendPreview"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "admin-stuck-customer-controller"
+                ],
+                "operationId": "requestResend",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResendRequestBody"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseResendSent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/stuck-customers/{id}/handled": {
             "post": {
                 "tags": [
@@ -24583,6 +24653,61 @@
                     }
                 }
             },
+            "ResendRequestBody": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    },
+                    "markHandled": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApiResponseResendSent": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ResendSent"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ResendSent": {
+                "type": "object",
+                "properties": {
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "requestedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "markedHandled": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "ApiResponseAppliedCorrection": {
                 "type": "object",
                 "properties": {
@@ -34470,6 +34595,90 @@
                         "type": "boolean"
                     },
                     "detectedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastAskedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "ApiResponseResendPreview": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ResendPreview"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ResendEmailContent": {
+                "type": "object",
+                "properties": {
+                    "subject": {
+                        "type": "string"
+                    },
+                    "greeting": {
+                        "type": "string"
+                    },
+                    "intro": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "after": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "signOff": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ResendPreview": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "$ref": "#/components/schemas/ResendEmailContent"
+                    },
+                    "blocked": {
+                        "type": "string",
+                        "enum": [
+                            "NOT_REACHABLE",
+                            "EMAILS_OFF",
+                            "RECENTLY_ASKED"
+                        ]
+                    },
+                    "lastAskedAt": {
                         "type": "string",
                         "format": "date-time"
                     }

@@ -103,10 +103,12 @@ public class StuckCustomerService {
      * @param layout          its layout fingerprint; null when no table was located
      * @param newAccount      the account was at most a day old at the first failure
      * @param detectedAt      when the episode opened (the alert's time)
+     * @param lastAskedAt     when an admin last asked this customer to resend this file
+     *                        ({@link StuckCustomerResendService}), or null
      */
     public record StuckCustomer(UUID id, Instant firstFailedAt, Instant lastFailedAt, long attempts,
                                 String lastReference, String lastFailureCode, String layout,
-                                boolean newAccount, Instant detectedAt) {}
+                                boolean newAccount, Instant detectedAt, Instant lastAskedAt) {}
 
     /** What the alert says about an episode that has just opened. */
     record Opened(long attempts, Instant firstFailedAt, Instant lastFailedAt, String lastFailureCode,
@@ -191,7 +193,9 @@ public class StuckCustomerService {
                 SELECT e.id, e.first_failed_at, e.detected_at,
                        (u.created_at >= e.first_failed_at - CAST(? AS INTERVAL)) AS new_account,
                        stats.attempts, last.reference, last.created_at AS last_at, last.failure_code,
-                       last.layout_fingerprint
+                       last.layout_fingerprint,
+                       (SELECT max(r.requested_at) FROM import_resend_requests r
+                         WHERE r.user_id = e.user_id AND r.content_hash = e.content_hash) AS last_asked_at
                 FROM stuck_customer_episodes e
                 JOIN users u ON u.id = e.user_id
                 CROSS JOIN LATERAL (
@@ -221,7 +225,8 @@ public class StuckCustomerService {
                         rs.getString("failure_code"),
                         rs.getString("layout_fingerprint"),
                         rs.getBoolean("new_account"),
-                        rs.getObject("detected_at", OffsetDateTime.class).toInstant()),
+                        rs.getObject("detected_at", OffsetDateTime.class).toInstant(),
+                        lastAsked(rs.getObject("last_asked_at", OffsetDateTime.class))),
                 NEW_ACCOUNT.toHours() + " hours", LIST_LIMIT);
     }
 
@@ -243,10 +248,16 @@ public class StuckCustomerService {
         return true;
     }
 
-    /** Account deletion: the customer's episodes go (users are anonymized, not deleted). */
+    /** Account deletion: the customer's episodes and resend requests go (users are anonymized, not
+     *  deleted). The requests first: their episode link would only be set to null. */
     @Transactional
     public int forgetUser(UUID userId) {
-        return jdbc.update("DELETE FROM stuck_customer_episodes WHERE user_id = ?", userId);
+        int requests = jdbc.update("DELETE FROM import_resend_requests WHERE user_id = ?", userId);
+        return requests + jdbc.update("DELETE FROM stuck_customer_episodes WHERE user_id = ?", userId);
+    }
+
+    private static Instant lastAsked(OffsetDateTime at) {
+        return at == null ? null : at.toInstant();
     }
 
     /**
