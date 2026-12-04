@@ -123,7 +123,8 @@ public class AdminAnalysisService {
                 diagnostics = ParseDiagnostics.of(
                         sections.stream().mapToInt(section -> section.rows().size()).sum(),
                         result.documentContext().unanchoredReasons())
-                        .withIdentity(DocumentIdentity.ofSections(sections));
+                        .withIdentity(DocumentIdentity.ofSections(sections))
+                        .withTableHeaders(result.documentContext().headerNames());
                 // Mirrors ImportService exactly, now including the filter above: since P-002 Fix 1,
                 // this also means asking the zero-extraction question of the WHOLE document rather
                 // than only of documents that located a single section. The old gate here carried
@@ -143,7 +144,8 @@ public class AdminAnalysisService {
             fingerprint = result.documentContext().buildFingerprint();
             diagnostics = ParseDiagnostics.of(result.response().rows().size(),
                     result.documentContext().unanchoredReasons())
-                    .withIdentity(DocumentIdentity.of(result.response().detectedAccount()));
+                    .withIdentity(DocumentIdentity.of(result.response().detectedAccount()))
+                    .withTableHeaders(result.documentContext().headerNames());
             ExtractionCheck.rejectIfNothingWasExtracted(result.response(), result.documentContext());
             return required(analysisRecorder.recordParsed(adminUserId,
                     StatementAnalysisSession.Source.ADMIN_ANALYSIS, fileName, format, content.length,

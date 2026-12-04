@@ -181,10 +181,15 @@ class Verdicts(unittest.TestCase):
             self.assertIn(f"STALE ALLOWLIST ENTRY: {ghsa}", out)
 
     def test_a_mobile_entry_does_not_excuse_a_backend_advisory(self):
-        mobile_only = next(a.ghsa for a in cda.ACCEPTED if a.apps == {"mobile"})
-        code, out = run_main([("org.springframework", "spring-webmvc", "6.2.19"), ("x", "y", "1")],
-                             fake_osv({"org.springframework:spring-webmvc": ACCEPTED_BACKEND,
-                                       "x:y": [mobile_only]}))
+        # A made-up mobile-only entry, so the test holds whether or not the real list has one.
+        mobile_only = "GHSA-mobile-only"
+        entry = cda.Accepted(mobile_only, {"mobile"}, "summary", "why", "revisit")
+        with mock.patch.object(cda, "ACCEPTED", cda.ACCEPTED + [entry]), \
+                mock.patch.dict(cda.ACCEPTED_BY_GHSA, {mobile_only: entry}):
+            code, out = run_main([("org.springframework", "spring-webmvc", "6.2.19"),
+                                  ("x", "y", "1")],
+                                 fake_osv({"org.springframework:spring-webmvc": ACCEPTED_BACKEND,
+                                           "x:y": [mobile_only]}))
         self.assertEqual(code, 1)
         self.assertIn(f"NEW       high     {mobile_only}", out)
 

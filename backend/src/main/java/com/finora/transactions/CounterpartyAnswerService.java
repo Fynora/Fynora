@@ -41,6 +41,16 @@ public class CounterpartyAnswerService {
     private final UserCounterpartyAnswerRepository answerRepository;
     private final com.finora.service.ReconciliationService reconciliationService;
 
+    /** Payee joins; setter-injected so the services built by hand need no change. Unset reads none. */
+    private com.finora.people.PayeeJoinReader joinReader;
+    private com.finora.repository.PayeeJoinRepository joinRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoins(com.finora.people.PayeeJoinReader joinReader, com.finora.repository.PayeeJoinRepository joinRepository) {
+        this.joinReader = joinReader;
+        this.joinRepository = joinRepository;
+    }
+
     public CounterpartyAnswerService(TransactionRepository transactionRepository, AccountRepository accountRepository,
                                      UserCounterpartyAnswerRepository answerRepository,
                                      com.finora.service.ReconciliationService reconciliationService) {
@@ -62,8 +72,17 @@ public class CounterpartyAnswerService {
         boolean onePayee = CounterpartyIdentity.identifiesOnePayee(key);
         int changed;
         if (onePayee) {
-            answerRepository.upsert(userId, key, type.name());
-            changed = transactionRepository.stampCounterpartyAnswer(userId, key, type, liveAccountIds, now);
+            // A joined payee is answered for every spelling, and the answer given while joining gives
+            // way (payee joins design, section 8); undoing the join leaves this answer on each.
+            java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(key);
+            for (String k : keys) answerRepository.upsert(userId, k, type.name());
+            if (joinRepository != null && keys.size() > 1) {
+                joinRepository.clearWhoType(userId, keys);
+                if (joinReader != null) joinReader.evict(userId);
+            }
+            changed = keys.size() > 1
+                    ? transactionRepository.stampCounterpartyAnswerOnKeys(userId, keys, type, liveAccountIds, now)
+                    : transactionRepository.stampCounterpartyAnswer(userId, key, type, liveAccountIds, now);
         } else {
             changed = transactionRepository.stampCounterpartyAnswerOnRow(userId, row.getId(), type, now);
         }
@@ -81,8 +100,14 @@ public class CounterpartyAnswerService {
         String key = row.getCounterpartyKey();
         List<Transaction> affected;
         if (CounterpartyIdentity.identifiesOnePayee(key)) {
-            answerRepository.deleteByUserIdAndCounterpartyKey(userId, key);
-            affected = transactionRepository.findByUserIdAndCounterpartyKey(userId, key).stream()
+            // Every spelling of a joined payee goes back to the automatic answer together.
+            java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(key);
+            for (String k : keys) answerRepository.deleteByUserIdAndCounterpartyKey(userId, k);
+            if (joinRepository != null && keys.size() > 1) {
+                joinRepository.clearWhoType(userId, keys);
+                if (joinReader != null) joinReader.evict(userId);
+            }
+            affected = transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys).stream()
                     .filter(t -> liveAccountIds.contains(t.getAccountId()))
                     .filter(Transaction::isCounterpartyTypeSetByCustomer)
                     .toList();

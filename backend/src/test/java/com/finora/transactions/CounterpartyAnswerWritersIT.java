@@ -152,6 +152,27 @@ class CounterpartyAnswerWritersIT extends AbstractIntegrationTest {
         assertThat(edited.isCounterpartyTypeSetByCustomer()).isTrue();
     }
 
+    /** Between a key-rule change and the sweep, a stored key is the old rule's. An edit that leaves
+     *  the narration alone must not re-key the row without carrying what the customer said. */
+    @Test
+    void savingAnEditWithTheSameNarrationKeepsTheCustomersAnswer() {
+        Owner o = newOwner();
+        String narration = "UPI-SUNIL VERMA-sampleuser@ybl-REF77";
+        TransactionDto created = transactionService.create(o.userId(), new TransactionDto.CreateRequest(
+                o.accountId(), "Other", LocalDate.of(2026, 8, 5), narration, new BigDecimal("80.00"), "EXPENSE", List.of()));
+        jdbcTemplate.update("""
+                UPDATE transactions SET counterparty_key = 'name:old sunil', counterparty_type = 'GOVERNMENT',
+                       counterparty_type_set_by_customer = true, counterparty_classifier_version = 1 WHERE id = ?""", created.id());
+
+        transactionService.update(o.userId(), created.id(),
+                new TransactionDto.UpdateRequest(null, narration, null, null, null, null, null, null));
+
+        Transaction row = transactionRepository.findById(created.id()).orElseThrow();
+        assertThat(row.getCounterpartyType()).isEqualTo(CounterpartyType.GOVERNMENT);
+        assertThat(row.isCounterpartyTypeSetByCustomer()).isTrue();
+        assertThat(row.getCounterpartyKey()).isEqualTo("name:old sunil");
+    }
+
     @Test
     void editingTheNarrationOffAFlaggedKeyClearsTheFlag() {
         Owner o = newOwner();

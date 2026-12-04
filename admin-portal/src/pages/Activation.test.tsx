@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -132,8 +132,18 @@ function renderPage(permissions: string[] = ['PLATFORM_ANALYTICS_VIEW']) {
 
 describe('Activation', () => {
   beforeEach(() => {
+    // The page opens on the last 90 days, so the clock is fixed. The range tests below pick
+    // 1 September as the new start; on 30 November that is already the default start, the input
+    // does not change, and nothing refetches (scheduled CI, 2026-11-30). Local time, because the
+    // range is in the admin's own calendar days.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 1, 12));
     vi.mocked(adminActivationApi.report).mockReset().mockResolvedValue(report());
     vi.mocked(adminPlatformAnalyticsApi.spendingTracking).mockReset().mockResolvedValue(NO_TRACKING_ANSWERS);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   // Moved here from Platform Analytics, beside the same answers broken down by step.
@@ -321,11 +331,37 @@ describe('Activation', () => {
   it('rangeChangeRefetches', async () => {
     renderPage();
     await screen.findByRole('table', { name: 'Steps reached by signup week' });
-    const firstCall = vi.mocked(adminActivationApi.report).mock.calls[0];
+    expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-08-03', '2026-11-01');
 
     fireEvent.change(screen.getByLabelText('Answers from'), { target: { value: '2026-09-01' } });
 
-    await waitFor(() => expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-09-01', firstCall[1]));
+    await waitFor(() => expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-09-01', '2026-11-01'));
+  });
+
+  it('asks for the new end date when the end changes', async () => {
+    renderPage();
+    await screen.findByRole('table', { name: 'Steps reached by signup week' });
+
+    fireEvent.change(screen.getByLabelText('Answers to'), { target: { value: '2026-10-15' } });
+
+    await waitFor(() => expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-08-03', '2026-10-15'));
+    expect(screen.getByLabelText('Answers to')).toHaveValue('2026-10-15');
+  });
+
+  // The default range is the admin's own calendar days: at 20:00 UTC it is already tomorrow in India.
+  it("ends the default range on the admin's own day, not UTC's", async () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'Asia/Kolkata';
+    try {
+      vi.setSystemTime(new Date('2026-11-01T20:00:00Z'));
+      renderPage();
+      await screen.findByRole('table', { name: 'Steps reached by signup week' });
+
+      expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-08-04', '2026-11-02');
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 
   // A new range refetches the whole report; the page must not drop to "Loading…" while it does.
@@ -350,6 +386,51 @@ describe('Activation', () => {
 
     expect(adminActivationApi.report).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('Answers from')).not.toHaveValue('2999-01-01');
+  });
+
+  it('ignores an end date before the start date', async () => {
+    renderPage();
+    await screen.findByRole('table', { name: 'Steps reached by signup week' });
+
+    fireEvent.change(screen.getByLabelText('Answers to'), { target: { value: '2020-01-01' } });
+
+    expect(adminActivationApi.report).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Answers to')).toHaveValue('2026-11-01');
+  });
+
+  it('accepts a one-day range', async () => {
+    renderPage();
+    await screen.findByRole('table', { name: 'Steps reached by signup week' });
+
+    fireEvent.change(screen.getByLabelText('Answers from'), { target: { value: '2026-11-01' } });
+
+    await waitFor(() => expect(adminActivationApi.report).toHaveBeenLastCalledWith('2026-11-01', '2026-11-01'));
+  });
+
+  // Clearing a date would ask for an empty one; the page keeps the range it had.
+  it.each(['Answers from', 'Answers to'])('keeps the range when "%s" is cleared', async (label) => {
+    renderPage();
+    await screen.findByRole('table', { name: 'Steps reached by signup week' });
+
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '' } });
+
+    expect(adminActivationApi.report).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Answers from')).toHaveValue('2026-08-03');
+    expect(screen.getByLabelText('Answers to')).toHaveValue('2026-11-01');
+  });
+
+  // The report on screen is this range's own, just not its newest copy, so it is not "that range".
+  it('says the report could not be refreshed when a reload of the same range fails', async () => {
+    renderPage();
+    await screen.findByRole('table', { name: 'Steps reached by signup week' });
+    fireEvent.change(screen.getByLabelText('Answers from'), { target: { value: '2026-09-01' } });
+    await waitFor(() => expect(adminActivationApi.report).toHaveBeenCalledTimes(2));
+    vi.mocked(adminActivationApi.report).mockRejectedValue(new Error('down'));
+
+    fireEvent.change(screen.getByLabelText('Answers from'), { target: { value: '2026-08-03' } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh this report. It may be out of date.');
+    expect(screen.getByRole('table', { name: 'Steps reached by signup week' })).toBeInTheDocument();
   });
 
   it('says when a new range fails, rather than passing the old numbers off as the new range', async () => {
@@ -697,6 +778,20 @@ describe('Activation', () => {
 
       await waitFor(() => expect(adminActivationApi.removeMarker).toHaveBeenCalledWith(3));
       await waitFor(() => expect(adminActivationApi.report).toHaveBeenCalledTimes(3));
+    });
+
+    it('says the report could not be refreshed when the reload after adding a marker fails', async () => {
+      vi.mocked(adminActivationApi.report).mockResolvedValueOnce(report({ releaseMarkers: [] }));
+      vi.mocked(adminActivationApi.report).mockRejectedValue(new Error('down'));
+      vi.mocked(adminActivationApi.addMarker).mockResolvedValue({ id: 9, date: '2026-10-25', label: 'New' });
+      renderPage(['PLATFORM_ANALYTICS_VIEW', 'SYSTEM_SETTINGS']);
+      const form = await screen.findByRole('form', { name: 'Add a release marker' });
+
+      fireEvent.change(within(form).getByLabelText('Date it went live'), { target: { value: '2026-10-25' } });
+      fireEvent.change(within(form).getByLabelText('Label'), { target: { value: 'New' } });
+      fireEvent.click(within(form).getByRole('button', { name: 'Add marker' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh this report. It may be out of date.');
     });
 
     it("shows the server's reason when a marker cannot be added", async () => {

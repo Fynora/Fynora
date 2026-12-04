@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/transactions/{txnId}/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleChoosePerson"];
+        post?: never;
+        delete: operations["peopleClearPerson"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/preferences": {
         parameters: {
             query?: never;
@@ -109,6 +125,22 @@ export interface paths {
         };
         get?: never;
         put: operations["peoplePersonSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/person/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleRenamePerson"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1156,6 +1188,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/shares/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleLinkShares"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/settle": {
         parameters: {
             query?: never;
@@ -1172,6 +1220,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/person/relationship-undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleRelationshipUndo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/entries": {
         parameters: {
             query?: never;
@@ -1182,6 +1246,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["peopleAddEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payees/joins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payeeJoins"];
+        put?: never;
+        post: operations["payeeJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payees/joins/{id}/undo-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payeeJoinUndoPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payees/joins/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payeeJoinPreview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2510,6 +2622,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancelPaidSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stuck-customers/{id}/resend-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resendPreview"];
+        put?: never;
+        post: operations["requestResend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stuck-customers/{id}/handled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markHandled"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4324,6 +4468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/transactions/{txnId}/whose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleWhoseCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/suggestions": {
         parameters: {
             query?: never;
@@ -4372,6 +4532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/person/relationship-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleRelationshipPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/of-transaction/{txnId}": {
         parameters: {
             query?: never;
@@ -4412,6 +4588,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["peopleBillShares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payees/joins/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payeeJoinCandidates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5508,6 +5700,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stuck-customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_25"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/stats/signup-sources": {
         parameters: {
             query?: never;
@@ -5611,7 +5819,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_25"];
+        get: operations["list_26"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5707,7 +5915,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_26"];
+        get: operations["list_27"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5867,7 +6075,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_27"];
+        get: operations["list_28"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6267,7 +6475,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_28"];
+        get: operations["list_29"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6331,7 +6539,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_29"];
+        get: operations["list_30"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6379,7 +6587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_30"];
+        get: operations["list_31"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6411,7 +6619,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_31"];
+        get: operations["list_32"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6443,7 +6651,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_32"];
+        get: operations["list_33"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6571,7 +6779,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_33"];
+        get: operations["list_34"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6852,6 +7060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payees/joins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["payeeJoinUndo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/google/gmail/connection": {
         parameters: {
             query?: never;
@@ -7068,6 +7292,8 @@ export interface components {
             balanceAfter?: number;
             cardInstalment?: boolean;
             logoDomain?: string;
+            personName?: string;
+            canChoosePerson?: boolean;
         };
         SetChoiceRequest: {
             /** Format: uuid */
@@ -7129,6 +7355,47 @@ export interface components {
             /** @enum {string} */
             type?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
         };
+        ChoosePersonRequest: {
+            personKey?: string;
+            newName?: string;
+        };
+        ApiResponsePaymentPeopleDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PaymentPeopleDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        EntryDto: {
+            /** Format: uuid */
+            id?: string;
+            personKey?: string;
+            /** Format: uuid */
+            txnId?: string;
+            /** @enum {string} */
+            direction?: "LENT" | "PAID_BACK" | "BORROWED" | "REPAID" | "CASH_SETTLED" | "LET_GO";
+            amount?: number;
+            /** Format: uuid */
+            lentEntryId?: string;
+        };
+        PaymentPeopleDto: {
+            trackable?: boolean;
+            person?: components["schemas"]["PersonRefDto"];
+            answer?: components["schemas"]["EntryDto"];
+            shared?: number;
+            owedToUser?: number;
+            canChoosePerson?: boolean;
+            personChosen?: boolean;
+        };
+        PersonRefDto: {
+            personKey?: string;
+            label?: string;
+        };
         PreferencesRequest: {
             ownUpiId?: string;
         };
@@ -7150,11 +7417,36 @@ export interface components {
         PersonSettingsRequest: {
             personKey: string;
             family?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            clearRelationship?: boolean;
         };
-        ApiResponseVoid: {
+        ApiResponsePersonSettingsResponse: {
             success?: boolean;
             message?: string;
-            data?: unknown;
+            data?: components["schemas"]["PersonSettingsResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PersonSettingsResponse: {
+            /** Format: int32 */
+            filed?: number;
+            /** Format: uuid */
+            undoId?: string;
+        };
+        PersonNameRequest: {
+            personKey: string;
+            displayName?: string;
+        };
+        ApiResponsePersonRefDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PersonRefDto"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -7456,6 +7748,18 @@ export interface components {
             planCode: string;
             reason: string;
         };
+        ApiResponseVoid: {
+            success?: boolean;
+            message?: string;
+            data?: unknown;
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         UpdatePlatformSettingsRequest: {
             registrationsEnabled?: boolean;
             /** Format: int32 */
@@ -7668,6 +7972,10 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        LayoutHeaders: {
+            names?: string[];
+            unrecognised?: string[];
+        };
         RegistryEntry: {
             fingerprint?: string;
             name?: string;
@@ -7702,11 +8010,40 @@ export interface components {
             /** Format: date-time */
             profileVersionChangedAt?: string;
             reviewCopy?: components["schemas"]["ReviewCopy"];
+            headers?: components["schemas"]["LayoutHeaders"];
+            uploads?: components["schemas"]["UploadSummary"];
         };
         ReviewCopy: {
             available?: boolean;
             refusal?: string;
             reference?: string;
+        };
+        UploadSummary: {
+            /** Format: date-time */
+            since?: string;
+            /** Format: int64 */
+            uploads?: number;
+            /** Format: int64 */
+            failed?: number;
+            /** Format: int64 */
+            fromDeletedAccounts?: number;
+            /** Format: int64 */
+            customers?: number;
+            /** Format: int64 */
+            files?: number;
+            /** Format: int64 */
+            newAccounts?: number;
+            /** Format: int64 */
+            importedSince?: number;
+            /** Format: date-time */
+            firstUpload?: string;
+            /** Format: date-time */
+            lastUpload?: string;
+            /** Format: int64 */
+            offersMade?: number;
+            /** Format: int64 */
+            offersTaken?: number;
+            offerClients?: string[];
         };
         UpdateFeatureFlagRequest: {
             enabled?: boolean;
@@ -8697,10 +9034,52 @@ export interface components {
             amount?: number;
             fromRule?: boolean;
         };
+        LinkSharesRequest: {
+            /** Format: uuid */
+            billId: string;
+            creditIds: string[];
+        };
+        ApiResponseListShareDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ShareDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         SettleRequest: {
             personKey: string;
             /** @enum {string} */
             how: "CASH" | "LET_GO";
+        };
+        RelationshipUndoRequest: {
+            personKey: string;
+            /** Format: uuid */
+            undoId?: string;
+            /** @enum {string} */
+            relationship: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            /** @enum {string} */
+            previousRelationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+        };
+        ApiResponseRelationshipUndoDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["RelationshipUndoDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        RelationshipUndoDto: {
+            /** Format: int32 */
+            restored?: number;
         };
         EntryRequest: {
             /** Format: uuid */
@@ -8724,17 +9103,81 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        EntryDto: {
+        JoinRequest: {
+            /** Format: uuid */
+            txnId: string;
+            /** Format: uuid */
+            mainTxnId?: string;
+            /** @enum {string} */
+            whoType?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
+            mainKey?: string;
+        };
+        ApiResponseJoinDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["JoinDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        JoinDto: {
             /** Format: uuid */
             id?: string;
-            personKey?: string;
+            alreadyJoined?: boolean;
+        };
+        ApiResponseJoinUndoPreview: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["JoinUndoPreview"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        JoinBalance: {
+            label?: string;
+            owedToUser?: number;
+        };
+        JoinUndoPreview: {
+            balancesAfter?: components["schemas"]["JoinBalance"][];
+            balanceNow?: number;
+            notes?: string[];
+        };
+        JoinPreviewRequest: {
             /** Format: uuid */
-            txnId?: string;
+            txnId: string;
+            /** Format: uuid */
+            mainTxnId?: string;
+            mainKey?: string;
+        };
+        ApiResponseJoinPreview: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["JoinPreview"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        JoinPreview: {
+            /** Format: int32 */
+            payments?: number;
+            askWho?: boolean;
             /** @enum {string} */
-            direction?: "LENT" | "PAID_BACK" | "BORROWED" | "REPAID" | "CASH_SETTLED" | "LET_GO";
-            amount?: number;
-            /** Format: uuid */
-            lentEntryId?: string;
+            suggestedType?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
+            notes?: string[];
+            balancesNow?: components["schemas"]["JoinBalance"][];
+            balanceJoined?: number;
         };
         SpendingTrackingRequest: {
             method?: string;
@@ -9731,6 +10174,29 @@ export interface components {
             duplicateOfTicketId?: string;
             duplicateOfTicketNumber?: string;
         };
+        ResendRequestBody: {
+            reason?: string;
+            markHandled?: boolean;
+        };
+        ApiResponseResendSent: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ResendSent"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ResendSent: {
+            /** Format: uuid */
+            requestId?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            markedHandled?: boolean;
+        };
         ApiResponseAppliedCorrection: {
             success?: boolean;
             message?: string;
@@ -10196,6 +10662,8 @@ export interface components {
             reviewOfferClient?: string;
             /** Format: date-time */
             reviewOfferAcceptedAt?: string;
+            tableHeaders?: string[];
+            unrecognisedHeaders?: string[];
         };
         ApiResponseAnalysisDetail: {
             success?: boolean;
@@ -11603,11 +12071,13 @@ export interface components {
             /** Format: date */
             since?: string;
             family?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
-        ApiResponsePaymentPeopleDto: {
+        ApiResponseListWhoseCandidate: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["PaymentPeopleDto"];
+            data?: components["schemas"]["WhoseCandidate"][];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -11616,16 +12086,12 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        PaymentPeopleDto: {
-            trackable?: boolean;
-            person?: components["schemas"]["PersonRefDto"];
-            answer?: components["schemas"]["EntryDto"];
-            shared?: number;
-            owedToUser?: number;
-        };
-        PersonRefDto: {
+        WhoseCandidate: {
             personKey?: string;
             label?: string;
+            /** Format: date */
+            latest?: string;
+            typed?: boolean;
         };
         ApiResponsePeopleSuggestionsResult: {
             success?: boolean;
@@ -11710,6 +12176,14 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        OpenItemDto: {
+            /** Format: date */
+            date?: string;
+            left?: number;
+            original?: number;
+            kind?: string;
+            note?: string;
+        };
         PersonDetailDto: {
             personKey?: string;
             label?: string;
@@ -11719,6 +12193,12 @@ export interface components {
             family?: boolean;
             timeline?: components["schemas"]["TimelineItem"][];
             rules?: components["schemas"]["SplitRuleDto"][];
+            bankLabel?: string;
+            /** Format: uuid */
+            paymentTxnId?: string;
+            openItems?: components["schemas"]["OpenItemDto"][];
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
         TimelineItem: {
             /** Format: date */
@@ -11730,10 +12210,10 @@ export interface components {
             /** Format: uuid */
             entryId?: string;
         };
-        ApiResponsePersonRefDto: {
+        ApiResponseRelationshipPreviewDto: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["PersonRefDto"];
+            data?: components["schemas"]["RelationshipPreviewDto"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -11741,6 +12221,13 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        RelationshipPreviewDto: {
+            categoryName?: string;
+            /** Format: int32 */
+            willFile?: number;
+            /** Format: int32 */
+            keptAsSet?: number;
         };
         ApiResponseListLinkableDto: {
             success?: boolean;
@@ -11759,10 +12246,10 @@ export interface components {
             id?: string;
             remaining?: number;
         };
-        ApiResponseListShareDto: {
+        ApiResponseJoinsView: {
             success?: boolean;
             message?: string;
-            data?: components["schemas"]["ShareDto"][];
+            data?: components["schemas"]["JoinsView"];
             /** Format: date-time */
             timestamp?: string;
             errorCode?: string;
@@ -11770,6 +12257,40 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        JoinedPayee: {
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+            /** Format: int32 */
+            payments?: number;
+        };
+        JoinsView: {
+            joinsOffered?: boolean;
+            canJoin?: boolean;
+            joined?: components["schemas"]["JoinedPayee"][];
+        };
+        ApiResponseListJoinCandidate: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["JoinCandidate"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        JoinCandidate: {
+            /** Format: uuid */
+            anchorTxnId?: string;
+            label?: string;
+            /** Format: int32 */
+            payments?: number;
+            /** Format: date */
+            latest?: string;
+            mainKey?: string;
         };
         ApiResponseChecklistResponse: {
             success?: boolean;
@@ -13465,6 +13986,63 @@ export interface components {
             /** Format: int64 */
             pausedCount?: number;
         };
+        ApiResponseListStuckCustomer: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["StuckCustomer"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        StuckCustomer: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            firstFailedAt?: string;
+            /** Format: date-time */
+            lastFailedAt?: string;
+            /** Format: int64 */
+            attempts?: number;
+            lastReference?: string;
+            lastFailureCode?: string;
+            layout?: string;
+            newAccount?: boolean;
+            /** Format: date-time */
+            detectedAt?: string;
+            /** Format: date-time */
+            lastAskedAt?: string;
+        };
+        ApiResponseResendPreview: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ResendPreview"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ResendEmailContent: {
+            subject?: string;
+            greeting?: string;
+            intro?: string[];
+            steps?: string[];
+            after?: string[];
+            signOff?: string;
+        };
+        ResendPreview: {
+            email?: components["schemas"]["ResendEmailContent"];
+            /** @enum {string} */
+            blocked?: "NOT_REACHABLE" | "EMAIL_UNVERIFIED" | "EMAILS_OFF" | "RECENTLY_ASKED";
+            /** Format: date-time */
+            lastAskedAt?: string;
+        };
         ApiResponseListSignupSourceCountDto: {
             success?: boolean;
             message?: string;
@@ -14431,6 +15009,15 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        Attempt: {
+            reference?: string;
+            outcome?: string;
+            failureCode?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            imported?: boolean;
+            current?: boolean;
+        };
         Completion: {
             /** Format: uuid */
             statementImportId?: string;
@@ -14479,6 +15066,7 @@ export interface components {
             verification?: components["schemas"]["Finding"][];
             learning?: components["schemas"]["Learning"];
             completion?: components["schemas"]["Completion"];
+            sameFile?: components["schemas"]["SameFile"];
         };
         Job: {
             status?: string;
@@ -14514,6 +15102,11 @@ export interface components {
             attemptCount?: number;
             /** Format: date-time */
             createdAt?: string;
+        };
+        SameFile: {
+            /** Format: int64 */
+            uploads?: number;
+            attempts?: components["schemas"]["Attempt"][];
         };
         Stage: {
             stage?: string;
@@ -16249,6 +16842,54 @@ export interface operations {
             };
         };
     };
+    peopleChoosePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoosePersonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePaymentPeopleDto"];
+                };
+            };
+        };
+    };
+    peopleClearPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePaymentPeopleDto"];
+                };
+            };
+        };
+    };
     peoplePreferences: {
         parameters: {
             query?: never;
@@ -16312,7 +16953,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseVoid"];
+                    "*/*": components["schemas"]["ApiResponsePersonSettingsResponse"];
+                };
+            };
+        };
+    };
+    peopleRenamePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonNameRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePersonRefDto"];
                 };
             };
         };
@@ -17684,6 +18349,7 @@ export interface operations {
                 sortDir?: string;
                 after?: string;
                 payeeOf?: string;
+                personOf?: string;
             };
             header?: never;
             path?: never;
@@ -18380,6 +19046,30 @@ export interface operations {
             };
         };
     };
+    peopleLinkShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkSharesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListShareDto"];
+                };
+            };
+        };
+    };
     peopleSettle: {
         parameters: {
             query?: never;
@@ -18404,6 +19094,30 @@ export interface operations {
             };
         };
     };
+    peopleRelationshipUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelationshipUndoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRelationshipUndoDto"];
+                };
+            };
+        };
+    };
     peopleAddEntry: {
         parameters: {
             query?: never;
@@ -18424,6 +19138,98 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseEntryDto"];
+                };
+            };
+        };
+    };
+    payeeJoins: {
+        parameters: {
+            query: {
+                txnId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseJoinsView"];
+                };
+            };
+        };
+    };
+    payeeJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseJoinDto"];
+                };
+            };
+        };
+    };
+    payeeJoinUndoPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseJoinUndoPreview"];
+                };
+            };
+        };
+    };
+    payeeJoinPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseJoinPreview"];
                 };
             };
         };
@@ -20711,6 +21517,76 @@ export interface operations {
             header?: never;
             path: {
                 userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    resendPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseResendPreview"];
+                };
+            };
+        };
+    };
+    requestResend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseResendSent"];
+                };
+            };
+        };
+    };
+    markHandled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };
@@ -23762,6 +24638,30 @@ export interface operations {
             };
         };
     };
+    peopleWhoseCandidates: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                txnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListWhoseCandidate"];
+                };
+            };
+        };
+    };
     peopleSuggestions: {
         parameters: {
             query?: {
@@ -23822,6 +24722,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePersonDetailDto"];
+                };
+            };
+        };
+    };
+    peopleRelationshipPreview: {
+        parameters: {
+            query: {
+                key: string;
+                relationship: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseRelationshipPreviewDto"];
                 };
             };
         };
@@ -23888,6 +24811,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListShareDto"];
+                };
+            };
+        };
+    };
+    payeeJoinCandidates: {
+        parameters: {
+            query: {
+                txnId: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListJoinCandidate"];
                 };
             };
         };
@@ -25380,6 +26326,26 @@ export interface operations {
             };
         };
     };
+    list_25: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListStuckCustomer"];
+                };
+            };
+        };
+    };
     signupSources: {
         parameters: {
             query?: never;
@@ -25512,7 +26478,7 @@ export interface operations {
             };
         };
     };
-    list_25: {
+    list_26: {
         parameters: {
             query?: {
                 page?: number;
@@ -25645,7 +26611,7 @@ export interface operations {
             };
         };
     };
-    list_26: {
+    list_27: {
         parameters: {
             query?: {
                 status?: string;
@@ -25868,7 +26834,7 @@ export interface operations {
             };
         };
     };
-    list_27: {
+    list_28: {
         parameters: {
             query?: {
                 status?: string;
@@ -26403,7 +27369,7 @@ export interface operations {
             };
         };
     };
-    list_28: {
+    list_29: {
         parameters: {
             query?: {
                 page?: number;
@@ -26496,7 +27462,7 @@ export interface operations {
             };
         };
     };
-    list_29: {
+    list_30: {
         parameters: {
             query?: {
                 page?: number;
@@ -26561,7 +27527,7 @@ export interface operations {
             };
         };
     };
-    list_30: {
+    list_31: {
         parameters: {
             query?: {
                 type?: "BUG" | "FEATURE_REQUEST" | "IMPROVEMENT" | "GENERAL";
@@ -26608,7 +27574,7 @@ export interface operations {
             };
         };
     };
-    list_31: {
+    list_32: {
         parameters: {
             query?: never;
             header?: never;
@@ -26648,7 +27614,7 @@ export interface operations {
             };
         };
     };
-    list_32: {
+    list_33: {
         parameters: {
             query?: never;
             header?: never;
@@ -26814,7 +27780,7 @@ export interface operations {
             };
         };
     };
-    list_33: {
+    list_34: {
         parameters: {
             query?: never;
             header?: never;
@@ -27188,6 +28154,28 @@ export interface operations {
         };
     };
     peopleDeleteEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    payeeJoinUndo: {
         parameters: {
             query?: never;
             header?: never;

@@ -39,6 +39,14 @@ public class AiInsightRowSheetBuilder {
         this.insightsService = insightsService;
     }
 
+    /** Payee joins; setter-injected so the unit tests that build this by hand need no change. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     /** Empty when {@code category} is not a mover in {@code month}, or its usual month holds fewer
      *  than 2 months (then "Why?" is not offered at all, §4.3). */
     public Optional<FactSheet> build(UUID userId, String month, String category) {
@@ -59,10 +67,12 @@ public class AiInsightRowSheetBuilder {
         List<Transaction> thisMonth = new ArrayList<>();
         List<Transaction> usual = new ArrayList<>();
         Set<String> usualKeys = new HashSet<>();
+        // A payee under another spelling the user joined to it is not new (payee joins, section 6).
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         for (Transaction t : basis.moverTxns()) {
             if (!basis.categoryOf(t).equals(category)) continue;
             String m = YearMonth.from(t.getTxnDate()).toString();
-            if (usualMonths.contains(m) && t.getCounterpartyKey() != null) usualKeys.add(t.getCounterpartyKey());
+            if (usualMonths.contains(m) && t.getCounterpartyKey() != null) usualKeys.add(joins.mainOf(t.getCounterpartyKey()));
             if (basis.refunds().spendAmount(t).signum() <= 0) continue; // a payment, not a refund
             if (m.equals(current)) thisMonth.add(t);
             else if (usualMonths.contains(m)) usual.add(t);
@@ -115,9 +125,9 @@ public class AiInsightRowSheetBuilder {
         List<Transaction> fromNewPayees = thisMonth.stream()
                 .filter(t -> t.getCounterpartyKey() != null
                         && CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())
-                        && !usualKeys.contains(t.getCounterpartyKey()))
+                        && !usualKeys.contains(joins.mainOf(t.getCounterpartyKey())))
                 .toList();
-        long newPayees = fromNewPayees.stream().map(Transaction::getCounterpartyKey).distinct().count();
+        long newPayees = fromNewPayees.stream().map(t -> joins.mainOf(t.getCounterpartyKey())).distinct().count();
         if (newPayees > 0) {
             facts.add(AiInsightFacts.fact(id, "new_payees_count", Period.THIS_MONTH, Unit.COUNT,
                     BigDecimal.valueOf(newPayees), "new payee"));

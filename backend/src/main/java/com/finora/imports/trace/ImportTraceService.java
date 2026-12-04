@@ -80,6 +80,9 @@ public class ImportTraceService {
      */
     private static final int OUTSTANDING_LEARNING_LIMIT = 50;
 
+    /** The most attempts at one file a trace lists; the count still covers them all. */
+    static final int SAME_FILE_LIMIT = 20;
+
     private final StatementAnalysisSessionRepository analysisRepository;
     private final StatementAnalysisReportService analysisReportService;
     private final ImportVerificationFindingRepository verificationRepository;
@@ -168,7 +171,26 @@ public class ImportTraceService {
                 stages,
                 verification,
                 learning(sessionId, statementImport),
-                completion(statementImport, sessionId, analysis));
+                completion(statementImport, sessionId, analysis),
+                sameFile(analysis));
+    }
+
+    /** The account's other uploads of this file; see {@link ImportTraceDto.SameFile}. */
+    private ImportTraceDto.SameFile sameFile(StatementAnalysisSession analysis) {
+        if (analysis == null || analysis.getUserId() == null || analysis.getContentHash() == null) return null;
+        long uploads = analysisRepository.countByUserIdAndContentHashAndSource(
+                analysis.getUserId(), analysis.getContentHash(), analysis.getSource());
+        List<StatementAnalysisSession> newest = analysisRepository.findByUserIdAndContentHashAndSourceOrderByCreatedAtDesc(
+                analysis.getUserId(), analysis.getContentHash(), analysis.getSource(),
+                org.springframework.data.domain.PageRequest.of(0, SAME_FILE_LIMIT));
+        List<ImportTraceDto.Attempt> attempts = new java.util.ArrayList<>();
+        for (int i = newest.size() - 1; i >= 0; i--) {
+            StatementAnalysisSession a = newest.get(i);
+            attempts.add(new ImportTraceDto.Attempt(a.getReference(), a.getOutcome().name(), a.getFailureCode(),
+                    a.getCreatedAt(), a.getConfirmedAt() != null || a.getLatestMonthImportedAt() != null,
+                    a.getId().equals(analysis.getId())));
+        }
+        return new ImportTraceDto.SameFile(Math.max(uploads, attempts.size()), List.copyOf(attempts));
     }
 
     /**

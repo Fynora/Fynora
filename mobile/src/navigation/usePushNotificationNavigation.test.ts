@@ -42,7 +42,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('PASSWORD_CHANGED'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
   });
 
   it('navigates to Settings for a NEW_SIGN_IN tap, where the password and device list are', async () => {
@@ -53,7 +53,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('NEW_SIGN_IN'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
   });
 
   it('navigates to Settings for a SIGN_IN_CODE_PAUSED tap', async () => {
@@ -64,7 +64,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('SIGN_IN_CODE_PAUSED'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
   });
 
   // A customer on 2026-11-09 was sent to Statements by this notification and found nothing to
@@ -78,7 +78,7 @@ describe('usePushNotificationNavigation', () => {
     messaging.__emitOpened(readyMessage('IMPORT_STATEMENT_READY'));
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('Import');
-    expect(navigationRef.navigate).not.toHaveBeenCalledWith('More', { screen: 'Statements' });
+    expect(navigationRef.navigate).not.toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
   it('navigates to Statements for IMPORT_STATEMENT_HELD', async () => {
@@ -89,7 +89,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('IMPORT_STATEMENT_HELD'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
   it('navigates to Statements for IMPORT_STATEMENT_RESOLVED', async () => {
@@ -100,7 +100,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('IMPORT_STATEMENT_RESOLVED'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
   it('navigates to Statements for IMPORT_STATEMENT_REJECTED', async () => {
@@ -111,7 +111,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('IMPORT_STATEMENT_REJECTED'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
   it('navigates to the Import tab for IMPORT_STATEMENT_CONFIRM_REMINDER, where unfinished imports are confirmed', async () => {
@@ -146,7 +146,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('STATEMENT_REFRESH_AVAILABLE'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
   it('navigates to Statements for STATEMENT_CORRECTED_BY_SUPPORT, where the corrected statement is', async () => {
@@ -157,7 +157,7 @@ describe('usePushNotificationNavigation', () => {
 
     messaging.__emitOpened(readyMessage('STATEMENT_CORRECTED_BY_SUPPORT'));
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
   it('does nothing for a type this app does not know how to route', async () => {
@@ -208,7 +208,7 @@ describe('usePushNotificationNavigation', () => {
 
     rerender({ ready: true });
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
   });
 
   // Bug fix: this used to stash unconditionally regardless of signedIn, relying only on the
@@ -301,7 +301,7 @@ describe('usePushNotificationNavigation', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
   });
 
   it('never throws when messaging is unavailable (e.g. no native Firebase app registered)', async () => {
@@ -327,6 +327,6 @@ describe('usePushNotificationNavigation', () => {
     navReady = true;
     result.current.onNavigationReady();
 
-    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings' });
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Settings', initial: false });
   });
 });

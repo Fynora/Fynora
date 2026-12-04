@@ -44,6 +44,8 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
                     NotificationType.IMPORT_STATEMENT_RESOLVED, NotificationType.IMPORT_STATEMENT_REJECTED,
                     NotificationType.IMPORT_STATEMENT_CONFIRM_REMINDER,
                     NotificationType.IMPORT_STATEMENT_OPENED_FOR_FIX,
+                    // Our team asks the customer to send a statement again; a reply should reach a person.
+                    NotificationType.IMPORT_RESEND_REQUESTED,
                     // Our team closed the customer's ticket as a duplicate and invites a reply if it was not one.
                     NotificationType.SUPPORT_TICKET_DUPLICATE,
                     // Our team applied a statement correction for the user; a reply should reach a person.
@@ -129,6 +131,8 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
             case IMPORT_STATEMENT_REJECTED -> emailProvider.sendStatementRejectedEmail(to);
             case IMPORT_STATEMENT_CONFIRM_REMINDER -> emailProvider.sendStatementConfirmReminderEmail(
                     to, waitingCount(params));
+            case IMPORT_RESEND_REQUESTED -> emailProvider.sendResendRequestEmail(
+                    to, params.get("firstName"), java.time.LocalDate.parse(params.get("failedOn")));
             case SUPPORT_TICKET_RECEIVED -> emailProvider.sendSupportTicketReceivedEmail(
                     to, params.get("ticketNumber"), params.get("ticketId"));
             case SUPPORT_TICKET_RESOLVED, SUPPORT_TICKET_CLOSED -> emailProvider.sendSupportTicketFinishedEmail(

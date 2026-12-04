@@ -814,7 +814,12 @@ function ActivationContent() {
       {isLoading && <p className="text-sm text-muted">Loading…</p>}
       {isError && !data && <p role="alert" className="text-sm text-danger">The activation report could not be loaded.</p>}
       {isError && data && (
-        <p role="alert" className="text-sm text-danger">Could not load that range. Showing the previous report.</p>
+        <p role="alert" className="text-sm text-danger">
+          {/* `fetched` survives a failed reload of its own range; only a new range leaves it empty. */}
+          {fetched
+            ? 'Could not refresh this report. It may be out of date.'
+            : 'Could not load that range. Showing the previous report.'}
+        </p>
       )}
 
       {data && (

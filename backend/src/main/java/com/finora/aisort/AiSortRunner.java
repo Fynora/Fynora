@@ -142,6 +142,13 @@ public class AiSortRunner {
         return consent && guard.categorizationOffered() ? AiSortRun.RunStatus.STOPPED_LIMIT : AiSortRun.RunStatus.STOPPED_AI_OFF;
     }
 
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     private PayeeOutcome sortOne(UUID runId, UUID userId, AiSortService.SortablePayee payee) {
         try {
             PayeeOutcome outcome = tx.execute(s -> fileWithAiAnswer(userId, payee));
@@ -171,8 +178,10 @@ public class AiSortRunner {
         Set<UUID> importRowIds = new HashSet<>();
         payee.importRows().forEach(t -> importRowIds.add(t.getId()));
         int sorted = 0;
-        for (Transaction t : transactions.findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn(
-                userId, payee.counterpartyKey(), Transaction.Type.EXPENSE, live)) {
+        // Every spelling joined to this payee takes the answer (payee joins design, section 6).
+        Set<String> keys = com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(payee.counterpartyKey());
+        for (Transaction t : transactions.findByUserIdAndCounterpartyKeyInAndTxnTypeAndAccountIdIn(
+                userId, keys, Transaction.Type.EXPENSE, live)) {
             // A row the customer answered (in Quick sort, or by hand) while the run was going keeps
             // their answer.
             if (!t.isNeedsCategoryReview() || t.isCategoryManuallySet()) continue;
