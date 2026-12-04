@@ -65,8 +65,29 @@ public final class ImportTraceDto {
             List<Stage> stages,
             List<Finding> verification,
             Learning learning,
-            Completion completion
+            Completion completion,
+            SameFile sameFile
     ) {}
+
+    /**
+     * Every upload of the same file (same content hash) by the same account, so repeated attempts
+     * read as one group rather than as separate traces. Null when it cannot be told: no evidence row,
+     * an older row without a hash, or an account deleted since (both are cleared then).
+     *
+     * @param uploads  how many there are, this one included; 1 means this was the only attempt
+     * @param attempts the newest of them, at most {@code ImportTraceService.SAME_FILE_LIMIT}, oldest
+     *                 first. References only: no file name, user id or anything from the statement.
+     */
+    public record SameFile(long uploads, List<Attempt> attempts) {}
+
+    /**
+     * @param imported true when the evidence row records a confirm (V327) or a latest-month import
+     *                 (V328); false means none was recorded, which on a row older than those columns
+     *                 does not prove it was not imported
+     * @param current  the upload this trace is about
+     */
+    public record Attempt(String reference, String outcome, String failureCode, Instant createdAt,
+                          boolean imported, boolean current) {}
 
     /**
      * The queue row, minus everything that identifies a person.

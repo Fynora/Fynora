@@ -97,7 +97,14 @@ public class StatementAnalysisReportService {
              *  before 2026-10-04 lack the offer, so this is what says whether it could be seen. */
             String reviewOfferClient,
             /** V343: the same file was then queued with its password kept. Null otherwise. */
-            Instant reviewOfferAcceptedAt
+            Instant reviewOfferAcceptedAt,
+            /** V348: the column headers of the table(s) the reader located, in reading order -- the
+             *  names the fingerprint is hashed from. Empty when no table was located, on rows before
+             *  V348, and after the account was deleted. */
+            List<String> tableHeaders,
+            /** Those of {@code tableHeaders} no column hint recognises, as they are named there.
+             *  Worked out when read, so it follows today's hint lists. */
+            List<String> unrecognisedHeaders
     ) {}
 
     /**
@@ -321,6 +328,7 @@ public class StatementAnalysisReportService {
 
     private AnalysisView toView(StatementAnalysisSession session) {
         Map<String, Integer> reasons = readHistogram(session);
+        List<String> headers = readHeaders(session);
         int unanchored = 0;
         for (int count : reasons.values()) unanchored += count;
         return new AnalysisView(
@@ -341,7 +349,49 @@ public class StatementAnalysisReportService {
                 session.getStatementType(),
                 session.getReviewOfferedAt(),
                 session.getReviewOfferClient(),
-                session.getReviewOfferAcceptedAt());
+                session.getReviewOfferAcceptedAt(),
+                headers,
+                unrecognised(headers));
+    }
+
+    /** A layout's column headers, and those no column hint recognises. */
+    public record LayoutHeaders(List<String> names, List<String> unrecognised) {}
+
+    /**
+     * The column headers of a layout, from its newest upload that recorded them; null when none has
+     * (every upload predates V348, or their accounts were deleted). The fingerprint is hashed from
+     * the header set, so every upload of it read the same names.
+     */
+    @Transactional(readOnly = true)
+    public LayoutHeaders headersOfLayout(String fingerprint) {
+        if (fingerprint == null) return null;
+        return repository.findFirstByLayoutFingerprintAndTableHeadersJsonIsNotNullOrderByCreatedAtDesc(fingerprint)
+                .map(this::readHeaders)
+                .filter(names -> !names.isEmpty())
+                .map(names -> new LayoutHeaders(names, unrecognised(names)))
+                .orElse(null);
+    }
+
+    /** Unreadable JSON degrades this one field, as {@link #readHistogram} does. */
+    private List<String> readHeaders(StatementAnalysisSession session) {
+        String json = session.getTableHeadersJson();
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            List<String> parsed = objectMapper.readValue(json, new TypeReference<>() {});
+            return parsed == null ? List.of() : parsed.stream().filter(java.util.Objects::nonNull).toList();
+        } catch (Exception e) {
+            log.warn("Unreadable table headers on analysis {}: {}", session.getReference(), e.getMessage());
+            return List.of();
+        }
+    }
+
+    /** The headers no column hint recognises, by the same test DocumentContext.buildMetadata uses. */
+    static List<String> unrecognised(List<String> headers) {
+        if (headers.isEmpty()) return List.of();
+        java.util.Set<String> recognised = com.finora.imports.TransactionNormalizer.recognizedColumnNames();
+        return headers.stream()
+                .filter(h -> !recognised.contains(com.finora.imports.CsvParser.normalizeHeaderCell(h)))
+                .toList();
     }
 
     /**

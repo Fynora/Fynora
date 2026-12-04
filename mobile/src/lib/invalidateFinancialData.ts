@@ -54,6 +54,8 @@ export const FINANCIAL_QUERY_KEYS = [
   'needs-review-by-counterparty',
   // "Tell us who": the month's unknown payees, which any counterparty answer changes.
   'quick-sort-who',
+  // Payee joins: which payees read as one person, and the balances that follow.
+  'payee-joins',
   // Unfinished (staged, not yet confirmed) imports. Confirming one consumes it, so the "continue a
   // previous import" list on the Import screen is stale the moment an import lands -- and that list
   // is on a DIFFERENT step than the confirm that empties it, which is exactly the case this

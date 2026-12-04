@@ -117,7 +117,8 @@ class TransactionServiceTest {
                 statementImportRepository, categorizationService, reconciliationService, recurringService,
                 auditService, auditLogRepository, bankManagementService, userRepository, smsProvider, transactionGroupingService,
                 reconciliationMetrics, transactionGraphService, sharedCorpusService, userMerchantCategoryResolutionService,
-                mock(com.finora.observability.QuickSortMetrics.class), globalRuleOverrides);
+                mock(com.finora.observability.QuickSortMetrics.class), globalRuleOverrides,
+                mock(com.finora.repository.PersonRelationshipFilingRepository.class));
 
         dummyCategory = new Category();
         ReflectionTestUtils.setField(dummyCategory, "id", UUID.randomUUID());
@@ -2137,7 +2138,7 @@ class TransactionServiceTest {
     @Test
     void search_withAKeywordMatchingABankName_resolvesAndPassesThatBanksIdToTheRepository() {
         Page<Transaction> emptyPage = new PageImpl<>(List.of());
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null,
@@ -2147,7 +2148,7 @@ class TransactionServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> bankIdsCaptor = ArgumentCaptor.forClass(List.class);
         verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                bankIdsCaptor.capture(), any(), any(), any(), any(), any(), any(Pageable.class));
+                bankIdsCaptor.capture(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
 
         assertThat(bankIdsCaptor.getValue()).containsExactly("PNB");
     }
@@ -2158,7 +2159,7 @@ class TransactionServiceTest {
         // TransactionService always passes a non-empty placeholder instead (see its own
         // NO_BANK_MATCH_SENTINEL comment) so the repository never has to reason about that case.
         Page<Transaction> emptyPage = new PageImpl<>(List.of());
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null,
@@ -2168,7 +2169,7 @@ class TransactionServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> bankIdsCaptor = ArgumentCaptor.forClass(List.class);
         verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                bankIdsCaptor.capture(), any(), any(), any(), any(), any(), any(Pageable.class));
+                bankIdsCaptor.capture(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
 
         assertThat(bankIdsCaptor.getValue()).isNotEmpty();
         assertThat(bankIdsCaptor.getValue()).doesNotContain("PNB", "SBI", "HDFC");
@@ -2194,7 +2195,7 @@ class TransactionServiceTest {
         when(categoryRepository.findByUserId(userId)).thenReturn(List.of(dummyCategory, groceries));
 
         Page<Transaction> emptyPage = new PageImpl<>(List.of());
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null,
@@ -2204,7 +2205,7 @@ class TransactionServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<UUID>> categoryIdsCaptor = ArgumentCaptor.forClass(List.class);
         verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                categoryIdsCaptor.capture(), any(), any(), any(), any(), any(Pageable.class));
+                categoryIdsCaptor.capture(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
 
         assertThat(categoryIdsCaptor.getValue()).containsExactly(groceries.getId());
     }
@@ -2218,7 +2219,7 @@ class TransactionServiceTest {
         when(categoryRepository.findByUserId(userId)).thenReturn(List.of(dummyCategory));
 
         Page<Transaction> emptyPage = new PageImpl<>(List.of());
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(emptyPage);
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null,
@@ -2228,7 +2229,7 @@ class TransactionServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<UUID>> categoryIdsCaptor = ArgumentCaptor.forClass(List.class);
         verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                categoryIdsCaptor.capture(), any(), any(), any(), any(), any(Pageable.class));
+                categoryIdsCaptor.capture(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
 
         assertThat(categoryIdsCaptor.getValue()).isNotEmpty();
         assertThat(categoryIdsCaptor.getValue()).doesNotContain(dummyCategory.getId());
@@ -2247,7 +2248,7 @@ class TransactionServiceTest {
         // 2 transactions on this page, but 45 total across the full result set at size 10 --
         // exactly the distinction a bare `.size()` on the returned list could never make.
         Page<Transaction> page = new PageImpl<>(pageContent, org.springframework.data.domain.PageRequest.of(0, 10), 45);
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(page);
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, null, 0, 10, null, null);
@@ -2271,14 +2272,14 @@ class TransactionServiceTest {
      */
     @Test
     void search_withAnUnrecognisedSortDir_fallsBackToDescendingRatherThanThrowing() {
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, null, 0, 20, null, "bogus");
         transactionService.search(userId, filter);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), pageableCaptor.capture());
+        verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), pageableCaptor.capture());
         Sort.Order order = pageableCaptor.getValue().getSort().getOrderFor("txnDate");
         assertThat(order)
                 .as("an unrecognised sortDir must still produce a real sort, not fail the search")
@@ -2304,14 +2305,14 @@ class TransactionServiceTest {
     }, nullValues = "NULL")
     void search_breaksTiesOnCreatedAtThenId_inTheRequestedDirection(
             String sortField, String sortDir, String expectedProperty, Sort.Direction expectedDirection) {
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, null, 0, 20, sortField, sortDir);
         transactionService.search(userId, filter);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), pageableCaptor.capture());
+        verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), pageableCaptor.capture());
         assertThat(pageableCaptor.getValue().getSort().toList()).containsExactly(
                 new Sort.Order(expectedDirection, expectedProperty),
                 new Sort.Order(expectedDirection, "createdAt"),
@@ -2326,21 +2327,21 @@ class TransactionServiceTest {
      */
     @Test
     void search_withAStatusFilter_resolvesItToTheEnumAndPassesItToTheRepository() {
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         var filter = new TransactionDto.FilterRequest(null, null, null, "DUPLICATE", null, null, null, null, null, 0, 20, null, null);
         transactionService.search(userId, filter);
 
         ArgumentCaptor<Transaction.ReconciliationStatus> statusCaptor = ArgumentCaptor.forClass(Transaction.ReconciliationStatus.class);
-        verify(transactionRepository).search(any(), any(), any(), any(), statusCaptor.capture(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
+        verify(transactionRepository).search(any(), any(), any(), any(), statusCaptor.capture(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
 
         assertThat(statusCaptor.getValue()).isEqualTo(Transaction.ReconciliationStatus.DUPLICATE);
     }
 
     @Test
     void search_passesTheInternationalFilterThroughToTheRepository() {
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         for (Boolean international : new Boolean[] {Boolean.TRUE, Boolean.FALSE, null}) {
@@ -2351,21 +2352,21 @@ class TransactionServiceTest {
 
             ArgumentCaptor<Boolean> captor = ArgumentCaptor.forClass(Boolean.class);
             verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                    any(), any(), any(), captor.capture(), any(), any(), any(Pageable.class));
+                    any(), any(), any(), captor.capture(), any(), any(), any(), any(), any(Pageable.class));
             assertThat(captor.getValue()).isEqualTo(international);
         }
     }
 
     @Test
     void search_withNoStatusFilter_passesNullRatherThanRestrictingToOneStatus() {
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, null, 0, 20, null, null);
         transactionService.search(userId, filter);
 
         ArgumentCaptor<Transaction.ReconciliationStatus> statusCaptor = ArgumentCaptor.forClass(Transaction.ReconciliationStatus.class);
-        verify(transactionRepository).search(any(), any(), any(), any(), statusCaptor.capture(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
+        verify(transactionRepository).search(any(), any(), any(), any(), statusCaptor.capture(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
 
         assertThat(statusCaptor.getValue()).isNull();
     }
@@ -2379,7 +2380,7 @@ class TransactionServiceTest {
     void search_passesTheUsersLiveAccountIds_tookTheRepository() {
         Account liveAccount = account(UUID.randomUUID(), Account.Type.SAVINGS, BigDecimal.ZERO);
         when(accountRepository.findByUserId(userId)).thenReturn(List.of(liveAccount));
-        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(transactionRepository.search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, null, 0, 20, null, null);
@@ -2388,7 +2389,7 @@ class TransactionServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<UUID>> liveAccountIdsCaptor = ArgumentCaptor.forClass(List.class);
         verify(transactionRepository).search(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                liveAccountIdsCaptor.capture(), any(), any(), any(), any(Pageable.class));
+                liveAccountIdsCaptor.capture(), any(), any(), any(), any(), any(), any(Pageable.class));
 
         assertThat(liveAccountIdsCaptor.getValue()).containsExactly(liveAccount.getId());
     }

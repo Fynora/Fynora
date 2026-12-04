@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -128,6 +129,59 @@ class ResendEmailProviderTest {
         assertThat(message.html()).doesNotContain("<script>alert(1)</script>");
         assertThat(message.html()).doesNotContain("<img src=x>");
         assertThat(message.html()).contains("&lt;script&gt;");
+    }
+
+    @Test
+    void welcome_escapesTheName_soItShowsAsTyped_neverAsMarkup() {
+        String html = provider.buildWelcomeMessage("user@example.test", "Asha <b>K</b> & Co").html();
+
+        assertThat(html).contains("Hi Asha &lt;b&gt;K&lt;/b&gt; &amp; Co,").doesNotContain("<b>K</b>");
+        assertThat(provider.buildWelcomeMessage("user@example.test", "Riya D'Souza").html())
+                .contains("Hi Riya D&#39;Souza,");
+    }
+
+    @Test
+    void billingEmails_escapeTheNameAndThePlan() {
+        String name = "Jordan <img src=x onerror=alert(1)>";
+        String plan = "Plus & <i>More</i>";
+        String activated = provider.buildSubscriptionActivatedMessage("user@example.test", name, plan, "MONTHLY").html();
+        String invoice = provider.buildInvoiceMessage("user@example.test", name, plan).html();
+
+        for (String html : List.of(activated, invoice)) {
+            assertThat(html).doesNotContain("<img src=x").doesNotContain("<i>More</i>")
+                    .contains("Hi Jordan &lt;img src=x onerror=alert(1)&gt;,")
+                    .contains("<strong>Plus &amp; &lt;i&gt;More&lt;/i&gt;</strong>");
+        }
+    }
+
+    @Test
+    void statementReady_escapesTheBankName() {
+        String html = provider.buildStatementReadyMessage("user@example.test", "J&K <u>Bank</u>",
+                "11111111-1111-1111-1111-111111111111").html();
+
+        assertThat(html).contains("your J&amp;K &lt;u&gt;Bank&lt;/u&gt; statement").doesNotContain("<u>Bank</u>");
+    }
+
+    @Test
+    void accountDeactivated_escapesTheDeviceAndIp_asTheLockoutEmailDoes() {
+        String html = provider.buildAccountDeactivatedMessage("user@example.test", Instant.now(),
+                "<script>alert(1)</script>", "1.2.3.4\"><img src=x>").html();
+
+        assertThat(html).doesNotContain("<script>alert(1)</script>").doesNotContain("<img src=x>")
+                .contains("Device: &lt;script&gt;").contains("IP address: 1.2.3.4&quot;&gt;&lt;img src=x&gt;");
+    }
+
+    @Test
+    void accountSuspended_escapesTheStoreName() {
+        String html = provider.buildAccountSuspendedMessage("user@example.test", "Reason.", null, "<b>Store</b>").html();
+
+        assertThat(html).doesNotContain("<b>Store</b>").contains("paid through &lt;b&gt;Store&lt;/b&gt;");
+    }
+
+    @Test
+    void escaped_showsNullAsNothing() {
+        assertThat(ResendEmailProvider.escaped(null)).isEmpty();
+        assertThat(ResendEmailProvider.escaped("a<b")).isEqualTo("a&lt;b");
     }
 
     @Test
@@ -346,5 +400,30 @@ class ResendEmailProviderTest {
         assertThat(message.subject()).contains("code");
         assertThat(message.html()).contains("482913");
         assertThat(message.html()).contains("5 minutes");
+    }
+    @Test
+    void resendRequest_greetsByName_numbersTheSteps_linksToImport_andSendsFromSupport() {
+        EmailMessage message = provider.buildResendRequestMessage("user@example.test", "Asha",
+                java.time.LocalDate.of(2026, 11, 29));
+
+        assertThat(message.subject()).isEqualTo("Let's get your statement into Fynora");
+        assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
+        assertThat(message.html()).contains("<p>Hi Asha,</p>")
+                .contains("upload on 29 November didn&#39;t go through")
+                .contains("<li>Open Fynora, go to Import, and choose the same statement.</li>")
+                .contains("<li>If it asks for a password, enter it, then tap Upload statement.</li>")
+                .contains("tap Keep password and send for review.</li>")
+                .contains("Open Import").contains("https://app.fynora.net/app/import\"")
+                .contains("<p>Team Fynora</p>");
+        assertThat(message.html().indexOf("<ol>")).isLessThan(message.html().indexOf("Open Fynora, go to Import"));
+    }
+
+    @Test
+    void resendRequest_withoutAName_greetsThere_andEscapesWhateverItIsGiven() {
+        assertThat(provider.buildResendRequestMessage("user@example.test", null,
+                java.time.LocalDate.of(2026, 11, 29)).html()).contains("<p>Hi there,</p>");
+        assertThat(provider.buildResendRequestMessage("user@example.test", "<b>x</b>",
+                java.time.LocalDate.of(2026, 11, 29)).html())
+                .contains("Hi &lt;b&gt;x&lt;/b&gt;,").doesNotContain("<b>x</b>");
     }
 }

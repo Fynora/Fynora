@@ -78,7 +78,16 @@ describe('ImportWarnings', () => {
     renderPanel();
 
     expect(await screen.findByText('2 layouts drifting · 1 unknown header in several layouts')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Layout Intelligence/ })).toHaveAttribute('href', '/layout-intelligence');
+    expect(screen.getByRole('link', { name: /Layout Intelligence/ })).toHaveAttribute('href', '/layout-intelligence?tab=drifting');
+  });
+
+  it('links to the unknown headers tab when nothing is drifting', async () => {
+    vi.mocked(adminLayoutsApi.drifting).mockResolvedValue([]);
+    mockAuth(['PLATFORM_DIAGNOSTICS_VIEW']);
+    renderPanel();
+
+    expect(await screen.findByText('0 layouts drifting · 1 unknown header in several layouts')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Layout Intelligence/ })).toHaveAttribute('href', '/layout-intelligence?tab=headers');
   });
 
   it('hides the changed-format line when nothing drifts', async () => {

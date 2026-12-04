@@ -41,8 +41,10 @@ wrong bundle costs an extra boot, never a skipped class -- --check-reports is wh
 class ran.
 
 Bundles are then spread over the shards largest first, each to the shard with the least time so
-far, using each class's measured time from scripts/it-class-timings.json. A class missing from that
-file (new since the last --update-timings) counts as the median class. Classes that do not extend
+far that still has room for one more Spring context (CONTEXT_CACHE, Spring's cache size -- a shard
+past it evicts contexts and boots them again), using each class's measured time from
+scripts/it-class-timings.json. A class missing from that file (new since the last
+--update-timings) counts as the median class. Classes that do not extend
 AbstractIntegrationTest are not @Isolated and run alongside each other, so they count at
 STANDALONE_WEIGHT of their own time: on main (2026-10-22) the migration ITs' wall-clock time in
 each shard was 0.27 of the sum of their class times.
@@ -66,6 +68,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TEST_ROOT = REPO_ROOT / "backend" / "src" / "test" / "java"
 TIMINGS = Path(__file__).resolve().parent / "it-class-timings.json"
 STANDALONE_WEIGHT = 0.27
+# Spring keeps at most this many test contexts per JVM (spring.test.context.cache.maxSize, not set
+# here) and boots an evicted one again when a later class needs it.
+CONTEXT_CACHE = 32
 SHARED_BASE = "AbstractIntegrationTest"
 
 # Class-level annotations that change the Spring test context. Others on the class (@Tag,
@@ -168,9 +173,22 @@ def plan(classes, shards):
             bundles[f"{key}#{n}"] = piece
     weight = {key: cost(key, members) for key, members in bundles.items()}
     loads = [0.0] * shards
+    # A shard holding more contexts than Spring's cache evicts some and boots them again, at a cost
+    # the timings cannot show: the refresh of 2026-12-04 balanced the time by giving one shard 40.
+    # So a bundle that needs a context goes to the least-loaded shard with room left in its cache,
+    # and only when no shard has room to the least-loaded of all. Counted as self_test counts them.
+    # When the contexts cannot all fit (more than shards x CONTEXT_CACHE), some shard evicts
+    # whatever happens, and the cap would only unbalance the time; it is then not applied.
+    contexts = [0] * shards
+    cap = sum(1 for k in bundles if not k.startswith("standalone:")) <= shards * CONTEXT_CACHE
     assignment = {}
     for key in sorted(bundles, key=lambda k: (-weight[k], k)):
-        target = min(range(shards), key=lambda s: (loads[s], s))
+        needs_context = not key.startswith("standalone:")
+        candidates = range(shards)
+        if needs_context and cap:
+            candidates = [s for s in range(shards) if contexts[s] < CONTEXT_CACHE] or range(shards)
+        target = min(candidates, key=lambda s: (loads[s], s))
+        contexts[target] += needs_context
         loads[target] += weight[key]
         for c in bundles[key]:
             assignment[c] = target
@@ -262,12 +280,13 @@ def self_test(shards):
     print(f"self-test ok: {len(classes)} classes, {len(bundles)} bundles ({shared} on the shared "
           f"base class), {shards} shards of {', '.join(str(len(p)) for p in parts)} classes, "
           f"{', '.join(map(str, contexts))} contexts, estimated {', '.join(f'{l:.0f}s' for l in loads)}.")
-    # Spring keeps at most 32 test contexts per JVM (spring.test.context.cache.maxSize, not set
-    # here) and rebuilds an evicted one when it is needed again: slower, not wrong.
+    # plan() keeps every shard within CONTEXT_CACHE whenever all the contexts fit across the
+    # shards, so this fires only when they do not. An evicted context is booted again: slower,
+    # not wrong.
     for s, n in enumerate(contexts, 1):
-        if n > 32:
-            print(f"::warning::shard {s} needs {n} Spring contexts, more than the cache's 32 -- some "
-                  "will be evicted and booted again. Consider another shard.")
+        if n > CONTEXT_CACHE:
+            print(f"::warning::shard {s} needs {n} Spring contexts, more than the cache's "
+                  f"{CONTEXT_CACHE} -- some will be evicted and booted again. Consider another shard.")
     return 0
 
 

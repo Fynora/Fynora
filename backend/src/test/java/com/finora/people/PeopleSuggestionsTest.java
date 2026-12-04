@@ -40,6 +40,7 @@ class PeopleSuggestionsTest {
     private final Set<String> kindSenderKeys = new HashSet<>();
     /** The new kinds this app asks for (Part 3): empty is an older app. */
     private final Set<String> also = new HashSet<>();
+    private final Map<String, String> names = new java.util.HashMap<>();
     private final Map<UUID, String> categories = new HashMap<>(Map.of(
             RENT, "Rent", FOOD, "Food", REPAY, "Friend Repayment", TRANSFER, "Personal Transfer"));
 
@@ -77,7 +78,7 @@ class PeopleSuggestionsTest {
     private PeopleSuggestions.PeopleSuggestionsResult build() {
         PeopleLedger ledger = PeopleLedger.build(rows, links, rules, entries, repaymentKeys);
         return PeopleSuggestions.build(new PeopleSuggestions.Input(ledger, rows, categories, acks, family,
-                rules, entries, repaymentKeys, TODAY, kindSenderKeys, also));
+                rules, entries, repaymentKeys, TODAY, kindSenderKeys, also, names));
     }
 
     private List<String> kinds() {
@@ -339,6 +340,26 @@ class PeopleSuggestionsTest {
         PeopleSuggestions.Suggestion s = build().items().get(0);
         assertThat(s.kind()).isEqualTo("SETTLE");
         assertThat(s.ackKey()).isEqualTo("vpa:friend.k|" + e.getId());
+    }
+
+    /** Part 8: a name the user gave is the label on every question about them, "settle it" included,
+     *  which finds its label by key rather than from a payment. */
+    @Test
+    void aGivenNameLabelsEveryQuestion() {
+        Transaction older = debit(2000, TODAY.minusDays(60), "vpa:friend.k", null);
+        entry(older, LoanEntry.Direction.LENT);
+        Transaction back = credit(500, TODAY.minusDays(1), "vpa:friend.k", null);
+        names.put("vpa:friend.k", "Kiran");
+
+        assertThat(build().items()).filteredOn(i -> "vpa:friend.k".equals(i.personKey()))
+                .extracting(PeopleSuggestions.Suggestion::kind).contains("SETTLE");
+        assertThat(build().items()).filteredOn(i -> "vpa:friend.k".equals(i.personKey()))
+                .allSatisfy(i -> assertThat(i.label()).isEqualTo("Kiran"));
+        assertThat(back.getId()).isNotNull();
+
+        names.clear();
+        assertThat(build().items()).filteredOn(i -> "vpa:friend.k".equals(i.personKey()))
+                .noneSatisfy(i -> assertThat(i.label()).isEqualTo("Kiran"));
     }
 
     @Test

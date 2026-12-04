@@ -381,6 +381,23 @@ class HeldItemAdminAlertServiceTest {
     }
 
     @Test
+    void alertLayoutUploadCopied_linksTheUploadsTraceAndTheLayout() {
+        when(userRepository.findActiveUsersWithRole(User.SUPER_ADMIN_ROLE, User.STATUS_ACTIVE))
+                .thenReturn(List.of(adminUser("super-admin@example.com")));
+
+        service.alertLayoutUploadCopied(new com.finora.imports.blanked.LayoutUploadCopied(
+                UUID.randomUUID(), "SA-20260101-0001", "FP-1-ABCDEF12", UUID.randomUUID(), "fix the reader",
+                Instant.parse("2026-01-01T10:00:00Z")));
+
+        assertThat(onlyEmailSent().html())
+                .contains("<li><strong>Upload:</strong> <a href=\"https://admin.example.com/import-trace?ref=SA-20260101-0001\">"
+                        + "SA-20260101-0001</a></li>")
+                .contains("<li><strong>Layout:</strong> FP-1-ABCDEF12</li>")
+                .contains("<a href=\"https://admin.example.com/layout-intelligence?layout=FP-1-ABCDEF12\">"
+                        + "Open this layout in Layout Intelligence</a>");
+    }
+
+    @Test
     void alertClaudeFixCapReached_sendsNothingWithoutASuperAdmin() {
         when(userRepository.findActiveUsersWithRole(User.SUPER_ADMIN_ROLE, User.STATUS_ACTIVE)).thenReturn(List.of());
 

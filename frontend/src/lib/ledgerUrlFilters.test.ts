@@ -42,6 +42,12 @@ describe('parseLedgerUrlFilters', () => {
       .toEqual({ payeeOf: '5F0C1A2B-0000-4000-8000-000000000001' });
   });
 
+  it("reads the person a person page's Show all payments names (a transaction id)", () => {
+    expect(parse('person=5F0C1A2B-0000-4000-8000-000000000001'))
+      .toEqual({ personOf: '5F0C1A2B-0000-4000-8000-000000000001' });
+    expect(parse('person=RAVI%20K')).toEqual({});
+  });
+
   it('ignores a payee that is not a transaction id, so nothing odd reaches the server', () => {
     expect(parse('payee=RAVI%20K')).toEqual({});
     expect(parse('payee=')).toEqual({});

@@ -125,6 +125,11 @@ public class StatementAnalysisSession {
     @Column(name = "unanchored_reasons_json", columnDefinition = "TEXT", updatable = false)
     private String unanchoredReasonsJson;
 
+    /** {@link ParseDiagnostics#tableHeaders()} as a JSON array, or null when no table was located
+     *  (and on rows before V348). Cleared when the account is deleted. */
+    @Column(name = "table_headers_json", columnDefinition = "TEXT", updatable = false)
+    private String tableHeadersJson;
+
     /**
      * The staging session this upload produced, when it produced one.
      *
@@ -351,6 +356,13 @@ public class StatementAnalysisSession {
         return this;
     }
 
+    /** Stamps the located table's column headers, as JSON. Set only by {@link StatementAnalysisRecorder}
+     *  before the first save, as {@link #identifiedAs} is. */
+    StatementAnalysisSession withTableHeaders(String tableHeadersJson) {
+        this.tableHeadersJson = tableHeadersJson;
+        return this;
+    }
+
     public UUID getId() { return id; }
     public String getReference() { return reference; }
     public String getContentHash() { return contentHash; }
@@ -367,6 +379,7 @@ public class StatementAnalysisSession {
     public Long getDurationMs() { return durationMs; }
     public Integer getRowCount() { return rowCount; }
     public String getUnanchoredReasonsJson() { return unanchoredReasonsJson; }
+    public String getTableHeadersJson() { return tableHeadersJson; }
     public UUID getImportSessionId() { return importSessionId; }
     public String getCorrelationId() { return correlationId; }
     public boolean isIdentityChecked() { return identityChecked; }

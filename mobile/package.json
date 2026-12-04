@@ -113,7 +113,35 @@
       }
     },
     "@grpc/grpc-js": "^1.14.5",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@sentry/bundler-plugins": {
+      "glob": "^14.0.6"
+    },
+    "@jest/reporters": {
+      "glob": "^14.0.6",
+      "test-exclude@^6": {
+        "glob": "^7.1.4"
+      }
+    },
+    "jest-config": {
+      "glob": "^14.0.6",
+      "test-exclude@^6": {
+        "glob": "^7.1.4"
+      }
+    },
+    "jest-runtime": {
+      "glob": "^14.0.6",
+      "test-exclude@^6": {
+        "glob": "^7.1.4"
+      }
+    },
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.8"
+    },
+    "test-exclude@^7": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
+    }
   },
   "allowScripts": {
     "@firebase/util@1.15.2": true,

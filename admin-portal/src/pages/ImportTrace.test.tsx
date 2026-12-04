@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ImportTrace from './ImportTrace';
 import { useAdminAuth } from '../context/AdminAuthContext';
@@ -26,12 +26,18 @@ vi.mock('../api/endpoints', () => ({
   },
 }));
 
-function renderPage() {
+function LocationProbe() {
+  const location = useLocation();
+  return <p data-testid="location">{location.pathname + location.search}</p>;
+}
+
+function renderPage(path = '/import-trace') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <ImportTrace />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -525,5 +531,169 @@ describe('Import Trace — the send-to-our-team offer', () => {
 
     expect(await screen.findByText('Rows extracted')).toBeInTheDocument();
     expect(screen.queryByText('Offered: send to our team')).not.toBeInTheDocument();
+  });
+});
+
+describe('ImportTrace column headers (V348)', () => {
+  beforeEach(() => mockAuth());
+
+  it('shows the headers the reader found in the parsing panel', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockReset().mockResolvedValue(trace({
+      analysis: { ...base.analysis!, tableHeaders: ['Date', 'Zorb', 'Balance'], unrecognisedHeaders: ['Zorb'] },
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('Reference or job id'), 'SA-20260806-0145');
+    await user.click(screen.getByRole('button', { name: /trace/i }));
+
+    expect(await screen.findByText(/Column headers the reader found · 1 of 3 not recognised/)).toBeInTheDocument();
+    expect(screen.getByText('Zorb')).toHaveClass('text-warning');
+  });
+
+  it('leaves the field out when no headers were recorded', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockReset().mockResolvedValue(trace());
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('Reference or job id'), 'SA-20260806-0145');
+    await user.click(screen.getByRole('button', { name: /trace/i }));
+
+    expect(await screen.findByText('Parsing')).toBeInTheDocument();
+    expect(screen.queryByText(/Column headers the reader found/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ImportTrace links', () => {
+  beforeEach(() => {
+    mockAuth();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockReset().mockResolvedValue(trace());
+    vi.mocked(adminImportTraceApi.byJob).mockReset().mockResolvedValue(trace());
+  });
+
+  it('opens straight on the trace a ?ref= link names', async () => {
+    renderPage('/import-trace?ref=SA-20260806-0145');
+
+    expect(await screen.findByText('Queue')).toBeInTheDocument();
+    expect(adminImportTraceApi.byAnalysis).toHaveBeenCalledWith('SA-20260806-0145');
+    expect(screen.getByLabelText('Reference or job id')).toHaveValue('SA-20260806-0145');
+  });
+
+  it('opens straight on the trace a ?job= link names, as a job id', async () => {
+    renderPage('/import-trace?job=0f8b1c2d-0000-0000-0000-000000000001');
+
+    expect(await screen.findByText('Queue')).toBeInTheDocument();
+    expect(adminImportTraceApi.byJob).toHaveBeenCalledWith('0f8b1c2d-0000-0000-0000-000000000001');
+    expect(adminImportTraceApi.byAnalysis).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Handle')).toHaveValue('job');
+  });
+
+  it('puts a typed handle in the address, so the trace can be shared', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText('Reference or job id'), 'SA-1');
+    await user.click(screen.getByRole('button', { name: /trace/i }));
+
+    expect(await screen.findByText('Queue')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('/import-trace?ref=SA-1');
+  });
+
+  it('links the reference to Layout Studio and the fingerprint to Layout Intelligence', async () => {
+    renderPage('/import-trace?ref=SA-20260806-0145');
+
+    expect(await screen.findByRole('link', { name: 'SA-20260806-0145' }))
+      .toHaveAttribute('href', '/layout-studio?ref=SA-20260806-0145');
+    expect(screen.getByRole('link', { name: 'fp-hdfc-7c1' }))
+      .toHaveAttribute('href', '/layout-intelligence?layout=fp-hdfc-7c1');
+  });
+
+  it('shows the input form empty when no handle is named', () => {
+    renderPage();
+    expect(screen.getByLabelText('Reference or job id')).toHaveValue('');
+    expect(adminImportTraceApi.byAnalysis).not.toHaveBeenCalled();
+  });
+});
+
+describe('Import Trace — a failed read and repeated attempts', () => {
+  beforeEach(() => mockAuth());
+
+  it('says a failed read had nothing to confirm, rather than that the customer did not confirm', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      job: null, stages: [], analysis: { ...base.analysis!, outcome: 'FAILED', failureCode: 'IMPORT_007' },
+    }));
+    await traceFor();
+
+    expect(await screen.findByText(/Read failed — nothing to confirm/)).toBeInTheDocument();
+    expect(screen.queryByText(/confirming is still the user’s decision/i)).not.toBeInTheDocument();
+  });
+
+  it('says a file refused before reading had nothing to confirm', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      analysis: { ...base.analysis!, outcome: 'REJECTED' },
+    }));
+    await traceFor();
+    expect(await screen.findByText('Refused before reading — nothing to confirm.')).toBeInTheDocument();
+  });
+
+  it('says a queued job that failed before staging had nothing to confirm', async () => {
+    const base = trace();
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      analysis: null, analysisReference: null, job: { ...base.job!, status: 'FAILED' },
+    }));
+    await traceFor();
+    expect(await screen.findByText(/The job failed before anything was staged — nothing to confirm/)).toBeInTheDocument();
+  });
+
+  it('groups the uploads of the same file, marks this one and links the others to their traces', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      sameFile: {
+        uploads: 3,
+        attempts: [
+          { reference: 'SA-20260806-0143', outcome: 'FAILED', failureCode: 'IMPORT_007', createdAt: '2026-08-06T08:59:00Z', imported: false, current: false },
+          { reference: 'SA-20260806-0145', outcome: 'PARSED', failureCode: null, createdAt: '2026-08-06T09:00:00Z', imported: false, current: true },
+          { reference: 'SA-20260806-0147', outcome: 'PARSED', failureCode: null, createdAt: '2026-08-06T09:01:00Z', imported: true, current: false },
+        ],
+      },
+    }));
+    await traceFor();
+
+    expect(await screen.findByText('Same file, uploaded ×3')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'SA-20260806-0143' })).toHaveAttribute('href', '/import-trace?ref=SA-20260806-0143');
+    expect(screen.getByRole('link', { name: 'SA-20260806-0147' })).toHaveAttribute('href', '/import-trace?ref=SA-20260806-0147');
+    const current = screen.getByText('(this one)').closest('tr') as HTMLElement;
+    expect(current).toHaveAttribute('aria-current', 'true');
+    // This upload is not a link to itself (the Handles panel links it to Layout Studio).
+    expect(within(current).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(current).getByText('SA-20260806-0145', { exact: false })).toBeInTheDocument();
+    const imported = screen.getByRole('link', { name: 'SA-20260806-0147' }).closest('tr') as HTMLElement;
+    expect(within(imported).getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByText('· IMPORT_007')).toBeInTheDocument();
+  });
+
+  it('says when only the newest attempts are listed', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      sameFile: {
+        uploads: 25,
+        attempts: [
+          { reference: 'SA-20260806-0144', outcome: 'FAILED', failureCode: null, createdAt: '2026-08-06T08:59:00Z', imported: false, current: false },
+          { reference: 'SA-20260806-0145', outcome: 'FAILED', failureCode: null, createdAt: '2026-08-06T09:00:00Z', imported: false, current: true },
+        ],
+      },
+    }));
+    await traceFor();
+    expect(await screen.findByText('Same file, uploaded ×25')).toBeInTheDocument();
+    expect(screen.getByText(/the newest 2 are listed/)).toBeInTheDocument();
+  });
+
+  it('shows no group for a single upload, an unknown one, or an older server', async () => {
+    vi.mocked(adminImportTraceApi.byAnalysis).mockResolvedValue(trace({
+      sameFile: { uploads: 1, attempts: [
+        { reference: 'SA-20260806-0145', outcome: 'PARSED', failureCode: null, createdAt: '2026-08-06T09:00:00Z', imported: false, current: true },
+      ] },
+    }));
+    await traceFor();
+    expect(await screen.findByText('fp-hdfc-7c1')).toBeInTheDocument();
+    expect(screen.queryByText(/Same file, uploaded/)).not.toBeInTheDocument();
   });
 });

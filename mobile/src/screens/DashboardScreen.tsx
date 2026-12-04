@@ -133,7 +133,7 @@ export function DashboardScreen() {
   }, []));
   const openCategoryReview = () => {
     trackNavigation('review-categories', 'contextual');
-    navigation.navigate('More', { screen: 'CategoryReview' });
+    navigation.navigate('More', { screen: 'CategoryReview', initial: false });
   };
   // Quick sort's "See all N in Transactions": the Transactions tab, narrowed to that payee.
   const openTransactionsFor = (question: QuickSortQuestion) => {
@@ -458,7 +458,7 @@ export function DashboardScreen() {
         hitSlop={8}
         onPress={() => {
           trackNavigation('money-review', 'contextual');
-          navigation.navigate('More', { screen: 'MoneyReview', params: monthParams(summary.reportingMonth) });
+          navigation.navigate('More', { screen: 'MoneyReview', params: monthParams(summary.reportingMonth), initial: false });
         }}
       >
         <Text style={[typography.labelS, { color: c.primary }]}>Tell us what it is</Text>
@@ -507,15 +507,15 @@ export function DashboardScreen() {
         {/* Phase 5 (Low-Priority Polish). Ledger's own search box (LedgerScreen.tsx) already
             works -- "one tap away via Transactions tab" -- this is purely a shorter path to it
             from the screen people actually open first, not a second search implementation. No
-            query to seed: whoever taps this hasn't typed anything yet, so a plain navigate is
-            the whole job, same as every other tab-bar tap. */}
+            query to seed: whoever taps this hasn't typed anything yet. It asks for everything: the
+            tab keeps what an earlier visit narrowed it to, and a search must not look only there. */}
         <Pressable
           onPress={() => {
             trackNavSearch();
             // The destination as well as the search itself -- see the same pair in web's
             // TopBar.runSearch. Counting only the search leaves Transactions undercounted.
             trackNavigation('transactions', 'search');
-            navigation.navigate('Transactions');
+            navigation.navigate('Transactions', { everything: Date.now() });
           }}
           hitSlop={10}
           accessibilityRole="button"
@@ -656,7 +656,7 @@ export function DashboardScreen() {
             accounts={accountsQ.data ?? []}
             totalBalance={balanceKpi?.value ?? 0}
             caption={balanceKpi?.caption ?? ''}
-            onViewAll={() => { trackNavigation('accounts', 'contextual'); navigation.navigate('More', { screen: 'Accounts' }); }}
+            onViewAll={() => { trackNavigation('accounts', 'contextual'); navigation.navigate('More', { screen: 'Accounts', initial: false }); }}
           />
         </View>
       ) : null}
@@ -719,7 +719,7 @@ export function DashboardScreen() {
       <FinancialNoteCard
         factor={summary?.healthTopOpportunityFactor ?? null}
         potentialGain={summary?.healthTopOpportunityPotentialGain ?? null}
-        onCreateGoal={() => { trackNavigation('goals', 'contextual'); navigation.navigate('More', { screen: 'Goals' }); }}
+        onCreateGoal={() => { trackNavigation('goals', 'contextual'); navigation.navigate('More', { screen: 'Goals', initial: false }); }}
       />
 
       {/* Passbook reorder (2026-09-10): Recent Transactions, Quick Actions and Upcoming/Recurring
@@ -736,7 +736,7 @@ export function DashboardScreen() {
           actionLabel={recentTxns.length > 0 ? 'See all' : undefined}
           actionAccessibilityLabel="See all transactions"
           onAction={recentTxns.length > 0
-            ? () => { trackNavigation('transactions', 'contextual'); navigation.navigate('Transactions'); }
+            ? () => { trackNavigation('transactions', 'contextual'); navigation.navigate('Transactions', { everything: Date.now() }); }
             : undefined}
         />
         <View style={styles.cardBody}>
@@ -814,10 +814,10 @@ export function DashboardScreen() {
             [
               { icon: 'cloud-upload-outline', label: 'Import Statement', onPress: () => { trackNavigation('import-statement', 'contextual'); navigation.navigate('Import'); } },
               { icon: 'add-circle-outline', label: 'Add Transaction', onPress: () => setAddingTransaction(true) },
-              { icon: 'wallet-outline', label: 'Create Budget', onPress: () => { trackNavigation('budgets', 'contextual'); navigation.navigate('More', { screen: 'Budgets' }); } },
-              { icon: 'bar-chart-outline', label: 'View Reports', onPress: () => { trackNavigation('reports', 'contextual'); navigation.navigate('More', { screen: 'Reports' }); } },
-              { icon: 'flag-outline', label: 'Manage Goals', onPress: () => { trackNavigation('goals', 'contextual'); navigation.navigate('More', { screen: 'Goals' }); } },
-              { icon: 'trending-up-outline', label: 'Investments', onPress: () => { trackNavigation('investments', 'contextual'); navigation.navigate('More', { screen: 'Investments' }); } },
+              { icon: 'wallet-outline', label: 'Create Budget', onPress: () => { trackNavigation('budgets', 'contextual'); navigation.navigate('More', { screen: 'Budgets', initial: false }); } },
+              { icon: 'bar-chart-outline', label: 'View Reports', onPress: () => { trackNavigation('reports', 'contextual'); navigation.navigate('More', { screen: 'Reports', initial: false }); } },
+              { icon: 'flag-outline', label: 'Manage Goals', onPress: () => { trackNavigation('goals', 'contextual'); navigation.navigate('More', { screen: 'Goals', initial: false }); } },
+              { icon: 'trending-up-outline', label: 'Investments', onPress: () => { trackNavigation('investments', 'contextual'); navigation.navigate('More', { screen: 'Investments', initial: false }); } },
             ] as const
           ).map((action) => (
             <Pressable
@@ -1116,7 +1116,7 @@ export function DashboardScreen() {
           title="Budget Progress"
           actionLabel={budgets.length > 0 ? 'Manage Budgets' : undefined}
           onAction={budgets.length > 0
-            ? () => { trackNavigation('budgets', 'contextual'); navigation.navigate('More', { screen: 'Budgets' }); }
+            ? () => { trackNavigation('budgets', 'contextual'); navigation.navigate('More', { screen: 'Budgets', initial: false }); }
             : undefined}
         />
         <View style={[styles.cardBody, styles.budgetList]}>
@@ -1174,7 +1174,7 @@ export function DashboardScreen() {
         </DashboardCard>
       ) : null}
 
-      <JourneyWidget onViewJourney={() => navigation.navigate('More', { screen: 'Journey' })} />
+      <JourneyWidget onViewJourney={() => navigation.navigate('More', { screen: 'Journey', initial: false })} />
 
       {/* Gate 2a spec §4.1: "What stopped you?", only when the server has a question for this user. */}
       <ActivationQuestionCard />

@@ -12,6 +12,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
 import java.util.List;
 import java.util.Map;
 
@@ -77,6 +80,7 @@ public class LayoutReviewAlertService {
                          String profile, List<String> findingLines,
                          LayoutAlertTier tier, boolean acknowledgedRecurrence) {
         boolean urgent = tier != LayoutAlertTier.DIGEST;
+        String base = adminBaseUrl();
         String subject = (urgent ? "[URGENT] " : "")
                 + (acknowledgedRecurrence ? "Acknowledged statement layout came back — " : "Statement layout needs review — ")
                 + fingerprint;
@@ -84,8 +88,12 @@ public class LayoutReviewAlertService {
         for (String reason : reasons) {
             reasonItems.append("<li>").append(escape(describe(reason))).append("</li>");
         }
+        // The reference opens its trace; Layout Studio holds the same upload's evidence row.
         String referenceLine = analysisReference == null || analysisReference.isBlank()
-                ? "" : "<li><strong>Analysis:</strong> " + escape(analysisReference) + "</li>";
+                ? "" : "<li><strong>Analysis:</strong> "
+                        + "<a href=\"" + adminLink(base, "/import-trace", "ref", analysisReference) + "\">"
+                        + escape(analysisReference) + "</a> (<a href=\""
+                        + adminLink(base, "/layout-studio", "ref", analysisReference) + "\">Layout Studio</a>)</li>";
         String profileLine = profile == null || profile.isBlank()
                 ? "<li><strong>Grouped as:</strong> not grouped (bank or account type not detected)</li>"
                 : "<li><strong>Grouped as:</strong> " + escape(profile) + "</li>";
@@ -110,10 +118,12 @@ public class LayoutReviewAlertService {
                 + "</ul>"
                 + "<p><strong>Why:</strong></p><ul>" + reasonItems + "</ul>"
                 + findingsBlock
-                + "<p><a href=\"" + adminBaseUrl() + "/layout-intelligence?tab=review\">"
+                // Opens on this layout: its review-queue row, or for an acknowledged one (not in the
+                // queue) its row in All layouts -- the page decides from the queue it loads.
+                + "<p><a href=\"" + adminLink(base, "/layout-intelligence", "layout", fingerprint) + "\">"
                 + (acknowledgedRecurrence
-                        ? "Open layout intelligence (this layout is not in the review queue)"
-                        : "Open the layout review queue")
+                        ? "Open this layout in Layout Intelligence (it is not in the review queue)"
+                        : "Open this layout in the review queue")
                 + "</a></p>";
 
         List<User> recipients = userRepository.findByPermissionNameAndAccountScope(LAYOUT_REGISTRY_MANAGE, User.SCOPE_ADMIN);
@@ -151,6 +161,16 @@ public class LayoutReviewAlertService {
             return "";
         }
         return base;
+    }
+
+    /**
+     * An admin page opened on one thing, e.g. {@code /import-trace?ref=SA-…}. The admin portal reads
+     * these parameters back (admin-portal/src/lib/adminLinks.ts builds the same addresses). The
+     * value is URL-encoded and the whole address HTML-escaped for the href attribute.
+     */
+    private static String adminLink(String base, String path, String param, String value) {
+        return escape(base + path + "?" + param + "="
+                + URLEncoder.encode(value, StandardCharsets.UTF_8));
     }
 
     private static String escape(String value) {

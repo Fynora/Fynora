@@ -24,6 +24,28 @@ public interface PersonSettingRepository extends JpaRepository<PersonSetting, UU
            """, nativeQuery = true)
     int upsert(@Param("userId") UUID userId, @Param("personKey") String personKey, @Param("family") boolean family);
 
+    /** Sets (or, with null, clears) the relationship tag and the family flag that follows it -- one
+     *  statement, so two taps at once cannot both insert. The name the user gave is left alone. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+           INSERT INTO person_settings (id, user_id, person_key, family, relationship)
+           VALUES (gen_random_uuid(), :userId, :personKey, :family, :relationship)
+           ON CONFLICT (user_id, person_key) DO UPDATE SET family = EXCLUDED.family,
+                                                           relationship = EXCLUDED.relationship
+           """, nativeQuery = true)
+    int upsertRelationship(@Param("userId") UUID userId, @Param("personKey") String personKey,
+                           @Param("relationship") String relationship, @Param("family") boolean family);
+
+    /** Sets (or, with null, clears) the name; a new row starts not family, an existing row keeps it. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+           INSERT INTO person_settings (id, user_id, person_key, family, display_name)
+           VALUES (gen_random_uuid(), :userId, :personKey, false, :displayName)
+           ON CONFLICT (user_id, person_key) DO UPDATE SET display_name = EXCLUDED.display_name
+           """, nativeQuery = true)
+    int upsertDisplayName(@Param("userId") UUID userId, @Param("personKey") String personKey,
+                          @Param("displayName") String displayName);
+
     /** AccountPurgeSweepService, through PeopleRepository: the users row is anonymized, not deleted,
      *  so the ON DELETE CASCADE never fires there. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

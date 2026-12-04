@@ -43,7 +43,9 @@ public class AdminTransactionController {
     public ApiResponse<List<TransactionDto>> list(@PathVariable UUID userId) {
         var filter = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, null,
                 0, 50, "txnDate", "DESC");
-        return ApiResponse.ok(transactionService.search(userId, filter).content());
+        // The customer's own names for people (People Part 8) are their notes, not support's: bank text only.
+        return ApiResponse.ok(transactionService.search(userId, filter).content().stream()
+                .map(t -> t.withPersonName(null)).toList());
     }
 
     @DeleteMapping("/{transactionId}")

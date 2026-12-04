@@ -106,6 +106,8 @@ jobs:
           java-version: '25'
           distribution: temurin
           cache: maven
+          # Restore only. ci.yml's `backend` job is the one writer of this cache; see its setup-java step.
+          cache-read-only: true
 
       # cache-dependency-path lists all three lockfiles this job installs below (frontend,
       # admin-portal, e2e) -- setup-node hashes each of them into the cache key, same as it would
