@@ -22,7 +22,13 @@ import { radius, spacing, typography, useTheme } from '../../theme';
  *
  * Shown only while the server says joining is offered; an older server has no such endpoint.
  */
-export function PayeeJoinPicker({ txnId, subject }: { txnId: string; subject: 'person' | 'payee' }) {
+export function PayeeJoinPicker({ txnId, subject, inSheet = false }: {
+  txnId: string;
+  subject: 'person' | 'payee';
+  /** Shown inside a sheet already (the transaction sheet): the confirm step is drawn in place, never
+   *  as a second native sheet over it, which freezes touches on iOS. */
+  inSheet?: boolean;
+}) {
   const c = useTheme();
   const queryClient = useQueryClient();
   const viewQ = useQuery({ queryKey: ['payee-joins', txnId], queryFn: () => payeeJoinsApi.view(txnId), retry: false });
@@ -110,6 +116,7 @@ export function PayeeJoinPicker({ txnId, subject }: { txnId: string; subject: 'p
       {picking ? <Picker txnId={txnId} disabled={busy} onPick={(p) => void choose(p)} onClose={() => setPicking(false)} /> : null}
       {confirming ? (
         <ConfirmJoin
+          inSheet={inSheet}
           word={word}
           candidate={confirming.candidate}
           preview={confirming.preview}
@@ -120,6 +127,7 @@ export function PayeeJoinPicker({ txnId, subject }: { txnId: string; subject: 'p
       ) : null}
       {undoing ? (
         <ConfirmUndo
+          inSheet={inSheet}
           word={word}
           label={undoing.label}
           preview={undoing.preview}
@@ -204,9 +212,19 @@ function owes(b: number): string {
   return b > 0 ? `owes you ${fmtCurrency(b)}` : b < 0 ? `you owe ${fmtCurrency(-b)}` : 'all settled';
 }
 
-function Sheet({ title, onClose, busy, children }: { title: string; onClose: () => void; busy: boolean; children: React.ReactNode }) {
+function Sheet({ title, onClose, busy, inSheet, children }: {
+  title: string; onClose: () => void; busy: boolean; inSheet: boolean; children: React.ReactNode;
+}) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  if (inSheet) {
+    return (
+      <View style={[styles.inline, { borderColor: c.border }]}>
+        <Text style={[typography.cardTitle, { color: c.ink }]} accessibilityRole="header">{title}</Text>
+        {children}
+      </View>
+    );
+  }
   return (
     <AppModal visible animationType="slide" transparent onRequestClose={busy ? () => {} : onClose}>
       <View style={styles.flex}>
@@ -246,15 +264,15 @@ function Balances({ list }: { list: JoinBalance[] }) {
   );
 }
 
-function ConfirmJoin({ word, candidate, preview, busy, onCancel, onJoin }: {
-  word: string; candidate: JoinCandidate; preview: JoinPreview; busy: boolean;
+function ConfirmJoin({ inSheet, word, candidate, preview, busy, onCancel, onJoin }: {
+  inSheet: boolean; word: string; candidate: JoinCandidate; preview: JoinPreview; busy: boolean;
   onCancel: () => void; onJoin: (who: CounterpartyAnswerType | null) => void;
 }) {
   const c = useTheme();
   const [who, setWho] = useState<CounterpartyAnswerType | null>(preview.suggestedType);
   const owing = preview.balancesNow.length > 0 || preview.balanceJoined !== 0;
   return (
-    <Sheet title={`Same ${word} as ${candidate.label}?`} onClose={onCancel} busy={busy}>
+    <Sheet title={`Same ${word} as ${candidate.label}?`} onClose={onCancel} busy={busy} inSheet={inSheet}>
       <Text style={[typography.bodyM, { color: c.ink }]}>{`Fynora will read ${preview.payments} payments as one ${word}.`}</Text>
       {owing ? (
         <View>
@@ -292,12 +310,12 @@ function ConfirmJoin({ word, candidate, preview, busy, onCancel, onJoin }: {
   );
 }
 
-function ConfirmUndo({ word, label, preview, busy, onCancel, onUndo }: {
-  word: string; label: string; preview: JoinUndoPreview; busy: boolean; onCancel: () => void; onUndo: () => void;
+function ConfirmUndo({ inSheet, word, label, preview, busy, onCancel, onUndo }: {
+  inSheet: boolean; word: string; label: string; preview: JoinUndoPreview; busy: boolean; onCancel: () => void; onUndo: () => void;
 }) {
   const c = useTheme();
   return (
-    <Sheet title={`${label} is not the same ${word}?`} onClose={onCancel} busy={busy}>
+    <Sheet title={`${label} is not the same ${word}?`} onClose={onCancel} busy={busy} inSheet={inSheet}>
       <Text style={[typography.bodyM, { color: c.ink }]}>Afterwards:</Text>
       <Balances list={preview.balancesAfter} />
       <Lines lines={preview.notes} />
@@ -318,6 +336,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: spacing.sm },
+  inline: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
   choice: { borderWidth: 1, borderRadius: 999, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, minHeight: 36, justifyContent: 'center' },
 });

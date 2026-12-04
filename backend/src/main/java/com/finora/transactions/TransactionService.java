@@ -76,9 +76,18 @@ public class TransactionService {
         return name == null ? dto : dto.withPersonName(name);
     }
 
+    /** Payee joins: a joined payee's answer types every spelling (setter-injected, as the repository). */
+    private com.finora.people.PayeeJoinReader payeeJoinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPayeeJoinReader(com.finora.people.PayeeJoinReader reader) {
+        this.payeeJoinReader = reader;
+    }
+
     private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
         return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
-                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId),
+                        com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId));
     }
 
     private final TransactionRepository transactionRepository;
@@ -274,6 +283,10 @@ public class TransactionService {
                     .map(Transaction::getCounterpartyKey).filter(com.finora.util.CounterpartyIdentity::identifiesOnePayee)
                     .orElse(NO_PAYEE_MATCH_SENTINEL);
         }
+        // One payee under every spelling the user joined to it (payee joins design, section 6).
+        java.util.Collection<String> payeeKeys = payeeKey == null ? List.of("")
+                : com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId).keysOf(payeeKey);
+        if (payeeKeys.isEmpty()) payeeKeys = List.of(payeeKey);
         Page<Transaction> page;
         if (lastRowHeld.isPresent()) {
             Transaction last = lastRowHeld.get();
@@ -285,7 +298,7 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType,
+                    payeeKey, payeeType, payeeKeys,
                     place, last.getTxnDate(), last.getAmount(), last.getCreatedAt(), last.getId(),
                     // Always the first page of what is left: the place does the skipping.
                     PageRequest.of(0, safeSize, sort));
@@ -294,7 +307,7 @@ public class TransactionService {
                     userId, f.accountId(), f.categoryId(), type, status,
                     f.dateFrom(), f.dateTo(), f.amountMin(), f.amountMax(),
                     keyword, bankIdsParam, categoryIdsParam, liveAccountIds, f.international(),
-                    payeeKey, payeeType, PageRequest.of(safePage, safeSize, sort));
+                    payeeKey, payeeType, payeeKeys, PageRequest.of(safePage, safeSize, sort));
         }
         Map<UUID, String> namesById = categoryNamesById(userId);
         Map<String, String> people = personNamesFor(userId);
@@ -1040,8 +1053,14 @@ public class TransactionService {
         if (!com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) return List.of();
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
         if (liveAccountIds.isEmpty()) return List.of();
-        return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
-                userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        // Every spelling joined to this payee (payee joins design, section 6).
+        java.util.Set<String> keys = com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId).keysOf(t.getCounterpartyKey());
+        if (keys.size() == 1) {
+            return transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
+                    userId, t.getCounterpartyKey(), t.getTxnType(), t.getId(), liveAccountIds);
+        }
+        return transactionRepository.findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+                userId, keys, t.getTxnType(), t.getId(), liveAccountIds);
     }
 
     /**

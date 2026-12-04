@@ -175,9 +175,10 @@ Confirm step. It says how many payments will be read as one payee, and lists wha
 - **Balances:** shows the joined balance before confirming. A joined balance can differ from the sum of
   the two, because paid-back money is capped at zero per person.
 
-"Who" answer order for a row: `who_type` on the nearest join in its chain, walking from the main key
-down to the row's own key; else the main key's saved answer; else the row's own key's saved answer;
-else another key's in the group (oldest join first); else the automatic type.
+"Who" answer order for a row: the `who_type` given while joining its person (it covers every spelling,
+the main key included; along the row's own chain the one nearest the main wins); else the main key's
+saved answer; else the row's own key's saved answer; else another key's in the group (in key order); else
+the automatic type.
 
 On saving, stamp the resulting type on the group's live rows (flagged, as `stampCounterpartyAnswer`),
 then reconcile once, as `CounterpartyAnswerService.answer` does. Rows already typed by hand under their

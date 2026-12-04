@@ -20,11 +20,11 @@ const plainPreview: JoinPreview = {
   payments: 5, askWho: false, suggestedType: 'PERSON', notes: [], balancesNow: [], balanceJoined: 0,
 };
 
-function show(subject: 'person' | 'payee' = 'person') {
+function show(subject: 'person' | 'payee' = 'person', inSheet = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
-      <PayeeJoinPicker txnId="t-ravi" subject={subject} />
+      <PayeeJoinPicker txnId="t-ravi" subject={subject} inSheet={inSheet} />
     </QueryClientProvider>,
   );
 }
@@ -143,5 +143,19 @@ describe('PayeeJoinPicker', () => {
     const buttons = screen.getAllByRole('button', { name: 'Not the same person' });
     fireEvent.press(buttons[buttons.length - 1]);
     await waitFor(() => expect(api.undo).toHaveBeenCalledWith('j1'));
+  });
+
+  // Inside the transaction sheet, a second native sheet over it freezes touches on iOS: the confirm
+  // step is drawn in the sheet instead.
+  it('inside a sheet, confirms in place without opening another sheet', async () => {
+    const modal = jest.spyOn(jest.requireActual('../AppModal'), 'AppModal');
+    show('payee', true);
+    fireEvent.press(await screen.findByText('Same payee as…'));
+    fireEvent.press(await screen.findByText('Ravi Kumar'));
+    expect(await screen.findByText('Same payee as Ravi Kumar?')).toBeOnTheScreen();
+    expect(modal).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText('Join'));
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('t-ravi', 't-kumar', null));
+    modal.mockRestore();
   });
 });

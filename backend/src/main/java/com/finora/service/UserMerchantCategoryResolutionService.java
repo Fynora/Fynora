@@ -134,9 +134,33 @@ public class UserMerchantCategoryResolutionService {
      */
     public Optional<SavedCategory> resolveReadOnly(UUID userId, String counterpartyKey, Transaction.Type direction) {
         if (!CounterpartyIdentity.identifiesOnePayee(counterpartyKey)) return Optional.empty();
-        return resolutionRepository.findByUserIdAndCounterpartyKeyAndDirection(userId, counterpartyKey, direction)
-                .flatMap(cached -> categoryRepository.findById(cached.getCategoryId())
-                        .map(category -> new SavedCategory(category.getName(), cached.isChosenByUser())));
+        // A joined payee: the main spelling's answer, else this one's, else another's (payee joins).
+        for (String key : lookupOrder(counterpartyKey, com.finora.people.PayeeJoinReader.forUser(joinReader, userId))) {
+            Optional<SavedCategory> saved = resolutionRepository.findByUserIdAndCounterpartyKeyAndDirection(userId, key, direction)
+                    .flatMap(cached -> categoryRepository.findById(cached.getCategoryId())
+                            .map(category -> new SavedCategory(category.getName(), cached.isChosenByUser())));
+            if (saved.isPresent()) return saved;
+        }
+        return Optional.empty();
+    }
+
+    /** Payee joins; setter-injected so the unit tests that build this by hand need no change. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
+    /** The keys whose saved answer counts for {@code key}, in order: the main spelling, this one, the
+     *  rest in key order (payee joins design, section 6). Just {@code key} for a payee joined to none. */
+    public static List<String> lookupOrder(String key, com.finora.util.PayeeJoins joins) {
+        if (joins.isEmpty()) return List.of(key);
+        java.util.LinkedHashSet<String> order = new java.util.LinkedHashSet<>();
+        order.add(joins.mainOf(key));
+        order.add(key);
+        order.addAll(new java.util.TreeSet<>(joins.keysOf(key)));
+        return List.copyOf(order);
     }
 
     /** As {@link #resolveReadOnly(UUID, String, Transaction.Type)}, against a {@link
@@ -176,7 +200,7 @@ public class UserMerchantCategoryResolutionService {
                         .put(row.getCounterpartyKey(), new SavedCategory(name, row.isChosenByUser()));
             }
         }
-        return new com.finora.imports.ResolutionIndex(byDirection);
+        return new com.finora.imports.ResolutionIndex(byDirection, com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
     }
 
     /**
@@ -332,7 +356,11 @@ public class UserMerchantCategoryResolutionService {
         if (!CounterpartyIdentity.identifiesOnePayee(counterpartyKey)) {
             return;
         }
-        resolutionRepository.upsertPinned(userId, counterpartyKey, direction.name(), categoryId, Instant.now());
+        // A joined payee's choice is the user's for every spelling of it (payee joins, section 8).
+        Instant now = Instant.now();
+        for (String key : com.finora.people.PayeeJoinReader.forUser(joinReader, userId).keysOf(counterpartyKey)) {
+            resolutionRepository.upsertPinned(userId, key, direction.name(), categoryId, now);
+        }
     }
 
     private void writeAuditLog(UUID userId, String model, int tokensIn, int tokensOut,

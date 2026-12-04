@@ -22,6 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -54,7 +55,7 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
 
     @AfterEach
     void switchOff() {
-        ReflectionTestUtils.setField(joins, "offered", false);
+        ReflectionTestUtils.setField(joins, "offered", true);
     }
 
     private UUID newUser() {
@@ -238,6 +239,122 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void onAJoinedSpellingsPayment_theViewNamesTheOtherSpellings_neverItsOwn() {
+        Transaction a = paid("name:ravi kumar", 5);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        paid("vpa:ravi.k", 1);
+        Transaction c = paid("name:ravi k", 2);
+        named(c, "UPI-RAVI K-REF3");
+        PayeeJoinDtos.JoinDto aToB = joins.join(userId, a.getId(), b.getId(), null);
+        joins.join(userId, c.getId(), b.getId(), null);
+
+        List<PayeeJoinDtos.JoinedPayee> fromMain = joins.view(userId, b.getId()).joined();
+        List<PayeeJoinDtos.JoinedPayee> fromA = joins.view(userId, a.getId()).joined();
+        List<PayeeJoinDtos.JoinedPayee> fromC = joins.view(userId, c.getId()).joined();
+        String labelA = fromMain.stream().filter(j -> j.id().equals(aToB.id())).findFirst().orElseThrow().label();
+        String labelC = fromMain.stream().filter(j -> !j.id().equals(aToB.id())).findFirst().orElseThrow().label();
+
+        // From a: its own join reads as the spelling it was joined to (b, 2 payments), undone by its own id.
+        assertThat(fromA).extracting(PayeeJoinDtos.JoinedPayee::label).doesNotContain(labelA).contains(labelC).hasSize(2);
+        PayeeJoinDtos.JoinedPayee ownJoin = fromA.stream().filter(j -> j.id().equals(aToB.id())).findFirst().orElseThrow();
+        assertThat(ownJoin.label()).isNotIn(labelA, labelC);
+        assertThat(ownJoin.payments()).isEqualTo(2);
+        assertThat(fromC).extracting(PayeeJoinDtos.JoinedPayee::label).containsExactlyInAnyOrder(labelA, ownJoin.label());
+    }
+
+    @Test
+    void forANamedPerson_eachJoinIsNamedByTheBanksSpelling_andThePersonPageShowsEverySpelling() {
+        Transaction a = paid("name:ravi kumar", 1);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        Transaction c = paid("name:ravi k", 2);
+        named(c, "UPI-RAVI K-REF3");
+        joins.join(userId, a.getId(), b.getId(), null);
+        joins.join(userId, c.getId(), b.getId(), null);
+        people.renamePerson(userId, new PeopleDtos.PersonNameRequest("vpa:ravi.k", "Bhaiya"));
+
+        List<String> fromMain = joins.view(userId, b.getId()).joined().stream().map(PayeeJoinDtos.JoinedPayee::label).toList();
+        assertThat(fromMain).doesNotContain("Bhaiya").doesNotHaveDuplicates().hasSize(2);
+
+        // The person page: the user's name heads it, the newest payment's spelling is the bank name, and
+        // the list of joins names every other spelling, so each spelling shows once.
+        PeopleDtos.PersonDetailDto page = people.person(userId, "vpa:ravi.k");
+        assertThat(page.label()).isEqualTo("Bhaiya");
+        assertThat(page.paymentTxnId()).isEqualTo(a.getId());
+        List<String> listed = joins.view(userId, page.paymentTxnId()).joined().stream().map(PayeeJoinDtos.JoinedPayee::label).toList();
+        assertThat(listed).doesNotContain("Bhaiya", page.bankLabel()).doesNotHaveDuplicates().hasSize(2);
+        List<String> everySpelling = new java.util.ArrayList<>(listed);
+        everySpelling.add(page.bankLabel());
+        assertThat(everySpelling).containsAll(fromMain).doesNotContain("Bhaiya").doesNotHaveDuplicates().hasSize(3);
+    }
+
+    @Test
+    void forANamedPerson_aSpellingLeftOnlyInADeletedAccount_isStillNamedTheBanksWay() {
+        Transaction a = paid("name:ravi kumar", 1);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        joins.join(userId, a.getId(), b.getId(), null);
+        people.renamePerson(userId, new PeopleDtos.PersonNameRequest("vpa:ravi.k", "Bhaiya"));
+        String before = joins.view(userId, b.getId()).joined().get(0).label();
+        UUID other = newAccount(userId);
+        jdbc.update("UPDATE transactions SET account_id = ? WHERE id = ?", other, a.getId());
+        jdbc.update("UPDATE accounts SET deleted_at = now() WHERE id = ?", other);
+
+        assertThat(joins.view(userId, b.getId()).joined()).singleElement().satisfies(j -> {
+            assertThat(j.label()).isEqualTo(before).isNotEqualTo("Bhaiya");
+            assertThat(j.payments()).isZero();
+        });
+    }
+
+    @Test
+    void whenTheNewestPaymentIsInADeletedAccount_thePersonPageStillShowsEachSpellingOnce() {
+        Transaction a = paid("name:ravi kumar", 1);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        Transaction c = paid("name:ravi k", 2);
+        named(c, "UPI-RAVI K-REF3");
+        joins.join(userId, a.getId(), b.getId(), null);
+        joins.join(userId, c.getId(), b.getId(), null);
+        UUID gone = newAccount(userId);
+        jdbc.update("UPDATE transactions SET account_id = ? WHERE id = ?", gone, a.getId());
+        jdbc.update("UPDATE accounts SET deleted_at = now() WHERE id = ?", gone);
+
+        // Unnamed: the heading is the bank's name, so the list holds every other spelling.
+        PeopleDtos.PersonDetailDto page = people.person(userId, "vpa:ravi.k");
+        assertThat(page.paymentTxnId()).isEqualTo(c.getId());
+        List<String> listed = joins.view(userId, page.paymentTxnId()).joined().stream().map(PayeeJoinDtos.JoinedPayee::label).toList();
+        assertThat(listed).doesNotContain(page.label()).doesNotHaveDuplicates().hasSize(2);
+        // Everywhere else that names the person names them the same way as their page.
+        assertThat(people.personOf(userId, b.getId()).label()).isEqualTo(page.label());
+
+        // Named: the bank name is the spelling the list leaves out.
+        people.renamePerson(userId, new PeopleDtos.PersonNameRequest("vpa:ravi.k", "Bhaiya"));
+        PeopleDtos.PersonDetailDto namedPage = people.person(userId, "vpa:ravi.k");
+        List<String> namedList = joins.view(userId, namedPage.paymentTxnId()).joined().stream().map(PayeeJoinDtos.JoinedPayee::label).toList();
+        assertThat(namedList).doesNotContain(namedPage.bankLabel(), "Bhaiya").hasSize(2);
+    }
+
+    @Test
+    void twoSpellingsPaidOnOneDay_namesThePersonFromTheSamePayment_inThePickerAsOnTheirPage() {
+        Transaction a = paid("name:ravi kumar", 2);
+        named(a, "UPI-RAVI KUMAR-REF1");
+        Transaction b = paid("vpa:ravi.k", 2);
+        named(b, "UPI/Ravi K/ravi.k@ybl/REF2");
+        joins.join(userId, a.getId(), b.getId(), null);
+        Transaction other = paid("vpa:asha", 4);
+
+        String onTheirPage = people.person(userId, "vpa:ravi.k").label();
+        assertThat(joins.candidates(userId, other.getId(), null))
+                .filteredOn(c -> c.payments() == 2).singleElement()
+                .satisfies(c -> assertThat(c.label()).isEqualTo(onTheirPage));
+    }
+
+    @Test
     void joiningAThirdSpellingJoinsItsWholePerson() {
         Transaction a = paid("name:ravi kumar", 5);
         Transaction b = paid("vpa:ravi.k", 3);
@@ -297,5 +414,42 @@ class PayeeJoinServiceIT extends AbstractIntegrationTest {
         assertThat(undo.balancesAfter()).extracting(PayeeJoinDtos.JoinBalance::owedToUser)
                 .usingElementComparator(BigDecimal::compareTo).containsExactlyInAnyOrder(new BigDecimal("100"), BigDecimal.ZERO);
         assertThat(undo.notes()).anyMatch(n -> n.contains("cash"));
+    }
+
+    // ---- what the confirm step says about categories and money-in kinds (design, section 7) ----
+
+    @Autowired private com.finora.repository.CategoryRepository categoryRepository;
+    @Autowired private com.finora.repository.InflowKindRepository inflowKindRepository;
+
+    @Test
+    void thePreviewSaysWhichRememberedCategoryWillApply() {
+        Transaction a = paid("name:ravi kumar", 5);
+        Transaction b = paid("vpa:ravi.k", 3);
+        com.finora.entity.Category groceries = new com.finora.entity.Category();
+        groceries.setUserId(userId);
+        groceries.setName("Groceries");
+        UUID groceriesId = categoryRepository.save(groceries).getId();
+        jdbc.update("""
+                INSERT INTO user_merchant_category_resolution (user_id, counterparty_key, direction, category_id, resolved_at, chosen_by_user)
+                VALUES (?, 'name:ravi kumar', 'EXPENSE', ?, now(), true)""", userId, groceriesId);
+
+        assertThat(joins.preview(userId, a.getId(), b.getId()).notes())
+                .contains("Fynora will remember Groceries for payments to both.");
+    }
+
+    @Test
+    void thePreviewSaysWhichMoneyInGainsAKind_andHowMuch() {
+        com.finora.entity.InflowKind kind = new com.finora.entity.InflowKind();
+        kind.setUserId(userId);
+        kind.setName("Rent from tenant");
+        kind.setCountsAsIncome(true);
+        UUID kindId = inflowKindRepository.save(kind).getId();
+        Transaction a = txn(Transaction.Type.INCOME, 1200, "name:ravi kumar", CounterpartyType.PERSON, 5);
+        Transaction b = txn(Transaction.Type.INCOME, 800, "vpa:ravi.k", CounterpartyType.PERSON, 3);
+        named(b, "UPI/Ravi K/ravi.k@ybl/1");
+        jdbc.update("INSERT INTO sender_inflow_rules (user_id, counterparty_key, inflow_kind_id) VALUES (?, 'name:ravi kumar', ?)", userId, kindId);
+
+        assertThat(joins.preview(userId, a.getId(), b.getId()).notes())
+                .contains("Money in from Ravi K (₹800) will count as Rent from tenant.");
     }
 }

@@ -193,6 +193,14 @@ public class TransactionGroupingService {
                                      boolean identityIsStrong, String label, BigDecimal totalValue,
                                      List<UUID> transactionIds, List<TransactionSummary> transactions) {}
 
+    /** Payee joins; setter-injected so the unit tests that build this by hand need no change. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     /**
      * Groups needs-review transactions by counterparty, for the rows {@link
      * #groupNeedsReviewByMerchant} cannot reach at all -- see this class's own "Why two groupings"
@@ -206,6 +214,7 @@ public class TransactionGroupingService {
     public List<CounterpartyGroup> groupNeedsReviewByCounterparty(UUID userId) {
         List<Transaction> candidates = needsReviewCandidates(userId);
 
+        com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         Map<String, List<Transaction>> transactionsByCounterparty = new LinkedHashMap<>();
         for (Transaction t : candidates) {
             // The partition with groupNeedsReviewByMerchant -- see this class's own "Why two
@@ -220,7 +229,8 @@ public class TransactionGroupingService {
             // payments to different payees -- and the gateway id is a full UPI id, so it would even
             // be shown as a confirmed handle.
             if (!CounterpartyIdentity.identifiesOnePayee(key)) continue;
-            transactionsByCounterparty.computeIfAbsent(key, k -> new ArrayList<>()).add(t);
+            // One group per payee, every spelling the user joined to it included (payee joins).
+            transactionsByCounterparty.computeIfAbsent(joins.mainOf(key), k -> new ArrayList<>()).add(t);
         }
 
         List<CounterpartyGroup> groups = new ArrayList<>();

@@ -18,6 +18,7 @@ import { CategoryCreateEditPanel } from '../components/CategoryCreateEditPanel';
 import { MerchantGroupReviewCard } from '../components/MerchantGroupReviewCard';
 import { CounterpartyGroupReviewCard } from '../components/CounterpartyGroupReviewCard';
 import { CounterpartyChange } from '../components/CounterpartyChange';
+import PayeeJoin from '../components/people/PayeeJoin';
 import { QuickSortCard } from '../components/QuickSortCard';
 import { MerchantLogo } from '../components/MerchantLogo';
 import { BankLogo } from '../components/BankLogo';
@@ -1752,6 +1753,8 @@ function EditTransactionModal({
               <CounterpartyChange transactionId={transaction.id} direction={transaction.type}
                 counterpartyType={transaction.counterpartyType}
                 setByCustomer={transaction.counterpartySetByCustomer ?? false} />
+              {/* Payee joins: one payee the bank prints two ways; only while the server offers it. */}
+              <div className="mt-2"><PayeeJoin txnId={transaction.id} subject="payee" inDialog /></div>
             </div>
             <div>
               <label htmlFor="edit-txn-amount" className="block text-2xs uppercase text-muted mb-1">Amount</label>

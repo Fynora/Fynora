@@ -99,6 +99,18 @@ public class QuickSortService {
         this.counterpartyAnswerService = counterpartyAnswerService;
     }
 
+    /** Payee joins; setter-injected so the unit tests that build this by hand need no change. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
+    private com.finora.util.PayeeJoins joins(UUID userId) {
+        return com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
+    }
+
     /**
      * Files the question's payee with the chosen category: the anchor, and when the key names one
      * payee, the payee's other rows still WAITING -- exactly the payments the question showed.
@@ -126,8 +138,9 @@ public class QuickSortService {
         if (onePayee) {
             List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
             if (!liveAccountIds.isEmpty()) {
-                for (Transaction t : transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndIdNotAndAccountIdIn(
-                        userId, anchor.getCounterpartyKey(), anchor.getTxnType(), anchor.getId(), liveAccountIds)) {
+                // Every spelling joined to this payee is filed with it (payee joins design, section 6).
+                for (Transaction t : transactionRepository.findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+                        userId, joins(userId).keysOf(anchor.getCounterpartyKey()), anchor.getTxnType(), anchor.getId(), liveAccountIds)) {
                     if (!t.isNeedsCategoryReview() || t.isCategoryManuallySet()) continue;
                     otherWaiting.add(t.getId());
                     if (t.getAmount() != null) amount = amount.add(t.getAmount().abs());
@@ -171,7 +184,7 @@ public class QuickSortService {
         // money still not counted.
         com.finora.service.FlowTotals.Context flow =
                 inflowChoices.contextFor(userId, accounts, categoryRepository.findByUserId(userId));
-        List<Group> groups = groups(transactionRepository
+        List<Group> groups = groups(joins(userId), transactionRepository
                 .findByUserIdAndNeedsCategoryReviewTrueAndAccountIdInOrderByTxnDateDesc(userId, liveAccountIds)
                 .stream().filter(t -> !askedAsMoneyIn(t, flow)).toList());
         if (groups.isEmpty()) return empty();
@@ -218,11 +231,14 @@ public class QuickSortService {
             if (!g.id.startsWith("row:")) keys.add(g.rows.get(0).getCounterpartyKey());
         }
         if (keys.isEmpty()) return Map.of();
+        // A joined payee's pattern is drawn from every spelling of it.
+        com.finora.util.PayeeJoins joins = joins(userId);
+        for (String k : Set.copyOf(keys)) keys.addAll(joins.keysOf(k));
         Set<UUID> live = new java.util.HashSet<>(liveAccountIds);
         Map<String, List<Transaction>> byGroupId = new HashMap<>();
         for (Transaction t : transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys)) {
             if (!live.contains(t.getAccountId()) || !PayeePattern.counts(t)) continue;
-            byGroupId.computeIfAbsent(t.getCounterpartyKey() + "|" + t.getTxnType(), k -> new ArrayList<>()).add(t);
+            byGroupId.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()) + "|" + t.getTxnType(), k -> new ArrayList<>()).add(t);
         }
         Map<String, PayeePattern> patterns = new HashMap<>();
         for (Group g : groups) {
@@ -360,12 +376,13 @@ public class QuickSortService {
     }
 
     /** Waiting rows (latest first) as payee groups, ranked: money, then latest payment, then id. */
-    private static List<Group> groups(List<Transaction> rows) {
+    private static List<Group> groups(com.finora.util.PayeeJoins joins, List<Transaction> rows) {
         Map<String, Group> byId = new LinkedHashMap<>();
         for (Transaction t : rows) {
             if (t.getReconciliationStatus() == Transaction.ReconciliationStatus.DUPLICATE) continue;
             String key = t.getCounterpartyKey();
-            String id = CounterpartyIdentity.identifiesOnePayee(key) ? key + "|" + t.getTxnType() : "row:" + t.getId();
+            // One group per payee and direction, every spelling joined to it included.
+            String id = CounterpartyIdentity.identifiesOnePayee(key) ? joins.mainOf(key) + "|" + t.getTxnType() : "row:" + t.getId();
             byId.computeIfAbsent(id, Group::new).add(t);
         }
         List<Group> groups = new ArrayList<>(byId.values());

@@ -41,7 +41,7 @@ class PayeeJoinControllerIT extends AbstractIntegrationTest {
 
     @AfterEach
     void switchOff() {
-        ReflectionTestUtils.setField(service, "offered", false);
+        ReflectionTestUtils.setField(service, "offered", true);
     }
 
     private User createUser() {
@@ -90,6 +90,7 @@ class PayeeJoinControllerIT extends AbstractIntegrationTest {
         Transaction a = txn(user, "name:ravi kumar");
         Transaction b = txn(user, "vpa:ravi.k");
         String body = "{\"txnId\":\"" + a.getId() + "\",\"mainTxnId\":\"" + b.getId() + "\"}";
+        ReflectionTestUtils.setField(service, "offered", false);
 
         assertThat(mapper.readTree(call(user, HttpMethod.GET, "?txnId=" + a.getId(), null).getBody()).at("/data/joinsOffered").asBoolean()).isFalse();
         ResponseEntity<String> off = call(user, HttpMethod.POST, "", body);

@@ -72,8 +72,14 @@ public final class PayeeJoins {
         return mainOf(a).equals(mainOf(b));
     }
 
-    /** The "who is this?" answer given while joining {@code key}'s chain: the one nearest the main. */
+    /**
+     * The "who is this?" answer given while joining {@code key}'s person: it covers every spelling of
+     * them, the main key included. Along the key's own chain the answer nearest the main wins; for a
+     * key with none on its chain (the main key, say), a join straight into the main, then any join in
+     * the group, in key order.
+     */
     public Optional<CounterpartyType> joinedType(String key) {
+        if (key == null || whoTypes.isEmpty()) return Optional.empty();
         CounterpartyType found = null;
         Set<String> seen = new HashSet<>();
         String k = key;
@@ -81,7 +87,12 @@ public final class PayeeJoins {
             if (whoTypes.containsKey(k)) found = whoTypes.get(k);
             k = next.get(k);
         }
-        return Optional.ofNullable(found);
+        if (found != null) return Optional.of(found);
+        String main = mainOf(key);
+        java.util.TreeSet<String> group = new java.util.TreeSet<>(keysOf(key));
+        for (String g : group) if (whoTypes.containsKey(g) && main.equals(next.get(g))) return Optional.of(whoTypes.get(g));
+        for (String g : group) if (whoTypes.containsKey(g)) return Optional.of(whoTypes.get(g));
+        return Optional.empty();
     }
 
     /** These joins plus "{@code payee} is the same as {@code main}": what a join would make (its preview). */

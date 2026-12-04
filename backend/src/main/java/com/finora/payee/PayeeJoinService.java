@@ -44,9 +44,8 @@ import java.util.UUID;
  * <p>Joining payee A to payee B joins A's whole person (A and whatever was joined to it) to B's: the
  * row written is A's main key to B's main key, so a chain never loops and every key has one main.
  *
- * <p>Offered only once {@code app.payee-joins.offered} is on: People reads joins already, but Quick sort
- * and the rest do not until the third PR, and a customer told "one person" by People must not then be
- * asked about two.
+ * <p>Offered while {@code app.payee-joins.offered} is on (the default). Turned off, no new join can be
+ * made, and joins already made keep being read everywhere.
  */
 @Service
 public class PayeeJoinService {
@@ -54,7 +53,7 @@ public class PayeeJoinService {
     /** At most this many payees offered to join: a screenful, searched from there. */
     static final int MAX_CANDIDATES = 50;
 
-    @Value("${app.payee-joins.offered:false}")
+    @Value("${app.payee-joins.offered:true}")
     private boolean offered;
 
     private final PayeeJoinRepository joinRepository;
@@ -81,6 +80,18 @@ public class PayeeJoinService {
         this.jdbc = jdbc;
     }
 
+    /** "Who is this?" answers and reconciliation, for the types a join or an undo changes (section 7).
+     *  Setter-injected: the constructor stays as the People wiring has it. */
+    private com.finora.repository.UserCounterpartyAnswerRepository answerRepository;
+    private com.finora.service.ReconciliationService reconciliation;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setTyping(com.finora.repository.UserCounterpartyAnswerRepository answerRepository,
+                   com.finora.service.ReconciliationService reconciliation) {
+        this.answerRepository = answerRepository;
+        this.reconciliation = reconciliation;
+    }
+
     /** The same lock as every People write: a join changes what those writes read. */
     private void oneWriteAtATime(UUID userId) {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "people:" + userId);
@@ -97,7 +108,11 @@ public class PayeeJoinService {
             Set<String> group = payees.joins.keysOf(key);
             for (PayeeJoin j : joinRepository.findByUserId(userId)) {
                 if (!group.contains(j.getPayeeKey())) continue;
-                joined.add(new PayeeJoinDtos.JoinedPayee(j.getId(), payees.label(j.getPayeeKey()), payees.paymentsOf(j.getPayeeKey())));
+                // Each join names the spelling on its other side: on a payment whose own spelling was
+                // joined, its join reads as the spelling it was joined to, never as itself. By the bank's
+                // spelling: a name the user gave covers every spelling, so it would name them all alike.
+                String other = j.getPayeeKey().equals(key) ? j.getMainKey() : j.getPayeeKey();
+                joined.add(new PayeeJoinDtos.JoinedPayee(j.getId(), payees.spelling(other), payees.paymentsOf(other)));
             }
             joined.sort(Comparator.comparing(PayeeJoinDtos.JoinedPayee::label));
         }
@@ -166,6 +181,8 @@ public class PayeeJoinService {
         }
         PayeeJoin made = joinRepository.save(new PayeeJoin(userId, payees.joins.mainOf(row.getCounterpartyKey()),
                 payees.joins.mainOf(mainRow.getCounterpartyKey()), whoType));
+        joinReader.evict(userId);
+        stampJoined(userId, payees, joinReader.forUser(userId), made.getMainKey());
         return new PayeeJoinDtos.JoinDto(made.getId(), false);
     }
 
@@ -195,7 +212,41 @@ public class PayeeJoinService {
     @Transactional
     public void undo(UUID userId, UUID joinId) {
         oneWriteAtATime(userId);
-        joinRepository.delete(ownedJoin(userId, joinId));
+        PayeeJoin join = ownedJoin(userId, joinId);
+        Set<String> group = joinReader.forUser(userId).keysOf(join.getPayeeKey());
+        joinRepository.delete(join);
+        joinRepository.flush();
+        joinReader.evict(userId);
+        retypeAfterUndo(userId, group);
+    }
+
+    /** Every spelling of the joined payee typed alike, from the order in CounterpartyAnswers. */
+    private void stampJoined(UUID userId, Payees payees, PayeeJoins joins, String main) {
+        if (answerRepository == null) return;
+        var answers = com.finora.util.CounterpartyAnswers.of(answerRepository.findByUserId(userId), joins);
+        var type = answers.forKey(main);
+        if (type.isEmpty()) return;
+        int changed = transactions.stampCounterpartyAnswerOnKeys(userId, joins.keysOf(main), type.get(),
+                payees.live, java.time.Instant.now());
+        if (changed > 0 && reconciliation != null) reconciliation.reconcileForUser(userId);
+    }
+
+    /** Each spelling back to what it has on its own: its own answer, else the narration's (section 8). */
+    private void retypeAfterUndo(UUID userId, Set<String> group) {
+        if (answerRepository == null) return;
+        PayeeJoins left = joinReader.forUser(userId);
+        var answers = com.finora.util.CounterpartyAnswers.of(answerRepository.findByUserId(userId), left);
+        List<Transaction> rows = transactions.findByUserIdAndCounterpartyKeyIn(userId, group).stream()
+                .filter(Transaction::isCounterpartyTypeSetByCustomer).toList();
+        boolean retyped = false;
+        for (Transaction t : rows) {
+            var was = t.getCounterpartyType();
+            t.setCounterpartyTypeSetByCustomer(false);
+            t.applyCounterpartyTyping(t.getDescription(), answers);
+            retyped |= was != t.getCounterpartyType();
+        }
+        transactions.saveAll(rows);
+        if (retyped && reconciliation != null) reconciliation.reconcileForUser(userId);
     }
 
     // ---- helpers ----
@@ -222,8 +273,7 @@ public class PayeeJoinService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "That join is gone."));
     }
 
-    /** What else the join changes, in the customer's words (section 7). Remembered categories and
-     *  money-in kinds are added with the third PR, which makes them read joins. */
+    /** What else the join changes, in the customer's words (section 7). */
     private List<String> notes(UUID userId, Payees payees, Pair pair) {
         List<String> notes = new ArrayList<>();
         Set<String> family = new HashSet<>();
@@ -236,7 +286,69 @@ public class PayeeJoinService {
         String mainName = names.get(pair.main);
         String kept = mainName != null ? mainName : payeeName;
         if (kept != null && !Objects.equals(payeeName, mainName)) notes.add("They'll be called " + kept + ".");
+        // Remembered categories, per direction: the main payee's, else the other's (section 7).
+        if (resolutions != null) {
+            // Paid out first, then money in.
+            List<Transaction.Type> directions = new ArrayList<>(List.of(Transaction.Type.values()));
+            directions.sort(Comparator.comparing(d -> d != Transaction.Type.EXPENSE));
+            for (Transaction.Type direction : directions) {
+                String payeeCat = resolutions.resolveReadOnly(userId, pair.payee, direction)
+                        .map(com.finora.service.UserMerchantCategoryResolutionService.SavedCategory::categoryName).orElse(null);
+                String mainCat = resolutions.resolveReadOnly(userId, pair.main, direction)
+                        .map(com.finora.service.UserMerchantCategoryResolutionService.SavedCategory::categoryName).orElse(null);
+                String keptCat = mainCat != null ? mainCat : payeeCat;
+                if (keptCat != null && !Objects.equals(payeeCat, mainCat)) {
+                    notes.add("Fynora will remember " + keptCat + (direction == Transaction.Type.EXPENSE
+                            ? " for payments to both." : " for money in from both."));
+                }
+            }
+        }
+        // A remembered money-in kind: the main payee's, else the other's. Say whose money changes, and
+        // how much, since it can change income (section 7).
+        if (senderRules != null && inflowKinds != null) {
+            Map<String, UUID> kindByKey = new HashMap<>();
+            for (var r : senderRules.findByUserId(userId)) kindByKey.put(r.getCounterpartyKey(), r.getInflowKindId());
+            UUID payeeKind = kindOf(payees.joins, pair.payee, kindByKey);
+            UUID mainKind = kindOf(payees.joins, pair.main, kindByKey);
+            UUID keptKind = mainKind != null ? mainKind : payeeKind;
+            if (keptKind != null && !Objects.equals(payeeKind, mainKind)) {
+                String gaining = Objects.equals(mainKind, keptKind) ? pair.payee : pair.main;
+                BigDecimal in = payees.rowsOf(gaining).stream()
+                        .filter(t -> t.getTxnType() != Transaction.Type.EXPENSE && t.getAmount() != null) // money in, as InflowKindService reads it
+                        .map(t -> t.getAmount().abs()).reduce(BigDecimal.ZERO, BigDecimal::add);
+                String kindName = inflowKinds.findById(keptKind).map(com.finora.entity.InflowKind::getName).orElse(null);
+                if (kindName != null && in.signum() > 0) {
+                    notes.add("Money in from " + payees.label(gaining) + " (" + rupees(in) + ") will count as " + kindName + ".");
+                }
+            }
+        }
         return notes;
+    }
+
+    /** A person's remembered money-in kind: the main spelling's, else the first in key order. */
+    private static UUID kindOf(PayeeJoins joins, String person, Map<String, UUID> kindByKey) {
+        if (kindByKey.containsKey(person)) return kindByKey.get(person);
+        for (String k : new java.util.TreeSet<>(joins.keysOf(person))) if (kindByKey.containsKey(k)) return kindByKey.get(k);
+        return null;
+    }
+
+    /** Whole rupees, Indian grouping: what a customer reads elsewhere in the apps. */
+    private static String rupees(BigDecimal amount) {
+        return "₹" + java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("en-IN"))
+                .format(amount.setScale(0, java.math.RoundingMode.HALF_UP));
+    }
+
+    private com.finora.service.UserMerchantCategoryResolutionService resolutions;
+    private com.finora.repository.SenderInflowRuleRepository senderRules;
+    private com.finora.repository.InflowKindRepository inflowKinds;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setNoteSources(com.finora.service.UserMerchantCategoryResolutionService resolutions,
+                        com.finora.repository.SenderInflowRuleRepository senderRules,
+                        com.finora.repository.InflowKindRepository inflowKinds) {
+        this.resolutions = resolutions;
+        this.senderRules = senderRules;
+        this.inflowKinds = inflowKinds;
     }
 
     private Payees payees(UUID userId) {
@@ -262,7 +374,11 @@ public class PayeeJoinService {
             this.joins = joins;
             this.names = names;
             List<Transaction> sorted = new ArrayList<>(rows);
-            sorted.sort(Comparator.comparing(Transaction::getTxnDate, Comparator.nullsLast(Comparator.reverseOrder())));
+            // Newest first, ties as People breaks them (saved later, then larger id), so a person is
+            // named from the same payment here as on their page.
+            sorted.sort(Comparator.comparing(Transaction::getTxnDate, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Transaction::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Transaction::getId, Comparator.nullsLast(Comparator.reverseOrder())));
             for (Transaction t : sorted) {
                 String key = t.getCounterpartyKey();
                 if (!CounterpartyIdentity.identifiesOnePayee(key) || t.getTxnDate() == null) continue;
@@ -283,6 +399,16 @@ public class PayeeJoinService {
 
         int paymentsOf(String key) {
             return paymentsByKey.getOrDefault(key, 0);
+        }
+
+        /** How the bank prints this one spelling: its own newest payment's, whatever the user calls them.
+         *  A spelling left only in a deleted account is read from there; with no payment at all, its label. */
+        String spelling(String key) {
+            List<Transaction> rows = byPerson.getOrDefault(joins.mainOf(key), List.of());
+            return rows.stream().filter(t -> key.equals(t.getCounterpartyKey())).findFirst()
+                    .or(() -> transactions.findByUserIdAndCounterpartyKeyIn(userId, Set.of(key)).stream()
+                            .filter(t -> t.getTxnDate() != null).max(Comparator.comparing(Transaction::getTxnDate)))
+                    .map(PersonNames::bankLabel).orElseGet(() -> label(key));
         }
 
         /** The name the user gave this person, else the bank's from their newest payment. */
