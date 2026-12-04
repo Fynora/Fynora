@@ -581,6 +581,131 @@ class CategorizationServiceTest {
         assertThat(suggestion.decisionSource()).isEqualTo(Transaction.DecisionSource.STRUCTURAL_P2P);
     }
 
+    /** What the user taught for a person, by "All N" or by changing one payment, is kept per merchant
+     *  with no direction (merchant_category_learning). Money out to a cook taught "Dining" must not
+     *  file the cook's money in as Dining: for a person, only the user's own choice for the same
+     *  direction is served at that step. */
+    private MerchantCategoryLearning learnedPair(UUID merchantId, String categoryName) {
+        UUID categoryId = UUID.randomUUID();
+        MerchantCategoryLearning pair = new MerchantCategoryLearning();
+        pair.setMerchantId(merchantId);
+        pair.setUserId(userId);
+        pair.setCategoryId(categoryId);
+        pair.setConfirmationCount(5);
+        Category category = new Category();
+        category.setUserId(userId);
+        category.setName(categoryName);
+        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category));
+        return pair;
+    }
+
+    @Test
+    void suggest_personMoneyIn_isNotFiledByWhatWasLearnedForMoneyOut() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(sharedCorpusService.findTrustedSuggestion(any(), any(), any())).thenReturn(Optional.empty());
+        when(fynCategorizationFallbackService.suggestReadOnly(eq(userId), eq("vpa:sampleuser"), eq(Transaction.Type.INCOME)))
+                .thenReturn(Optional.empty());
+
+        var suggestion = categorizationService.suggest(userId,
+                "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234", null, null, Transaction.Type.INCOME);
+
+        assertThat(suggestion.category()).isNotEqualTo("Dining");
+        assertThat(suggestion.decisionSource()).isNotEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
+    }
+
+    @Test
+    void suggestReadOnly_personMoneyIn_isNotFiledByWhatWasLearnedForMoneyOut() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolveReadOnly(eq(userId), anyString()))
+                .thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(sharedCorpusService.findTrustedSuggestion(any(), any(), any())).thenReturn(Optional.empty());
+        when(fynCategorizationFallbackService.suggestReadOnly(eq(userId), eq("vpa:sampleuser"),
+                eq(Transaction.Type.INCOME), any())).thenReturn(Optional.empty());
+
+        var suggestion = categorizationService.suggestReadOnly(List.of(), userId,
+                "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234", null, null, null, Transaction.Type.INCOME);
+
+        assertThat(suggestion.category()).isNotEqualTo("Dining");
+        assertThat(suggestion.decisionSource()).isNotEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
+    }
+
+    /** The person's money in still gets what the user chose for money in from them. */
+    @Test
+    void suggest_personMoneyIn_getsTheUsersChoiceForMoneyIn_overTheLearnedOne() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(sharedCorpusService.findTrustedSuggestion(any(), any(), any())).thenReturn(Optional.empty());
+        when(fynCategorizationFallbackService.suggestReadOnly(eq(userId), eq("vpa:sampleuser"), eq(Transaction.Type.INCOME)))
+                .thenReturn(Optional.of(new SavedCategory("Refunds", true)));
+
+        var suggestion = categorizationService.suggest(userId,
+                "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234", null, null, Transaction.Type.INCOME);
+
+        assertThat(suggestion.category()).isEqualTo("Refunds");
+        assertThat(suggestion.source()).isEqualTo("learned");
+        assertThat(suggestion.decisionSource()).isEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
+        assertThat(suggestion.merchantId()).isEqualTo(merchantId);
+    }
+
+    /** The user's choice for the person still sits where the learned step sat: ahead of a keyword
+     *  rule, as the learned category was. "MONTHLY RENT" in the narration matches the Rent keyword. */
+    @Test
+    void suggest_personMoneyOut_theUsersChoiceStillBeatsAKeyword() {
+        String narration = "UPI-RAJESH KUMAR-sampleuser@ybl-MONTHLY RENT-REF881234";
+        assertThat(com.finora.util.CategoryRules.suggestCategory(narration)).as("precondition").isEqualTo("Rent");
+        assertThat(com.finora.util.CounterpartyTyping.of(narration).type())
+                .as("precondition").isEqualTo(com.finora.util.CounterpartyType.PERSON);
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+        when(sharedCorpusService.findTrustedSuggestion(any(), any(), any())).thenReturn(Optional.empty());
+        when(fynCategorizationFallbackService.suggestReadOnly(eq(userId), eq("vpa:sampleuser"), eq(Transaction.Type.EXPENSE)))
+                .thenReturn(Optional.of(new SavedCategory("Household help", true)));
+
+        var suggestion = categorizationService.suggest(userId, narration, null, null, Transaction.Type.EXPENSE);
+
+        assertThat(suggestion.category()).isEqualTo("Household help");
+        assertThat(suggestion.decisionSource()).isEqualTo(Transaction.DecisionSource.LEARNED_PATTERN);
+    }
+
+    /** A shop is unchanged: its refund follows the shop's learned category. */
+    @Test
+    void suggest_shopMoneyIn_stillFollowsTheLearnedCategory() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+
+        var suggestion = categorizationService.suggest(userId,
+                "UPI-BRAND NEW COMPLETELY UNKNOWN VENTURES PVT LTD-brandnewvendor@ybl-REF881234",
+                null, null, Transaction.Type.INCOME);
+
+        assertThat(suggestion.category()).isEqualTo("Dining");
+        assertThat(suggestion.source()).isEqualTo("learned");
+    }
+
+    /** With no direction (a caller that does not know it), the learned category is served as before. */
+    @Test
+    void suggest_personWithNoDirection_stillFollowsTheLearnedCategory() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantNormalizationEngine.resolve(eq(userId), anyString())).thenReturn(Optional.of(merchantWithId(merchantId)));
+        MerchantCategoryLearning dining = learnedPair(merchantId, "Dining");
+        when(learningRepository.findByUserIdAndMerchantId(userId, merchantId)).thenReturn(List.of(dining));
+
+        var suggestion = categorizationService.suggest(userId, "UPI-RAJESH KUMAR-sampleuser@ybl-REF881234");
+
+        assertThat(suggestion.category()).isEqualTo("Dining");
+        assertThat(suggestion.source()).isEqualTo("learned");
+    }
+
     /** Measured shapes of a person payment the classifier does not type PERSON: a spaced
      *  "UPI NAME number" narration (UNKNOWN) and one naming the payer's own bank
      *  (FINANCIAL_INSTITUTION). Both go to the model only with the names masked -- and the first,

@@ -31,6 +31,7 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private CategoryRuleRepository ruleRepository;
     @Autowired private com.finora.service.RuleEngineService rules;
+    @Autowired private com.finora.service.UserMerchantCategoryResolutionService resolutions;
 
     private UUID userId;
     private String key;
@@ -46,11 +47,15 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
         assertThat(key).isEqualTo("vpa:samplecook");
     }
 
-    /** The payee has learned Personal Transfer three times: more than any one tag could outvote. */
-    private void learnedPersonalTransferThreeTimes() {
-        UUID personal = categorization.resolveOrCreateCategory(userId, "Personal Transfer").getId();
-        for (int i = 0; i < 3; i++) categorization.learn(userId, NARRATION, personal);
-        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Personal Transfer");
+    /** The user filed the payee's money out as Dining three times: more than any one tag could
+     *  outvote. Each choice is learned and pinned for its direction, as TransactionService does. */
+    private void learnedDiningThreeTimes() {
+        UUID dining = categorization.resolveOrCreateCategory(userId, "Dining").getId();
+        for (int i = 0; i < 3; i++) {
+            categorization.learn(userId, NARRATION, dining);
+            resolutions.pin(userId, key, Transaction.Type.EXPENSE, dining);
+        }
+        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Dining");
     }
 
     private void tag(PersonRelationship r) {
@@ -62,14 +67,18 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
     }
 
     private Suggestion staged(boolean withIndex) {
+        return staged(withIndex, Transaction.Type.EXPENSE);
+    }
+
+    private Suggestion staged(boolean withIndex, Transaction.Type direction) {
         return categorization.suggestReadOnly(rules.ruleSet(userId), userId, NARRATION,
-                new BigDecimal("500.00"), null, null, Transaction.Type.EXPENSE,
+                new BigDecimal("500.00"), null, null, direction,
                 withIndex ? categorization.resolutionIndexFor(userId) : null);
     }
 
     @Test
     void aCookTagBeatsWhatThePayeeLearned() {
-        learnedPersonalTransferThreeTimes();
+        learnedDiningThreeTimes();
         tag(PersonRelationship.COOK);
 
         Suggestion s = live(Transaction.Type.EXPENSE);
@@ -80,38 +89,55 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
 
     @Test
     void importStagingFollowsTheTagWithAndWithoutTheIndex() {
-        learnedPersonalTransferThreeTimes();
+        learnedDiningThreeTimes();
         tag(PersonRelationship.LANDLORD);
 
         assertThat(staged(true).category()).isEqualTo("Rent");
         assertThat(staged(false).category()).isEqualTo("Rent");
     }
 
+    /** Money in is not the tag's, and not what was taught for money out either: what the user
+     *  taught is kept per payee with no direction, so for a person only the choice saved for money
+     *  in counts. A caller that gives no direction still gets the learned category. */
     @Test
-    void moneyInIsNotDecidedByTheTag() {
-        learnedPersonalTransferThreeTimes();
+    void moneyInIsNotDecidedByTheTagNorByWhatWasTaughtForMoneyOut() {
+        learnedDiningThreeTimes();
         tag(PersonRelationship.COOK);
 
-        assertThat(live(Transaction.Type.INCOME).category()).isEqualTo("Personal Transfer");
-        assertThat(live(null).category()).isEqualTo("Personal Transfer");
+        assertThat(live(Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
+        assertThat(staged(true, Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
+        assertThat(staged(false, Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
+        assertThat(live(null).category()).isEqualTo("Dining");
+    }
+
+    /** A choice the user made for the person's money in is what their money in gets. */
+    @Test
+    void moneyInGetsTheChoiceMadeForMoneyIn() {
+        learnedDiningThreeTimes();
+        UUID refunds = categorization.resolveOrCreateCategory(userId, "Refunds").getId();
+        resolutions.pin(userId, key, Transaction.Type.INCOME, refunds);
+
+        assertThat(live(Transaction.Type.INCOME).category()).isEqualTo("Refunds");
+        assertThat(staged(true, Transaction.Type.INCOME).category()).isEqualTo("Refunds");
+        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Dining");
     }
 
     @Test
     void aTagThatIsNotAServiceDecidesNothing() {
-        learnedPersonalTransferThreeTimes();
+        learnedDiningThreeTimes();
         tag(PersonRelationship.FRIEND);
 
-        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Personal Transfer");
-        assertThat(staged(true).category()).isEqualTo("Personal Transfer");
+        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Dining");
+        assertThat(staged(true).category()).isEqualTo("Dining");
     }
 
     @Test
     void removingTheTagGivesThePayeeBackItsLearnedCategory() {
-        learnedPersonalTransferThreeTimes();
+        learnedDiningThreeTimes();
         tag(PersonRelationship.COOK);
         people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest(key, null, null, true));
 
-        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Personal Transfer");
+        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Dining");
     }
 
     @Test
