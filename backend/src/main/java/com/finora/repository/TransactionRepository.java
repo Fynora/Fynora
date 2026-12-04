@@ -620,6 +620,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                         com.finora.entity.Transaction.ReconciliationStatus.SUPERSEDED,
                         com.finora.entity.Transaction.ReconciliationStatus.REFUND,
                         com.finora.entity.Transaction.ReconciliationStatus.REVERSAL))))))
+          AND (:personFilter = 0 OR t.counterpartyKey IN :personKeys OR t.id IN :personTxnIds)
           AND (:keyword IS NULL
                OR LOWER(t.description) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
                OR LOWER(t.merchant) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) ESCAPE '\\'
@@ -666,6 +667,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             @Param("international") Boolean international,
             @Param("payeeKey") String payeeKey,
             @Param("payeeType") Transaction.Type payeeType,
+            @Param("personFilter") int personFilter,
+            @Param("personKeys") List<String> personKeys,
+            @Param("personTxnIds") List<UUID> personTxnIds,
             @Param("place") int place,
             @Param("placeDate") LocalDate placeDate,
             @Param("placeAmount") BigDecimal placeAmount,
@@ -715,9 +719,36 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                                      List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
                                      Boolean international, String payeeKey, Transaction.Type payeeType,
                                      Pageable pageable) {
+        return search(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
+                keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType, null, pageable);
+    }
+
+    /**
+     * As above, and optionally narrowed to one person ({@code person}, people spec Parts 5 and 9): every
+     * row under one of their spellings, and the unclear payments the user said were theirs. Null: no
+     * person condition.
+     */
+    default Page<Transaction> search(UUID userId, UUID accountId, UUID categoryId, Transaction.Type type,
+                                     Transaction.ReconciliationStatus status, LocalDate dateFrom, LocalDate dateTo,
+                                     BigDecimal amountMin, BigDecimal amountMax, String keyword,
+                                     List<String> bankIds, List<UUID> categoryIds, List<UUID> liveAccountIds,
+                                     Boolean international, String payeeKey, Transaction.Type payeeType,
+                                     PersonRows person, Pageable pageable) {
+        PersonRows p = PersonRows.orNone(person);
         return searchFromPlace(userId, accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax,
                 keyword, bankIds, categoryIds, liveAccountIds, international, payeeKey, payeeType,
+                p.filter(), p.keysOrSentinel(), p.idsOrSentinel(),
                 WHOLE_LIST, LocalDate.EPOCH, BigDecimal.ZERO, Instant.EPOCH, new UUID(0L, 0L), pageable);
+    }
+
+    /** One person's rows for the search: their payee keys and the payments chosen as theirs. Lists are
+     *  never bound empty (an empty IN list is not portable): a sentinel that matches nothing stands in. */
+    record PersonRows(List<String> keys, List<UUID> txnIds) {
+        static final PersonRows NONE = new PersonRows(null, null);
+        public static PersonRows orNone(PersonRows p) { return p == null ? NONE : p; }
+        public int filter() { return keys == null && txnIds == null ? 0 : 1; }
+        public List<String> keysOrSentinel() { return keys == null || keys.isEmpty() ? List.of("none:no-person") : keys; }
+        public List<UUID> idsOrSentinel() { return txnIds == null || txnIds.isEmpty() ? List.of(new UUID(0L, 0L)) : txnIds; }
     }
 
     /**

@@ -584,8 +584,9 @@ public class PeopleService {
         PersonKeys keys = personKeys(userId, joins);
         boolean plain = PeopleLedger.isPlain(t);
         boolean trackable = plain && keys.hasPerson(t);
-        // Part 5: an unclear payment can be said to be one person's; a clear one never needs it.
-        boolean canChoose = plain && !CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey());
+        // Part 5: an unclear payment can be said to be one person's; a clear one never needs it, unless
+        // it was chosen while unclear (a later key rule made it clear): that choice can still be undone.
+        boolean canChoose = plain && (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()) || keys.chosen(t));
         String key = keys.personOf(t);
         PeopleDtos.PersonRefDto person = trackable
                 ? new PeopleDtos.PersonRefDto(key, labels(userId, Set.of(key)).getOrDefault(key, "Unknown"))
@@ -661,7 +662,10 @@ public class PeopleService {
     public PeopleDtos.PaymentPeopleDto choosePerson(UUID userId, UUID txnId, PeopleDtos.ChoosePersonRequest req) {
         oneWriteAtATime(userId);
         Transaction t = owned(userId, txnId);
-        requireChoosable(t);
+        java.util.Optional<com.finora.entity.PaymentPerson> existing = paymentPeople.findByUserIdAndTxnId(userId, t.getId());
+        // Changing an earlier choice is fine even after a key rule made the payment clear.
+        if (existing.isEmpty()) requireChoosable(t);
+        else if (!PeopleLedger.isPlain(t)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
         com.finora.util.PayeeJoins joins = joins(userId);
         String personKey;
         if (req.newName() != null) {
@@ -677,8 +681,7 @@ public class PeopleService {
             if (!knownPerson(userId, personKey, joins)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
             requireNoAnswer(userId, t, personKey);
         }
-        com.finora.entity.PaymentPerson row = paymentPeople.findByUserIdAndTxnId(userId, t.getId())
-                .orElseGet(() -> new com.finora.entity.PaymentPerson(userId, t.getId(), null));
+        com.finora.entity.PaymentPerson row = existing.orElseGet(() -> new com.finora.entity.PaymentPerson(userId, t.getId(), null));
         row.setPersonKey(personKey);
         paymentPeople.save(row);
         audit.record(userId, "PAYMENT_PERSON_CHOSEN", "Transaction", t.getId(),

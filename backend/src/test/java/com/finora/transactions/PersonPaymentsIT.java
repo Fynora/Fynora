@@ -31,6 +31,7 @@ class PersonPaymentsIT extends AbstractIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private TransactionRepository transactionRepository;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private UUID userId;
     private UUID accountId;
@@ -150,6 +151,41 @@ class PersonPaymentsIT extends AbstractIntegrationTest {
         var both = new TransactionDto.FilterRequest(null, null, null, null, null, null, null, null, null,
                 0, 20, "date", "desc", null, null, sent.getId(), sent.getId());
         assertThat(ids(both)).containsExactly(sent.getId());
+    }
+
+    @Test
+    void everySpellingOfAJoinedPersonIsListed() {
+        Transaction a = row(Transaction.Type.EXPENSE, 100, FRIEND);
+        Transaction b = row(Transaction.Type.INCOME, 200, "name:sample friend");
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, ?, ?)", userId, "name:sample friend", FRIEND);
+
+        assertThat(ids(request(a.getId()))).containsExactlyInAnyOrder(a.getId(), b.getId());
+        assertThat(ids(request(b.getId()))).containsExactlyInAnyOrder(a.getId(), b.getId());
+    }
+
+    @Test
+    void aPaymentSaidToBeTheirsIsListed_fromEitherSide() {
+        Transaction theirs = row(Transaction.Type.EXPENSE, 100, FRIEND);
+        Transaction unclear = row(Transaction.Type.EXPENSE, 300, "cut:samplepay.12");
+        Transaction sameCut = row(Transaction.Type.EXPENSE, 310, "cut:samplepay.12");
+        people.choosePerson(userId, unclear.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(FRIEND, null));
+
+        assertThat(ids(request(theirs.getId()))).containsExactlyInAnyOrder(theirs.getId(), unclear.getId());
+        assertThat(ids(request(unclear.getId()))).containsExactlyInAnyOrder(theirs.getId(), unclear.getId());
+        assertThat(ids(request(sameCut.getId()))).isEmpty();
+    }
+
+    @Test
+    void aPersonTypedInByNameListsTheirPayments_underTheirName() {
+        Transaction one = row(Transaction.Type.EXPENSE, 300, "cut:samplepay.12");
+        Transaction two = row(Transaction.Type.INCOME, 100, null);
+        String asha = people.choosePerson(userId, one.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(null, "Asha"))
+                .person().personKey();
+        people.choosePerson(userId, two.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest(asha, null));
+
+        var listed = transactionService.search(userId, request(two.getId())).content();
+        assertThat(listed).extracting(TransactionDto::id).containsExactlyInAnyOrder(one.getId(), two.getId());
+        assertThat(listed).extracting(TransactionDto::personName).containsOnly("Asha");
     }
 
     private List<UUID> ids(TransactionDto.FilterRequest f) {

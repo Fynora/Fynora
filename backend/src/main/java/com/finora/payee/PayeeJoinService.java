@@ -9,6 +9,7 @@ import com.finora.exception.ErrorCode;
 import com.finora.people.PayeeJoinReader;
 import com.finora.people.PeopleLedger;
 import com.finora.people.PeopleLedgerService;
+import com.finora.people.PersonKeys;
 import com.finora.people.PersonNames;
 import com.finora.repository.AccountRepository;
 import com.finora.repository.LoanEntryRepository;
@@ -119,16 +120,31 @@ public class PayeeJoinService {
             Transaction newest = person.getValue().get(0);
             String label = payees.label(person.getKey());
             if (needle != null && !label.toLowerCase(Locale.ROOT).contains(needle)) continue;
-            out.add(new PayeeJoinDtos.JoinCandidate(newest.getId(), label, person.getValue().size(), newest.getTxnDate()));
+            out.add(new PayeeJoinDtos.JoinCandidate(newest.getId(), label, person.getValue().size(), newest.getTxnDate(), null));
         }
-        out.sort(Comparator.comparing(PayeeJoinDtos.JoinCandidate::latest).reversed().thenComparing(PayeeJoinDtos.JoinCandidate::label));
+        // People typed in by name (people spec Part 5): the friend's own UPI id joins to them.
+        for (PersonSetting ps : personSettings.findByUserId(userId)) {
+            String typed = ps.getPersonKey();
+            if (!PersonKeys.isTyped(typed) || ps.getDisplayName() == null || payees.joins.mainOf(typed).equals(own)) continue;
+            if (!payees.joins.mainOf(typed).equals(typed)) continue;
+            String label = payees.label(typed);
+            if (needle != null && !label.toLowerCase(Locale.ROOT).contains(needle)) continue;
+            out.add(new PayeeJoinDtos.JoinCandidate(null, label, 0, null, typed));
+        }
+        out.sort(Comparator.comparing(PayeeJoinDtos.JoinCandidate::latest, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(PayeeJoinDtos.JoinCandidate::label));
         return out.size() > MAX_CANDIDATES ? out.subList(0, MAX_CANDIDATES) : out;
     }
 
     @Transactional(readOnly = true)
     public PayeeJoinDtos.JoinPreview preview(UUID userId, UUID txnId, UUID mainTxnId) {
+        return preview(userId, txnId, mainTxnId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PayeeJoinDtos.JoinPreview preview(UUID userId, UUID txnId, UUID mainTxnId, String mainKey) {
         Payees payees = payees(userId);
-        Pair pair = pair(payees, txnId, mainTxnId);
+        Pair pair = pair(payees, txnId, mainTxnId, mainKey);
         List<Transaction> joinedRows = new ArrayList<>(payees.rowsOf(pair.payee));
         joinedRows.addAll(payees.rowsOf(pair.main));
         Set<CounterpartyType> types = new HashSet<>();
@@ -136,6 +152,11 @@ public class PayeeJoinService {
         List<Transaction> mainRows = payees.rowsOf(pair.main);
         CounterpartyType suggested = mainRows.isEmpty() ? null : mainRows.get(0).getCounterpartyType();
         if (suggested == CounterpartyType.UNKNOWN) suggested = null;
+        // A person typed in by name is a person: ask only when the payee's own payments say otherwise.
+        if (PersonKeys.isTyped(pair.main)) {
+            suggested = CounterpartyType.PERSON;
+            types.add(CounterpartyType.PERSON);
+        }
 
         PeopleLedger now = ledgers.forUser(userId, payees.joins);
         List<PayeeJoinDtos.JoinBalance> balancesNow = new ArrayList<>();
@@ -151,22 +172,41 @@ public class PayeeJoinService {
 
     @Transactional
     public PayeeJoinDtos.JoinDto join(UUID userId, UUID txnId, UUID mainTxnId, CounterpartyType whoType) {
+        return join(userId, txnId, mainTxnId, null, whoType);
+    }
+
+    @Transactional
+    public PayeeJoinDtos.JoinDto join(UUID userId, UUID txnId, UUID mainTxnId, String mainKey, CounterpartyType whoType) {
         if (!offered) throw new ApiException(ErrorCode.PAYEE_JOINS_OFF);
         if (whoType == CounterpartyType.UNKNOWN) throw new ApiException(HttpStatus.BAD_REQUEST, "Choose who this payee is.");
         oneWriteAtATime(userId);
         Payees payees = payees(userId);
         Transaction row = payees.owned(txnId);
-        Transaction mainRow = payees.owned(mainTxnId);
         requireClear(row);
-        requireClear(mainRow);
-        if (row.getCounterpartyKey().equals(mainRow.getCounterpartyKey())) throw new ApiException(ErrorCode.PAYEE_JOIN_SAME_PAYEE);
+        String main = mainKeyOf(payees, mainTxnId, mainKey);
+        if (row.getCounterpartyKey().equals(main)) throw new ApiException(ErrorCode.PAYEE_JOIN_SAME_PAYEE);
         // Already one payee (a second tap, or the same join asked the other way round): nothing changes.
-        if (payees.joins.same(row.getCounterpartyKey(), mainRow.getCounterpartyKey())) {
+        if (payees.joins.same(row.getCounterpartyKey(), main)) {
             return new PayeeJoinDtos.JoinDto(null, true);
         }
         PayeeJoin made = joinRepository.save(new PayeeJoin(userId, payees.joins.mainOf(row.getCounterpartyKey()),
-                payees.joins.mainOf(mainRow.getCounterpartyKey()), whoType));
+                payees.joins.mainOf(main), whoType));
         return new PayeeJoinDtos.JoinDto(made.getId(), false);
+    }
+
+    /** The key being joined to: a payment's clear payee, or a person typed in by name that this user
+     *  made (people spec Part 5). Exactly one of the two. */
+    private String mainKeyOf(Payees payees, UUID mainTxnId, String mainKey) {
+        if ((mainTxnId == null) == (mainKey == null)) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        if (mainTxnId != null) {
+            Transaction mainRow = payees.owned(mainTxnId);
+            requireClear(mainRow);
+            return mainRow.getCounterpartyKey();
+        }
+        boolean ownTyped = PersonKeys.isTyped(mainKey) && personSettings.findByUserIdAndPersonKey(payees.userId, mainKey)
+                .map(ps -> ps.getDisplayName() != null).orElse(false);
+        if (!ownTyped) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        return mainKey;
     }
 
     @Transactional(readOnly = true)
@@ -202,13 +242,11 @@ public class PayeeJoinService {
 
     private record Pair(String payee, String main) {}
 
-    private Pair pair(Payees payees, UUID txnId, UUID mainTxnId) {
+    private Pair pair(Payees payees, UUID txnId, UUID mainTxnId, String mainKey) {
         Transaction row = payees.owned(txnId);
-        Transaction mainRow = payees.owned(mainTxnId);
         requireClear(row);
-        requireClear(mainRow);
         String payee = payees.joins.mainOf(row.getCounterpartyKey());
-        String main = payees.joins.mainOf(mainRow.getCounterpartyKey());
+        String main = payees.joins.mainOf(mainKeyOf(payees, mainTxnId, mainKey));
         if (payee.equals(main)) throw new ApiException(ErrorCode.PAYEE_JOIN_SAME_PAYEE);
         return new Pair(payee, main);
     }

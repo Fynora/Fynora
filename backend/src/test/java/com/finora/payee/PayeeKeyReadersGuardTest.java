@@ -37,6 +37,8 @@ class PayeeKeyReadersGuardTest {
             Map.entry("people/PeopleService.java", Side.MAPS),
             Map.entry("people/PeopleSuggestions.java", Side.MAPS),
             Map.entry("people/PersonNames.java", Side.MAPS),
+            // People spec Part 5: a payment's person, through the joins and the "whose payment" answers.
+            Map.entry("people/PersonKeys.java", Side.MAPS),
             // Relationship tags: a joined person is filed, tagged and put back as one.
             Map.entry("people/PersonRelationshipFilingService.java", Side.MAPS),
             Map.entry("people/PersonServiceTags.java", Side.MAPS),
@@ -60,6 +62,7 @@ class PayeeKeyReadersGuardTest {
             // Where keys are written, stored or exported as they are: each row keeps its own key.
             Map.entry("entity/Transaction.java", Side.BANK_KEY),
             Map.entry("entity/LoanEntry.java", Side.BANK_KEY),
+            Map.entry("entity/PaymentPerson.java", Side.BANK_KEY),
             Map.entry("entity/PersonSetting.java", Side.BANK_KEY),
             Map.entry("entity/SenderInflowRule.java", Side.BANK_KEY),
             Map.entry("entity/SplitRule.java", Side.BANK_KEY),

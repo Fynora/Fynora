@@ -32,17 +32,20 @@ public class PeopleData {
     public record PersonExport(String personKey, boolean family, String displayName, String relationship) {}
     /** "{@code payeeKey} is the same payee as {@code mainKey}" (payee joins, V346). */
     public record JoinExport(String payeeKey, String mainKey, String whoType, Instant createdAt) {}
+    /** "Whose payment is this?" (V351): the person the user said an unclear payment was. */
+    public record PaymentPersonExport(UUID transactionId, String personKey, Instant createdAt) {}
 
     /** shared_payments.json. */
     public record PeopleExport(List<ShareExport> shares, List<SplitRuleExport> splitRules,
                                List<LoanEntryExport> loanEntries, List<PersonExport> people, String ownUpiId,
-                               List<JoinExport> joins) {
-        public static final PeopleExport EMPTY = new PeopleExport(List.of(), List.of(), List.of(), List.of(), null, List.of());
+                               List<JoinExport> joins, List<PaymentPersonExport> paymentPeople) {
+        public static final PeopleExport EMPTY = new PeopleExport(List.of(), List.of(), List.of(), List.of(), null, List.of(),
+                List.of());
 
         /** The manifest's row count. */
         public int size() {
             return shares.size() + splitRules.size() + loanEntries.size() + people.size() + (ownUpiId == null ? 0 : 1)
-                    + joins.size();
+                    + joins.size() + paymentPeople.size();
         }
     }
 
@@ -52,6 +55,14 @@ public class PeopleData {
     private final PersonSettingRepository personSettings;
     private final PeoplePreferenceRepository preferences;
     private final com.finora.repository.PayeeJoinRepository joins;
+
+    /** V351; setter-injected so the services and tests that build this by hand need no change. */
+    private com.finora.repository.PaymentPersonRepository paymentPeople;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPaymentPeople(com.finora.repository.PaymentPersonRepository paymentPeople) {
+        this.paymentPeople = paymentPeople;
+    }
 
     public PeopleData(ShareLinkRepository shares, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
                             PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
@@ -71,6 +82,7 @@ public class PeopleData {
         personSettings.deleteByUserId(userId);
         preferences.deleteByUserId(userId);
         joins.deleteByUserId(userId);
+        if (paymentPeople != null) paymentPeople.deleteByUserId(userId);
     }
 
     public PeopleExport exportFor(UUID userId) {
@@ -88,6 +100,8 @@ public class PeopleData {
                 preferences.findById(userId).map(PeoplePreference::getOwnUpiId).orElse(null),
                 joins.findByUserId(userId).stream()
                         .map(j -> new JoinExport(j.getPayeeKey(), j.getMainKey(),
-                                j.getWhoType() == null ? null : j.getWhoType().name(), j.getCreatedAt())).toList());
+                                j.getWhoType() == null ? null : j.getWhoType().name(), j.getCreatedAt())).toList(),
+                paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId).stream()
+                        .map(p -> new PaymentPersonExport(p.getTxnId(), p.getPersonKey(), p.getCreatedAt())).toList());
     }
 }
