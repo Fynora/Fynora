@@ -51,12 +51,13 @@ const share = (overrides: Partial<BillShare> = {}): BillShare => ({
 
 function show(t: Transaction) {
   const handlers = { onShareOfABill: jest.fn(), onSplit: jest.fn(), onSplitBill: jest.fn(), onOpenPerson: jest.fn() };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={client}>
       <PeopleTransactionSection transaction={t} {...handlers} />
     </QueryClientProvider>,
   );
-  return handlers;
+  return { ...handlers, client };
 }
 
 // How the server refuses an answer it cannot keep: an answered error with its own sentence.
@@ -83,10 +84,11 @@ beforeEach(() => {
 describe('PeopleTransactionSection: a split bill (people Part 7)', () => {
   it('an older server, with no Split sheet, keeps the older flow', async () => {
     billSplit.mockRejectedValue(new Error('older server'));
-    const { onSplit, onSplitBill } = show(txn());
-    await waitFor(() => expect(billSplit).toHaveBeenCalled());
-    // Let the failed read settle: until then, "Split this" opens the sheet, which says it couldn't load.
-    await act(async () => {});
+    const { onSplit, onSplitBill, client } = show(txn());
+    // Wait for the read to have failed: until then, "Split this" opens the sheet, which says it couldn't load.
+    await waitFor(() => expect(client.getQueryState(['people', 'split', 'b-oct'])?.status).toBe('error'));
+    // The cache fails first; React Query tells the screen on a later timer, which this lets run.
+    await act(() => new Promise((done) => setTimeout(done, 0)));
     press('Split this');
     expect(onSplit).toHaveBeenCalledTimes(1);
     expect(onSplitBill).not.toHaveBeenCalled();
