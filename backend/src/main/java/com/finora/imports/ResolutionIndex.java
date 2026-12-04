@@ -31,6 +31,9 @@ public final class ResolutionIndex {
 
     private static final ResolutionIndex EMPTY = new ResolutionIndex(Map.of());
 
+    /** The user's payee joins: a joined payee's saved answer is read through them. */
+    private final com.finora.util.PayeeJoins joins;
+
     private final Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey;
 
     /**
@@ -40,7 +43,32 @@ public final class ResolutionIndex {
      * names -- this class is deliberately just the storage, never the loading logic.
      */
     public ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey) {
+        this(savedByDirectionThenKey, com.finora.util.PayeeJoins.NONE);
+    }
+
+    public ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey,
+                           com.finora.util.PayeeJoins joins) {
+        this(savedByDirectionThenKey, joins, null);
+    }
+
+    private ResolutionIndex(Map<Transaction.Type, Map<String, SavedCategory>> savedByDirectionThenKey,
+                            com.finora.util.PayeeJoins joins,
+                            Map<String, String> serviceTagCategoryByKey) {
         this.savedByDirectionThenKey = savedByDirectionThenKey;
+        this.joins = joins == null ? com.finora.util.PayeeJoins.NONE : joins;
+        this.serviceTagCategoryByKey = serviceTagCategoryByKey;
+    }
+
+    /**
+     * The category of each service-tagged payee's money-out payments, by person key
+     * ({@code PersonServiceTags.categoriesFor}), or null when this index was built without them:
+     * the caller then looks the tag up live, so an index that never loaded tags cannot hide one.
+     */
+    private final Map<String, String> serviceTagCategoryByKey;
+
+    /** This index plus the user's service tags, loaded once for the same staging pass; keeps the joins. */
+    public ResolutionIndex withServiceTags(Map<String, String> serviceTagCategoryByKey) {
+        return new ResolutionIndex(savedByDirectionThenKey, joins, Map.copyOf(serviceTagCategoryByKey));
     }
 
     public static ResolutionIndex empty() {
@@ -49,6 +77,22 @@ public final class ResolutionIndex {
 
     public Optional<SavedCategory> savedFor(String counterpartyKey, Transaction.Type direction) {
         Map<String, SavedCategory> byKey = savedByDirectionThenKey.get(direction);
-        return byKey == null ? Optional.empty() : Optional.ofNullable(byKey.get(counterpartyKey));
+        if (byKey == null) return Optional.empty();
+        for (String key : com.finora.service.UserMerchantCategoryResolutionService.lookupOrder(counterpartyKey, joins)) {
+            SavedCategory saved = byKey.get(key);
+            if (saved != null) return Optional.of(saved);
+        }
+        return Optional.empty();
+    }
+
+    /** Whether {@link #serviceTagCategory} answers from this index rather than needing a live lookup. */
+    public boolean hasServiceTags() {
+        return serviceTagCategoryByKey != null;
+    }
+
+    /** The service tag's category for this payee; empty when untagged or when tags were not loaded. */
+    public Optional<String> serviceTagCategory(String counterpartyKey) {
+        if (serviceTagCategoryByKey == null || counterpartyKey == null) return Optional.empty();
+        return Optional.ofNullable(serviceTagCategoryByKey.get(counterpartyKey));
     }
 }

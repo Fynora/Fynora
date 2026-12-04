@@ -69,6 +69,29 @@ public class PeopleController {
         return ApiResponse.ok(people.paymentPeople(currentUser.id(), txnId));
     }
 
+    /** "Whose payment is this?" (Part 5): the people an unclear payment can be said to be. Empty for a
+     *  payment whose bank line already says who. */
+    @GetMapping("/transactions/{txnId}/whose")
+    public ApiResponse<List<PeopleDtos.WhoseCandidate>> peopleWhoseCandidates(
+            @PathVariable UUID txnId,
+            @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 60) String q) {
+        return ApiResponse.ok(people.whoseCandidates(currentUser.id(), txnId, q));
+    }
+
+    /** Says an unclear payment was one person's (an existing one, or someone new by name); returns the
+     *  payment's row as it now reads. */
+    @PutMapping("/transactions/{txnId}/person")
+    public ApiResponse<PeopleDtos.PaymentPeopleDto> peopleChoosePerson(
+            @PathVariable UUID txnId, @Valid @RequestBody PeopleDtos.ChoosePersonRequest request) {
+        return ApiResponse.ok(people.choosePerson(currentUser.id(), txnId, request), "Saved");
+    }
+
+    /** "Not their payment": the payment is unclear again. */
+    @DeleteMapping("/transactions/{txnId}/person")
+    public ApiResponse<PeopleDtos.PaymentPeopleDto> peopleClearPerson(@PathVariable UUID txnId) {
+        return ApiResponse.ok(people.clearPerson(currentUser.id(), txnId), "Removed");
+    }
+
     /** Of these payments, the ones a share link can still take and what is left of each, so a picker
      *  lists only what the link would accept. At most 100 ids. */
     @GetMapping("/linkable")
@@ -83,16 +106,43 @@ public class PeopleController {
         return ApiResponse.ok(people.spendingAdjustments(currentUser.id()));
     }
 
+    /** Relationships spec §5.2: a service tag also re-files the person's past money-out payments;
+     *  the response says how many and names the save for Undo. Apps from before tags ignore data. */
     @PutMapping("/person/settings")
-    public ApiResponse<Void> peoplePersonSettings(@Valid @RequestBody PeopleDtos.PersonSettingsRequest request) {
-        people.setPersonSettings(currentUser.id(), request);
-        return ApiResponse.ok(null, "Saved");
+    public ApiResponse<PeopleDtos.PersonSettingsResponse> peoplePersonSettings(@Valid @RequestBody PeopleDtos.PersonSettingsRequest request) {
+        return ApiResponse.ok(people.setPersonSettings(currentUser.id(), request), "Saved");
+    }
+
+    /** What saving {@code relationship} on this person would re-file, for the confirm step (§5.1). */
+    @GetMapping("/person/relationship-preview")
+    public ApiResponse<PeopleDtos.RelationshipPreviewDto> peopleRelationshipPreview(
+            @RequestParam @NotBlank String key, @RequestParam PersonRelationship relationship) {
+        return ApiResponse.ok(people.relationshipPreview(currentUser.id(), key, relationship));
+    }
+
+    /** The Undo after saving a tag (§5.4). */
+    @PostMapping("/person/relationship-undo")
+    public ApiResponse<PeopleDtos.RelationshipUndoDto> peopleRelationshipUndo(@Valid @RequestBody PeopleDtos.RelationshipUndoRequest request) {
+        return ApiResponse.ok(people.undoRelationship(currentUser.id(), request), "Undone");
+    }
+
+    /** People spec Part 8: the name to call someone; blank or null goes back to the bank's. Kept apart
+     *  from /person/settings so an older app's family switch can never clear a name. */
+    @PutMapping("/person/name")
+    public ApiResponse<PeopleDtos.PersonRefDto> peopleRenamePerson(@Valid @RequestBody PeopleDtos.PersonNameRequest request) {
+        return ApiResponse.ok(people.renamePerson(currentUser.id(), request), "Saved");
     }
 
     /** Link a credit to a bill as someone's share of it. */
     @PostMapping("/shares")
     public ApiResponse<PeopleDtos.ShareDto> peopleLinkShare(@Valid @RequestBody PeopleDtos.LinkShareRequest request) {
         return ApiResponse.ok(people.link(currentUser.id(), request));
+    }
+
+    /** People spec Part 11: several credits to one bill in one go, in order, each as much as fits; all or none. */
+    @PostMapping("/shares/batch")
+    public ApiResponse<List<PeopleDtos.ShareDto>> peopleLinkShares(@Valid @RequestBody PeopleDtos.LinkSharesRequest request) {
+        return ApiResponse.ok(people.linkAll(currentUser.id(), request));
     }
 
     @DeleteMapping("/shares")

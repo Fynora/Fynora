@@ -6,7 +6,6 @@ import com.finora.entity.Transaction;
 import com.finora.service.FlowClassifier;
 import com.finora.util.CounterpartyIdentity;
 import com.finora.util.CounterpartyType;
-import com.finora.util.PayeeLabel;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -83,13 +82,21 @@ public final class PeopleSuggestions {
     public record Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
                         Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
                         Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
-                        Set<String> kindSenderKeys, Set<String> also) {
+                        Set<String> kindSenderKeys, Set<String> also, Map<String, String> names) {
         public Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
                      Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
                      Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
                      Set<String> kindSenderKeys) {
             this(ledger, rows, categoryNames, acknowledged, familyKeys, rules, entries, repaymentKeys, today,
-                    kindSenderKeys, Set.of());
+                    kindSenderKeys, Set.of(), Map.of());
+        }
+
+        public Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
+                     Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
+                     Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
+                     Set<String> kindSenderKeys, Set<String> also) {
+            this(ledger, rows, categoryNames, acknowledged, familyKeys, rules, entries, repaymentKeys, today,
+                    kindSenderKeys, also, Map.of());
         }
     }
 
@@ -109,7 +116,8 @@ public final class PeopleSuggestions {
         for (LoanEntry e : in.entries()) if (e.getTxnId() != null) entryTxns.add(e.getTxnId());
         Set<UUID> sharedCredits = new HashSet<>();
         for (PeopleLedger.Share s : in.ledger().allShares()) sharedCredits.add(s.creditId());
-        Map<String, Integer> monthsPaid = monthsPaidByKey(live);
+        com.finora.util.PayeeJoins joins = in.ledger().joins();
+        Map<String, Integer> monthsPaid = monthsPaidByKey(live, joins);
 
         List<Suggestion> items = new ArrayList<>();
 
@@ -124,7 +132,7 @@ public final class PeopleSuggestions {
                 BigDecimal leftover = c.getAmount().subtract(in.ledger().sharedFromCredit(c.getId()));
                 if (leftover.signum() > 0) {
                     items.add(new Suggestion("LEFTOVER_CHECK", c.getId().toString(), c.getId(), null, c.getCounterpartyKey(),
-                            label(c), leftover, c.getTxnDate(), name(in, c.getCategoryId()), List.of(), null));
+                            label(in, c), leftover, c.getTxnDate(), name(in, c.getCategoryId()), List.of(), null));
                 }
                 continue;
             }
@@ -134,25 +142,25 @@ public final class PeopleSuggestions {
             boolean spendingCategory = category != null && !NOT_SPENDING.contains(category.toLowerCase(Locale.ROOT))
                     && FlowClassifier.categoryIsTheUsersChoice(c);
             boolean repaymentWithNothingBefore = "friend repayment".equalsIgnoreCase(category)
-                    && !anyEarlierPaymentTo(live, c);
+                    && !anyEarlierPaymentTo(live, c, joins);
             boolean noteWord = c.getDescription() != null && SHARE_WORDS.matcher(c.getDescription()).find();
             if (spendingCategory || repaymentWithNothingBefore || noteWord) {
                 items.add(new Suggestion("SHARE_CHECK", c.getId().toString(), c.getId(), null, c.getCounterpartyKey(),
-                        label(c), c.getAmount(), c.getTxnDate(), category, billOptions(in, live, c), null));
+                        label(in, c), c.getAmount(), c.getTxnDate(), category, billOptions(in, live, c), null));
                 continue;
             }
             // C. paying back what you lent?
             String key = c.getCounterpartyKey();
             if (!CounterpartyIdentity.identifiesOnePayee(key) || in.repaymentKeys().contains(key)) continue;
-            PeopleLedger.Balance balance = in.ledger().balances().get(key);
+            PeopleLedger.Balance balance = in.ledger().balances().get(joins.mainOf(key));
             if (balance != null && balance.owedToUser().signum() > 0) {
-                items.add(new Suggestion("PAYBACK_CHECK", c.getId().toString(), c.getId(), null, key, label(c),
+                items.add(new Suggestion("PAYBACK_CHECK", c.getId().toString(), c.getId(), null, key, label(in, c),
                         c.getAmount(), c.getTxnDate(), category, List.of(), balance.owedToUser()));
                 continue;
             }
             Transaction earlier = earlierPaymentTo(live, c, LOOK_BACK_DAYS, entryTxns, in.ledger(), monthsPaid);
             if (earlier != null) {
-                items.add(new Suggestion("PAYBACK_CHECK", c.getId().toString(), c.getId(), earlier.getId(), key, label(c),
+                items.add(new Suggestion("PAYBACK_CHECK", c.getId().toString(), c.getId(), earlier.getId(), key, label(in, c),
                         c.getAmount(), c.getTxnDate(), category, List.of(), null));
             }
         }
@@ -164,34 +172,34 @@ public final class PeopleSuggestions {
             if (!CounterpartyIdentity.identifiesOnePayee(key) || in.familyKeys().contains(key)) continue;
             if (entryTxns.contains(d.getId()) || in.ledger().droppedIds().contains(d.getId())
                     || !in.ledger().sharesOf(d.getId()).isEmpty()) continue;
-            if (monthsPaid.getOrDefault(key, 0) >= 3) continue;
+            if (monthsPaid.getOrDefault(joins.mainOf(key), 0) >= 3) continue;
             String category = name(in, d.getCategoryId());
             if (category != null && !NOT_SPENDING.contains(category.toLowerCase(Locale.ROOT))
                     && FlowClassifier.categoryIsTheUsersChoice(d)) continue;
             long age = ChronoUnit.DAYS.between(d.getTxnDate(), in.today());
             // B'. paying back what the user borrowed? Asked in place of "lent?" to someone the user owes,
             // and at once: there is nothing to wait for.
-            PeopleLedger.Balance balance = in.ledger().balances().get(key);
+            PeopleLedger.Balance balance = in.ledger().balances().get(joins.mainOf(key));
             if (in.also().contains("REPAY_CHECK") && balance != null && balance.owedToUser().signum() < 0) {
                 if (age > ASK_WITHIN_DAYS) continue;
-                items.add(new Suggestion("REPAY_CHECK", d.getId().toString(), d.getId(), null, key, label(d),
+                items.add(new Suggestion("REPAY_CHECK", d.getId().toString(), d.getId(), null, key, label(in, d),
                         d.getAmount(), d.getTxnDate(), category, List.of(), balance.owedToUser().negate()));
                 continue;
             }
             if (age < LENT_AFTER_DAYS || age > ASK_WITHIN_DAYS) continue;
-            boolean cameBack = live.stream().anyMatch(c -> PeopleLedger.isCredit(c) && key.equals(c.getCounterpartyKey())
+            boolean cameBack = live.stream().anyMatch(c -> PeopleLedger.isCredit(c) && joins.same(key, c.getCounterpartyKey())
                     && c.getTxnDate().isAfter(d.getTxnDate())
                     && !c.getTxnDate().isAfter(d.getTxnDate().plusDays(LENT_AFTER_DAYS)));
             if (cameBack) continue;
-            items.add(new Suggestion("LENT_CHECK", d.getId().toString(), d.getId(), null, key, label(d),
+            items.add(new Suggestion("LENT_CHECK", d.getId().toString(), d.getId(), null, key, label(in, d),
                     d.getAmount(), d.getTxnDate(), category, List.of(), null));
         }
 
         // E. settle it?
         Map<String, LoanEntry> newestEntry = new HashMap<>();
         for (LoanEntry e : in.entries()) {
-            LoanEntry seen = newestEntry.get(e.getPersonKey());
-            if (seen == null || createdAt(e).isAfter(createdAt(seen))) newestEntry.put(e.getPersonKey(), e);
+            LoanEntry seen = newestEntry.get(joins.mainOf(e.getPersonKey()));
+            if (seen == null || createdAt(e).isAfter(createdAt(seen))) newestEntry.put(joins.mainOf(e.getPersonKey()), e);
         }
         for (PeopleLedger.Balance b : in.ledger().balances().values()) {
             if (b.owedToUser().signum() == 0 || b.since() == null || in.familyKeys().contains(b.personKey())) continue;
@@ -203,7 +211,7 @@ public final class PeopleSuggestions {
             String ack = b.personKey() + "|" + (newest == null ? "" : newest.getId());
             BigDecimal open = b.owedToUser().abs();
             items.add(new Suggestion(userOwes ? "SETTLE_OWED" : "SETTLE", ack, null, null, b.personKey(),
-                    labelOfKey(live, b.personKey()), open, b.since(), null, List.of(), open));
+                    labelOfKey(in, live, b.personKey()), open, b.since(), null, List.of(), open));
         }
 
         // F. every month?
@@ -222,13 +230,13 @@ public final class PeopleSuggestions {
             boolean billFindable = CounterpartyIdentity.identifiesOnePayee(bill.getCounterpartyKey())
                     || (bill.getMerchant() != null && !bill.getMerchant().isBlank());
             if (!billFindable) continue;
-            boolean ruled = in.rules().stream().anyMatch(r -> r.isActive() && r.getSenderKey().equals(sender)
+            boolean ruled = in.rules().stream().anyMatch(r -> r.isActive() && joins.same(r.getSenderKey(), sender)
                     && r.getBillCategoryId().equals(bill.getCategoryId()));
-            if (ruled || !sameShapeInAnotherMonth(live, c, bill)) continue;
+            if (ruled || !sameShapeInAnotherMonth(live, c, bill, joins)) continue;
             String ack = sender + "|" + bill.getCategoryId();
             Suggestion existing = everyMonth.get(ack);
             if (existing == null || c.getTxnDate().isAfter(existing.date())) {
-                everyMonth.put(ack, new Suggestion("EVERY_MONTH", ack, c.getId(), bill.getId(), sender, label(c),
+                everyMonth.put(ack, new Suggestion("EVERY_MONTH", ack, c.getId(), bill.getId(), sender, label(in, c),
                         s.amount(), c.getTxnDate(), name(in, bill.getCategoryId()), List.of(), null));
             }
         }
@@ -238,13 +246,13 @@ public final class PeopleSuggestions {
         Map<String, Suggestion> always = new LinkedHashMap<>();
         for (LoanEntry e : in.entries()) {
             if (e.getDirection() != LoanEntry.Direction.PAID_BACK || e.getTxnId() == null) continue;
-            String key = e.getPersonKey();
-            if (!CounterpartyIdentity.identifiesOnePayee(key) || in.repaymentKeys().contains(key)) continue;
+            String key = joins.mainOf(e.getPersonKey());
+            if (!CounterpartyIdentity.identifiesOnePayee(e.getPersonKey()) || in.repaymentKeys().contains(key)) continue;
             Transaction c = byId.get(e.getTxnId());
             if (c == null) continue;
             Suggestion existing = always.get(key);
             if (existing == null || c.getTxnDate().isAfter(existing.date())) {
-                always.put(key, new Suggestion("ALWAYS_PERSON", key, c.getId(), null, key, label(c),
+                always.put(key, new Suggestion("ALWAYS_PERSON", key, c.getId(), null, key, label(in, c),
                         c.getAmount(), c.getTxnDate(), null, List.of(), null));
             }
         }
@@ -252,7 +260,7 @@ public final class PeopleSuggestions {
 
         int[] lentShown = {0};
         List<Suggestion> shown = items.stream()
-                .filter(s -> !in.acknowledged().contains(s.kind() + "|" + s.ackKey()))
+                .filter(s -> !acknowledged(in, s, joins))
                 .sorted(Comparator.comparing((Suggestion s) -> ORDER.indexOf(s.kind()))
                         .thenComparing(Suggestion::date, Comparator.nullsLast(Comparator.reverseOrder())))
                 // A payment-out question either way: "lent?" and "paying back?" share the cap.
@@ -273,7 +281,7 @@ public final class PeopleSuggestions {
             BigDecimal amount = BigDecimal.ZERO;
             for (PeopleLedger.Share s : in.ledger().allShares()) {
                 Transaction c = byId.get(s.creditId());
-                if (c == null || !r.getSenderKey().equals(c.getCounterpartyKey())) continue;
+                if (c == null || !in.ledger().joins().same(r.getSenderKey(), c.getCounterpartyKey())) continue;
                 if (latest == null || c.getTxnDate().isAfter(latest.getTxnDate())) { latest = c; amount = s.amount(); }
                 else if (c.getId().equals(latest.getId())) amount = amount.add(s.amount());
             }
@@ -282,7 +290,7 @@ public final class PeopleSuggestions {
             if (cameThisMonth) continue;
             int day = latest.getTxnDate().getDayOfMonth();
             boolean late = in.today().getDayOfMonth() > day;
-            out.add(new ExpectedShare(r.getSenderKey(), label(latest), amount, day, late, r.getId()));
+            out.add(new ExpectedShare(r.getSenderKey(), label(in, latest), amount, day, late, r.getId()));
         }
         return out;
     }
@@ -297,7 +305,8 @@ public final class PeopleSuggestions {
         for (LoanEntry e : in.entries()) if (e.getTxnId() != null) answered.add(e.getTxnId());
         List<Transaction> candidates = live.stream()
                 .filter(PeopleLedger::isBill)
-                .filter(b -> !Objects.equals(b.getCounterpartyKey(), credit.getCounterpartyKey()))
+                .filter(b -> !Objects.equals(b.getCounterpartyKey(), credit.getCounterpartyKey())
+                        && !in.ledger().joins().same(b.getCounterpartyKey(), credit.getCounterpartyKey()))
                 .filter(b -> !in.ledger().droppedIds().contains(b.getId()) && !answered.contains(b.getId()))
                 .filter(b -> Math.abs(ChronoUnit.DAYS.between(day, b.getTxnDate())) <= BILL_WINDOW_DAYS)
                 .filter(b -> remaining(in, b).signum() > 0)
@@ -307,7 +316,7 @@ public final class PeopleSuggestions {
                         .thenComparing(b -> Math.abs(ChronoUnit.DAYS.between(day, b.getTxnDate()))))
                 .limit(MAX_BILL_OPTIONS)
                 .toList();
-        return candidates.stream().map(b -> new BillOption(b.getId(), name(in, b.getCategoryId()), label(b),
+        return candidates.stream().map(b -> new BillOption(b.getId(), name(in, b.getCategoryId()), label(in, b),
                 b.getTxnDate(), b.getAmount(), remaining(in, b))).toList();
     }
 
@@ -319,9 +328,9 @@ public final class PeopleSuggestions {
     private static Transaction earlierPaymentTo(List<Transaction> live, Transaction credit, int days, Set<UUID> entryTxns,
                                                 PeopleLedger ledger, Map<String, Integer> monthsPaid) {
         String key = credit.getCounterpartyKey();
-        if (key == null || monthsPaid.getOrDefault(key, 0) >= 3) return null;
+        if (key == null || monthsPaid.getOrDefault(ledger.personOf(key), 0) >= 3) return null;
         return live.stream()
-                .filter(d -> PeopleLedger.isBill(d) && key.equals(d.getCounterpartyKey()))
+                .filter(d -> PeopleLedger.isBill(d) && ledger.joins().same(key, d.getCounterpartyKey()))
                 .filter(d -> !d.getTxnDate().isAfter(credit.getTxnDate())
                         && !d.getTxnDate().isBefore(credit.getTxnDate().minusDays(days)))
                 .filter(d -> !entryTxns.contains(d.getId()) && !ledger.droppedIds().contains(d.getId()))
@@ -332,28 +341,31 @@ public final class PeopleSuggestions {
                 .orElse(null);
     }
 
-    private static boolean anyEarlierPaymentTo(List<Transaction> live, Transaction credit) {
-        return live.stream().anyMatch(d -> PeopleLedger.isBill(d) && Objects.equals(d.getCounterpartyKey(), credit.getCounterpartyKey())
+    private static boolean anyEarlierPaymentTo(List<Transaction> live, Transaction credit, com.finora.util.PayeeJoins joins) {
+        return live.stream().anyMatch(d -> PeopleLedger.isBill(d) && (Objects.equals(d.getCounterpartyKey(), credit.getCounterpartyKey())
+                || joins.same(d.getCounterpartyKey(), credit.getCounterpartyKey()))
                 && !d.getTxnDate().isAfter(credit.getTxnDate()));
     }
 
     /** Another month where this sender's credit sits within the window of a bill of the same identity. */
-    private static boolean sameShapeInAnotherMonth(List<Transaction> live, Transaction credit, Transaction bill) {
+    private static boolean sameShapeInAnotherMonth(List<Transaction> live, Transaction credit, Transaction bill,
+                                                   com.finora.util.PayeeJoins joins) {
         YearMonth month = YearMonth.from(credit.getTxnDate());
-        return live.stream().filter(c -> PeopleLedger.isCredit(c) && credit.getCounterpartyKey().equals(c.getCounterpartyKey())
+        return live.stream().filter(c -> PeopleLedger.isCredit(c) && joins.same(credit.getCounterpartyKey(), c.getCounterpartyKey())
                         && !YearMonth.from(c.getTxnDate()).equals(month))
                 .anyMatch(c -> live.stream().anyMatch(b -> PeopleLedger.isBill(b)
                         && Objects.equals(b.getCategoryId(), bill.getCategoryId())
-                        && Objects.equals(b.getCounterpartyKey(), bill.getCounterpartyKey())
+                        && (Objects.equals(b.getCounterpartyKey(), bill.getCounterpartyKey())
+                            || joins.same(b.getCounterpartyKey(), bill.getCounterpartyKey()))
                         && Math.abs(ChronoUnit.DAYS.between(c.getTxnDate(), b.getTxnDate())) <= BILL_WINDOW_DAYS));
     }
 
     /** Distinct months each key was paid in: three or more is a repeating payment, never a loan. */
-    private static Map<String, Integer> monthsPaidByKey(List<Transaction> live) {
+    private static Map<String, Integer> monthsPaidByKey(List<Transaction> live, com.finora.util.PayeeJoins joins) {
         Map<String, Set<YearMonth>> months = new HashMap<>();
         for (Transaction t : live) {
             if (PeopleLedger.isBill(t) && t.getCounterpartyKey() != null) {
-                months.computeIfAbsent(t.getCounterpartyKey(), k -> new HashSet<>()).add(YearMonth.from(t.getTxnDate()));
+                months.computeIfAbsent(joins.mainOf(t.getCounterpartyKey()), k -> new HashSet<>()).add(YearMonth.from(t.getTxnDate()));
             }
         }
         Map<String, Integer> out = new HashMap<>();
@@ -369,12 +381,31 @@ public final class PeopleSuggestions {
         return categoryId == null ? null : in.categoryNames().get(categoryId);
     }
 
-    private static String label(Transaction t) { return PayeeLabel.of(t, "Unknown"); }
+    /** Through {@link PersonNames}: the name the user gave them, else the bank's. */
+    private static String label(Input in, Transaction t) { return PersonNames.label(t, in.names()); }
 
-    private static String labelOfKey(List<Transaction> live, String key) {
-        return live.stream().filter(t -> key.equals(t.getCounterpartyKey()))
-                .max(Comparator.comparing(Transaction::getTxnDate)).map(PeopleSuggestions::label).orElse("Unknown");
+    private static String labelOfKey(Input in, List<Transaction> live, String key) {
+        if (in.names().containsKey(key)) return in.names().get(key);
+        return live.stream().filter(t -> key.equals(t.getCounterpartyKey()) || in.ledger().joins().same(key, t.getCounterpartyKey()))
+                .max(Comparator.comparing(Transaction::getTxnDate)).map(t -> label(in, t)).orElse("Unknown");
     }
+
+    /** Marked "Got it". A question about a person whose spelling was joined since stays answered: its
+     *  item key starts with a person, and any spelling of them counts (payee joins design, section 8). */
+    private static boolean acknowledged(Input in, Suggestion s, com.finora.util.PayeeJoins joins) {
+        if (in.acknowledged().contains(s.kind() + "|" + s.ackKey())) return true;
+        if (joins.isEmpty() || !PERSON_ITEM_KEYS.contains(s.kind())) return false;
+        int bar = s.ackKey().indexOf('|');
+        String person = bar < 0 ? s.ackKey() : s.ackKey().substring(0, bar);
+        String rest = bar < 0 ? "" : s.ackKey().substring(bar);
+        for (String k : joins.keysOf(person)) {
+            if (in.acknowledged().contains(s.kind() + "|" + k + rest)) return true;
+        }
+        return false;
+    }
+
+    /** The kinds whose item key starts with a person key (V281, V342). */
+    private static final Set<String> PERSON_ITEM_KEYS = Set.of("SETTLE", "SETTLE_OWED", "EVERY_MONTH", "ALWAYS_PERSON");
 
     private static Instant createdAt(LoanEntry e) { return e.getCreatedAt() == null ? Instant.EPOCH : e.getCreatedAt(); }
 }

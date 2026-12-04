@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { STUCK_CUSTOMERS_KEY } from '../lib/stuckCustomersQuery';
 import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { AdminLayout } from '../components/AdminLayout';
 import { LoadError } from '../components/LoadError';
+import { StuckCustomersSection } from '../components/StuckCustomers';
 import { describeClaudeFix } from '../components/ClaudeFixLine';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { adminDecisionQueueApi } from '../api/endpoints';
@@ -117,7 +119,13 @@ function NeedsADecisionContent({ seesImports, seesStatements }: { seesImports: b
     queryFn: () => adminDecisionQueueApi.list(),
     refetchInterval: 60_000,
   });
+  const queryClient = useQueryClient();
   const now = useNow();
+  // Refresh covers the whole page: the customers stuck on an upload below the holds too.
+  const refreshAll = () => {
+    void refetch();
+    if (seesImports) void queryClient.refetchQueries({ queryKey: STUCK_CUSTOMERS_KEY });
+  };
 
   if (isLoading) return <p className="text-muted text-sm">Loading…</p>;
   if (!data) return <LoadError error={error} what="the holds waiting on a decision" />;
@@ -134,7 +142,7 @@ function NeedsADecisionContent({ seesImports, seesStatements }: { seesImports: b
             ? 'Nothing is waiting on a decision.'
             : `${data.length} waiting · ${nobody} with nobody on it${past > 0 ? ` · ${past} past the promise` : ''}`}
         </p>
-        <button type="button" onClick={() => refetch()} disabled={isFetching}
+        <button type="button" onClick={refreshAll} disabled={isFetching}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-ink border border-border rounded-lg px-4 py-3 sm:px-3.5 sm:py-2 hover:bg-bg disabled:opacity-50">
           <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} /> Refresh
         </button>
@@ -164,7 +172,8 @@ function NeedsADecisionContent({ seesImports, seesStatements }: { seesImports: b
  * Every open hold the admin may decide -- held imports and held statements together -- with the
  * ones nobody is on first, then the least time left on the 48-hour promise. Each row says who is
  * on it, the next step and what the Claude fix did, and opens the hold's own page, where it is
- * decided (docs/superpowers/specs/2026-11-14-needs-a-decision-design.md).
+ * decided (docs/superpowers/specs/2026-11-14-needs-a-decision-design.md). Below them, for admins who
+ * decide held imports, the customers stuck on an upload.
  */
 export default function NeedsADecision() {
   const { hasPermission } = useAdminAuth();
@@ -173,7 +182,14 @@ export default function NeedsADecision() {
   return (
     <AdminLayout title="Needs a decision" subtitle="Every open hold: nobody-on-it first, then least time left on the 48-hour promise">
       {seesImports || seesStatements
-        ? <NeedsADecisionContent seesImports={seesImports} seesStatements={seesStatements} />
+        ? (
+          <div className="space-y-8">
+            <NeedsADecisionContent seesImports={seesImports} seesStatements={seesStatements} />
+            {/* Not a hold: no 48-hour promise and no Claude fix, so its own list, for those who
+                decide held imports. */}
+            {seesImports && <StuckCustomersSection />}
+          </div>
+        )
         : <p className="text-muted text-sm">This requires the IMPORT_TRIAGE_MANAGE or TRUST_REVIEW_MANAGE permission.</p>}
     </AdminLayout>
   );

@@ -139,8 +139,10 @@ class AiOutboundPayloadIT extends AbstractIntegrationTest {
         String description = "UPI-QZX HARDWARE STORE-" + vpa + "@ybl-REF881234 A/C " + ACCOUNT_NUMBER + " IFSC " + IFSC
                 + " " + PROFILE_FIRST.toUpperCase();
 
+        // The 1st: it has come whatever day this runs. The server refuses a date after tomorrow
+        // (ReportableDates), so the 3rd made this fail on the 1st of every month.
         ResponseEntity<String> response = post("/api/v1/transactions", Map.of(
-                "accountId", account.getId().toString(), "date", month.atDay(3).toString(),
+                "accountId", account.getId().toString(), "date", month.atDay(1).toString(),
                 "description", description, "amount", 250, "type", "EXPENSE", "tags", List.of()));
 
         assertThat(response.getStatusCode().is2xxSuccessful()).as(response.getBody()).isTrue();

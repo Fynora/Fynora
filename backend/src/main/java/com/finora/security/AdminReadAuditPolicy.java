@@ -36,7 +36,9 @@ public final class AdminReadAuditPolicy {
         /** A request parameter holding the customer's email, looked up in the user portal. */
         USER_EMAIL_PARAM,
         ACCOUNT, IMPORT_JOB, HELD_STATEMENT, STATEMENT_IMPORT, ANALYSIS_REFERENCE, TRANSACTION,
-        NOTIFICATION, ORIGINAL_VIEW, LEARNING_EVENT, SUPPORT_TICKET
+        NOTIFICATION, ORIGINAL_VIEW, LEARNING_EVENT, SUPPORT_TICKET,
+        /** A stuck-on-an-upload episode's id. */
+        STUCK_EPISODE
     }
 
     /** @param variable the path variable or request parameter the owner is found from */
@@ -58,6 +60,9 @@ public final class AdminReadAuditPolicy {
             entry(A + "/accounts/{accountId}/coverage", Rule.oneUser(Owner.ACCOUNT, "accountId")),
             entry(A + "/held-imports/{jobId}", Rule.oneUser(Owner.IMPORT_JOB, "jobId")),
             entry(A + "/held-statements/{heldId}", Rule.oneUser(Owner.HELD_STATEMENT, "heldId")),
+            // The "Ask to resend" email for one stuck customer, and whether it can go: says whether that
+            // person has switched statement emails off, so it is a read of their data.
+            entry(A + "/stuck-customers/{id}/resend-request", Rule.oneUser(Owner.STUCK_EPISODE, "id")),
             entry(A + "/imports/row-trace/{statementImportId}", Rule.oneUser(Owner.STATEMENT_IMPORT, "statementImportId")),
             entry(A + "/imports/traces/by-analysis/{reference}", Rule.oneUser(Owner.ANALYSIS_REFERENCE, "reference")),
             entry(A + "/imports/traces/by-job/{jobId}", Rule.oneUser(Owner.IMPORT_JOB, "jobId")),
@@ -111,6 +116,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/dashboard/growth", Rule.none()),                // customer counts only
             entry(A + "/dashboard/activity-trend", Rule.none()),
             entry(A + "/decision-queue", Rule.none()),                   // job ids, bank, staff names; no user id or file name
+            entry(A + "/stuck-customers", Rule.none()),                  // upload references, failure codes, layouts; no user id, name or file name
             entry(A + "/feature-flags", Rule.none()),
             entry(A + "/held-imports/summary", Rule.none()),
             entry(A + "/held-statements/telemetry", Rule.none()),

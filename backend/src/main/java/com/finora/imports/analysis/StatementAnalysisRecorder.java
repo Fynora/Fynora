@@ -145,7 +145,8 @@ public class StatementAnalysisRecorder {
             var session = StatementAnalysisSession.parsed(nextReference(), userId, source, fileName,
                     sourceFormat, byteSize, layoutFingerprint, sectionCount, durationMs,
                     diagnostics.rowCount(), writeHistogram(diagnostics, fileName),
-                    importSessionId, currentCorrelationId()).identifiedAs(diagnostics.identity());
+                    importSessionId, currentCorrelationId()).identifiedAs(diagnostics.identity())
+                    .withTableHeaders(writeHeaders(diagnostics, fileName));
             return repository.save(session).getReference();
         } catch (RuntimeException e) {
             // LogSanitizer: fileName is the upload's original, user-supplied filename -- see
@@ -185,7 +186,8 @@ public class StatementAnalysisRecorder {
             var session = StatementAnalysisSession.failed(nextReference(), userId, source, fileName,
                     sourceFormat, byteSize, layoutFingerprint, failureCode, truncate(failureDetail),
                     durationMs, diagnostics.rowCount(), writeHistogram(diagnostics, fileName),
-                    currentCorrelationId()).identifiedAs(diagnostics.identity()).ofContent(contentHash);
+                    currentCorrelationId()).identifiedAs(diagnostics.identity()).ofContent(contentHash)
+                    .withTableHeaders(writeHeaders(diagnostics, fileName));
             return repository.save(session).getReference();
         } catch (RuntimeException e) {
             log.error("Could not record a FAILED analysis session for {} ({}) -- the layout that "
@@ -398,6 +400,22 @@ public class StatementAnalysisRecorder {
         } catch (RuntimeException | com.fasterxml.jackson.core.JsonProcessingException e) {
             log.error("Could not serialise unanchored-row diagnostics for {} -- the rest of the "
                     + "analysis row is still being written without them", LogSanitizer.sanitize(fileName), e);
+            return null;
+        }
+    }
+
+    /**
+     * The located table's column headers as a JSON array; null when no table was located. Its own
+     * try/catch for the reason {@link #writeHistogram} has one: losing the headers degrades the
+     * row, losing the row loses the observation.
+     */
+    private String writeHeaders(ParseDiagnostics diagnostics, String fileName) {
+        if (diagnostics == null || diagnostics.tableHeaders().isEmpty()) return null;
+        try {
+            return objectMapper.writeValueAsString(diagnostics.tableHeaders());
+        } catch (RuntimeException | com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.error("Could not serialise the table headers for {} -- the rest of the analysis row "
+                    + "is still being written without them", LogSanitizer.sanitize(fileName), e);
             return null;
         }
     }

@@ -94,9 +94,18 @@ public class ImportService {
         this.counterpartyAnswerRepository = repository;
     }
 
+    /** Payee joins: a joined payee's answer types every spelling (setter-injected, as the repository). */
+    private com.finora.people.PayeeJoinReader payeeJoinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPayeeJoinReader(com.finora.people.PayeeJoinReader reader) {
+        this.payeeJoinReader = reader;
+    }
+
     private com.finora.util.CounterpartyAnswers counterpartyAnswers(UUID userId) {
         return counterpartyAnswerRepository == null ? com.finora.util.CounterpartyAnswers.NONE
-                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId));
+                : com.finora.util.CounterpartyAnswers.of(counterpartyAnswerRepository.findByUserId(userId),
+                        com.finora.people.PayeeJoinReader.forUser(payeeJoinReader, userId));
     }
 
     /** One merchant-learning confirmation a confirmed row earned, held until the statement import
@@ -143,6 +152,15 @@ public class ImportService {
     private final StatementProvenanceRecorder provenanceRecorder;
     /** Null only in unit tests that construct this class directly -- see reviewLayout. */
     private final LayoutReviewService layoutReviewService;
+    /** Notices a customer stuck on one file (V350). Setter-injected so the unit tests that build
+     *  this service by hand keep compiling; null there means "not checked". */
+    private StuckCustomerService stuckCustomers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStuckCustomers(StuckCustomerService stuckCustomers) {
+        this.stuckCustomers = stuckCustomers;
+    }
+
     /** Fills an unknown bank from the layout's profile (V285). Setter-injected so the unit tests that
      *  build this service by hand keep compiling; null there means "no fill". */
     private ProfileBankFiller profileBankFiller;
@@ -303,7 +321,8 @@ public class ImportService {
             fingerprint = fingerprintOf(result.documentContext());
             StagingResponse staged = result.response();
             diagnostics = ParseDiagnostics.of(staged.rows().size(), result.documentContext().unanchoredReasons())
-                    .withIdentity(DocumentIdentity.of(staged.detectedAccount()));
+                    .withIdentity(DocumentIdentity.of(staged.detectedAccount()))
+                    .withTableHeaders(result.documentContext().headerNames());
             rejectIfNothingWasExtracted(staged, result.documentContext());
             // Filled for the user and the session only; everything below that records evidence about
             // the file or groups its layout keeps the unfilled `staged`.
@@ -369,14 +388,18 @@ public class ImportService {
             // once they import the file -- see StatementAnalysisRecorder.recentUnresolvedCustomerFailures.
             // Inside the try for the same reason as everything else here: it must never replace
             // the parse failure being rethrown.
+            String contentHash = ContentAddress.hashOf(fileContent);
             String reference = analysisRecorder.recordFailed(userId, StatementAnalysisSession.Source.CUSTOMER_IMPORT,
                     fileName, sourceFormat, fileContent.length, fingerprint, code, failure.getMessage(),
-                    System.currentTimeMillis() - startedAtMs, diagnostics, ContentAddress.hashOf(fileContent));
+                    System.currentTimeMillis() - startedAtMs, diagnostics, contentHash);
             // A located-but-failed layout is exactly what the layout review queue exists for. Inside
             // this try so a review failure can never replace the parse failure being rethrown.
             if (layoutReviewService != null) {
                 layoutReviewService.onStagingFailed(fingerprint, sourceFormat, reference, failure);
             }
+            // The third failed read of one file within minutes, with nothing imported since: the
+            // customer is stuck, and an admin hears about it once. Swallows its own failures.
+            if (stuckCustomers != null) stuckCustomers.onFailedUpload(userId, contentHash, reference);
             return reference;
         } catch (RuntimeException recordingFailed) {
             log.error("Could not record the failed analysis for {} -- the parse failure itself is "
@@ -481,7 +504,8 @@ public class ImportService {
             diagnostics = ParseDiagnostics.of(
                     sections.stream().mapToInt(section -> section.rows().size()).sum(),
                     result.documentContext().unanchoredReasons())
-                    .withIdentity(DocumentIdentity.ofSections(sections));
+                    .withIdentity(DocumentIdentity.ofSections(sections))
+                    .withTableHeaders(result.documentContext().headerNames());
 
             // P-002 Fix 1. Hoisted out of the single-section branch below, where it used to live and
             // where it only ever saw documents that located one table. A document that staged NO
@@ -1652,6 +1676,8 @@ public class ImportService {
         List<ConfirmedRow> excludedRows = new ArrayList<>();
         // Loaded once for the whole statement: a payee the customer already answered arrives answered.
         com.finora.util.CounterpartyAnswers counterpartyAnswers = counterpartyAnswers(userId);
+        // Loaded once too: a person's service tag saved while this review waited (spec §5.6).
+        Map<String, String> serviceTags = categorizationService.serviceTagCategoriesFor(userId);
         for (ConfirmedRow row : request.rows()) {
             if (!row.include()) { skipped++; excludedRows.add(row); continue; }
             if ("INCOME".equals(row.type())) {
@@ -1669,6 +1695,7 @@ public class ImportService {
             // a parser artifact to paper over -- the degradation belongs here, at the one call
             // site the bug report identifies as reachable with unbounded, possibly-blank raw
             // parser output.
+            row = filedByServiceTag(row, serviceTags);
             String rowCategory = (row.category() == null || row.category().isBlank()) ? "Other" : row.category();
             Optional<Category> existingCategory = categorizationService.findCategory(userId, rowCategory);
             // The engine named one of the user's own categories when the file was read, and the
@@ -2434,6 +2461,23 @@ public class ImportService {
         }
         AccountCoverage coverage = accountCoverageFor(userId, accountId);
         return CoverageWarnings.duplicateOverlaps(coverage.report(), statementId, coverage.importedAtById());
+    }
+
+    /**
+     * A money-out row the engine named at staging, for a person the customer gave a service tag
+     * since: filed by the tag, as staging would file it now (spec §5.6, Sid 2026-12-03: "tag always
+     * wins"). The tag's own filing reached only rows already in the ledger, so without this the
+     * rows landed in what was staged before the tag. A category the customer chose on the review
+     * screen, the file's own Category column, and the customer's own rule stay as they are.
+     */
+    private static ConfirmedRow filedByServiceTag(ConfirmedRow row, Map<String, String> serviceTags) {
+        if (serviceTags.isEmpty() || !"EXPENSE".equals(row.type()) || !namedByTheEngine(row)
+                || "user_rule".equals(row.categorySource())) {
+            return row;
+        }
+        String tagCategory = serviceTags.get(com.finora.util.CounterpartyTyping.of(row.description()).key());
+        if (tagCategory == null || tagCategory.equalsIgnoreCase(row.category())) return row;
+        return row.withServiceTag(tagCategory, CategorizationService.serviceTagConfidence());
     }
 
     /**

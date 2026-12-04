@@ -115,6 +115,14 @@ public interface EmailProvider {
      *  @param waitingCount how many statements it covers, at least 1 */
     EmailResult sendStatementConfirmReminderEmail(String toEmail, int waitingCount);
 
+    /** Asks a customer stuck on an upload to send the statement again, through the app's "send for
+     *  review" offer (StuckCustomerResendService). Words from {@link ResendRequestEmail}; support@
+     *  sender, so a reply reaches a person; a button to the Import page.
+     *
+     *  @param firstName the customer's first name, or null for "Hi there,"
+     *  @param failedOn  the day (India time) of their latest failed upload */
+    EmailResult sendResendRequestEmail(String toEmail, String firstName, java.time.LocalDate failedOn);
+
     /** The receipt for a support ticket the customer just raised (SupportTicketService.create).
      *  Same layout and support@ sender as the statement emails, with a button to that ticket. It
      *  carries the ticket reference only -- never the customer's own subject or description -- and
