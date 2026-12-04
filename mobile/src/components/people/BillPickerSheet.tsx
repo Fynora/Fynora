@@ -90,7 +90,8 @@ export function BillPickerSheet(props: Props) {
   const inFlight = useRef(false);
   const [failed, setFailed] = useState<string | null>(null);
   /** {@code billLeft}: what was left of the bill when linking; the figures refresh right after, this one too. */
-  const [linked, setLinked] = useState<{ shares: BillShare[]; option: Option; billLeft: number } | null>(null);
+  /** {@code replaced}: these credits' own earlier links to the bill, which the link replaced (Part 4). */
+  const [linked, setLinked] = useState<{ shares: BillShare[]; option: Option; billLeft: number; replaced: number } | null>(null);
   const [everyMonth, setEveryMonth] = useState<PeopleSuggestion | null>(null);
   /** People spec Part 4: the share amount as typed, for the one payment it was typed against. */
   const [typed, setTyped] = useState<{ id: string; text: string } | null>(null);
@@ -182,13 +183,31 @@ export function BillPickerSheet(props: Props) {
   const creditLeft = props.mode === 'bill'
     ? (linkableQ.data ? (linkableQ.data.find((l) => l.id === props.credit.txnId)?.remaining ?? 0) : props.credit.amount)
     : (linkingOne?.remaining ?? 0);
-  const most = linkingOne ? Math.max(0, Math.min(creditLeft, props.mode === 'bill' ? linkingOne.remaining : billLeft)) : 0;
+  // A pair already linked: the server replaces that link with this one, so the amount is the pair's
+  // total, and what is left of either side counts that link back in (Part 4). A rule's share stays.
+  const oneBillId = props.mode === 'credit' ? props.bill.txnId : (linkingOne?.id ?? null);
+  const billSharesQ = useQuery({
+    queryKey: ['people', 'bill-shares', oneBillId],
+    queryFn: () => peopleApi.billShares(oneBillId as string),
+    enabled: oneBillId !== null,
+    retry: false,
+  });
+  const earlierOf = (creditId: string) => (billSharesQ.data ?? [])
+    .filter((s) => s.creditId === creditId && !s.fromRule)
+    .reduce((sum, s) => sum + s.amount, 0);
+  const earlier = linkingOne ? earlierOf(props.mode === 'bill' ? props.credit.txnId : linkingOne.id) : 0;
+  const most = linkingOne ? Math.max(0, Math.min(creditLeft, props.mode === 'bill' ? linkingOne.remaining : billLeft) + earlier) : 0;
+  // Unread links: a typed amount could shrink a link the app cannot see, so no field; the link
+  // takes as much as fits, as before Part 4.
+  const amountShown = linkingOne !== null && most > 0 && billSharesQ.isSuccess;
   const amountField = typed && linkingOne && typed.id === linkingOne.id ? typed.text : amountText(most);
   const reading = readShareAmount(amountField, most);
-  // Untouched, or typed back up to the most: no amount, so the server's own cap stands (it also
-  // counts this pair's earlier link, which the app cannot see).
-  const lowered = reading.ok && Math.round(reading.amount * 100) < Math.round(most * 100) ? reading.amount : undefined;
-  const canLinkOne = linkingOne !== null && most > 0 && reading.ok;
+  // Untouched, or typed back up to the most: no amount, so the server's own cap stands.
+  const lowered = amountShown && reading.ok && Math.round(reading.amount * 100) < Math.round(most * 100) ? reading.amount : undefined;
+  const canLinkOne = linkingOne !== null && most > 0 && !billSharesQ.isPending && (!amountShown || reading.ok);
+  const fitsNote = earlier > 0
+    ? `${exactRupees(earlier)} is linked already. This amount replaces it; up to ${exactRupees(most)} fits.`
+    : `Up to ${exactRupees(most)} fits. Lower it if only part was a share.`;
   const loading = (searching ? searchQ.isLoading : given === null && windowQ.isLoading) || linkableQ.isLoading;
 
   async function linkTicked() {
@@ -202,7 +221,7 @@ export function BillPickerSheet(props: Props) {
       hapticSuccess();
       invalidateFinancialData(queryClient);
       // Several at once: no "every month?" here; Insights still asks it of each.
-      setLinked({ shares, option: tickedCredits[0], billLeft });
+      setLinked({ shares, option: tickedCredits[0], billLeft, replaced: tickedCredits.reduce((sum, o) => sum + earlierOf(o.id), 0) });
     } catch (err) {
       hapticError();
       setFailed(toUserMessage(err, "Couldn't link them. Try again."));
@@ -224,7 +243,7 @@ export function BillPickerSheet(props: Props) {
       const share = await peopleApi.link(creditId, billId, lowered);
       hapticSuccess();
       invalidateFinancialData(queryClient);
-      setLinked({ shares: [share], option: one, billLeft });
+      setLinked({ shares: [share], option: one, billLeft, replaced: earlier });
       // Screen 3: the same sender in other months? The server says, once the link is in.
       const next = await queryClient.fetchQuery<PeopleSuggestions>({
         queryKey: ['people', 'suggestions'], queryFn: () => peopleApi.suggestions(), staleTime: 0,
@@ -252,8 +271,9 @@ export function BillPickerSheet(props: Props) {
     const bill = props.mode === 'bill'
       ? { date: linked.option.date, name: linked.option.category ?? linked.option.payee, remaining: linked.option.remaining }
       : { date: props.bill.date, name: props.bill.category ?? props.bill.label, remaining: linked.billLeft };
-    // What the server's own figure will be: what was left of the bill, less these shares.
-    const yours = Math.max(0, bill.remaining - linked.shares.reduce((sum, s) => sum + s.amount, 0));
+    // What the server's own figure will be: what was left of the bill, plus the links these replaced,
+    // less these shares.
+    const yours = Math.max(0, bill.remaining + linked.replaced - linked.shares.reduce((sum, s) => sum + s.amount, 0));
     return `Your share of the ${dayMonth(bill.date)} ${bill.name} is now ${fmtCurrency(yours)}.`;
   }
 
@@ -381,10 +401,10 @@ export function BillPickerSheet(props: Props) {
                 <Text style={[typography.bodyS, styles.note, { color: c.mutedInk }]}>
                   {nothingLeft
                     ? 'Nothing is left of this bill to share.'
-                    : `${fmtCurrency(linkingOne && reading.ok ? reading.amount : coveredAtMost)} of ${fmtCurrency(billLeft)} ticked`}
+                    : `${fmtCurrency(linkingOne && reading.ok ? Math.max(0, reading.amount - earlier) : coveredAtMost)} of ${fmtCurrency(billLeft)} ticked`}
                 </Text>
               ) : null}
-              {linkingOne && most > 0 ? (
+              {amountShown && linkingOne ? (
                 <View style={styles.amount}>
                   <Text style={[typography.bodyS, { color: c.mutedInk }]}>Share amount (₹)</Text>
                   <TextInput
@@ -393,15 +413,15 @@ export function BillPickerSheet(props: Props) {
                     keyboardType="decimal-pad"
                     editable={!linking}
                     accessibilityLabel="Share amount (₹)"
-                    accessibilityHint={reading.ok ? `Up to ${exactRupees(most)} fits.` : reading.message}
+                    accessibilityHint={reading.ok ? fitsNote : reading.message}
                     style={[styles.search, styles.amountInput, { backgroundColor: c.inputBg, borderColor: reading.ok ? c.border : c.dangerInk, color: c.ink }]}
                   />
                   <Text style={[typography.bodyS, { color: reading.ok ? c.mutedInk : c.dangerInk }]}>
-                    {reading.ok ? `Up to ${exactRupees(most)} fits. Lower it if only part was a share.` : reading.message}
+                    {reading.ok ? fitsNote : reading.message}
                   </Text>
                 </View>
               ) : null}
-              {props.mode === 'bill' && linkingOne && most <= 0 && !linkableQ.isPending ? (
+              {props.mode === 'bill' && linkingOne && most <= 0 && !linkableQ.isPending && !billSharesQ.isPending ? (
                 <Text style={[typography.bodyS, styles.note, { color: c.mutedInk }]}>Nothing is left of this money to share.</Text>
               ) : null}
               {failed ? (

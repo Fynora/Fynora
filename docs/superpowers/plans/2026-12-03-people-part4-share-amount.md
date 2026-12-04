@@ -19,6 +19,11 @@ each takes as much as fits (Part 11, unchanged). No server change.
   counts this pair's own earlier link, which the app cannot see).
 - Accepted: rupees with up to two decimals; commas only as Indian or international digit grouping (a keypad that types "," for the point must not turn 12,50 into 1,250). Refused in the app: empty, zero, more than
   fits, three decimals or letters. The Link button stays off until it reads.
+- A pair already linked (found in the web tap-through, 2026-12-04): the server replaces the pair's own
+  link, so the amount is the pair's total. The app reads `GET /people/bills/{billId}/shares`, adds the
+  pair's own manual link (not a rule's share) back into the most that fits, and says "₹X is linked
+  already. This amount replaces it". The running total counts only what is new; the done line adds the
+  replaced link back. If those links cannot be read: no field, the link takes as much as fits.
 - A lowered amount is named on the Link button ("Link ₹3,000 to 1 Oct Rent", "Link ₹4,000 of 2 Oct ₹9,000").
 
 ## Tasks
