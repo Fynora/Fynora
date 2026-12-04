@@ -27,7 +27,7 @@ export interface LedgerFilterTotals extends LedgerRowSums {
 
 /** Whether these filters leave out any row, which is when the month's figures stop describing the list. */
 export function isNarrowedLedger(f: TransactionFilters): boolean {
-  return !!(f.categoryId || f.accountId || f.type || f.status || f.dateFrom || f.dateTo || f.keyword || f.payeeOf)
+  return !!(f.categoryId || f.accountId || f.type || f.status || f.dateFrom || f.dateTo || f.keyword || f.payeeOf || f.personOf)
     || f.international !== undefined;
 }
 

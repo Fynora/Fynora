@@ -28,6 +28,13 @@ class DefaultCategoriesTest {
         assertThat(DefaultCategories.canonical(com.finora.service.CategorizationService.P2P_CATEGORY)).isPresent();
         assertThat(DefaultCategories.canonical("Other")).isPresent();
         assertThat(DefaultCategories.canonical("Investments")).isPresent();
-        assertThat(DefaultCategories.iconAndColor()).hasSize(28);
+        assertThat(DefaultCategories.iconAndColor()).hasSize(29);
+    }
+
+    @Test
+    void householdHelp_isADefaultWithTheTokensV349Seeds() {
+        // A relationship tag (Cook, Maid, ...) files into it, so it must exist in every account.
+        assertThat(DefaultCategories.canonical("household help")).contains("Household help");
+        assertThat(DefaultCategories.iconAndColor().get("Household help")).containsExactly("home", "teal");
     }
 }

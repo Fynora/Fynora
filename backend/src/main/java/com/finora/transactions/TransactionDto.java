@@ -84,7 +84,14 @@ public record TransactionDto(
          *  {@link com.finora.util.MerchantBrands}: null for a merchant label that is not a listed
          *  brand, for a payment to a person, and for a row with no merchant label. The apps never
          *  send a name or narration to Logo.dev. */
-        String logoDomain
+        String logoDomain,
+        /** People Part 8: the name the user gave the person on the other side ("Rahul"), shown in place
+         *  of the bank's narration as the row's title; null when they gave none or it is not a person. */
+        String personName,
+        /** People Part 5: the user can say whose payment this is ("Whose payment is this?"): a plain
+         *  payment whose bank details name no one payee, or one already said to be someone's. Lets
+         *  the apps offer People on a "Not sure" payment without the payee key ever reaching them. */
+        boolean canChoosePerson
 ) {
     public static TransactionDto from(Transaction t, String categoryName) {
         return new TransactionDto(t.getId(), t.getAccountId(), t.getCategoryId(), categoryName, t.getTxnDate(),
@@ -103,7 +110,29 @@ public record TransactionDto(
                 t.getReferenceNumber(), t.getBalanceAfter(),
                 com.finora.util.BankActivityCategory.isCardInstalment(t.getDescription(), t.getTxnType()),
                 t.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON ? null
-                        : com.finora.util.MerchantBrands.domainFor(t.getMerchant()));
+                        : com.finora.util.MerchantBrands.domainFor(t.getMerchant()),
+                null,
+                t.getReconciliationStatus() == Transaction.ReconciliationStatus.OK
+                        && !com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()));
+    }
+
+    /** This row with the user's name for its person (or null). */
+    public TransactionDto withPersonName(String name) {
+        return new TransactionDto(id, accountId, categoryId, categoryName, date, description, merchant, paymentMethod,
+                amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
+                categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
+                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, name,
+                canChoosePerson);
+    }
+
+    /** This row once the user said whose payment it is: the choice can be changed or undone. */
+    public TransactionDto withPersonChosen() {
+        if (canChoosePerson) return this;
+        return new TransactionDto(id, accountId, categoryId, categoryName, date, description, merchant, paymentMethod,
+                amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
+                categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
+                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, personName,
+                reconciliationStatus == Transaction.ReconciliationStatus.OK);
     }
 
     /** Body of {@code PUT /transactions/{id}/counterparty}: PERSON, BUSINESS, FINANCIAL_INSTITUTION or
@@ -214,11 +243,25 @@ public record TransactionDto(
      * (PayeePattern.counts) -- what "See all N in Transactions" opens, so the list holds exactly N.
      * A transaction id rather than the payee's key or name, so nothing personal goes in the URL.
      * Not one of the caller's transactions, or a row with no payee key: an empty list.
+     *
+     * <p>{@code personOf}: one of the caller's own transactions; the list keeps every payment with that
+     * row's person, sent and received, as the plain list shows them (people spec Part 9). An id for the
+     * same reason. Not one of the caller's, or a row whose key does not name one person: an empty list.
+     * Ignored beside {@code payeeOf}.
      */
     public record FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
                                  LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,
                                  String keyword, int page, int size, String sortField, String sortDir,
-                                 Boolean international, UUID after, UUID payeeOf) {
+                                 Boolean international, UUID after, UUID payeeOf, UUID personOf) {
+        /** The arity before a list could be narrowed to one person. */
+        public FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
+                             LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,
+                             String keyword, int page, int size, String sortField, String sortDir,
+                             Boolean international, UUID after, UUID payeeOf) {
+            this(accountId, categoryId, type, status, dateFrom, dateTo, amountMin, amountMax, keyword,
+                    page, size, sortField, sortDir, international, after, payeeOf, null);
+        }
+
         /** The arity before a list could be narrowed to one payee. */
         public FilterRequest(UUID accountId, UUID categoryId, String type, String status, LocalDate dateFrom,
                              LocalDate dateTo, BigDecimal amountMin, BigDecimal amountMax,

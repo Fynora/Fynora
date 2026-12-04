@@ -389,6 +389,25 @@ class AdvancedReportServiceTest {
         assertThat(dto.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).doesNotContain("SAVINGS_RATE");
     }
 
+    /** People Part 8: Advanced Reports' merchant row for a person the user renamed shows that name. */
+    @Test
+    void aRenamedPersonsMerchantRowShowsTheirName() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        Merchant friend = merchant("Sample Person");
+        Transaction toFriend = spend("2026-09-12", "4000", "Transfers");
+        toFriend.setMerchantId(friend.getId());
+        toFriend.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        toFriend.setCounterpartyKey("vpa:sample.p");
+        com.finora.people.PersonNames names = org.mockito.Mockito.mock(com.finora.people.PersonNames.class);
+        org.mockito.Mockito.when(names.namesFor(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.Map.of("vpa:sample.p", "Sam"));
+        service.setPersonNames(names);
+
+        AdvancedReportDto dto = build(AdvancedRange.LAST_3_MONTHS);
+
+        assertThat(dto.merchants().rows()).extracting(AdvancedReportDto.AdvancedMerchant::name).contains("Sam")
+                .doesNotContain("Sample Person");
+    }
+
     @Test
     void aMerchantRowCarriesALogoAddressOnlyForAListedBrand() {
         // Every imported row gets a merchant id, a payment to a friend included, so a friend or a

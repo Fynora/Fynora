@@ -124,6 +124,29 @@ class AdminTransactionControllerIT extends AbstractIntegrationTest {
         assertThat(response.getBody()).contains(txn.getId().toString());
     }
 
+    /** People Part 8: the name a customer gives someone is their own note. Their list shows it; support's
+     *  list of the same payments does not carry it. */
+    @Test
+    void admin_doesNotSeeTheNameACustomerGaveAPerson() {
+        User customer = createUser("USER");
+        Transaction t = createTransaction(customer, createAccount(customer, new BigDecimal("1000")), new BigDecimal("100"));
+        t.setCounterpartyKey("vpa:friend.k");
+        t.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        transactionRepository.save(t);
+        HttpHeaders own = bearerFor(customer);
+        own.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        assertThat(restTemplate.exchange("/api/v1/people/person/name", HttpMethod.PUT, new HttpEntity<>(
+                "{\"personKey\":\"vpa:friend.k\",\"displayName\":\"Kiranchosen\"}", own), String.class)
+                .getStatusCode().value()).isEqualTo(200);
+
+        assertThat(restTemplate.exchange("/api/v1/transactions?size=50", HttpMethod.GET, new HttpEntity<>(own),
+                String.class).getBody()).contains("Kiranchosen");
+        ResponseEntity<String> adminList = restTemplate.exchange("/api/v1/admin/users/" + customer.getId() + "/transactions",
+                HttpMethod.GET, new HttpEntity<>(bearerFor(createUser("ADMIN"))), String.class);
+        assertThat(adminList.getStatusCode().value()).isEqualTo(200);
+        assertThat(adminList.getBody()).contains(t.getId().toString()).doesNotContain("Kiranchosen");
+    }
+
     @Test
     void admin_deletingATransaction_softDeletesItAndAdjustsTheAccountBalance() {
         User admin = createUser("ADMIN");

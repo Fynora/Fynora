@@ -56,12 +56,26 @@ public class PeopleLedgerService {
         this.users = users;
     }
 
+    /** Payee joins; setter-injected so nothing that builds this service changes. Unset reads none. */
+    private PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(PayeeJoinReader joinReader) {
+        this.joinReader = joinReader;
+    }
+
     @Transactional(readOnly = true)
     public PeopleLedger forUser(UUID userId) {
+        return forUser(userId, PayeeJoinReader.forUser(joinReader, userId));
+    }
+
+    /** The ledger read with {@code joins} -- the user's own, or the ones a join would make (its preview). */
+    @Transactional(readOnly = true)
+    public PeopleLedger forUser(UUID userId, com.finora.util.PayeeJoins joins) {
         List<ShareLink> links = shareLinks.findByUserId(userId);
         List<SplitRule> rules = splitRules.findByUserId(userId).stream().filter(SplitRule::isActive).toList();
         List<LoanEntry> entries = loanEntries.findByUserId(userId);
-        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty()) return PeopleLedger.EMPTY;
+        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty()) return PeopleLedger.empty(joins);
 
         Set<String> repaymentKeys = repaymentSenderKeys(userId);
         Set<UUID> ids = new HashSet<>();
@@ -70,6 +84,8 @@ public class PeopleLedgerService {
         Set<String> senderKeys = new HashSet<>(repaymentKeys);
         Set<UUID> ruleCategories = new HashSet<>();
         rules.forEach(r -> { senderKeys.add(r.getSenderKey()); ruleCategories.add(r.getBillCategoryId()); });
+        // A joined sender's other spellings: their credits count for the rule and the repayment rule too.
+        for (String k : Set.copyOf(senderKeys)) senderKeys.addAll(joins.keysOf(k));
 
         Map<UUID, Transaction> rows = new LinkedHashMap<>();
         transactions.findAllById(ids).forEach(t -> rows.put(t.getId(), t));
@@ -85,7 +101,7 @@ public class PeopleLedgerService {
                 .filter(t -> userId.equals(t.getUserId()) && liveAccounts.contains(t.getAccountId())).toList();
         // "Paid in cash" has no payment: it counts on the day the user saved it, in their own zone.
         return PeopleLedger.build(live, links, rules, entries, repaymentKeys,
-                com.finora.util.UserZone.forUser(users, userId));
+                com.finora.util.UserZone.forUser(users, userId), joins);
     }
 
     /** Every sender the user gave a kind (any kind): what their money is, the user already said. */

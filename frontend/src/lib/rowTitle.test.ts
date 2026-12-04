@@ -108,3 +108,18 @@ describe('rowTitle', () => {
     expect(rowTitle(txn({ description: '', merchant: '***' }))).toBe('Transaction');
   });
 });
+
+describe('rowTitle: a renamed person (people spec Part 8)', () => {
+  it('shows the name the user gave, as typed, not the narration', () => {
+    expect(rowTitle({ description: 'UPI/RAHUL KUMAR S/4321', merchant: 'rahul kumar s', personName: 'Rahul' })).toBe('Rahul');
+  });
+
+  it('keeps the bank title when no name was given', () => {
+    expect(rowTitle({ description: 'UPI/RAHUL KUMAR S/4321', merchant: 'rahul kumar s', personName: null }))
+      .toBe(rowTitle({ description: 'UPI/RAHUL KUMAR S/4321', merchant: 'rahul kumar s' }));
+  });
+
+  it('ignores a blank name', () => {
+    expect(rowTitle({ description: 'Cafe', merchant: '', personName: '   ' })).toBe('Cafe');
+  });
+});

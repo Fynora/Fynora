@@ -152,9 +152,11 @@ business outcomes rather than renderings: the question is not "did the screen sh
 "did the user's decision survive the whole system". See [e2e/README.md](e2e/README.md).
 
 **Faster backend runs on your own machine:** `./mvnw verify -Dit.forkCount=2` runs the integration
-tests in two processes instead of one, each with its own database containers. It needs roughly twice
-the memory, so use it only when nothing else heavy is running; a busy machine can push the
-timing-sensitive tests over their limits. The default is one process, and CI uses the default.
+tests in two processes instead of one, each with its own database containers. It asks more of the
+machine: the test processes keep about two processor cores busy instead of one, and in one
+comparison on a 16 GB Mac peak swap rose from about 3 GB to 4.7 GB. Use it only when nothing else
+heavy is running; a busy machine can push the timing-sensitive tests over their limits. The default
+is one process, and CI uses the default.
 
 **One hazard worth knowing:** two Maven builds sharing one `backend/target/` will delete and rewrite
 each other's class files mid-run. Locally that looks like an intermittently red build with a

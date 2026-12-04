@@ -26,6 +26,10 @@ public final class DefaultCategories {
         // tellable apart. Routed by BankActivityCategory.
         ICON_AND_COLOR.put("Interest & Cashback", new String[]{"arrow-down-circle", "teal"});
         ICON_AND_COLOR.put("Rent", new String[]{"home", "blue"});
+        // Pay for a cook, maid, driver, gardener, watchman or dhobi (V349, Sid 2026-11-28: one
+        // category, not one per role). Filed by a person's relationship tag. Rent's icon in a
+        // different colour, next to it: both are what running a home costs.
+        ICON_AND_COLOR.put("Household help", new String[]{"home", "teal"});
         ICON_AND_COLOR.put("Groceries", new String[]{"shopping-cart", "green"});
         ICON_AND_COLOR.put("Dining", new String[]{"utensils", "orange"});
         ICON_AND_COLOR.put("Transport", new String[]{"car", "gray"});
