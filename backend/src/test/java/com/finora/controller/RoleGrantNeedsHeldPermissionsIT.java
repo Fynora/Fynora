@@ -202,6 +202,101 @@ class RoleGrantNeedsHeldPermissionsIT extends AbstractIntegrationTest {
         assertThat(permissionsOf(role)).containsExactly(permissionName);
     }
 
+    // ---- taking away: the same rule, so a lesser role manager cannot strip those above them ----
+
+    private ResponseEntity<String> revoke(User actor, User target, String roleName) {
+        return restTemplate.exchange("/api/v1/admin/users/" + target.getId() + "/roles/" + roleName,
+                HttpMethod.DELETE, new HttpEntity<>(bearerFor(actor)), String.class);
+    }
+
+    private ResponseEntity<String> removePermission(User actor, Role role, String permissionName) {
+        return restTemplate.exchange(
+                "/api/v1/admin/roles/" + role.getId() + "/permissions/" + permission(permissionName).getId(),
+                HttpMethod.DELETE, new HttpEntity<>(bearerFor(actor)), String.class);
+    }
+
+    private User holding(Role role) {
+        User user = adminPortalAccount("USER");
+        user.getRoles().add(role);
+        return userRepository.save(user);
+    }
+
+    @Test
+    void aDelegate_cannotRevokeARoleCarryingPermissionsTheyLack_fromSomeoneElse() throws Exception {
+        User delegate = delegate();
+        // Two, so the refusal below is this rule's and not the "last Super Admin" guard's.
+        User superAdmin = holding(roleRepository.findByName("SUPER_ADMIN").orElseThrow());
+        holding(roleRepository.findByName("SUPER_ADMIN").orElseThrow());
+        Role stronger = roleCarrying("ROLE_MANAGE", "USER_DELETE");
+        User colleague = holding(stronger);
+
+        ResponseEntity<String> response = revoke(delegate, superAdmin, "SUPER_ADMIN");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(mapper.readTree(response.getBody()).get("message").asText())
+                .contains("permissions your own account does not have");
+        assertThat(revoke(delegate, colleague, stronger.getName()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rolesOf(superAdmin)).containsExactly("SUPER_ADMIN");
+        assertThat(rolesOf(colleague)).containsExactly(stronger.getName());
+    }
+
+    @Test
+    void aDelegate_canRevokeARoleWhosePermissionsTheyAllHold_andOneWithNone() {
+        User delegate = delegate();
+        Role held = roleCarrying("ROLE_MANAGE");
+        Role empty = roleCarrying();
+        User colleague = holding(held);
+        colleague.getRoles().add(empty);
+        colleague = userRepository.save(colleague);
+
+        assertThat(revoke(delegate, colleague, held.getName()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(revoke(delegate, colleague, empty.getName()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(rolesOf(colleague)).isEmpty();
+    }
+
+    /** Giving up your own role only ever lowers you, whatever it carries. */
+    @Test
+    void anyone_canGiveUpARoleOfTheirOwn() {
+        User delegate = delegate();
+        String own = rolesOf(delegate).get(0);
+
+        assertThat(revoke(delegate, delegate, own).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(rolesOf(delegate)).isEmpty();
+    }
+
+    @Test
+    void aDelegate_cannotRemoveAPermissionTheyLackFromARole() throws Exception {
+        User delegate = delegate();
+        Role colleaguesRole = roleCarrying("ROLE_MANAGE", "USER_DELETE");
+
+        ResponseEntity<String> response = removePermission(delegate, colleaguesRole, "USER_DELETE");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(mapper.readTree(response.getBody()).get("message").asText())
+                .contains("your own account does not have");
+        assertThat(permissionsOf(colleaguesRole)).containsExactlyInAnyOrder("ROLE_MANAGE", "USER_DELETE");
+    }
+
+    @Test
+    void aDelegate_canRemoveAPermissionTheyHoldFromARole() {
+        User delegate = delegate();
+        Role colleaguesRole = roleCarrying("ROLE_MANAGE", "USER_DELETE");
+
+        assertThat(removePermission(delegate, colleaguesRole, "ROLE_MANAGE").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(permissionsOf(colleaguesRole)).containsExactly("USER_DELETE");
+    }
+
+    @Test
+    void aSuperAdmin_canRevokeAnyRole_andRemoveAnyPermission() {
+        User superAdmin = adminPortalAccount("SUPER_ADMIN");
+        Role role = roleCarrying("USER_DELETE", "AUDIT_VIEW");
+        User colleague = holding(role);
+
+        assertThat(removePermission(superAdmin, role, "AUDIT_VIEW").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(revoke(superAdmin, colleague, role.getName()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(rolesOf(colleague)).isEmpty();
+    }
+
     // ---- first-run setup ----
 
     /** The bootstrap account holds SYSTEM_INITIALIZE and nothing else, and its one job is to hand
@@ -224,6 +319,10 @@ class RoleGrantNeedsHeldPermissionsIT extends AbstractIntegrationTest {
                 .isInstanceOf(com.finora.exception.ApiException.class)
                 .hasMessageContaining("permissions your own account does not have");
         assertThat(rolesOf(someoneElse)).isEmpty();
+
+        // And setup's last step: the bootstrap account gives up its own role.
+        roleService.revokeRole(bootstrapId, bootstrapId, "BOOTSTRAP_ADMIN");
+        assertThat(rolesOf(bootstrap)).isEmpty();
     }
 
     /** SUPER_ADMIN held through user_roles alone, with the legacy column left at its default. */
