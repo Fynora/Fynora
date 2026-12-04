@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import { peopleApi, type PersonTimelineItem, type PersonRef } from '../api/endpoints';
+import { peopleApi, type PersonDetail, type PersonTimelineItem, type PersonRef, type RelationshipPreview } from '../api/endpoints';
 import { Button, FinoraCard, SectionHeader, Skeleton, useDialogA11y } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import type { SeeAllState } from '../lib/payeePattern';
@@ -12,6 +12,10 @@ import { handOver } from '../components/people/AskForMoney';
 import PayeeJoin from '../components/people/PayeeJoin';
 import { useAuth } from '../context/AuthContext';
 import { trackNavigation } from '../lib/trackNavigation';
+import {
+  RELATIONSHIP_GROUPS, isFamilyTag, relationshipCategory, relationshipHelper, relationshipLabel, shownRelationship,
+  type Relationship,
+} from '../lib/relationships';
 
 /** One line of the history, in the words of the approved loan mockup (and the app's person page). */
 function describe(item: PersonTimelineItem): string {
@@ -29,8 +33,9 @@ function describe(item: PersonTimelineItem): string {
 
 /**
  * One person (spec §7, "Person page"): the balance both ways, the history of lent, back and shares,
- * the every-month rules for them (removed here), and whether they are family -- a family person is
- * never asked "lent?" or "settle it?". Reached from Insights' With people and a Ledger row, not the
+ * the every-month rules for them (removed here), and who they are to the user (relationships spec
+ * §5.1) -- a family person is never asked "lent?" or "settle it?", and a service tag files their
+ * payments. Reached from Insights' With people and a Ledger row, not the
  * sidebar.
  */
 export default function Person() {
@@ -47,6 +52,11 @@ function PersonPage({ personKey }: { personKey: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  // What the Undo beside "Saved." does: the server's Undo of a tag save, or (after None, which the
+  // server's Undo cannot name) saving the tag they had again.
+  const [undo, setUndo] = useState<(() => Promise<unknown>) | null>(null);
+  // A service tag waiting on "File them" (spec §5.1).
+  const [confirm, setConfirm] = useState<{ tag: Relationship; previous: Relationship | null; preview: RelationshipPreview } | null>(null);
 
   async function save(write: () => Promise<unknown>, done: string | null = null) {
     if (inFlight.current) return;
@@ -54,6 +64,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     setBusy(true);
     setFailed(null);
     setSaved(null);
+    setUndo(null);
     try {
       await write();
       refreshFigures();
@@ -93,6 +104,52 @@ function PersonPage({ personKey }: { personKey: string }) {
     } finally {
       opening.current = false;
     }
+  }
+
+  /** Shows the tag at once, before the person is read again. */
+  function showTag(tag: Relationship | null) {
+    queryClient.setQueryData<PersonDetail>(['people', 'person', personKey],
+      (known) => (known ? { ...known, relationship: tag, family: tag !== null && isFamilyTag(tag) } : known));
+  }
+
+  function saveTag(tag: Relationship | null, previous: Relationship | null) {
+    setConfirm(null);
+    return save(async () => {
+      const done = await peopleApi.setRelationship(personKey, tag);
+      showTag(tag);
+      // The server's Undo needs the tag the save set; after None it is saving the old tag again. The
+      // page shows what the server then holds: a stale Undo (the tag changed since) does nothing.
+      setUndo(() => tag
+        ? () => peopleApi.undoRelationship({ personKey, undoId: done.undoId, relationship: tag, previousRelationship: previous })
+        : () => peopleApi.setRelationship(personKey, previous));
+    }, 'Saved.');
+  }
+
+  async function chooseTag(tag: Relationship | null) {
+    if (!p || inFlight.current) return;
+    const previous = shownRelationship(p);
+    if (tag === previous) return;
+    if (!tag || !relationshipCategory(tag)) {
+      void saveTag(tag, previous);
+      return;
+    }
+    // A service tag says first what it will file; with nothing to file there is nothing to ask.
+    inFlight.current = true;
+    setBusy(true);
+    setFailed(null);
+    setSaved(null);
+    let preview: RelationshipPreview;
+    try {
+      preview = await peopleApi.relationshipPreview(personKey, tag);
+    } catch (err) {
+      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      return;
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+    if (preview.willFile > 0) setConfirm({ tag, previous, preview });
+    else void saveTag(tag, previous);
   }
 
   // Rename (people spec Part 8): null while not editing, else what is in the Name field.
@@ -286,21 +343,33 @@ function PersonPage({ personKey }: { personKey: string }) {
           )}
 
           <FinoraCard>
-            <label className="flex items-start gap-3 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={p.family}
-                disabled={busy}
-                onChange={(e) => void save(() => peopleApi.setFamily(personKey, e.target.checked))}
-                aria-label="Family"
-                className="mt-1"
-              />
-              <span>
-                <span className="block font-medium text-ink">Family</span>
-                <span className="block text-xs text-muted">Money with family is never asked about as a loan.</span>
-              </span>
-            </label>
+            <label htmlFor="person-relationship" className="block font-medium text-ink text-sm">{`Who is ${p.label} to you?`}</label>
+            <select
+              id="person-relationship"
+              value={confirm?.tag ?? shownRelationship(p) ?? ''}
+              disabled={busy}
+              onChange={(e) => void chooseTag((e.target.value || null) as Relationship | null)}
+              className="mt-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink"
+            >
+              <option value="">None</option>
+              {RELATIONSHIP_GROUPS.map((g) => (
+                <optgroup key={g.title} label={g.title}>
+                  {g.tags.map((t) => <option key={t} value={t}>{relationshipLabel(t)}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            {relationshipHelper(shownRelationship(p), p.label) && (
+              <p className="text-xs text-muted mt-1">{relationshipHelper(shownRelationship(p), p.label)}</p>
+            )}
           </FinoraCard>
+          {confirm && (
+            <FileConfirm
+              name={p.label}
+              preview={confirm.preview}
+              onCancel={() => setConfirm(null)}
+              onFile={() => void saveTag(confirm.tag, confirm.previous)}
+            />
+          )}
           {preview && (
             <SummaryPreview
               to={p.label}
@@ -315,7 +384,20 @@ function PersonPage({ personKey }: { personKey: string }) {
               }}
             />
           )}
-          {saved && <p role="status" className="text-success text-xs">{saved}</p>}
+          {saved && (
+            <p role="status" className="text-success text-xs">
+              {saved}
+              {undo && (
+                <>
+                  {' '}
+                  <button type="button" disabled={busy} className="font-medium text-primary hover:underline disabled:opacity-50"
+                    onClick={() => { const run = undo; void save(run, 'Undone.'); }}>
+                    Undo
+                  </button>
+                </>
+              )}
+            </p>
+          )}
           {failed && <p role="alert" className="text-danger text-xs">{failed}</p>}
         </>
       )}
@@ -354,3 +436,34 @@ function SummaryPreview({ to, text, hasNotes, onClose, onShare }: {
   );
 }
 
+/** Before a service tag files their payments (spec §5.1): how many, where to, and what stays. */
+function FileConfirm({ name, preview, onCancel, onFile }: {
+  name: string; preview: RelationshipPreview; onCancel: () => void; onFile: () => void;
+}) {
+  const panelRef = useDialogA11y({ onClose: onCancel });
+  const n = preview.willFile;
+  return (
+    <>
+      <div className="fixed inset-0 bg-black/40 z-30" onClick={onCancel} />
+      <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="file-confirm-title"
+          tabIndex={-1}
+          className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-md p-5 pointer-events-auto space-y-3"
+        >
+          <h3 id="file-confirm-title" className="font-semibold text-ink text-sm">
+            {`File ${n} ${n === 1 ? 'payment' : 'payments'} to ${name} as ${preview.categoryName}?`}
+          </h3>
+          {preview.keptAsSet > 0 && <p className="text-sm text-muted">{`${preview.keptAsSet} you set yourself stay as they are.`}</p>}
+          <div className="flex gap-2">
+            <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+            <Button type="button" onClick={onFile}>File them</Button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

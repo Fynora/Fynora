@@ -9,7 +9,7 @@ import Person from './Person';
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
   peopleApi: {
-    person: vi.fn(), setFamily: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn(),
+    person: vi.fn(), setRelationship: vi.fn(), relationshipPreview: vi.fn(), undoRelationship: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn(),
     preferences: vi.fn(), setOwnUpiId: vi.fn(),
   },
   // Payee joins (2026-12-01): not offered here; PayeeJoin.test.tsx covers it.
@@ -20,7 +20,9 @@ const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
 
 const person = vi.mocked(peopleApi.person);
-const setFamily = vi.mocked(peopleApi.setFamily);
+const setRelationship = vi.mocked(peopleApi.setRelationship);
+const relationshipPreview = vi.mocked(peopleApi.relationshipPreview);
+const undoRelationship = vi.mocked(peopleApi.undoRelationship);
 const removeSplitRule = vi.mocked(peopleApi.removeSplitRule);
 const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const settle = vi.mocked(peopleApi.settle);
@@ -52,7 +54,9 @@ function show(path = '/app/people/vpa%3Afriend.k',
 
 beforeEach(() => {
   person.mockReset().mockResolvedValue(detail());
-  setFamily.mockReset().mockResolvedValue(undefined);
+  setRelationship.mockReset().mockResolvedValue({ filed: 0, undoId: null });
+  relationshipPreview.mockReset().mockResolvedValue({ categoryName: 'Household help', willFile: 7, keptAsSet: 2 });
+  undoRelationship.mockReset().mockResolvedValue({ restored: 7 });
   removeSplitRule.mockReset().mockResolvedValue(undefined);
   deleteEntry.mockReset().mockResolvedValue(undefined);
   settle.mockReset().mockResolvedValue(undefined);
@@ -111,13 +115,6 @@ describe('Person', () => {
     expect(await screen.findByText('Rent shares, every month')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove the Rent rule' }));
     await waitFor(() => expect(removeSplitRule).toHaveBeenCalledWith('r1'));
-    await waitFor(() => expect(refreshed).toHaveBeenCalled());
-  });
-
-  it('marks them family, which stops loan questions about them', async () => {
-    show();
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Family' }));
-    await waitFor(() => expect(setFamily).toHaveBeenCalledWith('vpa:friend.k', true));
     await waitFor(() => expect(refreshed).toHaveBeenCalled());
   });
 
@@ -486,4 +483,108 @@ describe('Person page, payee joins', () => {
     expect(payeeJoinsApi.view).toHaveBeenCalledWith('t9');
   });
 });
+});
+
+describe('Person page, who they are to you', () => {
+  const picker = () => screen.findByRole('combobox', { name: 'Who is Friend K to you?' });
+
+  it('shows the tag they have, and what it does', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COOK' }));
+    show();
+    expect(await picker()).toHaveValue('COOK');
+    expect(screen.getByText('Payments to Friend K file as Household help.')).toBeInTheDocument();
+  });
+
+  it('shows Relative for someone marked family before tags', async () => {
+    person.mockResolvedValue(detail({ family: true }));
+    show();
+    expect(await picker()).toHaveValue('RELATIVE');
+    expect(screen.getByText('Money with family is never asked about as a loan.')).toBeInTheDocument();
+  });
+
+  it('asks before a service tag files their payments, then saves it and offers Undo', async () => {
+    setRelationship.mockResolvedValue({ filed: 7, undoId: 'u1' });
+    show();
+    await userEvent.selectOptions(await picker(), 'COOK');
+    await waitFor(() => expect(relationshipPreview).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    expect(within(confirm).getByText('2 you set yourself stay as they are.')).toBeInTheDocument();
+    expect(setRelationship).not.toHaveBeenCalled();
+
+    await userEvent.click(within(confirm).getByRole('button', { name: 'File them' }));
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    await waitFor(() => expect(refreshed).toHaveBeenCalled());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: 'u1', relationship: 'COOK', previousRelationship: null,
+    }));
+    expect(await screen.findByText('Undone.')).toBeInTheDocument();
+  });
+
+  it('leaves out the line about payments set by hand when there are none', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Rent', willFile: 3, keptAsSet: 0 });
+    show();
+    await userEvent.selectOptions(await picker(), 'LANDLORD');
+    const confirm = await screen.findByRole('dialog', { name: 'File 3 payments to Friend K as Rent?' });
+    expect(within(confirm).queryByText(/you set yourself/)).not.toBeInTheDocument();
+  });
+
+  it('saves a service tag straight away when it has nothing to file', async () => {
+    relationshipPreview.mockResolvedValue({ categoryName: 'Household help', willFile: 0, keptAsSet: 1 });
+    show();
+    await userEvent.selectOptions(await picker(), 'MAID');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'MAID'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('saves nothing when the confirm is cancelled, and shows the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'COOK');
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(setRelationship).not.toHaveBeenCalled();
+    expect(await picker()).toHaveValue('FRIEND');
+  });
+
+  it('saves a family tag without asking, and Undo puts back the tag they had', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', 'SPOUSE'));
+    expect(relationshipPreview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:friend.k', undoId: null, relationship: 'SPOUSE', previousRelationship: 'FRIEND',
+    }));
+  });
+
+  it('clears the tag with None, and Undo saves the tag they had again', async () => {
+    person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
+    show();
+    await userEvent.selectOptions(await picker(), '');
+    await waitFor(() => expect(setRelationship).toHaveBeenCalledWith('vpa:friend.k', null));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(setRelationship).toHaveBeenLastCalledWith('vpa:friend.k', 'COLLEAGUE'));
+    expect(undoRelationship).not.toHaveBeenCalled();
+  });
+
+  it('says nothing more for a shared-money tag', async () => {
+    person.mockResolvedValue(detail({ relationship: 'FLATMATE' }));
+    show();
+    expect(await picker()).toHaveValue('FLATMATE');
+    expect(screen.queryByText(/file as|never asked about/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the page and says so when saving fails', async () => {
+    setRelationship.mockRejectedValue(new Error('offline'));
+    show();
+    await userEvent.selectOptions(await picker(), 'SPOUSE');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
 });
