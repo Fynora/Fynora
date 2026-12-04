@@ -362,10 +362,21 @@ describe('PeopleModal: whose payment is this (Part 5)', () => {
     await waitFor(() => expect(clearPerson).toHaveBeenCalledWith('b-oct'));
   });
 
-  it('says why when the server refuses to change it while a loan answer is on it', async () => {
+  it('offers no change while a loan answer is on it, and says how to', async () => {
     paymentPeople.mockResolvedValue({
       trackable: true, person: { personKey: 'manual:1', label: 'Asha' },
       answer: { id: 'e1', personKey: 'manual:1', txnId: 'b-oct', direction: 'LENT', amount: 1000 },
+      canChoosePerson: true, personChosen: true,
+    });
+    show(txn({ amount: 1000 }));
+    expect(await screen.findByText('Undo the answer first to change whose payment this is.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Not their payment' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
+  });
+
+  it('says why when the server refuses (answered in another tab since)', async () => {
+    paymentPeople.mockResolvedValue({
+      trackable: true, person: { personKey: 'manual:1', label: 'Asha' }, answer: null,
       canChoosePerson: true, personChosen: true,
     });
     clearPerson.mockRejectedValue(refused('This payment has a loan answer saved for that person. Undo it first, then change whose payment this is.'));

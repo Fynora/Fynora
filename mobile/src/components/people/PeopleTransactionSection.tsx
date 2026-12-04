@@ -212,7 +212,14 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       ) : null}
       {chosen && person ? (
         <View style={[styles.shareRow, styles.answer]}>
-          <Text style={[typography.bodyM, styles.shareText, { color: c.ink }]}>{`You said this was ${person.label}'s payment.`}</Text>
+          <View style={styles.shareText}>
+            <Text style={[typography.bodyM, { color: c.ink }]}>{`You said this was ${person.label}'s payment.`}</Text>
+            {/* The answer was saved under this person: the server refuses a change until it is undone. */}
+            {answer ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Undo the answer first to change whose payment this is.</Text>
+            ) : null}
+          </View>
+          {answer ? null : (<>
           <Pressable
             onPress={() => { setSaved(null); setFailed(null); setPicking(true); }}
             disabled={busy}
@@ -235,6 +242,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           >
             <Text style={[typography.labelS, { color: c.primary }]}>Not their payment</Text>
           </Pressable>
+          </>)}
         </View>
       ) : null}
       {picking ? (

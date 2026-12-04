@@ -403,11 +403,22 @@ describe('PeopleTransactionSection: whose payment is this (Part 5)', () => {
     expect(await screen.findByLabelText('Find a person')).toBeOnTheScreen();
   });
 
-  it("says the server's reason when it refuses a change", async () => {
-    const msg = 'This payment has a loan answer saved for that person. Undo it first, then change whose payment this is.';
+  it('offers no change while a loan answer is on it, and says how to', async () => {
     paymentPeople.mockResolvedValue({
       trackable: true, person: { personKey: 'manual:0001', label: 'Flatmate C' },
       answer: { id: 'e1', direction: 'LENT', amount: 36000 }, canChoosePerson: true, personChosen: true,
+    });
+    show(txn());
+    expect(await screen.findByText('Undo the answer first to change whose payment this is.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Not their payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change whose payment this is' })).toBeNull();
+  });
+
+  it("says the server's reason when it refuses a change (answered elsewhere since)", async () => {
+    const msg = 'This payment has a loan answer saved for that person. Undo it first, then change whose payment this is.';
+    paymentPeople.mockResolvedValue({
+      trackable: true, person: { personKey: 'manual:0001', label: 'Flatmate C' }, answer: null,
+      canChoosePerson: true, personChosen: true,
     });
     clearPerson.mockRejectedValueOnce(Object.assign(new Error(msg), {
       isAxiosError: true, response: { status: 422, data: { message: msg, errorCode: 'TXN_021' } },

@@ -220,7 +220,12 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
           )}
           {chosen && person && (
             <div className="flex items-center gap-3 mb-2">
-              <p className="flex-1 text-sm text-ink">{`You said this was ${person.label}'s payment.`}</p>
+              <p className="flex-1 text-sm text-ink">
+                {`You said this was ${person.label}'s payment.`}
+                {/* The answer was saved under this person: the server refuses a change until it is undone. */}
+                {answer && <span className="block text-xs text-muted">Undo the answer first to change whose payment this is.</span>}
+              </p>
+              {!answer && (<>
               <button
                 type="button"
                 disabled={busy}
@@ -237,6 +242,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
               >
                 Not their payment
               </button>
+              </>)}
             </div>
           )}
           {picking ? (
