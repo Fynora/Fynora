@@ -481,6 +481,30 @@ class AdvancedReportServiceTest {
         assertThat(top.monthly()).hasSize(3);
     }
 
+    /** The bank's own line (an instalment, GST) is not a shop, even when a merchant was linked to it;
+     *  it still counts in the spending total. Invented narrations. */
+    @Test
+    void theBanksOwnLinesAreNeverRankedAsMerchants() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        Merchant amazon = merchant("Amazon");
+        Merchant card = merchant("Fp Emi");
+        Transaction shop = spend("2026-09-10", "1000", "Shopping");
+        shop.setMerchantId(amazon.getId());
+        Transaction instalment = spend("2026-09-11", "9000", "Shopping");
+        instalment.setDescription("FP EMI 03/06");
+        instalment.setMerchantId(card.getId());
+        Transaction tax = spend("2026-09-11", "500", "Shopping");
+        tax.setDescription("IGST DB 18.00");
+        tax.setMerchantId(card.getId());
+
+        AdvancedReportDto dto = build(AdvancedRange.LAST_3_MONTHS);
+
+        assertThat(dto.merchants().rows()).extracting(AdvancedReportDto.AdvancedMerchant::name).containsExactly("Amazon");
+        assertThat(dto.merchants().merchantCount()).isEqualTo(1);
+        assertThat(dto.categories().rows().stream().filter(c -> c.name().equals("Shopping")).findFirst().orElseThrow()
+                .amount()).isEqualByComparingTo("10500");
+    }
+
     @Test
     void aLinkedRefundReducesWhatTheCategoryCost() {
         steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
