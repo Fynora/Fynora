@@ -35,6 +35,7 @@ class PayeeKeyReadersGuardTest {
             Map.entry("people/PeopleLedgerService.java", Side.MAPS),
             Map.entry("people/PeopleService.java", Side.MAPS),
             Map.entry("people/PeopleSuggestions.java", Side.MAPS),
+            Map.entry("people/BillSplitService.java", Side.MAPS),
             Map.entry("people/PersonNames.java", Side.MAPS),
             // People spec Part 5: a payment's person, through the joins and the "whose payment" answers.
             Map.entry("people/PersonKeys.java", Side.MAPS),
@@ -68,6 +69,7 @@ class PayeeKeyReadersGuardTest {
             Map.entry("entity/PersonSetting.java", Side.BANK_KEY),
             Map.entry("entity/SenderInflowRule.java", Side.BANK_KEY),
             Map.entry("entity/SplitRule.java", Side.BANK_KEY),
+            Map.entry("entity/SplitPart.java", Side.BANK_KEY),
             Map.entry("entity/UserCounterpartyAnswer.java", Side.BANK_KEY),
             Map.entry("entity/UserMerchantCategoryResolution.java", Side.BANK_KEY),
             Map.entry("repository/SenderInflowRuleRepository.java", Side.BANK_KEY),

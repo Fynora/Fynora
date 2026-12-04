@@ -125,6 +125,28 @@ class BillSplitIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPartFollowsAPayeeJoinToTheMainPerson() {
+        Transaction bill = dinner(1000);
+        UUID partId = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(PRIYA, "400")))).parts().get(0).partId();
+        // The user says Priya's UPI id is Rahul's: the part is Rahul's now, under his main key.
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, ?, ?)", userId, PRIYA, RAHUL);
+
+        PeopleDtos.SplitDto s = splits.split(userId, bill.getId());
+
+        assertThat(s.parts()).singleElement().satisfies(p -> {
+            assertThat(p.personKey()).isEqualTo(RAHUL);
+            assertThat(p.partId()).isEqualTo(partId);
+        });
+        assertThat(owes(RAHUL)).isEqualByComparingTo("400");
+        assertThat(owes(PRIYA)).isEqualByComparingTo("0");
+        // Sent again by his main key, not the part id, it is still the same part.
+        PeopleDtos.SplitDto again = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "300"))));
+        assertThat(again.parts()).singleElement().satisfies(p -> assertThat(p.partId()).isEqualTo(partId));
+    }
+
+    @Test
     void byPartsDividesByEachPersonsParts() {
         Transaction rent = dinner(3000);
         PeopleDtos.SplitDto s = splits.save(userId, rent.getId(),

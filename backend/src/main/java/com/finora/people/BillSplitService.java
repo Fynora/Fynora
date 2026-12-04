@@ -390,7 +390,8 @@ public class BillSplitService {
     }
 
     private ApiException paidRefusal(UUID userId, SplitPart part, BigDecimal paid, String then) {
-        String label = people.labels(userId, Set.of(part.getPersonKey())).getOrDefault(part.getPersonKey(), "Someone");
+        String key = people.joins(userId).mainOf(part.getPersonKey());
+        String label = people.labels(userId, Set.of(key)).getOrDefault(key, "Someone");
         return new ApiException(ErrorCode.PEOPLE_SPLIT_PAID_PART, label + " has already paid " + rupees(paid) + ", " + then);
     }
 
@@ -414,8 +415,10 @@ public class BillSplitService {
         pays.values().forEach(l -> l.forEach(p -> { if (p.getCreditTxnId() != null) creditIds.add(p.getCreditTxnId()); }));
         Map<UUID, Transaction> credits = new HashMap<>();
         transactions.findAllById(creditIds).forEach(t -> credits.put(t.getId(), t));
+        // Each part under its person's main key: a payee join since the split moves it to the joined person.
+        com.finora.util.PayeeJoins joins = people.joins(userId);
         Set<String> keys = new HashSet<>();
-        list.forEach(p -> keys.add(p.getPersonKey()));
+        list.forEach(p -> keys.add(joins.mainOf(p.getPersonKey())));
         Map<String, String> labels = people.labels(userId, keys);
         java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
         return list.stream().map(p -> {
@@ -427,7 +430,8 @@ public class BillSplitService {
                         LocalDate day = c != null ? c.getTxnDate() : x.getCreatedAt().atZone(zone).toLocalDate();
                         return new PeopleDtos.PartPaymentDto(x.getId(), x.getCreditTxnId(), day, x.getAmount());
                     }).toList();
-            return new PeopleDtos.PartDto(p.getId(), p.getPersonKey(), labels.getOrDefault(p.getPersonKey(), "Unknown"), p.getAmount(),
+            String key = joins.mainOf(p.getPersonKey());
+            return new PeopleDtos.PartDto(p.getId(), key, labels.getOrDefault(key, "Unknown"), p.getAmount(),
                     p.getParts(), status == null ? BigDecimal.ZERO : status.counted(), status == null ? BigDecimal.ZERO : status.paid(),
                     status == null ? BigDecimal.ZERO : status.left(), p.getLetGoAt() != null, paid);
         }).toList();
