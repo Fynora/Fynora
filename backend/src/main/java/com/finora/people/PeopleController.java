@@ -29,6 +29,14 @@ public class PeopleController {
     private final PeopleService people;
     private final CurrentUser currentUser;
 
+    /** Split a bill (Part 7); setter-injected so the controller tests that build this by hand need no change. */
+    private BillSplitService splits;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSplits(BillSplitService splits) {
+        this.splits = splits;
+    }
+
     public PeopleController(PeopleService people, CurrentUser currentUser) {
         this.people = people;
         this.currentUser = currentUser;
@@ -154,6 +162,65 @@ public class PeopleController {
     @GetMapping("/bills/{billId}/shares")
     public ApiResponse<List<PeopleDtos.ShareDto>> peopleBillShares(@PathVariable UUID billId) {
         return ApiResponse.ok(people.billShares(currentUser.id(), billId));
+    }
+
+    // ---- split a bill (Part 7) ----
+
+    /** The bill's split as it reads now; no parts for a bill not split. */
+    @GetMapping("/bills/{billId}/split")
+    public ApiResponse<PeopleDtos.SplitDto> peopleBillSplit(@PathVariable UUID billId) {
+        return ApiResponse.ok(splits.split(currentUser.id(), billId));
+    }
+
+    /** Splits the bill, or edits its split: equally, by amount or by parts. */
+    @PutMapping("/bills/{billId}/split")
+    public ApiResponse<PeopleDtos.SplitDto> peopleSaveBillSplit(@PathVariable UUID billId,
+                                                               @Valid @RequestBody PeopleDtos.SplitRequest request) {
+        return ApiResponse.ok(splits.save(currentUser.id(), billId, request));
+    }
+
+    /** Undoes the split: every part goes, and money that paid one is unanswered again. */
+    @DeleteMapping("/bills/{billId}/split")
+    public ApiResponse<Void> peopleUndoBillSplit(@PathVariable UUID billId) {
+        splits.undo(currentUser.id(), billId);
+        return ApiResponse.ok(null, "Removed");
+    }
+
+    /** The people a bill can be split with; {@code q} narrows by name. */
+    @GetMapping("/split-candidates")
+    public ApiResponse<List<PeopleDtos.WhoseCandidate>> peopleSplitCandidates(
+            @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 60) String q) {
+        return ApiResponse.ok(people.splitCandidates(currentUser.id(), q));
+    }
+
+    /** Money in that could have paid this part. */
+    @GetMapping("/split-parts/{partId}/credits")
+    public ApiResponse<List<PeopleDtos.PartCreditDto>> peopleSplitPartCredits(@PathVariable UUID partId) {
+        return ApiResponse.ok(splits.credits(currentUser.id(), partId));
+    }
+
+    /** Marks a part paid, by a credit or in cash. */
+    @PostMapping("/split-parts/{partId}/payments")
+    public ApiResponse<PeopleDtos.SplitDto> peoplePaySplitPart(@PathVariable UUID partId,
+                                                              @Valid @RequestBody PeopleDtos.PartPaymentRequest request) {
+        return ApiResponse.ok(splits.pay(currentUser.id(), partId, request));
+    }
+
+    /** Takes one payment off its part. */
+    @DeleteMapping("/split-payments/{paymentId}")
+    public ApiResponse<PeopleDtos.SplitDto> peopleUnpaySplitPart(@PathVariable UUID paymentId) {
+        return ApiResponse.ok(splits.unpay(currentUser.id(), paymentId));
+    }
+
+    /** Lets the unpaid rest of a part go. */
+    @PostMapping("/split-parts/{partId}/let-go")
+    public ApiResponse<PeopleDtos.SplitDto> peopleLetSplitPartGo(@PathVariable UUID partId) {
+        return ApiResponse.ok(splits.letGo(currentUser.id(), partId));
+    }
+
+    @DeleteMapping("/split-parts/{partId}/let-go")
+    public ApiResponse<PeopleDtos.SplitDto> peopleUndoSplitPartLetGo(@PathVariable UUID partId) {
+        return ApiResponse.ok(splits.undoLetGo(currentUser.id(), partId));
     }
 
     /** Lent, paid back, borrowed or repaid -- for that payment's full amount. */

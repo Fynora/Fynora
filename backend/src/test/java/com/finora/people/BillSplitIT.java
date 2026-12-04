@@ -1,0 +1,365 @@
+package com.finora.people;
+
+import com.finora.AbstractIntegrationTest;
+import com.finora.entity.Account;
+import com.finora.entity.BillSplit;
+import com.finora.entity.Category;
+import com.finora.entity.LoanEntry;
+import com.finora.entity.Transaction;
+import com.finora.entity.User;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
+import com.finora.repository.AccountRepository;
+import com.finora.repository.CategoryRepository;
+import com.finora.repository.TransactionRepository;
+import com.finora.repository.UserRepository;
+import com.finora.service.ReportService;
+import com.finora.util.CounterpartyType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.math.BigDecimal;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Splitting a bill among people (people spec Part 7, PR 7a): every figure checked at value level. */
+class BillSplitIT extends AbstractIntegrationTest {
+
+    @Autowired private BillSplitService splits;
+    @Autowired private PeopleService people;
+    @Autowired private PeopleLedgerService ledgers;
+    @Autowired private ReportService reportService;
+    @Autowired private UserRepository userRepository;
+    @Autowired private AccountRepository accountRepository;
+    @Autowired private CategoryRepository categoryRepository;
+    @Autowired private TransactionRepository transactionRepository;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    private UUID userId;
+    private UUID accountId;
+    private Category food;
+    private final YearMonth month = YearMonth.now();
+
+    private static final String RAHUL = "vpa:rahul.k";
+    private static final String PRIYA = "vpa:priya.k";
+
+    @BeforeEach
+    void setUp() {
+        User u = new User();
+        u.setEmail("bill-split-" + UUID.randomUUID() + "@example.com");
+        u.setPasswordHash("not-used");
+        u.setFullName("Bill Split User");
+        userId = userRepository.save(u).getId();
+        Account a = new Account();
+        a.setUserId(userId);
+        a.setName("Split Savings");
+        a.setAccountType(Account.Type.SAVINGS);
+        a.setBalance(BigDecimal.valueOf(100000));
+        accountId = accountRepository.save(a).getId();
+        food = new Category();
+        food.setUserId(userId);
+        food.setName("Food and Dining");
+        food = categoryRepository.save(food);
+        // Rahul and Priya are people the user has paid before: known, clear payees.
+        txn(Transaction.Type.EXPENSE, 10, RAHUL, null, 1);
+        txn(Transaction.Type.EXPENSE, 10, PRIYA, null, 1);
+    }
+
+    private Transaction txn(Transaction.Type type, int amount, String key, UUID categoryId, int day) {
+        Transaction t = new Transaction();
+        t.setUserId(userId);
+        t.setAccountId(accountId);
+        t.setTxnType(type);
+        t.setAmount(BigDecimal.valueOf(amount));
+        t.setTxnDate(month.atDay(day));
+        t.setDescription("UPI " + key);
+        t.setCounterpartyKey(key);
+        t.setCounterpartyType(CounterpartyType.PERSON);
+        t.setCategoryId(categoryId);
+        t.setSource(Transaction.Source.MANUAL);
+        return transactionRepository.save(t);
+    }
+
+    private Transaction dinner(int amount) {
+        Transaction t = txn(Transaction.Type.EXPENSE, amount, "vpa:cafe.x", food.getId(), 2);
+        t.setCounterpartyType(CounterpartyType.BUSINESS);
+        return transactionRepository.save(t);
+    }
+
+    private BigDecimal spend() { return reportService.forMonth(userId, month.toString()).expense(); }
+    private BigDecimal income() { return reportService.forMonth(userId, month.toString()).income(); }
+    private BigDecimal owes(String key) {
+        PeopleLedger.Balance b = ledgers.forUser(userId).balances().get(key);
+        return b == null ? BigDecimal.ZERO : b.owedToUser();
+    }
+
+    private static PeopleDtos.PartRequest person(String key) { return new PeopleDtos.PartRequest(null, key, null, null, null); }
+    private static PeopleDtos.PartRequest amount(String key, String amount) {
+        return new PeopleDtos.PartRequest(null, key, null, new BigDecimal(amount), null);
+    }
+    private static PeopleDtos.PartRequest parts(String key, int parts) { return new PeopleDtos.PartRequest(null, key, null, null, parts); }
+    private static ErrorCode codeOf(Throwable t) { return ((ApiException) t).getCode(); }
+    private static PeopleDtos.PartDto partOf(PeopleDtos.SplitDto s, String key) {
+        return s.parts().stream().filter(p -> p.personKey().equals(key)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void equallyGivesTheLeftoverPaiseToTheUser() {
+        Transaction bill = dinner(1000);
+        BigDecimal before = spend();
+
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(RAHUL), person(PRIYA))));
+
+        assertThat(partOf(s, RAHUL).amount()).isEqualByComparingTo("333.33");
+        assertThat(partOf(s, PRIYA).amount()).isEqualByComparingTo("333.33");
+        assertThat(s.yourShare()).isEqualByComparingTo("333.34");
+        assertThat(partOf(s, RAHUL).label()).isNotBlank();
+        assertThat(before.subtract(spend())).isEqualByComparingTo("666.66");
+        assertThat(owes(RAHUL)).isEqualByComparingTo("333.33");
+    }
+
+    @Test
+    void byPartsDividesByEachPersonsParts() {
+        Transaction rent = dinner(3000);
+        PeopleDtos.SplitDto s = splits.save(userId, rent.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.PARTS, 2, List.of(parts(RAHUL, 1), parts(PRIYA, 1))));
+
+        assertThat(partOf(s, RAHUL).amount()).isEqualByComparingTo("750");
+        assertThat(partOf(s, PRIYA).amount()).isEqualByComparingTo("750");
+        assertThat(s.yourShare()).isEqualByComparingTo("1500");
+        assertThat(s.userParts()).isEqualTo(2);
+        assertThat(s.mode()).isEqualTo("PARTS");
+    }
+
+    @Test
+    void byAmountRefusesMoreThanTheBill() {
+        Transaction bill = dinner(1000);
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "700"), amount(PRIYA, "301")))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_SPLIT_TOO_MUCH));
+        assertThat(splits.split(userId, bill.getId()).parts()).isEmpty();
+    }
+
+    @Test
+    void byAmountCountsSharesAlreadyLinked() {
+        Transaction bill = dinner(1000);
+        Transaction credit = txn(Transaction.Type.INCOME, 400, "vpa:friend.z", null, 3);
+        people.link(userId, new PeopleDtos.LinkShareRequest(credit.getId(), bill.getId(), new BigDecimal("400")));
+
+        assertThat(splits.split(userId, bill.getId()).available()).isEqualByComparingTo("600");
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "601")))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_SPLIT_TOO_MUCH));
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "600"))));
+        assertThat(s.yourShare()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aPaymentClosesAPartAndLeavesIncome_payingLessLeavesTheRest() {
+        Transaction bill = dinner(3000);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "1200"), amount(PRIYA, "800"))));
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, RAHUL, null, 4);
+        BigDecimal incomeBefore = income();
+        BigDecimal spendBefore = spend();
+
+        assertThat(splits.credits(userId, partOf(s, RAHUL).partId())).first()
+                .satisfies(c -> { assertThat(c.creditId()).isEqualTo(credit.getId()); assertThat(c.samePerson()).isTrue(); });
+        s = splits.pay(userId, partOf(s, RAHUL).partId(), new PeopleDtos.PartPaymentRequest(credit.getId(), null));
+
+        assertThat(partOf(s, RAHUL).paid()).isEqualByComparingTo("1000");
+        assertThat(partOf(s, RAHUL).left()).isEqualByComparingTo("200");
+        assertThat(owes(RAHUL)).isEqualByComparingTo("200");
+        assertThat(incomeBefore.subtract(income())).isEqualByComparingTo("1000");
+        assertThat(spend()).isEqualByComparingTo(spendBefore);
+    }
+
+    @Test
+    void cashPaysAPart_andItCanBeTakenBack() {
+        Transaction bill = dinner(3000);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "1200"))));
+        UUID part = partOf(s, RAHUL).partId();
+
+        assertThatThrownBy(() -> splits.pay(userId, part, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1201"))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_MORE_THAN_LEFT));
+        s = splits.pay(userId, part, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1200")));
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+
+        s = splits.unpay(userId, partOf(s, RAHUL).payments().getFirst().paymentId());
+        assertThat(partOf(s, RAHUL).paid()).isEqualByComparingTo("0");
+        assertThat(owes(RAHUL)).isEqualByComparingTo("1200");
+    }
+
+    @Test
+    void editingKeepsPaymentsAndRefusesGoingBelowThem() {
+        Transaction bill = dinner(3000);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "1200"), amount(PRIYA, "800"))));
+        Transaction credit = txn(Transaction.Type.INCOME, 1000, RAHUL, null, 4);
+        UUID rahulPart = partOf(s, RAHUL).partId();
+        splits.pay(userId, rahulPart, new PeopleDtos.PartPaymentRequest(credit.getId(), null));
+
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(new PeopleDtos.PartRequest(rahulPart, RAHUL, null, new BigDecimal("900"), null), amount(PRIYA, "800")))))
+                .satisfies(e -> {
+                    assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_SPLIT_PAID_PART);
+                    assertThat(e.getMessage()).contains("1,000");
+                });
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(PRIYA, "800")))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_SPLIT_PAID_PART));
+
+        s = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(new PeopleDtos.PartRequest(rahulPart, RAHUL, null, new BigDecimal("1000"), null))));
+        assertThat(s.parts()).singleElement().satisfies(p -> {
+            assertThat(p.partId()).isEqualTo(rahulPart);
+            assertThat(p.paid()).isEqualByComparingTo("1000");
+            assertThat(p.left()).isEqualByComparingTo("0");
+        });
+        assertThat(owes(PRIYA)).isEqualByComparingTo("0");
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aNewNameMakesATypedInPerson() {
+        Transaction bill = dinner(900);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(new PeopleDtos.PartRequest(null, null, "  Flatmate C ", null, null))));
+
+        PeopleDtos.PartDto part = s.parts().getFirst();
+        assertThat(part.personKey()).startsWith(PersonKeys.TYPED_PREFIX);
+        assertThat(part.label()).isEqualTo("Flatmate C");
+        assertThat(owes(part.personKey())).isEqualByComparingTo("450");
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(new PeopleDtos.PartRequest(null, null, "bad\u0000name", null, null)))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NAME_NOT_ALLOWED));
+    }
+
+    @Test
+    void refusesUnknownPeopleAndTheSamePersonTwice() {
+        Transaction bill = dinner(900);
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person("vpa:stranger.q")))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_ONE_PAYEE));
+        assertThatThrownBy(() -> splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(RAHUL), person(RAHUL)))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.VALIDATION_ERROR));
+    }
+
+    @Test
+    void letGoReturnsTheRestToTheBillsOwnCategory_andCanBeUndone() {
+        Transaction bill = dinner(3000);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(PRIYA, "800"))));
+        UUID part = partOf(s, PRIYA).partId();
+        splits.pay(userId, part, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("300")));
+        BigDecimal spendSplit = spend();
+
+        s = splits.letGo(userId, part);
+        assertThat(partOf(s, PRIYA).letGo()).isTrue();
+        assertThat(owes(PRIYA)).isEqualByComparingTo("0");
+        assertThat(spend().subtract(spendSplit)).isEqualByComparingTo("500");
+        assertThat(transactionRepository.findById(bill.getId()).orElseThrow().getCategoryId()).isEqualTo(food.getId());
+        assertThatThrownBy(() -> splits.pay(userId, part, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1"))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_SPLIT_PART_LET_GO));
+
+        splits.undoLetGo(userId, part);
+        assertThat(owes(PRIYA)).isEqualByComparingTo("500");
+        assertThat(spend()).isEqualByComparingTo(spendSplit);
+    }
+
+    @Test
+    void undoTakesEveryPartAway_andThePaymentIsUnansweredAgain() {
+        Transaction bill = dinner(3000);
+        BigDecimal spendBefore = spend();
+        BigDecimal incomeBefore;
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "1200"), amount(PRIYA, "800"))));
+        Transaction credit = txn(Transaction.Type.INCOME, 1200, RAHUL, null, 4);
+        incomeBefore = income();
+        splits.pay(userId, partOf(s, RAHUL).partId(), new PeopleDtos.PartPaymentRequest(credit.getId(), null));
+        splits.letGo(userId, partOf(s, PRIYA).partId());
+
+        splits.undo(userId, bill.getId());
+
+        assertThat(spend()).isEqualByComparingTo(spendBefore);
+        assertThat(income()).isEqualByComparingTo(incomeBefore);
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+        assertThat(owes(PRIYA)).isEqualByComparingTo("0");
+        assertThat(people.spendingAdjustments(userId).notSpending()).doesNotContain(credit.getId());
+        for (String table : List.of("bill_splits", "split_parts", "split_payments")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE user_id = ?", Integer.class, userId))
+                    .as(table).isZero();
+        }
+    }
+
+    @Test
+    void aBillMarkedLentCannotBeSplit_andASplitBillCannotBeMarkedLent() {
+        Transaction lent = txn(Transaction.Type.EXPENSE, 500, RAHUL, null, 3);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(lent.getId(), LoanEntry.Direction.LENT));
+        assertThat(splits.split(userId, lent.getId()).canSplit()).isFalse();
+        assertThatThrownBy(() -> splits.save(userId, lent.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(PRIYA)))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_ALREADY_LENT));
+
+        Transaction bill = txn(Transaction.Type.EXPENSE, 900, RAHUL, null, 3);
+        splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(PRIYA))));
+        assertThatThrownBy(() -> people.addEntry(userId, new PeopleDtos.EntryRequest(bill.getId(), LoanEntry.Direction.LENT)))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_BILL_ALREADY_SHARED));
+    }
+
+    @Test
+    void onlyAPlainBillCanBeSplit() {
+        Transaction credit = txn(Transaction.Type.INCOME, 500, RAHUL, null, 3);
+        assertThatThrownBy(() -> splits.save(userId, credit.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(PRIYA)))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_WRONG_DIRECTION));
+        Transaction transfer = dinner(500);
+        transfer.setReconciliationStatus(Transaction.ReconciliationStatus.TRANSFER);
+        transactionRepository.save(transfer);
+        assertThatThrownBy(() -> splits.save(userId, transfer.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(PRIYA)))))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PEOPLE_NOT_PLAIN));
+    }
+
+    @Test
+    void anotherUsersBillOrPartIsNotFound() {
+        Transaction bill = dinner(900);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(RAHUL))));
+        UUID other = userId;
+        setUp();
+        UUID part = s.parts().getFirst().partId();
+        assertThatThrownBy(() -> splits.split(userId, bill.getId()))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+        assertThatThrownBy(() -> splits.letGo(userId, part))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.TXN_NOT_FOUND));
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+        userId = other;
+        assertThat(owes(RAHUL)).isEqualByComparingTo("450");
+    }
+
+    @Test
+    void thePaymentRowAndThePersonPageShowTheSplit() {
+        Transaction bill = dinner(3000);
+        assertThat(people.paymentPeople(userId, bill.getId()).canSplit()).isTrue();
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "1200"))));
+        Transaction credit = txn(Transaction.Type.INCOME, 1200, RAHUL, null, 4);
+        splits.pay(userId, partOf(s, RAHUL).partId(), new PeopleDtos.PartPaymentRequest(credit.getId(), null));
+
+        assertThat(people.paymentPeople(userId, bill.getId()).splitTotal()).isEqualByComparingTo("1200");
+        assertThat(people.paymentPeople(userId, credit.getId()).shared()).isEqualByComparingTo("1200");
+        assertThat(people.person(userId, RAHUL).timeline())
+                .filteredOn(i -> bill.getId().equals(i.splitBillId()))
+                .extracting(PeopleDtos.TimelineItem::kind).containsExactly("LENT", "PAID_BACK");
+    }
+}

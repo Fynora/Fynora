@@ -1,0 +1,435 @@
+package com.finora.people;
+
+import com.finora.entity.BillSplit;
+import com.finora.entity.SplitPart;
+import com.finora.entity.SplitPayment;
+import com.finora.entity.Transaction;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
+import com.finora.repository.BillSplitRepository;
+import com.finora.repository.LoanEntryRepository;
+import com.finora.repository.ShareLinkRepository;
+import com.finora.repository.SplitPartRepository;
+import com.finora.repository.SplitPaymentRepository;
+import com.finora.repository.TransactionRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Split a bill among people (people spec Part 7, PR 7a): equally, by amount or by parts. Saving lowers the
+ * bill to the user's share straight away and opens each person's part; money they send closes it.
+ * Every figure follows through {@link PeopleLedger}; nothing here changes a transaction.
+ */
+@Service
+public class BillSplitService {
+
+    /** How far before a bill money in can have paid a part of it (paid ahead), and how far after. */
+    static final int CREDITS_BEFORE_DAYS = 14;
+    static final int CREDITS_AFTER_DAYS = 60;
+    static final int MAX_CREDITS = 20;
+
+    private final PeopleService people;
+    private final PeopleLedgerService ledgers;
+    private final BillSplitRepository splits;
+    private final SplitPartRepository parts;
+    private final SplitPaymentRepository payments;
+    private final ShareLinkRepository shareLinks;
+    private final LoanEntryRepository loanEntries;
+    private final TransactionRepository transactions;
+    private final com.finora.repository.UserRepository users;
+    private final com.finora.service.AuditService audit;
+
+    public BillSplitService(PeopleService people, PeopleLedgerService ledgers, BillSplitRepository splits, SplitPartRepository parts,
+                            SplitPaymentRepository payments, ShareLinkRepository shareLinks, LoanEntryRepository loanEntries,
+                            TransactionRepository transactions, com.finora.repository.UserRepository users,
+                            com.finora.service.AuditService audit) {
+        this.people = people;
+        this.ledgers = ledgers;
+        this.splits = splits;
+        this.parts = parts;
+        this.payments = payments;
+        this.shareLinks = shareLinks;
+        this.loanEntries = loanEntries;
+        this.transactions = transactions;
+        this.users = users;
+        this.audit = audit;
+    }
+
+    // ---- read ----
+
+    /** The bill's split as it reads now; no parts for a bill not split. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.SplitDto split(UUID userId, UUID billId) {
+        Transaction bill = people.owned(userId, billId);
+        PeopleLedger ledger = ledgers.forUser(userId);
+        BillSplit split = splits.findByUserIdAndBillTxnId(userId, billId).orElse(null);
+        String reason = cannotSplit(userId, bill);
+        BigDecimal amount = bill.getAmount() == null ? BigDecimal.ZERO : bill.getAmount();
+        BigDecimal yourShare = PeopleLedger.isBill(bill)
+                ? amount.subtract(ledger.sharedByBillId().getOrDefault(billId, BigDecimal.ZERO)).max(BigDecimal.ZERO) : amount;
+        List<PeopleDtos.PartDto> partDtos = split == null ? List.of() : partDtos(userId, split, ledger);
+        return new PeopleDtos.SplitDto(billId, amount, available(userId, bill), split == null ? null : split.getMode().name(),
+                split == null ? null : split.getUserParts(), yourShare, partDtos, reason == null, reason);
+    }
+
+    /** Money in that could have paid {@code partId}: plain credits near the bill with something left, none
+     *  answered as a loan; the part's own person first, then the newest. */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.PartCreditDto> credits(UUID userId, UUID partId) {
+        SplitPart part = ownedPart(userId, partId);
+        BillSplit split = splits.findById(part.getSplitId()).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        Transaction bill = people.owned(userId, split.getBillTxnId());
+        if (bill.getTxnDate() == null) return List.of();
+        LocalDate from = bill.getTxnDate().minusDays(CREDITS_BEFORE_DAYS);
+        LocalDate to = bill.getTxnDate().plusDays(CREDITS_AFTER_DAYS);
+        com.finora.util.PayeeJoins joins = people.joins(userId);
+        PersonKeys keys = people.personKeys(userId, joins);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        String person = joins.mainOf(part.getPersonKey());
+        Set<UUID> answered = new HashSet<>();
+        loanEntries.findByUserId(userId).forEach(e -> { if (e.getTxnId() != null) answered.add(e.getTxnId()); });
+        Set<UUID> payingThis = new HashSet<>();
+        payments.findByPartIdIn(List.of(partId)).forEach(p -> { if (p.getCreditTxnId() != null) payingThis.add(p.getCreditTxnId()); });
+        Set<UUID> live = people.liveAccounts(userId);
+        List<Transaction> found = transactions.findByUserIdAndAccountIdIn(userId, live).stream()
+                .filter(PeopleLedger::isCredit)
+                .filter(t -> t.getTxnDate() != null && !t.getTxnDate().isBefore(from) && !t.getTxnDate().isAfter(to))
+                .filter(t -> t.getIsDuplicateOf() == null && !answered.contains(t.getId()) && !payingThis.contains(t.getId()))
+                .filter(t -> t.getAmount().subtract(ledger.usedFromCredit(t.getId())).signum() > 0)
+                .toList();
+        Set<String> senders = new HashSet<>();
+        found.forEach(t -> { if (keys.hasPerson(t)) senders.add(keys.personOf(t)); });
+        Map<String, String> labels = people.labels(userId, senders);
+        return found.stream()
+                .sorted(Comparator.comparing((Transaction t) -> !(keys.hasPerson(t) && person.equals(keys.personOf(t))))
+                        .thenComparing(Transaction::getTxnDate, Comparator.reverseOrder()).thenComparing(Transaction::getId))
+                .limit(MAX_CREDITS)
+                .map(t -> {
+                    boolean same = keys.hasPerson(t) && person.equals(keys.personOf(t));
+                    String label = keys.hasPerson(t) ? labels.get(keys.personOf(t)) : null;
+                    return new PeopleDtos.PartCreditDto(t.getId(), label != null ? label : PersonNames.bankLabel(t), t.getTxnDate(),
+                            t.getAmount().subtract(ledger.usedFromCredit(t.getId())), same);
+                }).toList();
+    }
+
+    // ---- write ----
+
+    /** Saves the split, replacing its parts when it is edited. Parts already paid keep their payments and
+     *  cannot drop below them; a person who has paid cannot be taken off. */
+    @Transactional
+    public PeopleDtos.SplitDto save(UUID userId, UUID billId, PeopleDtos.SplitRequest req) {
+        people.oneWriteAtATime(userId);
+        Transaction bill = people.owned(userId, billId);
+        requireSplittable(userId, bill);
+        BillSplit split = splits.findByUserIdAndBillTxnId(userId, billId).orElse(null);
+        List<SplitPart> existing = split == null ? List.of() : parts.findBySplitIdOrderByPositionAsc(split.getId());
+        Map<UUID, SplitPart> existingById = new HashMap<>();
+        existing.forEach(p -> existingById.put(p.getId(), p));
+        com.finora.util.PayeeJoins joins = people.joins(userId);
+
+        // Who: an existing part, one of the user's people, or someone new by name (made only once all else fits).
+        List<String> keys = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (PeopleDtos.PartRequest p : req.parts()) {
+            int given = (p.partId() != null ? 1 : 0) + (p.newName() != null ? 1 : 0)
+                    + (p.personKey() != null && p.partId() == null ? 1 : 0);
+            if (given != 1) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+            String key;
+            if (p.partId() != null) {
+                SplitPart old = existingById.get(p.partId());
+                if (old == null) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+                key = joins.mainOf(old.getPersonKey());
+            } else if (p.personKey() != null) {
+                if (!PersonKeys.isOnePerson(p.personKey())) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+                key = joins.mainOf(p.personKey());
+                if (!people.knownPerson(userId, key, joins)) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+            } else {
+                String name = PersonNames.trimmed(p.newName());
+                if (name == null || name.length() > 60 || !PersonNames.allowed(name)) throw new ApiException(ErrorCode.PEOPLE_NAME_NOT_ALLOWED);
+                key = null;
+            }
+            if (key != null && !seen.add(key)) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+            keys.add(key);
+        }
+        // An existing person sent by key, not by part id, keeps their part (and its payments).
+        Map<String, SplitPart> existingByKey = new HashMap<>();
+        existing.forEach(p -> existingByKey.putIfAbsent(joins.mainOf(p.getPersonKey()), p));
+
+        BigDecimal available = available(userId, bill);
+        List<BigDecimal> amounts = amounts(req, available);
+        BigDecimal total = amounts.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total.compareTo(available) > 0) throw new ApiException(ErrorCode.PEOPLE_SPLIT_TOO_MUCH);
+        if (amounts.stream().anyMatch(a -> a.signum() <= 0)) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+
+        // Payments already made: a part keeps them, so it cannot drop below them, and a paid person stays.
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        Set<UUID> kept = new HashSet<>();
+        for (int i = 0; i < keys.size(); i++) {
+            SplitPart old = keys.get(i) == null ? null : existingByKey.get(keys.get(i));
+            if (old == null) continue;
+            kept.add(old.getId());
+            BigDecimal paid = paidOf(old, ledger);
+            if (amounts.get(i).compareTo(paid) < 0) {
+                throw paidRefusal(userId, old, paid, "so their part can't be less than that.");
+            }
+        }
+        for (SplitPart old : existing) {
+            if (kept.contains(old.getId())) continue;
+            BigDecimal paid = paidOf(old, ledger);
+            if (paid.signum() > 0 || !payments.findByPartIdIn(List.of(old.getId())).isEmpty()) {
+                throw paidRefusal(userId, old, paid, "so they can't be taken off. Undo their payment first.");
+            }
+        }
+
+        boolean edited = split != null;
+        if (split == null) split = new BillSplit(userId, billId, req.mode(), null);
+        split.setMode(req.mode());
+        split.setUserParts(req.mode() == BillSplit.Mode.PARTS ? userParts(req) : null);
+        split.touch();
+        split = splits.save(split);
+        for (SplitPart old : existing) if (!kept.contains(old.getId())) parts.delete(old);
+        parts.flush();
+        for (int i = 0; i < keys.size(); i++) {
+            PeopleDtos.PartRequest p = req.parts().get(i);
+            Integer partCount = req.mode() == BillSplit.Mode.PARTS ? p.parts() : null;
+            SplitPart old = keys.get(i) == null ? null : existingByKey.get(keys.get(i));
+            if (old != null) {
+                old.setAmount(amounts.get(i));
+                old.setParts(partCount);
+                old.setPosition(i);
+                parts.save(old);
+            } else {
+                String key = keys.get(i) != null ? keys.get(i) : people.newTypedPerson(userId, p.newName());
+                parts.save(new SplitPart(split.getId(), userId, key, i, amounts.get(i), partCount));
+            }
+        }
+        audit.record(userId, "BILL_SPLIT_SAVED", "Transaction", billId,
+                Map.<String, Object>of("mode", req.mode().name(), "people", keys.size(), "edited", edited));
+        return split(userId, billId);
+    }
+
+    /** Undo the split: every part and payment goes; money that paid a part is unanswered again. */
+    @Transactional
+    public void undo(UUID userId, UUID billId) {
+        people.oneWriteAtATime(userId);
+        Transaction bill = people.owned(userId, billId);
+        splits.findByUserIdAndBillTxnId(userId, bill.getId()).ifPresent(split -> {
+            List<SplitPart> list = parts.findBySplitIdOrderByPositionAsc(split.getId());
+            payments.deleteAll(payments.findByPartIdIn(list.stream().map(SplitPart::getId).toList()));
+            parts.deleteAll(list);
+            splits.delete(split);
+            audit.record(userId, "BILL_SPLIT_UNDONE", "Transaction", billId, Map.<String, Object>of("people", list.size()));
+        });
+    }
+
+    /** Money that paid a part: a credit (all it and the part both have left, or {@code amount}), or cash. */
+    @Transactional
+    public PeopleDtos.SplitDto pay(UUID userId, UUID partId, PeopleDtos.PartPaymentRequest req) {
+        people.oneWriteAtATime(userId);
+        SplitPart part = ownedPart(userId, partId);
+        if (part.getLetGoAt() != null) throw new ApiException(ErrorCode.PEOPLE_SPLIT_PART_LET_GO);
+        BillSplit split = splits.findById(part.getSplitId()).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        PeopleLedger ledger = ledgers.forUser(userId);
+        PeopleLedger.PartStatus status = ledger.partStatus().get(part.getId());
+        if (status == null) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
+        BigDecimal partLeft = status.left();
+        SplitPayment row;
+        if (req.creditId() == null) {
+            if (req.amount() == null) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+            if (partLeft.signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
+            if (req.amount().compareTo(partLeft) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
+            row = new SplitPayment(part.getId(), userId, null, req.amount());
+        } else {
+            Transaction credit = people.owned(userId, req.creditId());
+            if (!PeopleLedger.isPlain(credit)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
+            if (!PeopleLedger.isCredit(credit)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+            if (!loanEntries.findByUserIdAndTxnId(userId, credit.getId()).isEmpty()) {
+                throw new ApiException(ErrorCode.PEOPLE_ALREADY_ANSWERED,
+                        "This money already has an answer (paid back or borrowed). Undo it first.");
+            }
+            // A second tap with the same credit replaces its earlier amount on this part.
+            SplitPayment earlier = payments.findByPartIdIn(List.of(part.getId())).stream()
+                    .filter(p -> credit.getId().equals(p.getCreditTxnId())).findFirst().orElse(null);
+            BigDecimal earlierAmount = earlier == null ? BigDecimal.ZERO
+                    : earlier.getAmount().min(ledger.splitPaidFromCredit(credit.getId()));
+            BigDecimal creditLeft = credit.getAmount().subtract(ledger.usedFromCredit(credit.getId())).add(earlierAmount);
+            BigDecimal room = partLeft.add(earlierAmount).min(creditLeft);
+            if (room.signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_LEFT);
+            BigDecimal amount = req.amount() == null ? room : req.amount();
+            if (amount.compareTo(room) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
+            row = earlier != null ? earlier : new SplitPayment(part.getId(), userId, credit.getId(), amount);
+            row.setAmount(amount);
+        }
+        payments.save(row);
+        audit.record(userId, "SPLIT_PART_PAID", "Transaction", split.getBillTxnId(),
+                Map.<String, Object>of("cash", req.creditId() == null));
+        return split(userId, split.getBillTxnId());
+    }
+
+    /** Takes one payment off its part: the part is owed again, a credit unanswered again. */
+    @Transactional
+    public PeopleDtos.SplitDto unpay(UUID userId, UUID paymentId) {
+        people.oneWriteAtATime(userId);
+        SplitPayment row = payments.findById(paymentId).filter(p -> userId.equals(p.getUserId()))
+                .orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        SplitPart part = ownedPart(userId, row.getPartId());
+        BillSplit split = splits.findById(part.getSplitId()).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        payments.delete(row);
+        audit.record(userId, "SPLIT_PART_UNPAID", "Transaction", split.getBillTxnId(), Map.of());
+        return split(userId, split.getBillTxnId());
+    }
+
+    /** Let the unpaid rest of a part go: it goes back into the user's share, in the bill's own category. */
+    @Transactional
+    public PeopleDtos.SplitDto letGo(UUID userId, UUID partId) {
+        people.oneWriteAtATime(userId);
+        SplitPart part = ownedPart(userId, partId);
+        BillSplit split = splits.findById(part.getSplitId()).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        if (part.getLetGoAt() == null) {
+            PeopleLedger.PartStatus status = ledgers.forUser(userId).partStatus().get(part.getId());
+            if (status == null || status.left().signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_OWED);
+            part.setLetGoAt(java.time.Instant.now());
+            parts.save(part);
+            audit.record(userId, "SPLIT_PART_LET_GO", "Transaction", split.getBillTxnId(), Map.of());
+        }
+        return split(userId, split.getBillTxnId());
+    }
+
+    @Transactional
+    public PeopleDtos.SplitDto undoLetGo(UUID userId, UUID partId) {
+        people.oneWriteAtATime(userId);
+        SplitPart part = ownedPart(userId, partId);
+        BillSplit split = splits.findById(part.getSplitId()).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        if (part.getLetGoAt() != null) {
+            part.setLetGoAt(null);
+            parts.save(part);
+            audit.record(userId, "SPLIT_PART_LET_GO_UNDONE", "Transaction", split.getBillTxnId(), Map.of());
+        }
+        return split(userId, split.getBillTxnId());
+    }
+
+    // ---- the arithmetic ----
+
+    /**
+     * Each person's rupees. Equally: the bill (less its shares) among them and the user, one share each.
+     * By parts: by each person's parts and the user's. By amount: as typed. Paise left over from dividing
+     * stay with the user. {@link #divide} is the one rule both apps mirror (splitMath).
+     */
+    static List<BigDecimal> amounts(PeopleDtos.SplitRequest req, BigDecimal available) {
+        return switch (req.mode()) {
+            case AMOUNT -> req.parts().stream().map(p -> {
+                if (p.amount() == null) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+                return p.amount().setScale(2, RoundingMode.UNNECESSARY);
+            }).toList();
+            case EQUAL -> divide(available, req.parts().stream().map(p -> 1).toList(), 1);
+            case PARTS -> {
+                if (req.parts().stream().anyMatch(p -> p.parts() == null)) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+                yield divide(available, req.parts().stream().map(PeopleDtos.PartRequest::parts).toList(), userParts(req));
+            }
+        };
+    }
+
+    /** {@code total} by {@code each} person's parts beside the user's {@code yours}: every person's rupees,
+     *  rounded down to the paisa, so what is left over is the user's. */
+    static List<BigDecimal> divide(BigDecimal total, List<Integer> each, int yours) {
+        long paise = total.movePointRight(2).setScale(0, RoundingMode.DOWN).longValueExact();
+        long all = each.stream().mapToLong(Integer::longValue).sum() + yours;
+        if (all <= 0) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        return each.stream().map(n -> BigDecimal.valueOf(Math.floorDiv(paise * n, all), 2)).toList();
+    }
+
+    private static int userParts(PeopleDtos.SplitRequest req) {
+        return req.userParts() == null ? 1 : req.userParts();
+    }
+
+    // ---- helpers ----
+
+    /** The bill less what is linked to it as shares by the user (not by an every-month rule): what parts may take. */
+    private BigDecimal available(UUID userId, Transaction bill) {
+        if (bill.getAmount() == null) return BigDecimal.ZERO;
+        PeopleLedger ledger = ledgers.forUser(userId);
+        BigDecimal linked = ledger.sharesOf(bill.getId()).stream().filter(s -> !s.fromRule())
+                .map(PeopleLedger.Share::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return bill.getAmount().subtract(linked).max(BigDecimal.ZERO);
+    }
+
+    /** Null when the bill can be split, else why not, in the user's words. */
+    private String cannotSplit(UUID userId, Transaction bill) {
+        if (!PeopleLedger.isPlain(bill)) return ErrorCode.PEOPLE_NOT_PLAIN.defaultMessage();
+        if (!PeopleLedger.isBill(bill)) return "Only money you paid can be split.";
+        if (!loanEntries.findByUserIdAndTxnId(userId, bill.getId()).isEmpty()) return ErrorCode.PEOPLE_ALREADY_LENT.defaultMessage();
+        return null;
+    }
+
+    private void requireSplittable(UUID userId, Transaction bill) {
+        if (!PeopleLedger.isPlain(bill)) throw new ApiException(ErrorCode.PEOPLE_NOT_PLAIN);
+        if (!PeopleLedger.isBill(bill)) throw new ApiException(ErrorCode.PEOPLE_WRONG_DIRECTION);
+        if (!loanEntries.findByUserIdAndTxnId(userId, bill.getId()).isEmpty()) throw new ApiException(ErrorCode.PEOPLE_ALREADY_LENT);
+    }
+
+    private SplitPart ownedPart(UUID userId, UUID partId) {
+        return parts.findById(partId).filter(p -> userId.equals(p.getUserId()))
+                .orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+    }
+
+    private static BigDecimal paidOf(SplitPart part, PeopleLedger ledger) {
+        PeopleLedger.PartStatus status = ledger.partStatus().get(part.getId());
+        return status == null ? BigDecimal.ZERO : status.paid();
+    }
+
+    private ApiException paidRefusal(UUID userId, SplitPart part, BigDecimal paid, String then) {
+        String label = people.labels(userId, Set.of(part.getPersonKey())).getOrDefault(part.getPersonKey(), "Someone");
+        return new ApiException(ErrorCode.PEOPLE_SPLIT_PAID_PART, label + " has already paid " + rupees(paid) + ", " + then);
+    }
+
+    /** ₹1,000 or ₹1,00,000.50: {@link com.finora.util.Rupees}' grouping, with the paise when there are any. */
+    static String rupees(BigDecimal amount) {
+        BigDecimal abs = amount.abs().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal whole = abs.setScale(0, RoundingMode.DOWN);
+        String out = com.finora.util.Rupees.format(whole);
+        BigDecimal paise = abs.subtract(whole);
+        return paise.signum() == 0 ? out : out + "." + paise.movePointRight(2).setScale(0, RoundingMode.UNNECESSARY).toPlainString()
+                .transform(p -> p.length() == 1 ? "0" + p : p);
+    }
+
+    private List<PeopleDtos.PartDto> partDtos(UUID userId, BillSplit split, PeopleLedger ledger) {
+        List<SplitPart> list = parts.findBySplitIdOrderByPositionAsc(split.getId());
+        if (list.isEmpty()) return List.of();
+        Map<UUID, List<SplitPayment>> pays = new HashMap<>();
+        payments.findByPartIdIn(list.stream().map(SplitPart::getId).toList())
+                .forEach(p -> pays.computeIfAbsent(p.getPartId(), k -> new ArrayList<>()).add(p));
+        Set<UUID> creditIds = new HashSet<>();
+        pays.values().forEach(l -> l.forEach(p -> { if (p.getCreditTxnId() != null) creditIds.add(p.getCreditTxnId()); }));
+        Map<UUID, Transaction> credits = new HashMap<>();
+        transactions.findAllById(creditIds).forEach(t -> credits.put(t.getId(), t));
+        Set<String> keys = new HashSet<>();
+        list.forEach(p -> keys.add(p.getPersonKey()));
+        Map<String, String> labels = people.labels(userId, keys);
+        java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+        return list.stream().map(p -> {
+            PeopleLedger.PartStatus status = ledger.partStatus().get(p.getId());
+            List<PeopleDtos.PartPaymentDto> paid = pays.getOrDefault(p.getId(), List.of()).stream()
+                    .sorted(Comparator.comparing(SplitPayment::getCreatedAt))
+                    .map(x -> {
+                        Transaction c = x.getCreditTxnId() == null ? null : credits.get(x.getCreditTxnId());
+                        LocalDate day = c != null ? c.getTxnDate() : x.getCreatedAt().atZone(zone).toLocalDate();
+                        return new PeopleDtos.PartPaymentDto(x.getId(), x.getCreditTxnId(), day, x.getAmount());
+                    }).toList();
+            return new PeopleDtos.PartDto(p.getId(), p.getPersonKey(), labels.getOrDefault(p.getPersonKey(), "Unknown"), p.getAmount(),
+                    p.getParts(), status == null ? BigDecimal.ZERO : status.counted(), status == null ? BigDecimal.ZERO : status.paid(),
+                    status == null ? BigDecimal.ZERO : status.left(), p.getLetGoAt() != null, paid);
+        }).toList();
+    }
+}

@@ -478,6 +478,105 @@
                 }
             }
         },
+        "/api/v1/people/bills/{billId}/split": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleBillSplit",
+                "parameters": [
+                    {
+                        "name": "billId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSplitDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleSaveBillSplit",
+                "parameters": [
+                    {
+                        "name": "billId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSplitDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleUndoBillSplit",
+                "parameters": [
+                    {
+                        "name": "billId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification-preferences": {
             "get": {
                 "tags": [
@@ -3437,6 +3536,107 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseSplitRuleDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/split-parts/{partId}/payments": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peoplePaySplitPart",
+                "parameters": [
+                    {
+                        "name": "partId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PartPaymentRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSplitDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/split-parts/{partId}/let-go": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleLetSplitPartGo",
+                "parameters": [
+                    {
+                        "name": "partId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSplitDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleUndoSplitPartLetGo",
+                "parameters": [
+                    {
+                        "name": "partId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSplitDto"
                                 }
                             }
                         }
@@ -11143,6 +11343,69 @@
                 }
             }
         },
+        "/api/v1/people/split-parts/{partId}/credits": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleSplitPartCredits",
+                "parameters": [
+                    {
+                        "name": "partId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListPartCreditDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/split-candidates": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleSplitCandidates",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "minLength": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListWhoseCandidate"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/spending-adjustments": {
             "get": {
                 "tags": [
@@ -16155,6 +16418,37 @@
                 }
             }
         },
+        "/api/v1/people/split-payments/{paymentId}": {
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleUnpaySplitPart",
+                "parameters": [
+                    {
+                        "name": "paymentId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSplitDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/entries/{id}": {
             "delete": {
                 "tags": [
@@ -17017,6 +17311,12 @@
                     },
                     "personChosen": {
                         "type": "boolean"
+                    },
+                    "canSplit": {
+                        "type": "boolean"
+                    },
+                    "splitTotal": {
+                        "type": "number"
                     }
                 }
             },
@@ -17204,6 +17504,192 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "PartRequest": {
+                "type": "object",
+                "properties": {
+                    "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "newName": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "amount": {
+                        "type": "number",
+                        "maximum": 999999999999.99,
+                        "minimum": 0.01
+                    },
+                    "parts": {
+                        "type": "integer",
+                        "format": "int32",
+                        "maximum": 100,
+                        "minimum": 1
+                    }
+                }
+            },
+            "SplitRequest": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "EQUAL",
+                            "AMOUNT",
+                            "PARTS"
+                        ]
+                    },
+                    "userParts": {
+                        "type": "integer",
+                        "format": "int32",
+                        "maximum": 100,
+                        "minimum": 0
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PartRequest"
+                        },
+                        "maxItems": 20,
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "mode",
+                    "parts"
+                ]
+            },
+            "ApiResponseSplitDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/SplitDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PartDto": {
+                "type": "object",
+                "properties": {
+                    "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "parts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "counted": {
+                        "type": "number"
+                    },
+                    "paid": {
+                        "type": "number"
+                    },
+                    "left": {
+                        "type": "number"
+                    },
+                    "letGo": {
+                        "type": "boolean"
+                    },
+                    "payments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PartPaymentDto"
+                        }
+                    }
+                }
+            },
+            "PartPaymentDto": {
+                "type": "object",
+                "properties": {
+                    "paymentId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "creditId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount": {
+                        "type": "number"
+                    }
+                }
+            },
+            "SplitDto": {
+                "type": "object",
+                "properties": {
+                    "billId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "billAmount": {
+                        "type": "number"
+                    },
+                    "available": {
+                        "type": "number"
+                    },
+                    "mode": {
+                        "type": "string"
+                    },
+                    "userParts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "yourShare": {
+                        "type": "number"
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PartDto"
+                        }
+                    },
+                    "canSplit": {
+                        "type": "boolean"
+                    },
+                    "cannotSplitReason": {
+                        "type": "string"
                     }
                 }
             },
@@ -21465,6 +21951,20 @@
                     },
                     "billMerchant": {
                         "type": "string"
+                    }
+                }
+            },
+            "PartPaymentRequest": {
+                "type": "object",
+                "properties": {
+                    "creditId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "maximum": 999999999999.99,
+                        "minimum": 0.01
                     }
                 }
             },
@@ -29880,6 +30380,59 @@
                     }
                 }
             },
+            "ApiResponseListPartCreditDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PartCreditDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PartCreditDto": {
+                "type": "object",
+                "properties": {
+                    "creditId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "remaining": {
+                        "type": "number"
+                    },
+                    "samePerson": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "ApiResponseSpendingAdjustmentsDto": {
                 "type": "object",
                 "properties": {
@@ -30063,6 +30616,10 @@
                         "format": "uuid"
                     },
                     "entryId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "splitBillId": {
                         "type": "string",
                         "format": "uuid"
                     }

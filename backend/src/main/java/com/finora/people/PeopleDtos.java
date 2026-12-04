@@ -84,7 +84,11 @@ public final class PeopleDtos {
     /** One line of a person's history. {@code kind}: a loan entry's direction, or SHARE for a share they
      *  paid toward a bill. {@code entryId}: the loan entry it shows, which undoes it; null for a share
      *  (undone on its bill). */
-    public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {}
+    public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId, UUID splitBillId) {
+        public TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {
+            this(date, kind, amount, txnId, entryId, null);
+        }
+    }
 
     /** {@code bankLabel}: the bank's name for them while the user has given one (label is then the user's);
      *  null otherwise. {@code paymentTxnId}: their newest payment in an account the user still has, for the
@@ -156,7 +160,53 @@ public final class PeopleDtos {
      *  (zero for a payment out); only what is left beside it can be answered. {@code owedToUser}: the
      *  person's balance (positive: they owe the user; negative: the user owes them), zero when untracked. */
     public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared,
-                                   BigDecimal owedToUser, Boolean canChoosePerson, Boolean personChosen) {}
+                                   BigDecimal owedToUser, Boolean canChoosePerson, Boolean personChosen,
+                                   Boolean canSplit, BigDecimal splitTotal) {
+        public PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared,
+                                BigDecimal owedToUser, Boolean canChoosePerson, Boolean personChosen) {
+            this(trackable, person, answer, shared, owedToUser, canChoosePerson, personChosen, null, null);
+        }
+    }
+
+    // ---- split a bill (spec Part 7) ----
+
+    /** One person in a split: an existing part ({@code partId}), one of the user's people ({@code personKey}),
+     *  or someone new by name ({@code newName}). {@code amount}: BY AMOUNT only; {@code parts}: BY PARTS only.
+     *  Equally and by parts, Fynora works the rupees out. */
+    public record PartRequest(UUID partId, @Size(max = 200) String personKey, @Size(max = 200) String newName,
+                              @DecimalMin("0.01")
+                              @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Amount" + MoneyLimits.TOO_LARGE)
+                              @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount,
+                              @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) Integer parts) {}
+
+    /** {@code userParts}: the user's own parts, BY PARTS only (default 1). */
+    public record SplitRequest(@NotNull com.finora.entity.BillSplit.Mode mode,
+                               @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer userParts,
+                               @NotNull @Size(min = 1, max = 20) List<@NotNull @jakarta.validation.Valid PartRequest> parts) {}
+
+    /** Money that paid a part; {@code creditId} null for cash. */
+    public record PartPaymentDto(UUID paymentId, UUID creditId, LocalDate date, BigDecimal amount) {}
+
+    /** {@code amount}: as saved; {@code counted}: what it lowers the bill by now (less once shares leave less of
+     *  the bill, or only what was paid once let go); {@code paid} and {@code left} of that. */
+    public record PartDto(UUID partId, String personKey, String label, BigDecimal amount, Integer parts, BigDecimal counted,
+                          BigDecimal paid, BigDecimal left, boolean letGo, List<PartPaymentDto> payments) {}
+
+    /** A bill's split. {@code available}: the bill less what is linked to it as shares, which the parts may
+     *  take; {@code yourShare}: what the bill counts as the user's spending now. {@code parts} is empty for a
+     *  bill not split. {@code cannotSplitReason}: why {@code canSplit} is false, in the user's words. */
+    public record SplitDto(UUID billId, BigDecimal billAmount, BigDecimal available, String mode, Integer userParts,
+                           BigDecimal yourShare, List<PartDto> parts, boolean canSplit, String cannotSplitReason) {}
+
+    /** "Paid by…": a credit or, with {@code creditId} null, cash of {@code amount}. With a credit, {@code amount}
+     *  null takes as much as the part and the credit both have left. */
+    public record PartPaymentRequest(UUID creditId,
+                                     @DecimalMin("0.01")
+                              @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Amount" + MoneyLimits.TOO_LARGE)
+                              @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount) {}
+
+    /** Money in that could have paid a part. {@code samePerson}: from the part's own person. */
+    public record PartCreditDto(UUID creditId, String label, LocalDate date, BigDecimal remaining, boolean samePerson) {}
 
     /** "Whose payment is this?" (Part 5): one person the payment can be said to be. {@code typed}: a
      *  person typed in by name, with no payment of their own. {@code latest}: their newest payment's
