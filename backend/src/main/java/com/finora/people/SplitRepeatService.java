@@ -1,0 +1,257 @@
+package com.finora.people;
+
+import com.finora.entity.BillSplit;
+import com.finora.entity.SplitPart;
+import com.finora.entity.SplitRepeat;
+import com.finora.entity.SplitRepeatPart;
+import com.finora.entity.Transaction;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
+import com.finora.repository.AccountRepository;
+import com.finora.repository.BillSplitRepository;
+import com.finora.repository.LoanEntryRepository;
+import com.finora.repository.SplitPartRepository;
+import com.finora.repository.SplitRepeatPartRepository;
+import com.finora.repository.SplitRepeatRepository;
+import com.finora.repository.TransactionRepository;
+import com.finora.util.CounterpartyIdentity;
+import com.finora.util.PayeeJoins;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * "Repeat every month" on a split (people spec Part 7c). A repeat is copied from one bill's split; every
+ * later bill that matches it -- same category, and the same payee (through payee joins), or the same
+ * merchant when the payee key names no one; never by amount -- is split the same way the next time the
+ * user's People figures are read ({@link #applyIfReading}). The split it makes is a real one
+ * ({@link BillSplitService#save}), so paying, letting go and undoing a part work as on any split.
+ *
+ * <p>Sid's decisions (2026-12-05): Equally and By parts re-divide the new bill; By amount keeps each
+ * person's rupees, and a bill they no longer fit is not split but asked about (REPEAT_CHECK). Only bills
+ * dated after the one the repeat was set on. A bill the user split by hand is left alone. Stopping keeps
+ * the splits already made.
+ *
+ * <p>Every bill a repeat looked at is recorded in {@code split_repeat_bills}, so it is never looked at
+ * twice: an undone split is not made again.
+ */
+@Service
+public class SplitRepeatService {
+
+    private static final Logger log = LoggerFactory.getLogger(SplitRepeatService.class);
+
+    enum Outcome { SPLIT, HAND, DIDNT_FIT }
+
+    private final SplitRepeatRepository repeats;
+    private final SplitRepeatPartRepository repeatParts;
+    private final BillSplitRepository splits;
+    private final SplitPartRepository parts;
+    private final LoanEntryRepository loanEntries;
+    private final TransactionRepository transactions;
+    private final AccountRepository accounts;
+    private final PeopleService people;
+    private final BillSplitService billSplits;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate ownTx;
+    private final TransactionTemplate readTx;
+
+    public SplitRepeatService(SplitRepeatRepository repeats, SplitRepeatPartRepository repeatParts, BillSplitRepository splits,
+                              SplitPartRepository parts, LoanEntryRepository loanEntries, TransactionRepository transactions,
+                              AccountRepository accounts, PeopleService people, @Lazy BillSplitService billSplits,
+                              JdbcTemplate jdbc, PlatformTransactionManager txManager) {
+        this.repeats = repeats;
+        this.repeatParts = repeatParts;
+        this.splits = splits;
+        this.parts = parts;
+        this.loanEntries = loanEntries;
+        this.transactions = transactions;
+        this.accounts = accounts;
+        this.people = people;
+        this.billSplits = billSplits;
+        this.jdbc = jdbc;
+        this.ownTx = new TransactionTemplate(txManager);
+        this.ownTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readTx = new TransactionTemplate(txManager);
+        this.readTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readTx.setReadOnly(true);
+    }
+
+    // ---- applying ----
+
+    /**
+     * {@link #apply}, when the caller is only reading. Inside a write (a split being saved, a payment
+     * being answered) it does nothing: that write holds the user's lock, which apply also takes, and the
+     * next read applies anyway.
+     */
+    public void applyIfReading(UUID userId) {
+        boolean reading = !TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        if (reading) apply(userId);
+    }
+
+    /** Splits every later bill each active repeat has not looked at yet. Each bill in its own transaction. */
+    public void apply(UUID userId) {
+        // Read in the caller's own (read-only) transaction: most users have no repeat, and pay one query.
+        List<SplitRepeat> active = repeats.findActive(userId);
+        if (active.isEmpty()) return;
+        record Todo(UUID repeatId, UUID billId) {}
+        List<Todo> todo = readTx.execute(tx -> {
+            PayeeJoins joins = people.joins(userId);
+            Set<UUID> liveAccounts = new HashSet<>();
+            accounts.findByUserId(userId).forEach(a -> liveAccounts.add(a.getId()));
+            Set<UUID> categories = new HashSet<>();
+            active.forEach(r -> categories.add(r.getBillCategoryId()));
+            List<Transaction> rows = transactions.findByUserIdAndCategoryIdIn(userId, categories).stream()
+                    .filter(t -> liveAccounts.contains(t.getAccountId()))
+                    .sorted(Comparator.comparing(Transaction::getTxnDate).thenComparing(Transaction::getId)).toList();
+            List<Todo> out = new ArrayList<>();
+            for (SplitRepeat r : active) {
+                Set<UUID> seen = lookedAt(r.getId());
+                for (Transaction b : rows) {
+                    if (!seen.contains(b.getId()) && b.getTxnDate().isAfter(r.getFromDate()) && matches(r, b, joins)) {
+                        out.add(new Todo(r.getId(), b.getId()));
+                    }
+                }
+            }
+            return out;
+        });
+        if (todo == null) return;
+        for (Todo t : todo) {
+            try {
+                ownTx.executeWithoutResult(tx -> splitOne(userId, t.repeatId(), t.billId()));
+            } catch (ApiException e) {
+                // A refusal (the parts no longer fit, a person is no longer one payee): not split, asked about.
+                log.info("Repeat {} could not split bill {}: {}", t.repeatId(), t.billId(), e.getCode());
+                ownTx.executeWithoutResult(tx -> {
+                    people.oneWriteAtATime(userId);
+                    mark(t.repeatId(), userId, t.billId(), Outcome.DIDNT_FIT, false);
+                });
+            } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                // Another read split it first: nothing to do.
+                log.debug("Repeat {} bill {} already handled", t.repeatId(), t.billId());
+            }
+        }
+    }
+
+    private void splitOne(UUID userId, UUID repeatId, UUID billId) {
+        people.oneWriteAtATime(userId);
+        SplitRepeat r = repeats.findById(repeatId).orElse(null);
+        if (r == null || !r.isActive() || lookedAt(repeatId).contains(billId)) return;
+        Transaction bill = transactions.findById(billId).orElse(null);
+        if (bill == null || !userId.equals(bill.getUserId())) return;
+        // A bill with a loan answer on it can't be split: looked at again once that answer is undone.
+        if (!loanEntries.findByUserIdAndTxnId(userId, billId).isEmpty()) return;
+        if (splits.findByUserIdAndBillTxnId(userId, billId).isPresent()) {
+            mark(repeatId, userId, billId, Outcome.HAND, false);
+            return;
+        }
+        PayeeJoins joins = people.joins(userId);
+        List<PeopleDtos.PartRequest> req = new ArrayList<>();
+        for (SplitRepeatPart p : repeatParts.findByRepeatIdOrderByPositionAsc(repeatId)) {
+            req.add(new PeopleDtos.PartRequest(null, joins.mainOf(p.getPersonKey()), null,
+                    r.getMode() == BillSplit.Mode.AMOUNT ? p.getAmount() : null,
+                    r.getMode() == BillSplit.Mode.PARTS ? p.getParts() : null));
+        }
+        if (req.isEmpty()) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        billSplits.save(userId, billId, new PeopleDtos.SplitRequest(r.getMode(), r.getUserParts(), req, null));
+        BillSplit split = splits.findByUserIdAndBillTxnId(userId, billId).orElseThrow();
+        split.setRepeatId(repeatId);
+        splits.saveAndFlush(split);
+        mark(repeatId, userId, billId, Outcome.SPLIT, false);
+    }
+
+    /** Same category, and the same payee, or the same merchant when the repeat has no payee. Never by amount. */
+    static boolean matches(SplitRepeat r, Transaction b, PayeeJoins joins) {
+        if (!PeopleLedger.isBill(b) || b.getIsDuplicateOf() != null) return false;
+        if (!r.getBillCategoryId().equals(b.getCategoryId())) return false;
+        return r.getBillPayeeKey() != null
+                ? joins.same(r.getBillPayeeKey(), b.getCounterpartyKey())
+                : b.getMerchant() != null && b.getMerchant().equalsIgnoreCase(r.getBillMerchant());
+    }
+
+    // ---- saving and stopping (inside BillSplitService.save, which holds the user's lock) ----
+
+    /** Makes the repeat from this bill's saved split, or replaces the parts of the one it already belongs to. */
+    void fromSplit(UUID userId, Transaction bill, BillSplit split) {
+        PayeeJoins joins = people.joins(userId);
+        if (bill.getCategoryId() == null) throw new ApiException(ErrorCode.PEOPLE_BILL_HAS_NO_CATEGORY);
+        String payee = CounterpartyIdentity.identifiesOnePayee(bill.getCounterpartyKey()) ? joins.mainOf(bill.getCounterpartyKey()) : null;
+        String merchant = payee == null && bill.getMerchant() != null && !bill.getMerchant().isBlank() ? bill.getMerchant() : null;
+        if (payee == null && merchant == null) throw new ApiException(ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+
+        SplitRepeat r = repeatOf(userId, bill.getId(), split)
+                .or(() -> repeats.findActive(userId).stream().filter(x -> matches(x, bill, joins)).findFirst())
+                .orElse(null);
+        if (r == null) {
+            r = repeats.save(new SplitRepeat(userId, bill.getId(), bill.getCategoryId(), payee, merchant, bill.getTxnDate(),
+                    split.getMode(), split.getUserParts()));
+        } else {
+            r.setMode(split.getMode());
+            r.setUserParts(split.getUserParts());
+            r.touch();
+            r = repeats.save(r);
+            repeatParts.deleteByRepeatId(r.getId());
+        }
+        for (SplitPart p : parts.findBySplitIdOrderByPositionAsc(split.getId())) {
+            repeatParts.save(new SplitRepeatPart(r.getId(), userId, joins.mainOf(p.getPersonKey()), p.getPosition(), p.getAmount(),
+                    p.getParts()));
+        }
+        split.setRepeatId(r.getId());
+        splits.save(split);
+        // mark() writes through JDBC: the repeat must be in the database first.
+        repeats.flush();
+        repeatParts.flush();
+        splits.flush();
+        mark(r.getId(), userId, bill.getId(), Outcome.SPLIT, true);
+    }
+
+    /** Stops the repeat this bill was set on or split by. The splits it made stay. */
+    void stop(UUID userId, UUID billId, BillSplit split) {
+        repeatOf(userId, billId, split).ifPresent(r -> {
+            r.setRemovedAt(Instant.now());
+            repeats.save(r);
+        });
+    }
+
+    /** The active repeat this bill was set on, or the one that made its split. */
+    Optional<SplitRepeat> repeatOf(UUID userId, UUID billId, BillSplit split) {
+        return repeats.findActive(userId).stream()
+                .filter(r -> r.getSourceBillTxnId().equals(billId) || (split != null && r.getId().equals(split.getRepeatId())))
+                .findFirst();
+    }
+
+    /** Bills of active repeats it could not split, and that have no split now (REPEAT_CHECK). */
+    public List<UUID> didntFit(UUID userId) {
+        return jdbc.queryForList("""
+                SELECT b.bill_txn_id FROM split_repeat_bills b JOIN split_repeats r ON r.id = b.repeat_id
+                WHERE b.user_id = ? AND b.outcome = 'DIDNT_FIT' AND r.removed_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM bill_splits s WHERE s.bill_txn_id = b.bill_txn_id)
+                ORDER BY b.created_at""", UUID.class, userId);
+    }
+
+    private Set<UUID> lookedAt(UUID repeatId) {
+        return new HashSet<>(jdbc.queryForList("SELECT bill_txn_id FROM split_repeat_bills WHERE repeat_id = ?", UUID.class, repeatId));
+    }
+
+    /** Records that the repeat looked at the bill; {@code overwrite} when the user split it with the repeat on. */
+    private void mark(UUID repeatId, UUID userId, UUID billId, Outcome outcome, boolean overwrite) {
+        jdbc.update("INSERT INTO split_repeat_bills (repeat_id, user_id, bill_txn_id, outcome) VALUES (?, ?, ?, ?) ON CONFLICT "
+                + (overwrite ? "(repeat_id, bill_txn_id) DO UPDATE SET outcome = EXCLUDED.outcome" : "DO NOTHING"),
+                repeatId, userId, billId, outcome.name());
+    }
+}

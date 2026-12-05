@@ -179,10 +179,16 @@ public final class PeopleDtos {
                               @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal amount,
                               @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) Integer parts) {}
 
-    /** {@code userParts}: the user's own parts, BY PARTS only (default 1). */
+    /** {@code userParts}: the user's own parts, BY PARTS only (default 1). {@code repeat} (Part 7c): true splits
+     *  later matching bills the same way, false stops that, null (an older app) leaves it as it is. */
     public record SplitRequest(@NotNull com.finora.entity.BillSplit.Mode mode,
                                @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer userParts,
-                               @NotNull @Size(min = 1, max = 20) List<@NotNull @jakarta.validation.Valid PartRequest> parts) {}
+                               @NotNull @Size(min = 1, max = 20) List<@NotNull @jakarta.validation.Valid PartRequest> parts,
+                               Boolean repeat) {
+        public SplitRequest(com.finora.entity.BillSplit.Mode mode, Integer userParts, List<PartRequest> parts) {
+            this(mode, userParts, parts, null);
+        }
+    }
 
     /** Money that paid a part; {@code creditId} null for cash. */
     public record PartPaymentDto(UUID paymentId, UUID creditId, LocalDate date, BigDecimal amount) {}
@@ -197,11 +203,12 @@ public final class PeopleDtos {
                           BigDecimal paid, BigDecimal left, boolean letGo, List<PartPaymentDto> payments,
                           BigDecimal cashOnPersonPage, BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {}
 
-    /** A bill's split. {@code available}: the bill less what is linked to it as shares, which the parts may
+    /** A bill's split. {@code repeats} (Part 7c): later matching bills are split the same way. {@code available}: the bill less what is linked to it as shares, which the parts may
      *  take; {@code yourShare}: what the bill counts as the user's spending now. {@code parts} is empty for a
      *  bill not split. {@code cannotSplitReason}: why {@code canSplit} is false, in the user's words. */
     public record SplitDto(UUID billId, BigDecimal billAmount, BigDecimal available, String mode, Integer userParts,
-                           BigDecimal yourShare, List<PartDto> parts, boolean canSplit, String cannotSplitReason) {}
+                           BigDecimal yourShare, List<PartDto> parts, boolean canSplit, String cannotSplitReason,
+                           boolean repeats) {}
 
     /** "Paid by…": a credit or, with {@code creditId} null, cash of {@code amount}. With a credit, {@code amount}
      *  null takes as much as the part and the credit both have left. */
