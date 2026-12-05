@@ -7568,6 +7568,7 @@ export interface components {
             /** Format: int32 */
             userParts?: number;
             parts: components["schemas"]["PartRequest"][];
+            repeat?: boolean;
         };
         ApiResponseSplitDto: {
             success?: boolean;
@@ -7619,6 +7620,7 @@ export interface components {
             parts?: components["schemas"]["PartDto"][];
             canSplit?: boolean;
             cannotSplitReason?: string;
+            repeats?: boolean;
         };
         UpdatePreferenceRequest: {
             /** @enum {string} */
@@ -12285,6 +12287,19 @@ export interface components {
             amount?: number;
             remaining?: number;
         };
+        ExpectedPart: {
+            /** Format: uuid */
+            partId?: string;
+            /** Format: uuid */
+            billId?: string;
+            personKey?: string;
+            label?: string;
+            billLabel?: string;
+            left?: number;
+            /** Format: date */
+            billDate?: string;
+            late?: boolean;
+        };
         ExpectedShare: {
             personKey?: string;
             label?: string;
@@ -12308,6 +12323,7 @@ export interface components {
         PeopleSuggestionsResult: {
             items?: components["schemas"]["Suggestion"][];
             expected?: components["schemas"]["ExpectedShare"][];
+            expectedParts?: components["schemas"]["ExpectedPart"][];
         };
         Suggestion: {
             kind?: string;

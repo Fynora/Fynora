@@ -189,9 +189,35 @@ public class PeopleService {
                 withJoined(ledgers.repaymentSenderKeys(userId), joins), today,
                 withJoined(ledgers.senderKeysWithAKind(userId), joins), also,
                 personNames.namesFor(userId), personKeys(userId, joins)));
-        if (joinsOffered) return built;
-        return new PeopleSuggestions.PeopleSuggestionsResult(
-                built.items().stream().map(PeopleSuggestions.Suggestion::withoutJoin).toList(), built.expected());
+        List<PeopleSuggestions.Suggestion> items = joinsOffered ? built.items()
+                : built.items().stream().map(PeopleSuggestions.Suggestion::withoutJoin).toList();
+        if (repeats == null) return new PeopleSuggestions.PeopleSuggestionsResult(items, built.expected());
+        // Part 7c: a bill a repeated split could not split is asked about first (only of an app that asks).
+        List<PeopleSuggestions.Suggestion> withRepeats = new ArrayList<>();
+        if (also.contains("REPEAT_CHECK")) {
+            Map<UUID, Transaction> byId = new HashMap<>();
+            rows.forEach(t -> byId.put(t.getId(), t));
+            Map<String, String> names = personNames.namesFor(userId);
+            for (SplitRepeatService.DidntFit d : repeats.didntFit(userId)) {
+                Transaction bill = byId.get(d.billId());
+                if (bill == null || acked.contains("REPEAT_CHECK|" + bill.getId())) continue;
+                String who = PersonNames.label(bill, names);
+                withRepeats.add(new PeopleSuggestions.Suggestion("REPEAT_CHECK", bill.getId().toString(), bill.getId(), null,
+                        null, who, bill.getAmount(), bill.getTxnDate(), categoryNames.get(bill.getCategoryId()), List.of(),
+                        d.partsTotal(), false, null));
+            }
+        }
+        withRepeats.addAll(items);
+        return new PeopleSuggestions.PeopleSuggestionsResult(withRepeats, built.expected(),
+                repeats.expectedParts(userId, today, categoryNames));
+    }
+
+    /** Part 7c; setter-injected and lazy (it saves splits through BillSplitService, which needs this service). */
+    private SplitRepeatService repeats;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRepeats(@org.springframework.context.annotation.Lazy SplitRepeatService repeats) {
+        this.repeats = repeats;
     }
 
     // ---- shares ----

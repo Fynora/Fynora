@@ -88,7 +88,20 @@ public final class PeopleSuggestions {
 
     public record ExpectedShare(String personKey, String label, BigDecimal usualAmount, int usualDay, boolean late, UUID ruleId) {}
 
-    public record PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected) {}
+    /** Coming up (Part 7c): a person's part of a bill a repeated split made, not paid yet. {@code late}: more than
+     *  {@link #PART_LATE_DAYS} days after the bill. {@code billLabel}: the bill's category, else its payee. */
+    public record ExpectedPart(UUID partId, UUID billId, String personKey, String label, String billLabel, BigDecimal left,
+                               LocalDate billDate, boolean late) {}
+
+    /** {@code expectedParts} (Part 7c): an older app leaves it unread. */
+    public record PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected, List<ExpectedPart> expectedParts) {
+        public PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected) {
+            this(items, expected, List.of());
+        }
+    }
+
+    /** When an unpaid part of a repeated split reads late: two weeks after the bill, like the bill window. */
+    public static final int PART_LATE_DAYS = 14;
 
     /** {@code acknowledged}: "KIND|ackKey" for every row the user marked "Got it". {@code also}: the
      *  kinds from {@link #ASKED_FOR} the app said it can show; an older app sends none, and gets none,
@@ -124,7 +137,7 @@ public final class PeopleSuggestions {
 
     /** Kinds sent only to an app that asks for them (Part 3): in both apps the question row has no
      *  screen for a kind it does not know, and an unknown one breaks the whole Insights page. */
-    public static final Set<String> ASKED_FOR = Set.of("REPAY_CHECK", "SETTLE_OWED", "PART_CHECK");
+    public static final Set<String> ASKED_FOR = Set.of("REPAY_CHECK", "SETTLE_OWED", "PART_CHECK", "REPEAT_CHECK");
 
     /** How far either side of a split bill money from the person may come and still be offered as paying their
      *  part (spec Part 7: like the bill window). */

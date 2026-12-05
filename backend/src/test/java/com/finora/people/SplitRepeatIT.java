@@ -33,6 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SplitRepeatIT extends AbstractIntegrationTest {
 
     @Autowired private BillSplitService splits;
+    @Autowired private PeopleService people;
+    @Autowired private com.finora.service.InsightAcknowledgementService acknowledgements;
     @Autowired private SplitRepeatService repeats;
     @Autowired private PeopleLedgerService ledgers;
     @Autowired private UserRepository userRepository;
@@ -165,7 +167,10 @@ class SplitRepeatIT extends AbstractIntegrationTest {
         assertThat(amountOf(s, RAHUL)).isEqualByComparingTo("1200");
         assertThat(s.yourShare()).isEqualByComparingTo("1500");
         assertThat(splits.split(userId, july.getId()).parts()).isEmpty();
-        assertThat(repeats.didntFit(userId)).containsExactly(july.getId());
+        assertThat(repeats.didntFit(userId)).singleElement().satisfies(d -> {
+            assertThat(d.billId()).isEqualTo(july.getId());
+            assertThat(d.partsTotal()).isEqualByComparingTo("2000");
+        });
 
         // Split by hand afterwards: no longer asked about.
         splits.save(userId, july.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(RAHUL))));
@@ -293,5 +298,59 @@ class SplitRepeatIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM bill_splits WHERE bill_txn_id = ?", Integer.class, june.getId()))
                 .isEqualTo(1);
         assertThat(splits.split(userId, june.getId()).parts()).hasSize(2);
+    }
+
+    @Test
+    void aBillThatDidntFitIsAskedOnlyOfAnAppThatAsksUntilGotIt() {
+        Transaction may = rent(3000, 0);
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "1200"), amount(PRIYA, "800")), true));
+        Transaction june = rent(1500, 1);
+
+        assertThat(people.suggestions(userId, java.util.Set.of("PART_CHECK")).items())
+                .noneMatch(s -> s.kind().equals("REPEAT_CHECK"));
+        List<PeopleSuggestions.Suggestion> asked = people.suggestions(userId, java.util.Set.of("REPEAT_CHECK")).items().stream()
+                .filter(s -> s.kind().equals("REPEAT_CHECK")).toList();
+        assertThat(asked).singleElement().satisfies(s -> {
+            assertThat(s.txnId()).isEqualTo(june.getId());
+            assertThat(s.ackKey()).isEqualTo(june.getId().toString());
+            assertThat(s.amount()).isEqualByComparingTo("1500");
+            assertThat(s.owed()).isEqualByComparingTo("2000");
+            assertThat(s.category()).isEqualTo("Rent");
+        });
+
+        acknowledgements.acknowledge(userId, new com.finora.dto.InsightAcknowledgementDto("REPEAT_CHECK", june.getId().toString()));
+        assertThat(people.suggestions(userId, java.util.Set.of("REPEAT_CHECK")).items())
+                .noneMatch(s -> s.kind().equals("REPEAT_CHECK"));
+    }
+
+    @Test
+    void comingUpListsTheUnpaidPartsOfTheLatestRepeatedSplit() {
+        Transaction may = rent(3000, 0);
+        repeatEqually(may);
+        Transaction june = rent(3000, 1);
+        read();
+        UUID priyaPart = splits.split(userId, june.getId()).parts().stream()
+                .filter(p -> p.personKey().equals(PRIYA)).findFirst().orElseThrow().partId();
+        splits.pay(userId, priyaPart, new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1000")));
+
+        List<PeopleSuggestions.ExpectedPart> due = people.suggestions(userId, java.util.Set.of()).expectedParts();
+
+        // June is the latest: only Rahul's part is open; Priya paid hers. June was months ago, so it is late.
+        assertThat(due).singleElement().satisfies(p -> {
+            assertThat(p.billId()).isEqualTo(june.getId());
+            assertThat(p.personKey()).isEqualTo(RAHUL);
+            assertThat(p.left()).isEqualByComparingTo("1000");
+            assertThat(p.billLabel()).isEqualTo("Rent");
+            assertThat(p.late()).isTrue();
+        });
+    }
+
+    @Test
+    void aPartIsNotLateWithinTwoWeeksOfTheBill() {
+        Transaction may = txn(Transaction.Type.EXPENSE, 3000, OWNER, rent.getId(), LocalDate.now().minusDays(14));
+        repeatEqually(may);
+
+        assertThat(people.suggestions(userId, java.util.Set.of()).expectedParts()).hasSize(2).noneMatch(PeopleSuggestions.ExpectedPart::late);
     }
 }

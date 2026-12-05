@@ -235,13 +235,47 @@ public class SplitRepeatService {
                 .findFirst();
     }
 
-    /** Bills of active repeats it could not split, and that have no split now (REPEAT_CHECK). */
-    public List<UUID> didntFit(UUID userId) {
-        return jdbc.queryForList("""
-                SELECT b.bill_txn_id FROM split_repeat_bills b JOIN split_repeats r ON r.id = b.repeat_id
+    /** A bill a repeat could not split: {@code partsTotal}, what its parts add up to. */
+    public record DidntFit(UUID billId, java.math.BigDecimal partsTotal) {}
+
+    /** Bills of active repeats it could not split, and that have no split now (REPEAT_CHECK), oldest first. */
+    public List<DidntFit> didntFit(UUID userId) {
+        return jdbc.query("""
+                SELECT b.bill_txn_id, (SELECT coalesce(sum(p.amount), 0) FROM split_repeat_parts p WHERE p.repeat_id = r.id) AS total
+                FROM split_repeat_bills b JOIN split_repeats r ON r.id = b.repeat_id
                 WHERE b.user_id = ? AND b.outcome = 'DIDNT_FIT' AND r.removed_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM bill_splits s WHERE s.bill_txn_id = b.bill_txn_id)
-                ORDER BY b.created_at""", UUID.class, userId);
+                ORDER BY b.created_at""",
+                (rs, i) -> new DidntFit(rs.getObject(1, UUID.class), rs.getBigDecimal(2)), userId);
+    }
+
+    /**
+     * Coming up (Part 7c): for each active repeat, the parts of its latest split not paid yet and not let go.
+     * Late once {@link PeopleSuggestions#PART_LATE_DAYS} days have passed since the bill.
+     */
+    public List<PeopleSuggestions.ExpectedPart> expectedParts(UUID userId, java.time.LocalDate today,
+                                                              java.util.Map<UUID, String> categoryNames) {
+        List<SplitRepeat> active = repeats.findActive(userId);
+        if (active.isEmpty()) return List.of();
+        List<PeopleSuggestions.ExpectedPart> out = new ArrayList<>();
+        for (SplitRepeat r : active) {
+            List<UUID> latest = jdbc.queryForList("""
+                    SELECT s.bill_txn_id FROM bill_splits s JOIN transactions t ON t.id = s.bill_txn_id
+                    WHERE s.user_id = ? AND s.repeat_id = ? AND t.deleted_at IS NULL
+                    ORDER BY t.txn_date DESC, t.id DESC LIMIT 1""", UUID.class, userId, r.getId());
+            if (latest.isEmpty()) continue;
+            Transaction bill = transactions.findById(latest.get(0)).orElse(null);
+            if (bill == null) continue;
+            String billLabel = categoryNames.getOrDefault(bill.getCategoryId(), bill.getMerchant());
+            boolean late = today.isAfter(bill.getTxnDate().plusDays(PeopleSuggestions.PART_LATE_DAYS));
+            for (PeopleDtos.PartDto p : billSplits.split(userId, bill.getId()).parts()) {
+                if (p.letGo() || p.left().signum() <= 0) continue;
+                out.add(new PeopleSuggestions.ExpectedPart(p.partId(), bill.getId(), p.personKey(), p.label(), billLabel,
+                        p.left(), bill.getTxnDate(), late));
+            }
+        }
+        out.sort(Comparator.comparing(PeopleSuggestions.ExpectedPart::billDate).thenComparing(PeopleSuggestions.ExpectedPart::label));
+        return out;
     }
 
     private Set<UUID> lookedAt(UUID repeatId) {
