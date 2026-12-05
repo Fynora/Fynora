@@ -341,6 +341,9 @@ function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write 
       {part.cashOnPersonPage > 0 && (
         <p className="text-xs text-muted">{`${exactRupees(part.cashOnPersonPage)} in cash, marked on their page`}</p>
       )}
+      {(part.paidBackOnPersonPage ?? 0) > 0 && (
+        <p className="text-xs text-muted">{`${exactRupees(part.paidBackOnPersonPage ?? 0)} paid back, marked on their page`}</p>
+      )}
       {part.letGoOnPersonPage > 0 && (
         <p className="text-xs text-muted">{`${exactRupees(part.letGoOnPersonPage)} let go on their page`}</p>
       )}
@@ -371,6 +374,7 @@ function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write 
                     onClick={() => write(() => peopleApi.payPart(part.partId, { creditId: c.creditId }))}
                     className="w-full text-left text-xs py-1 text-ink hover:bg-card disabled:opacity-50">
                     {`${c.label} · ${dayMonth(c.date)} · ${exactRupees(c.remaining)}`}
+                    {c.suggested && <>{' '}<span className="ml-1 font-medium text-primary">Suggested</span></>}
                   </button>
                 </li>
               ))}

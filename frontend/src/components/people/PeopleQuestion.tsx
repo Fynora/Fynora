@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, CheckCheck, Hourglass, Repeat, type LucideIcon } from 'lucide-react';
-import { inflowApi, peopleApi, transactionsApi, type PeopleSuggestion } from '../../api/endpoints';
+import { inflowApi, payeeJoinsApi, peopleApi, transactionsApi, type PeopleSuggestion } from '../../api/endpoints';
 import { Button } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, daysBetween, rupees, serverMessage } from '../../lib/people';
@@ -62,6 +62,12 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
   const [failed, setFailed] = useState<string | null>(null);
   // "No, it's not a share": what the credit was, asked in place (spec §6 D).
   const [notAShare, setNotAShare] = useState(false);
+  // PART_CHECK, after Yes on money from another id than the typed-in person's: "Same person?", asked once.
+  // Nothing is saved until that answer: a saved payment would let any reload of the questions (a poll,
+  // the tab coming back) drop this one before it is answered.
+  const [joinAsk, setJoinAsk] = useState(false);
+  // The part was paid but the join then failed: a second try joins without paying twice.
+  const [partPaid, setPartPaid] = useState(false);
 
   const amount = rupees(item.amount);
   const label = item.label;
@@ -153,6 +159,47 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
         gotIt('Something else'),
       ];
       break;
+    case 'PART_CHECK': {
+      const part = item.part;
+      const bill = `the ${item.category ?? ''}${item.category ? ' ' : ''}bill${part?.billDate ? ` on ${dayMonth(part.billDate)}` : ''}`;
+      line = `${amount} from ${label}${on}.`;
+      if (!part) {
+        // A server that sends the kind always sends the part; nothing to pay without it.
+        choices = [gotIt()];
+        break;
+      }
+      const pay = async () => {
+        if (partPaid) return;
+        await peopleApi.payPart(part.partId, { creditId: txnId });
+        setPartPaid(true);
+      };
+      if (joinAsk) {
+        question = `Is ${label} the same person as ${part.label}?`;
+        choices = [
+          {
+            text: 'Yes, same person',
+            primary: true,
+            write: async () => {
+              await pay();
+              await payeeJoinsApi.join(txnId, { mainKey: part.personKey }, null);
+            },
+          },
+          { text: 'No', write: pay },
+        ];
+        break;
+      }
+      question = part.samePerson
+        ? `Paying their part of ${bill}? ${label} has ${rupees(item.owed ?? 0)} left to pay.`
+        : `Is this ${part.label} paying their part of ${bill} (${rupees(item.owed ?? 0)})?`;
+      choices = [
+        part.canJoin
+          // A same-person question follows; the part is paid with that answer.
+          ? { text: "Yes, it's their part", primary: true, onClick: () => setJoinAsk(true) }
+          : { text: "Yes, it's their part", primary: true, write: pay },
+        gotIt('Something else'),
+      ];
+      break;
+    }
     case 'SETTLE': {
       Icon = Hourglass;
       const days = item.date ? daysBetween(item.date, today) : null;

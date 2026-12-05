@@ -165,6 +165,18 @@ describe('SplitBillModal', () => {
     expect(await within(row('Friend A')).findByText('paid ✓')).toBeInTheDocument();
   });
 
+  it('tags the money Fynora suggests for the part (Part 7b)', async () => {
+    billSplit.mockResolvedValue(splitWith([part()]));
+    partCredits.mockResolvedValue([
+      { creditId: 'c-9', label: 'Friend A', date: '2026-11-22', remaining: 400, samePerson: true, suggested: true },
+      { creditId: 'c-8', label: 'Friend C', date: '2026-11-23', remaining: 400, samePerson: false, suggested: false },
+    ]);
+    show();
+    await userEvent.click(await within(await screen.findByRole('group', { name: 'Friend A' })).findByRole('button', { name: 'Mark paid' }));
+    expect(await screen.findByRole('button', { name: 'Friend A · 22 Nov · ₹400 Suggested' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Friend C · 23 Nov · ₹400' })).toBeInTheDocument();
+  });
+
   it('marks a part paid in cash, what is left filled in', async () => {
     billSplit.mockResolvedValue(splitWith([part()]));
     payPart.mockResolvedValue(splitWith([part({ paid: 400, left: 0 })]));
@@ -203,6 +215,14 @@ describe('SplitBillModal', () => {
     expect(within(row('Friend B')).getByText('let go')).toBeInTheDocument();
     expect(within(row('Friend B')).getByText('₹300 let go on their page')).toBeInTheDocument();
     expect(within(row('Friend B')).queryByRole('button', { name: /Undo/ })).toBeNull();
+  });
+
+  it('shows money answered paid back on the person page (Part 7b)', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ paid: 400, left: 0, paidBackOnPersonPage: 400 })]));
+    show();
+    const a = await screen.findByRole('group', { name: 'Friend A' });
+    expect(await within(a).findByText('₹400 paid back, marked on their page')).toBeInTheDocument();
+    expect(within(a).queryByRole('button', { name: /Undo/ })).toBeNull();
   });
 
   it('asks before undoing the split, then undoes it', async () => {

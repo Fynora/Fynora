@@ -403,6 +403,11 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
           {`${exactRupees(part.cashOnPersonPage)} in cash, marked on their page`}
         </Text>
       )}
+      {(part.paidBackOnPersonPage ?? 0) > 0 && (
+        <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+          {`${exactRupees(part.paidBackOnPersonPage ?? 0)} paid back, marked on their page`}
+        </Text>
+      )}
       {part.letGoOnPersonPage > 0 && (
         <Text style={[typography.bodyS, { color: c.mutedInk }]}>
           {`${exactRupees(part.letGoOnPersonPage)} let go on their page`}
@@ -428,11 +433,14 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
           ) : (
             credits.map((cr) => {
               const words = `${cr.label} · ${dayMonth(cr.date)} · ${exactRupees(cr.remaining)}`;
+              // People Part 7b: the money the Insights question would offer for this part, listed first.
+              const spoken = cr.suggested ? `${words}, suggested` : words;
               return (
                 <Pressable key={cr.creditId} onPress={() => write(() => peopleApi.payPart(part.partId, { creditId: cr.creditId }), 'Marked paid.')}
-                  disabled={busy} accessibilityRole="button" accessibilityLabel={words}
+                  disabled={busy} accessibilityRole="button" accessibilityLabel={spoken}
                   style={[styles.credit, { borderColor: c.border }, busy && styles.disabled]}>
                   <Text style={[typography.bodyM, { color: c.ink }]}>{words}</Text>
+                  {cr.suggested ? <Text style={[typography.bodyS, { color: c.primary, fontWeight: '600' }]}>Suggested</Text> : null}
                 </Pressable>
               );
             })
