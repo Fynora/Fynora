@@ -2710,6 +2710,18 @@ export interface MySubscription {
   // null otherwise. Deleting the account cannot cancel a store subscription, so the delete
   // screen uses this to say where to cancel it.
   storePlatform: 'IOS' | 'ANDROID' | null;
+  // A running free plan on top of the subscription (a referral reward or Fynora's gift of Plus)
+  // when it ranks above the subscription's own plan; null otherwise. planCode/planName above stay
+  // the subscription's own. Optional: older backends do not send it.
+  freeGrant?: FreePlanGrant | null;
+}
+
+// Mirrors backend BillingDtos.FreePlanGrantDto.
+export interface FreePlanGrant {
+  planCode: string;
+  planName: string;
+  endsAt: string;
+  source: 'REFERRAL' | 'ADMIN_GIFT';
 }
 
 // Per-user, per-feature view counts (backend FeatureUsageController) -- same two calls as

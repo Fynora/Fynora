@@ -45,6 +45,8 @@ class BillingCheckoutServiceTest {
     private final RazorpayProperties properties = new RazorpayProperties();
     private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
     private final BillingOfferService billingOfferService = mock(BillingOfferService.class);
+    private final com.finora.repository.ReferralGrantRepository referralGrantRepository =
+            mock(com.finora.repository.ReferralGrantRepository.class);
     private BillingCheckoutService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -68,7 +70,7 @@ class BillingCheckoutServiceTest {
 
         service = new BillingCheckoutService(planRepository, billingPriceRepository,
                 subscriptionOrderRepository, subscriptionRepository, planChangeRepository, gateway, properties,
-                transactionTemplate, billingOfferService);
+                transactionTemplate, billingOfferService, referralGrantRepository);
 
         // Plan.id has no public setter (@GeneratedValue) -- same reflection-based construction
         // EntitlementServiceTest already uses for the same reason.

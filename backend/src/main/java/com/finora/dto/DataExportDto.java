@@ -360,12 +360,14 @@ public final class DataExportDto {
         }
     }
 
-    /** One {@code referral_grants} row -- a plan reward earned from a referral. */
+    /** One {@code referral_grants} row -- a plan reward earned from a referral, or (source
+     *  ADMIN_GIFT, V358) free Plus given by Fynora. The giving admin's id is not exported. */
     public record ReferralRewardExportDto(UUID id, String tier, String status, UUID earnedFromReferralId,
-                                          Instant activatedAt, Instant expiresAt, Instant createdAt, Instant updatedAt) {
+                                          Instant activatedAt, Instant expiresAt, Instant createdAt, Instant updatedAt,
+                                          String source) {
         public static ReferralRewardExportDto from(ReferralGrant g) {
             return new ReferralRewardExportDto(g.getId(), g.getTier(), g.getStatus(), g.getEarnedFromReferralId(),
-                    g.getActivatedAt(), g.getExpiresAt(), g.getCreatedAt(), g.getUpdatedAt());
+                    g.getActivatedAt(), g.getExpiresAt(), g.getCreatedAt(), g.getUpdatedAt(), g.getSource());
         }
     }
 

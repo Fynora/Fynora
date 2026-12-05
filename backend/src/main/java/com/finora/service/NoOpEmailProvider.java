@@ -108,6 +108,13 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
+    public EmailResult sendPlusGiftEmail(String toEmail, String firstName, int months, java.time.Instant endsAt) {
+        log.info("No email provider configured — would have sent a {}-month Plus gift email to {}",
+                months, LogSanitizer.sanitize(toEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
     public EmailResult sendSubscriptionActivatedEmail(String toEmail, String fullName, String planName, String billingCycle) {
         log.info("No email provider configured — would have sent a subscription-activated email ({}/{}) to {}",
                 LogSanitizer.sanitize(planName), LogSanitizer.sanitize(billingCycle), LogSanitizer.sanitize(toEmail));

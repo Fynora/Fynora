@@ -81,8 +81,16 @@ public class BillingDtos {
              *  (paymentProvider "REVENUECAT"), null otherwise. Account deletion cannot cancel a
              *  store subscription -- only the store can -- so the delete screens use this to say
              *  where to cancel it. */
-            String storePlatform
+            String storePlatform,
+            /** A running free plan on top of the subscription -- a referral reward or an admin's
+             *  gift of Plus -- when it ranks above the subscription's own plan; null otherwise.
+             *  planCode/planName above stay the subscription's own (what checkout and cancel act
+             *  on); this is what the user is actually getting until {@code endsAt}. */
+            FreePlanGrantDto freeGrant
     ) {}
+
+    /** See {@link MySubscriptionDto#freeGrant}. {@code source}: REFERRAL or ADMIN_GIFT. */
+    public record FreePlanGrantDto(String planCode, String planName, Instant endsAt, String source) {}
 
     /** Payment Method card (Billing page). Non-null only when {@code paymentProvider == "RAZORPAY"}
      *  -- a RevenueCat/admin-grant subscription has no Razorpay mandate to show or update here.

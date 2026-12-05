@@ -421,6 +421,77 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendPlusGiftEmail(String toEmail, String firstName, int months, java.time.Instant endsAt) {
+        return send(buildPlusGiftMessage(toEmail, firstName, months, endsAt));
+    }
+
+    /** The hero GIFs live with the web app's static files (frontend/public/email/), one per gift
+     *  length PlusGiftService allows (1-12 months). Each one's first frame is the whole picture, so
+     *  a client that shows only the first frame (Outlook on Windows) or blocks images still reads
+     *  the same message -- every word in it is also in the text below. */
+    /** The store listings -- the same URLs as frontend/src/lib/openInApp.ts (PLAY_STORE_URL,
+     *  APP_STORE_URL; the App Store one needs the India storefront in its path). Both answered 200
+     *  on 2026-12-05. */
+    static final String PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.fynora.android";
+    static final String APP_STORE_URL = "https://apps.apple.com/in/app/fynora-personal-finance/id6809816093"; // synthetic-ok: public App Store id
+
+    static String plusGiftGifPath(int months) {
+        return "/email/plus-gift-" + months + (months == 1 ? "-month" : "-months") + ".gif";
+    }
+
+    EmailMessage buildPlusGiftMessage(String toEmail, String firstName, int months, java.time.Instant endsAt) {
+        String length = months == 1 ? "1 month" : months + " months";
+        String endDate = ReferralGrantSweepService.EXPIRY_DATE_FORMAT.format(endsAt);
+        String baseUrl = emailProperties.resolveBaseUrl(null);
+        String greeting = firstName == null || firstName.isBlank() ? "Hi," : "Hi " + HtmlUtils.htmlEscape(firstName) + ",";
+        String hero = months < 1 || months > 12 ? "" : """
+                <p style="margin:0 0 20px 0;"><img src="%s" width="416" alt="%s of Plus, on us" \
+                style="display:block;width:100%%;max-width:416px;height:auto;border:0;border-radius:10px;"></p>
+                """.formatted(HtmlUtils.htmlEscape(baseUrl + plusGiftGifPath(months)), length);
+        String li = "<li style=\"margin:0 0 6px 0;\">";
+        String bodyHtml = hero + """
+                <p>%s</p>
+                <p>Thank you for using Fynora. As a thank-you, we've added <strong>%s of \
+                Fynora Plus</strong> to your account, free.</p>
+                <p style="margin:16px 0 6px 0;"><strong>What Plus adds</strong></p>
+                <ul style="margin:0 0 16px 0;padding-left:20px;">
+                %sUnlimited accounts</li>
+                %sStatements longer than one month</li>
+                %sAdvanced reports: spend trend, top merchants, multi-year comparison</li>
+                %sAsk Fyn with no daily limit (fair use)</li>
+                </ul>
+                <p>It's already switched on. There's nothing to pay and nothing to cancel: Plus ends on \
+                its own on <strong>%s</strong>, and your account goes back to the Free plan. Everything \
+                you've added stays.</p>
+                <p style="margin:20px 0 8px 0;"><strong>Fynora on your phone</strong></p>
+                <p style="margin:0 0 8px 0;">Plus works in the app too. Sign in with this same account.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px 0;">
+                  <tr>
+                    <td style="padding:0 8px 8px 0;"><a href="%s" style="display:inline-block;padding:10px 16px;\
+                font-size:13px;font-weight:600;color:#262A33;text-decoration:none;border:1px solid #262A33;\
+                border-radius:8px;">Get it on Google Play</a></td>
+                    <td style="padding:0 0 8px 0;"><a href="%s" style="display:inline-block;padding:10px 16px;\
+                font-size:13px;font-weight:600;color:#262A33;text-decoration:none;border:1px solid #262A33;\
+                border-radius:8px;">Download on the App Store</a></td>
+                  </tr>
+                </table>
+                <p style="margin:20px 0 8px 0;"><strong>Tell us what you think</strong></p>
+                <p>Your feedback shapes what we build next. In the \
+                app, open <strong>Settings &rarr; Send Feedback</strong>; on the web, tap the <strong>?</strong> \
+                at the top and choose <strong>Send feedback</strong>.</p>
+                <p style="margin:20px 0 8px 0;"><strong>Earn more Plus</strong></p>
+                <p>Share your code from <strong>Refer &amp; Earn</strong>. Every %d friends who join with \
+                it and subscribe to Plus earn you another free month of Plus.</p>
+                """.formatted(greeting, length, li, li, li, li, endDate, PLAY_STORE_URL, APP_STORE_URL,
+                        ReferralService.MILESTONE_REFERRALS);
+        String subject = length + " of Fynora Plus, on us";
+        String html = EmailLayout.wrap("A gift from Fynora: " + length + " of Plus", bodyHtml,
+                new EmailLayout.CtaButton("Open Fynora", baseUrl + "/app/dashboard"),
+                EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
+        return EmailMessage.html(toEmail, subject, html);
+    }
+
+    @Override
     public EmailResult sendInvoiceEmail(String toEmail, String fullName, String planName, EmailAttachment invoicePdf) {
         EmailMessage message = buildInvoiceMessage(toEmail, fullName, planName);
         return send(new EmailMessage(message.to(), message.subject(), message.html(), message.text(),

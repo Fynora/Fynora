@@ -2469,6 +2469,18 @@ export interface MySubscription {
   // null otherwise. Deleting the account cannot cancel a store subscription, so the delete
   // modal uses this to say where to cancel it.
   storePlatform: 'IOS' | 'ANDROID' | null;
+  // A running free plan on top of the subscription (a referral reward or Fynora's gift of Plus)
+  // when it ranks above the subscription's own plan; null otherwise. planCode/planName above stay
+  // the subscription's own -- what checkout and cancel act on.
+  freeGrant?: FreePlanGrant | null;
+}
+
+// Mirrors backend BillingDtos.FreePlanGrantDto.
+export interface FreePlanGrant {
+  planCode: string;
+  planName: string;
+  endsAt: string;
+  source: 'REFERRAL' | 'ADMIN_GIFT';
 }
 
 // Mirrors backend BillingDtos.CheckoutResponseDto exactly. `null` from changePlan() means the

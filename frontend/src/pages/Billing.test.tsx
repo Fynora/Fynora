@@ -156,6 +156,19 @@ describe('Billing', () => {
     expect(toggle).toBeDisabled();
   });
 
+  it("names a gift of Plus as the current plan and says until when, on a Free subscription", async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+      freeGrant: { planCode: 'PLUS', planName: 'Plus', endsAt: '2027-03-05T04:30:00Z', source: 'ADMIN_GIFT' },
+    }));
+    renderPage();
+
+    expect(await screen.findByTestId('current-plan-name')).toHaveTextContent('Plus');
+    expect(screen.getByTestId('free-grant-until')).toHaveTextContent(/free until .*mar.*2027/i);
+    expect(screen.getByTestId('current-plan-price')).not.toHaveTextContent(/free forever/i);
+    // Nothing is billed: cancelling is still not offered.
+    expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
+  });
+
   it("sells Free users the one-month statement limit, never an 'extended history' Plus doesn't give", async () => {
     // The Free limit is one month per statement; a Free user can still build a long history month
     // by month. plans.test.ts holds the plan grid to the same wording.

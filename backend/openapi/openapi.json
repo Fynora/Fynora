@@ -6421,6 +6421,107 @@
                 }
             }
         },
+        "/api/v1/admin/users/{userId}/plus-gift": {
+            "get": {
+                "tags": [
+                    "admin-plus-gift-controller"
+                ],
+                "operationId": "state",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePlusGiftStateDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "admin-plus-gift-controller"
+                ],
+                "operationId": "grant",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GrantPlusGiftRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePlusGiftStateDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/users/{userId}/plus-gift/email": {
+            "post": {
+                "tags": [
+                    "admin-plus-gift-controller"
+                ],
+                "operationId": "sendEmail",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePlusGiftStateDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/users/{userId}/merchants/{merchantId}/confirm-category": {
             "post": {
                 "tags": [
@@ -24992,6 +25093,80 @@
                     "mergeFromRelationshipId"
                 ]
             },
+            "GrantPlusGiftRequest": {
+                "type": "object",
+                "properties": {
+                    "months": {
+                        "type": "integer",
+                        "format": "int32",
+                        "maximum": 12,
+                        "minimum": 1
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "reason"
+                ]
+            },
+            "ApiResponsePlusGiftStateDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PlusGiftStateDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PlusGiftStateDto": {
+                "type": "object",
+                "properties": {
+                    "giftId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "running": {
+                        "type": "boolean"
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "endsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "emailSentAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "blockedReason": {
+                        "type": "string"
+                    }
+                }
+            },
             "ConfirmCategoryRequest": {
                 "type": "object",
                 "properties": {
@@ -32883,6 +33058,24 @@
                     }
                 }
             },
+            "FreePlanGrantDto": {
+                "type": "object",
+                "properties": {
+                    "planCode": {
+                        "type": "string"
+                    },
+                    "planName": {
+                        "type": "string"
+                    },
+                    "endsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "source": {
+                        "type": "string"
+                    }
+                }
+            },
             "MySubscriptionDto": {
                 "type": "object",
                 "properties": {
@@ -32925,6 +33118,9 @@
                     },
                     "storePlatform": {
                         "type": "string"
+                    },
+                    "freeGrant": {
+                        "$ref": "#/components/schemas/FreePlanGrantDto"
                     }
                 }
             },

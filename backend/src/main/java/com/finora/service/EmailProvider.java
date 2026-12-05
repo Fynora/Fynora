@@ -60,6 +60,11 @@ public interface EmailProvider {
      *  cancel window to describe. Purely informational: what happened and when. */
     EmailResult sendAccountDeletedEmail(String toEmail, Instant deletedAt);
 
+    /** Admin "Gift Plus" (PlusGiftService.sendEmail): tells the customer an admin gave them
+     *  {@code months} of Plus, free, ending on its own at {@code endsAt}. {@code firstName} may be
+     *  null. Sent directly by the admin's action, not through the notification outbox. */
+    EmailResult sendPlusGiftEmail(String toEmail, String firstName, int months, java.time.Instant endsAt);
+
     /** Subscription billing V3. Sent once, from {@code RazorpayWebhookDispatcher.handleActivated}
      *  after a verified webhook confirms a real charge -- never from a checkout request's own
      *  return value (same "only the webhook activates anything" rule every other part of this

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, StyleSheet, Pressable, ActivityIndicator, Platform } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { fmtDate } from '../lib/format';
 import { billingApi } from '../api/endpoints';
 import { BillingHistorySection } from '../components/BillingHistorySection';
 import { purchasePlan } from '../lib/revenueCat';
@@ -69,12 +70,25 @@ export function PaywallScreen() {
     return null; // design spec §6.3/§6.4 -- caller (SubscriptionScreen) routes to MySubscriptionScreen instead
   }
 
+  // A running free Plus (Fynora's gift, or a referral reward): say so above the plans, so this
+  // screen does not read as if the customer were on Free.
+  const freeGrant = subscription?.freeGrant ?? null;
+  const freeGrantNotice = freeGrant ? (
+    <GlassSurface style={styles.card} testID="free-grant-notice">
+      <Text style={[styles.planName, { color: c.ink }]}>You have {freeGrant.planName}</Text>
+      <Text style={[styles.planPrice, { color: c.muted }]}>
+        Free until {fmtDate(freeGrant.endsAt)}. Nothing to pay and nothing to cancel.
+      </Text>
+    </GlassSurface>
+  ) : null;
+
   // iPhone: no Subscribe until App Store purchases are ready (lib/iosPurchases.ts). Past payments
   // stay visible; the notice has no link to buy elsewhere (App Review, see that file).
   if (Platform.OS === 'ios' && !IOS_PURCHASES_ENABLED) {
     return (
       <GlassScreen style={styles.glassRoot}>
         <ScrollView contentContainerStyle={padForTabBar(styles.container, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+          {freeGrantNotice}
           <GlassSurface style={styles.card}>
             <Text style={[styles.planName, { color: c.ink }]}>Plus is not available to buy in this app yet</Text>
             <Text style={[styles.planPrice, { color: c.muted }]}>
@@ -113,6 +127,7 @@ export function PaywallScreen() {
   return (
     <GlassScreen style={styles.glassRoot}>
     <ScrollView contentContainerStyle={padForTabBar(styles.container, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+      {freeGrantNotice}
       {error && <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text>}
       {activatingPlanName && (
         <Text style={[styles.note, { color: c.muted }]}>

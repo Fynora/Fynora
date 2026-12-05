@@ -67,6 +67,24 @@ describe('PaywallScreen', () => {
     expect(screen.getByText('₹799/mo')).toBeTruthy();
   });
 
+  it("says a gift of Plus is running, and until when, above the plans", async () => {
+    mockedBillingApi.mySubscription.mockResolvedValue({
+      planCode: 'FREE', hasBillingSubscription: false,
+      freeGrant: { planCode: 'PLUS', planName: 'Plus', endsAt: '2027-03-05T04:30:00Z', source: 'ADMIN_GIFT' },
+    } as any);
+    renderScreen();
+
+    expect(await screen.findByTestId('free-grant-notice')).toBeTruthy();
+    expect(screen.getByText('You have Plus')).toBeTruthy();
+    expect(screen.getByText(/Free until 5 Mar 2027\. Nothing to pay and nothing to cancel\./)).toBeTruthy();
+  });
+
+  it('shows no gift notice without a running gift', async () => {
+    renderScreen();
+    expect((await screen.findAllByText('Subscribe')).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('free-grant-notice')).toBeNull();
+  });
+
   it("shows Play's offer price without a name when no campaign is live", async () => {
     mockedPlayIntroOffer.mockResolvedValue({ offerPrice: '₹125', regularPrice: '₹249' });
     renderScreen();
