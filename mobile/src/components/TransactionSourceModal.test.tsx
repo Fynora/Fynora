@@ -99,7 +99,19 @@ describe('TransactionSourceModal (Track C/C7)', () => {
     renderModal('t-1');
 
     expect(await screen.findByText('The bank statement this was imported from is no longer available.')).toBeTruthy();
-    expect(screen.queryByText('Imported before Finora tracked exactly which row a transaction came from.')).toBeNull();
+    expect(screen.queryByText('Imported before Fynora tracked exactly which row a transaction came from.')).toBeNull();
+  });
+
+  it('names Fynora when a bank row predates row tracking', async () => {
+    transactions.source.mockResolvedValue(source({
+      available: false, sourceLabel: 'CSV_IMPORT', statementDeleted: false, statementImportId: null,
+      fileName: null, rowPosition: null, importedAt: null, accountName: null,
+      statementPeriodStart: null, statementPeriodEnd: null,
+    }));
+
+    renderModal('t-1');
+
+    expect(await screen.findByText('Imported before Fynora tracked exactly which row a transaction came from.')).toBeTruthy();
   });
 
   it('says so, rather than nothing, when the request fails', async () => {

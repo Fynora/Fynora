@@ -606,7 +606,7 @@ class GmailConnectionServiceTest {
 
         assertThatThrownBy(() -> service.confirmConnect("ticket", userId))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("another Finora account");
+                .hasMessageContaining("another Fynora account");
     }
 
     /**

@@ -58,7 +58,7 @@ public final class TotpGenerator {
      * {@code otpauth://totp/...} -- what a QR code encodes. {@code issuer} and {@code accountName}
      * both appear in the authenticator app's list, which is the only place a user distinguishes
      * one enrolled account from another; both are also percent-encoded, since either can contain
-     * spaces (issuer is always "Finora Admin" here, but accountName is a real email address).
+     * spaces (issuer is always "Fynora Admin" here, but accountName is a real email address).
      */
     public static String provisioningUri(String base32Secret, String issuer, String accountName) {
         String label = urlEncode(issuer) + ":" + urlEncode(accountName);

@@ -376,7 +376,7 @@ class ImportJobWorkerTest {
         when(importService.parseAndStageWithSession(any(), any(), any()))
                 .thenThrow(new ApiException(ErrorCode.IMPORT_NO_HEADER_DETECTED.defaultStatus(),
                         ErrorCode.IMPORT_NO_HEADER_DETECTED,
-                        "Finora could not find a transaction table anywhere in this statement.",
+                        "Fynora could not find a transaction table anywhere in this statement.",
                         java.util.Map.of("recoveredLines", 4, "transactionShapedLines", 4,
                                 "looksLikeAStatement", true)));
 
@@ -453,7 +453,7 @@ class ImportJobWorkerTest {
         when(importService.parseAndStageWithSession(any(), any(), any()))
                 .thenThrow(new ApiException(ErrorCode.IMPORT_NO_HEADER_DETECTED.defaultStatus(),
                         ErrorCode.IMPORT_NO_HEADER_DETECTED,
-                        "Finora could not find a transaction table anywhere in this statement. 8 line(s) of text could not be read as transactions.",
+                        "Fynora could not find a transaction table anywhere in this statement. 8 line(s) of text could not be read as transactions.",
                         java.util.Map.of("recoveredLines", 8, "transactionShapedLines", 0,
                                 "looksLikeAStatement", false)));
 
@@ -483,7 +483,7 @@ class ImportJobWorkerTest {
         when(importService.parseAndStageWithSession(any(), any(), any()))
                 .thenThrow(new ApiException(ErrorCode.IMPORT_NO_HEADER_DETECTED.defaultStatus(),
                         ErrorCode.IMPORT_NO_HEADER_DETECTED,
-                        "Finora could not find a transaction table anywhere in this statement.",
+                        "Fynora could not find a transaction table anywhere in this statement.",
                         java.util.Map.of("recoveredLines", 0)));
 
         worker.drainOnce();
@@ -577,7 +577,7 @@ class ImportJobWorkerTest {
         when(importService.parseAndStageWithSession(any(), any(), any()))
                 .thenThrow(new ApiException(ErrorCode.IMPORT_NO_HEADER_DETECTED.defaultStatus(),
                         ErrorCode.IMPORT_NO_HEADER_DETECTED,
-                        "Finora could not find a transaction table anywhere in this statement.",
+                        "Fynora could not find a transaction table anywhere in this statement.",
                         java.util.Map.of("recoveredLines", 4, "transactionShapedLines", 4,
                                 "looksLikeAStatement", true)));
 
