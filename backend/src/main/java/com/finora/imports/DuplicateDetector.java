@@ -145,6 +145,124 @@ public class DuplicateDetector {
                                 + "your ledger."));
     }
 
+    /**
+     * Of the rows the user left unticked on review, the ones already held on {@code accountId}:
+     * each matches a live transaction on that account with the same date, amount and direction,
+     * and either a matching description or the same running balance after it.
+     *
+     * <p>This is what lets the closing-balance check tell a row that is missing from the ledger
+     * from one that is only not being added twice. A statement that overlaps an earlier import
+     * re-lists rows Finora already holds; unticking them leaves no gap, because the ledger
+     * already contains them.
+     *
+     * <p>Decided here, against the target account, never from the client's
+     * {@code likelyDuplicate} echo. Staging flags a row against every live account (see
+     * {@link #findMatch}), so a flag can point at a transaction on a different account, which
+     * says nothing about this one. A ledger row that is itself marked as a duplicate or
+     * superseded is not counted: it no longer stands for the money. Each ledger row accounts for
+     * one unticked row only, so a statement with two identical payments where Finora holds one
+     * still has a gap.
+     *
+     * <p>Must run before the confirm's own rows are saved, or a row the user kept would be found
+     * as the ledger copy of an identical row they unticked.
+     *
+     * @param replaceableStatementIds statements covering exactly this confirm's period, which the
+     *        user may next supersede with it. Superseding marks their rows superseded, so a row
+     *        held only by one of them is reported apart ({@link ExcludedRowsInLedger#heldOnlyByReplaceable}):
+     *        it is in Fynora now, but cannot vouch for this statement's figures. Rows held anywhere
+     *        else are matched first, so such a row lands there only when nothing else holds it.
+     */
+    public ExcludedRowsInLedger excludedRowsAlreadyOnAccount(UUID userId, UUID accountId,
+                                                             List<ImportDto.ConfirmedRow> excluded,
+                                                             java.util.Set<UUID> replaceableStatementIds) {
+        if (accountId == null || excluded == null || excluded.isEmpty()) {
+            return new ExcludedRowsInLedger(List.of(), List.of());
+        }
+        java.util.Set<UUID> replaceable = replaceableStatementIds == null ? java.util.Set.of() : replaceableStatementIds;
+        // One query over the excluded rows' whole date range, not one per date: a year-long
+        // statement uploaded again could otherwise cost a query per day inside the confirm.
+        java.util.Map<LocalDate, List<Transaction>> byDate = new java.util.HashMap<>();
+        LocalDate from = excluded.stream().map(ImportDto.ConfirmedRow::date).filter(java.util.Objects::nonNull)
+                .min(LocalDate::compareTo).orElse(null);
+        LocalDate to = excluded.stream().map(ImportDto.ConfirmedRow::date).filter(java.util.Objects::nonNull)
+                .max(LocalDate::compareTo).orElse(null);
+        if (from == null) return new ExcludedRowsInLedger(List.of(), List.of());
+        for (Transaction t : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(
+                userId, from, to, List.of(accountId))) {
+            if (t.getTxnDate() == null || t.getIsDuplicateOf() != null
+                    || t.getReconciliationStatus() == Transaction.ReconciliationStatus.DUPLICATE
+                    || t.getReconciliationStatus() == Transaction.ReconciliationStatus.SUPERSEDED
+                    || t.getAmount() == null || t.getTxnType() == null) continue;
+            byDate.computeIfAbsent(t.getTxnDate(), d -> new java.util.ArrayList<>()).add(t);
+        }
+        java.util.Set<UUID> used = new java.util.HashSet<>();
+        List<ImportDto.ConfirmedRow> held = new java.util.ArrayList<>();
+        List<ImportDto.ConfirmedRow> heldOnlyByReplaceable = new java.util.ArrayList<>();
+        for (ImportDto.ConfirmedRow row : excluded) {
+            Transaction.Type type = typeOf(row.type());
+            if (row.date() == null || row.amount() == null || type == null) continue;
+            List<Transaction> candidates = byDate.getOrDefault(row.date(), List.of());
+            List<Transaction> lasting = candidates.stream()
+                    .filter(t -> t.getStatementImportId() == null || !replaceable.contains(t.getStatementImportId()))
+                    .toList();
+            List<Transaction> replaceableOnly = candidates.stream()
+                    .filter(t -> t.getStatementImportId() != null && replaceable.contains(t.getStatementImportId()))
+                    .toList();
+            Optional<Transaction> match = firstMatch(lasting, row, type, used);
+            if (match.isPresent()) {
+                held.add(row);
+            } else {
+                match = firstMatch(replaceableOnly, row, type, used);
+                if (match.isPresent()) heldOnlyByReplaceable.add(row);
+            }
+            match.ifPresent(t -> used.add(t.getId()));
+        }
+        return new ExcludedRowsInLedger(held, heldOnlyByReplaceable);
+    }
+
+    /**
+     * @param held                  unticked rows a lasting ledger row holds: present for the
+     *                              closing-balance arithmetic
+     * @param heldOnlyByReplaceable unticked rows held only by a statement this one may supersede:
+     *                              in Fynora now, so not "left out", but not counted as present
+     */
+    public record ExcludedRowsInLedger(List<ImportDto.ConfirmedRow> held,
+                                       List<ImportDto.ConfirmedRow> heldOnlyByReplaceable) {
+        public int total() {
+            return held.size() + heldOnlyByReplaceable.size();
+        }
+    }
+
+    /** The description match first, then the running-balance match -- see {@link #findMatch}. */
+    private static Optional<Transaction> firstMatch(List<Transaction> candidates, ImportDto.ConfirmedRow row,
+                                                    Transaction.Type type, java.util.Set<UUID> used) {
+        return candidates.stream()
+                .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
+                        && row.description() != null && t.getDescription() != null
+                        && com.finora.util.DuplicateMatching.normalizeDescription(t.getDescription())
+                                .equals(com.finora.util.DuplicateMatching.normalizeDescription(row.description())))
+                .findFirst()
+                .or(() -> candidates.stream()
+                        .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
+                                && row.balanceAfter() != null && t.getBalanceAfter() != null
+                                && t.getBalanceAfter().compareTo(row.balanceAfter()) == 0)
+                        .findFirst());
+    }
+
+    private static boolean sameMoney(Transaction t, ImportDto.ConfirmedRow row, Transaction.Type type) {
+        return t.getTxnType() == type && t.getAmount().compareTo(row.amount()) == 0;
+    }
+
+    /** Null for a type that is not a transaction direction, which then matches nothing. */
+    private static Transaction.Type typeOf(String type) {
+        if (type == null) return null;
+        try {
+            return Transaction.Type.valueOf(type.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     /** Counts, among a just-imported batch, how many rows reconciliation flagged as duplicates
      *  vs. internal transfers. Re-fetches by ID rather than trusting in-memory copies, since
      *  reconciliation mutates rows via its own repository calls. */
