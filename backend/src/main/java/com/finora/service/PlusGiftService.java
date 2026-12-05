@@ -3,6 +3,7 @@ package com.finora.service;
 import com.finora.dto.PlusGiftDtos.PlusGiftStateDto;
 import com.finora.entity.Plan;
 import com.finora.entity.ReferralGrant;
+import com.finora.entity.Subscription;
 import com.finora.entity.User;
 import com.finora.exception.ApiException;
 import com.finora.repository.PlanRepository;
@@ -22,6 +23,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -207,15 +209,26 @@ public class PlusGiftService {
 
     /** Why a new gift cannot be given right now, or null when it can. */
     private String blockedReason(User user, Instant now) {
+        if (!User.SCOPE_USER.equals(user.getAccountScope())) {
+            // Customers only, as AdminUserService.purge: the portal hides Gift Plus on an admin
+            // account, and this makes a direct call agree.
+            return "Plus can only be gifted to a customer account.";
+        }
         if (!User.STATUS_ACTIVE.equals(user.getStatus())) {
             return "This account is not active.";
         }
-        String realPlan = subscriptionRepository.findActiveOrTrial(user.getId())
-                .flatMap(sub -> planRepository.findById(sub.getPlanId()))
-                .map(Plan::getCode)
+        // PAUSED counts here though EntitlementService treats it as Free: a paused Plus customer
+        // keeps their subscription, and a gift on top would show their Billing page as "Paused"
+        // while they in fact have Plus, then charge them on resume while the gift still runs.
+        Subscription sub = subscriptionRepository.findByUserIdAndStatusIn(user.getId(),
+                List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL, Subscription.STATUS_PAUSED))
                 .orElse(null);
+        String realPlan = sub == null ? null : planRepository.findById(sub.getPlanId()).map(Plan::getCode).orElse(null);
         if (ReferralGrant.tierRank(realPlan) >= ReferralGrant.tierRank(ReferralGrant.TIER_PLUS)) {
-            return "This customer already has " + ("PREMIUM".equals(realPlan) ? "Premium" : "Plus") + " on their subscription.";
+            String planName = "PREMIUM".equals(realPlan) ? "Premium" : "Plus";
+            return Subscription.STATUS_PAUSED.equals(sub.getStatus())
+                    ? "This customer's " + planName + " subscription is paused."
+                    : "This customer already has " + planName + " on their subscription.";
         }
         ReferralGrant active = grantRepository.findByUserIdAndStatus(user.getId(), ReferralGrant.STATUS_ACTIVE)
                 .filter(g -> isRunning(g, now))

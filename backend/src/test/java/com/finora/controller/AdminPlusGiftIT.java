@@ -186,6 +186,32 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void pausedPlusSubscription_isRefused() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        var sub = subscriptionRepository.findActiveOrTrial(target.getId()).orElseThrow();
+        sub.setPlanId(planRepository.findByCode("PLUS").orElseThrow().getId());
+        sub.setStatus(com.finora.entity.Subscription.STATUS_PAUSED);
+        subscriptionRepository.save(sub);
+
+        ResponseEntity<String> response = grant(admin, target, 3);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("Plus subscription is paused");
+        assertThat(grantRepository.findByUserIdOrderByCreatedAtDesc(target.getId())).isEmpty();
+    }
+
+    @Test
+    void adminAccount_cannotBeGifted() {
+        User admin = createUser("ADMIN");
+        User colleague = createUser("ADMIN");
+
+        ResponseEntity<String> response = grant(admin, colleague, 3);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("only be gifted to a customer account");
+        assertThat(grantRepository.findByUserIdOrderByCreatedAtDesc(colleague.getId())).isEmpty();
+    }
+
+    @Test
     void monthsOutsideOneToTwelve_isABadRequest() {
         User admin = createUser("ADMIN");
         User target = customer();

@@ -98,4 +98,10 @@ describe('PlusGiftSection', () => {
     // 20:00 UTC on 5 Dec is already 6 Dec in India.
     expect(expectedEnd(3, new Date('2026-12-05T20:00:00Z'))).toMatch(/^6 Mar 2027$/);
   });
+  it('says so when the gift state cannot be loaded', async () => {
+    vi.mocked(adminPlusGiftApi.get).mockRejectedValue(new Error('network'));
+    renderSection();
+    expect(await screen.findByRole('alert')).toHaveTextContent("Could not load this customer's gift.");
+    expect(screen.queryByRole('button', { name: 'Gift Plus' })).toBeNull();
+  });
 });

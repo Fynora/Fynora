@@ -52,7 +52,7 @@ export function PlusGiftSection({ userId, canManage }: { userId: string; canMana
   const [confirmGrant, setConfirmGrant] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState(false);
 
-  const { data: gift, isLoading } = useQuery<PlusGiftState>({
+  const { data: gift, isLoading, isError } = useQuery<PlusGiftState>({
     queryKey: ['admin-plus-gift', userId],
     queryFn: () => adminPlusGiftApi.get(userId),
   });
@@ -60,6 +60,8 @@ export function PlusGiftSection({ userId, canManage }: { userId: string; canMana
   function refresh(state: PlusGiftState) {
     queryClient.setQueryData(['admin-plus-gift', userId], state);
     void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    // The gift and its email each write an audit row this page's audit list shows.
+    void queryClient.invalidateQueries({ queryKey: ['admin-user-audit', userId] });
   }
 
   const grantMutation = useMutation({
@@ -91,6 +93,7 @@ export function PlusGiftSection({ userId, canManage }: { userId: string; canMana
       </div>
 
       {isLoading && <p className="text-sm text-muted">Loading…</p>}
+      {isError && !gift && <p className="text-sm text-danger" role="alert">Could not load this customer's gift.</p>}
 
       {gift && (
         <div className="space-y-4">

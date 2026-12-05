@@ -133,6 +133,9 @@ export function MySubscriptionScreen() {
 
   if (isLoading || !subscription) return null;
 
+  // A running free Plus (Fynora's gift, or a referral reward) above the subscription's own plan --
+  // a lapsed store subscriber back on Free still lands here, and would otherwise read "Free".
+  const freeGrant = subscription.freeGrant ?? null;
   const isRazorpayOwned = subscription.hasBillingSubscription && subscription.paymentProvider === 'RAZORPAY';
   const canPause = isRazorpayOwned && subscription.status === 'ACTIVE' && subscription.autoRenew;
   const canResume = isRazorpayOwned && subscription.status === 'PAUSED';
@@ -152,7 +155,13 @@ export function MySubscriptionScreen() {
   return (
     <GlassScreen style={styles.glassRoot}>
     <ScrollView contentContainerStyle={padForTabBar(styles.container, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
-      <Text style={[styles.planName, { color: c.ink }]}>{visiblePlanName(subscription.planCode, subscription.planName ?? subscription.planCode)}</Text>
+      <Text style={[styles.planName, { color: c.ink }]}>{freeGrant ? freeGrant.planName : visiblePlanName(subscription.planCode, subscription.planName ?? subscription.planCode)}</Text>
+
+      {freeGrant ? (
+        <Text style={[styles.note, { color: c.muted }]} testID="free-grant-until">
+          Free until {fmtDate(freeGrant.endsAt)}. Nothing to pay and nothing to cancel.
+        </Text>
+      ) : null}
 
       {error ? <Text style={[styles.note, { color: c.dangerInk }]}>{error}</Text> : null}
 
@@ -215,7 +224,10 @@ export function MySubscriptionScreen() {
         </Pressable>
       )}
 
-      <UsageSection isFree={subscription.planCode === 'FREE'} planName={subscription.planName ? visiblePlanName(subscription.planCode, subscription.planName) : null} />
+      <UsageSection
+        isFree={subscription.planCode === 'FREE' && !freeGrant}
+        planName={freeGrant ? freeGrant.planName : subscription.planName ? visiblePlanName(subscription.planCode, subscription.planName) : null}
+      />
 
       <BillingHistorySection paymentProvider={subscription.paymentProvider} />
     </ScrollView>

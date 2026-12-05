@@ -127,6 +127,8 @@ it('Get Plus closes it, remembers that, and opens the plans', async () => {
 it.each([
   ['a Play or web subscriber', subscription({ planCode: 'PLUS', hasBillingSubscription: true })],
   ['a complimentary Plus grant', subscription({ planCode: 'PLUS', hasBillingSubscription: false })],
+  ['a Free customer with a gift of Plus running', subscription({ planCode: 'FREE', hasBillingSubscription: false,
+    freeGrant: { planCode: 'PLUS', planName: 'Plus', endsAt: '2027-03-05T10:00:00Z', source: 'ADMIN_GIFT' } })],
 ])('is never shown to %s', async (_who, sub) => {
   api.mySubscription.mockResolvedValue(sub);
   renderPopup();
