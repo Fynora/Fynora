@@ -503,6 +503,12 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, o
   });
   const cashAmount = cash === null ? NaN : typedAmount(cash);
   const [confirmingNo, setConfirmingNo] = useState(false);
+  // Part 12: how much of the chosen credit paid this back; a salary credit carries only part of it.
+  const [payBack, setPayBack] = useState(() => amountText(part.left));
+  const payBackAmount = typedAmount(payBack);
+  const payBackOk = !Number.isNaN(payBackAmount) && payBackAmount > 0;
+  const creditPayment = (creditId: string) => (reimbursement && payBackAmount !== part.left
+    ? { creditId, amount: payBackAmount } : { creditId });
   return (
     <div className="pl-2 space-y-1">
       {part.payments.map((p) => {
@@ -553,6 +559,14 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, o
       {paying && cash === null && (
         <div className="rounded-lg border border-border bg-surface p-2 space-y-1">
           <p className="text-2xs text-muted">{reimbursement ? 'Which money paid this back?' : `Which money paid ${part.label}'s part?`}</p>
+          {reimbursement && (
+            <label className="flex items-center gap-2 text-xs text-muted">
+              Amount paid back
+              <input aria-label="Amount paid back" inputMode="decimal" value={payBack} disabled={busy}
+                onChange={(e) => setPayBack(e.target.value)}
+                className="w-28 rounded-md border border-border bg-card px-2 py-1 text-right text-base text-ink" />
+            </label>
+          )}
           {creditsQ.isLoading ? (
             <p className="text-xs text-muted">Loading…</p>
           ) : creditsQ.isError && !creditsQ.data ? (
@@ -563,8 +577,8 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, o
             <ul>
               {(creditsQ.data ?? []).map((c) => (
                 <li key={c.creditId}>
-                  <button type="button" disabled={busy}
-                    onClick={() => write(() => peopleApi.payPart(part.partId, { creditId: c.creditId }))}
+                  <button type="button" disabled={busy || (reimbursement && !payBackOk)}
+                    onClick={() => write(() => peopleApi.payPart(part.partId, creditPayment(c.creditId)))}
                     className="w-full text-left text-xs py-1 text-ink hover:bg-card disabled:opacity-50">
                     {`${c.label} · ${dayMonth(c.date)} · ${exactRupees(c.remaining)}`}
                     {c.suggested && <>{' '}<span className="ml-1 font-medium text-primary">Suggested</span></>}

@@ -172,6 +172,31 @@ describe('SplitBillModal, office reimbursements (Part 12)', () => {
     expect(payPart).toHaveBeenCalledWith('p-e', { creditId: 'c-s' });
     expect(await within(screen.getByRole('group', { name: 'Qzx Tech' })).findByText('reimbursed ✓')).toBeInTheDocument();
   });
+
+  it('takes only the amount typed from a larger credit, as from a salary', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    partCredits.mockResolvedValue([{ creditId: 'c-s', label: 'Qzx Tech', date: '2026-11-28', remaining: 80000, samePerson: true, suggested: false }]);
+    payPart.mockResolvedValue(reimbursable(employer({ paid: 600, left: 400 })));
+    show();
+    await press(await screen.findByRole('button', { name: 'Mark paid' }).then(() => 'Mark paid'));
+    const amount = await screen.findByRole('textbox', { name: 'Amount paid back' });
+    expect(amount).toHaveValue('1000');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '600');
+    await press(/Qzx Tech · 28 Nov/);
+
+    expect(payPart).toHaveBeenCalledWith('p-e', { creditId: 'c-s', amount: 600 });
+  });
+
+  it('pays nothing while the amount paid back is not a number above zero', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    partCredits.mockResolvedValue([{ creditId: 'c-s', label: 'Qzx Tech', date: '2026-11-28', remaining: 80000, samePerson: true, suggested: false }]);
+    show();
+    await press(await screen.findByRole('button', { name: 'Mark paid' }).then(() => 'Mark paid'));
+    const amount = await screen.findByRole('textbox', { name: 'Amount paid back' });
+    await userEvent.clear(amount);
+    expect(await screen.findByRole('button', { name: /Qzx Tech · 28 Nov/ })).toBeDisabled();
+  });
 });
 
 describe('SplitBillModal', () => {
