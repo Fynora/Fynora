@@ -1,6 +1,7 @@
 package com.finora.config;
 
 import com.finora.observability.UserRequestLoadInterceptor;
+import com.finora.people.SplitRepeatInterceptor;
 import com.finora.security.AdminUserDataReadAuditInterceptor;
 import com.finora.security.SuspendedAccountInterceptor;
 import com.finora.security.UserActivityInterceptor;
@@ -9,7 +10,8 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * MVC-level registrations: the admin read-audit interceptor and the user activity-day recorder.
+ * MVC-level registrations: the admin read-audit interceptor, the user activity-day recorder and the
+ * repeated-split pass.
  * See each one's own doc comment for why it is an interceptor rather than a call in each controller.
  */
 @Configuration
@@ -31,15 +33,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final AdminUserDataReadAuditInterceptor adminUserDataReadAuditInterceptor;
     private final UserActivityInterceptor userActivityInterceptor;
     private final UserRequestLoadInterceptor userRequestLoadInterceptor;
+    private final SplitRepeatInterceptor splitRepeatInterceptor;
 
     public WebMvcConfig(SuspendedAccountInterceptor suspendedAccountInterceptor,
                         AdminUserDataReadAuditInterceptor adminUserDataReadAuditInterceptor,
                         UserActivityInterceptor userActivityInterceptor,
-                        UserRequestLoadInterceptor userRequestLoadInterceptor) {
+                        UserRequestLoadInterceptor userRequestLoadInterceptor,
+                        SplitRepeatInterceptor splitRepeatInterceptor) {
         this.suspendedAccountInterceptor = suspendedAccountInterceptor;
         this.adminUserDataReadAuditInterceptor = adminUserDataReadAuditInterceptor;
         this.userActivityInterceptor = userActivityInterceptor;
         this.userRequestLoadInterceptor = userRequestLoadInterceptor;
+        this.splitRepeatInterceptor = splitRepeatInterceptor;
     }
 
     @Override
@@ -50,5 +55,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(userActivityInterceptor).addPathPatterns(USER_ACTIVITY_ROUTES);
         // Measures per-user request rates, refuses nothing (see UserRequestLoad).
         registry.addInterceptor(userRequestLoadInterceptor).addPathPatterns(USER_ACTIVITY_ROUTES);
+        // People Part 7c: the splits a repeat owes, made on the owner's own request (user-portal only).
+        registry.addInterceptor(splitRepeatInterceptor).addPathPatterns(USER_ACTIVITY_ROUTES);
     }
 }

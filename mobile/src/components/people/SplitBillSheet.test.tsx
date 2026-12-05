@@ -258,4 +258,52 @@ describe('SplitBillSheet', () => {
     expect(await screen.findByText('This is already marked as lent.')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
+
+  describe('Repeat every month (Part 7c)', () => {
+    const repeatSwitch = () => screen.getByLabelText('Repeat every month');
+
+    it('is not offered by an older server, and nothing about it is sent', async () => {
+      saveBillSplit.mockResolvedValue(splitWith([part({ amount: 500, counted: 500, left: 500 })], { mode: 'EQUAL' }));
+      show();
+      await addSomeone('Friend A');
+      expect(screen.queryByLabelText('Repeat every month')).toBeNull();
+      press('Save');
+      await waitFor(() => expect(saveBillSplit).toHaveBeenCalled());
+      expect(saveBillSplit.mock.calls[0][1]).not.toHaveProperty('repeat');
+    });
+
+    it('sends repeat when switched on, and says what it does', async () => {
+      billSplit.mockResolvedValue(notSplit({ repeats: false }));
+      saveBillSplit.mockResolvedValue(splitWith([part({ amount: 500, counted: 500, left: 500 })], { mode: 'EQUAL', repeats: true }));
+      show();
+      await addSomeone('Friend A');
+      fireEvent(repeatSwitch(), 'valueChange', true);
+      expect(screen.getByText('Later bills to the same payee, in the same category, are split this way too.')).toBeOnTheScreen();
+      press('Save');
+      await waitFor(() => expect(saveBillSplit).toHaveBeenCalledWith('b-1',
+        { mode: 'EQUAL', userParts: 1, parts: [{ personKey: 'vpa:friend.a' }], repeat: true }));
+      await waitFor(() => expect(repeatSwitch().props.value).toBe(true));
+    });
+
+    it('opens on for a repeating split, and switching it off says the splits made stay', async () => {
+      billSplit.mockResolvedValue(splitWith([part()], { repeats: true }));
+      saveBillSplit.mockResolvedValue(splitWith([part()], { repeats: false }));
+      show();
+      await findRow('Friend A');
+      expect(repeatSwitch().props.value).toBe(true);
+      fireEvent(repeatSwitch(), 'valueChange', false);
+      expect(screen.getByText('Save to stop repeating. Bills already split stay split.')).toBeOnTheScreen();
+      press('Save');
+      await waitFor(() => expect(saveBillSplit).toHaveBeenCalledWith('b-1',
+        { mode: 'AMOUNT', userParts: 1, parts: [{ partId: 'p-a', amount: 400 }], repeat: false }));
+    });
+
+    it('says undoing a repeating split leaves other months split', async () => {
+      billSplit.mockResolvedValue(splitWith([part()], { repeats: true }));
+      show();
+      await findRow('Friend A');
+      press('Undo split');
+      expect(screen.getByText(/Other months keep their splits, and later bills still repeat\./)).toBeOnTheScreen();
+    });
+  });
 });

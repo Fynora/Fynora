@@ -73,6 +73,24 @@ describe('WithPeopleCard', () => {
     expect(screen.getByText('+₹9,000')).toBeInTheDocument();
   });
 
+  it('lists the unpaid parts of a repeated split, late two weeks after the bill (Part 7c)', async () => {
+    vi.mocked(peopleApi.suggestions).mockResolvedValue({
+      items: [], expected: [],
+      expectedParts: [
+        { partId: 'p1', billId: 'b1', personKey: 'vpa:flatmate.a', label: 'Flatmate A', billLabel: 'Rent', left: 4500,
+          billDate: '2026-11-05', late: true },
+        { partId: 'p2', billId: 'b1', personKey: 'vpa:flatmate.b', label: 'Flatmate B', billLabel: null, left: 3000,
+          billDate: '2026-11-05', late: false },
+      ],
+    });
+    show(<WithPeopleCard />);
+    expect(await screen.findByText("Flatmate A's part of Rent")).toBeInTheDocument();
+    expect(screen.getByText('late, due since 5 Nov')).toBeInTheDocument();
+    expect(screen.getByText('+₹4,500')).toBeInTheDocument();
+    expect(screen.getByText("Flatmate B's part of a bill")).toBeInTheDocument();
+    expect(screen.getByText('due since 5 Nov')).toBeInTheDocument();
+  });
+
   it('shows nothing with nobody owing and nothing expected, or on a server without it', async () => {
     vi.mocked(peopleApi.list).mockRejectedValue(new Error('404'));
     show(<WithPeopleCard />);

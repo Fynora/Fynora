@@ -26,6 +26,8 @@ interface Props {
   onOpenPayment: (item: PeopleSuggestion) => void;
   /** After an answer is saved (the bill picker closes on it). */
   onAnswered?: () => void;
+  /** REPEAT_CHECK "Split it": the screen opens the bill's split. Without it, the row offers "Got it" only. */
+  onSplit?: (item: PeopleSuggestion) => void;
 }
 
 interface Chip {
@@ -66,7 +68,7 @@ function refusedByServer(err: unknown): boolean {
 }
 
 export function PeopleLookAtRow({
-  item, today, paidBackKindId, onAck, onPickBill, onAsk, onOpenPayment, onAnswered,
+  item, today, paidBackKindId, onAck, onPickBill, onAsk, onOpenPayment, onAnswered, onSplit,
 }: Props) {
   const c = useTheme();
   const queryClient = useQueryClient();
@@ -263,6 +265,18 @@ export function PeopleLookAtRow({
           write: (() => peopleApi.addSplitRule(txnId, item.relatedTxnId ?? '')),
         },
         gotIt('Just this one'),
+      ];
+      break;
+    case 'REPEAT_CHECK':
+      // People Part 7c: owed is what the repeated By amount parts add up to, amount the new bill. No owed:
+      // refused for another reason (a typed-in person with no name now), so no total is given.
+      icon = 'repeat';
+      line = `${item.category ?? 'Bill'} ${amount} to ${label}${item.date ? ` on ${dayMonth(item.date)}` : ''} wasn't split`
+        + (item.owed != null ? `: the parts you repeat add up to ${fmtCurrency(item.owed)}.` : ' the way you repeat it.');
+      question = 'Split it yourself?';
+      chips = [
+        ...(onSplit ? [{ text: 'Split it', primary: true, onPress: () => onSplit(item) }] : []),
+        gotIt(),
       ];
       break;
     case 'ALWAYS_PERSON':

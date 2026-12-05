@@ -37,6 +37,14 @@ public class PeopleController {
         this.splits = splits;
     }
 
+    /** Part 7c; setter-injected for the same reason. */
+    private SplitRepeatService repeats;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRepeats(SplitRepeatService repeats) {
+        this.repeats = repeats;
+    }
+
     public PeopleController(PeopleService people, CurrentUser currentUser) {
         this.people = people;
         this.currentUser = currentUser;
@@ -176,6 +184,8 @@ public class PeopleController {
     @PutMapping("/bills/{billId}/split")
     public ApiResponse<PeopleDtos.SplitDto> peopleSaveBillSplit(@PathVariable UUID billId,
                                                                @Valid @RequestBody PeopleDtos.SplitRequest request) {
+        // Part 7c: bills a repeat matches are split first, so stopping it still splits the ones already in.
+        if (repeats != null) repeats.apply(currentUser.id());
         return ApiResponse.ok(splits.save(currentUser.id(), billId, request));
     }
 

@@ -264,6 +264,30 @@ class ChangeStampControllerIT extends AbstractIntegrationTest {
         assertMovedOnly(afterLetGo, stampOf(user), "transactions");
     }
 
+    /** Part 7c: a repeat, its parts and a bill it could not split move only what the apps reload with People. */
+    @Test
+    void movesOnlyTransactionsWhenASplitRepeatChanges() {
+        Transaction bill = newTransaction("UPI/OWNER/3000");
+        UUID category = jdbc.queryForObject("INSERT INTO categories (user_id, name) VALUES (?, 'Stamp Rent') RETURNING id",
+                UUID.class, user.getId());
+        Map<String, String> before = stampOf(user);
+
+        UUID repeatId = jdbc.queryForObject("INSERT INTO split_repeats (user_id, source_bill_txn_id, bill_category_id, "
+                + "bill_payee_key, from_date, mode) VALUES (?, ?, ?, 'vpa:owner.x', current_date, 'EQUAL') RETURNING id",
+                UUID.class, user.getId(), bill.getId(), category);
+        Map<String, String> afterRepeat = stampOf(user);
+        assertMovedOnly(before, afterRepeat, "transactions");
+
+        jdbc.update("INSERT INTO split_repeat_parts (repeat_id, user_id, person_key, position, amount) "
+                + "VALUES (?, ?, 'vpa:friend.k', 0, 100)", repeatId, user.getId());
+        Map<String, String> afterPart = stampOf(user);
+        assertMovedOnly(afterRepeat, afterPart, "transactions");
+
+        jdbc.update("INSERT INTO split_repeat_bills (repeat_id, user_id, bill_txn_id, outcome) VALUES (?, ?, ?, 'DIDNT_FIT')",
+                repeatId, user.getId(), bill.getId());
+        assertMovedOnly(afterPart, stampOf(user), "transactions");
+    }
+
     @Test
     void movesOnlyAccountsWhenAnAccountIsEditedWithoutTheCountChanging() {
         Map<String, String> before = stampOf(user);

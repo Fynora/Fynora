@@ -36,6 +36,8 @@ class PayeeKeyReadersGuardTest {
             Map.entry("people/PeopleService.java", Side.MAPS),
             Map.entry("people/PeopleSuggestions.java", Side.MAPS),
             Map.entry("people/BillSplitService.java", Side.MAPS),
+            // People Part 7c: matches a bill through the joins, and saves each part under its main key.
+            Map.entry("people/SplitRepeatService.java", Side.MAPS),
             Map.entry("people/PersonNames.java", Side.MAPS),
             // People spec Part 5: a payment's person, through the joins and the "whose payment" answers.
             Map.entry("people/PersonKeys.java", Side.MAPS),
@@ -70,6 +72,8 @@ class PayeeKeyReadersGuardTest {
             Map.entry("entity/SenderInflowRule.java", Side.BANK_KEY),
             Map.entry("entity/SplitRule.java", Side.BANK_KEY),
             Map.entry("entity/SplitPart.java", Side.BANK_KEY),
+            Map.entry("entity/SplitRepeat.java", Side.BANK_KEY),
+            Map.entry("entity/SplitRepeatPart.java", Side.BANK_KEY),
             Map.entry("entity/UserCounterpartyAnswer.java", Side.BANK_KEY),
             Map.entry("entity/UserMerchantCategoryResolution.java", Side.BANK_KEY),
             Map.entry("repository/SenderInflowRuleRepository.java", Side.BANK_KEY),

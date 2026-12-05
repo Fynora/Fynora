@@ -48,17 +48,29 @@ public class PeopleData {
         }
     }
 
+    /** A bill a repeat looked at (V356): SPLIT, HAND, DIDNT_FIT or REFUSED. */
+    public record RepeatBillExport(UUID billTransactionId, String outcome, Instant createdAt) {}
+    /** One person's part of a repeat (V356). */
+    public record RepeatPartExport(String personKey, int position, BigDecimal amount, Integer parts) {}
+    /** "Repeat every month" on a split (V356, people spec Part 7c). */
+    public record RepeatExport(UUID sourceBillTransactionId, UUID billCategoryId, String billPayeeKey, String billMerchant,
+                               java.time.LocalDate fromDate, String mode, Integer userParts, Instant createdAt, Instant removedAt,
+                               List<RepeatPartExport> parts, List<RepeatBillExport> billsLookedAt) {
+        int rows() { return 1 + parts.size() + billsLookedAt.size(); }
+    }
     /** shared_payments.json. */
     public record PeopleExport(List<ShareExport> shares, List<SplitRuleExport> splitRules,
                                List<LoanEntryExport> loanEntries, List<PersonExport> people, String ownUpiId,
-                               List<JoinExport> joins, List<PaymentPersonExport> paymentPeople, List<SplitExport> splits) {
+                               List<JoinExport> joins, List<PaymentPersonExport> paymentPeople, List<SplitExport> splits,
+                               List<RepeatExport> repeats) {
         public static final PeopleExport EMPTY = new PeopleExport(List.of(), List.of(), List.of(), List.of(), null, List.of(),
-                List.of(), List.of());
+                List.of(), List.of(), List.of());
 
         /** The manifest's row count. */
         public int size() {
             return shares.size() + splitRules.size() + loanEntries.size() + people.size() + (ownUpiId == null ? 0 : 1)
-                    + joins.size() + paymentPeople.size() + splits.stream().mapToInt(SplitExport::rows).sum();
+                    + joins.size() + paymentPeople.size() + splits.stream().mapToInt(SplitExport::rows).sum()
+                    + repeats.stream().mapToInt(RepeatExport::rows).sum();
         }
     }
 
@@ -90,6 +102,19 @@ public class PeopleData {
         this.splitPayments = splitPayments;
     }
 
+    /** V356; setter-injected for the same reason. */
+    private com.finora.repository.SplitRepeatRepository repeats;
+    private com.finora.repository.SplitRepeatPartRepository repeatParts;
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRepeats(com.finora.repository.SplitRepeatRepository repeats, com.finora.repository.SplitRepeatPartRepository repeatParts,
+                    org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.repeats = repeats;
+        this.repeatParts = repeatParts;
+        this.jdbc = jdbc;
+    }
+
     public PeopleData(ShareLinkRepository shares, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
                             PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
                             com.finora.repository.PayeeJoinRepository joins) {
@@ -114,6 +139,11 @@ public class PeopleData {
             splitParts.deleteByUserId(userId);
             billSplits.deleteByUserId(userId);
         }
+        if (repeats != null) {
+            repeats.deleteBillsByUserId(userId);
+            repeatParts.deleteByUserId(userId);
+            repeats.deleteByUserId(userId);
+        }
     }
 
     public PeopleExport exportFor(UUID userId) {
@@ -134,7 +164,28 @@ public class PeopleData {
                                 j.getWhoType() == null ? null : j.getWhoType().name(), j.getCreatedAt())).toList(),
                 paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId).stream()
                         .map(p -> new PaymentPersonExport(p.getTxnId(), p.getPersonKey(), p.getCreatedAt())).toList(),
-                splitsOf(userId));
+                splitsOf(userId), repeatsOf(userId));
+    }
+
+    private List<RepeatExport> repeatsOf(UUID userId) {
+        if (repeats == null) return List.of();
+        java.util.Map<UUID, List<com.finora.entity.SplitRepeatPart>> partsByRepeat = new java.util.HashMap<>();
+        for (com.finora.entity.SplitRepeatPart p : repeatParts.findByUserId(userId)) {
+            partsByRepeat.computeIfAbsent(p.getRepeatId(), k -> new java.util.ArrayList<>()).add(p);
+        }
+        java.util.Map<UUID, List<RepeatBillExport>> billsByRepeat = new java.util.HashMap<>();
+        jdbc.query("SELECT repeat_id, bill_txn_id, outcome, created_at FROM split_repeat_bills WHERE user_id = ? ORDER BY created_at",
+                rs -> {
+                    billsByRepeat.computeIfAbsent(rs.getObject("repeat_id", UUID.class), k -> new java.util.ArrayList<>())
+                            .add(new RepeatBillExport(rs.getObject("bill_txn_id", UUID.class), rs.getString("outcome"),
+                                    rs.getObject("created_at", java.time.OffsetDateTime.class).toInstant()));
+                }, userId);
+        return repeats.findByUserId(userId).stream().map(r -> new RepeatExport(r.getSourceBillTxnId(), r.getBillCategoryId(),
+                r.getBillPayeeKey(), r.getBillMerchant(), r.getFromDate(), r.getMode().name(), r.getUserParts(), r.getCreatedAt(),
+                r.getRemovedAt(), partsByRepeat.getOrDefault(r.getId(), List.of()).stream()
+                        .sorted(java.util.Comparator.comparingInt(com.finora.entity.SplitRepeatPart::getPosition))
+                        .map(p -> new RepeatPartExport(p.getPersonKey(), p.getPosition(), p.getAmount(), p.getParts())).toList(),
+                billsByRepeat.getOrDefault(r.getId(), List.of()))).toList();
     }
 
     private List<SplitExport> splitsOf(UUID userId) {

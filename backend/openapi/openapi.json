@@ -17631,6 +17631,9 @@
                         },
                         "maxItems": 20,
                         "minItems": 1
+                    },
+                    "repeat": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -17769,6 +17772,9 @@
                     },
                     "cannotSplitReason": {
                         "type": "string"
+                    },
+                    "repeats": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -22969,7 +22975,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK"
                     },
                     "itemKey": {
                         "type": "string",
@@ -23050,7 +23056,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK"
                     },
                     "itemKey": {
                         "type": "string",
@@ -30425,6 +30431,38 @@
                     }
                 }
             },
+            "ExpectedPart": {
+                "type": "object",
+                "properties": {
+                    "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "billId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "billLabel": {
+                        "type": "string"
+                    },
+                    "left": {
+                        "type": "number"
+                    },
+                    "billDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "late": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "ExpectedShare": {
                 "type": "object",
                 "properties": {
@@ -30488,6 +30526,12 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/ExpectedShare"
+                        }
+                    },
+                    "expectedParts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExpectedPart"
                         }
                     }
                 }

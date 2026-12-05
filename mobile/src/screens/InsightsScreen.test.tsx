@@ -22,7 +22,7 @@ jest.mock('../api/endpoints', () => ({
   accountsApi: { list: jest.fn() },
   categoriesApi: { list: jest.fn() },
   usageApi: { recordView: jest.fn().mockResolvedValue(undefined) },
-  peopleApi: { suggestions: jest.fn(), list: jest.fn(), link: jest.fn(), addEntry: jest.fn(), settle: jest.fn(), preferences: jest.fn() },
+  peopleApi: { suggestions: jest.fn(), list: jest.fn(), link: jest.fn(), addEntry: jest.fn(), settle: jest.fn(), preferences: jest.fn(), billSplit: jest.fn() },
   inflowApi: { kinds: jest.fn(), setChoice: jest.fn() },
   transactionsApi: { search: jest.fn(), updateCategory: jest.fn() },
   onboardingApi: {
@@ -630,6 +630,28 @@ describe('money with people', () => {
     renderScreen();
     expect(await screen.findByText("Flatmate A's share")).toBeTruthy();
     expect(screen.getByText('late, usually around the 4th')).toBeTruthy();
+  });
+
+  it('shows unpaid parts of a repeated split under Coming up (Part 7c)', async () => {
+    people.suggestions.mockResolvedValue({
+      items: [], expected: [],
+      expectedParts: [{ partId: 'p1', billId: 'b1', personKey: 'vpa:flatmate.a', label: 'Flatmate A', billLabel: 'Rent', left: 1200, billDate: '2026-09-05', late: true }],
+    });
+    renderScreen();
+    expect(await screen.findByText("Flatmate A's part of Rent")).toBeTruthy();
+    expect(screen.getByText('late, due since 5 Sep')).toBeTruthy();
+  });
+
+  it('"Split it" on a repeat that did not fit opens that bill\'s split (Part 7c)', async () => {
+    people.billSplit.mockResolvedValue({ billId: 'b-2', billAmount: 1900, available: 1900, mode: null, userParts: null, yourShare: 1900, parts: [], canSplit: true, cannotSplitReason: null, repeats: false });
+    people.suggestions.mockResolvedValue({
+      items: [{ ...shareCheck, kind: 'REPEAT_CHECK', ackKey: 'b-2', txnId: 'b-2', label: 'Landlord A', amount: 1900, date: '2026-09-05', owed: 2000, bills: [] }],
+      expected: [],
+    });
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Split it' }));
+    await waitFor(() => expect(people.billSplit).toHaveBeenCalledWith('b-2'));
+    expect(await screen.findByLabelText('Repeat every month')).toBeTruthy();
   });
 
   it('works against a server without the people endpoints', async () => {

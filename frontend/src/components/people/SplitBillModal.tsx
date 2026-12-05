@@ -59,8 +59,11 @@ function status(p: SplitPart): string {
  * split it with. A split bill opens filled in; Save replaces its parts (a kept part keeps its
  * payments). Each saved part can be marked paid, by money that came in or in cash, or let go.
  */
+/** What the window needs of the bill: Insights opens it from a question, with no full transaction. */
+export type SplitBill = Pick<Transaction, 'id' | 'amount' | 'date' | 'description' | 'merchant'>;
+
 export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
-  transaction: Transaction;
+  transaction: SplitBill;
   onClose: () => void;
   /** "Money already received from someone? Link it": the older flow, which links a credit as a share. */
   onLinkIt: () => void;
@@ -74,6 +77,8 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
   const [mode, setMode] = useState<SplitMode>('EQUAL');
   const [userParts, setUserParts] = useState(1);
   const [rows, setRows] = useState<Row[]>([]);
+  // People Part 7c: "Repeat every month". An older server sends no repeats, and gets no switch.
+  const [repeat, setRepeat] = useState(false);
   // Changed since the split was loaded or saved: per-part actions wait for a save.
   const [edited, setEdited] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -94,6 +99,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
     setMode(data.mode ?? 'EQUAL');
     setUserParts(data.userParts ?? 1);
     setRows(rowsOf(data));
+    setRepeat(data.repeats ?? false);
   }
 
   async function write(call: () => Promise<BillSplit | void>, after?: () => void) {
@@ -182,6 +188,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       ...(mode === 'AMOUNT' ? { amount: typedAmount(r.amount) } : {}),
       ...(mode === 'PARTS' ? { parts: r.parts } : {}),
     })),
+    ...(data.repeats !== undefined ? { repeat } : {}),
   });
 
   const stepper = (label: string, value: number, min: number, set: (n: number) => void) => (
@@ -273,6 +280,23 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       </p>
       {edited && data.parts.length > 0 && <p className="text-xs text-muted">Save first to mark parts paid.</p>}
 
+      {data.repeats !== undefined && (
+        <div className="mt-3">
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={repeat} disabled={busy} onChange={(e) => {
+              const on = e.target.checked;
+              edit(() => setRepeat(on));
+            }} />
+            Repeat every month
+          </label>
+          {repeat ? (
+            <p className="text-xs text-muted">Later bills to the same payee, in the same category, are split this way too.</p>
+          ) : data.repeats && (
+            <p className="text-xs text-muted">Save to stop repeating. Bills already split stay split.</p>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2 mt-3">
         <Button size="sm" disabled={busy || !fits} onClick={() => void write(() => peopleApi.saveBillSplit(t.id, request()))}>Save</Button>
         {data.mode != null && !confirmingUndo && (
@@ -281,7 +305,10 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       </div>
       {confirmingUndo && (
         <div role="alertdialog" aria-label="Undo this split?" className="mt-2 rounded-lg border border-border p-3 space-y-2">
-          <p className="text-xs text-ink">Undo this split? Its parts, and any payments marked on them, are removed.</p>
+          <p className="text-xs text-ink">
+            Undo this split? Its parts, and any payments marked on them, are removed.
+            {data.repeats ? ' Other months keep their splits, and later bills still repeat.' : ''}
+          </p>
           <div className="flex gap-2">
             <Button size="sm" disabled={busy}
               onClick={() => void write(() => peopleApi.undoBillSplit(t.id), () => {
@@ -412,7 +439,7 @@ function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write 
 
 function Frame({ panelRef, t, busy, onClose, children }: {
   panelRef: React.RefObject<HTMLDivElement | null>;
-  t: Transaction;
+  t: SplitBill;
   busy: boolean;
   onClose: () => void;
   children: React.ReactNode;

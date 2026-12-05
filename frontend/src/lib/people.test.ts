@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { ExpectedShare } from '../api/endpoints';
-import { UPI_ID, dayMonth, daysBetween, expectedSharesIn, serverMessage, upiRequestUrl, withPeople } from './people';
+import type { ExpectedPart, ExpectedShare } from '../api/endpoints';
+import { UPI_ID, dayMonth, daysBetween, expectedPartsDue, expectedSharesIn, serverMessage, upiRequestUrl, withPeople } from './people';
 
 // Every name, id and amount here is invented.
 
@@ -83,5 +83,19 @@ describe('serverMessage', () => {
     expect(serverMessage(refused, 'Try again.')).toBe('Nothing is owed here.');
     expect(serverMessage(new Error('offline'), 'Try again.')).toBe('Try again.');
     expect(serverMessage({ response: { status: 500, data: {} } }, 'Try again.')).toBe('Try again.');
+  });
+});
+
+describe('expectedPartsDue', () => {
+  const due = (overrides: Partial<ExpectedPart> = {}): ExpectedPart => ({
+    partId: 'p1', billId: 'b1', personKey: 'vpa:flatmate.a', label: 'Flatmate A', billLabel: 'Rent', left: 4500,
+    billDate: '2026-11-05', late: false, ...overrides,
+  });
+
+  it('names whose part of which bill, and says late once the server does', () => {
+    expect(expectedPartsDue([due(), due({ partId: 'p2', late: true, billLabel: null })])).toEqual([
+      { key: 'p1', title: "Flatmate A's part of Rent", when: 'due since 5 Nov', amount: 4500, late: false },
+      { key: 'p2', title: "Flatmate A's part of a bill", when: 'late, due since 5 Nov', amount: 4500, late: true },
+    ]);
   });
 });

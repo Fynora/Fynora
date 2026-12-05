@@ -427,3 +427,40 @@ describe('PeopleLookAtRow: paying their part of a split bill? (Part 7b)', () => 
     expect(onAnswered).not.toHaveBeenCalled();
   });
 });
+
+describe('PeopleLookAtRow: a repeated split that did not fit (Part 7c)', () => {
+  const repeat = () => suggestion({
+    kind: 'REPEAT_CHECK', ackKey: 'b-2', txnId: 'b-2', label: 'Landlord A', amount: 1900,
+    date: '2026-12-05', category: 'Rent', owed: 2000,
+  });
+
+  it('says what the parts add up to, and "Split it" opens the split', () => {
+    const onSplit = jest.fn();
+    const handlers = { onAck: jest.fn(), onPickBill: jest.fn(), onAsk: jest.fn(), onOpenPayment: jest.fn(), onAnswered: jest.fn() };
+    const item = repeat();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PeopleLookAtRow item={item} today="2026-12-05" paidBackKindId="k-paid-back" onSplit={onSplit} {...handlers} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Rent ₹1,900 to Landlord A on 5 Dec wasn't split: the parts you repeat add up to ₹2,000.")).toBeTruthy();
+    expect(screen.getByText('Split it yourself?')).toBeTruthy();
+    press('Split it');
+    expect(onSplit).toHaveBeenCalledWith(item);
+    expect(handlers.onAck).not.toHaveBeenCalled();
+    expect(addEntry).not.toHaveBeenCalled();
+  });
+
+  it('refused for another reason: gives no total', () => {
+    show({ ...repeat(), owed: null });
+    expect(screen.getByText("Rent ₹1,900 to Landlord A on 5 Dec wasn't split the way you repeat it.")).toBeTruthy();
+    expect(screen.queryByText(/add up to/)).toBeNull();
+  });
+
+  it('without a split screen, offers "Got it" only', () => {
+    const { onAck } = show(repeat());
+    expect(screen.queryByRole('button', { name: 'Split it' })).toBeNull();
+    press('Got it: Landlord A');
+    expect(onAck).toHaveBeenCalledTimes(1);
+  });
+});

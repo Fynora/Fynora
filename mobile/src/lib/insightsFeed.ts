@@ -1,7 +1,8 @@
 import type {
-  AckKind, ChangedAmountItem, ExpectedShare, InsightsData, LookAtServerRow, PeopleSuggestion, PeopleSuggestionKind,
+  AckKind, ChangedAmountItem, ExpectedPart, ExpectedShare, InsightsData, LookAtServerRow, PeopleSuggestion, PeopleSuggestionKind,
   PersonBalance, RecurringItem, UnlinkedCardBills,
 } from '../api/endpoints';
+import { fromLocalDateString, withSep } from './format';
 
 /**
  * The Insights screen's rows, built from what the server already sends: what needs a look, what is
@@ -242,6 +243,23 @@ function ordinal(day: number): string {
 }
 
 /** "Coming up", money in: each split rule's usual share, around its usual day, marked late once past. */
+/** People Part 7c: unpaid parts of bills a repeated split made, in the same shape as the shares expected
+ *  in. Late once two weeks have passed since the bill (the server says which). */
+export function expectedPartsDue(parts: ExpectedPart[]): {
+  key: string; title: string; when: string; amount: number; late: boolean;
+}[] {
+  return parts.map((p) => {
+    const day = withSep(fromLocalDateString(p.billDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
+    return {
+      key: p.partId,
+      title: `${p.label}'s part of ${p.billLabel ?? 'a bill'}`,
+      when: p.late ? `late, due since ${day}` : `due since ${day}`,
+      amount: p.left,
+      late: p.late,
+    };
+  });
+}
+
 export function expectedSharesIn(expected: ExpectedShare[]): {
   key: string; title: string; when: string; amount: number; late: boolean;
 }[] {

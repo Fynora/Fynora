@@ -125,7 +125,7 @@ public class UserActivityInterceptor implements HandlerInterceptor {
 
     /** The authenticated user-portal account's id, or null for anonymous requests and admin-portal
      *  accounts. The principal's username is the user id (see CurrentUserDetailsService). */
-    private static UUID userPortalUserId() {
+    public static UUID userPortalUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof UserDetails principal)) {
             return null;

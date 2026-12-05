@@ -689,6 +689,42 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         }
     }
 
+    /** Part 7c: a repeat, its parts and the bills it looked at are the customer's data, exported and purged. */
+    @Test
+    void repeatsAreExportedAndPurged() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 3000, "vpa:owner.x", null);
+        UUID category = jdbc.queryForObject("INSERT INTO categories (user_id, name) VALUES (?, 'Repeat Rent') RETURNING id",
+                UUID.class, userId);
+        UUID repeatId = jdbc.queryForObject("INSERT INTO split_repeats (user_id, source_bill_txn_id, bill_category_id, "
+                + "bill_payee_key, from_date, mode) VALUES (?, ?, ?, 'vpa:owner.x', ?, 'EQUAL') RETURNING id",
+                UUID.class, userId, bill.getId(), category, bill.getTxnDate());
+        jdbc.update("INSERT INTO split_repeat_parts (repeat_id, user_id, person_key, position, amount) "
+                + "VALUES (?, ?, 'vpa:rahul.k', 0, 1500)", repeatId, userId);
+        jdbc.update("INSERT INTO split_repeat_bills (repeat_id, user_id, bill_txn_id, outcome) VALUES (?, ?, ?, 'SPLIT')",
+                repeatId, userId, bill.getId());
+
+        assertThat(peopleData.exportFor(userId).repeats()).singleElement().satisfies(r -> {
+            assertThat(r.sourceBillTransactionId()).isEqualTo(bill.getId());
+            assertThat(r.mode()).isEqualTo("EQUAL");
+            assertThat(r.billPayeeKey()).isEqualTo("vpa:owner.x");
+            assertThat(r.parts()).singleElement().satisfies(part -> {
+                assertThat(part.personKey()).isEqualTo("vpa:rahul.k");
+                assertThat(part.amount()).isEqualByComparingTo("1500");
+            });
+            assertThat(r.billsLookedAt()).singleElement().satisfies(b -> {
+                assertThat(b.billTransactionId()).isEqualTo(bill.getId());
+                assertThat(b.outcome()).isEqualTo("SPLIT");
+            });
+        });
+
+        transactions.executeWithoutResult(tx -> peopleData.deleteByUserId(userId));
+
+        for (String table : List.of("split_repeats", "split_repeat_parts", "split_repeat_bills")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE user_id = ?", Integer.class, userId))
+                    .as(table).isZero();
+        }
+    }
+
     /** Payee joins design, section 5: joins are the customer's data, exported and purged with People. */
     @Test
     void joinsAreExportedAndPurged() {

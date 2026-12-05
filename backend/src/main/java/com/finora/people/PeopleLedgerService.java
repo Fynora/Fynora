@@ -103,7 +103,9 @@ public class PeopleLedgerService {
         return forUser(userId, PayeeJoinReader.forUser(joinReader, userId));
     }
 
-    /** The ledger read with {@code joins} -- the user's own, or the ones a join would make (its preview). */
+    /** The ledger read with {@code joins} -- the user's own, or the ones a join would make (its preview).
+     *  Only reads: a repeated split (Part 7c) is made by the owner's own request, in
+     *  {@link SplitRepeatInterceptor}, never by a read an admin page or a system pass can reach. */
     @Transactional(readOnly = true)
     public PeopleLedger forUser(UUID userId, com.finora.util.PayeeJoins joins) {
         List<ShareLink> links = shareLinks.findByUserId(userId);

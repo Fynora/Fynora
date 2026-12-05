@@ -67,6 +67,14 @@ public class BillSplitService {
         this.audit = audit;
     }
 
+    /** Part 7c; setter-injected and lazy: SplitRepeatService saves its splits through this service. */
+    private SplitRepeatService repeats;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRepeats(@org.springframework.context.annotation.Lazy SplitRepeatService repeats) {
+        this.repeats = repeats;
+    }
+
     // ---- read ----
 
     /** The bill's split as it reads now; no parts for a bill not split. */
@@ -80,8 +88,9 @@ public class BillSplitService {
         BigDecimal yourShare = PeopleLedger.isBill(bill)
                 ? amount.subtract(ledger.sharedByBillId().getOrDefault(billId, BigDecimal.ZERO)).max(BigDecimal.ZERO) : amount;
         List<PeopleDtos.PartDto> partDtos = split == null ? List.of() : partDtos(userId, split, ledger);
+        boolean repeating = repeats != null && repeats.repeatOf(userId, billId, split).isPresent();
         return new PeopleDtos.SplitDto(billId, amount, available(userId, bill), split == null ? null : split.getMode().name(),
-                split == null ? null : split.getUserParts(), yourShare, partDtos, reason == null, reason);
+                split == null ? null : split.getUserParts(), yourShare, partDtos, reason == null, reason, repeating);
     }
 
     /** Money in that could have paid {@code partId}: plain credits near the bill with something left, none
@@ -242,6 +251,13 @@ public class BillSplitService {
         }
         audit.record(userId, "BILL_SPLIT_SAVED", "Transaction", billId,
                 Map.<String, Object>of("mode", req.mode().name(), "people", keys.size(), "edited", edited));
+        // Part 7c: "Repeat every month" on (later matching bills split the same way) or off (they stop; the
+        // splits it made stay). Null, from an older app, leaves it as it is.
+        if (repeats != null && req.repeat() != null) {
+            parts.flush();
+            if (req.repeat()) repeats.fromSplit(userId, bill, split);
+            else repeats.stop(userId, billId, split);
+        }
         return split(userId, billId);
     }
 
@@ -251,6 +267,8 @@ public class BillSplitService {
         people.oneWriteAtATime(userId);
         Transaction bill = people.owned(userId, billId);
         splits.findByUserIdAndBillTxnId(userId, bill.getId()).ifPresent(split -> {
+            // Part 7c: undo never stops a repeat, even on the bill it was set on (Sid, 2026-12-05): only the
+            // switch does. Later bills keep repeating; this bill is not split again (split_repeat_bills).
             List<SplitPart> list = parts.findBySplitIdOrderByPositionAsc(split.getId());
             payments.deleteAll(payments.findByPartIdIn(list.stream().map(SplitPart::getId).toList()));
             parts.deleteAll(list);

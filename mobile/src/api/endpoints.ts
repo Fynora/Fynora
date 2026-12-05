@@ -1336,7 +1336,7 @@ export const aiInsightsApi = {
   /** "To look at", in the order to show it. */
   lookAt: (month?: string) =>
     // `also`: the people kinds this build has a screen for, held back from an app that does not ask.
-    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK' } })
+    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK,REPEAT_CHECK' } })
       .then((r) => r.data),
   /** "Why?" on a running-high row, by the row's "Got it" kind and key. Idempotent per row. */
   why: (kind: AckKind, itemKey: string, month?: string) =>
@@ -1354,7 +1354,7 @@ export const aiInsightsApi = {
 export type PeopleSuggestionKind =
   | 'SHARE_CHECK' | 'LEFTOVER_CHECK' | 'PAYBACK_CHECK' | 'EVERY_MONTH' | 'ALWAYS_PERSON' | 'LENT_CHECK' | 'SETTLE'
   // Sent only because suggestions() asks for them (`also`): an app without a screen for a kind never gets it.
-  | 'REPAY_CHECK' | 'SETTLE_OWED' | 'PART_CHECK';
+  | 'REPAY_CHECK' | 'SETTLE_OWED' | 'PART_CHECK' | 'REPEAT_CHECK';
 export interface BillOption {
   billId: string;
   category: string | null;
@@ -1406,9 +1406,23 @@ export interface ExpectedShare {
   late: boolean;
   ruleId: string;
 }
+/** People Part 7c, for Coming up: a person's part of a bill a repeated split made, not paid yet. late: more
+ *  than two weeks after the bill. billLabel: the bill's category, else its payee. */
+export interface ExpectedPart {
+  partId: string;
+  billId: string;
+  personKey: string;
+  label: string;
+  billLabel: string | null;
+  left: number;
+  billDate: string;
+  late: boolean;
+}
 export interface PeopleSuggestions {
   items: PeopleSuggestion[];
   expected: ExpectedShare[];
+  /** An older server omits it. */
+  expectedParts?: ExpectedPart[];
 }
 /** Positive owedToUser: they owe the user; negative: the user owes them. */
 export interface PersonBalance {
@@ -1553,6 +1567,9 @@ export interface BillSplit {
   parts: SplitPart[];
   canSplit: boolean;
   cannotSplitReason: string | null;
+  /** People Part 7c: later matching bills are split the same way. An older server omits it: then the
+   *  sheet offers no "Repeat every month". */
+  repeats?: boolean;
 }
 /** One row sent on Save: an existing part (partId), one of the user's people (personKey), or someone
  *  new (newName). amount for By amount, parts for By parts. */
@@ -1567,6 +1584,8 @@ export interface SplitRequest {
   mode: SplitMode;
   userParts?: number;
   parts: SplitPartRequest[];
+  /** People Part 7c: true repeats this split on later matching bills, false stops that; left out, unchanged. */
+  repeat?: boolean;
 }
 /** Money in that could have paid a part; samePerson: it came from the part's own person. */
 export interface PartCredit {
@@ -1696,10 +1715,10 @@ export const peopleApi = {
   /** Everyone with an open balance, both directions. */
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
   /** The To look at rows about people, and the shares expected in for Coming up. */
-  // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED, PART_CHECK); the server holds them back
+  // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED, PART_CHECK, REPEAT_CHECK); the server holds them back
   // from an app that does not ask. Every caller shares the ['people', 'suggestions'] cache, so all ask alike.
   suggestions: () =>
-    api.get<PeopleSuggestions>('/people/suggestions', { params: { also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK' } }).then((r) => r.data),
+    api.get<PeopleSuggestions>('/people/suggestions', { params: { also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK,REPEAT_CHECK' } }).then((r) => r.data),
   /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
    *  server has no such endpoint (404): the row then falls back to its own rules. */
   /** Of these payments (at most 100), the ones a share link can still take, with what is left of each.
