@@ -42,7 +42,7 @@ public class PeopleData {
                                   List<SplitPaymentExport> payments) {}
     /** A bill split among people (V353, people spec Part 7). */
     public record SplitExport(UUID billTransactionId, String mode, Integer userParts, Instant createdAt,
-                              List<SplitPartExport> parts) {
+                              List<SplitPartExport> parts, boolean reimburse) {
         int rows() {
             return 1 + parts.size() + parts.stream().mapToInt(p -> p.payments().size()).sum();
         }
@@ -55,7 +55,7 @@ public class PeopleData {
     /** "Repeat every month" on a split (V356, people spec Part 7c). */
     public record RepeatExport(UUID sourceBillTransactionId, UUID billCategoryId, String billPayeeKey, String billMerchant,
                                java.time.LocalDate fromDate, String mode, Integer userParts, Instant createdAt, Instant removedAt,
-                               List<RepeatPartExport> parts, List<RepeatBillExport> billsLookedAt) {
+                               List<RepeatPartExport> parts, List<RepeatBillExport> billsLookedAt, boolean reimburse) {
         int rows() { return 1 + parts.size() + billsLookedAt.size(); }
     }
     /** shared_payments.json. */
@@ -185,7 +185,7 @@ public class PeopleData {
                 r.getRemovedAt(), partsByRepeat.getOrDefault(r.getId(), List.of()).stream()
                         .sorted(java.util.Comparator.comparingInt(com.finora.entity.SplitRepeatPart::getPosition))
                         .map(p -> new RepeatPartExport(p.getPersonKey(), p.getPosition(), p.getAmount(), p.getParts())).toList(),
-                billsByRepeat.getOrDefault(r.getId(), List.of()))).toList();
+                billsByRepeat.getOrDefault(r.getId(), List.of()), r.isReimburse())).toList();
     }
 
     private List<SplitExport> splitsOf(UUID userId) {
@@ -204,6 +204,6 @@ public class PeopleData {
                         .map(p -> new SplitPartExport(p.getPersonKey(), p.getPosition(), p.getAmount(), p.getParts(), p.getLetGoAt(),
                                 paysByPart.getOrDefault(p.getId(), List.of()).stream()
                                         .map(x -> new SplitPaymentExport(x.getCreditTxnId(), x.getAmount(), x.getCreatedAt())).toList()))
-                        .toList())).toList();
+                        .toList(), s.isReimburse())).toList();
     }
 }

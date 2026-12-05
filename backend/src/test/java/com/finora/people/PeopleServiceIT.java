@@ -689,6 +689,24 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         }
     }
 
+    /** Part 12: whether a split or a repeat is a reimbursement is exported with it. */
+    @Test
+    void aReimbursableSplitAndRepeatSayItInTheExport() {
+        Transaction bill = txn(Transaction.Type.EXPENSE, 2400, "vpa:cab.x", null);
+        UUID category = jdbc.queryForObject("INSERT INTO categories (user_id, name) VALUES (?, 'Reimb Travel') RETURNING id",
+                UUID.class, userId);
+        jdbc.update("INSERT INTO bill_splits (user_id, bill_txn_id, mode, user_parts, reimburse) VALUES (?, ?, 'PARTS', 0, TRUE)",
+                userId, bill.getId());
+        jdbc.update("INSERT INTO split_repeats (user_id, source_bill_txn_id, bill_category_id, bill_payee_key, from_date, mode, "
+                + "user_parts, reimburse) VALUES (?, ?, ?, 'vpa:cab.x', ?, 'PARTS', 0, TRUE)",
+                userId, bill.getId(), category, bill.getTxnDate());
+
+        assertThat(peopleData.exportFor(userId).splits()).singleElement()
+                .satisfies(s -> assertThat(s.reimburse()).isTrue());
+        assertThat(peopleData.exportFor(userId).repeats()).singleElement()
+                .satisfies(r -> assertThat(r.reimburse()).isTrue());
+    }
+
     /** Part 7c: a repeat, its parts and the bills it looked at are the customer's data, exported and purged. */
     @Test
     void repeatsAreExportedAndPurged() {
