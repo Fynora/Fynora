@@ -254,4 +254,48 @@ describe('SplitBillModal', () => {
     expect(await screen.findByText('This is already marked as lent.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
+
+  describe('Repeat every month (Part 7c)', () => {
+    it('is not offered by an older server, and nothing about it is sent', async () => {
+      saveBillSplit.mockResolvedValue(splitWith([part({ amount: 500, counted: 500, left: 500 })], { mode: 'EQUAL' }));
+      show();
+      await addSomeone('Friend A');
+      expect(screen.queryByRole('checkbox', { name: 'Repeat every month' })).not.toBeInTheDocument();
+      await press('Save');
+      expect(saveBillSplit.mock.calls[0][1]).not.toHaveProperty('repeat');
+    });
+
+    it('sends repeat when switched on, and says what it does', async () => {
+      billSplit.mockResolvedValue(notSplit({ repeats: false }));
+      saveBillSplit.mockResolvedValue(splitWith([part({ amount: 500, counted: 500, left: 500 })], { mode: 'EQUAL', repeats: true }));
+      show();
+      await addSomeone('Friend A');
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Repeat every month' }));
+      expect(screen.getByText('Later bills to the same payee, in the same category, are split this way too.')).toBeInTheDocument();
+      await press('Save');
+      expect(saveBillSplit).toHaveBeenCalledWith('b-1',
+        { mode: 'EQUAL', userParts: 1, parts: [{ personKey: 'vpa:friend.a' }], repeat: true });
+      expect(await screen.findByRole('checkbox', { name: 'Repeat every month' })).toBeChecked();
+    });
+
+    it('opens on for a repeating split, and switching it off says the splits made stay', async () => {
+      billSplit.mockResolvedValue(splitWith([part()], { repeats: true }));
+      saveBillSplit.mockResolvedValue(splitWith([part()], { repeats: false }));
+      show();
+      const box = await screen.findByRole('checkbox', { name: 'Repeat every month' });
+      expect(box).toBeChecked();
+      await userEvent.click(box);
+      expect(screen.getByText('Save to stop repeating. Bills already split stay split.')).toBeInTheDocument();
+      await press('Save');
+      expect(saveBillSplit).toHaveBeenCalledWith('b-1',
+        { mode: 'AMOUNT', userParts: 1, parts: [{ partId: 'p-a', amount: 400 }], repeat: false });
+    });
+
+    it('says undoing a repeating split leaves other months split', async () => {
+      billSplit.mockResolvedValue(splitWith([part()], { repeats: true }));
+      show();
+      await press(await screen.findByRole('button', { name: 'Undo split' }).then(() => 'Undo split'));
+      expect(screen.getByText(/Splits on other months stay\./)).toBeInTheDocument();
+    });
+  });
 });

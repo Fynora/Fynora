@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDownLeft, ChevronRight } from 'lucide-react';
 import { peopleApi, type PersonBalance } from '../../api/endpoints';
 import { FinoraCard, SectionHeader } from '../../design-system';
-import { expectedSharesIn, rupees, withPeople } from '../../lib/people';
+import { expectedPartsDue, expectedSharesIn, rupees, withPeople } from '../../lib/people';
 
 /** The person's page. The key is the server's payee key ("vpa:..."), so it is encoded in the path. */
 export function personPath(personKey: string): string {
@@ -14,13 +14,17 @@ export function personPath(personKey: string): string {
 /**
  * "With people" (spec §7): one balance per person, both directions, each a link to their page; and
  * the shares expected in from people with an every-month rule, marked late once past their usual
- * day. Family is never listed. Absent with nothing to show, or on a server without it.
+ * day, and the unpaid parts of bills a repeated split made (late two weeks after the bill). Family is never listed. Absent with nothing to show, or on a server without it.
  */
 export function WithPeopleCard() {
   const peopleQ = useQuery({ queryKey: ['people'], queryFn: () => peopleApi.list(), retry: false });
   const suggestionsQ = useQuery({ queryKey: ['people', 'suggestions'], queryFn: () => peopleApi.suggestions(), retry: false });
   const { owedToYou, youOwe } = useMemo(() => withPeople(peopleQ.data ?? []), [peopleQ.data]);
-  const expected = useMemo(() => expectedSharesIn(suggestionsQ.data?.expected ?? []), [suggestionsQ.data]);
+  // Shares from an every-month rule, then parts of repeated splits not paid yet (Part 7c).
+  const expected = useMemo(() => [
+    ...expectedSharesIn(suggestionsQ.data?.expected ?? []),
+    ...expectedPartsDue(suggestionsQ.data?.expectedParts ?? []),
+  ], [suggestionsQ.data]);
 
   if (owedToYou.length === 0 && youOwe.length === 0 && expected.length === 0) return null;
 

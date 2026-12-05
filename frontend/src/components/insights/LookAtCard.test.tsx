@@ -10,7 +10,7 @@ import { LookAtCard, UNDO_MS } from './LookAtCard';
 vi.mock('../../api/endpoints', () => ({
   recurringApi: { categorize: vi.fn() },
   categoriesApi: { list: vi.fn().mockResolvedValue([]), options: vi.fn(), create: vi.fn() },
-  peopleApi: { addEntry: vi.fn(), settle: vi.fn(), addSplitRule: vi.fn() },
+  peopleApi: { addEntry: vi.fn(), settle: vi.fn(), addSplitRule: vi.fn(), billSplit: vi.fn() },
   inflowApi: { kinds: vi.fn().mockResolvedValue([]), setChoice: vi.fn() },
   transactionsApi: {
     updateCategory: vi.fn(),
@@ -225,6 +225,24 @@ describe('LookAtCard people rows', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Paid for something' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/app/transactions?from=2026-08-03&to=2026-08-03');
     expect(onAck).toHaveBeenCalledWith({ kind: 'people', item: lentCheck });
+  });
+
+  it('"Split it" on a repeat that did not fit opens that bill\'s split, and closing it re-reads the page (Part 7c)', async () => {
+    vi.mocked(peopleApi.billSplit).mockResolvedValue({
+      billId: 'b-7', billAmount: 1500, available: 1500, mode: null, userParts: null, yourShare: 1500, parts: [],
+      canSplit: true, cannotSplitReason: null, repeats: false,
+    });
+    const repeatCheck: PeopleSuggestion = {
+      ...shareCheck, kind: 'REPEAT_CHECK', ackKey: 'b-7', txnId: 'b-7', personKey: '', label: 'Sample Owner', amount: 1500,
+      date: '2026-11-05', owed: 2000, bills: [],
+    };
+    const { onAnswered } = renderCard({ rows: [{ kind: 'people', item: repeatCheck }] });
+    await userEvent.click(screen.getByRole('button', { name: 'Split it' }));
+    expect(await screen.findByRole('dialog', { name: 'Split this bill' })).toBeInTheDocument();
+    expect(screen.getByText('Sample Owner · ₹1,500 · 5 Nov')).toBeInTheDocument();
+    expect(peopleApi.billSplit).toHaveBeenCalledWith('b-7');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onAnswered).toHaveBeenCalled();
   });
 
   it('tells the page after an answer is saved, so it re-reads its figures', async () => {

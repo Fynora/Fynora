@@ -1,4 +1,4 @@
-import type { ExpectedShare, PersonBalance } from '../api/endpoints';
+import type { ExpectedPart, ExpectedShare, PersonBalance } from '../api/endpoints';
 import { formatDate } from '../utils/date';
 
 /**
@@ -38,6 +38,20 @@ export function expectedSharesIn(expected: ExpectedShare[]): {
     when: e.late ? `late, usually around the ${ordinal(e.usualDay)}` : `around the ${ordinal(e.usualDay)}`,
     amount: e.usualAmount,
     late: e.late,
+  }));
+}
+
+/** People Part 7c: unpaid parts of bills a repeated split made, in the same shape as the shares expected
+ *  in. Late once two weeks have passed since the bill (the server says which). */
+export function expectedPartsDue(parts: ExpectedPart[]): {
+  key: string; title: string; when: string; amount: number; late: boolean;
+}[] {
+  return parts.map((p) => ({
+    key: p.partId,
+    title: `${p.label}'s part of ${p.billLabel ?? 'a bill'}`,
+    when: p.late ? `late, due since ${dayMonth(p.billDate)}` : `due since ${dayMonth(p.billDate)}`,
+    amount: p.left,
+    late: p.late,
   }));
 }
 

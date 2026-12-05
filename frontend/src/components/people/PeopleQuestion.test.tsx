@@ -414,3 +414,34 @@ describe('PeopleQuestion: paying their part of a split bill? (Part 7b)', () => {
     expect(onAnswered).not.toHaveBeenCalled();
   });
 });
+
+describe('PeopleQuestion: a repeated split that did not fit (Part 7c)', () => {
+  const item = () => suggestion({
+    kind: 'REPEAT_CHECK', ackKey: 'b-7', txnId: 'b-7', personKey: '', label: 'Sample Owner', amount: 1500,
+    date: '2026-11-05', category: 'Rent', owed: 2000, trackable: false,
+  });
+
+  it('says the parts were more than the bill and opens the split', async () => {
+    const onSplit = vi.fn();
+    const it7 = item();
+    const handlers = { onAck: vi.fn(), onPickBill: vi.fn(), onAsk: vi.fn(), onOpenPayment: vi.fn(), onAnswered: vi.fn() };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PeopleQuestion item={it7} today="2026-12-05" paidBackKindId={null} {...handlers} onSplit={onSplit} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Rent ₹1,500 to Sample Owner on 5 Nov wasn't split: the parts you repeat add up to ₹2,000."))
+      .toBeInTheDocument();
+    expect(screen.getByText('Split it yourself?')).toBeInTheDocument();
+    await press('Split it');
+    expect(onSplit).toHaveBeenCalledWith(it7);
+    await press('Got it: Sample Owner');
+    expect(handlers.onAck).toHaveBeenCalled();
+  });
+
+  it('offers only Got it where the page cannot open a split', () => {
+    show(item());
+    expect(screen.queryByRole('button', { name: 'Split it' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Got it: Sample Owner' })).toBeInTheDocument();
+  });
+});

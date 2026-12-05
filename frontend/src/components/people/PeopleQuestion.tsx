@@ -25,6 +25,8 @@ interface Props {
   onOpenPayment: (item: PeopleSuggestion) => void;
   /** After an answer is saved: the page re-reads what it shows. */
   onAnswered?: () => void;
+  /** REPEAT_CHECK "Split it": the page opens the bill's split. Without it, the row offers "Got it" only. */
+  onSplit?: (item: PeopleSuggestion) => void;
 }
 
 interface Choice {
@@ -54,7 +56,7 @@ function refusedByServer(err: unknown): boolean {
   return typeof code === 'string' && code.length > 0;
 }
 
-export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, onPickBill, onAsk, onOpenPayment, onAnswered }: Props) {
+export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, onPickBill, onAsk, onOpenPayment, onAnswered, onSplit }: Props) {
   const refreshFigures = useInvalidateMoneyFigures();
   const [busy, setBusy] = useState(false);
   // The guard itself: state only disables the buttons on the next render, too late for a double click.
@@ -238,6 +240,16 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       choices = [
         { text: 'Every month', primary: true, write: () => peopleApi.addSplitRule(txnId, item.relatedTxnId ?? '') },
         gotIt('Just this one'),
+      ];
+      break;
+    case 'REPEAT_CHECK':
+      // People Part 7c: owed is what the repeated parts add up to, amount the new bill.
+      Icon = Repeat;
+      line = `${item.category ?? 'Bill'} ${amount} to ${label}${on} wasn't split: the parts you repeat add up to ${rupees(item.owed ?? 0)}.`;
+      question = 'Split it yourself?';
+      choices = [
+        ...(onSplit ? [{ text: 'Split it', primary: true, onClick: () => onSplit(item) }] : []),
+        gotIt(),
       ];
       break;
     case 'ALWAYS_PERSON':

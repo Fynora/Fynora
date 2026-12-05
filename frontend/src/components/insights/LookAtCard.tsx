@@ -13,6 +13,7 @@ import { toLocalDateString } from '../../utils/date';
 import { useAskForMoney } from '../people/AskForMoney';
 import { BillPickerModal } from '../people/BillPickerModal';
 import { PeopleQuestion } from '../people/PeopleQuestion';
+import { SplitBillModal } from '../people/SplitBillModal';
 import { RecurringQuestion } from '../RecurringQuestion';
 
 /** How long a "Got it" waits before it is saved, so a slip can be undone (website spec, "Got it"). */
@@ -75,6 +76,8 @@ export function LookAtCard({ status, rows, month, firstMonth, onAck, onRetry, on
   const kindsQ = useQuery({ queryKey: ['inflow-kinds'], queryFn: () => inflowApi.kinds(), retry: false });
   const paidBackKindId = (kindsQ.data ?? []).find((k) => k.builtIn === 'PAID_BACK')?.id ?? null;
   const [picking, setPicking] = useState<PeopleSuggestion | null>(null);
+  // People Part 7c: a bill a repeated split could not split, opened to split by hand.
+  const [splitting, setSplitting] = useState<PeopleSuggestion | null>(null);
   const { ask, prompt } = useAskForMoney();
   const today = toLocalDateString(new Date());
 
@@ -175,6 +178,7 @@ export function LookAtCard({ status, rows, month, firstMonth, onAck, onRetry, on
               void navigate(`/app/transactions?from=${s.date}&to=${s.date}`);
             }}
             onAnswered={onAnswered}
+            onSplit={setSplitting}
           />
         );
       case 'new-recurring':
@@ -275,6 +279,20 @@ export function LookAtCard({ status, rows, month, firstMonth, onAck, onRetry, on
           credit={{ txnId: picking.txnId, label: picking.label, amount: picking.amount, date: picking.date ?? today }}
           options={picking.bills}
           onClose={() => { setPicking(null); onAnswered(); }}
+        />
+      )}
+      {splitting && splitting.txnId && (
+        <SplitBillModal
+          transaction={{ id: splitting.txnId, amount: splitting.amount, date: splitting.date ?? today,
+            description: splitting.label, merchant: splitting.label }}
+          onClose={() => { setSplitting(null); onAnswered(); }}
+          // "Link it" works from the payment itself: that day's transactions.
+          onLinkIt={() => {
+            const day = splitting.date ?? today;
+            setSplitting(null);
+            trackNavigation('transactions', 'contextual');
+            void navigate(`/app/transactions?from=${day}&to=${day}`);
+          }}
         />
       )}
     </FinoraCard>
