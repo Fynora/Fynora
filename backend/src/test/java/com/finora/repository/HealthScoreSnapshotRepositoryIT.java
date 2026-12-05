@@ -30,12 +30,12 @@ class HealthScoreSnapshotRepositoryIT extends AbstractIntegrationTest {
         UUID userId = persistUser();
 
         repository.upsertForMonth(userId, "2026-09", 51, "Fair", 0.0, 100.0, 2.0, 100.0, 100.0);
-        List<HealthScoreSnapshot> afterFirst = repository.findTop6ByUserIdOrderByYearMonthDesc(userId);
+        List<HealthScoreSnapshot> afterFirst = repository.findByUserIdOrderByYearMonthAsc(userId);
         assertThat(afterFirst).hasSize(1);
         assertThat(afterFirst.get(0).getOverallScore()).isEqualTo(51);
 
         repository.upsertForMonth(userId, "2026-09", 60, "Good", 20.0, 100.0, 10.0, 100.0, 100.0);
-        List<HealthScoreSnapshot> afterSecond = repository.findTop6ByUserIdOrderByYearMonthDesc(userId);
+        List<HealthScoreSnapshot> afterSecond = repository.findByUserIdOrderByYearMonthAsc(userId);
         assertThat(afterSecond).hasSize(1); // still one row -- updated, not duplicated
         assertThat(afterSecond.get(0).getOverallScore()).isEqualTo(60);
         assertThat(afterSecond.get(0).getLabel()).isEqualTo("Good");
@@ -49,11 +49,29 @@ class HealthScoreSnapshotRepositoryIT extends AbstractIntegrationTest {
         repository.upsertForMonth(userId, "2026-08", 45, "Fair", 5.0, 80.0, 5.0, 80.0, 80.0);
         repository.upsertForMonth(userId, "2026-09", 51, "Fair", 0.0, 100.0, 2.0, 100.0, 100.0);
 
-        List<HealthScoreSnapshot> all = repository.findTop6ByUserIdOrderByYearMonthDesc(userId);
+        List<HealthScoreSnapshot> all = repository.findByUserIdOrderByYearMonthAsc(userId);
         assertThat(all).extracting(HealthScoreSnapshot::getYearMonth)
-                .containsExactly("2026-09", "2026-08", "2026-07"); // newest first
+                .containsExactly("2026-07", "2026-08", "2026-09"); // oldest first
         assertThat(all).extracting(HealthScoreSnapshot::getOverallScore)
-                .containsExactly(51, 45, 40); // each month's own value, untouched by later upserts
+                .containsExactly(40, 45, 51); // each month's own value, untouched by later upserts
+    }
+
+    @Test
+    void windowQueryReturnsOnlyMonthsInsideTheRangeOldestFirst_acrossAYearBoundary() {
+        UUID userId = persistUser();
+        repository.upsertForMonth(userId, "2026-07", 30, "Fair", 30.0, 30.0, 30.0, 30.0, 30.0); // before
+        repository.upsertForMonth(userId, "2026-08", 35, "Fair", 35.0, 35.0, 35.0, 35.0, 35.0); // first month
+        repository.upsertForMonth(userId, "2026-12", 40, "Fair", 40.0, 40.0, 40.0, 40.0, 40.0);
+        repository.upsertForMonth(userId, "2027-01", 45, "Fair", 45.0, 45.0, 45.0, 45.0, 45.0); // last month
+        repository.upsertForMonth(userId, "2027-02", 50, "Fair", 50.0, 50.0, 50.0, 50.0, 50.0); // after
+        UUID otherUser = persistUser();
+        repository.upsertForMonth(otherUser, "2026-12", 99, "Excellent", 99.0, 99.0, 99.0, 99.0, 99.0);
+
+        List<HealthScoreSnapshot> window =
+                repository.findByUserIdAndYearMonthBetweenOrderByYearMonthAsc(userId, "2026-08", "2027-01");
+
+        assertThat(window).extracting(HealthScoreSnapshot::getYearMonth)
+                .containsExactly("2026-08", "2026-12", "2027-01");
     }
 
     @Test
@@ -84,7 +102,7 @@ class HealthScoreSnapshotRepositoryIT extends AbstractIntegrationTest {
 
         repository.upsertForMonth(userId, "2026-10", 56, "Fair", null, 100.0, 76.0, null, null);
 
-        HealthScoreSnapshot saved = repository.findTop6ByUserIdOrderByYearMonthDesc(userId).get(0);
+        HealthScoreSnapshot saved = repository.findByUserIdOrderByYearMonthAsc(userId).get(0);
         assertThat(saved.getSavingsRateScore()).isNull();
         assertThat(saved.getSpendConsistencyScore()).isNull();
         assertThat(saved.getCashFlowStabilityScore()).isNull();

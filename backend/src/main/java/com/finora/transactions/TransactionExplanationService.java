@@ -61,23 +61,23 @@ public class TransactionExplanationService {
             case USER_RULE -> ruleExplanation(t, "USER_RULE",
                     "Matched a rule you created.", confidence, reconciliation);
             case GLOBAL_RULE -> ruleExplanation(t, "GLOBAL_RULE",
-                    "Matched one of Finora's built-in rules.", confidence, reconciliation);
+                    "Matched one of Fynora's built-in rules.", confidence, reconciliation);
             // No merchant: a line that names nobody, filed as the person filed the same line before
             // (NarrationCategoryMemory). "That merchant" would name something the row does not have.
             case LEARNED_PATTERN -> filedByServiceTag(userId, t, confidence, reconciliation).orElseGet(() -> t.getMerchantId() == null
                     ? new TransactionExplanationDto(
                             "LEARNED_PATTERN",
                             "Categorized the way you categorized this same line before.",
-                            List.of("This line names no shop or person, so Finora remembers your choice for this exact line."),
+                            List.of("This line names no shop or person, so Fynora remembers your choice for this exact line."),
                             confidence, reconciliation)
                     : new TransactionExplanationDto(
                             "LEARNED_PATTERN",
                             "Categorized based on how you've categorized " + merchantPhrase(t) + " before.",
-                            List.of("Every time you confirm or correct a category, Finora remembers it for that merchant."),
+                            List.of("Every time you confirm or correct a category, Fynora remembers it for that merchant."),
                             confidence, reconciliation));
             case KEYWORD_MATCH -> new TransactionExplanationDto(
                     "KEYWORD_MATCH",
-                    "Matched a keyword Finora recognizes in the description.",
+                    "Matched a keyword Fynora recognizes in the description.",
                     List.of(), confidence, reconciliation);
             case STRUCTURAL_P2P -> new TransactionExplanationDto(
                     "STRUCTURAL_P2P",
@@ -95,7 +95,7 @@ public class TransactionExplanationService {
                     // the remaining signal.
                     List.of("No rule, learned pattern, or keyword matched — the description's "
                             + "structure was the signal.",
-                            "If this isn't right, correcting it teaches Finora for next time."),
+                            "If this isn't right, correcting it teaches Fynora for next time."),
                     confidence, reconciliation);
             case FILE_PROVIDED -> new TransactionExplanationDto(
                     "FILE_PROVIDED",
@@ -103,15 +103,15 @@ public class TransactionExplanationService {
                     List.of(), confidence, reconciliation);
             case SHARED_CORPUS -> new TransactionExplanationDto(
                     "SHARED_CORPUS",
-                    "Multiple other Finora users have independently categorized this merchant the same way.",
+                    "Multiple other Fynora users have independently categorized this merchant the same way.",
                     List.of("No rule, learned pattern, or keyword matched for you specifically.",
-                            "If this isn't right, correcting it teaches Finora for next time."),
+                            "If this isn't right, correcting it teaches Fynora for next time."),
                     confidence, reconciliation);
             case AI_FALLBACK -> new TransactionExplanationDto(
                     "AI_FALLBACK",
-                    "Fyn, Finora's AI assistant, suggested this category from the description.",
+                    "Fyn, Fynora's AI assistant, suggested this category from the description.",
                     List.of("No rule, learned pattern, keyword, or shared merchant history matched.",
-                            "If this isn't right, correcting it teaches Finora for next time."),
+                            "If this isn't right, correcting it teaches Fynora for next time."),
                     confidence, reconciliation);
             case MERCHANT_DEFAULT -> defaultExplanation(t, confidence, reconciliation);
         };
@@ -138,7 +138,9 @@ public class TransactionExplanationService {
         String category = rule.getActionType() == CategoryRule.ActionType.MARK_INVESTMENT
                 ? com.finora.service.CategorizationService.investmentCategoryName(rule)
                 : rule.getActionValue();
-        String summary = fallbackSummary + " " + condition + " → " + category + ".";
+        // The condition follows a full stop here, so it opens a new sentence: "Matched a rule you
+        // created. Description contains ...". In the evidence line it follows a colon and stays as is.
+        String summary = fallbackSummary + " " + sentenceStart(condition) + " → " + category + ".";
         return new TransactionExplanationDto(source, summary,
                 List.of("Rule condition: " + condition, "Assigns category: " + category),
                 confidence, reconciliation);
@@ -154,7 +156,7 @@ public class TransactionExplanationService {
         if (t.getSource() == Transaction.Source.GMAIL_IMPORT) {
             return new TransactionExplanationDto("MERCHANT_DEFAULT",
                     "Imported from a Gmail receipt (" + merchantPhrase(t)
-                            + "). Finora doesn't auto-detect a category for this merchant yet, so it defaulted to \""
+                            + "). Fynora doesn't auto-detect a category for this merchant yet, so it defaulted to \""
                             + categoryName + "\".",
                     List.of("No rule, learned pattern, or keyword matched this transaction."),
                     confidence, reconciliation);
@@ -305,6 +307,11 @@ public class TransactionExplanationService {
             }
         }
         return t.getMerchant() != null && !t.getMerchant().isBlank() ? "\"" + t.getMerchant() + "\"" : "this merchant";
+    }
+
+    /** Upper-cases the first letter: every {@link #fieldLabel} is plain lower-case English. */
+    private static String sentenceStart(String text) {
+        return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
     }
 
     private static String fieldLabel(CategoryRule.Field field) {

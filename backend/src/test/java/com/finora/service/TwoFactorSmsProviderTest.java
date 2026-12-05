@@ -6,6 +6,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestClient;
 
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,6 +36,24 @@ class TwoFactorSmsProviderTest {
         SmsProperties props = new SmsProperties();
         props.setApiKey("test-api-key");
         return props;
+    }
+
+    @Test
+    void alertMessage_namesFynoraAndSaysDebitedForAnExpense() {
+        assertThat(TwoFactorSmsProvider.alertMessage("Sample Cafe", new BigDecimal("250.00"), "EXPENSE"))
+                .isEqualTo("Fynora Alert: Rs.250.00 debited for Sample Cafe.");
+    }
+
+    @Test
+    void alertMessage_saysCreditedForAnythingElse() {
+        assertThat(TwoFactorSmsProvider.alertMessage("Sample Salary", new BigDecimal("1000"), "INCOME"))
+                .isEqualTo("Fynora Alert: Rs.1000 credited for Sample Salary.");
+    }
+
+    @Test
+    void alertMessage_readsTheTypeWhateverItsCase() {
+        assertThat(TwoFactorSmsProvider.alertMessage("Sample Shop", new BigDecimal("1000"), "expense"))
+                .isEqualTo("Fynora Alert: Rs.1000 debited for Sample Shop.");
     }
 
     @Test

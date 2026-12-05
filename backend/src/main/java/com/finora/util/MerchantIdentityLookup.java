@@ -50,7 +50,9 @@ public final class MerchantIdentityLookup {
      * nouns ("restaurant", "pharmacy", "grocery") are here too: they do indicate a business, but
      * they are not an identity, and {@code PersonToPersonTransferDetector.hasBusinessToken} already
      * covers them -- keeping them out of the entity set stops this class quietly becoming a second
-     * business-token vocabulary.
+     * business-token vocabulary. The one-word purchase purposes ("recharge", "metro", "fuel", ...)
+     * are not business tokens; the detector's NEVER_A_NAME_TRADE_TOKENS keeps them from reading as
+     * a person's name instead.
      */
     static final Set<String> NON_ENTITY_TERMS = Set.of(
             // purpose / mechanism

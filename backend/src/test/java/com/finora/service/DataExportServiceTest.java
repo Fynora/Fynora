@@ -1663,6 +1663,12 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         assertThat(includedNames).doesNotContain("manifest.json", "README.txt");
 
         assertThat(entries).containsKey("README.txt");
+        // The customer reads both files: they name the product by its current name, never the old one.
+        assertThat(new String(entries.get("README.txt"), java.nio.charset.StandardCharsets.UTF_8))
+                .startsWith("This is your data export from Fynora, generated on request.");
+        assertThat(new String(entries.get("manifest.json"), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("Every credit and debit to your Fynora wallet.")
+                .doesNotContain("Finora");
     }
 
     /** F-03 fix (security/privacy audit, 2026-09-18): fyn_chat_conversations.json/
@@ -1705,7 +1711,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
     }
 
     /** F-03 fix. health_score_history.json reads the FULL history via the export's own
-     *  findByUserIdOrderByYearMonthAsc, not the dashboard's findTop6ByUserIdOrderByYearMonthDesc --
+     *  findByUserIdOrderByYearMonthAsc, not the dashboard's six-month window --
      *  this export owes the user everything stored, not just what the Health Score card shows. */
     @Test
     void buildBundle_healthScoreHistory_readsFullHistoryNotJustTheDashboardsTopSix() {
@@ -1726,7 +1732,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         assertThat(dto.id()).isEqualTo(snapshotId);
         assertThat(dto.yearMonth()).isEqualTo("2026-06");
         assertThat(dto.overallScore()).isEqualTo(72);
-        verify(healthScoreSnapshotRepository, never()).findTop6ByUserIdOrderByYearMonthDesc(any());
+        verify(healthScoreSnapshotRepository, never()).findByUserIdAndYearMonthBetweenOrderByYearMonthAsc(any(), any(), any());
     }
 
     /** F-03 fix. financial_focus.json/onboarding_checklist.json -- onboarding preferences and

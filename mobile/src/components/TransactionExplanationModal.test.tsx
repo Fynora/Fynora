@@ -57,6 +57,21 @@ describe('TransactionExplanationModal (Phase 4)', () => {
     expect(transactions.explanation).not.toHaveBeenCalled();
   });
 
+  // The backend's exact wording for a built-in rule (TransactionExplanationService), shown as sent:
+  // the current brand, and the condition opening its own sentence with a capital.
+  it('shows a built-in rule\'s summary and evidence exactly as the server words them', async () => {
+    transactions.explanation.mockResolvedValue(explanation({
+      decisionSource: 'GLOBAL_RULE',
+      summary: 'Matched one of Fynora\'s built-in rules. Description contains "zomato" → Dining.',
+      evidence: ['Rule condition: description contains "zomato"', 'Assigns category: Dining'],
+    }));
+    renderModal('t-1', 'Dining');
+
+    expect(await screen.findByText('Matched one of Fynora\'s built-in rules. Description contains "zomato" → Dining.')).toBeTruthy();
+    expect(screen.getByText(/Rule condition: description contains "zomato"/)).toBeTruthy();
+    expect(screen.queryByText(/Finora/)).toBeNull();
+  });
+
   it('shows the row\'s own category as context, and the summary once loaded', async () => {
     transactions.explanation.mockResolvedValue(explanation());
 

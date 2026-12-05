@@ -216,7 +216,7 @@ public final class DataExportDto {
     }
 
     /** F-03. One monthly financial-health-score snapshot -- full history, not the dashboard's own
-     *  {@code findTop6ByUserIdOrderByYearMonthDesc} (this export owes the user everything stored
+     *  six-month {@code findByUserIdAndYearMonthBetweenOrderByYearMonthAsc} (this export owes the user everything stored
      *  about them, not just what the live Health Score card currently displays). */
     public record HealthScoreSnapshotExportDto(
             UUID id, String yearMonth, int overallScore, String label,

@@ -38,7 +38,7 @@ public class LayoutReviewAlertService {
 
     /** Plain-language explanation per reason code, so the email reads without the codebase open. */
     private static final Map<String, String> REASON_TEXT = Map.of(
-            "NEW_LAYOUT", "A statement layout Finora has not seen before",
+            "NEW_LAYOUT", "A statement layout Fynora has not seen before",
             "VERIFICATION_NOT_PASSED", "A verification check did not pass (warning or failure)",
             "BLANK_DESCRIPTIONS", "Most transactions staged with no description",
             "STAGING_FAILED", "The layout was recognised but staging failed",

@@ -64,7 +64,7 @@ public class AdminMfaService {
 
     private static final Logger log = LoggerFactory.getLogger(AdminMfaService.class);
 
-    private static final String ISSUER = "Finora Admin";
+    private static final String ISSUER = "Fynora Admin";
     private static final int RECOVERY_CODE_COUNT = 10;
     private static final int CHALLENGE_TTL_MINUTES = 5;
 

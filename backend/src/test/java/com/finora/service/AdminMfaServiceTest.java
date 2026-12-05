@@ -100,7 +100,7 @@ class AdminMfaServiceTest {
 
         EnrollResponse response = service.beginEnrollment(userId);
 
-        assertThat(response.provisioningUri()).startsWith("otpauth://totp/Finora%20Admin:admin%40example.com");
+        assertThat(response.provisioningUri()).startsWith("otpauth://totp/Fynora%20Admin:admin%40example.com");
         assertThat(response.provisioningUri()).contains("secret=" + response.secret());
         ArgumentCaptor<AdminTotpCredential> captor = ArgumentCaptor.forClass(AdminTotpCredential.class);
         verify(credentialRepository).save(captor.capture());
