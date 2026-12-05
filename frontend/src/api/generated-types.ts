@@ -4628,6 +4628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/payers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peoplePayers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/of-transaction/{txnId}": {
         parameters: {
             query?: never;
@@ -7569,6 +7585,7 @@ export interface components {
             userParts?: number;
             parts: components["schemas"]["PartRequest"][];
             repeat?: boolean;
+            reimburse?: boolean;
         };
         ApiResponseSplitDto: {
             success?: boolean;
@@ -7621,6 +7638,7 @@ export interface components {
             canSplit?: boolean;
             cannotSplitReason?: string;
             repeats?: boolean;
+            reimburse?: boolean;
         };
         UpdatePreferenceRequest: {
             /** @enum {string} */
@@ -12324,6 +12342,7 @@ export interface components {
             items?: components["schemas"]["Suggestion"][];
             expected?: components["schemas"]["ExpectedShare"][];
             expectedParts?: components["schemas"]["ExpectedPart"][];
+            waitingReimbursements?: components["schemas"]["WaitingReimbursement"][];
         };
         Suggestion: {
             kind?: string;
@@ -12342,6 +12361,17 @@ export interface components {
             owed?: number;
             trackable?: boolean;
             part?: components["schemas"]["PartOffer"];
+        };
+        WaitingReimbursement: {
+            /** Format: uuid */
+            partId?: string;
+            /** Format: uuid */
+            billId?: string;
+            employerLabel?: string;
+            billLabel?: string;
+            left?: number;
+            /** Format: date */
+            billDate?: string;
         };
         ApiResponseListPartCreditDto: {
             success?: boolean;
@@ -12449,6 +12479,24 @@ export interface components {
             willFile?: number;
             /** Format: int32 */
             keptAsSet?: number;
+        };
+        ApiResponseListPayerDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PayerDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PayerDto: {
+            personKey?: string;
+            label?: string;
+            /** Format: date */
+            latest?: string;
         };
         ApiResponseListLinkableDto: {
             success?: boolean;
@@ -25150,6 +25198,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseRelationshipPreviewDto"];
+                };
+            };
+        };
+    };
+    peoplePayers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPayerDto"];
                 };
             };
         };
