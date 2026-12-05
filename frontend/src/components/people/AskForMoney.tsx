@@ -5,6 +5,7 @@ import { peopleApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { Button, useDialogA11y } from '../../design-system';
 import { UPI_ID, rupees, serverMessage, upiRequestUrl } from '../../lib/people';
+import { askMessage } from '../../lib/personSummary';
 
 interface Ask {
   label: string;
@@ -27,7 +28,7 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
   const opening = useRef(false);
 
   async function hand(ownUpiId: string, who: Ask) {
-    setNotice(await handOver(upiRequestUrl(ownUpiId, fullName, who.owed), 'UPI request', who.label));
+    setNotice(await handOver(askMessage(upiRequestUrl(ownUpiId, fullName, who.owed), who.owed), 'UPI request', who.label));
   }
 
   async function ask(who: Ask) {
