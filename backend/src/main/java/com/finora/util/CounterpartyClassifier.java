@@ -142,8 +142,14 @@ public final class CounterpartyClassifier {
     //    GROCERY, GROCERIES. A payee line printed with no UPI id ("UPI-METRO CARD RECHARGE") read as a
     //    three-word name, was typed PERSON, and the People tab asked whether it was a loan; it now
     //    reads UNKNOWN. Measured on the corpus (1,965 rows): no type, person-check or name-masking
-    //    changes; on a synthetic demo statement one row PERSON -> UNKNOWN. No key changes. Bumped so
-    //    the backfill re-types stored rows.
+    //    changes; on a synthetic demo statement one row PERSON -> UNKNOWN. No key changes. Then, in
+    //    the same unreleased revision (2026-12-05), shops typed PERSON: four merchant id families
+    //    count as a merchant rail, a stall's or service's own words (TEA, JUICE, STUDIO, ...) are
+    //    never a name, and a payee cut at its layout's fixed width whose last fragment starts a trade
+    //    word is not read as a name. Measured on the corpus: 27 rows leave PERSON (8 -> BUSINESS,
+    //    19 -> UNKNOWN), every one a shop by its own words or id; no person's row changes; 10 shop
+    //    names (no person's) stop being masked before the model. No key changes. Bumped so the
+    //    backfill re-types stored rows.
     public static final short VERSION = 15;
 
     /**

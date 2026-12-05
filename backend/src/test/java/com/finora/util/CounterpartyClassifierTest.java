@@ -141,6 +141,66 @@ class CounterpartyClassifierTest {
     }
 
     @Test
+    void fourMoreMerchantIdFamiliesAreAMerchantRail_whateverNameTheBankPrints() {
+        // An owner's full name beside a merchant id: the id says who collects.
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-RAVI KUMAR-MAB.100000000001@AXISBANK-UTIB0000100-100000000001-PAYMENT")) // synthetic-ok
+                .isEqualTo(CounterpartyType.BUSINESS);
+        // The same id printed with no "@" after the payee.
+        assertThat(CounterpartyClassifier.classify("UPI/RAVI KUMAR/MAB.100000000001")) // synthetic-ok
+                .isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-RAVI KUMAR-OMBK.AAAA1111BBBB2222@MBK-PPIW0000001-100000000001-PAYMENT FROM PHONE")) // synthetic-ok
+                .isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-RAVI KUMAR-YESPAY.BIZSBIZ100001@YESBANKLTD-YESB0YESUPI-100000000001-PAYMENT FROM PHONE")) // synthetic-ok
+                .isEqualTo(CounterpartyType.BUSINESS);
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-RAVI KUMAR-FCBIZABCDEF@FREECHARGE-UTIB0000000-100000000001-PAYMENT FROM PHONE")) // synthetic-ok
+                .isEqualTo(CounterpartyType.BUSINESS);
+        // A person's own id that merely begins with the same letters is still a person's.
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-MABEL RAO-mabel.rao@okaxis-UTIB0000100-100000000001-PAYMENT")) // synthetic-ok
+                .isEqualTo(CounterpartyType.PERSON);
+    }
+
+    @Test
+    void aStallsOrAServicesWordIsNeverAName() {
+        assertThat(CounterpartyClassifier.classify("UPI/RAMU JUICE/100000000001/UPI")) // synthetic-ok
+                .isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI/GOLDEN CHINESE/100000000001/UPI")) // synthetic-ok
+                .isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-RAJU TEA")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-SHIV PANIPURI")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-PRIME RECURRING CHARGE")).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(CounterpartyClassifier.classify("UPI-NEHA HAIR STUDIO")).isEqualTo(CounterpartyType.UNKNOWN);
+        // In a remark beside a friend's name, the friend stays a person.
+        assertThat(CounterpartyClassifier.classify("UPI/SUNITA RAO/REF9/MORNING TEA")).isEqualTo(CounterpartyType.PERSON);
+    }
+
+    @Test
+    void aBusinessWordTheBankCutShortEndsANameOnlyAtTheBanksCutWidth() {
+        // The slash layout prints at most 15 characters of the payee, so a 15-character payee was cut
+        // and its last word is a fragment: "TRADE" of TRADERS.
+        assertThat(CounterpartyClassifier.classify("UPI/RAMESHWAR TRADE/100000000001/UPI")) // synthetic-ok
+                .isEqualTo(CounterpartyType.UNKNOWN);
+        // One character short of the width nothing was cut, so it is read as before.
+        assertThat(CounterpartyClassifier.classify("UPI/RAMESHWA TRADE/100000000001/UPI")) // synthetic-ok
+                .isEqualTo(CounterpartyType.PERSON);
+        // At the width, a fragment that is not the start of a business word is a cut name.
+        assertThat(CounterpartyClassifier.classify("UPI/RAMESHWAR KUMA/100000000001/UPI")) // synthetic-ok
+                .isEqualTo(CounterpartyType.PERSON);
+        // HDFC's layout prints at most 20 characters.
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-GOPALA KRISHNAN HOTE-sampleuser@okaxis-UTIB0000100-100000000001-UPI")) // synthetic-ok
+                .isEqualTo(CounterpartyType.UNKNOWN);
+        // Three letters is too short to tell a business word from a name ("MAN" of MANAGEMENT, or of a name).
+        assertThat(CounterpartyClassifier.classify(
+                "UPI-GOPALAKRISH ARUN MAN-sampleuser@okaxis-UTIB0000100-100000000001-UPI")) // synthetic-ok
+                .isEqualTo(CounterpartyType.PERSON);
+    }
+
+    @Test
     void aPurchaseWordInAPayersRemarkStillLeavesAFriendAPerson() {
         // The same words in a remark beside a person's name: the name's own segment is untouched.
         assertThat(CounterpartyClassifier.classify("UPI/SUNITA RAO/REF7/METRO RECHARGE")).isEqualTo(CounterpartyType.PERSON);
