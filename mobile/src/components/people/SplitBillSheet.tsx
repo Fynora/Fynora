@@ -52,9 +52,26 @@ function typedAmount(text: string): number {
 }
 
 function rowsOf(split: BillSplit): Row[] {
+  if (split.reimburse) return [];
   return split.parts.map((p) => ({
     key: p.partId, partId: p.partId, personKey: p.personKey, label: p.label, amount: amountText(p.amount), parts: p.parts ?? 1,
   }));
+}
+
+/** Who pays an office reimbursement back (Part 12): a saved part, someone who sent money before, or a name. */
+interface Employer {
+  partId?: string;
+  personKey?: string;
+  newName?: string;
+  label: string;
+}
+
+/** Where an office reimbursement stands (Part 12): the chip's words, and the sentence a screen reader says. */
+function reimbursementStatus(p: SplitPart): { chip: string; sentence: string } {
+  if (p.letGo) return { chip: 'not reimbursed', sentence: 'Marked not reimbursed.' };
+  if (p.left <= 0) return { chip: 'reimbursed ✓', sentence: `${p.label} has paid it back.` };
+  if (p.paid > 0) return { chip: `${exactRupees(p.left)} left`, sentence: `${exactRupees(p.left)} is still to be reimbursed.` };
+  return { chip: 'waiting', sentence: `Waiting for ${p.label} to pay it back.` };
 }
 
 /** Where a saved part stands: the chip's words, and the sentence a screen reader says. */
@@ -94,6 +111,13 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
   const [rows, setRows] = useState<Row[]>([]);
   // People Part 7c: "Repeat every month". An older server sends no repeats, and gets no switch.
   const [repeat, setRepeat] = useState(false);
+  // People Part 12: an office reimbursement instead of a split with friends. An older server sends no
+  // reimburse, and gets no Reimbursable tab.
+  const [reimbursing, setReimbursing] = useState(false);
+  const [employer, setEmployer] = useState<Employer | null>(null);
+  const [typingEmployer, setTypingEmployer] = useState<string | null>(null);
+  const [wholeBill, setWholeBill] = useState(true);
+  const [reimbursed, setReimbursed] = useState('');
   // Changed since the split was loaded or saved: per-part actions wait for a save.
   const [edited, setEdited] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -114,7 +138,17 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
     setUserParts(data.userParts ?? 1);
     setRows(rowsOf(data));
     setRepeat(data.repeats ?? false);
+    const own = data.reimburse ? data.parts[0] : undefined;
+    setReimbursing(!!data.reimburse);
+    setEmployer(own ? { partId: own.partId, personKey: own.personKey, label: own.label } : null);
+    setWholeBill(own ? data.mode === 'PARTS' : true);
+    setReimbursed(own && data.mode === 'AMOUNT' ? amountText(own.amount) : '');
+    setTypingEmployer(null);
   }
+  const offersReimbursable = data?.reimburse !== undefined;
+  const payersQ = useQuery({
+    queryKey: ['people', 'payers'], queryFn: () => peopleApi.payers(), enabled: offersReimbursable && reimbursing, retry: false,
+  });
 
   async function write(call: () => Promise<BillSplit | void>, done: string, after?: () => void) {
     if (inFlight.current) return;
@@ -184,10 +218,16 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
     const each = preview ? preview.each : amounts;
     const yours = preview ? preview.yours : fit.yours;
     const over = preview ? 0 : fit.over;
-    const fits = rows.length > 0 && rows.length <= MAX_PEOPLE && over === 0 && each.every((n) => !Number.isNaN(n) && n > 0);
+    const reimbursedAmount = wholeBill ? available : typedAmount(reimbursed);
+    const reimburseOver = Number.isNaN(reimbursedAmount) ? 0 : Math.max(0, Math.round((reimbursedAmount - available) * 100) / 100);
+    const fits = reimbursing
+      ? employer != null && !Number.isNaN(reimbursedAmount) && reimbursedAmount > 0 && reimburseOver === 0
+      : rows.length > 0 && rows.length <= MAX_PEOPLE && over === 0 && each.every((n) => !Number.isNaN(n) && n > 0);
+    const savedEmployer = data.reimburse ? data.parts[0] : undefined;
     const savedParts = new Map(data.parts.map((p) => [p.partId, p]));
 
     const switchMode = (next: SplitMode) => edit(() => {
+      setReimbursing(false);
       // By amount starts from what the sheet showed, so switching keeps the division.
       if (next === 'AMOUNT') setRows(rows.map((r, i) => ({ ...r, amount: Number.isNaN(each[i]) ? r.amount : amountText(each[i]) })));
       setMode(next);
@@ -203,7 +243,16 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         setAdding(false);
       });
     };
-    const request = (): SplitRequest => ({
+    const request = (): SplitRequest => {
+      if (!reimbursing) return friendsRequest();
+      const who = employer?.partId ? { partId: employer.partId }
+        : employer?.personKey ? { personKey: employer.personKey } : { newName: employer?.newName };
+      const repeatField = data.repeats !== undefined ? { repeat } : {};
+      return wholeBill
+        ? { mode: 'PARTS', userParts: 0, parts: [{ ...who, parts: 1 }], reimburse: true, ...repeatField }
+        : { mode: 'AMOUNT', parts: [{ ...who, amount: reimbursedAmount }], reimburse: true, ...repeatField };
+    };
+    const friendsRequest = (): SplitRequest => ({
       mode,
       userParts: mode === 'PARTS' ? userParts : 1,
       parts: rows.map((r) => ({
@@ -212,6 +261,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         ...(mode === 'PARTS' ? { parts: r.parts } : {}),
       })),
       ...(data.repeats !== undefined ? { repeat } : {}),
+      ...(offersReimbursable ? { reimburse: false } : {}),
     });
     const stepper = (label: string, value: number, min: number, set: (n: number) => void) => (
       <View style={styles.stepper}>
@@ -238,7 +288,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         ) : null}
         <View style={styles.tabs} accessibilityRole="tablist">
           {MODES.map((m) => {
-            const active = mode === m.mode;
+            const active = !reimbursing && mode === m.mode;
             return (
               <Pressable key={m.mode} onPress={() => !active && switchMode(m.mode)} disabled={busy}
                 accessibilityRole="tab" accessibilityLabel={m.label} accessibilityState={{ selected: active, disabled: busy }}
@@ -247,7 +297,106 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
               </Pressable>
             );
           })}
+          {offersReimbursable ? (
+            <Pressable onPress={() => !reimbursing && edit(() => setReimbursing(true))} disabled={busy}
+              accessibilityRole="tab" accessibilityLabel="Reimbursable" accessibilityState={{ selected: reimbursing, disabled: busy }}
+              style={[styles.tab, { borderColor: c.border }, reimbursing && { backgroundColor: c.primary, borderColor: c.primary }]}>
+              <Text style={[typography.labelS, { color: reimbursing ? c.onPrimary : c.ink }]}>Reimbursable</Text>
+            </Pressable>
+          ) : null}
         </View>
+
+        {reimbursing ? (
+          <View style={styles.reimburse}>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>Who pays you back?</Text>
+            {employer ? (
+              <View testID={`split-row-${employer.label}`}>
+                <View style={styles.row}>
+                  <View style={styles.rowName}>
+                    <Text style={[typography.bodyM, { color: c.ink }]} numberOfLines={1}>{employer.label}</Text>
+                    {savedEmployer && employer.partId === savedEmployer.partId ? (() => {
+                      const where = reimbursementStatus(savedEmployer);
+                      return <Text accessibilityLabel={where.sentence} style={[typography.bodyS, { color: c.mutedInk }]}>{where.chip}</Text>;
+                    })() : null}
+                  </View>
+                  {link('Change', () => edit(() => setEmployer(null)), `Change who pays you back, now ${employer.label}`)}
+                </View>
+                {savedEmployer && employer.partId === savedEmployer.partId && !edited ? (
+                  <PartActions part={savedEmployer} reimbursement busy={busy} paying={paying === savedEmployer.partId}
+                    cash={paying === savedEmployer.partId ? cash : null}
+                    link={link}
+                    onPay={() => { setPaying(savedEmployer.partId); setCash(null); setFailed(null); }}
+                    onCash={setCash}
+                    onCancel={() => { setPaying(null); setCash(null); }}
+                    write={(call, done) => void write(call, done)} />
+                ) : null}
+              </View>
+            ) : typingEmployer !== null ? (
+              <View style={styles.row}>
+                <TextInput
+                  accessibilityLabel="Who pays you back"
+                  value={typingEmployer}
+                  maxLength={60}
+                  editable={!busy}
+                  autoFocus
+                  onChangeText={setTypingEmployer}
+                  style={[styles.amountInput, styles.flex, { backgroundColor: c.inputBg, borderColor: c.border, color: c.ink, textAlign: 'left' }]}
+                />
+                <Button label="Use this name" disabled={busy || !typingEmployer.trim()}
+                  onPress={() => {
+                    const name = typingEmployer.trim();
+                    if (name) edit(() => { setEmployer({ newName: name, label: name }); setTypingEmployer(null); });
+                  }} />
+              </View>
+            ) : (
+              <View>
+                {payersQ.isLoading ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text> : null}
+                {(payersQ.data ?? []).map((p) => {
+                  const words = p.latest ? `${p.label} · last sent ${dayMonth(p.latest)}` : p.label;
+                  return (
+                    <Pressable key={p.personKey} onPress={() => edit(() => setEmployer({ personKey: p.personKey, label: p.label }))}
+                      disabled={busy} accessibilityRole="button"
+                      accessibilityLabel={p.latest ? `${p.label}, last sent ${dayMonth(p.latest)}` : p.label}
+                      style={[styles.credit, styles.payer, { borderColor: c.border }, busy && styles.disabled]}>
+                      <Text style={[typography.bodyM, { color: c.ink }]} numberOfLines={1}>{words}</Text>
+                    </Pressable>
+                  );
+                })}
+                <View style={styles.row}>{link('Someone else', () => { setFailed(null); setTypingEmployer(''); })}</View>
+              </View>
+            )}
+            <View accessibilityRole="radiogroup" accessibilityLabel="How much is paid back">
+              {[{ whole: true, label: 'The whole bill' }, { whole: false, label: 'Part of it' }].map((o) => {
+                const on = wholeBill === o.whole;
+                return (
+                  <Pressable key={o.label} onPress={() => !on && edit(() => setWholeBill(o.whole))} disabled={busy}
+                    accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: on, disabled: busy }}
+                    style={[styles.row, busy && styles.disabled]}>
+                    <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? c.primary : c.mutedInk} />
+                    <Text style={[typography.bodyM, { color: c.ink }]}>{o.label}</Text>
+                  </Pressable>
+                );
+              })}
+              {!wholeBill ? (
+                <TextInput
+                  accessibilityLabel="Amount reimbursed"
+                  keyboardType="decimal-pad"
+                  value={reimbursed}
+                  editable={!busy}
+                  onChangeText={(text) => edit(() => setReimbursed(text))}
+                  style={[styles.amountInput, styles.reimbursedInput, { backgroundColor: c.inputBg, borderColor: c.border, color: c.ink }]}
+                />
+              ) : null}
+            </View>
+            <Text style={[typography.numberS, styles.total, { color: reimburseOver > 0 ? c.dangerInk : c.ink }]}>
+              {reimburseOver > 0 ? `${exactRupees(reimburseOver)} over`
+                : `Your share ${exactRupees(Number.isNaN(reimbursedAmount) ? available : available - reimbursedAmount)}`}
+            </Text>
+            {edited && savedEmployer ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Save first to mark it paid.</Text>
+            ) : null}
+          </View>
+        ) : (<>
 
         <View testID="split-row-You" style={styles.row}>
           <Text style={[typography.bodyM, styles.rowName, { color: c.ink }]}>You</Text>
@@ -312,6 +461,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         {edited && data.parts.length > 0 ? (
           <Text style={[typography.bodyS, { color: c.mutedInk }]}>Save first to mark parts paid.</Text>
         ) : null}
+        </>)}
 
         {data.repeats !== undefined ? (
           <View style={styles.repeat}>
@@ -327,7 +477,10 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
               />
             </View>
             {repeat ? (
-              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Later bills to the same payee, in the same category, are split this way too.</Text>
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+                {reimbursing ? 'Later bills to the same payee, in the same category, are marked reimbursable too.'
+                  : 'Later bills to the same payee, in the same category, are split this way too.'}
+              </Text>
             ) : data.repeats ? (
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>Save to stop repeating. Bills already split stay split.</Text>
             ) : null}
@@ -337,13 +490,14 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         <View style={styles.actions}>
           <Button label="Save" disabled={busy || !fits} onPress={() => void write(() => peopleApi.saveBillSplit(t.id, request()), 'Split saved.')} />
           {data.mode != null && !confirmingUndo ? (
-            <Button label="Undo split" variant="secondary" disabled={busy} onPress={() => setConfirmingUndo(true)} />
+            <Button label={data.reimburse ? 'Undo' : 'Undo split'} variant="secondary" disabled={busy} onPress={() => setConfirmingUndo(true)} />
           ) : null}
         </View>
         {confirmingUndo ? (
           <View style={[styles.confirm, { borderColor: c.border }]}>
             <Text style={[typography.bodyS, { color: c.ink }]}>
-              {`Undo this split? Its parts, and any payments marked on them, are removed.${data.repeats ? ' Other months keep their splits, and later bills still repeat.' : ''}`}
+              {`${data.reimburse ? 'Undo this? It is no longer reimbursable, and any payment marked on it is removed.'
+                : 'Undo this split? Its parts, and any payments marked on them, are removed.'}${data.repeats ? ' Other months keep their splits, and later bills still repeat.' : ''}`}
             </Text>
             <Button label="Yes, undo it" disabled={busy}
               onPress={() => void write(() => peopleApi.undoBillSplit(t.id), 'Split undone.', () => {
@@ -354,10 +508,12 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
           </View>
         ) : null}
 
-        <View style={styles.linkLine}>
-          <Text style={[typography.bodyS, { color: c.mutedInk }]}>Money already received from someone?</Text>
-          {link('Link it', onLinkIt)}
-        </View>
+        {!reimbursing ? (
+          <View style={styles.linkLine}>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>Money already received from someone?</Text>
+            {link('Link it', onLinkIt)}
+          </View>
+        ) : null}
       </>
     );
   }
@@ -394,9 +550,11 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
   );
 }
 
-/** A saved part's payments (each with Undo), and Mark paid / Let go, or Undo let go. */
-function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, write }: {
+/** A saved part's payments (each with Undo), and Mark paid / Let go, or Undo let go. An office reimbursement
+ *  (Part 12) says Not reimbursed, and asks first; its payout can take only part of a credit, as of a salary. */
+function PartActions({ part, reimbursement = false, busy, paying, cash, link, onPay, onCash, onCancel, write }: {
   part: SplitPart;
+  reimbursement?: boolean;
   busy: boolean;
   paying: boolean;
   /** The cash amount being typed, or null when the credit list shows. */
@@ -416,6 +574,13 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
   });
   const cashAmount = cash === null ? NaN : typedAmount(cash);
   const credits = creditsQ.data ?? [];
+  const [confirmingNo, setConfirmingNo] = useState(false);
+  const [payBack, setPayBack] = useState(() => amountText(part.left));
+  const payBackAmount = typedAmount(payBack);
+  const payBackOk = !Number.isNaN(payBackAmount) && payBackAmount > 0;
+  const creditPayment = (creditId: string) => (reimbursement && payBackAmount !== part.left
+    ? { creditId, amount: payBackAmount } : { creditId });
+  const creditsOff = busy || (reimbursement && !payBackOk);
   return (
     <View style={styles.partActions}>
       {part.payments.map((p) => {
@@ -445,16 +610,46 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
         </Text>
       )}
       {part.letGo ? (
-        <View style={styles.row}>{link('Undo let go', () => write(() => peopleApi.undoLetPartGo(part.partId), 'Let go undone.'))}</View>
+        <View style={styles.row}>
+          {reimbursement
+            ? link('Undo not reimbursed', () => write(() => peopleApi.undoLetPartGo(part.partId), 'Reimbursable again.'))
+            : link('Undo let go', () => write(() => peopleApi.undoLetPartGo(part.partId), 'Let go undone.'))}
+        </View>
+      ) : confirmingNo ? (
+        <View style={[styles.confirm, { borderColor: c.border }]}>
+          <Text style={[typography.bodyS, { color: c.ink }]}>
+            {`${exactRupees(part.left)} goes back into your spending, in this bill's own category.`}
+          </Text>
+          <Button label="Yes, not reimbursed" disabled={busy}
+            onPress={() => { setConfirmingNo(false); write(() => peopleApi.letPartGo(part.partId), 'Marked not reimbursed.'); }} />
+          <Button label="Cancel" variant="secondary" disabled={busy} onPress={() => setConfirmingNo(false)} />
+        </View>
       ) : part.left > 0 && !paying ? (
         <View style={styles.row}>
           {link('Mark paid', onPay)}
-          {link('Let go', () => write(() => peopleApi.letPartGo(part.partId), 'Let go.'))}
+          {reimbursement
+            ? link('Not reimbursed', () => setConfirmingNo(true))
+            : link('Let go', () => write(() => peopleApi.letPartGo(part.partId), 'Let go.'))}
         </View>
       ) : null}
       {paying && cash === null ? (
         <View style={[styles.confirm, { borderColor: c.border }]}>
-          <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`Which money paid ${part.label}'s part?`}</Text>
+          <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+            {reimbursement ? 'Which money paid this back?' : `Which money paid ${part.label}'s part?`}
+          </Text>
+          {reimbursement ? (
+            <View style={styles.row}>
+              <Text style={[typography.bodyS, styles.rowName, { color: c.mutedInk }]}>Amount paid back</Text>
+              <TextInput
+                accessibilityLabel="Amount paid back"
+                keyboardType="decimal-pad"
+                value={payBack}
+                editable={!busy}
+                onChangeText={setPayBack}
+                style={[styles.amountInput, { backgroundColor: c.inputBg, borderColor: c.border, color: c.ink }]}
+              />
+            </View>
+          ) : null}
           {creditsQ.isLoading ? (
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text>
           ) : creditsQ.isError && !creditsQ.data ? (
@@ -467,9 +662,10 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
               // People Part 7b: the money the Insights question would offer for this part, listed first.
               const spoken = cr.suggested ? `${words}, suggested` : words;
               return (
-                <Pressable key={cr.creditId} onPress={() => write(() => peopleApi.payPart(part.partId, { creditId: cr.creditId }), 'Marked paid.')}
-                  disabled={busy} accessibilityRole="button" accessibilityLabel={spoken}
-                  style={[styles.credit, { borderColor: c.border }, busy && styles.disabled]}>
+                <Pressable key={cr.creditId} onPress={() => write(() => peopleApi.payPart(part.partId, creditPayment(cr.creditId)), 'Marked paid.')}
+                  disabled={creditsOff} accessibilityRole="button" accessibilityLabel={spoken}
+                  accessibilityState={{ disabled: creditsOff }}
+                  style={[styles.credit, { borderColor: c.border }, creditsOff && styles.disabled]}>
                   <Text style={[typography.bodyM, { color: c.ink }]}>{words}</Text>
                   {cr.suggested ? <Text style={[typography.bodyS, { color: c.primary, fontWeight: '600' }]}>Suggested</Text> : null}
                 </Pressable>
@@ -503,6 +699,9 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
 
 const styles = StyleSheet.create({
   repeat: { marginTop: spacing.sm, gap: spacing.xs },
+  reimburse: { gap: spacing.xs },
+  payer: { marginTop: spacing.xs },
+  reimbursedInput: { alignSelf: 'flex-start', marginLeft: 28 },
   repeatRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   repeatLabel: { flex: 1 },
   flex: { flex: 1 },

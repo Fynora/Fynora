@@ -10,6 +10,7 @@ jest.mock('../../api/endpoints', () => ({
   peopleApi: {
     billSplit: jest.fn(), saveBillSplit: jest.fn(), undoBillSplit: jest.fn(), splitCandidates: jest.fn(),
     partCredits: jest.fn(), payPart: jest.fn(), unpayPart: jest.fn(), letPartGo: jest.fn(), undoLetPartGo: jest.fn(),
+    payers: jest.fn(),
   },
 }));
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
@@ -23,6 +24,7 @@ const partCredits = peopleApi.partCredits as jest.Mock;
 const payPart = peopleApi.payPart as jest.Mock;
 const unpayPart = peopleApi.unpayPart as jest.Mock;
 const letPartGo = peopleApi.letPartGo as jest.Mock;
+const payers = peopleApi.payers as jest.Mock;
 const refreshed = invalidateFinancialData as jest.Mock;
 
 const bill = {
@@ -79,7 +81,142 @@ beforeEach(() => {
   payPart.mockReset();
   unpayPart.mockReset();
   letPartGo.mockReset();
+  payers.mockReset().mockResolvedValue([
+    { personKey: 'name:qzx tech', label: 'Qzx Tech', latest: '2026-11-28' },
+    { personKey: 'vpa:friend.a', label: 'Friend A', latest: '2026-11-01' },
+  ]);
   refreshed.mockReset();
+});
+
+describe('SplitBillSheet, office reimbursements (Part 12)', () => {
+  const employer = (overrides: Partial<SplitPart> = {}) =>
+    part({ partId: 'p-e', personKey: 'name:qzx tech', label: 'Qzx Tech', amount: 1000, parts: 1, counted: 1000, left: 1000, ...overrides });
+  const reimbursable = (p: SplitPart = employer(), overrides: Partial<BillSplit> = {}) =>
+    notSplit({ mode: 'PARTS', userParts: 0, parts: [p], yourShare: 0, reimburse: true, repeats: false, ...overrides });
+  const credit = { creditId: 'c-s', label: 'Qzx Tech', date: '2026-11-28', remaining: 80000, samePerson: true, suggested: false };
+
+  it('offers Reimbursable only when the server knows it', async () => {
+    show();
+    await screen.findByRole('tab', { name: 'Equally' });
+    expect(screen.queryByRole('tab', { name: 'Reimbursable' })).toBeNull();
+  });
+
+  it('marks the whole bill reimbursable, paid back by someone who sent money before', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: false, repeats: false }));
+    saveBillSplit.mockResolvedValue(reimbursable());
+    show();
+    fireEvent.press(await screen.findByRole('tab', { name: 'Reimbursable' }));
+    expect(screen.getByText('Who pays you back?')).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Qzx Tech, last sent 28 Nov' }));
+    press('Save');
+
+    await waitFor(() => expect(saveBillSplit).toHaveBeenCalledWith('b-1', {
+      mode: 'PARTS', userParts: 0, parts: [{ personKey: 'name:qzx tech', parts: 1 }], reimburse: true, repeat: false,
+    }));
+  });
+
+  it('marks part of it reimbursable, by an office typed in by name', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: false }));
+    saveBillSplit.mockResolvedValue(reimbursable());
+    show();
+    fireEvent.press(await screen.findByRole('tab', { name: 'Reimbursable' }));
+    press('Someone else');
+    fireEvent.changeText(screen.getByLabelText('Who pays you back'), 'Qzx Office');
+    press('Use this name');
+    fireEvent.press(screen.getByRole('radio', { name: 'Part of it' }));
+    fireEvent.changeText(screen.getByLabelText('Amount reimbursed'), '600');
+    expect(screen.getByText('Your share ₹400')).toBeOnTheScreen();
+    press('Save');
+
+    await waitFor(() => expect(saveBillSplit).toHaveBeenCalledWith('b-1', {
+      mode: 'AMOUNT', parts: [{ newName: 'Qzx Office', amount: 600 }], reimburse: true,
+    }));
+  });
+
+  it('keeps Save off until someone pays it back, and while the amount is more than the bill', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: false }));
+    show();
+    fireEvent.press(await screen.findByRole('tab', { name: 'Reimbursable' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.press(await screen.findByRole('button', { name: 'Qzx Tech, last sent 28 Nov' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    fireEvent.press(screen.getByRole('radio', { name: 'Part of it' }));
+    fireEvent.changeText(screen.getByLabelText('Amount reimbursed'), '1200');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByText('₹200 over')).toBeOnTheScreen();
+  });
+
+  it('sends a split with friends as not reimbursable, to a server that knows the difference', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: false }));
+    saveBillSplit.mockResolvedValue(splitWith([part({ amount: 500, counted: 500, left: 500 })], { mode: 'EQUAL', reimburse: false }));
+    show();
+    await addSomeone('Friend A');
+    press('Save');
+    await waitFor(() => expect(saveBillSplit).toHaveBeenCalledWith('b-1', {
+      mode: 'EQUAL', userParts: 1, parts: [{ personKey: 'vpa:friend.a' }], reimburse: false,
+    }));
+  });
+
+  it('opens a reimbursable bill filled in and waiting, with no one to add and no old link', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    show();
+    expect(await screen.findByRole('tab', { name: 'Reimbursable', selected: true })).toBeOnTheScreen();
+    expect(within(row('Qzx Tech')).getByText('waiting')).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'The whole bill', checked: true })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Add someone' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Link it' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeOnTheScreen();
+  });
+
+  it('asks before Not reimbursed, saying where the money goes, and can undo it', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    letPartGo.mockResolvedValue(reimbursable(employer({ letGo: true, counted: 0, left: 0 })));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Not reimbursed' }));
+    expect(screen.getByText('₹1,000 goes back into your spending, in this bill\'s own category.')).toBeOnTheScreen();
+    expect(letPartGo).not.toHaveBeenCalled();
+    press('Yes, not reimbursed');
+
+    await waitFor(() => expect(letPartGo).toHaveBeenCalledWith('p-e'));
+    expect(await within(row('Qzx Tech')).findByText('not reimbursed')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Undo not reimbursed' })).toBeOnTheScreen();
+  });
+
+  it('marks it paid back with money that came in', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    partCredits.mockResolvedValue([credit]);
+    payPart.mockResolvedValue(reimbursable(employer({ paid: 1000, left: 0 })));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Mark paid' }));
+    expect(await screen.findByText('Which money paid this back?')).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: /Qzx Tech · 28 Nov/ }));
+
+    await waitFor(() => expect(payPart).toHaveBeenCalledWith('p-e', { creditId: 'c-s' }));
+    expect(await within(row('Qzx Tech')).findByText('reimbursed ✓')).toBeOnTheScreen();
+  });
+
+  it('takes only the amount typed from a larger credit, as from a salary', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    partCredits.mockResolvedValue([credit]);
+    payPart.mockResolvedValue(reimbursable(employer({ paid: 600, left: 400 })));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Mark paid' }));
+    const amount = await screen.findByLabelText('Amount paid back');
+    expect(amount.props.value).toBe('1000');
+    fireEvent.changeText(amount, '600');
+    fireEvent.press(await screen.findByRole('button', { name: /Qzx Tech · 28 Nov/ }));
+
+    await waitFor(() => expect(payPart).toHaveBeenCalledWith('p-e', { creditId: 'c-s', amount: 600 }));
+  });
+
+  it('pays nothing while the amount paid back is not a number above zero', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    partCredits.mockResolvedValue([credit]);
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Mark paid' }));
+    fireEvent.changeText(await screen.findByLabelText('Amount paid back'), '');
+    expect(await screen.findByRole('button', { name: /Qzx Tech · 28 Nov/ })).toBeDisabled();
+  });
 });
 
 describe('SplitBillSheet', () => {

@@ -2,7 +2,8 @@ import type {
   ChangedAmountItem, ExpectedPart, ExpectedShare, InsightsData, LookAtServerRow, PeopleSuggestion, RecurringItem,
 } from '../api/endpoints';
 import {
-  ackKey, buildToLookAt, comingUp, expectedPartsDue, expectedSharesIn, lookAtRowsFromServer, paidRegularly, withPeople,
+  ackKey, buildToLookAt, comingUp, expectedPartsDue, expectedSharesIn, lookAtRowsFromServer, paidRegularly, waitingReimbursementsDue,
+  withPeople,
 } from './insightsFeed';
 
 // Every name and amount here is invented.
@@ -226,6 +227,18 @@ describe('expectedSharesIn', () => {
     expect([1, 2, 3, 11, 12, 13, 22, 23, 30].map(when)).toEqual([
       'around the 1st', 'around the 2nd', 'around the 3rd', 'around the 11th', 'around the 12th',
       'around the 13th', 'around the 22nd', 'around the 23rd', 'around the 30th',
+    ]);
+  });
+});
+
+describe('waitingReimbursementsDue (People Part 12)', () => {
+  it('names who pays it back, for which bill and when, never late', () => {
+    expect(waitingReimbursementsDue([
+      { partId: 'p1', billId: 'b1', employerLabel: 'Qzx Tech', billLabel: 'Travel', left: 2400, billDate: '2026-11-04' },
+      { partId: 'p2', billId: 'b2', employerLabel: 'Qzx Tech', billLabel: null, left: 500, billDate: '2026-09-05' },
+    ])).toEqual([
+      { key: 'p1', title: 'Reimbursement from Qzx Tech', when: 'Travel, 4 Nov', amount: 2400, late: false },
+      { key: 'p2', title: 'Reimbursement from Qzx Tech', when: 'a bill, 5 Sep', amount: 500, late: false },
     ]);
   });
 });

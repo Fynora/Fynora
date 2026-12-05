@@ -1,6 +1,6 @@
 import type {
   AckKind, ChangedAmountItem, ExpectedPart, ExpectedShare, InsightsData, LookAtServerRow, PeopleSuggestion, PeopleSuggestionKind,
-  PersonBalance, RecurringItem, UnlinkedCardBills,
+  PersonBalance, RecurringItem, UnlinkedCardBills, WaitingReimbursement,
 } from '../api/endpoints';
 import { fromLocalDateString, withSep } from './format';
 
@@ -258,6 +258,20 @@ export function expectedPartsDue(parts: ExpectedPart[]): {
       late: p.late,
     };
   });
+}
+
+/** People Part 12: office reimbursements still waiting, in the shape of the shares expected in. Never late:
+ *  an office pays when it pays. */
+export function waitingReimbursementsDue(list: WaitingReimbursement[]): {
+  key: string; title: string; when: string; amount: number; late: boolean;
+}[] {
+  return list.map((w) => ({
+    key: w.partId,
+    title: `Reimbursement from ${w.employerLabel}`,
+    when: `${w.billLabel ?? 'a bill'}, ${withSep(fromLocalDateString(w.billDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }))}`,
+    amount: w.left,
+    late: false,
+  }));
 }
 
 export function expectedSharesIn(expected: ExpectedShare[]): {
