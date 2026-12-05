@@ -92,7 +92,7 @@ class DashboardServiceHealthScoreSnapshotIT extends AbstractIntegrationTest {
 
         // Visible to a fresh, independent read after the request completes -- proves the write
         // really committed, not just that the in-memory DTO looks right.
-        List<HealthScoreSnapshot> snapshots = healthScoreSnapshotRepository.findTop6ByUserIdOrderByYearMonthDesc(userId);
+        List<HealthScoreSnapshot> snapshots = healthScoreSnapshotRepository.findByUserIdOrderByYearMonthAsc(userId);
         assertThat(snapshots).hasSize(1);
         assertThat(snapshots.get(0).getYearMonth()).isEqualTo(currentYearMonth);
         assertThat(snapshots.get(0).getOverallScore()).isEqualTo(result.healthScore());
@@ -124,6 +124,59 @@ class DashboardServiceHealthScoreSnapshotIT extends AbstractIntegrationTest {
         assertThat(result.healthScoreDeltaVsLastMonth()).isEqualTo(result.healthScore() - 40);
     }
 
+    /**
+     * The card labels this "6-month trend", so it may only carry months inside the six calendar
+     * months ending this month. It used to take the newest six rows however old they were, so a
+     * user scored long ago and again only now saw a line from months back under that label.
+     */
+    @Test
+    void summarize_sparklineCarriesOnlyTheLastSixCalendarMonths() {
+        UUID userId = persistUser();
+        UUID accountId = persistSavingsAccount(userId, new BigDecimal("100000"));
+        LocalDate today = today();
+        persistTransaction(userId, accountId, new BigDecimal("50000"), Transaction.Type.INCOME, today);
+        for (int i = 0; i < 10; i++) {
+            persistTransaction(userId, accountId, new BigDecimal("1000"), Transaction.Type.EXPENSE, today);
+        }
+
+        YearMonth current = YearMonth.now(UserZone.DEFAULT);
+        // Outside the window: 6 and 7 months back. Inside: 5 months back (its first month) and 1.
+        healthScoreSnapshotRepository.upsertForMonth(userId, current.minusMonths(7).toString(), 30, "Fair", 30.0, 30.0, 30.0, 30.0, 30.0);
+        healthScoreSnapshotRepository.upsertForMonth(userId, current.minusMonths(6).toString(), 35, "Fair", 35.0, 35.0, 35.0, 35.0, 35.0);
+        healthScoreSnapshotRepository.upsertForMonth(userId, current.minusMonths(5).toString(), 40, "Fair", 40.0, 40.0, 40.0, 40.0, 40.0);
+        healthScoreSnapshotRepository.upsertForMonth(userId, current.minusMonths(1).toString(), 45, "Fair", 45.0, 45.0, 45.0, 45.0, 45.0);
+
+        DashboardSummaryDto result = dashboardService.summarize(userId);
+
+        assertThat(result.healthSparkline())
+                .extracting(DashboardSummaryDto.HealthScorePoint::yearMonth)
+                .containsExactly(current.minusMonths(5).toString(), current.minusMonths(1).toString(), current.toString());
+        // The delta still reads the most recent prior score, which is inside the window here.
+        assertThat(result.healthScoreDeltaVsLastMonth()).isEqualTo(result.healthScore() - 45);
+    }
+
+    /** A snapshot stamped after this month (a user whose timezone moved back across a month end)
+     *  is not "trailing", so it stays off the trend too. */
+    @Test
+    void summarize_sparklineLeavesOutASnapshotStampedAfterThisMonth() {
+        UUID userId = persistUser();
+        UUID accountId = persistSavingsAccount(userId, new BigDecimal("100000"));
+        LocalDate today = today();
+        persistTransaction(userId, accountId, new BigDecimal("50000"), Transaction.Type.INCOME, today);
+        for (int i = 0; i < 10; i++) {
+            persistTransaction(userId, accountId, new BigDecimal("1000"), Transaction.Type.EXPENSE, today);
+        }
+
+        YearMonth current = YearMonth.now(UserZone.DEFAULT);
+        healthScoreSnapshotRepository.upsertForMonth(userId, current.plusMonths(1).toString(), 50, "Fair", 50.0, 50.0, 50.0, 50.0, 50.0);
+
+        DashboardSummaryDto result = dashboardService.summarize(userId);
+
+        assertThat(result.healthSparkline())
+                .extracting(DashboardSummaryDto.HealthScorePoint::yearMonth)
+                .containsExactly(current.toString());
+    }
+
     @Test
     void summarize_neverPersistsASnapshot_whenTheScoreIsUnavailable() {
         UUID userId = persistUser();
@@ -133,6 +186,6 @@ class DashboardServiceHealthScoreSnapshotIT extends AbstractIntegrationTest {
         DashboardSummaryDto result = dashboardService.summarize(userId);
 
         assertThat(result.healthScoreAvailable()).isFalse();
-        assertThat(healthScoreSnapshotRepository.findTop6ByUserIdOrderByYearMonthDesc(userId)).isEmpty();
+        assertThat(healthScoreSnapshotRepository.findByUserIdOrderByYearMonthAsc(userId)).isEmpty();
     }
 }

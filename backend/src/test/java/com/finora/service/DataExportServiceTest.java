@@ -1705,7 +1705,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
     }
 
     /** F-03 fix. health_score_history.json reads the FULL history via the export's own
-     *  findByUserIdOrderByYearMonthAsc, not the dashboard's findTop6ByUserIdOrderByYearMonthDesc --
+     *  findByUserIdOrderByYearMonthAsc, not the dashboard's six-month window --
      *  this export owes the user everything stored, not just what the Health Score card shows. */
     @Test
     void buildBundle_healthScoreHistory_readsFullHistoryNotJustTheDashboardsTopSix() {
@@ -1726,7 +1726,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
         assertThat(dto.id()).isEqualTo(snapshotId);
         assertThat(dto.yearMonth()).isEqualTo("2026-06");
         assertThat(dto.overallScore()).isEqualTo(72);
-        verify(healthScoreSnapshotRepository, never()).findTop6ByUserIdOrderByYearMonthDesc(any());
+        verify(healthScoreSnapshotRepository, never()).findByUserIdAndYearMonthBetweenOrderByYearMonthAsc(any(), any(), any());
     }
 
     /** F-03 fix. financial_focus.json/onboarding_checklist.json -- onboarding preferences and

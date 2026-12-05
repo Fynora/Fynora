@@ -476,7 +476,10 @@ describe('Dashboard — Financial Health Score', () => {
     expect(within(screen.getByTestId('health-factor-Emergency Fund')).getByText('↑ +18 point opportunity')).toBeInTheDocument();
   });
 
-  it('renders the sparkline only with at least 2 points, splitting across a gap month', async () => {
+  // The sparkline draws only runs of 2+ consecutive months and never bridges a gap, so the trend
+  // block follows what is drawable, not the point count -- otherwise two months with a gap between
+  // them showed the "6-month trend" label over an empty space.
+  it('hides the trend block when no two scored months are consecutive', async () => {
     vi.mocked(dashboardApi.summary).mockResolvedValue(summary({
       healthSparkline: [
         { yearMonth: '2026-06', score: 45 },
@@ -485,8 +488,36 @@ describe('Dashboard — Financial Health Score', () => {
     }));
     renderDashboard();
     await screen.findByText('Financial Health Score');
-    const sparkline = screen.getByTestId('health-score-sparkline');
-    expect(sparkline.querySelectorAll('polyline')).toHaveLength(0); // two 1-point runs, neither drawable
+    expect(screen.queryByText('6-month trend')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('health-score-sparkline')).not.toBeInTheDocument();
+  });
+
+  it('shows the trend label and one line for consecutive months', async () => {
+    vi.mocked(dashboardApi.summary).mockResolvedValue(summary({
+      healthSparkline: [
+        { yearMonth: '2026-06', score: 45 },
+        { yearMonth: '2026-07', score: 48 },
+        { yearMonth: '2026-08', score: 51 },
+      ],
+    }));
+    renderDashboard();
+    await screen.findByText('Financial Health Score');
+    expect(screen.getByText('6-month trend')).toBeInTheDocument();
+    expect(screen.getByTestId('health-score-sparkline').querySelectorAll('polyline')).toHaveLength(1);
+  });
+
+  it('shows the trend and draws only the consecutive run when a lone month sits beside it', async () => {
+    vi.mocked(dashboardApi.summary).mockResolvedValue(summary({
+      healthSparkline: [
+        { yearMonth: '2026-05', score: 40 }, // gap at 2026-06 -- drawn as nothing
+        { yearMonth: '2026-07', score: 48 },
+        { yearMonth: '2026-08', score: 51 },
+      ],
+    }));
+    renderDashboard();
+    await screen.findByText('Financial Health Score');
+    expect(screen.getByText('6-month trend')).toBeInTheDocument();
+    expect(screen.getByTestId('health-score-sparkline').querySelectorAll('polyline')).toHaveLength(1);
   });
 
   it("D-25 PR3-A: shows a 'Getting Started' progress state instead of a score below the transaction floor", async () => {
