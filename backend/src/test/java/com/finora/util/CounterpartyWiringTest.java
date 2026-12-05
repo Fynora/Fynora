@@ -82,6 +82,18 @@ class CounterpartyWiringTest {
     }
 
     @org.junit.jupiter.api.Test
+    void aPayeeLineThatSaysWhatWasBoughtIsTypedUnknown_andKeepsItsKey() {
+        // Typed PERSON before classifier version 15, which put it in front of the People tab's
+        // "lent?" question. The key is unchanged, so an answer the user already gave still applies.
+        Transaction t = new Transaction();
+        t.applyCounterpartyTyping("UPI-METRO CARD RECHARGE", CounterpartyAnswers.NONE);
+
+        assertThat(t.getCounterpartyType()).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(t.getCounterpartyKey()).isEqualTo("name:metro card recharge");
+        assertThat(t.getCounterpartyClassifierVersion()).isEqualTo(CounterpartyClassifier.VERSION);
+    }
+
+    @org.junit.jupiter.api.Test
     void anUntouchedTransactionCarriesNoVersion() {
         // The other half of the same distinction: a freshly constructed row has not been typed, and
         // must not claim to have been. Transaction's field initialiser gives counterpartyType a

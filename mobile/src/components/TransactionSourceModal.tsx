@@ -15,7 +15,7 @@ import { SkeletonGroup, SkeletonText } from './skeletons/Skeletons';
 const SOURCE_LABELS: Record<string, string> = {
   MANUAL: "You entered this transaction yourself.",
   GMAIL_IMPORT: 'Imported from a Gmail receipt, not a bank statement row.',
-  CSV_IMPORT: 'Imported before Finora tracked exactly which row a transaction came from.',
+  CSV_IMPORT: 'Imported before Fynora tracked exactly which row a transaction came from.',
 };
 
 // The statement import itself was deleted (a superseded re-upload, or account-purge cleanup) --

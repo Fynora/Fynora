@@ -23,7 +23,7 @@ import { AddAmountOwedDialog, AmountOwedNotKnown } from '../components/AddAmount
 import { isAmountOwedUnknown, unknownCardsNote } from '../lib/amountOwed';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 
-import { FinoraCard, MetricCard, EmptyState, SectionHeader, QuickActionCard, ChartContainer, Badge, baseChartOptions, Button, Skeleton, HealthScoreGauge, HealthScoreRangeLegend, HealthScoreSparkline, useChartColors } from '../design-system';
+import { FinoraCard, MetricCard, EmptyState, SectionHeader, QuickActionCard, ChartContainer, Badge, baseChartOptions, Button, Skeleton, HealthScoreGauge, HealthScoreRangeLegend, HealthScoreSparkline, hasDrawableTrend, useChartColors } from '../design-system';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { useMemoryReinforcement } from '../hooks/useMemoryReinforcement';
 import { MemoryReinforcementToast } from '../components/MemoryReinforcementToast';
@@ -916,7 +916,7 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {summary.healthSparkline.length >= 2 && (
+            {hasDrawableTrend(summary.healthSparkline) && (
               <div>
                 <p className="text-xs font-medium text-ink mb-1">6-month trend</p>
                 <HealthScoreSparkline points={summary.healthSparkline} />

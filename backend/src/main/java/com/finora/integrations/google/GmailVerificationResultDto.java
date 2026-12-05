@@ -54,7 +54,7 @@ public record GmailVerificationResultDto(
      */
     static GmailVerificationResultDto scopeNotGranted(GmailConnection connection) {
         return new GmailVerificationResultDto(false, connection.getStatus().name(),
-                "Finora does not have permission to read this mailbox. Reconnect and allow Gmail "
+                "Fynora does not have permission to read this mailbox. Reconnect and allow Gmail "
                         + "access when Google asks.", true);
     }
 

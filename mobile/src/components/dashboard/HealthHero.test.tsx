@@ -164,4 +164,49 @@ describe('HealthHero', () => {
     renderHero({ available: false });
     expect(StyleSheet.flatten(screen.getByTestId('health-hero').props.style).backgroundColor).toBe(light.primaryDark);
   });
+
+  // The sparkline draws only runs of 2+ consecutive months and never bridges a gap, so two points
+  // a month apart draw nothing. The trend row must follow what is drawable, not the point count,
+  // or it shows its label over an empty space.
+  describe('6-month trend row', () => {
+    it('is hidden when no two scored months are consecutive', () => {
+      renderHero({
+        healthSparkline: [
+          { yearMonth: '2026-10', score: 78 },
+          { yearMonth: '2026-12', score: 91 },
+        ],
+      });
+      expect(screen.queryByText('6-month trend')).toBeNull();
+      expect(screen.queryByTestId('health-sparkline')).toBeNull();
+    });
+
+    it('shows the label and the line for consecutive months', () => {
+      renderHero({
+        healthSparkline: [
+          { yearMonth: '2026-10', score: 78 },
+          { yearMonth: '2026-11', score: 84 },
+          { yearMonth: '2026-12', score: 91 },
+        ],
+      });
+      expect(screen.getByText('6-month trend')).toBeTruthy();
+      expect(screen.getByTestId('health-sparkline')).toBeTruthy();
+    });
+
+    it('shows the label and the line when only some months are consecutive', () => {
+      renderHero({
+        healthSparkline: [
+          { yearMonth: '2026-07', score: 60 },
+          { yearMonth: '2026-09', score: 66 },
+          { yearMonth: '2026-10', score: 70 },
+        ],
+      });
+      expect(screen.getByText('6-month trend')).toBeTruthy();
+      expect(screen.getByTestId('health-sparkline')).toBeTruthy();
+    });
+
+    it('is hidden with a single scored month', () => {
+      renderHero({ healthSparkline: [{ yearMonth: '2026-12', score: 91 }] });
+      expect(screen.queryByText('6-month trend')).toBeNull();
+    });
+  });
 });

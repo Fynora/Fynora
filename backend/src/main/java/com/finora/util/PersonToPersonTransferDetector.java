@@ -166,8 +166,24 @@ public final class PersonToPersonTransferDetector {
      * type that friend BUSINESS. Added 2026-09-28 for a resort and a "shopee" whose type had come
      * from the bank branch printed after them: they now stop the payee reading as a person, and
      * with nothing else to say what they are, read UNKNOWN.
+     *
+     * <p>The purchase words (2026-12-04) are the one-word purposes {@code MerchantIdentityLookup}
+     * already sets apart as "not an identity" -- what was bought, not who sold it. Its own comment
+     * assumed {@link #hasBusinessToken} covered such words; it did not, so a payee line printed with
+     * no UPI id ("UPI-METRO CARD RECHARGE") read as a three-word name, was typed PERSON, and the
+     * People tab asked whether the user had lent the metro money. Measured on the corpus (1,965
+     * rows): no row typed PERSON carries any of these words, so no person is lost; a payer's remark
+     * ("FUEL MONEY") beside a friend's name leaves the name's own segment untouched. "BILL" stays
+     * out: two corpus rows typed PERSON carry it, as a remark about a shared bill.
      */
-    private static final Set<String> NEVER_A_NAME_TRADE_TOKENS = Set.of("RESORT", "RESORTS", "SHOPEE");
+    // A stall's or a service's own words (2026-12-05), on the same terms: never a name, but a payer
+    // can write them in a remark ("MORNING TEA"). Measured on the corpus: 14 rows typed PERSON
+    // carry one, every one a shop; no row typed PERSON for a person carries any. "CHAT" stays out:
+    // a payee whose name reads like a chaat stall is a person (see this class's doc).
+    private static final Set<String> NEVER_A_NAME_TRADE_TOKENS = Set.of("RESORT", "RESORTS", "SHOPEE",
+            "RECHARGE", "METRO", "FUEL", "PETROL", "PARKING", "ELECTRICITY", "BROADBAND", "GROCERY", "GROCERIES",
+            "TEA", "JUICE", "CHINESE", "VEG", "COFFEE", "CANTEEN", "PANIPURI",
+            "TRADER", "STUDIO", "PETROTECH", "TRANSPORT", "RECURRING");
 
     /**
      * The subset of {@link #BUSINESS_SUFFIX_TOKENS} that also appears in a STATEMENT ISSUER's own
@@ -290,6 +306,14 @@ public final class PersonToPersonTransferDetector {
             // A card-machine and payment-gateway provider: its ids name the terminal, not a person,
             // even when the bank prints the shop owner's full name beside it.
             + "|payswiff"
+            // Four more merchant id families (2026-12-05), each paid under a shop's name or its
+            // owner's full name: Axis's "MAB.<digits>" (printed with or without the "@"), MobiKwik's
+            // "OMBK.<id>@MBK", Yes Bank's "YESPAY.BIZ..." and Freecharge's "FCBIZ...". Measured on the
+            // corpus: 14 rows carry one, 6 already BUSINESS and 8 typed PERSON, every one a shop.
+            + "|\\bmab\\.\\d{6,}"
+            + "|\\bombk\\.[a-z0-9]{10,}@mbk"
+            + "|\\byespay\\.biz"
+            + "|\\bfcbiz[a-z0-9]*@freecharge"
             // Second wave, mined from the 1,098 rows still landing in "Other" after the first.
             // Two acquirer QR/soundbox families and two payment gateways. A gateway in the
             // narration is as conclusive as a merchant VPA: PayU, Razorpay and Cashfree settle
@@ -376,6 +400,8 @@ public final class PersonToPersonTransferDetector {
         if (CounterpartyClassifier.namesGovernmentBody(text)) return false;
         // A credit card named as the payee ("SBI Card", "ICICI Bank Cred..."): a card bill, not a person.
         if (BankActivityCategory.namesCardIssuer(text)) return false;
+        // A shop's name the bank cut short in the middle of its trade word ("... HOTE", "... TRAD").
+        if (endsInCutTradeWord(description)) return false;
 
         Matcher marker = TRANSFER_MARKER.matcher(text);
         if (!marker.find()) return false;
@@ -919,6 +945,48 @@ public final class PersonToPersonTransferDetector {
         if (compact.length() < 5) return false;
         for (String term : CompactMerchantTerms.TERMS) {
             if (term.startsWith(compact) || compact.startsWith(term)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Payee slots a bank prints at a fixed width, cutting longer names: "UPI/&lt;payee&gt;/&lt;12-digit
+     * ref&gt;/..." at 15 characters and HDFC's "UPI-&lt;payee&gt;-&lt;id&gt;@..." at 20. Measured on the corpus
+     * (1,965 rows): no payee in either layout is longer, and 49 and 418 rows sit exactly at the width
+     * -- far more than at any other length, which is what a cut looks like.
+     */
+    private static final List<Pattern> CUT_WIDTH_PAYEE_SLOTS = List.of(
+            Pattern.compile("^\\s*UPI/([^/]{15})/\\d{12}/"),
+            Pattern.compile("(?i)^\\s*UPI-([^-@]{20})-[^\\s@]*@"));
+
+    /** The trade words a cut fragment is matched against: every word that already stops a name. */
+    private static final Set<String> TRADE_WORDS = new HashSet<>();
+    static {
+        TRADE_WORDS.addAll(BUSINESS_SUFFIX_TOKENS);
+        TRADE_WORDS.addAll(NEVER_A_NAME_TRADE_TOKENS);
+    }
+
+    /**
+     * Whether the payee fills a cut-width slot and its last word is the start of a trade word --
+     * "M S ACMEPURA HOTE", "RAMESHWAR TRADE": a shop whose trade word the bank cut, which the name check
+     * would otherwise read as a person with a cut surname. Only at the width, where a cut is
+     * certain, and only for four letters or more: "MAN" may start MANAGEMENT or a name, "HOTE" only
+     * starts HOTEL. Measured on the corpus: 6 rows typed PERSON (one also carries a trade word),
+     * every one a shop; no person.
+     */
+    static boolean endsInCutTradeWord(String description) {
+        if (description == null) return false;
+        for (Pattern slot : CUT_WIDTH_PAYEE_SLOTS) {
+            Matcher m = slot.matcher(description);
+            if (!m.find()) continue;
+            String[] words = m.group(1).trim().split("\\s+");
+            if (words.length < 2) return false;
+            String last = words[words.length - 1].replaceAll("[^A-Za-z]", "").toUpperCase(Locale.ROOT);
+            if (last.length() < 4) return false;
+            for (String word : TRADE_WORDS) {
+                if (word.length() > last.length() && word.startsWith(last)) return true;
+            }
+            return false;
         }
         return false;
     }

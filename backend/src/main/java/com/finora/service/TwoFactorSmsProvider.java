@@ -128,8 +128,12 @@ public class TwoFactorSmsProvider implements SmsProvider {
 
     @Override
     public SmsResult sendTransactionAlert(String toPhoneNumber, String description, BigDecimal amount, String type) {
+        return send(new SmsRequest(toPhoneNumber, alertMessage(description, amount, type)));
+    }
+
+    /** The text the customer reads. Package-private so a test can pin it exactly. */
+    static String alertMessage(String description, BigDecimal amount, String type) {
         String verb = "EXPENSE".equalsIgnoreCase(type) ? "debited" : "credited";
-        String message = "Finora Alert: Rs.%s %s for %s.".formatted(amount, verb, description);
-        return send(new SmsRequest(toPhoneNumber, message));
+        return "Fynora Alert: Rs.%s %s for %s.".formatted(amount, verb, description);
     }
 }

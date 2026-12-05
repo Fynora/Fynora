@@ -61,10 +61,11 @@ public record DashboardSummaryDto(
         Integer healthScoreDeltaVsLastMonth,
 
         /*
-         * Up to 6 trailing (yearMonth, score) points, oldest-to-newest, from persisted
-         * HealthScoreSnapshot rows -- includes the row this same request just upserted (see
-         * DashboardService.summarize). A month nobody opened the dashboard in is simply absent, not
-         * interpolated. Empty when healthScoreAvailable is false.
+         * The (yearMonth, score) points from persisted HealthScoreSnapshot rows in the six calendar
+         * months ending this month (the user's timezone), oldest-to-newest -- includes the row this
+         * same request just upserted (see DashboardService.summarize). A month with no snapshot is
+         * simply absent, not interpolated, and older snapshots are never pulled in to fill the six.
+         * Empty when healthScoreAvailable is false.
          */
         List<HealthScorePoint> healthSparkline,
 

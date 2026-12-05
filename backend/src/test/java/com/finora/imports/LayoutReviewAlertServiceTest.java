@@ -56,7 +56,7 @@ class LayoutReviewAlertServiceTest {
         EmailMessage message = sent.getAllValues().get(0);
         assertThat(message.subject()).contains("FP-1-ABCDEF12");
         assertThat(message.html())
-                .contains("A statement layout Finora has not seen before")
+                .contains("A statement layout Fynora has not seen before")
                 .contains("Most transactions staged with no description")
                 .contains("SA-000123")
                 .contains("Kotak Mahindra Bank &mdash; Credit Card v2")
@@ -133,7 +133,7 @@ class LayoutReviewAlertServiceTest {
     void aPerRuleVerificationReasonNamesTheRule() {
         assertThat(LayoutReviewAlertService.describe("VERIFICATION_NOT_PASSED:BALANCE_CHAIN"))
                 .isEqualTo("A verification check did not pass (warning or failure) — BALANCE_CHAIN");
-        assertThat(LayoutReviewAlertService.describe("NEW_LAYOUT")).isEqualTo("A statement layout Finora has not seen before");
+        assertThat(LayoutReviewAlertService.describe("NEW_LAYOUT")).isEqualTo("A statement layout Fynora has not seen before");
         assertThat(LayoutReviewAlertService.describe("SOMETHING_ELSE")).isEqualTo("SOMETHING_ELSE");
     }
 

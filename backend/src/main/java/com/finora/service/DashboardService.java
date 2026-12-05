@@ -354,8 +354,16 @@ public class DashboardService {
                     .map(s -> health.score() - s.getOverallScore())
                     .orElse(null);
 
-            healthSparkline = healthScoreSnapshotRepository.findTop6ByUserIdOrderByYearMonthDesc(userId)
-                    .reversed().stream()
+            // The six calendar months ending this month, matching the card's "6-month trend"
+            // label. Taking the newest six rows instead let months from long ago fill the trend
+            // for a user with no recent snapshots. A row stamped after this month (a timezone moved
+            // back across a month end) is not trailing either, so the window ends at this month.
+            YearMonth sparklineEnd = YearMonth.parse(period.calendarMonth());
+            healthSparkline = healthScoreSnapshotRepository
+                    .findByUserIdAndYearMonthBetweenOrderByYearMonthAsc(
+                            userId, sparklineEnd.minusMonths(HEALTH_SPARKLINE_MONTHS - 1).toString(),
+                            sparklineEnd.toString())
+                    .stream()
                     .map(s -> new DashboardSummaryDto.HealthScorePoint(s.getYearMonth(), s.getOverallScore()))
                     .toList();
 
@@ -432,6 +440,10 @@ public class DashboardService {
     // most recent one is still in progress), and the trend percentages below are most likely to
     // divide against a near-empty denominator with fewer months of history than that.
     static final int LIMITED_HISTORY_MONTH_FLOOR = 3;
+
+    // How many calendar months, ending with this month, the health score trend covers. Both
+    // clients label it "6-month trend".
+    static final int HEALTH_SPARKLINE_MONTHS = 6;
 
     // 20% of a month's spend needing a better category is the point at which "some transactions
     // are generically categorized" becomes "categorization is broadly unreliable this month" --
