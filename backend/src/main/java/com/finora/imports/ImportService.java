@@ -1968,9 +1968,10 @@ public class ImportService {
         // as one, they made every such statement fail its own check here, so an earlier
         // statement's closing balance replaced an opening balance that was correct. Found before
         // this confirm's own rows are saved (below) -- see excludedRowsAlreadyOnAccount.
-        List<ConfirmedRow> excludedAlreadyInLedger = duplicateDetector.excludedRowsAlreadyOnAccount(
+        DuplicateDetector.ExcludedRowsInLedger excludedInLedger = duplicateDetector.excludedRowsAlreadyOnAccount(
                 userId, accountId, excludedRows, statementsThisOneMaySupersede(userId, accountId, request, excludedRows));
-        ClosingBalanceGuard.AlreadyInLedger alreadyInLedger = ClosingBalanceGuard.AlreadyInLedger.of(excludedAlreadyInLedger);
+        ClosingBalanceGuard.AlreadyInLedger alreadyInLedger = ClosingBalanceGuard.AlreadyInLedger.of(
+                excludedInLedger.held(), excludedInLedger.heldOnlyByReplaceable());
         boolean ownOpeningBalanceAlreadyReconciles = ClosingBalanceGuard.assess(accountTypeForOpeningBalanceCheck,
                         effectiveOpeningBalance, request.statementClosingBalance(),
                         totalCredits, totalDebits, toInsert.size(), skipped, alreadyInLedger)
@@ -2264,7 +2265,7 @@ public class ImportService {
         long merchantsAfter = merchantRepository.countByUserId(userId);
         int newMerchantsLearned = (int) Math.max(0, merchantsAfter - merchantsBefore);
 
-        return new PersistedSection(accountId, savedImport, saved, imported, skipped, alreadyInLedger.rows(),
+        return new PersistedSection(accountId, savedImport, saved, imported, skipped, alreadyInLedger.rowsInFynora(),
                 closingBalanceIsAuthoritative, balanceDecision, accountsCreated, productsCreated,
                 categoryTally, newMerchantsLearned, totalCredits, totalDebits,
                 effectiveOpeningBalance, request.statementClosingBalance(),
@@ -2274,9 +2275,9 @@ public class ImportService {
     /**
      * Statements on this account covering exactly this confirm's period: the ones the user may
      * next supersede with it ("Import this one as a replacement?"). Superseding marks their rows
-     * superseded, so a row left out here because one of them holds it would then be missing after
-     * all; those rows are not counted as already in the ledger. Not queried at all when nothing
-     * was left out or no period was printed.
+     * superseded, so a row left out here because only one of them holds it would then be missing
+     * after all; such a row is still reported as already in Fynora, but does not count toward the
+     * closing balance. Not queried at all when nothing was left out or no period was printed.
      */
     private java.util.Set<UUID> statementsThisOneMaySupersede(UUID userId, UUID accountId, ConfirmRequest request,
                                                              List<ConfirmedRow> excludedRows) {
@@ -2304,7 +2305,8 @@ public class ImportService {
             List<Transaction> saved,
             int imported,
             int skipped,
-            /** Of {@code skipped}, the rows this account's ledger already held. */
+            /** Of {@code skipped}, the rows this account's ledger already held, whether or not
+             *  they counted toward the closing balance (see ClosingBalanceGuard.AlreadyInLedger). */
             int skippedAlreadyInLedger,
             boolean closingBalanceIsAuthoritative,
             ClosingBalanceGuard.Decision balanceDecision,

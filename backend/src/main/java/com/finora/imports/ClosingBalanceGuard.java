@@ -128,21 +128,40 @@ public final class ClosingBalanceGuard {
      *
      * @param credits absolute values, rows that are money in
      * @param debits  absolute values, rows that are money out
+     * @param heldOnlyByReplaceable excluded rows held only by a statement for exactly the same
+     *                period, which the user may supersede with this one -- that would mark those
+     *                rows superseded, so they are in Fynora now but cannot vouch for this
+     *                statement's closing balance. Not in {@code rows}/{@code credits}/{@code debits}.
      */
-    public record AlreadyInLedger(int rows, BigDecimal credits, BigDecimal debits) {
+    public record AlreadyInLedger(int rows, BigDecimal credits, BigDecimal debits, int heldOnlyByReplaceable) {
 
-        public static final AlreadyInLedger NONE = new AlreadyInLedger(0, BigDecimal.ZERO, BigDecimal.ZERO);
+        public static final AlreadyInLedger NONE = new AlreadyInLedger(0, BigDecimal.ZERO, BigDecimal.ZERO, 0);
+
+        /** Rows that count as present, and none held only by a replaceable statement. */
+        public AlreadyInLedger(int rows, BigDecimal credits, BigDecimal debits) {
+            this(rows, credits, debits, 0);
+        }
 
         /** Summed with the import loop's own convention: {@code INCOME} is a credit, anything else
          *  a debit. */
         public static AlreadyInLedger of(java.util.List<com.finora.dto.ImportDto.ConfirmedRow> rows) {
+            return of(rows, java.util.List.of());
+        }
+
+        public static AlreadyInLedger of(java.util.List<com.finora.dto.ImportDto.ConfirmedRow> held,
+                                         java.util.List<com.finora.dto.ImportDto.ConfirmedRow> heldOnlyByReplaceable) {
             BigDecimal credits = BigDecimal.ZERO;
             BigDecimal debits = BigDecimal.ZERO;
-            for (com.finora.dto.ImportDto.ConfirmedRow row : rows) {
+            for (com.finora.dto.ImportDto.ConfirmedRow row : held) {
                 if ("INCOME".equals(row.type())) credits = credits.add(row.amount());
                 else debits = debits.add(row.amount());
             }
-            return new AlreadyInLedger(rows.size(), credits, debits);
+            return new AlreadyInLedger(held.size(), credits, debits, heldOnlyByReplaceable.size());
+        }
+
+        /** Every excluded row Fynora already holds, counted or not -- what the user is told. */
+        public int rowsInFynora() {
+            return rows + heldOnlyByReplaceable;
         }
     }
 
@@ -159,11 +178,11 @@ public final class ClosingBalanceGuard {
                                    BigDecimal totalCredits, BigDecimal totalDebits,
                                    int rowsImported, int rowsSkipped, AlreadyInLedger alreadyInLedger) {
         AlreadyInLedger present = alreadyInLedger == null ? AlreadyInLedger.NONE : alreadyInLedger;
-        if (present.rows() < 0 || present.rows() > rowsSkipped) {
-            throw new IllegalArgumentException("alreadyInLedger.rows() must be between 0 and rowsSkipped ("
-                    + rowsSkipped + "), was " + present.rows());
+        if (present.rows() < 0 || present.heldOnlyByReplaceable() < 0 || present.rowsInFynora() > rowsSkipped) {
+            throw new IllegalArgumentException("alreadyInLedger must count between 0 and rowsSkipped ("
+                    + rowsSkipped + ") rows, was " + present.rows() + " + " + present.heldOnlyByReplaceable());
         }
-        int rowsMissing = rowsSkipped - present.rows();
+        int rowsMissing = rowsSkipped - present.rowsInFynora();
         Map<String, Object> details = new LinkedHashMap<>();
 
         if (closingBalance == null) {
@@ -188,6 +207,14 @@ public final class ClosingBalanceGuard {
             return new Decision(Verdict.UNCORROBORATED,
                     rowsMissing + " row(s) were excluded during review, so the statement's closing "
                             + "balance is not the balance these transactions reach.", details);
+        }
+        if (present.heldOnlyByReplaceable() > 0) {
+            details.put("rowsSkipped", rowsSkipped);
+            details.put("rowsHeldOnlyByReplaceable", present.heldOnlyByReplaceable());
+            return new Decision(Verdict.UNCORROBORATED,
+                    present.heldOnlyByReplaceable() + " row(s) left out are held only by your other statement "
+                            + "for this same period, so the statement's closing balance was not applied "
+                            + "while that statement might be replaced.", details);
         }
 
         if (openingBalance == null) {

@@ -70,7 +70,10 @@ class ExcludedRowsAlreadyOnAccountTest {
     }
 
     private List<ConfirmedRow> present(ConfirmedRow... rows) {
-        return detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(rows), Set.of());
+        DuplicateDetector.ExcludedRowsInLedger result =
+                detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(rows), Set.of());
+        assertThat(result.heldOnlyByReplaceable()).isEmpty();
+        return result.held();
     }
 
     @Test
@@ -153,13 +156,49 @@ class ExcludedRowsAlreadyOnAccountTest {
     }
 
     @Test
-    @DisplayName("rows of a statement this one may supersede are not counted")
-    void ignoredStatementIsNotCounted() {
+    @DisplayName("a row held only by a statement this one may supersede is reported apart, not as held")
+    void heldOnlyByReplaceableStatement_isReportedApart() {
         UUID samePeriodStatement = UUID.randomUUID();
         held("GROCERY STORE", "400.00", Transaction.Type.EXPENSE).setStatementImportId(samePeriodStatement);
+        ConfirmedRow row = unticked("GROCERY STORE", "400.00", "EXPENSE");
 
-        assertThat(detector.excludedRowsAlreadyOnAccount(userId, accountId,
-                List.of(unticked("GROCERY STORE", "400.00", "EXPENSE")), Set.of(samePeriodStatement))).isEmpty();
+        var result = detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(row), Set.of(samePeriodStatement));
+
+        assertThat(result.held()).isEmpty();
+        assertThat(result.heldOnlyByReplaceable()).containsExactly(row);
+        assertThat(result.total()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a lasting ledger row is preferred over one in a statement this one may supersede")
+    void lastingLedgerRowIsPreferred() {
+        UUID samePeriodStatement = UUID.randomUUID();
+        // Listed first, so a naive first-match would take it.
+        held("GROCERY STORE", "400.00", Transaction.Type.EXPENSE).setStatementImportId(samePeriodStatement);
+        held("GROCERY STORE", "400.00", Transaction.Type.EXPENSE).setStatementImportId(UUID.randomUUID());
+        ConfirmedRow row = unticked("GROCERY STORE", "400.00", "EXPENSE");
+
+        var result = detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(row), Set.of(samePeriodStatement));
+
+        assertThat(result.held()).containsExactly(row);
+        assertThat(result.heldOnlyByReplaceable()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a ledger row a held row used is not used again for a replaceable fallback")
+    void usedRowsAreNotReusedAcrossGroups() {
+        UUID samePeriodStatement = UUID.randomUUID();
+        held("GROCERY STORE", "400.00", Transaction.Type.EXPENSE);
+        held("GROCERY STORE", "400.00", Transaction.Type.EXPENSE).setStatementImportId(samePeriodStatement);
+        ConfirmedRow first = unticked("GROCERY STORE", "400.00", "EXPENSE");
+        ConfirmedRow second = unticked("GROCERY STORE", "400.00", "EXPENSE");
+        ConfirmedRow third = unticked("GROCERY STORE", "400.00", "EXPENSE");
+
+        var result = detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(first, second, third),
+                Set.of(samePeriodStatement));
+
+        assertThat(result.held()).hasSize(1);
+        assertThat(result.heldOnlyByReplaceable()).hasSize(1);
     }
 
     @Test
@@ -173,7 +212,7 @@ class ExcludedRowsAlreadyOnAccountTest {
     @Test
     @DisplayName("nothing left out costs no query")
     void noExcludedRowsNoQuery() {
-        assertThat(detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(), Set.of())).isEmpty();
+        assertThat(detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(), Set.of()).total()).isZero();
         verify(transactionRepository, never()).findByUserIdAndTxnDateBetweenAndAccountIdIn(any(), any(), any(), any());
     }
 }

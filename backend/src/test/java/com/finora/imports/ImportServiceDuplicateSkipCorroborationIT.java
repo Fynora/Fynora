@@ -276,7 +276,49 @@ class ImportServiceDuplicateSkipCorroborationIT extends AbstractIntegrationTest 
         assertThat(response.warnings())
                 .anyMatch(w -> w.contains("rather than from the statement's stated closing balance"));
         assertThat(response.warnings())
-                .contains("3 row(s) were left unchecked during review and were not imported.")
+                .contains("3 row(s) were already in Fynora, so they were not imported again.")
+                .noneMatch(w -> w.contains("left unchecked"))
+                .anyMatch(w -> w.contains("held only by your other statement for this same period"));
+    }
+
+    @Test
+    @DisplayName("re-uploading the same statement with every row unticked says the rows are already in Fynora")
+    void sameStatementReuploaded_allUnticked_saysAlreadyInFynora() throws Exception {
+        User user = user();
+        Account account = account(user, "Savings");
+        confirm(user, account, FIRST_STATEMENT, "10000.00", "12600.00", dec(1), dec(3));
+
+        ConfirmResponse response = confirm(user, account, List.of(
+                flaggedAndUnticked(dec(1), "SALARY CREDIT", "5000.00", "INCOME"),
+                flaggedAndUnticked(dec(2), "GROCERY STORE", "400.00", "EXPENSE"),
+                flaggedAndUnticked(dec(3), "RENT PAYMENT", "2000.00", "EXPENSE")), "10000.00", "12600.00", dec(1), dec(3));
+        print("reupload", response, statement(response), balanceOf(account));
+
+        assertThat(response.imported()).isZero();
+        assertThat(balanceOf(account)).isEqualByComparingTo("12600.00");
+        assertThat(response.warnings())
+                .contains("3 row(s) were already in Fynora, so they were not imported again.")
+                .noneMatch(w -> w.contains("left unchecked"));
+    }
+
+    @Test
+    @DisplayName("a row kept from this same statement is not the ledger copy of an identical row left out")
+    void identicalRowKeptInSameStatement_doesNotHoldTheUntickedOne() throws Exception {
+        User user = user();
+        Account account = account(user, "Savings");
+
+        // Two real 20.00 tea payments on 2 Dec, nothing in the ledger yet; the user keeps one.
+        // 10000 - 20 - 20 = 9960: the unticked one is a genuine gap.
+        ConfirmResponse response = confirm(user, account, List.of(
+                in(dec(2), "TEA STALL", "20.00", "EXPENSE"),
+                unticked(dec(2), "TEA STALL", "20.00", "EXPENSE")), "10000.00", "9960.00", dec(1), dec(2));
+        StatementImport saved = statement(response);
+        print("same-statement", response, saved, balanceOf(account));
+
+        assertThat(saved.getBalanceApplicationMode()).isNotEqualTo(StatementImport.BalanceApplicationMode.ABSOLUTE);
+        assertThat(balanceOf(account)).isEqualByComparingTo("9980.00");
+        assertThat(response.warnings())
+                .contains("1 row(s) were left unchecked during review and were not imported.")
                 .noneMatch(w -> w.contains("already in Fynora"));
     }
 

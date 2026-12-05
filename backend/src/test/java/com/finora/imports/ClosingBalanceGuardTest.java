@@ -286,5 +286,35 @@ class ClosingBalanceGuardTest {
         assertThat(held.credits()).isEqualByComparingTo("5000.00");
         assertThat(held.debits()).isEqualByComparingTo("400.00");
     }
-}
+    @Test
+    @DisplayName("rows held only by a same-period statement that may be replaced keep the balance unapplied, saying why")
+    void heldOnlyByReplaceable_isUncorroboratedWithItsOwnReason() {
+        var decision = ClosingBalanceGuard.assess(SAVINGS, money("10000.00"), money("12450.00"),
+                money("0.00"), money("150.00"), 1, 3,
+                new ClosingBalanceGuard.AlreadyInLedger(0, money("0"), money("0"), 3));
 
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.UNCORROBORATED);
+        assertThat(decision.reason()).startsWith("3 row(s) left out are held only by your other statement");
+        assertThat(decision.details()).containsEntry("rowsHeldOnlyByReplaceable", 3);
+    }
+
+    @Test
+    @DisplayName("a missing row is reported ahead of rows held only by a replaceable statement")
+    void missingRowWinsOverReplaceableReason() {
+        var decision = ClosingBalanceGuard.assess(SAVINGS, money("10000.00"), money("12450.00"),
+                money("0.00"), money("150.00"), 1, 4,
+                new ClosingBalanceGuard.AlreadyInLedger(2, money("5000.00"), money("400.00"), 1));
+
+        assertThat(decision.verdict()).isEqualTo(ClosingBalanceGuard.Verdict.UNCORROBORATED);
+        assertThat(decision.reason()).startsWith("1 row(s) were excluded during review");
+    }
+
+    @Test
+    @DisplayName("held plus replaceable rows beyond rows skipped is a caller bug, refused")
+    void heldPlusReplaceableBeyondSkipped_isRefused() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ClosingBalanceGuard.assess(SAVINGS,
+                        money("10000.00"), money("12450.00"), money("0.00"), money("150.00"), 1, 3,
+                        new ClosingBalanceGuard.AlreadyInLedger(2, money("5000.00"), money("400.00"), 2)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}

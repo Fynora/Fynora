@@ -166,17 +166,23 @@ public class DuplicateDetector {
      * <p>Must run before the confirm's own rows are saved, or a row the user kept would be found
      * as the ledger copy of an identical row they unticked.
      *
-     * @param ignoringStatementIds statements whose rows do not count. For a statement covering
-     *        exactly the same period, which the user may then supersede with this one: that
-     *        marks its rows superseded, and rows counted here would then be missing after all.
+     * @param replaceableStatementIds statements covering exactly this confirm's period, which the
+     *        user may next supersede with it. Superseding marks their rows superseded, so a row
+     *        held only by one of them is reported apart ({@link ExcludedRowsInLedger#heldOnlyByReplaceable}):
+     *        it is in Fynora now, but cannot vouch for this statement's figures. Rows held anywhere
+     *        else are matched first, so such a row lands there only when nothing else holds it.
      */
-    public List<ImportDto.ConfirmedRow> excludedRowsAlreadyOnAccount(UUID userId, UUID accountId,
-                                                                    List<ImportDto.ConfirmedRow> excluded,
-                                                                    java.util.Set<UUID> ignoringStatementIds) {
-        if (accountId == null || excluded == null || excluded.isEmpty()) return List.of();
+    public ExcludedRowsInLedger excludedRowsAlreadyOnAccount(UUID userId, UUID accountId,
+                                                             List<ImportDto.ConfirmedRow> excluded,
+                                                             java.util.Set<UUID> replaceableStatementIds) {
+        if (accountId == null || excluded == null || excluded.isEmpty()) {
+            return new ExcludedRowsInLedger(List.of(), List.of());
+        }
+        java.util.Set<UUID> replaceable = replaceableStatementIds == null ? java.util.Set.of() : replaceableStatementIds;
         java.util.Map<LocalDate, List<Transaction>> byDate = new java.util.HashMap<>();
         java.util.Set<UUID> used = new java.util.HashSet<>();
-        List<ImportDto.ConfirmedRow> present = new java.util.ArrayList<>();
+        List<ImportDto.ConfirmedRow> held = new java.util.ArrayList<>();
+        List<ImportDto.ConfirmedRow> heldOnlyByReplaceable = new java.util.ArrayList<>();
         for (ImportDto.ConfirmedRow row : excluded) {
             Transaction.Type type = typeOf(row.type());
             if (row.date() == null || row.amount() == null || type == null) continue;
@@ -185,27 +191,53 @@ public class DuplicateDetector {
                     .filter(t -> t.getIsDuplicateOf() == null
                             && t.getReconciliationStatus() != Transaction.ReconciliationStatus.DUPLICATE
                             && t.getReconciliationStatus() != Transaction.ReconciliationStatus.SUPERSEDED
-                            && (t.getStatementImportId() == null
-                                    || !ignoringStatementIds.contains(t.getStatementImportId()))
                             && t.getAmount() != null && t.getTxnType() != null)
                     .toList());
-            Optional<Transaction> match = candidates.stream()
-                    .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
-                            && row.description() != null && t.getDescription() != null
-                            && com.finora.util.DuplicateMatching.normalizeDescription(t.getDescription())
-                                    .equals(com.finora.util.DuplicateMatching.normalizeDescription(row.description())))
-                    .findFirst()
-                    .or(() -> candidates.stream()
-                            .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
-                                    && row.balanceAfter() != null && t.getBalanceAfter() != null
-                                    && t.getBalanceAfter().compareTo(row.balanceAfter()) == 0)
-                            .findFirst());
+            List<Transaction> lasting = candidates.stream()
+                    .filter(t -> t.getStatementImportId() == null || !replaceable.contains(t.getStatementImportId()))
+                    .toList();
+            List<Transaction> replaceableOnly = candidates.stream()
+                    .filter(t -> t.getStatementImportId() != null && replaceable.contains(t.getStatementImportId()))
+                    .toList();
+            Optional<Transaction> match = firstMatch(lasting, row, type, used);
             if (match.isPresent()) {
-                used.add(match.get().getId());
-                present.add(row);
+                held.add(row);
+            } else {
+                match = firstMatch(replaceableOnly, row, type, used);
+                if (match.isPresent()) heldOnlyByReplaceable.add(row);
             }
+            match.ifPresent(t -> used.add(t.getId()));
         }
-        return present;
+        return new ExcludedRowsInLedger(held, heldOnlyByReplaceable);
+    }
+
+    /**
+     * @param held                  unticked rows a lasting ledger row holds: present for the
+     *                              closing-balance arithmetic
+     * @param heldOnlyByReplaceable unticked rows held only by a statement this one may supersede:
+     *                              in Fynora now, so not "left out", but not counted as present
+     */
+    public record ExcludedRowsInLedger(List<ImportDto.ConfirmedRow> held,
+                                       List<ImportDto.ConfirmedRow> heldOnlyByReplaceable) {
+        public int total() {
+            return held.size() + heldOnlyByReplaceable.size();
+        }
+    }
+
+    /** The description match first, then the running-balance match -- see {@link #findMatch}. */
+    private static Optional<Transaction> firstMatch(List<Transaction> candidates, ImportDto.ConfirmedRow row,
+                                                    Transaction.Type type, java.util.Set<UUID> used) {
+        return candidates.stream()
+                .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
+                        && row.description() != null && t.getDescription() != null
+                        && com.finora.util.DuplicateMatching.normalizeDescription(t.getDescription())
+                                .equals(com.finora.util.DuplicateMatching.normalizeDescription(row.description())))
+                .findFirst()
+                .or(() -> candidates.stream()
+                        .filter(t -> !used.contains(t.getId()) && sameMoney(t, row, type)
+                                && row.balanceAfter() != null && t.getBalanceAfter() != null
+                                && t.getBalanceAfter().compareTo(row.balanceAfter()) == 0)
+                        .findFirst());
     }
 
     private static boolean sameMoney(Transaction t, ImportDto.ConfirmedRow row, Transaction.Type type) {
