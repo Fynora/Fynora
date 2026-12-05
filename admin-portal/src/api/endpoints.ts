@@ -4,7 +4,7 @@ import type { components } from './generated-types';
 import type {
 
   AccountDto, AdminAuditLogRow, ActivationFunnelDto, BillingOfferAdmin, BillingOfferCreateRequest, BillingOfferEndResult, BillingOfferPlanOption, AppIconNow, AppIconOption, AppIconScheduleEntry, AppIconScheduleSaveRequest, ActivityTrendPointDto, AdminReferralSummaryDto, AdminUpdateUserRequest, AuditLogDto, BankDto, CategoryConfidencePoint,
-  CoverageDto,
+  CoverageDto, PlusGiftState,
   RuleOverviewDto, RuleOverviewFilter, RuleOverviewSort, RulePreviewDto, RulePreviewRequest,
   HeldImportRow, HeldImportDetail, HeldImportSummary,
   HeldStatementRow, HeldStatementQuery, HeldStatementDetail, HeldStatementRerunResult,
@@ -188,6 +188,16 @@ export interface UserListFilters {
 
 /** The backend's SuspensionReason: the grounds section 15 of the Terms of Service gives. */
 export type SuspensionReason = 'TERMS_VIOLATION' | 'FRAUD' | 'SECURITY_RISK';
+
+/** Admin "Gift Plus" (backend AdminPlusGiftController). Giving and emailing are separate calls. */
+export const adminPlusGiftApi = {
+  get: (userId: string) =>
+    api.get<PlusGiftState>(`/admin/users/${userId}/plus-gift`).then((r) => r.data),
+  grant: (userId: string, months: number, reason: string) =>
+    api.post<PlusGiftState>(`/admin/users/${userId}/plus-gift`, { months, reason }).then((r) => r.data),
+  sendEmail: (userId: string) =>
+    api.post<PlusGiftState>(`/admin/users/${userId}/plus-gift/email`).then((r) => r.data),
+};
 
 export const adminUsersApi = {
   list: (filters: UserListFilters) =>

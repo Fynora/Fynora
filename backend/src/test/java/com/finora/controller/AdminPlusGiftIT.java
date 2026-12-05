@@ -1,0 +1,304 @@
+package com.finora.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.finora.AbstractIntegrationTest;
+import com.finora.entity.ReferralGrant;
+import com.finora.entity.User;
+import com.finora.integrations.razorpay.RazorpaySubscriptionGateway;
+import com.finora.repository.PlanRepository;
+import com.finora.repository.ReferralGrantRepository;
+import com.finora.repository.RefreshTokenRepository;
+import com.finora.repository.SubscriptionRepository;
+import com.finora.repository.UserRepository;
+import com.finora.security.JwtService;
+import com.finora.service.EmailProvider;
+import com.finora.service.EmailResult;
+import com.finora.service.ProviderType;
+import com.finora.service.ReferralGrantSweepService;
+import com.finora.service.SubscriptionService;
+import com.finora.testsupport.TestSessions;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Admin "Gift Plus" end to end against the real database: the gift is Plus everywhere the app
+ *  reads the plan, ends on its own, and its email goes out once. */
+class AdminPlusGiftIT extends AbstractIntegrationTest {
+
+    @Autowired private TestRestTemplate restTemplate;
+    @Autowired private UserRepository userRepository;
+    @Autowired private JwtService jwtService;
+    @Autowired private RefreshTokenRepository refreshTokens;
+    @Autowired private SubscriptionService subscriptionService;
+    @Autowired private SubscriptionRepository subscriptionRepository;
+    @Autowired private PlanRepository planRepository;
+    @Autowired private ReferralGrantRepository grantRepository;
+    @Autowired private ReferralGrantSweepService sweepService;
+    @Autowired private JdbcTemplate jdbc;
+    @MockitoBean private RazorpaySubscriptionGateway gateway;
+    @MockitoBean private EmailProvider emailProvider;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    private User createUser(String role) {
+        User user = new User();
+        user.setEmail("plus-gift-it-" + UUID.randomUUID() + "@example.com");
+        user.setPasswordHash("irrelevant-for-this-test");
+        user.setFullName("Gift Tester");
+        user.setRole(role);
+        user.setAccountScope("USER".equals(role) ? User.SCOPE_USER : User.SCOPE_ADMIN);
+        user.setPhoneVerified(true);
+        return userRepository.save(user);
+    }
+
+    private User customer() {
+        User target = createUser("USER");
+        subscriptionService.provisionFreeSubscription(target.getId());
+        return target;
+    }
+
+    private HttpHeaders bearerFor(User user) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(TestSessions.accessTokenFor(jwtService, refreshTokens, user));
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return headers;
+    }
+
+    private ResponseEntity<String> grant(User admin, User target, int months) {
+        return restTemplate.exchange("/api/v1/admin/users/" + target.getId() + "/plus-gift", HttpMethod.POST,
+                new HttpEntity<>(Map.of("months", months, "reason", "early customer thank-you"), bearerFor(admin)),
+                String.class);
+    }
+
+    private ResponseEntity<String> sendEmail(User admin, User target) {
+        return restTemplate.exchange("/api/v1/admin/users/" + target.getId() + "/plus-gift/email", HttpMethod.POST,
+                new HttpEntity<>(bearerFor(admin)), String.class);
+    }
+
+    private JsonNode get(User user, String path) throws Exception {
+        ResponseEntity<String> r = restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(r.getStatusCode()).as(path).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(r.getBody()).get("data");
+    }
+
+    @Test
+    void plainUser_cannotGiveOrEmailAGift() {
+        User user = createUser("USER");
+        User target = customer();
+        assertThat(grant(user, target, 3).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(sendEmail(user, target).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(grantRepository.findByUserIdOrderByCreatedAtDesc(target.getId())).isEmpty();
+    }
+
+    @Test
+    void gift_isPlusEverywhere_endsThreeCalendarMonthsLater_andIsAudited() throws Exception {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        Instant before = Instant.now();
+
+        ResponseEntity<String> response = grant(admin, target, 3);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode state = mapper.readTree(response.getBody()).get("data");
+        assertThat(state.get("running").asBoolean()).isTrue();
+        // While it runs, a second gift is not offered.
+        assertThat(state.get("blockedReason").asText()).contains("already has a gift of Plus running");
+
+        ReferralGrant gift = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+        assertThat(gift.getSource()).isEqualTo(ReferralGrant.SOURCE_ADMIN_GIFT);
+        assertThat(gift.getTier()).isEqualTo(ReferralGrant.TIER_PLUS);
+        assertThat(gift.getGrantedBy()).isEqualTo(admin.getId());
+        ZoneId india = ZoneId.of("Asia/Kolkata");
+        assertThat(gift.getExpiresAt().atZone(india).toLocalDate())
+                .isEqualTo(gift.getActivatedAt().atZone(india).toLocalDate().plusMonths(3));
+        assertThat(gift.getActivatedAt()).isBetween(before.minusSeconds(1), Instant.now().plusSeconds(1));
+
+        // The customer's own view: entitlements say Plus, Billing names the gift, Referrals does not.
+        assertThat(get(target, "/api/v1/entitlements").get("planCode").asText()).isEqualTo("PLUS");
+        JsonNode billing = get(target, "/api/v1/billing/subscription");
+        assertThat(billing.get("planCode").asText()).isEqualTo("FREE");
+        assertThat(billing.get("freeGrant").get("planCode").asText()).isEqualTo("PLUS");
+        assertThat(billing.get("freeGrant").get("planName").asText()).isEqualTo("Plus");
+        assertThat(billing.get("freeGrant").get("source").asText()).isEqualTo("ADMIN_GIFT");
+        assertThat(Instant.parse(billing.get("freeGrant").get("endsAt").asText()).truncatedTo(ChronoUnit.SECONDS))
+                .isEqualTo(gift.getExpiresAt().truncatedTo(ChronoUnit.SECONDS));
+        assertThat(get(target, "/api/v1/referrals/mine").get("grants")).isEmpty();
+
+        // The admin's view: the users list shows Plus.
+        JsonNode list = get(admin, "/api/v1/admin/users?q=" + target.getEmail());
+        boolean seen = false;
+        for (JsonNode row : list.get("content")) {
+            if (row.get("id").asText().equals(target.getId().toString())) {
+                assertThat(row.get("planCode").asText()).isEqualTo("PLUS");
+                seen = true;
+            }
+        }
+        assertThat(seen).isTrue();
+
+        List<Map<String, Object>> audit = jdbc.queryForList(
+                "select action, entity_id, metadata::text as metadata from audit_logs where user_id = ? and action = 'PLUS_GIFT_GRANTED'",
+                target.getId());
+        assertThat(audit).hasSize(1);
+        assertThat(audit.get(0).get("entity_id")).isEqualTo(gift.getId());
+        assertThat((String) audit.get(0).get("metadata")).contains(admin.getId().toString()).contains("\"months\": 3");
+    }
+
+    @Test
+    void secondGift_whileOneRuns_isRefused() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<String> again = grant(admin, target, 3);
+        assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(again.getBody()).contains("already has a gift of Plus running");
+        assertThat(grantRepository.findByUserIdOrderByCreatedAtDesc(target.getId())).hasSize(1);
+    }
+
+    @Test
+    void customerAlreadyOnPlus_isRefused() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        var sub = subscriptionRepository.findActiveOrTrial(target.getId()).orElseThrow();
+        sub.setPlanId(planRepository.findByCode("PLUS").orElseThrow().getId());
+        subscriptionRepository.save(sub);
+
+        ResponseEntity<String> response = grant(admin, target, 3);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("already has Plus");
+    }
+
+    @Test
+    void pausedPlusSubscription_isRefused() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        var sub = subscriptionRepository.findActiveOrTrial(target.getId()).orElseThrow();
+        sub.setPlanId(planRepository.findByCode("PLUS").orElseThrow().getId());
+        sub.setStatus(com.finora.entity.Subscription.STATUS_PAUSED);
+        subscriptionRepository.save(sub);
+
+        ResponseEntity<String> response = grant(admin, target, 3);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("Plus subscription is paused");
+        assertThat(grantRepository.findByUserIdOrderByCreatedAtDesc(target.getId())).isEmpty();
+    }
+
+    @Test
+    void adminAccount_cannotBeGifted() {
+        User admin = createUser("ADMIN");
+        User colleague = createUser("ADMIN");
+
+        ResponseEntity<String> response = grant(admin, colleague, 3);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("only be gifted to a customer account");
+        assertThat(grantRepository.findByUserIdOrderByCreatedAtDesc(colleague.getId())).isEmpty();
+    }
+
+    @Test
+    void monthsOutsideOneToTwelve_isABadRequest() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(grant(admin, target, 0).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(grant(admin, target, 13).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(grant(admin, target, 12).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void gift_endsOnItsOwn_backToFree() throws Exception {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ReferralGrant gift = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+
+        // Its end date passes: the plan is Free at once, before the sweep has run.
+        jdbc.update("update referral_grants set expires_at = now() - interval '1 minute' where id = ?", gift.getId());
+        assertThat(get(target, "/api/v1/entitlements").get("planCode").asText()).isEqualTo("FREE");
+        assertThat(get(target, "/api/v1/billing/subscription").get("freeGrant").isNull()).isTrue();
+
+        // The sweep then records it as EXPIRED.
+        sweepService.sweep();
+        assertThat(grantRepository.findById(gift.getId()).orElseThrow().getStatus()).isEqualTo(ReferralGrant.STATUS_EXPIRED);
+
+        // And a new gift can be given, as the old one is over.
+        JsonNode state = get(admin, "/api/v1/admin/users/" + target.getId() + "/plus-gift");
+        assertThat(state.get("running").asBoolean()).isFalse();
+        assertThat(state.get("blockedReason").isNull()).isTrue();
+    }
+
+    @Test
+    void expiredButUnsweptGift_doesNotBlockANewOne() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(grant(admin, target, 1).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ReferralGrant old = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+        jdbc.update("update referral_grants set expires_at = now() - interval '1 minute' where id = ?", old.getId());
+
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(grantRepository.findById(old.getId()).orElseThrow().getStatus()).isEqualTo(ReferralGrant.STATUS_EXPIRED);
+    }
+
+    @Test
+    void email_goesOutOnce_andIsAudited() throws Exception {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        when(emailProvider.sendPlusGiftEmail(anyString(), any(), anyInt(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "msg_1"));
+
+        // No gift yet: nothing to email about.
+        assertThat(sendEmail(admin, target).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<String> sent = sendEmail(admin, target);
+        assertThat(sent.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(sent.getBody()).get("data").get("emailSentAt").isNull()).isFalse();
+        ReferralGrant gift = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+        verify(emailProvider, times(1)).sendPlusGiftEmail(eq(target.getEmail()), eq("Gift"), eq(3), eq(gift.getExpiresAt()));
+
+        ResponseEntity<String> again = sendEmail(admin, target);
+        assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(again.getBody()).contains("already been sent");
+        verify(emailProvider, times(1)).sendPlusGiftEmail(anyString(), any(), anyInt(), any());
+
+        assertThat(jdbc.queryForObject(
+                "select count(*) from audit_logs where user_id = ? and action = 'PLUS_GIFT_EMAIL_SENT'",
+                Integer.class, target.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void failedEmail_recordsNothing_andCanBeRetried() throws Exception {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        when(emailProvider.sendPlusGiftEmail(anyString(), any(), anyInt(), any()))
+                .thenReturn(EmailResult.failure(ProviderType.RESEND, "rate limited"))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "msg_2"));
+
+        ResponseEntity<String> failed = sendEmail(admin, target);
+        assertThat(failed.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        ReferralGrant gift = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+        assertThat(gift.getGiftEmailSentAt()).isNull();
+        assertThat(jdbc.queryForObject(
+                "select count(*) from audit_logs where user_id = ? and action = 'PLUS_GIFT_EMAIL_SENT'",
+                Integer.class, target.getId())).isZero();
+
+        assertThat(sendEmail(admin, target).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(grantRepository.findById(gift.getId()).orElseThrow().getGiftEmailSentAt()).isNotNull();
+    }
+}

@@ -61,7 +61,9 @@ export function OfferPopup() {
   const { onboardingCompleted } = useAuth();
 
   const headline = offerHeadline(offers, 'PLUS', 'Plus');
-  const eligible = subscription != null && subscription.planCode === 'FREE' && !subscription.hasBillingSubscription;
+  // Not while a free Plus runs (Fynora's gift, or a referral reward): they already have Plus.
+  const eligible = subscription != null && subscription.planCode === 'FREE' && !subscription.hasBillingSubscription
+    && !subscription.freeGrant;
   // Only on the dashboard, where opening the app lands: anywhere else the customer is in the middle
   // of something (an import, a form), and a modal over it gets in their way.
   const onDashboard = location.pathname === '/app' || location.pathname === '/app/';

@@ -68,6 +68,7 @@ public class BillingCheckoutService {
     private final RazorpayProperties properties;
     private final TransactionTemplate transactionTemplate;
     private final BillingOfferService billingOfferService;
+    private final com.finora.repository.ReferralGrantRepository referralGrantRepository;
 
     public BillingCheckoutService(PlanRepository planRepository, BillingPriceRepository billingPriceRepository,
                                    SubscriptionOrderRepository subscriptionOrderRepository,
@@ -75,8 +76,10 @@ public class BillingCheckoutService {
                                    PlanChangeRepository planChangeRepository,
                                    RazorpaySubscriptionGateway gateway, RazorpayProperties properties,
                                    TransactionTemplate transactionTemplate,
-                                   BillingOfferService billingOfferService) {
+                                   BillingOfferService billingOfferService,
+                                   com.finora.repository.ReferralGrantRepository referralGrantRepository) {
         this.billingOfferService = billingOfferService;
+        this.referralGrantRepository = referralGrantRepository;
         this.planRepository = planRepository;
         this.billingPriceRepository = billingPriceRepository;
         this.subscriptionOrderRepository = subscriptionOrderRepository;
@@ -602,11 +605,25 @@ public class BillingCheckoutService {
         boolean autoRenewResumable = hasBillingSubscription && !subscription.isAutoRenew()
                 && subscription.getCancellationDispatchedAt() == null;
 
+        // A running free grant (a referral reward, or an admin's gift of Plus) that ranks above the
+        // subscription's own plan: the same rule EntitlementService uses to decide the user's
+        // plan, so this screen names the plan the rest of the app is already giving them.
+        Instant grantNow = Instant.now();
+        com.finora.dto.BillingDtos.FreePlanGrantDto freeGrant = referralGrantRepository
+                .findByUserIdAndStatus(userId, com.finora.entity.ReferralGrant.STATUS_ACTIVE)
+                .filter(g -> g.getExpiresAt() != null && g.getExpiresAt().isAfter(grantNow))
+                .filter(g -> com.finora.entity.ReferralGrant.tierRank(g.getTier())
+                        > com.finora.entity.ReferralGrant.tierRank(plan.getCode()))
+                .map(g -> new com.finora.dto.BillingDtos.FreePlanGrantDto(
+                        g.getTier(), ReferralGrantSweepService.tierDisplayName(g.getTier()), g.getExpiresAt(),
+                        g.getSource()))
+                .orElse(null);
+
         return new MySubscriptionDto(
                 plan.getCode(), plan.getName(), subscription.getBillingCycle(), subscription.getStatus(),
                 subscription.getRenewalDate(), subscription.isAutoRenew(),
                 hasBillingSubscription, pendingChange, pendingOrder,
                 subscription.getPaymentProvider(), paymentMethod, autoRenewResumable,
-                subscription.getStorePlatform());
+                subscription.getStorePlatform(), freeGrant);
     }
 }

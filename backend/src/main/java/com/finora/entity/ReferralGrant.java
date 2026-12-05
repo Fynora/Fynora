@@ -13,6 +13,10 @@ import java.util.UUID;
  * work identically regardless of payment provider). Not extending BaseEntity: a state-tracking row
  * updated in place by ReferralGrantSweepService's one-directional PENDING -> ACTIVE -> EXPIRED
  * transitions, same reasoning as Referral's own class comment.
+ *
+ * <p>Since V358 a row can also be an admin's gift of Plus ({@link #SOURCE_ADMIN_GIFT}, see
+ * PlusGiftService): written straight to ACTIVE with the admin's chosen end date, and expired by
+ * the same sweep as a referral grant.
  */
 @Entity
 @Table(name = "referral_grants")
@@ -24,6 +28,11 @@ public class ReferralGrant {
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_EXPIRED = "EXPIRED";
+
+    /** Earned by referrals (every row before V358). */
+    public static final String SOURCE_REFERRAL = "REFERRAL";
+    /** Given by an admin (PlusGiftService), written straight to ACTIVE with its own end date. */
+    public static final String SOURCE_ADMIN_GIFT = "ADMIN_GIFT";
 
     /**
      * Shared tier comparison used by EntitlementService, ReferralService, and
@@ -62,6 +71,15 @@ public class ReferralGrant {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    @Column(nullable = false, length = 20)
+    private String source = SOURCE_REFERRAL;
+
+    @Column(name = "granted_by")
+    private UUID grantedBy;
+
+    @Column(name = "gift_email_sent_at")
+    private Instant giftEmailSentAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -81,6 +99,12 @@ public class ReferralGrant {
     public void setActivatedAt(Instant activatedAt) { this.activatedAt = activatedAt; }
     public Instant getExpiresAt() { return expiresAt; }
     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
+    public boolean isAdminGift() { return SOURCE_ADMIN_GIFT.equals(source); }
+    public UUID getGrantedBy() { return grantedBy; }
+    public void setGrantedBy(UUID grantedBy) { this.grantedBy = grantedBy; }
+    public Instant getGiftEmailSentAt() { return giftEmailSentAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

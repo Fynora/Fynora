@@ -33,6 +33,18 @@ export interface UserSummaryDto extends UserCoreDto {
   importCount: number;
 }
 
+/** GET/POST /admin/users/{id}/plus-gift (backend PlusGiftDtos.PlusGiftStateDto): the customer's
+ *  most recent admin gift of Plus. Gift fields are null when they never had one; blockedReason is
+ *  null exactly when a new gift can be given now. */
+export interface PlusGiftState {
+  giftId: string | null;
+  running: boolean;
+  startedAt: string | null;
+  endsAt: string | null;
+  emailSentAt: string | null;
+  blockedReason: string | null;
+}
+
 export interface UserDetailDto extends UserCoreDto {
   updatedAt: string;
   accountCount: number;

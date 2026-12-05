@@ -577,7 +577,11 @@ export default function Billing() {
   // those to the display code, which made the Plus card read "Current Plan" (disabled, leaving a
   // real Premium subscriber no way to downgrade to Plus) and showed Plus's ₹399 as the price of a
   // subscription actually billed ₹799.
-  const shownPlanName = visiblePlanName(subscription.planCode, subscription.planName);
+  // A running free plan (Fynora's gift of Plus, or a referral reward) is what the customer is
+  // actually getting, so the Current Plan card names it and says until when. Every price, checkout
+  // and cancel decision below still reads the subscription's own planCode.
+  const freeGrant = subscription.freeGrant ?? null;
+  const shownPlanName = freeGrant ? freeGrant.planName : visiblePlanName(subscription.planCode, subscription.planName);
   const planMeta = PLANS.find((p) => p.id.toUpperCase() === subscription.planCode);
   // Design spec §2's "Option 2" (disabled controls, not hidden) -- a subscription bought through
   // the App Store/Play Store is managed by RevenueCat, not Razorpay. Neither store allows an
@@ -629,8 +633,10 @@ export default function Billing() {
                   {/* The one place this KPI card's plan name gets the premium accent -- gated to
                       paid tiers only, never shown for Free (see index.css's --color-premium
                       comment on why this stays rare). */}
-                  {!isFree && <Badge tone="premium" label={shownPlanName} />}
-                  {isFree
+                  {(!isFree || freeGrant) && <Badge tone="premium" label={shownPlanName} />}
+                  {freeGrant
+                    ? <span data-testid="free-grant-until">Free until {formatDate(freeGrant.endsAt)}</span>
+                    : isFree
                     ? 'Free forever'
                     : !subscription.hasBillingSubscription
                       ? 'Complimentary'
@@ -650,9 +656,9 @@ export default function Billing() {
                     correctly said "Paused" -- two elements on the same page disagreeing about the
                     same subscription's status. */}
                 <span className={`text-2xs uppercase font-semibold rounded px-1.5 py-0.5 ${
-                  isFree ? 'text-muted bg-bg' : subscription.status === 'PAUSED' ? 'text-warning bg-warning-bg' : 'text-success bg-success-bg'
+                  isFree && !freeGrant ? 'text-muted bg-bg' : subscription.status === 'PAUSED' ? 'text-warning bg-warning-bg' : 'text-success bg-success-bg'
                 }`}>
-                  {isFree ? 'Free' : subscription.status === 'PAUSED' ? 'Paused' : 'Active'}
+                  {isFree && !freeGrant ? 'Free' : subscription.status === 'PAUSED' ? 'Paused' : 'Active'}
                 </span>
               </div>
             }

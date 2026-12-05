@@ -109,6 +109,8 @@ describe('OfferPopup', () => {
   it.each([
     ['a Razorpay subscriber', subscription({ planCode: 'PLUS', hasBillingSubscription: true })],
     ['a complimentary Plus grant', subscription({ planCode: 'PLUS', hasBillingSubscription: false })],
+    ['a Free customer with a gift of Plus running', subscription({ planCode: 'FREE', hasBillingSubscription: false,
+      freeGrant: { planCode: 'PLUS', planName: 'Plus', endsAt: '2027-03-05T10:00:00Z', source: 'ADMIN_GIFT' } })],
   ])('is never shown to %s', async (_who, sub) => {
     vi.mocked(billingApi.mySubscription).mockResolvedValue(sub);
     renderAt('/app');

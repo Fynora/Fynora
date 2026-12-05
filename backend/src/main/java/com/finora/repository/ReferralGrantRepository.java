@@ -2,6 +2,7 @@ package com.finora.repository;
 
 import com.finora.entity.ReferralGrant;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,6 +28,24 @@ public interface ReferralGrantRepository extends JpaRepository<ReferralGrant, UU
 
     /** GET /api/v1/referrals/mine -- a user's own grant history, newest first. */
     List<ReferralGrant> findByUserIdOrderByCreatedAtDesc(UUID userId);
+
+    /** GET /api/v1/referrals/mine -- only what referrals earned, never an admin's gift. */
+    List<ReferralGrant> findByUserIdAndSourceOrderByCreatedAtDesc(UUID userId, String source);
+
+    /** PlusGiftService -- the user's most recent gift, whatever its status. */
+    Optional<ReferralGrant> findFirstByUserIdAndSourceOrderByCreatedAtDesc(UUID userId, String source);
+
+    /** PlusGiftService.sendEmail: claims the one send before it happens, so two clicks send one
+     *  email. 1 when this call claimed it, 0 when it was already sent or claimed. */
+    @Modifying
+    @Query("update ReferralGrant g set g.giftEmailSentAt = :at where g.id = :id and g.giftEmailSentAt is null")
+    int claimGiftEmail(@Param("id") UUID id, @Param("at") Instant at);
+
+    /** PlusGiftService.sendEmail: gives the claim back after a failed send, only if it is still
+     *  this call's own claim. */
+    @Modifying
+    @Query("update ReferralGrant g set g.giftEmailSentAt = null where g.id = :id and g.giftEmailSentAt = :at")
+    int releaseGiftEmailClaim(@Param("id") UUID id, @Param("at") Instant at);
 
     /** AccountPurgeSweepService. */
     void deleteByUserId(UUID userId);

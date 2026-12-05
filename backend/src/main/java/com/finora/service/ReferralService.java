@@ -551,7 +551,9 @@ public class ReferralService {
         // Negative after a refund of an already-redeemed referral -- see MyReferralsDto.
         int premiumMilestoneCounter = Math.max(0, storedCounter);
         int referralsOwed = Math.max(0, -storedCounter);
-        List<ReferralGrantDto> grants = referralGrantRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+        // Only what referrals earned: an admin's gift of Plus (V358) is not a referral reward.
+        List<ReferralGrantDto> grants = referralGrantRepository
+                .findByUserIdAndSourceOrderByCreatedAtDesc(userId, ReferralGrant.SOURCE_REFERRAL).stream()
                 .map(g -> new ReferralGrantDto(g.getId(), g.getTier(), g.getStatus(), g.getActivatedAt(), g.getExpiresAt()))
                 .toList();
         return new MyReferralsDto(code, dtos, balance, dtos.size(), plusMilestoneCounter, premiumMilestoneCounter, grants,

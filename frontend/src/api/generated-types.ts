@@ -2436,6 +2436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{userId}/plus-gift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["state"];
+        put?: never;
+        post: operations["grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/plus-gift/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{userId}/merchants/{merchantId}/confirm-category": {
         parameters: {
             query?: never;
@@ -10212,6 +10244,35 @@ export interface components {
             /** Format: uuid */
             mergeFromRelationshipId: string;
         };
+        GrantPlusGiftRequest: {
+            /** Format: int32 */
+            months?: number;
+            reason: string;
+        };
+        ApiResponsePlusGiftStateDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PlusGiftStateDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PlusGiftStateDto: {
+            /** Format: uuid */
+            giftId?: string;
+            running?: boolean;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            /** Format: date-time */
+            emailSentAt?: string;
+            blockedReason?: string;
+        };
         ConfirmCategoryRequest: {
             /** Format: uuid */
             categoryId: string;
@@ -13243,6 +13304,13 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        FreePlanGrantDto: {
+            planCode?: string;
+            planName?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            source?: string;
+        };
         MySubscriptionDto: {
             planCode?: string;
             planName?: string;
@@ -13258,6 +13326,7 @@ export interface components {
             paymentMethod?: components["schemas"]["PaymentMethodDto"];
             autoRenewResumable?: boolean;
             storePlatform?: string;
+            freeGrant?: components["schemas"]["FreePlanGrantDto"];
         };
         PaymentMethodDto: {
             cardLast4?: string;
@@ -21438,6 +21507,76 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseRelationshipDto"];
+                };
+            };
+        };
+    };
+    state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePlusGiftStateDto"];
+                };
+            };
+        };
+    };
+    grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantPlusGiftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePlusGiftStateDto"];
+                };
+            };
+        };
+    };
+    sendEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePlusGiftStateDto"];
                 };
             };
         };

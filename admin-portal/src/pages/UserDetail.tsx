@@ -29,6 +29,7 @@ import { EditProfileForm } from './user-detail/EditProfileForm';
 import { LearningSection } from './user-detail/LearningSection';
 import { CategoriesSection } from './user-detail/CategoriesSection';
 import { MerchantsSection } from './user-detail/MerchantsSection';
+import { PlusGiftSection } from './user-detail/PlusGiftSection';
 import { RelationshipsSection } from './user-detail/RelationshipsSection';
 import { RulesSection } from './user-detail/RulesSection';
 import { StatementCorrectionsSection } from './user-detail/StatementCorrectionsSection';
@@ -295,6 +296,9 @@ function UserDetailContent({ id }: { id: string }) {
         </div>
       </div>
 
+      {hasPermission('SUBSCRIPTION_MANAGEMENT_VIEW') && user.accountScope !== 'ADMIN' && (
+        <PlusGiftSection userId={id} canManage={hasPermission('SUBSCRIPTION_MANAGEMENT_MANAGE')} />
+      )}
       {canViewAccounts && <AccountsSection userId={id} />}
       {hasPermission('IMPORT_TRIAGE_MANAGE') && <StatementCorrectionsSection userId={id} />}
       {hasPermission('TRANSACTION_DELETE') && <TransactionsSection userId={id} />}

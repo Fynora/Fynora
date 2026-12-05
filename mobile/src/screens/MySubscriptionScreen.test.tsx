@@ -249,6 +249,18 @@ describe('MySubscriptionScreen', () => {
     await waitFor(() => expect(mockedRestorePurchases).toHaveBeenCalled());
   });
 
+  it('names a running free Plus, not Free, for a lapsed store subscriber', async () => {
+    mockedBillingApi.mySubscription.mockResolvedValue({
+      planCode: 'FREE', planName: 'Free', status: 'ACTIVE', hasBillingSubscription: true, paymentProvider: 'REVENUECAT',
+      freeGrant: { planCode: 'PLUS', planName: 'Plus', endsAt: '2027-03-05T10:00:00Z', source: 'ADMIN_GIFT' },
+    } as any);
+    renderScreen();
+
+    expect(await screen.findByTestId('free-grant-until')).toHaveTextContent(/Free until 5 Mar.?2027/);
+    expect(screen.getByText('Plus')).toBeTruthy();
+    expect(screen.queryByText('Free')).toBeNull();
+  });
+
   it('shows the renewal date for an auto-renewing subscription', async () => {
     mockedBillingApi.mySubscription.mockResolvedValue({
       planCode: 'PREMIUM', planName: 'Premium', hasBillingSubscription: true, paymentProvider: 'REVENUECAT',

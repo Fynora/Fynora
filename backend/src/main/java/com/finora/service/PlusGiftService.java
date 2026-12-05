@@ -1,0 +1,265 @@
+package com.finora.service;
+
+import com.finora.dto.PlusGiftDtos.PlusGiftStateDto;
+import com.finora.entity.Plan;
+import com.finora.entity.ReferralGrant;
+import com.finora.entity.Subscription;
+import com.finora.entity.User;
+import com.finora.exception.ApiException;
+import com.finora.repository.PlanRepository;
+import com.finora.repository.ReferralGrantRepository;
+import com.finora.repository.SubscriptionRepository;
+import com.finora.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Admin "Gift Plus": a free stretch of Plus an admin gives one customer, ending on its own.
+ *
+ * <p>Stored as a {@link ReferralGrant} with source {@link ReferralGrant#SOURCE_ADMIN_GIFT}, written
+ * straight to ACTIVE with its own end date (V358). That one row is all it takes:
+ * EntitlementService counts it as the customer's plan, the admin Users list shows it, and
+ * ReferralGrantSweepService expires it once the end date passes -- and EntitlementService already
+ * stops counting it at that instant, before the sweep's next hourly run.
+ *
+ * <p>The gift and its email are two separate admin actions, so each is its own decision.
+ */
+@Service
+public class PlusGiftService {
+
+    private static final Logger log = LoggerFactory.getLogger(PlusGiftService.class);
+
+    /** Months are counted on the India calendar, the same zone as every customer-facing date. */
+    static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
+    public static final int MIN_MONTHS = 1;
+    public static final int MAX_MONTHS = 12;
+
+    private final ReferralGrantRepository grantRepository;
+    private final SubscriptionRepository subscriptionRepository;
+    private final PlanRepository planRepository;
+    private final UserRepository userRepository;
+    private final AuditService auditService;
+    private final EmailProvider emailProvider;
+    private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
+
+    @Autowired
+    public PlusGiftService(ReferralGrantRepository grantRepository, SubscriptionRepository subscriptionRepository,
+                           PlanRepository planRepository, UserRepository userRepository, AuditService auditService,
+                           EmailProvider emailProvider, PlatformTransactionManager transactionManager) {
+        this(grantRepository, subscriptionRepository, planRepository, userRepository, auditService, emailProvider,
+                transactionManager, Clock.systemUTC());
+    }
+
+    PlusGiftService(ReferralGrantRepository grantRepository, SubscriptionRepository subscriptionRepository,
+                    PlanRepository planRepository, UserRepository userRepository, AuditService auditService,
+                    EmailProvider emailProvider, PlatformTransactionManager transactionManager, Clock clock) {
+        this.grantRepository = grantRepository;
+        this.subscriptionRepository = subscriptionRepository;
+        this.planRepository = planRepository;
+        this.userRepository = userRepository;
+        this.auditService = auditService;
+        this.emailProvider = emailProvider;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.clock = clock;
+    }
+
+    /** What the admin user page shows: the most recent gift and whether a new one can be given. */
+    @Transactional(readOnly = true)
+    public PlusGiftStateDto state(UUID userId) {
+        User user = requireUser(userId);
+        return stateOf(user, Instant.now(clock));
+    }
+
+    @Transactional
+    public PlusGiftStateDto grant(UUID userId, int months, String reason, UUID actingAdminId) {
+        if (months < MIN_MONTHS || months > MAX_MONTHS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "A gift runs for " + MIN_MONTHS + " to " + MAX_MONTHS + " months.");
+        }
+        User user = requireUser(userId);
+        Instant now = Instant.now(clock);
+        String blocked = blockedReason(user, now);
+        if (blocked != null) {
+            throw new ApiException(HttpStatus.CONFLICT, blocked);
+        }
+
+        // An ACTIVE row whose end date has passed but the hourly sweep has not reached yet would
+        // trip idx_referral_grants_one_active_per_user. Expire it here exactly as the sweep would.
+        grantRepository.findByUserIdAndStatus(userId, ReferralGrant.STATUS_ACTIVE)
+                .filter(g -> g.getExpiresAt() != null && !g.getExpiresAt().isAfter(now))
+                .ifPresent(g -> {
+                    g.setStatus(ReferralGrant.STATUS_EXPIRED);
+                    g.setUpdatedAt(now);
+                    grantRepository.saveAndFlush(g);
+                });
+
+        ReferralGrant gift = new ReferralGrant();
+        gift.setUserId(userId);
+        gift.setTier(ReferralGrant.TIER_PLUS);
+        gift.setStatus(ReferralGrant.STATUS_ACTIVE);
+        gift.setSource(ReferralGrant.SOURCE_ADMIN_GIFT);
+        gift.setGrantedBy(actingAdminId);
+        gift.setActivatedAt(now);
+        gift.setExpiresAt(endOf(now, months));
+        gift.setUpdatedAt(now);
+        grantRepository.saveAndFlush(gift);
+
+        auditService.record(userId, "PLUS_GIFT_GRANTED", "ReferralGrant", gift.getId(), Map.of(
+                "months", months,
+                "expiresAt", gift.getExpiresAt().toString(),
+                "reason", reason,
+                "actorId", actingAdminId.toString()));
+        return stateOf(user, now);
+    }
+
+    /**
+     * Sends the gift email for the customer's current gift, once. No transaction is open across
+     * the provider call (the BH-016 discipline BillingCheckoutService's gateway calls follow): the
+     * send is claimed first in its own short transaction, then sent, then recorded -- or the claim
+     * is given back if the send failed, so the admin can try again.
+     */
+    public PlusGiftStateDto sendEmail(UUID userId, UUID actingAdminId) {
+        Instant now = Instant.now(clock);
+        Instant claimedAt = now.truncatedTo(ChronoUnit.MICROS);
+        ReferralGrant gift = transactionTemplate.execute(status -> {
+            User user = requireUser(userId);
+            if (!User.STATUS_ACTIVE.equals(user.getStatus())) {
+                throw new ApiException(HttpStatus.CONFLICT, "This account is not active.");
+            }
+            ReferralGrant current = currentGift(userId, now);
+            if (current == null) {
+                throw new ApiException(HttpStatus.CONFLICT, "This customer has no running gift to email about.");
+            }
+            if (grantRepository.claimGiftEmail(current.getId(), claimedAt) == 0) {
+                throw new ApiException(HttpStatus.CONFLICT, "The gift email has already been sent.");
+            }
+            return current;
+        });
+
+        User user = userRepository.findById(userId).orElseThrow();
+        EmailResult result;
+        try {
+            result = emailProvider.sendPlusGiftEmail(user.getEmail(), firstName(user.getFullName()),
+                    monthsOf(gift), gift.getExpiresAt());
+        } catch (RuntimeException e) {
+            log.error("Plus gift email failed for user {}", userId, e);
+            result = EmailResult.failure(ProviderType.RESEND, e.getClass().getSimpleName());
+        }
+
+        if (!result.success()) {
+            transactionTemplate.executeWithoutResult(status ->
+                    grantRepository.releaseGiftEmailClaim(gift.getId(), claimedAt));
+            throw new ApiException(HttpStatus.BAD_GATEWAY,
+                    "The email could not be sent: " + result.failureReason() + ". Nothing was recorded; try again.");
+        }
+
+        EmailResult sent = result;
+        transactionTemplate.executeWithoutResult(status ->
+                auditService.record(userId, "PLUS_GIFT_EMAIL_SENT", "ReferralGrant", gift.getId(), Map.of(
+                        "providerMessageId", sent.providerMessageId() == null ? "" : sent.providerMessageId(),
+                        "actorId", actingAdminId.toString())));
+        return transactionTemplate.execute(status -> stateOf(requireUser(userId), Instant.now(clock)));
+    }
+
+    /** End of a gift given at {@code start} for {@code months}: the same clock time, that many
+     *  calendar months later on the India calendar (5 Dec 2026 + 3 months = 5 Mar 2027). */
+    static Instant endOf(Instant start, int months) {
+        return start.atZone(ZONE).plusMonths(months).toInstant();
+    }
+
+    /** The gift's length in months, as given: endOf's inverse. Not ChronoUnit.MONTHS.between, which
+     *  reads a 31 Jan to 28 Feb gift (endOf's clamp to the month's last day) as 0 months. */
+    static int monthsOf(ReferralGrant gift) {
+        for (int months = MIN_MONTHS; months <= MAX_MONTHS; months++) {
+            if (endOf(gift.getActivatedAt(), months).equals(gift.getExpiresAt())) {
+                return months;
+            }
+        }
+        throw new IllegalStateException("Gift " + gift.getId() + " does not run a whole number of months.");
+    }
+
+    private PlusGiftStateDto stateOf(User user, Instant now) {
+        ReferralGrant latest = grantRepository
+                .findFirstByUserIdAndSourceOrderByCreatedAtDesc(user.getId(), ReferralGrant.SOURCE_ADMIN_GIFT)
+                .orElse(null);
+        boolean running = latest != null && isRunning(latest, now);
+        return new PlusGiftStateDto(
+                latest == null ? null : latest.getId(),
+                running,
+                latest == null ? null : latest.getActivatedAt(),
+                latest == null ? null : latest.getExpiresAt(),
+                latest == null ? null : latest.getGiftEmailSentAt(),
+                blockedReason(user, now));
+    }
+
+    /** Why a new gift cannot be given right now, or null when it can. */
+    private String blockedReason(User user, Instant now) {
+        if (!User.SCOPE_USER.equals(user.getAccountScope())) {
+            // Customers only, as AdminUserService.purge: the portal hides Gift Plus on an admin
+            // account, and this makes a direct call agree.
+            return "Plus can only be gifted to a customer account.";
+        }
+        if (!User.STATUS_ACTIVE.equals(user.getStatus())) {
+            return "This account is not active.";
+        }
+        // PAUSED counts here though EntitlementService treats it as Free: a paused Plus customer
+        // keeps their subscription, and a gift on top would show their Billing page as "Paused"
+        // while they in fact have Plus, then charge them on resume while the gift still runs.
+        Subscription sub = subscriptionRepository.findByUserIdAndStatusIn(user.getId(),
+                List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL, Subscription.STATUS_PAUSED))
+                .orElse(null);
+        String realPlan = sub == null ? null : planRepository.findById(sub.getPlanId()).map(Plan::getCode).orElse(null);
+        if (ReferralGrant.tierRank(realPlan) >= ReferralGrant.tierRank(ReferralGrant.TIER_PLUS)) {
+            String planName = "PREMIUM".equals(realPlan) ? "Premium" : "Plus";
+            return Subscription.STATUS_PAUSED.equals(sub.getStatus())
+                    ? "This customer's " + planName + " subscription is paused."
+                    : "This customer already has " + planName + " on their subscription.";
+        }
+        ReferralGrant active = grantRepository.findByUserIdAndStatus(user.getId(), ReferralGrant.STATUS_ACTIVE)
+                .filter(g -> isRunning(g, now))
+                .orElse(null);
+        if (active != null) {
+            return active.isAdminGift()
+                    ? "This customer already has a gift of Plus running."
+                    : "This customer already has a free month from referrals running.";
+        }
+        return null;
+    }
+
+    private ReferralGrant currentGift(UUID userId, Instant now) {
+        return grantRepository.findByUserIdAndStatus(userId, ReferralGrant.STATUS_ACTIVE)
+                .filter(ReferralGrant::isAdminGift)
+                .filter(g -> isRunning(g, now))
+                .orElse(null);
+    }
+
+    private static boolean isRunning(ReferralGrant g, Instant now) {
+        return ReferralGrant.STATUS_ACTIVE.equals(g.getStatus())
+                && g.getExpiresAt() != null && g.getExpiresAt().isAfter(now);
+    }
+
+    private User requireUser(UUID userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found."));
+    }
+
+    static String firstName(String fullName) {
+        if (fullName == null || fullName.isBlank()) return null;
+        return fullName.trim().split("\\s+")[0];
+    }
+}

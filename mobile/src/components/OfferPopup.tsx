@@ -58,7 +58,9 @@ export function OfferPopup({ suppressed }: { suppressed: boolean }) {
     };
   }, [code]);
 
-  const eligible = subscription != null && subscription.planCode === 'FREE' && !subscription.hasBillingSubscription;
+  // Not while a free Plus runs (Fynora's gift, or a referral reward): they already have Plus.
+  const eligible = subscription != null && subscription.planCode === 'FREE' && !subscription.hasBillingSubscription
+    && !subscription.freeGrant;
   if (!offer || !code || !offer.label || !eligible) return null;
   if (!onboardingCompleted || referralPromptPending || suppressed || !focused || dismissed !== false) return null;
 
