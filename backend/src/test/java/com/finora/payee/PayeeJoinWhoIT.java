@@ -75,8 +75,12 @@ class PayeeJoinWhoIT extends AbstractIntegrationTest {
     }
 
     private Transaction paid(String narration, int daysAgo) {
+        return paidOn(narration, today.minusDays(daysAgo));
+    }
+
+    private Transaction paidOn(String narration, LocalDate date) {
         TransactionDto t = transactionService.create(userId, new TransactionDto.CreateRequest(accountId, "Other",
-                today.minusDays(daysAgo), narration, new BigDecimal("120.00"), "EXPENSE", List.of()));
+                date, narration, new BigDecimal("120.00"), "EXPENSE", List.of()));
         return transactionRepository.findById(t.id()).orElseThrow();
     }
 
@@ -188,11 +192,13 @@ class PayeeJoinWhoIT extends AbstractIntegrationTest {
 
     @Test
     void tellUsWhoListsAJoinedPayeeOnce() {
-        Transaction main = paid("UPI/Qzx Unknown/qzxunk@ybl/REF904", 5);
-        Transaction other = paid("NEFT-REF905-QZX UNKNOWN", 4);
+        // Both payments in one month, whatever today is: days 5 and 4 ago straddle a month on the 5th.
+        YearMonth month = YearMonth.from(today).minusMonths(1);
+        Transaction main = paidOn("UPI/Qzx Unknown/qzxunk@ybl/REF904", month.atDay(10));
+        Transaction other = paidOn("NEFT-REF905-QZX UNKNOWN", month.atDay(11));
         jdbc.update("UPDATE transactions SET counterparty_type = 'UNKNOWN' WHERE user_id = ?", userId);
-        YearMonth month = YearMonth.from(today.minusDays(5));
         int apart = unknownPayees.forMonth(userId, month).size();
+        assertThat(apart).isEqualTo(2);
 
         joins.join(userId, other.getId(), main.getId(), null);
 
