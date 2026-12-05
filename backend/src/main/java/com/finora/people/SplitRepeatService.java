@@ -260,6 +260,8 @@ public class SplitRepeatService {
 
     /**
      * Coming up (Part 7c): for each active repeat, the parts of its latest split not paid yet and not let go.
+     * A month the repeat looked at and the user split by hand (it didn't fit, or was split before the repeat
+     * got there) is that repeat's month too, so it counts as the latest.
      * Late once {@link PeopleSuggestions#PART_LATE_DAYS} days have passed since the bill.
      */
     public List<PeopleSuggestions.ExpectedPart> expectedParts(UUID userId, java.time.LocalDate today,
@@ -270,8 +272,10 @@ public class SplitRepeatService {
         for (SplitRepeat r : active) {
             List<UUID> latest = jdbc.queryForList("""
                     SELECT s.bill_txn_id FROM bill_splits s JOIN transactions t ON t.id = s.bill_txn_id
-                    WHERE s.user_id = ? AND s.repeat_id = ? AND t.deleted_at IS NULL
-                    ORDER BY t.txn_date DESC, t.id DESC LIMIT 1""", UUID.class, userId, r.getId());
+                    WHERE s.user_id = ? AND t.deleted_at IS NULL
+                      AND (s.repeat_id = ? OR EXISTS (SELECT 1 FROM split_repeat_bills b
+                                                     WHERE b.repeat_id = ? AND b.bill_txn_id = s.bill_txn_id))
+                    ORDER BY t.txn_date DESC, t.id DESC LIMIT 1""", UUID.class, userId, r.getId(), r.getId());
             if (latest.isEmpty()) continue;
             Transaction bill = transactions.findById(latest.get(0)).orElse(null);
             if (bill == null) continue;

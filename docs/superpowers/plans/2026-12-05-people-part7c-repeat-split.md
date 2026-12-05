@@ -100,7 +100,7 @@
   - Text: the bill and the parts' total.
   - Choices: "Split it" (opens the split screen) and "Got it" (ack).
   - Added to the `also` handling on `/people/suggestions` and `/insights/look-at`.
-- **`PeopleSuggestionsResult.expectedParts`:** `List<ExpectedPart(partId, billId, personKey, label, billLabel, left, billDate, late)>`. It lists open parts (left > 0, not let go) of splits with `repeat_id` whose rule is active, using the latest such split per rule and person. `late` is true when today is more than 14 days after billDate.
+- **`PeopleSuggestionsResult.expectedParts`:** `List<ExpectedPart(partId, billId, personKey, label, billLabel, left, billDate, late)>`. It lists open parts (left > 0, not let go) of splits with `repeat_id` whose rule is active, using the latest such split per rule and person. A month the repeat looked at (in `split_repeat_bills`) and the user split by hand counts as that rule's split too, so a month that didn't fit and was then split by hand shows, not the month before it. `late` is true when today is more than 14 days after billDate.
 - **Tests:** a `PeopleSuggestionsTest` unit case for each, plus a controller IT for the `also` gating.
 - [ ] RED, then GREEN, then regenerate OpenAPI types (frontend, mobile, admin-portal), then commit.
 

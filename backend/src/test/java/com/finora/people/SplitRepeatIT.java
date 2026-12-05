@@ -461,6 +461,26 @@ class SplitRepeatIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void comingUpListsAMonthSplitByHandAfterTheRepeatAskedAboutIt() {
+        Transaction may = rent(3000, 0);
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "1200"), amount(PRIYA, "800")), true));
+        Transaction june = rent(1500, 1);
+        read();
+        // The repeat could not split June, so it asked; the user splits June by hand.
+        splits.save(userId, june.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(RAHUL))));
+
+        List<PeopleSuggestions.ExpectedPart> due = people.suggestions(userId, java.util.Set.of()).expectedParts();
+
+        // June is that repeat's latest month: Coming up shows June's part, not May's.
+        assertThat(due).singleElement().satisfies(p -> {
+            assertThat(p.billId()).isEqualTo(june.getId());
+            assertThat(p.personKey()).isEqualTo(RAHUL);
+            assertThat(p.left()).isEqualByComparingTo("750");
+        });
+    }
+
+    @Test
     void aPartIsNotLateWithinTwoWeeksOfTheBill() {
         Transaction may = txn(Transaction.Type.EXPENSE, 3000, OWNER, rent.getId(), LocalDate.now().minusDays(14));
         repeatEqually(may);
