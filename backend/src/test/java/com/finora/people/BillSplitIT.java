@@ -39,6 +39,7 @@ class BillSplitIT extends AbstractIntegrationTest {
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private com.finora.service.InsightAcknowledgementService acknowledgements;
 
     private UUID userId;
     private UUID accountId;
@@ -243,6 +244,98 @@ class BillSplitIT extends AbstractIntegrationTest {
         assertThat(part.left()).isEqualByComparingTo("0");
         assertThat(before.subtract(spend())).isEqualByComparingTo("400");
         assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+    }
+
+    // ---- Part 7b ----
+
+    @Test
+    void aPaidBackAnswerClosesThePart() {
+        Transaction bill = dinner(1000);
+        splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(RAHUL, "400"))));
+        Transaction credit = txn(Transaction.Type.INCOME, 400, RAHUL, null, 4);
+
+        people.addEntry(userId, new PeopleDtos.EntryRequest(credit.getId(), LoanEntry.Direction.PAID_BACK));
+        PeopleDtos.PartDto part = splits.split(userId, bill.getId()).parts().get(0);
+
+        assertThat(part.paidBackOnPersonPage()).isEqualByComparingTo("400");
+        assertThat(part.paid()).isEqualByComparingTo("400");
+        assertThat(part.left()).isEqualByComparingTo("0");
+        assertThat(owes(RAHUL)).isEqualByComparingTo("0");
+        assertThatThrownBy(() -> splits.pay(userId, part.partId(), new PeopleDtos.PartPaymentRequest(null, new BigDecimal("1"))))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_NOTHING_OWED));
+    }
+
+    @Test
+    void theirMoneyNearTheBillIsSuggestedFirst() {
+        Transaction bill = dinner(1000);
+        UUID partId = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "400")))).parts().get(0).partId();
+        Transaction priya = txn(Transaction.Type.INCOME, 400, PRIYA, null, 5);
+        Transaction near = txn(Transaction.Type.INCOME, 250, RAHUL, null, 4);
+        Transaction far = txn(Transaction.Type.INCOME, 300, RAHUL, null, 17);
+
+        List<PeopleDtos.PartCreditDto> credits = splits.credits(userId, partId);
+
+        assertThat(credits).first().satisfies(c -> {
+            assertThat(c.creditId()).isEqualTo(near.getId());
+            assertThat(c.suggested()).isTrue();
+        });
+        assertThat(credits).filteredOn(c -> c.creditId().equals(far.getId())).singleElement()
+                .satisfies(c -> { assertThat(c.suggested()).isFalse(); assertThat(c.samePerson()).isTrue(); });
+        assertThat(credits).filteredOn(c -> c.creditId().equals(priya.getId())).singleElement()
+                .satisfies(c -> assertThat(c.suggested()).isFalse());
+    }
+
+    @Test
+    void aTypedInPersonsPartSuggestsMoneyOfExactlyWhatIsLeft() {
+        Transaction bill = dinner(1000);
+        PeopleDtos.SplitDto s = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(new PeopleDtos.PartRequest(null, null, "Asha Test", new BigDecimal("350"), null))));
+        UUID partId = s.parts().get(0).partId();
+        Transaction exact = txn(Transaction.Type.INCOME, 350, "vpa:asha.new", null, 5);
+        Transaction other = txn(Transaction.Type.INCOME, 349, "vpa:asha.new", null, 6);
+
+        List<PeopleDtos.PartCreditDto> credits = splits.credits(userId, partId);
+
+        assertThat(credits).first().satisfies(c -> assertThat(c.creditId()).isEqualTo(exact.getId()));
+        assertThat(credits).filteredOn(c -> c.suggested()).extracting(PeopleDtos.PartCreditDto::creditId)
+                .containsExactly(exact.getId()).doesNotContain(other.getId());
+    }
+
+    @Test
+    void thePartQuestionIsAsked_andPayingThePartAnswersIt() {
+        Transaction bill = dinner(1000);
+        UUID partId = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "400")))).parts().get(0).partId();
+        Transaction credit = txn(Transaction.Type.INCOME, 300, RAHUL, null, 4);
+
+        PeopleSuggestions.Suggestion asked = people.suggestions(userId, java.util.Set.of("PART_CHECK")).items().stream()
+                .filter(i -> credit.getId().equals(i.txnId())).findFirst().orElseThrow();
+        assertThat(asked.kind()).isEqualTo("PART_CHECK");
+        assertThat(asked.part().partId()).isEqualTo(partId);
+        assertThat(asked.owed()).isEqualByComparingTo("400");
+        // An app that has no screen for it gets the question it already knows.
+        assertThat(people.suggestions(userId, java.util.Set.of()).items()).noneMatch(i -> i.kind().equals("PART_CHECK"));
+
+        PeopleDtos.SplitDto s = splits.pay(userId, partId, new PeopleDtos.PartPaymentRequest(credit.getId(), null));
+
+        assertThat(s.parts().get(0).left()).isEqualByComparingTo("100");
+        assertThat(people.suggestions(userId, java.util.Set.of("PART_CHECK")).items())
+                .noneMatch(i -> credit.getId().equals(i.txnId()));
+    }
+
+    @Test
+    void gotItOnThePartQuestionIsSaved_andTheUsualQuestionComesBack() {
+        Transaction bill = dinner(1000);
+        UUID partId = splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
+                List.of(amount(RAHUL, "400")))).parts().get(0).partId();
+        Transaction credit = txn(Transaction.Type.INCOME, 300, RAHUL, null, 4);
+
+        acknowledgements.acknowledge(userId, new com.finora.dto.InsightAcknowledgementDto("PART_CHECK", credit.getId() + "|" + partId));
+
+        assertThat(people.suggestions(userId, java.util.Set.of("PART_CHECK")).items())
+                .filteredOn(i -> credit.getId().equals(i.txnId()))
+                .noneMatch(i -> i.kind().equals("PART_CHECK"));
     }
 
     @Test

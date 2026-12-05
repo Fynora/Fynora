@@ -17709,6 +17709,9 @@
                     },
                     "letGoOnPersonPage": {
                         "type": "number"
+                    },
+                    "paidBackOnPersonPage": {
+                        "type": "number"
                     }
                 }
             },
@@ -22966,7 +22969,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK"
                     },
                     "itemKey": {
                         "type": "string",
@@ -23047,7 +23050,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK"
                     },
                     "itemKey": {
                         "type": "string",
@@ -30447,6 +30450,31 @@
                     }
                 }
             },
+            "PartOffer": {
+                "type": "object",
+                "properties": {
+                    "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "billDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "samePerson": {
+                        "type": "boolean"
+                    },
+                    "canJoin": {
+                        "type": "boolean"
+                    }
+                }
+            },
             "PeopleSuggestionsResult": {
                 "type": "object",
                 "properties": {
@@ -30508,6 +30536,9 @@
                     },
                     "trackable": {
                         "type": "boolean"
+                    },
+                    "part": {
+                        "$ref": "#/components/schemas/PartOffer"
                     }
                 }
             },
@@ -30560,6 +30591,9 @@
                         "type": "number"
                     },
                     "samePerson": {
+                        "type": "boolean"
+                    },
+                    "suggested": {
                         "type": "boolean"
                     }
                 }

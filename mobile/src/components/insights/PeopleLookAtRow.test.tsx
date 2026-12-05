@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { inflowApi, peopleApi, transactionsApi, type PeopleSuggestion } from '../../api/endpoints';
+import { inflowApi, payeeJoinsApi, peopleApi, transactionsApi, type PeopleSuggestion } from '../../api/endpoints';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { expectHaptics } from '../../test/haptics';
 import { PeopleLookAtRow } from './PeopleLookAtRow';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
-  peopleApi: { addEntry: jest.fn(), settle: jest.fn(), addSplitRule: jest.fn() },
+  peopleApi: { addEntry: jest.fn(), settle: jest.fn(), addSplitRule: jest.fn(), payPart: jest.fn() },
+  payeeJoinsApi: { join: jest.fn() },
   inflowApi: { setChoice: jest.fn() },
   transactionsApi: { updateCategory: jest.fn() },
 }));
@@ -19,6 +20,8 @@ const addSplitRule = peopleApi.addSplitRule as jest.Mock;
 const setChoice = inflowApi.setChoice as jest.Mock;
 const updateCategory = transactionsApi.updateCategory as jest.Mock;
 const refreshed = invalidateFinancialData as jest.Mock;
+const payPart = peopleApi.payPart as jest.Mock;
+const join = payeeJoinsApi.join as jest.Mock;
 
 function suggestion(overrides: Partial<PeopleSuggestion> = {}): PeopleSuggestion {
   return {
@@ -46,7 +49,7 @@ const refused = (message: string) => Object.assign(new Error(message), {
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 
 beforeEach(() => {
-  for (const m of [addEntry, settle, addSplitRule, setChoice, updateCategory]) m.mockReset().mockResolvedValue({});
+  for (const m of [addEntry, settle, addSplitRule, setChoice, updateCategory, payPart, join]) m.mockReset().mockResolvedValue({});
   refreshed.mockReset();
 });
 
@@ -334,5 +337,93 @@ describe('PeopleLookAtRow: a failed answer', () => {
     finish();
     await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
     expect(addEntry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PeopleLookAtRow: paying their part of a split bill? (Part 7b)', () => {
+  const part = (overrides: Partial<NonNullable<PeopleSuggestion['part']>> = {}) => suggestion({
+    kind: 'PART_CHECK', ackKey: 't-1|p-1', txnId: 't-1', relatedTxnId: 'b-1', personKey: 'vpa:flatmate.a',
+    label: 'Flatmate A', amount: 300, date: '2026-11-04', category: 'Food', owed: 400,
+    part: { partId: 'p-1', personKey: 'vpa:flatmate.a', label: 'Flatmate A', billDate: '2026-11-02', samePerson: true, canJoin: false, ...overrides },
+  });
+
+  it('names the bill and what is left, and pays the part with this money', async () => {
+    const { onAnswered } = show(part());
+    expect(screen.getByText('₹300 from Flatmate A on 4 Nov.')).toBeTruthy();
+    expect(screen.getByText('Paying their part of the Food bill on 2 Nov? Flatmate A has ₹400 left to pay.')).toBeTruthy();
+    press("Yes, it's their part");
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(payPart).toHaveBeenCalledWith('p-1', { creditId: 't-1' });
+    expect(refreshed).toHaveBeenCalled();
+    expect(join).not.toHaveBeenCalled();
+    expect(addEntry).not.toHaveBeenCalled();
+  });
+
+  it('"Something else" only acknowledges, so the usual question can come back', () => {
+    const { onAck } = show(part());
+    press('Something else: Flatmate A');
+    expect(onAck).toHaveBeenCalledTimes(1);
+    expect(payPart).not.toHaveBeenCalled();
+  });
+
+  it('money from another id for a typed-in person: asks by their name, then once whether it is the same person', async () => {
+    const item = part({ personKey: 'manual:typed-1', label: 'Asha', samePerson: false, canJoin: true });
+    const { onAnswered } = show({ ...item, label: 'ASHA NEW', owed: 300 });
+    expect(screen.getByText('Is this Asha paying their part of the Food bill on 2 Nov (₹300)?')).toBeTruthy();
+    press("Yes, it's their part");
+    expect(await screen.findByText('Is ASHA NEW the same person as Asha?')).toBeTruthy();
+    // Nothing is saved yet: a save would let the change poll reload the questions and drop this one
+    // before the same-person answer.
+    expect(payPart).not.toHaveBeenCalled();
+    expect(onAnswered).not.toHaveBeenCalled();
+    press('Yes, same person');
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(payPart).toHaveBeenCalledWith('p-1', { creditId: 't-1' });
+    expect(join).toHaveBeenCalledWith('t-1', { mainKey: 'manual:typed-1' }, null);
+    expect(payPart.mock.invocationCallOrder[0]).toBeLessThan(join.mock.invocationCallOrder[0]);
+  });
+
+  it('"No" to the same-person question pays the part, joins nothing and finishes', async () => {
+    const { onAnswered } = show(part({ personKey: 'manual:typed-1', label: 'Asha', samePerson: false, canJoin: true }));
+    press("Yes, it's their part");
+    await screen.findByText(/the same person as Asha/);
+    press('No');
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(payPart).toHaveBeenCalledWith('p-1', { creditId: 't-1' });
+    expect(join).not.toHaveBeenCalled();
+    expect(refreshed).toHaveBeenCalled();
+  });
+
+  it('a join that fails after the part was paid is tried again without paying twice', async () => {
+    join.mockRejectedValueOnce(new Error('offline'));
+    const { onAnswered } = show(part({ personKey: 'manual:typed-1', label: 'Asha', samePerson: false, canJoin: true }));
+    press("Yes, it's their part");
+    await screen.findByText(/the same person as Asha/);
+    press('Yes, same person');
+    expect(await screen.findByText("Couldn't save that. Try again.")).toBeTruthy();
+    expect(onAnswered).not.toHaveBeenCalled();
+    press('Yes, same person');
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+    expect(payPart).toHaveBeenCalledTimes(1);
+    expect(join).toHaveBeenCalledTimes(2);
+  });
+
+  it('a payment refused at the same-person answer shows why and finishes nothing', async () => {
+    payPart.mockRejectedValueOnce(refused('Nothing is left of this part.'));
+    const { onAnswered } = show(part({ personKey: 'manual:typed-1', label: 'Asha', samePerson: false, canJoin: true }));
+    press("Yes, it's their part");
+    await screen.findByText(/the same person as Asha/);
+    press('No');
+    expect(await screen.findByText('Nothing is left of this part.')).toBeTruthy();
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it('a refused payment shows why and asks nothing more', async () => {
+    payPart.mockRejectedValueOnce(refused('Nothing is left of this part.'));
+    const { onAnswered } = show(part({ personKey: 'manual:typed-1', label: 'Asha', samePerson: false, canJoin: false }));
+    press("Yes, it's their part");
+    expect(await screen.findByText('Nothing is left of this part.')).toBeTruthy();
+    expect(screen.queryByText(/the same person as/)).toBeNull();
+    expect(onAnswered).not.toHaveBeenCalled();
   });
 });

@@ -862,6 +862,52 @@ class PeopleLedgerTest {
         assertThat(s.left()).isEqualByComparingTo("0");
     }
 
+    // Part 7b: money answered "paid back" (or filed by the always-paid-back rule) closes a part the same way.
+
+    @Test
+    void aPaidBackAnswerReachesTheirPart() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 500, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(entryFor(RAHUL, credit, LoanEntry.Direction.PAID_BACK, 500)),
+                split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.paid()).isEqualByComparingTo("500");
+        assertThat(s.left()).isEqualByComparingTo("700");
+        assertThat(s.paidBackOnPersonPage()).isEqualByComparingTo("500");
+        assertThat(s.cashOnPersonPage()).isEqualByComparingTo("0");
+        assertThat(l.balances().get(RAHUL).owedToUser()).isEqualByComparingTo("700");
+        assertThat(l.partsLeftOf(RAHUL)).isEqualByComparingTo("700");
+    }
+
+    @Test
+    void theAlwaysPaidBackRuleReachesTheirPart() {
+        Transaction bill = dinner(3000, d(11, 12));
+        from(RAHUL, 1200, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false);
+        PeopleLedger l = PeopleLedger.build(rows, List.of(), List.of(), List.of(), List.of(split(bill, rahul)), Set.of(RAHUL),
+                com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.left()).isEqualByComparingTo("0");
+        assertThat(s.paidBackOnPersonPage()).isEqualByComparingTo("1200");
+        assertThat(l.balances()).doesNotContainKey(RAHUL);
+    }
+
+    @Test
+    void aPartsOwnPaymentIsNotAlsoCountedAsPaidBackOnThePage() {
+        Transaction bill = dinner(3000, d(11, 12));
+        Transaction credit = from(RAHUL, 1200, d(11, 14));
+        PeopleLedger.PartView rahul = part(RAHUL, 0, 1200, false, pay(credit, 1200));
+        PeopleLedger l = buildSplits(List.of(), List.of(), split(bill, rahul));
+
+        PeopleLedger.PartStatus s = l.partStatus().get(rahul.partId());
+        assertThat(s.paid()).isEqualByComparingTo("1200");
+        assertThat(s.paidBackOnPersonPage()).isEqualByComparingTo("0");
+        assertThat(s.left()).isEqualByComparingTo("0");
+    }
+
     @Test
     void aLetGoPartWithNothingPaidLowersNothing() {
         Transaction bill = dinner(3000, d(11, 12));

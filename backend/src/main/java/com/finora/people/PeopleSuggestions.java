@@ -50,7 +50,7 @@ public final class PeopleSuggestions {
             "friend repayment", "personal transfer", "other", "transfer", "salary", "uncategorized");
     private static final Pattern SHARE_WORDS = Pattern.compile("(?i)\\b(rent|share|split|trip|dinner|lunch|bill)\\b");
     private static final List<String> ORDER = List.of(
-            "SHARE_CHECK", "LEFTOVER_CHECK", "PAYBACK_CHECK", "REPAY_CHECK", "EVERY_MONTH", "ALWAYS_PERSON", "LENT_CHECK",
+            "PART_CHECK", "SHARE_CHECK", "LEFTOVER_CHECK", "PAYBACK_CHECK", "REPAY_CHECK", "EVERY_MONTH", "ALWAYS_PERSON", "LENT_CHECK",
             "SETTLE", "SETTLE_OWED");
 
     /** {@code relatedTxnId}: the earlier payment a PAYBACK_CHECK would mark as lent, or the bill an
@@ -61,13 +61,27 @@ public final class PeopleSuggestions {
      *  sender's id is unclear. */
     public record Suggestion(String kind, String ackKey, UUID txnId, UUID relatedTxnId, String personKey, String label,
                              BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed,
-                             boolean trackable) {
+                             boolean trackable, PartOffer part) {
         public Suggestion(String kind, String ackKey, UUID txnId, UUID relatedTxnId, String personKey, String label,
                           BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed) {
             this(kind, ackKey, txnId, relatedTxnId, personKey, label, amount, date, category, bills, owed,
-                    CounterpartyIdentity.identifiesOnePayee(personKey));
+                    CounterpartyIdentity.identifiesOnePayee(personKey), null);
+        }
+
+        /** The same question with no join offered (payee joins switched off). */
+        public Suggestion withoutJoin() {
+            if (part == null || !part.canJoin()) return this;
+            return new Suggestion(kind, ackKey, txnId, relatedTxnId, personKey, label, amount, date, category, bills, owed,
+                    trackable, new PartOffer(part.partId(), part.personKey(), part.label(), part.billDate(), part.samePerson(), false));
         }
     }
+
+    /** On a PART_CHECK (Part 7b): the split part the money may pay. {@code personKey} / {@code label}: whose
+     *  part; {@code samePerson}: the money is from them. {@code canJoin}: it is not, the part is a person typed
+     *  in by name and the money's sender is a clear UPI id -- after Yes the app offers once to join the two
+     *  (payee joins, {@code mainKey} = {@code personKey}). */
+    public record PartOffer(UUID partId, String personKey, String label, LocalDate billDate, boolean samePerson,
+                            boolean canJoin) {}
 
     public record BillOption(UUID billId, String category, String payeeLabel, LocalDate date, BigDecimal amount,
                              BigDecimal remaining) {}
@@ -82,7 +96,15 @@ public final class PeopleSuggestions {
     public record Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
                         Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
                         Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
-                        Set<String> kindSenderKeys, Set<String> also, Map<String, String> names) {
+                        Set<String> kindSenderKeys, Set<String> also, Map<String, String> names, PersonKeys keys) {
+        public Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
+                     Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
+                     Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
+                     Set<String> kindSenderKeys, Set<String> also, Map<String, String> names) {
+            this(ledger, rows, categoryNames, acknowledged, familyKeys, rules, entries, repaymentKeys, today,
+                    kindSenderKeys, also, names, PersonKeys.of(ledger.joins(), Map.of()));
+        }
+
         public Input(PeopleLedger ledger, Collection<Transaction> rows, Map<UUID, String> categoryNames,
                      Set<String> acknowledged, Set<String> familyKeys, Collection<SplitRule> rules,
                      Collection<LoanEntry> entries, Set<String> repaymentKeys, LocalDate today,
@@ -102,7 +124,11 @@ public final class PeopleSuggestions {
 
     /** Kinds sent only to an app that asks for them (Part 3): in both apps the question row has no
      *  screen for a kind it does not know, and an unknown one breaks the whole Insights page. */
-    public static final Set<String> ASKED_FOR = Set.of("REPAY_CHECK", "SETTLE_OWED");
+    public static final Set<String> ASKED_FOR = Set.of("REPAY_CHECK", "SETTLE_OWED", "PART_CHECK");
+
+    /** How far either side of a split bill money from the person may come and still be offered as paying their
+     *  part (spec Part 7: like the bill window). */
+    static final int PART_WINDOW_DAYS = BILL_WINDOW_DAYS;
 
     private PeopleSuggestions() {}
 
@@ -139,6 +165,14 @@ public final class PeopleSuggestions {
                 continue;
             }
             if (sharedCredits.contains(c.getId()) || entryTxns.contains(c.getId()) || in.ledger().creditDecision(c) != null) continue;
+            // 0. paying their part of a split bill? Asked in place of the questions below; "Got it" falls back to them.
+            if (in.also().contains("PART_CHECK")) {
+                Suggestion part = partCheck(in, c);
+                if (part != null && !acknowledged(in, part, joins)) {
+                    items.add(part);
+                    continue;
+                }
+            }
             // A. a share of a bill?
             String category = name(in, c.getCategoryId());
             boolean spendingCategory = category != null && !NOT_SPENDING.contains(category.toLowerCase(Locale.ROOT))
@@ -274,6 +308,44 @@ public final class PeopleSuggestions {
 
     /** For each split rule: the sender's latest share and the day it usually comes; late once that day
      *  has passed this month with nothing from them. */
+    /** The open split part {@code credit} most likely pays: its own person's (any amount), else -- only at the
+     *  exact amount left -- a part of someone typed in by name; within {@link #PART_WINDOW_DAYS} of the bill,
+     *  the nearest bill first. Null when none fits. */
+    private static Suggestion partCheck(Input in, Transaction credit) {
+        com.finora.util.PayeeJoins joins = in.ledger().joins();
+        boolean clear = in.keys().hasPerson(credit);
+        String sender = clear ? in.keys().personOf(credit) : null;
+        BigDecimal left = credit.getAmount().subtract(in.ledger().usedFromCredit(credit.getId()));
+        if (left.signum() <= 0) return null;
+        PeopleLedger.OpenPart best = null;
+        boolean bestSame = false;
+        long bestGap = Long.MAX_VALUE;
+        for (PeopleLedger.OpenPart p : in.ledger().openParts()) {
+            long gap = Math.abs(ChronoUnit.DAYS.between(p.billDate(), credit.getTxnDate()));
+            if (gap > PART_WINDOW_DAYS) continue;
+            boolean same = sender != null && sender.equals(p.personKey());
+            boolean typedExact = !same && PersonKeys.isTyped(p.personKey()) && left.compareTo(p.left()) == 0;
+            if (!same && !typedExact) continue;
+            if (best == null || (same && !bestSame) || (same == bestSame && gap < bestGap)) {
+                best = p;
+                bestSame = same;
+                bestGap = gap;
+            }
+        }
+        if (best == null) return null;
+        PeopleLedger.OpenPart chosen = best;
+        // Only a sender joined to nobody yet: joining one already in a group takes the whole group along, which
+        // the join screen shows and this row does not.
+        boolean canJoin = !bestSame && clear && CounterpartyIdentity.identifiesOnePayee(credit.getCounterpartyKey())
+                && !PersonKeys.isTyped(sender) && joins.keysOf(credit.getCounterpartyKey()).size() == 1;
+        String partLabel = labelOfKey(in, List.copyOf(in.rows()), best.personKey());
+        Transaction bill = in.rows().stream().filter(t -> chosen.billId().equals(t.getId())).findFirst().orElse(null);
+        String senderKey = sender != null ? sender : credit.getCounterpartyKey();
+        return new Suggestion("PART_CHECK", credit.getId() + "|" + best.partId(), credit.getId(), best.billId(), senderKey,
+                label(in, credit), left, credit.getTxnDate(), bill == null ? null : name(in, bill.getCategoryId()), List.of(),
+                best.left(), clear, new PartOffer(best.partId(), best.personKey(), partLabel, best.billDate(), bestSame, canJoin));
+    }
+
     private static List<ExpectedShare> expected(Input in, Map<UUID, Transaction> byId) {
         List<ExpectedShare> out = new ArrayList<>();
         YearMonth thisMonth = YearMonth.from(in.today());

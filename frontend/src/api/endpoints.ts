@@ -1204,7 +1204,7 @@ export const aiInsightsApi = {
   /** "To look at", in the order to show it, less what was marked "Got it". Never calls the model. */
   lookAt: (month?: string) =>
     // `also`: the people kinds this build has a screen for, held back from an app that does not ask.
-    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: 'REPAY_CHECK,SETTLE_OWED' } })
+    api.get<LookAtResponse>('/insights/look-at', { params: { ...(month ? { month } : {}), also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK' } })
       .then((r) => r.data),
   /** Thumbs on an AI text: null clears it; a reason goes only with NOT_HELPFUL. */
   feedback: (id: string, rating: AiFeedbackRating | null, reason: AiFeedbackReason | null) =>
@@ -1227,7 +1227,7 @@ export interface InsightAcknowledgement {
 export type PeopleSuggestionKind =
   | 'SHARE_CHECK' | 'LEFTOVER_CHECK' | 'PAYBACK_CHECK' | 'EVERY_MONTH' | 'ALWAYS_PERSON' | 'LENT_CHECK' | 'SETTLE'
   // Sent only because suggestions() asks for them (`also`): an app without a screen for a kind never gets it.
-  | 'REPAY_CHECK' | 'SETTLE_OWED';
+  | 'REPAY_CHECK' | 'SETTLE_OWED' | 'PART_CHECK';
 export interface BillOption {
   billId: string;
   category: string | null;
@@ -1256,6 +1256,20 @@ export interface PeopleSuggestion {
   owed: number | null;
   /** Fynora can tell who this is, so a loan answer can be saved. An older server omits it: treat as true. */
   trackable?: boolean;
+  /** PART_CHECK only: the split part the money may pay (txnId: the money, relatedTxnId: the bill, owed: what
+   *  is left of the part, amount: what is left of the money). */
+  part?: PartOffer | null;
+}
+/** The split part a PART_CHECK offers (People Part 7b). personKey/label: whose part; samePerson: the money is
+ *  from them. canJoin: it isn't, the part is someone typed in by name, and the money's sender is a clear id --
+ *  after Yes, offer once to join the sender to them (payee join with mainKey = personKey). */
+export interface PartOffer {
+  partId: string;
+  personKey: string;
+  label: string;
+  billDate: string;
+  samePerson: boolean;
+  canJoin: boolean;
 }
 export interface ExpectedShare {
   personKey: string;
@@ -1403,6 +1417,9 @@ export interface SplitPart {
   cashOnPersonPage: number;
   /** What the user let go on the person page that reached this part. */
   letGoOnPersonPage: number;
+  /** Money answered "paid back" (or so filed by the always-paid-back rule) that reached this part. An older
+   *  server omits it. */
+  paidBackOnPersonPage?: number;
 }
 /** A bill's split. mode null: not split yet. available: what the parts may take (the bill less shares
  *  the user linked to it). */
@@ -1438,6 +1455,9 @@ export interface PartCredit {
   date: string;
   remaining: number;
   samePerson: boolean;
+  /** People Part 7b: the money the Insights question would offer for this part; listed first. An older
+   *  server omits it. */
+  suggested?: boolean;
 }
 
 /** One person an unclear payment can be said to be. typed: typed in by name, with no payment of their own. */
@@ -1489,7 +1509,8 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<SplitPartRequest, GeneratedSchemas['PartRequest']>,
   FieldsOf<SplitRequest, GeneratedSchemas['SplitRequest']>,
   FieldsOf<PartCredit, GeneratedSchemas['PartCreditDto']>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+  FieldsOf<PartOffer, GeneratedSchemas['PartOffer']>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
@@ -1549,10 +1570,10 @@ export const peopleApi = {
   /** Everyone with an open balance, both directions. */
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
   /** The To look at rows about people, and the shares expected in for Coming up. */
-  // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED); the server holds them back
+  // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED, PART_CHECK); the server holds them back
   // from an app that does not ask. Every caller shares the ['people', 'suggestions'] cache, so all ask alike.
   suggestions: () =>
-    api.get<PeopleSuggestions>('/people/suggestions', { params: { also: 'REPAY_CHECK,SETTLE_OWED' } }).then((r) => r.data),
+    api.get<PeopleSuggestions>('/people/suggestions', { params: { also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK' } }).then((r) => r.data),
   /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
    *  server has no such endpoint (404): the row then falls back to its own rules. */
   /** Of these payments (at most 100), the ones a share link can still take, with what is left of each.
