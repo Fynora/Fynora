@@ -1,8 +1,8 @@
 import type {
-  ChangedAmountItem, ExpectedShare, InsightsData, LookAtServerRow, PeopleSuggestion, RecurringItem,
+  ChangedAmountItem, ExpectedPart, ExpectedShare, InsightsData, LookAtServerRow, PeopleSuggestion, RecurringItem,
 } from '../api/endpoints';
 import {
-  ackKey, buildToLookAt, comingUp, expectedSharesIn, lookAtRowsFromServer, paidRegularly, withPeople,
+  ackKey, buildToLookAt, comingUp, expectedPartsDue, expectedSharesIn, lookAtRowsFromServer, paidRegularly, withPeople,
 } from './insightsFeed';
 
 // Every name and amount here is invented.
@@ -227,6 +227,27 @@ describe('expectedSharesIn', () => {
       'around the 1st', 'around the 2nd', 'around the 3rd', 'around the 11th', 'around the 12th',
       'around the 13th', 'around the 22nd', 'around the 23rd', 'around the 30th',
     ]);
+  });
+});
+
+describe('expectedPartsDue (People Part 7c)', () => {
+  const part = (overrides: Partial<ExpectedPart> = {}): ExpectedPart => ({
+    partId: 'p1', billId: 'b1', personKey: 'vpa:flatmate.a', label: 'Flatmate A', billLabel: 'Rent',
+    left: 1200, billDate: '2026-11-05', late: false, ...overrides,
+  });
+
+  it('says whose part of which bill, since when, and marks one already late', () => {
+    expect(expectedPartsDue([part(), part({ partId: 'p2', label: 'Flatmate B', left: 800, late: true })]))
+      .toEqual([
+        { key: 'p1', title: "Flatmate A's part of Rent", when: 'due since 5 Nov', amount: 1200, late: false },
+        { key: 'p2', title: "Flatmate B's part of Rent", when: 'late, due since 5 Nov', amount: 800, late: true },
+      ]);
+  });
+
+  it('names a bill with no label "a bill", and writes September as Sep', () => {
+    const [row] = expectedPartsDue([part({ billLabel: null, billDate: '2026-09-05' })]);
+    expect(row.title).toBe("Flatmate A's part of a bill");
+    expect(row.when).toBe('due since 5 Sep');
   });
 });
 

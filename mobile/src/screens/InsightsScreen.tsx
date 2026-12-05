@@ -18,6 +18,7 @@ import { PaidRegularlySection } from '../components/insights/PaidRegularlySectio
 import { WithPeopleSection } from '../components/insights/WithPeopleSection';
 import { useAskForMoney } from '../components/people/AskForMoney';
 import { BillPickerSheet } from '../components/people/BillPickerSheet';
+import { SplitBillSheet } from '../components/people/SplitBillSheet';
 import {
   accountsApi, aiInsightsApi, inflowApi, insightsApi, onboardingApi, peopleApi, recurringApi, reportsApi, usageApi,
   type AckKind, type AiStory, type InsightAcknowledgement, type PeopleSuggestion, type RecurringItem,
@@ -28,7 +29,7 @@ import {
 } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import {
-  ackEntry, buildToLookAt, comingUp, expectedSharesIn, isAcked, lookAtRowsFromServer, paidRegularly, withPeople,
+  ackEntry, buildToLookAt, comingUp, expectedPartsDue, expectedSharesIn, isAcked, lookAtRowsFromServer, paidRegularly, withPeople,
   type LookAtRow,
 } from '../lib/insightsFeed';
 import { deriveRefreshing } from '../lib/refreshingIndicator';
@@ -164,13 +165,19 @@ export function InsightsScreen() {
   // The month an AI "Why?" answer was opened for, for the footnote: another month's rows are new rows.
   const [aiWhyFor, setAiWhyFor] = useState<{ month: string | undefined } | null>(null);
   const aiWhyShown = aiWhyFor !== null && aiWhyFor.month === month;
-  const expectedIn = useMemo(() => expectedSharesIn(peopleSuggestionsQ.data?.expected ?? []), [peopleSuggestionsQ.data]);
+  // Shares from an every-month rule, then parts of repeated splits not paid yet (Part 7c).
+  const expectedIn = useMemo(() => [
+    ...expectedSharesIn(peopleSuggestionsQ.data?.expected ?? []),
+    ...expectedPartsDue(peopleSuggestionsQ.data?.expectedParts ?? []),
+  ], [peopleSuggestionsQ.data]);
   const people = useMemo(() => withPeople(peopleQ.data ?? []), [peopleQ.data]);
   const peopleCount = people.owedToYou.length + people.youOwe.length;
   const paidBackKindId = (kindsQ.data ?? []).find((k) => k.builtIn === 'PAID_BACK')?.id ?? null;
   const today = toLocalDateString(new Date());
   // "Yes, link it to a bill": the credit whose bill is being picked.
   const [picking, setPicking] = useState<PeopleSuggestion | null>(null);
+  // People Part 7c: a bill a repeated split could not split, opened to split by hand.
+  const [splitting, setSplitting] = useState<PeopleSuggestion | null>(null);
   const { ask: askForMoney, prompt: askPrompt } = useAskForMoney();
   const upcoming = useMemo(() => comingUp(recurring, toLocalDateString(new Date())), [recurring]);
   const regular = useMemo(() => paidRegularly(recurring), [recurring]);
@@ -518,6 +525,7 @@ export function InsightsScreen() {
                   onPickBill={setPicking}
                   onAsk={(item) => askForMoney({ label: item.label, owed: item.owed ?? item.amount })}
                   onOpenPayment={openPayment}
+                  onSplit={setSplitting}
                   requestMonth={month}
                   onSeePlus={openPlans}
                   onAiText={() => setAiWhyFor({ month })}
@@ -582,6 +590,19 @@ export function InsightsScreen() {
           credit={{ txnId: picking.txnId, label: picking.label, amount: picking.amount, date: picking.date ?? today }}
           options={picking.bills}
           onClose={() => setPicking(null)}
+        />
+      ) : null}
+      {splitting && splitting.txnId ? (
+        <SplitBillSheet
+          transaction={{ id: splitting.txnId, amount: splitting.amount, date: splitting.date ?? today,
+            description: splitting.label, merchant: splitting.label }}
+          onClose={() => setSplitting(null)}
+          // "Link it" works from the payment itself: that day's transactions. The sheet closes first.
+          onLinkIt={() => {
+            const item = splitting;
+            setSplitting(null);
+            openPayment(item);
+          }}
         />
       ) : null}
       {askPrompt}

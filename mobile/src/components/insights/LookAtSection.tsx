@@ -24,6 +24,8 @@ interface Props {
   onPickBill: (item: PeopleSuggestion) => void;
   onAsk: (item: PeopleSuggestion) => void;
   onOpenPayment: (item: PeopleSuggestion) => void;
+  /** People Part 7c: "Split it" on a bill a repeated split could not split. */
+  onSplit?: (item: PeopleSuggestion) => void;
   /** The month the rows were asked for (undefined = the newest). "Why?" names the same one, so the
    *  server finds the row on exactly the list it gave. */
   requestMonth?: string;
@@ -49,7 +51,7 @@ const NO_ANSWER: AiWhy = {
  * buttons nested in it from screen readers.
  */
 export function LookAtSection({
-  rows, monthLong, onOpenRow, onAck, onUpload, today, paidBackKindId, onPickBill, onAsk, onOpenPayment, requestMonth,
+  rows, monthLong, onOpenRow, onAck, onUpload, today, paidBackKindId, onPickBill, onAsk, onOpenPayment, onSplit, requestMonth,
   onSeePlus, onAiText,
 }: Props) {
   const c = useTheme();
@@ -255,6 +257,7 @@ export function LookAtSection({
               onPickBill={onPickBill}
               onAsk={onAsk}
               onOpenPayment={onOpenPayment}
+              onSplit={onSplit}
             />
           </View>
         );

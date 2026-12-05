@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type BillSplit, type SplitMode, type SplitPart, type SplitRequest } from '../../api/endpoints';
 import { AppModal } from '../AppModal';
+import { AppSwitch } from '../AppSwitch';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { toUserMessage } from '../../lib/apiError';
@@ -71,8 +72,11 @@ function status(p: SplitPart): { chip: string; sentence: string } {
  * Each saved part can be marked paid, by money that came in or in cash, or let go. Add someone and
  * Mark paid draw inside this sheet, never as a second native modal (stacked native modals freeze iOS).
  */
+/** What the sheet needs of the bill: Insights opens it from a question, with no full transaction. */
+export type SplitBill = Pick<Transaction, 'id' | 'amount' | 'date' | 'description' | 'merchant'>;
+
 export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
-  transaction: Transaction;
+  transaction: SplitBill;
   onClose: () => void;
   /** "Money already received from someone? Link it": the older flow, which links a credit as a share.
    *  The host closes this sheet first. */
@@ -88,6 +92,8 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
   const [mode, setMode] = useState<SplitMode>('EQUAL');
   const [userParts, setUserParts] = useState(1);
   const [rows, setRows] = useState<Row[]>([]);
+  // People Part 7c: "Repeat every month". An older server sends no repeats, and gets no switch.
+  const [repeat, setRepeat] = useState(false);
   // Changed since the split was loaded or saved: per-part actions wait for a save.
   const [edited, setEdited] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -107,6 +113,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
     setMode(data.mode ?? 'EQUAL');
     setUserParts(data.userParts ?? 1);
     setRows(rowsOf(data));
+    setRepeat(data.repeats ?? false);
   }
 
   async function write(call: () => Promise<BillSplit | void>, done: string, after?: () => void) {
@@ -204,6 +211,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         ...(mode === 'AMOUNT' ? { amount: typedAmount(r.amount) } : {}),
         ...(mode === 'PARTS' ? { parts: r.parts } : {}),
       })),
+      ...(data.repeats !== undefined ? { repeat } : {}),
     });
     const stepper = (label: string, value: number, min: number, set: (n: number) => void) => (
       <View style={styles.stepper}>
@@ -305,6 +313,27 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
           <Text style={[typography.bodyS, { color: c.mutedInk }]}>Save first to mark parts paid.</Text>
         ) : null}
 
+        {data.repeats !== undefined ? (
+          <View style={styles.repeat}>
+            <View style={styles.repeatRow}>
+              <Text style={[typography.bodyM, styles.repeatLabel, { color: c.ink }]}>Repeat every month</Text>
+              <AppSwitch
+                value={repeat}
+                onValueChange={(on) => edit(() => setRepeat(on))}
+                disabled={busy}
+                trackColor={{ true: c.primary, false: c.border }}
+                thumbColor={repeat ? c.onPrimary : undefined}
+                accessibilityLabel="Repeat every month"
+              />
+            </View>
+            {repeat ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Later bills to the same payee, in the same category, are split this way too.</Text>
+            ) : data.repeats ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Save to stop repeating. Bills already split stay split.</Text>
+            ) : null}
+          </View>
+        ) : null}
+
         <View style={styles.actions}>
           <Button label="Save" disabled={busy || !fits} onPress={() => void write(() => peopleApi.saveBillSplit(t.id, request()), 'Split saved.')} />
           {data.mode != null && !confirmingUndo ? (
@@ -313,7 +342,9 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         </View>
         {confirmingUndo ? (
           <View style={[styles.confirm, { borderColor: c.border }]}>
-            <Text style={[typography.bodyS, { color: c.ink }]}>Undo this split? Its parts, and any payments marked on them, are removed.</Text>
+            <Text style={[typography.bodyS, { color: c.ink }]}>
+              {`Undo this split? Its parts, and any payments marked on them, are removed.${data.repeats ? ' Splits on other months stay.' : ''}`}
+            </Text>
             <Button label="Yes, undo it" disabled={busy}
               onPress={() => void write(() => peopleApi.undoBillSplit(t.id), 'Split undone.', () => {
                 void queryClient.invalidateQueries({ queryKey: splitKey });
@@ -471,6 +502,9 @@ function PartActions({ part, busy, paying, cash, link, onPay, onCash, onCancel, 
 }
 
 const styles = StyleSheet.create({
+  repeat: { marginTop: spacing.sm, gap: spacing.xs },
+  repeatRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  repeatLabel: { flex: 1 },
   flex: { flex: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: {
