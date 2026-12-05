@@ -64,14 +64,20 @@ public final class RefundNetting {
     private final Set<UUID> offsetIds;
     private final Set<Transaction> offsetRows;
 
+    /** Credit id -> how much of it paid office reimbursements (PeopleLedger, people spec Part 12): money
+     *  back for a bill, not income, so it comes off that credit and only that much. */
+    private final Map<UUID, BigDecimal> incomeTakenById;
+
     private RefundNetting(Map<UUID, BigDecimal> refundedByExpenseId) {
-        this(refundedByExpenseId, Set.of(), Set.of());
+        this(refundedByExpenseId, Set.of(), Set.of(), Map.of());
     }
 
-    private RefundNetting(Map<UUID, BigDecimal> refundedByExpenseId, Set<UUID> offsetIds, Set<Transaction> offsetRows) {
+    private RefundNetting(Map<UUID, BigDecimal> refundedByExpenseId, Set<UUID> offsetIds, Set<Transaction> offsetRows,
+                          Map<UUID, BigDecimal> incomeTakenById) {
         this.refundedByExpenseId = refundedByExpenseId;
         this.offsetIds = offsetIds;
         this.offsetRows = offsetRows;
+        this.incomeTakenById = incomeTakenById;
     }
 
     /**
@@ -96,7 +102,7 @@ public final class RefundNetting {
             identity.add(t);
             if (t.getId() != null) ids.add(t.getId());
         }
-        return identity.isEmpty() ? this : new RefundNetting(refundedByExpenseId, ids, identity);
+        return identity.isEmpty() ? this : new RefundNetting(refundedByExpenseId, ids, identity, incomeTakenById);
     }
 
     /**
@@ -108,7 +114,19 @@ public final class RefundNetting {
         if (sharedByBillId == null || sharedByBillId.isEmpty()) return this;
         Map<UUID, BigDecimal> merged = new HashMap<>(refundedByExpenseId);
         sharedByBillId.forEach((id, v) -> merged.merge(id, v, BigDecimal::add));
-        return new RefundNetting(merged, offsetIds, offsetRows);
+        return new RefundNetting(merged, offsetIds, offsetRows, incomeTakenById);
+    }
+
+    /**
+     * This netting plus the part of each credit that paid an office reimbursement (people spec Part 12):
+     * a salary of 80,000 that carried 2,400 back for a bill reports 77,600. A credit used wholly is left
+     * out of the rows instead (PeopleLedger.droppedIds). Used only through ReportRows.netting.
+     */
+    public RefundNetting withIncomeTaken(Map<UUID, BigDecimal> takenByCreditId) {
+        if (takenByCreditId == null || takenByCreditId.isEmpty()) return this;
+        Map<UUID, BigDecimal> merged = new HashMap<>(incomeTakenById);
+        takenByCreditId.forEach((id, v) -> merged.merge(id, v, BigDecimal::add));
+        return new RefundNetting(refundedByExpenseId, offsetIds, offsetRows, Map.copyOf(merged));
     }
 
     /** Whether this row takes part in a spend total: every expense, plus the unlinked offsets. */
@@ -275,9 +293,15 @@ public final class RefundNetting {
      */
     public BigDecimal reportableAmount(Transaction t) {
         BigDecimal amount = t.getAmount() == null ? BigDecimal.ZERO : t.getAmount();
-        if (t.getTxnType() != Transaction.Type.EXPENSE || refundedByExpenseId.isEmpty()) {
-            return amount;
+        if (t.getTxnType() != Transaction.Type.EXPENSE) {
+            // Only a credit is ever in incomeTakenById (PeopleLedger); IncomeSingleEntryPointTest keeps
+            // the income direction itself out of this file.
+            BigDecimal taken = t.getId() == null ? null : incomeTakenById.get(t.getId());
+            if (taken == null) return amount;
+            BigDecimal net = amount.subtract(taken);
+            return net.signum() < 0 ? BigDecimal.ZERO : net;
         }
+        if (refundedByExpenseId.isEmpty()) return amount;
         BigDecimal refunded = refundedByExpenseId.get(t.getId());
         if (refunded == null) return amount;
         BigDecimal net = amount.subtract(refunded);

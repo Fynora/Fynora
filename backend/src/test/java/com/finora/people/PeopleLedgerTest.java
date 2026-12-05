@@ -722,6 +722,97 @@ class PeopleLedgerTest {
     private Transaction dinner(int amount, LocalDate date) { return row(Transaction.Type.EXPENSE, amount, date, "vpa:cafe.x", RENT); }
     private Transaction from(String key, int amount, LocalDate date) { return row(Transaction.Type.INCOME, amount, date, key, null); }
 
+    // ---- Part 12: office reimbursements ----
+
+    private static final String EMPLOYER = "name:acme tech";
+
+    private static PeopleLedger.SplitView reimbursement(Transaction bill, PeopleLedger.PartView part) {
+        return new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(part), true);
+    }
+
+    @Test
+    void aReimbursableBillIsOutOfSpendingAndOwesNoOne() {
+        Transaction bill = dinner(2400, d(11, 4));
+        PeopleLedger.PartView employer = part(EMPLOYER, 0, 2400, false);
+        PeopleLedger l = buildSplits(List.of(), List.of(), reimbursement(bill, employer));
+
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("2400");
+        assertThat(l.balances()).doesNotContainKey(EMPLOYER);
+        assertThat(l.openParts()).isEmpty();
+        assertThat(l.waitingReimbursements()).singleElement().satisfies(w -> {
+            assertThat(w.partId()).isEqualTo(employer.partId());
+            assertThat(w.billId()).isEqualTo(bill.getId());
+            assertThat(w.employerKey()).isEqualTo(EMPLOYER);
+            assertThat(w.billDate()).isEqualTo(d(11, 4));
+            assertThat(w.left()).isEqualByComparingTo("2400");
+        });
+        assertThat(l.partStatus().get(employer.partId()).left()).isEqualByComparingTo("2400");
+    }
+
+    @Test
+    void aSalaryThatCarriesAReimbursementLosesOnlyThatMuchIncome() {
+        Transaction bill = dinner(2400, d(11, 4));
+        Transaction salary = from(EMPLOYER, 80000, d(11, 30));
+        PeopleLedger.PartView employer = part(EMPLOYER, 0, 2400, false, pay(salary, 2400));
+        PeopleLedger l = buildSplits(List.of(), List.of(), reimbursement(bill, employer));
+
+        assertThat(l.droppedIds()).doesNotContain(salary.getId());
+        assertThat(l.creditDecision(salary)).isNull();
+        assertThat(l.incomeTakenByCredit()).containsOnlyKeys(salary.getId());
+        assertThat(l.incomeTakenByCredit().get(salary.getId())).isEqualByComparingTo("2400");
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("2400");
+        assertThat(l.waitingReimbursements()).isEmpty();
+        assertThat(l.balances()).doesNotContainKey(EMPLOYER);
+        assertThat(l.usedFromCredit(salary.getId())).isEqualByComparingTo("2400");
+    }
+
+    @Test
+    void aPayoutUsedWhollyLeavesIncomeLikeAPaidPart() {
+        Transaction bill = dinner(2400, d(11, 4));
+        Transaction payout = from(EMPLOYER, 2400, d(11, 20));
+        PeopleLedger l = buildSplits(List.of(), List.of(), reimbursement(bill, part(EMPLOYER, 0, 2400, false, pay(payout, 2400))));
+
+        assertThat(l.droppedIds()).contains(payout.getId());
+        assertThat(l.creditDecision(payout)).isEqualTo(new FlowClassifier.FlowDecision(
+                FlowClassifier.FlowClass.ADJUSTMENT, FlowClassifier.FlowReason.PAID_BACK));
+        assertThat(l.incomeTakenByCredit()).isEmpty();
+        assertThat(l.balances()).doesNotContainKey(EMPLOYER);
+    }
+
+    @Test
+    void notReimbursedPutsTheBillBackIntoSpending() {
+        Transaction bill = dinner(2400, d(11, 4));
+        PeopleLedger l = buildSplits(List.of(), List.of(), reimbursement(bill, part(EMPLOYER, 0, 2400, true)));
+
+        assertThat(l.sharedByBillId().getOrDefault(bill.getId(), BigDecimal.ZERO)).isEqualByComparingTo("0");
+        assertThat(l.waitingReimbursements()).isEmpty();
+        assertThat(l.balances()).doesNotContainKey(EMPLOYER);
+    }
+
+    @Test
+    void partlyReimbursedThenNotReimbursedKeepsWhatCame() {
+        Transaction bill = dinner(2400, d(11, 4));
+        Transaction payout = from(EMPLOYER, 1000, d(11, 20));
+        PeopleLedger l = buildSplits(List.of(), List.of(), reimbursement(bill, part(EMPLOYER, 0, 2400, true, pay(payout, 1000))));
+
+        assertThat(l.sharedByBillId().get(bill.getId())).isEqualByComparingTo("1000");
+        assertThat(l.waitingReimbursements()).isEmpty();
+        assertThat(l.droppedIds()).contains(payout.getId());
+    }
+
+    @Test
+    void aCreditThatAlsoPaysAFriendsPartIsDroppedAsBefore() {
+        Transaction dinnerBill = dinner(3000, d(11, 12));
+        Transaction cab = dinner(2400, d(11, 4));
+        Transaction credit = from(EMPLOYER, 5000, d(11, 20));
+        PeopleLedger l = buildSplits(List.of(), List.of(),
+                split(dinnerBill, part(RAHUL, 0, 1200, false, pay(credit, 1200))),
+                reimbursement(cab, part(EMPLOYER, 0, 2400, false, pay(credit, 2400))));
+
+        assertThat(l.droppedIds()).contains(credit.getId());
+        assertThat(l.incomeTakenByCredit()).isEmpty();
+    }
+
     @Test
     void aSplitLowersTheBillAndRaisesEachBalance() {
         Transaction bill = dinner(3000, d(11, 12));

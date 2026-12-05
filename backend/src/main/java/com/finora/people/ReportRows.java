@@ -72,10 +72,13 @@ public class ReportRows {
                 .max(String::compareTo).orElse(null);
     }
 
-    /** {@link RefundNetting#from} over {@code refundSource}, with the shares netted off their bills. A
+    /** {@link RefundNetting#from} over {@code refundSource}, with the shares netted off their bills and
+     *  what credits paid of office reimbursements off those credits (people spec Part 12). A
      *  refund dated in the future offsets nothing yet: it is left out like any other such row. */
     public RefundNetting netting(UUID userId, Collection<Transaction> refundSource) {
-        return RefundNetting.from(notInTheFuture(userId, refundSource)).withShares(ledger(userId).sharedByBillId());
+        PeopleLedger ledger = ledger(userId);
+        return RefundNetting.from(notInTheFuture(userId, refundSource)).withShares(ledger.sharedByBillId())
+                .withIncomeTaken(ledger.incomeTakenByCredit());
     }
 
     private List<Transaction> notInTheFuture(UUID userId, Collection<Transaction> rows) {
