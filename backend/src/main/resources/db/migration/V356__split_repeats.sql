@@ -3,7 +3,7 @@
 -- names no one -- never by amount) is split the same way: SplitRepeatService saves a real bill_splits row
 -- for it, so paying, letting go and undoing a part work as on any split. Equally and By parts re-divide
 -- the new bill; By amount keeps each person's rupees, and a month where they add up to more than the bill
--- is not split and asked about (REPEAT_CHECK). Stopping a repeat keeps the splits it already made.
+-- is not split and asked about (REPEAT_CHECK), as is one refused for any other reason. Stopping a repeat keeps the splits it already made.
 --
 -- ON DELETE CASCADE as bill_splits (V353); PeopleData deletes these rows on the account purge.
 
@@ -39,13 +39,14 @@ CREATE INDEX idx_split_repeat_parts_repeat ON split_repeat_parts (repeat_id);
 CREATE INDEX idx_split_repeat_parts_user ON split_repeat_parts (user_id);
 
 -- Every bill a repeat has looked at, so it never looks twice: SPLIT (it split it, or it was the bill the
--- repeat was set on), HAND (the user had split it already), DIDNT_FIT (By amount came to more than the bill).
+-- repeat was set on), HAND (the user had split it already), DIDNT_FIT (By amount came to more than the bill),
+-- REFUSED (the split was refused for another reason, such as a typed-in person no longer having a name).
 -- An undone split stays here, so the bill is not split again.
 CREATE TABLE split_repeat_bills (
     repeat_id   UUID NOT NULL REFERENCES split_repeats (id) ON DELETE CASCADE,
     user_id     UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     bill_txn_id UUID NOT NULL REFERENCES transactions (id) ON DELETE CASCADE,
-    outcome     VARCHAR(10) NOT NULL CHECK (outcome IN ('SPLIT', 'HAND', 'DIDNT_FIT')),
+    outcome     VARCHAR(10) NOT NULL CHECK (outcome IN ('SPLIT', 'HAND', 'DIDNT_FIT', 'REFUSED')),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (repeat_id, bill_txn_id)
 );

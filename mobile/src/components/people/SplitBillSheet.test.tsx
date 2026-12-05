@@ -303,7 +303,7 @@ describe('SplitBillSheet', () => {
       show();
       await findRow('Friend A');
       press('Undo split');
-      expect(screen.getByText(/Splits on other months stay\./)).toBeOnTheScreen();
+      expect(screen.getByText(/Other months keep their splits, and later bills still repeat\./)).toBeOnTheScreen();
     });
   });
 });

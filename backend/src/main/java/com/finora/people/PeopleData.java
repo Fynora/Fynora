@@ -48,7 +48,7 @@ public class PeopleData {
         }
     }
 
-    /** A bill a repeat looked at (V356): SPLIT, HAND or DIDNT_FIT. */
+    /** A bill a repeat looked at (V356): SPLIT, HAND, DIDNT_FIT or REFUSED. */
     public record RepeatBillExport(UUID billTransactionId, String outcome, Instant createdAt) {}
     /** One person's part of a repeat (V356). */
     public record RepeatPartExport(String personKey, int position, BigDecimal amount, Integer parts) {}
@@ -178,7 +178,7 @@ public class PeopleData {
                 rs -> {
                     billsByRepeat.computeIfAbsent(rs.getObject("repeat_id", UUID.class), k -> new java.util.ArrayList<>())
                             .add(new RepeatBillExport(rs.getObject("bill_txn_id", UUID.class), rs.getString("outcome"),
-                                    rs.getTimestamp("created_at").toInstant()));
+                                    rs.getObject("created_at", java.time.OffsetDateTime.class).toInstant()));
                 }, userId);
         return repeats.findByUserId(userId).stream().map(r -> new RepeatExport(r.getSourceBillTxnId(), r.getBillCategoryId(),
                 r.getBillPayeeKey(), r.getBillMerchant(), r.getFromDate(), r.getMode().name(), r.getUserParts(), r.getCreatedAt(),

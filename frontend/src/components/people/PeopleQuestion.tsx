@@ -243,9 +243,11 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       ];
       break;
     case 'REPEAT_CHECK':
-      // People Part 7c: owed is what the repeated parts add up to, amount the new bill.
+      // People Part 7c: owed is what the repeated By amount parts add up to, amount the new bill. No owed:
+      // refused for another reason (a typed-in person with no name now), so no total is given.
       Icon = Repeat;
-      line = `${item.category ?? 'Bill'} ${amount} to ${label}${on} wasn't split: the parts you repeat add up to ${rupees(item.owed ?? 0)}.`;
+      line = `${item.category ?? 'Bill'} ${amount} to ${label}${on} wasn't split`
+        + (item.owed != null ? `: the parts you repeat add up to ${rupees(item.owed)}.` : ' the way you repeat it.');
       question = 'Split it yourself?';
       choices = [
         ...(onSplit ? [{ text: 'Split it', primary: true, onClick: () => onSplit(item) }] : []),

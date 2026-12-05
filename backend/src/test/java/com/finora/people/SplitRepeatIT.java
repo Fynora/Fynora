@@ -11,10 +11,16 @@ import com.finora.repository.BillSplitRepository;
 import com.finora.repository.CategoryRepository;
 import com.finora.repository.TransactionRepository;
 import com.finora.repository.UserRepository;
+import com.finora.security.JwtService;
+import com.finora.service.RefreshTokenService;
 import com.finora.util.CounterpartyType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -43,6 +49,10 @@ class SplitRepeatIT extends AbstractIntegrationTest {
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private BillSplitRepository billSplits;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private TestRestTemplate restTemplate;
+    @Autowired private com.finora.payee.PayeeJoinService payeeJoins;
+    @Autowired private JwtService jwtService;
+    @Autowired private RefreshTokenService refreshTokenService;
 
     private static final String RAHUL = "vpa:rahul.k";
     private static final String PRIYA = "vpa:priya.k";
@@ -59,6 +69,7 @@ class SplitRepeatIT extends AbstractIntegrationTest {
         u.setEmail("split-repeat-" + UUID.randomUUID() + "@example.com");
         u.setPasswordHash("not-used");
         u.setFullName("Split Repeat User");
+        u.setPhoneVerified(true);
         userId = userRepository.save(u).getId();
         Account a = new Account();
         a.setUserId(userId);
@@ -106,11 +117,40 @@ class SplitRepeatIT extends AbstractIntegrationTest {
                 new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null, List.of(person(RAHUL), person(PRIYA)), true));
     }
 
-    /** What any screen does first: reads the figures. */
-    private void read() { ledgers.forUser(userId); }
+    /** What the owner's next request does first (SplitRepeatInterceptor): the repeat pass. */
+    private void read() { repeats.apply(userId); }
 
     private static BigDecimal amountOf(PeopleDtos.SplitDto s, String key) {
         return s.parts().stream().filter(p -> p.personKey().equals(key)).findFirst().orElseThrow().amount();
+    }
+
+    /** Admin pages, analytics and system passes read the figures too: none of them may split a
+     *  customer's bill, so reading alone splits nothing. */
+    @Test
+    void readingTheFiguresAloneSplitsNothing() {
+        repeatEqually(rent(3000, 0));
+        Transaction june = rent(3000, 1);
+
+        ledgers.forUser(userId);
+
+        assertThat(billSplits.findByUserIdAndBillTxnId(userId, june.getId())).isEmpty();
+    }
+
+    /** The owner's own request, any route, through the real filter chain: the later bill is split. */
+    @Test
+    void theOwnersOwnRequestSplitsALaterBill() {
+        repeatEqually(rent(3000, 0));
+        Transaction june = rent(3000, 1);
+        User owner = userRepository.findById(userId).orElseThrow();
+        RefreshTokenService.IssuedToken issued = refreshTokenService.issue(userId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(jwtService.generateToken(userId, owner.getEmail(), issued.sessionId(), owner.getAccountScope()));
+
+        int status = restTemplate.exchange("/api/v1/users/me/access", HttpMethod.GET, new HttpEntity<>(headers), String.class)
+                .getStatusCode().value();
+
+        assertThat(status).isEqualTo(200);
+        assertThat(billSplits.findByUserIdAndBillTxnId(userId, june.getId()).orElseThrow().getRepeatId()).isNotNull();
     }
 
     @Test
@@ -237,15 +277,88 @@ class SplitRepeatIT extends AbstractIntegrationTest {
         assertThat(splits.split(userId, may.getId()).repeats()).isFalse();
     }
 
+    /** Sid, 2026-12-05: undo removes only that month's split; only the switch stops a repeat. */
     @Test
-    void undoingTheSplitTheRepeatWasSetOnStopsIt() {
+    void undoingTheSplitTheRepeatWasSetOnKeepsRepeating() {
         Transaction may = rent(3000, 0);
         repeatEqually(may);
         splits.undo(userId, may.getId());
         Transaction june = rent(3000, 1);
         read();
 
+        assertThat(splits.split(userId, may.getId()).parts()).isEmpty();
+        assertThat(splits.split(userId, june.getId()).parts()).hasSize(2);
+        assertThat(splits.split(userId, may.getId()).repeats()).isTrue();
+    }
+
+    /** A flatmate typed in by name, not a payee: their part repeats under the same typed person. */
+    @Test
+    void aTypedInPersonsPartRepeats() {
+        Transaction may = rent(3000, 0);
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(new PeopleDtos.PartRequest(null, null, "Flatmate C", null, null)), true));
+        String typed = splits.split(userId, may.getId()).parts().get(0).personKey();
+        assertThat(PersonKeys.isTyped(typed)).isTrue();
+        Transaction june = rent(3200, 1);
+        read();
+
+        PeopleDtos.SplitDto s = splits.split(userId, june.getId());
+        assertThat(s.parts()).singleElement().satisfies(p -> {
+            assertThat(p.personKey()).isEqualTo(typed);
+            assertThat(p.amount()).isEqualByComparingTo("1600");
+        });
+    }
+
+    /** Refused for a reason other than the rupees not fitting (here, a typed person no longer has a
+     *  name): asked about, with no parts total, since "the parts add up to ₹0" would be false. */
+    @Test
+    void aRepeatRefusedForAnotherReasonIsAskedWithNoTotal() {
+        Transaction may = rent(3000, 0);
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(new PeopleDtos.PartRequest(null, null, "Flatmate C", null, null)), true));
+        String typed = splits.split(userId, may.getId()).parts().get(0).personKey();
+        jdbc.update("UPDATE person_settings SET display_name = NULL WHERE user_id = ? AND person_key = ?", userId, typed);
+        Transaction june = rent(3000, 1);
+        read();
+
         assertThat(splits.split(userId, june.getId()).parts()).isEmpty();
+        assertThat(people.suggestions(userId, java.util.Set.of("REPEAT_CHECK")).items())
+                .filteredOn(x -> x.kind().equals("REPEAT_CHECK"))
+                .singleElement().satisfies(x -> {
+                    assertThat(x.txnId()).isEqualTo(june.getId());
+                    assertThat(x.owed()).isNull();
+                });
+    }
+
+    /** No clear payee, only a merchant: later bills from that merchant (any letter case) repeat. */
+    @Test
+    void aMerchantRepeatSplitsTheMerchantsLaterBills() {
+        Transaction may = txn(Transaction.Type.EXPENSE, 3000, null, rent.getId(), first.atDay(7));
+        may.setMerchant("City Gym");
+        transactionRepository.save(may);
+        repeatEqually(may);
+        Transaction june = txn(Transaction.Type.EXPENSE, 3000, null, rent.getId(), first.plusMonths(1).atDay(7));
+        june.setMerchant("CITY GYM");
+        transactionRepository.save(june);
+        Transaction other = txn(Transaction.Type.EXPENSE, 3000, null, rent.getId(), first.plusMonths(1).atDay(8));
+        other.setMerchant("Town Gym");
+        transactionRepository.save(other);
+        read();
+
+        assertThat(splits.split(userId, june.getId()).parts()).hasSize(2);
+        assertThat(splits.split(userId, other.getId()).parts()).isEmpty();
+    }
+
+    /** The owner's new UPI id, joined into the old one: still the same payee, so the rent repeats. */
+    @Test
+    void aBillToAPayeeJoinedIntoTheRepeatsPayeeIsSplit() {
+        Transaction may = rent(3000, 0);
+        repeatEqually(may);
+        Transaction june = txn(Transaction.Type.EXPENSE, 3000, "vpa:owner.new", rent.getId(), first.plusMonths(1).atDay(5));
+        payeeJoins.join(userId, june.getId(), may.getId(), CounterpartyType.PERSON);
+        read();
+
+        assertThat(splits.split(userId, june.getId()).parts()).hasSize(2);
     }
 
     @Test
@@ -306,6 +419,7 @@ class SplitRepeatIT extends AbstractIntegrationTest {
         splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null,
                 List.of(amount(RAHUL, "1200"), amount(PRIYA, "800")), true));
         Transaction june = rent(1500, 1);
+        read();
 
         assertThat(people.suggestions(userId, java.util.Set.of("PART_CHECK")).items())
                 .noneMatch(s -> s.kind().equals("REPEAT_CHECK"));

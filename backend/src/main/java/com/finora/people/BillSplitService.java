@@ -267,11 +267,8 @@ public class BillSplitService {
         people.oneWriteAtATime(userId);
         Transaction bill = people.owned(userId, billId);
         splits.findByUserIdAndBillTxnId(userId, bill.getId()).ifPresent(split -> {
-            // Part 7c: undoing the split a repeat was set on stops the repeat (its other splits stay); undoing
-            // one it made leaves the repeat on, and that bill is not split again.
-            if (repeats != null && split.getId() != null) {
-                repeats.repeatOf(userId, billId, null).ifPresent(r -> repeats.stop(userId, billId, null));
-            }
+            // Part 7c: undo never stops a repeat, even on the bill it was set on (Sid, 2026-12-05): only the
+            // switch does. Later bills keep repeating; this bill is not split again (split_repeat_bills).
             List<SplitPart> list = parts.findBySplitIdOrderByPositionAsc(split.getId());
             payments.deleteAll(payments.findByPartIdIn(list.stream().map(SplitPart::getId).toList()));
             parts.deleteAll(list);

@@ -343,7 +343,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
         {confirmingUndo ? (
           <View style={[styles.confirm, { borderColor: c.border }]}>
             <Text style={[typography.bodyS, { color: c.ink }]}>
-              {`Undo this split? Its parts, and any payments marked on them, are removed.${data.repeats ? ' Splits on other months stay.' : ''}`}
+              {`Undo this split? Its parts, and any payments marked on them, are removed.${data.repeats ? ' Other months keep their splits, and later bills still repeat.' : ''}`}
             </Text>
             <Button label="Yes, undo it" disabled={busy}
               onPress={() => void write(() => peopleApi.undoBillSplit(t.id), 'Split undone.', () => {

@@ -444,4 +444,9 @@ describe('PeopleQuestion: a repeated split that did not fit (Part 7c)', () => {
     expect(screen.queryByRole('button', { name: 'Split it' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Got it: Sample Owner' })).toBeInTheDocument();
   });
+  it('refused for another reason: gives no total', () => {
+    show({ ...item(), owed: null });
+    expect(screen.getByText("Rent ₹1,500 to Sample Owner on 5 Nov wasn't split the way you repeat it.")).toBeInTheDocument();
+    expect(screen.queryByText(/add up to/)).toBeNull();
+  });
 });

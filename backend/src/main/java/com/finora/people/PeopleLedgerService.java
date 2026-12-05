@@ -103,19 +103,11 @@ public class PeopleLedgerService {
         return forUser(userId, PayeeJoinReader.forUser(joinReader, userId));
     }
 
-    /** The ledger read with {@code joins} -- the user's own, or the ones a join would make (its preview). */
-    /** Part 7c; setter-injected and lazy (it saves splits through BillSplitService, which reads this). */
-    private SplitRepeatService repeats;
-
-    @org.springframework.beans.factory.annotation.Autowired
-    void setRepeats(@org.springframework.context.annotation.Lazy SplitRepeatService repeats) {
-        this.repeats = repeats;
-    }
-
+    /** The ledger read with {@code joins} -- the user's own, or the ones a join would make (its preview).
+     *  Only reads: a repeated split (Part 7c) is made by the owner's own request, in
+     *  {@link SplitRepeatInterceptor}, never by a read an admin page or a system pass can reach. */
     @Transactional(readOnly = true)
     public PeopleLedger forUser(UUID userId, com.finora.util.PayeeJoins joins) {
-        // Part 7c: a later bill a repeated split matches is split before anything reads the figures.
-        if (repeats != null) repeats.applyIfReading(userId);
         List<ShareLink> links = shareLinks.findByUserId(userId);
         List<SplitRule> rules = splitRules.findByUserId(userId).stream().filter(SplitRule::isActive).toList();
         List<LoanEntry> entries = loanEntries.findByUserId(userId);

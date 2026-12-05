@@ -23,7 +23,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -39,7 +38,7 @@ import java.util.UUID;
  * "Repeat every month" on a split (people spec Part 7c). A repeat is copied from one bill's split; every
  * later bill that matches it -- same category, and the same payee (through payee joins), or the same
  * merchant when the payee key names no one; never by amount -- is split the same way the next time the
- * user's People figures are read ({@link #applyIfReading}). The split it makes is a real one
+ * owner makes a request ({@link SplitRepeatInterceptor} calls {@link #apply}). The split it makes is a real one
  * ({@link BillSplitService#save}), so paying, letting go and undoing a part work as on any split.
  *
  * <p>Sid's decisions (2026-12-05): Equally and By parts re-divide the new bill; By amount keeps each
@@ -55,7 +54,7 @@ public class SplitRepeatService {
 
     private static final Logger log = LoggerFactory.getLogger(SplitRepeatService.class);
 
-    enum Outcome { SPLIT, HAND, DIDNT_FIT }
+    enum Outcome { SPLIT, HAND, DIDNT_FIT, REFUSED }
 
     private final SplitRepeatRepository repeats;
     private final SplitRepeatPartRepository repeatParts;
@@ -93,20 +92,10 @@ public class SplitRepeatService {
 
     // ---- applying ----
 
-    /**
-     * {@link #apply}, when the caller is only reading. Inside a write (a split being saved, a payment
-     * being answered) it does nothing: that write holds the user's lock, which apply also takes, and the
-     * next read applies anyway.
-     */
-    public void applyIfReading(UUID userId) {
-        boolean reading = !TransactionSynchronizationManager.isActualTransactionActive()
-                || TransactionSynchronizationManager.isCurrentTransactionReadOnly();
-        if (reading) apply(userId);
-    }
-
     /** Splits every later bill each active repeat has not looked at yet. Each bill in its own transaction. */
     public void apply(UUID userId) {
-        // Read in the caller's own (read-only) transaction: most users have no repeat, and pay one query.
+        // Runs on every one of the owner's requests (SplitRepeatInterceptor): most users have no repeat,
+        // and pay this one query.
         List<SplitRepeat> active = repeats.findActive(userId);
         if (active.isEmpty()) return;
         record Todo(UUID repeatId, UUID billId) {}
@@ -114,18 +103,15 @@ public class SplitRepeatService {
             PayeeJoins joins = people.joins(userId);
             Set<UUID> liveAccounts = new HashSet<>();
             accounts.findByUserId(userId).forEach(a -> liveAccounts.add(a.getId()));
-            Set<UUID> categories = new HashSet<>();
-            active.forEach(r -> categories.add(r.getBillCategoryId()));
-            List<Transaction> rows = transactions.findByUserIdAndCategoryIdIn(userId, categories).stream()
-                    .filter(t -> liveAccounts.contains(t.getAccountId()))
-                    .sorted(Comparator.comparing(Transaction::getTxnDate).thenComparing(Transaction::getId)).toList();
             List<Todo> out = new ArrayList<>();
             for (SplitRepeat r : active) {
-                Set<UUID> seen = lookedAt(r.getId());
-                for (Transaction b : rows) {
-                    if (!seen.contains(b.getId()) && b.getTxnDate().isAfter(r.getFromDate()) && matches(r, b, joins)) {
-                        out.add(new Todo(r.getId(), b.getId()));
-                    }
+                // Only this repeat's own candidates, never the whole category (a repeat on one Food payee
+                // must not read every Food payment on every request): later, same payee or merchant, not
+                // looked at yet. matches() still decides; this only narrows what it is shown.
+                for (Transaction b : transactions.findAllById(candidates(userId, r, joins)).stream()
+                        .filter(t -> liveAccounts.contains(t.getAccountId()))
+                        .sorted(Comparator.comparing(Transaction::getTxnDate).thenComparing(Transaction::getId)).toList()) {
+                    if (b.getTxnDate().isAfter(r.getFromDate()) && matches(r, b, joins)) out.add(new Todo(r.getId(), b.getId()));
                 }
             }
             return out;
@@ -135,11 +121,14 @@ public class SplitRepeatService {
             try {
                 ownTx.executeWithoutResult(tx -> splitOne(userId, t.repeatId(), t.billId()));
             } catch (ApiException e) {
-                // A refusal (the parts no longer fit, a person is no longer one payee): not split, asked about.
+                // A refusal: not split, asked about. DIDNT_FIT when By amount's rupees came to more than the
+                // bill (the question gives their total); REFUSED for any other reason (a typed-in person
+                // with no name now, the bill already covered by shares), where a total would mislead.
                 log.info("Repeat {} could not split bill {}: {}", t.repeatId(), t.billId(), e.getCode());
+                Outcome outcome = e.getCode() == ErrorCode.PEOPLE_SPLIT_TOO_MUCH ? Outcome.DIDNT_FIT : Outcome.REFUSED;
                 ownTx.executeWithoutResult(tx -> {
                     people.oneWriteAtATime(userId);
-                    mark(t.repeatId(), userId, t.billId(), Outcome.DIDNT_FIT, false);
+                    mark(t.repeatId(), userId, t.billId(), outcome, false);
                 });
             } catch (org.springframework.dao.DataIntegrityViolationException e) {
                 // Another read split it first: nothing to do.
@@ -173,6 +162,23 @@ public class SplitRepeatService {
         split.setRepeatId(repeatId);
         splits.saveAndFlush(split);
         mark(repeatId, userId, billId, Outcome.SPLIT, false);
+    }
+
+    /** The ids of bills that may match {@code r} and it has not looked at: a superset of what matches() takes. */
+    private List<UUID> candidates(UUID userId, SplitRepeat r, PayeeJoins joins) {
+        String sql = """
+                SELECT t.id FROM transactions t
+                WHERE t.user_id = ? AND t.category_id = ? AND t.txn_date > ? AND t.deleted_at IS NULL
+                  AND %s
+                  AND NOT EXISTS (SELECT 1 FROM split_repeat_bills b WHERE b.repeat_id = ? AND b.bill_txn_id = t.id)""";
+        if (r.getBillPayeeKey() != null) {
+            String[] keys = joins.keysOf(r.getBillPayeeKey()).toArray(String[]::new);
+            return jdbc.queryForList(sql.formatted("t.counterparty_key = ANY (?)"), UUID.class,
+                    userId, r.getBillCategoryId(), r.getFromDate(), keys, r.getId());
+        }
+        // Both cases, as equalsIgnoreCase compares both: the filter must never drop what matches() takes.
+        return jdbc.queryForList(sql.formatted("(lower(t.merchant) = lower(?) OR upper(t.merchant) = upper(?))"), UUID.class,
+                userId, r.getBillCategoryId(), r.getFromDate(), r.getBillMerchant(), r.getBillMerchant(), r.getId());
     }
 
     /** Same category, and the same payee, or the same merchant when the repeat has no payee. Never by amount. */
@@ -235,15 +241,18 @@ public class SplitRepeatService {
                 .findFirst();
     }
 
-    /** A bill a repeat could not split: {@code partsTotal}, what its parts add up to. */
+    /** A bill a repeat could not split: {@code partsTotal}, what its By amount parts add up to, when that
+     *  is why (DIDNT_FIT); null when it was refused for another reason (REFUSED). */
     public record DidntFit(UUID billId, java.math.BigDecimal partsTotal) {}
 
     /** Bills of active repeats it could not split, and that have no split now (REPEAT_CHECK), oldest first. */
     public List<DidntFit> didntFit(UUID userId) {
         return jdbc.query("""
-                SELECT b.bill_txn_id, (SELECT coalesce(sum(p.amount), 0) FROM split_repeat_parts p WHERE p.repeat_id = r.id) AS total
+                SELECT b.bill_txn_id,
+                       CASE WHEN b.outcome = 'DIDNT_FIT'
+                            THEN (SELECT coalesce(sum(p.amount), 0) FROM split_repeat_parts p WHERE p.repeat_id = r.id) END AS total
                 FROM split_repeat_bills b JOIN split_repeats r ON r.id = b.repeat_id
-                WHERE b.user_id = ? AND b.outcome = 'DIDNT_FIT' AND r.removed_at IS NULL
+                WHERE b.user_id = ? AND b.outcome IN ('DIDNT_FIT', 'REFUSED') AND r.removed_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM bill_splits s WHERE s.bill_txn_id = b.bill_txn_id)
                 ORDER BY b.created_at""",
                 (rs, i) -> new DidntFit(rs.getObject(1, UUID.class), rs.getBigDecimal(2)), userId);

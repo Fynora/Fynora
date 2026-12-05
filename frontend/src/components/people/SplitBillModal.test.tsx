@@ -295,7 +295,7 @@ describe('SplitBillModal', () => {
       billSplit.mockResolvedValue(splitWith([part()], { repeats: true }));
       show();
       await press(await screen.findByRole('button', { name: 'Undo split' }).then(() => 'Undo split'));
-      expect(screen.getByText(/Splits on other months stay\./)).toBeInTheDocument();
+      expect(screen.getByText(/Other months keep their splits, and later bills still repeat\./)).toBeInTheDocument();
     });
   });
 });

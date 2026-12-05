@@ -451,6 +451,12 @@ describe('PeopleLookAtRow: a repeated split that did not fit (Part 7c)', () => {
     expect(addEntry).not.toHaveBeenCalled();
   });
 
+  it('refused for another reason: gives no total', () => {
+    show({ ...repeat(), owed: null });
+    expect(screen.getByText("Rent ₹1,900 to Landlord A on 5 Dec wasn't split the way you repeat it.")).toBeTruthy();
+    expect(screen.queryByText(/add up to/)).toBeNull();
+  });
+
   it('without a split screen, offers "Got it" only', () => {
     const { onAck } = show(repeat());
     expect(screen.queryByRole('button', { name: 'Split it' })).toBeNull();

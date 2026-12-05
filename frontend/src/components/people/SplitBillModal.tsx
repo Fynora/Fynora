@@ -307,7 +307,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
         <div role="alertdialog" aria-label="Undo this split?" className="mt-2 rounded-lg border border-border p-3 space-y-2">
           <p className="text-xs text-ink">
             Undo this split? Its parts, and any payments marked on them, are removed.
-            {data.repeats ? ' Splits on other months stay.' : ''}
+            {data.repeats ? ' Other months keep their splits, and later bills still repeat.' : ''}
           </p>
           <div className="flex gap-2">
             <Button size="sm" disabled={busy}
