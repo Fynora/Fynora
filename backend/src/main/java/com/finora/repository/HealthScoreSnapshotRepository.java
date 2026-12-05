@@ -14,9 +14,16 @@ import java.util.UUID;
 
 public interface HealthScoreSnapshotRepository extends JpaRepository<HealthScoreSnapshot, UUID> {
 
-    List<HealthScoreSnapshot> findTop6ByUserIdOrderByYearMonthDesc(UUID userId);
+    /**
+     * The dashboard's trend: snapshots whose month falls from {@code fromYearMonth} to {@code
+     * toYearMonth}, both included, oldest first. {@code year_month} is always {@code YYYY-MM}, so
+     * comparing the strings orders the months correctly. One row per month (the unique key), so a
+     * six-month window can never return more than six rows.
+     */
+    List<HealthScoreSnapshot> findByUserIdAndYearMonthBetweenOrderByYearMonthAsc(
+            UUID userId, String fromYearMonth, String toYearMonth);
 
-    /** DataExportService -- full history, not just the dashboard's own top-6 window, ordered like
+    /** DataExportService -- full history, not just the dashboard's own six-month window, ordered like
      *  {@code net_worth_history.json}'s own {@code findByUserIdOrderBySnapshotDateAsc}. */
     List<HealthScoreSnapshot> findByUserIdOrderByYearMonthAsc(UUID userId);
 

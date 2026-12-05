@@ -1309,7 +1309,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 userId, "purge-it-idempotency-key")).isEmpty();
         assertThat(userFinancialFocusRepository.findByUserId(userId)).isEmpty();
         assertThat(userChecklistEventRepository.findByUserId(userId)).isEmpty();
-        assertThat(healthScoreSnapshotRepository.findTop6ByUserIdOrderByYearMonthDesc(userId)).isEmpty();
+        assertThat(healthScoreSnapshotRepository.findByUserIdOrderByYearMonthAsc(userId)).isEmpty();
         assertThat(featureViewCountRepository.findByUserIdAndFeature(userId, "DASHBOARD")).isEmpty();
         assertThat(userActivityDayRepository.findByUserIdOrderByActivityDateAsc(userId)).isEmpty();
         assertThat(recurringDismissalRepository.findByUserId(userId)).isEmpty();
