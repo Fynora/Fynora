@@ -180,15 +180,25 @@ public final class PeopleDtos {
                               @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) Integer parts) {}
 
     /** {@code userParts}: the user's own parts, BY PARTS only (default 1). {@code repeat} (Part 7c): true splits
-     *  later matching bills the same way, false stops that, null (an older app) leaves it as it is. */
+     *  later matching bills the same way, false stops that, null (an older app) leaves it as it is.
+     *  {@code reimburse} (Part 12): an office reimbursement, one part (the employer's): the whole bill as BY
+     *  PARTS with {@code userParts} 0 and the part on 1, or a typed amount as BY AMOUNT. Null (an older app)
+     *  keeps what the split already is. */
     public record SplitRequest(@NotNull com.finora.entity.BillSplit.Mode mode,
                                @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer userParts,
                                @NotNull @Size(min = 1, max = 20) List<@NotNull @jakarta.validation.Valid PartRequest> parts,
-                               Boolean repeat) {
+                               Boolean repeat, Boolean reimburse) {
         public SplitRequest(com.finora.entity.BillSplit.Mode mode, Integer userParts, List<PartRequest> parts) {
-            this(mode, userParts, parts, null);
+            this(mode, userParts, parts, null, null);
+        }
+        public SplitRequest(com.finora.entity.BillSplit.Mode mode, Integer userParts, List<PartRequest> parts, Boolean repeat) {
+            this(mode, userParts, parts, repeat, null);
         }
     }
+
+    /** Someone who has paid the user money (Part 12's "Who pays you back?"): a company too, not only people.
+     *  {@code latest}: their newest payment in. */
+    public record PayerDto(String personKey, String label, LocalDate latest) {}
 
     /** Money that paid a part; {@code creditId} null for cash. */
     public record PartPaymentDto(UUID paymentId, UUID creditId, LocalDate date, BigDecimal amount) {}
@@ -205,10 +215,11 @@ public final class PeopleDtos {
 
     /** A bill's split. {@code repeats} (Part 7c): later matching bills are split the same way. {@code available}: the bill less what is linked to it as shares, which the parts may
      *  take; {@code yourShare}: what the bill counts as the user's spending now. {@code parts} is empty for a
-     *  bill not split. {@code cannotSplitReason}: why {@code canSplit} is false, in the user's words. */
+     *  bill not split. {@code cannotSplitReason}: why {@code canSplit} is false, in the user's words.
+     *  {@code reimburse} (Part 12): an office reimbursement; its one part is the employer's. */
     public record SplitDto(UUID billId, BigDecimal billAmount, BigDecimal available, String mode, Integer userParts,
                            BigDecimal yourShare, List<PartDto> parts, boolean canSplit, String cannotSplitReason,
-                           boolean repeats) {}
+                           boolean repeats, boolean reimburse) {}
 
     /** "Paid by…": a credit or, with {@code creditId} null, cash of {@code amount}. With a credit, {@code amount}
      *  null takes as much as the part and the credit both have left. */

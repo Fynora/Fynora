@@ -72,6 +72,8 @@ public enum ErrorCode {
     PEOPLE_SPLIT_PAID_PART("TXN_024", HttpStatus.UNPROCESSABLE_ENTITY,
             "Someone has already paid part of this, so their part can't be less than that."),
     PEOPLE_SPLIT_PART_LET_GO("TXN_025", HttpStatus.UNPROCESSABLE_ENTITY, "You let this part go. Undo that first."),
+    /** Office reimbursements (people spec Part 12): a split with money on it keeps its kind. */
+    PEOPLE_SPLIT_KIND_PAID("TXN_026", HttpStatus.UNPROCESSABLE_ENTITY, "Undo the payment first to change this."),
     /** Payee joins (2026-12-01). TXN_031 on, clear of the People parts still being built. */
     PAYEE_JOIN_SAME_PAYEE("TXN_031", HttpStatus.UNPROCESSABLE_ENTITY, "That's the same payee."),
     PAYEE_JOINS_OFF("TXN_032", HttpStatus.CONFLICT, "Joining payees isn't available yet."),

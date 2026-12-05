@@ -93,10 +93,18 @@ public final class PeopleSuggestions {
     public record ExpectedPart(UUID partId, UUID billId, String personKey, String label, String billLabel, BigDecimal left,
                                LocalDate billDate, boolean late) {}
 
-    /** {@code expectedParts} (Part 7c): an older app leaves it unread. */
-    public record PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected, List<ExpectedPart> expectedParts) {
+    /** An office reimbursement still waiting (Part 12), for Coming up: who pays, which bill, what is left. */
+    public record WaitingReimbursement(UUID partId, UUID billId, String employerLabel, String billLabel, BigDecimal left,
+                                       LocalDate billDate) {}
+
+    /** {@code expectedParts} (Part 7c) and {@code waitingReimbursements} (Part 12): an older app leaves them unread. */
+    public record PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected, List<ExpectedPart> expectedParts,
+                                          List<WaitingReimbursement> waitingReimbursements) {
         public PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected) {
-            this(items, expected, List.of());
+            this(items, expected, List.of(), List.of());
+        }
+        public PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected, List<ExpectedPart> expectedParts) {
+            this(items, expected, expectedParts, List.of());
         }
     }
 
