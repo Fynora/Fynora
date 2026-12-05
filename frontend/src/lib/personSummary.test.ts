@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { OpenItem } from '../api/endpoints';
-import { greetingName, summaryRupees, summaryText } from './personSummary';
+import { askMessage, greetingName, summaryRupees, summaryText } from './personSummary';
 
 // Every name, id and amount here is invented.
 const PAY = 'upi://pay?pa=me@okbank&pn=Me&am=1200.00&cu=INR';
@@ -8,6 +8,13 @@ const PAY = 'upi://pay?pa=me@okbank&pn=Me&am=1200.00&cu=INR';
 function item(date: string, left: number, original: number, kind: OpenItem['kind'], note: string | null = null): OpenItem {
   return { date, left, original, kind, note };
 }
+
+describe('askMessage', () => {
+  it('says what is open and gives the link, with paise only when there are some', () => {
+    expect(askMessage('upi://x', 21433)).toBe('Hi, a reminder that ₹21,433 is still open between us. Pay here: upi://x');
+    expect(askMessage('upi://x', 1234.5)).toBe('Hi, a reminder that ₹1,234.50 is still open between us. Pay here: upi://x');
+  });
+});
 
 describe('summaryText (people Part 10)', () => {
   it('writes to the friend what they owe, part-paid items as what is left, with the pay link', () => {

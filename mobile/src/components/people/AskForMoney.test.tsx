@@ -2,7 +2,7 @@ import { Pressable, Share, Text } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi } from '../../api/endpoints';
-import { upiRequestUrl, useAskForMoney } from './AskForMoney';
+import { askMessage, upiRequestUrl, useAskForMoney } from './AskForMoney';
 
 // Hoisted above the imports by babel-jest. Every id and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
@@ -62,12 +62,19 @@ describe('upiRequestUrl', () => {
   });
 });
 
+describe('askMessage', () => {
+  it('says what is open and gives the link, with paise only when there are some', () => {
+    expect(askMessage('upi://x', 21433)).toBe('Hi, a reminder that ₹21,433 is still open between us. Pay here: upi://x');
+    expect(askMessage('upi://x', 1234.5)).toBe('Hi, a reminder that ₹1,234.50 is still open between us. Pay here: upi://x');
+  });
+});
+
 describe('useAskForMoney', () => {
   it('shares the request at once when the UPI id is already saved, and sends nothing itself', async () => {
     preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
     show();
     fireEvent.press(screen.getByRole('button', { name: 'ask' }));
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR' }));
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR' }));
     expect(setOwnUpiId).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Your UPI id')).toBeNull();
   });
@@ -81,7 +88,7 @@ describe('useAskForMoney', () => {
     fireEvent.changeText(input, ' user.sample@okbank ');
     fireEvent.press(screen.getByRole('button', { name: 'Save and share' }));
     await waitFor(() => expect(setOwnUpiId).toHaveBeenCalledWith('user.sample@okbank'));
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR' }));
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR' }));
     await waitFor(() => expect(screen.queryByLabelText('Your UPI id')).toBeNull());
   });
 

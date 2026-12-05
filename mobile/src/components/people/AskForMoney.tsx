@@ -8,6 +8,7 @@ import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { fmtCurrency } from '../../lib/format';
+import { summaryRupees } from '../../lib/personSummary';
 import { hapticError } from '../../lib/haptics';
 import { radius, spacing, typography, useTheme } from '../../theme';
 
@@ -20,6 +21,13 @@ export const UPI_ID = /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/;
 export function upiRequestUrl(ownUpiId: string, name: string | null, owed: number): string {
   const payee = name?.trim() || ownUpiId.split('@')[0];
   return `upi://pay?pa=${ownUpiId}&pn=${encodeURIComponent(payee)}&am=${owed.toFixed(2)}&cu=INR`;
+}
+
+/** The message "Ask <person>" shares: what is open, then the pay link. It greets nobody by name: the
+ *  label may be the bank's line ("UPI vpa:...") or a name with a role in it ("Flatmate Priya"), and
+ *  the user sends it straight to that person anyway. A bare upi:// link reads as spam in a chat. */
+export function askMessage(payUrl: string, owed: number): string {
+  return `Hi, a reminder that ${summaryRupees(owed)} is still open between us. Pay here: ${payUrl}`;
 }
 
 interface Ask {
@@ -46,7 +54,7 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
       const saved = await queryClient.fetchQuery({
         queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
       }).catch(() => null);
-      if (saved?.ownUpiId) await Share.share({ message: upiRequestUrl(saved.ownUpiId, fullName, who.owed) });
+      if (saved?.ownUpiId) await Share.share({ message: askMessage(upiRequestUrl(saved.ownUpiId, fullName, who.owed), who.owed) });
       else setAsking(who);
     } finally {
       opening.current = false;
@@ -63,7 +71,7 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
           queryClient.setQueryData(['people', 'preferences'], { ownUpiId });
           const who = asking;
           setAsking(null);
-          await Share.share({ message: upiRequestUrl(ownUpiId, fullName, who.owed) });
+          await Share.share({ message: askMessage(upiRequestUrl(ownUpiId, fullName, who.owed), who.owed) });
         }}
       />
     ) : null,

@@ -49,3 +49,10 @@ export function summaryText(
   if (p.owedToUser < 0) return `${hi}here's what I owe you: ${lines}.${total}`;
   return `${hi}here's what's open between us: ${lines}.${total}${payUrl ? `\nPay here: ${payUrl}` : ''}`;
 }
+
+/** The message "Ask <person>" shares: what is open, then the pay link. It greets nobody by name: the
+ *  label may be the bank's line ("UPI vpa:...") or a name with a role in it ("Flatmate Priya"), and
+ *  the user sends it straight to that person anyway. A bare upi:// link reads as spam in a chat. */
+export function askMessage(payUrl: string, owed: number): string {
+  return `Hi, a reminder that ${summaryRupees(owed)} is still open between us. Pay here: ${payUrl}`;
+}
