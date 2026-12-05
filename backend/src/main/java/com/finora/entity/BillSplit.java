@@ -36,6 +36,10 @@ public class BillSplit {
     @Column(name = "user_parts")
     private Integer userParts;
 
+    /** The repeat that made this split (V356); null for a split the user made. */
+    @Column(name = "repeat_id")
+    private UUID repeatId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -58,6 +62,8 @@ public class BillSplit {
     public void setMode(Mode mode) { this.mode = mode; }
     public Integer getUserParts() { return userParts; }
     public void setUserParts(Integer userParts) { this.userParts = userParts; }
+    public UUID getRepeatId() { return repeatId; }
+    public void setRepeatId(UUID repeatId) { this.repeatId = repeatId; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void touch() { this.updatedAt = Instant.now(); }
