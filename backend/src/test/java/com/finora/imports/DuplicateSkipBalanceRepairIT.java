@@ -161,7 +161,10 @@ class DuplicateSkipBalanceRepairIT extends AbstractIntegrationTest {
 
     /** Both statements through today's import, which applies the second ABSOLUTE. */
     private Case importedTheFixedWay() throws Exception {
-        User user = user();
+        return importedTheFixedWay(user());
+    }
+
+    private Case importedTheFixedWay(User user) throws Exception {
         Account account = account(user);
         StatementImport first = confirm(user, account, FIRST, FIRST_OPENING, FIRST_CLOSING, nov(10), nov(20));
         assertThat(first.getBalanceApplicationMode()).isEqualTo(StatementImport.BalanceApplicationMode.ABSOLUTE);
@@ -360,6 +363,25 @@ class DuplicateSkipBalanceRepairIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT (metadata->>'snapshotsCorrected')::int FROM audit_logs "
                         + "WHERE action = 'DUPLICATE_SKIP_BALANCE_REPAIR' AND entity_id = ?",
                 Integer.class, c.account().getId())).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("two repaired accounts of one customer move their shared daily snapshot by both corrections")
+    void twoRepairedAccountsShareOneSnapshot() throws Exception {
+        User user = user();
+        Case one = putBackTheOldState(importedTheFixedWay(user));
+        Case two = putBackTheOldState(importedTheFixedWay(user));
+        LocalDate today = todayInIndia();
+        snapshot(user, today, "26400.00"); // both accounts at BUGGY_BALANCE
+
+        runV357();
+
+        assertThat(balanceOf(one.account())).isEqualByComparingTo(SECOND_CLOSING);
+        assertThat(balanceOf(two.account())).isEqualByComparingTo(SECOND_CLOSING);
+        assertThat(snapshotOn(user, today, "total_assets")).isEqualByComparingTo("26300.00");
+        assertThat(snapshotOn(user, today, "net_worth")).isEqualByComparingTo("26300.00");
+        assertThat(auditRows(one.account())).isEqualTo(1);
+        assertThat(auditRows(two.account())).isEqualTo(1);
     }
 
     @Test
