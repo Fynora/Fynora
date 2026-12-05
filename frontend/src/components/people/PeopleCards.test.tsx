@@ -91,6 +91,20 @@ describe('WithPeopleCard', () => {
     expect(screen.getByText('due since 5 Nov')).toBeInTheDocument();
   });
 
+  it('lists office reimbursements still waiting (Part 12)', async () => {
+    vi.mocked(peopleApi.list).mockResolvedValue([]);
+    vi.mocked(peopleApi.suggestions).mockResolvedValue({
+      items: [], expected: [],
+      waitingReimbursements: [
+        { partId: 'p-e', billId: 'b-1', employerLabel: 'Qzx Tech', billLabel: 'Travel', left: 2400, billDate: '2026-11-04' },
+      ],
+    });
+    show(<WithPeopleCard />);
+    expect(await screen.findByText('Reimbursement from Qzx Tech')).toBeInTheDocument();
+    expect(screen.getByText('Travel, 4 Nov')).toBeInTheDocument();
+    expect(screen.getByText('+₹2,400')).toBeInTheDocument();
+  });
+
   it('shows nothing with nobody owing and nothing expected, or on a server without it', async () => {
     vi.mocked(peopleApi.list).mockRejectedValue(new Error('404'));
     show(<WithPeopleCard />);

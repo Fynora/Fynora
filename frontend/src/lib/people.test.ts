@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import type { ExpectedPart, ExpectedShare } from '../api/endpoints';
-import { UPI_ID, dayMonth, daysBetween, expectedPartsDue, expectedSharesIn, serverMessage, upiRequestUrl, withPeople } from './people';
+import type { ExpectedPart, ExpectedShare, SplitPart } from '../api/endpoints';
+import {
+  UPI_ID, dayMonth, daysBetween, expectedPartsDue, expectedSharesIn, reimbursementLine, serverMessage, upiRequestUrl,
+  waitingReimbursementsDue, withPeople,
+} from './people';
 
 // Every name, id and amount here is invented.
 
@@ -97,5 +100,29 @@ describe('expectedPartsDue', () => {
       { key: 'p1', title: "Flatmate A's part of Rent", when: 'due since 5 Nov', amount: 4500, late: false },
       { key: 'p2', title: "Flatmate A's part of a bill", when: 'late, due since 5 Nov', amount: 4500, late: true },
     ]);
+  });
+});
+
+describe('office reimbursements (Part 12)', () => {
+  const part = (overrides: Partial<SplitPart> = {}): SplitPart => ({
+    partId: 'p-e', personKey: 'name:qzx tech', label: 'Qzx Tech', amount: 2400, parts: 1, counted: 2400, paid: 0, left: 2400,
+    letGo: false, payments: [], cashOnPersonPage: 0, letGoOnPersonPage: 0, ...overrides,
+  });
+
+  it('says where the bill stands', () => {
+    expect(reimbursementLine(part())).toBe('Reimbursable · waiting ₹2,400');
+    expect(reimbursementLine(part({ paid: 1000, left: 1400 }))).toBe('Reimbursable · waiting ₹1,400');
+    expect(reimbursementLine(part({ paid: 2400, left: 0 }))).toBe('Reimbursed ₹2,400');
+    expect(reimbursementLine(part({ letGo: true, counted: 0, left: 0 }))).toBe('Not reimbursed');
+    expect(reimbursementLine(part({ letGo: true, paid: 1000, counted: 1000, left: 0 }))).toBe('Reimbursed ₹1,000 · rest not reimbursed');
+  });
+
+  it('lists what is waiting under Expected in', () => {
+    expect(waitingReimbursementsDue([{
+      partId: 'p-e', billId: 'b-1', employerLabel: 'Qzx Tech', billLabel: 'Travel', left: 2400, billDate: '2026-11-04',
+    }])).toEqual([{ key: 'p-e', title: 'Reimbursement from Qzx Tech', when: 'Travel, 4 Nov', amount: 2400, late: false }]);
+    expect(waitingReimbursementsDue([{
+      partId: 'p-f', billId: 'b-2', employerLabel: 'Qzx Tech', billLabel: null, left: 500, billDate: '2026-11-06',
+    }])[0].when).toBe('a bill, 6 Nov');
   });
 });
