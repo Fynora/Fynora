@@ -152,14 +152,15 @@ describe('Ledger — Why this category?', () => {
     const user = userEvent.setup();
     vi.mocked(transactionsApi.explanation).mockResolvedValue({
       decisionSource: 'USER_RULE',
-      summary: 'Matched a rule you created. description contains "AMAZON" → Shopping.',
+      summary: 'Matched a rule you created. Description contains "AMAZON" → Shopping.',
       evidence: ['Rule condition: description contains "AMAZON"', 'Assigns category: Shopping'],
     });
     renderLedger();
 
     await user.click(await screen.findByTitle('Why this category?'));
 
-    expect(await screen.findByText(/matched a rule you created/i)).toBeInTheDocument();
+    // The server's exact wording (TransactionExplanationService), rendered as sent.
+    expect(await screen.findByText('Matched a rule you created. Description contains "AMAZON" → Shopping.')).toBeInTheDocument();
     expect(screen.getByText(/rule condition: description contains "amazon"/i)).toBeInTheDocument();
     expect(transactionsApi.explanation).toHaveBeenCalledWith('txn-1');
   });

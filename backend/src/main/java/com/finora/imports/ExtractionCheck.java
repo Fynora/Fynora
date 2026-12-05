@@ -105,7 +105,7 @@ public final class ExtractionCheck {
         if (ctx != null && ctx.hasNoExtractableText()) {
             throw new ApiException(ErrorCode.IMPORT_SCANNED_OCR_REQUIRED,
                     "This PDF has no text in it -- every page is an image, so there was nothing for "
-                            + "Finora to read. Statements exported directly from your bank's website "
+                            + "Fynora to read. Statements exported directly from your bank's website "
                             + "or app usually contain text and import correctly.");
         }
 
@@ -146,8 +146,8 @@ public final class ExtractionCheck {
         ErrorCode code = locatedATable ? ErrorCode.IMPORT_NO_TRANSACTIONS_FOUND : ErrorCode.IMPORT_NO_HEADER_DETECTED;
         throw new ApiException(code.defaultStatus(), code,
                 (locatedATable
-                        ? "Finora found a transaction table in this statement but could not read any transactions from it."
-                        : "Finora could not find a transaction table anywhere in this statement.")
+                        ? "Fynora found a transaction table in this statement but could not read any transactions from it."
+                        : "Fynora could not find a transaction table anywhere in this statement.")
                         + (recoveredLines > 0
                         ? " " + recoveredLines + " line(s) of text could not be read as transactions."
                         : ""),

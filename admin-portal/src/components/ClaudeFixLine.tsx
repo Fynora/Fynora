@@ -33,7 +33,7 @@ export function describeClaudeFix(fix: HeldClaudeFix): ReactNode {
     case 'PR_OPEN':
       return (
         <>
-          Claude opened a fix: <PrLink href={FINORA_PR + fix.publicPr}>{`PR #${fix.publicPr}`}</PrLink> (Finora),{' '}
+          Claude opened a fix: <PrLink href={FINORA_PR + fix.publicPr}>{`PR #${fix.publicPr}`}</PrLink> (Fynora),{' '}
           <PrLink href={PRIVATE_PR + fix.privatePr}>{`#${fix.privatePr}`}</PrLink> (private)
         </>
       );

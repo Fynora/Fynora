@@ -334,10 +334,11 @@ class CategorizationServiceTest {
         assertThat(suggestion.decisionSource()).isEqualTo(Transaction.DecisionSource.KEYWORD_MATCH);
     }
 
-    /** Measured shape: a salon's name reads as a person's to the person-transfer rule. */
+    /** Measured shape: a salon's name reads as a person's to the person-transfer rule. ("HAIR STUDIO"
+     *  no longer does -- STUDIO is never a name since classifier version 15 -- so "BEAUTY" stands in.) */
     @Test
     void suggestReadOnly_aShopWhoseNameReadsAsAPerson_isNamedByItsTrade() {
-        String description = "UPI-ANITA HAIR STUDIO-00000000@IDFCBANK-IDFB0XXXXXX-000000000000-UPI";
+        String description = "UPI-ANITA BEAUTY-00000000@IDFCBANK-IDFB0XXXXXX-000000000000-UPI";
         assertThat(com.finora.util.PersonToPersonTransferDetector.isNamedIndividualTransfer(description))
                 .as("precondition: the person rule alone would call this a personal transfer").isTrue();
 

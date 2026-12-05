@@ -47,7 +47,7 @@ describe('ClaudeFixLine', () => {
 
   it('links both PRs once Claude opened them', () => {
     render(<ClaudeFixLine fix={fix({ state: 'PR_OPEN', attempt: 1, publicPr: 41, privatePr: 7 })} />);
-    expect(line()).toBe('Claude fixClaude opened a fix: PR #41 (Finora), #7 (private)');
+    expect(line()).toBe('Claude fixClaude opened a fix: PR #41 (Fynora), #7 (private)');
     expect(screen.getByRole('link', { name: 'PR #41' })).toHaveAttribute('href', 'https://github.com/Fynora/finora/pull/41');
     expect(screen.getByRole('link', { name: '#7' }))
       .toHaveAttribute('href', 'https://github.com/Fynora/finora-statement-traces/pull/7');

@@ -28,6 +28,21 @@ function splitIntoRuns(points: HealthScorePoint[]): HealthScorePoint[][] {
   return runs;
 }
 
+/** The runs the sparkline can draw: 2+ consecutive months. A lone month has no line to draw. */
+function drawableRuns(points: HealthScorePoint[]): HealthScorePoint[][] {
+  return splitIntoRuns(points).filter((run) => run.length >= 2);
+}
+
+/**
+ * True when the sparkline would draw at least one line. Callers gate the trend label on this, not
+ * on the point count: two months with a gap between them are two lone points and draw nothing, so
+ * a count check showed the label over an empty space. Same rule as the web's hasDrawableTrend in
+ * frontend/src/design-system/HealthScoreSparkline.tsx.
+ */
+export function hasDrawableTrend(points: HealthScorePoint[]): boolean {
+  return drawableRuns(points).length > 0;
+}
+
 /**
  * Mobile port of frontend/src/design-system/HealthScoreSparkline.tsx. Not animated via
  * RevealPolyline (unlike CashFlowChart/TrendChart): this renders inside HealthHero, which
@@ -35,7 +50,7 @@ function splitIntoRuns(points: HealthScorePoint[]): HealthScorePoint[][] {
  * reads as part of the hero settling in rather than a separate animation competing with it.
  */
 export function HealthSparkline({ points, color }: { points: HealthScorePoint[]; color: string }) {
-  const runs = splitIntoRuns(points).filter((run) => run.length >= 2);
+  const runs = drawableRuns(points);
   if (runs.length === 0) return null;
 
   const xAt = (i: number) => (points.length <= 1 ? 0 : (i / (points.length - 1)) * WIDTH);

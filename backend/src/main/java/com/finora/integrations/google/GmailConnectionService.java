@@ -328,7 +328,7 @@ public class GmailConnectionService {
         if (tokens.refresh_token() == null || tokens.refresh_token().isBlank()) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,
                     "Google did not return a refresh token, so this connection could not be kept "
-                            + "active. Remove Finora from your Google account permissions and try again.");
+                            + "active. Remove Fynora from your Google account permissions and try again.");
         }
 
         List<String> granted = googleClient.grantedScopes(tokens);
@@ -349,7 +349,7 @@ public class GmailConnectionService {
                                 userId, identity.sub(), existing.getStatus(), existing.getId(),
                                 existing.getUserId());
                         throw new ApiException(HttpStatus.CONFLICT,
-                                "That Google account is already connected to another Finora account.");
+                                "That Google account is already connected to another Fynora account.");
                     });
 
             // beginConnect now lets a REAUTH_REQUIRED row through (that is the whole point of

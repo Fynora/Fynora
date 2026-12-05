@@ -80,7 +80,7 @@ class TransactionExplanationServiceTest {
         TransactionExplanationDto result = service.explain(userId, txnId);
 
         assertThat(result.decisionSource()).isEqualTo("USER_RULE");
-        assertThat(result.summary()).contains("description contains \"AMAZON\"").contains("Shopping");
+        assertThat(result.summary()).isEqualTo("Matched a rule you created. Description contains \"AMAZON\" → Shopping.");
         assertThat(result.evidence()).contains("Rule condition: description contains \"AMAZON\"");
     }
 
@@ -102,7 +102,7 @@ class TransactionExplanationServiceTest {
 
         TransactionExplanationDto result = service.explain(userId, txnId);
 
-        assertThat(result.summary()).endsWith("→ Investments.").doesNotContain("null");
+        assertThat(result.summary()).isEqualTo("Matched one of Fynora's built-in rules. Description contains \"SIP\" → Investments.");
         assertThat(result.evidence()).contains("Assigns category: Investments");
     }
 
@@ -125,7 +125,8 @@ class TransactionExplanationServiceTest {
         TransactionExplanationDto result = service.explain(userId, txnId);
 
         assertThat(result.evidence()).contains("Rule condition: payee equals \"sample landlord\", amount ₹7,999 to ₹12,001");
-        assertThat(result.summary()).contains("amount ₹7,999 to ₹12,001 → Rent.");
+        assertThat(result.summary()).isEqualTo(
+                "Matched a rule you created. Payee equals \"sample landlord\", amount ₹7,999 to ₹12,001 → Rent.");
     }
 
     /** Same grouping the apps show (₹1,20,000), not the western 120,000. */
@@ -180,9 +181,54 @@ class TransactionExplanationServiceTest {
 
         TransactionExplanationDto result = service.explain(userId, txnId);
 
-        assertThat(result.summary()).contains("amount is between 1000 and 5000");
+        assertThat(result.summary()).isEqualTo("Matched a rule you created. Amount is between 1000 and 5000 → Shopping.");
         assertThat(result.summary()).doesNotContain("1000,5000");
         assertThat(result.evidence()).contains("Rule condition: amount is between 1000 and 5000");
+    }
+
+    /**
+     * Seen on the phone 2026-12-04: the summary named the old brand and the rule's condition
+     * started a new sentence in lower case ("... built-in rules. description contains ...").
+     */
+    @Test
+    void aBuiltInRuleNamesFynoraAndStartsTheConditionAsASentence() {
+        UUID ruleId = UUID.randomUUID();
+        Transaction t = transaction(Transaction.DecisionSource.GLOBAL_RULE, ruleId, Transaction.Source.CSV_IMPORT);
+        CategoryRule rule = new CategoryRule();
+        ReflectionTestUtils.setField(rule, "id", ruleId);
+        rule.setField(CategoryRule.Field.DESCRIPTION);
+        rule.setOperator(CategoryRule.Operator.CONTAINS);
+        rule.setComparisonValue("zomato");
+        rule.setActionValue("Dining");
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+        when(categoryRuleRepository.findById(ruleId)).thenReturn(Optional.of(rule));
+
+        TransactionExplanationDto result = service.explain(userId, txnId);
+
+        assertThat(result.decisionSource()).isEqualTo("GLOBAL_RULE");
+        assertThat(result.summary())
+                .isEqualTo("Matched one of Fynora's built-in rules. Description contains \"zomato\" → Dining.");
+        // After a colon the condition reads as it did; only the sentence after a full stop changes.
+        assertThat(result.evidence()).containsExactly(
+                "Rule condition: description contains \"zomato\"", "Assigns category: Dining");
+    }
+
+    /** Every field label opens the sentence with a capital, the two-word one included. */
+    @Test
+    void anAccountTypeRuleStartsItsConditionWithACapital() {
+        UUID ruleId = UUID.randomUUID();
+        Transaction t = transaction(Transaction.DecisionSource.USER_RULE, ruleId, Transaction.Source.CSV_IMPORT);
+        CategoryRule rule = new CategoryRule();
+        ReflectionTestUtils.setField(rule, "id", ruleId);
+        rule.setField(CategoryRule.Field.ACCOUNT_TYPE);
+        rule.setOperator(CategoryRule.Operator.EQUALS);
+        rule.setComparisonValue("CREDIT_CARD");
+        rule.setActionValue("Shopping");
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+        when(categoryRuleRepository.findById(ruleId)).thenReturn(Optional.of(rule));
+
+        assertThat(service.explain(userId, txnId).summary())
+                .isEqualTo("Matched a rule you created. Account type equals \"CREDIT_CARD\" → Shopping.");
     }
 
     @Test
@@ -195,7 +241,7 @@ class TransactionExplanationServiceTest {
         TransactionExplanationDto result = service.explain(userId, txnId);
 
         assertThat(result.decisionSource()).isEqualTo("GLOBAL_RULE");
-        assertThat(result.summary()).isEqualTo("Matched one of Finora's built-in rules.");
+        assertThat(result.summary()).isEqualTo("Matched one of Fynora's built-in rules.");
         assertThat(result.evidence()).anyMatch(s -> s.contains("no longer available"));
     }
 
@@ -211,7 +257,9 @@ class TransactionExplanationServiceTest {
 
         TransactionExplanationDto result = service.explain(userId, txnId);
 
-        assertThat(result.summary()).contains("\"Swiggy\"");
+        assertThat(result.summary()).isEqualTo("Categorized based on how you've categorized \"Swiggy\" before.");
+        assertThat(result.evidence()).containsExactly(
+                "Every time you confirm or correct a category, Fynora remembers it for that merchant.");
     }
 
     /** Relationships spec §5.6: the tag step labels its answer LEARNED_PATTERN; the panel must say the
@@ -259,7 +307,8 @@ class TransactionExplanationServiceTest {
         TransactionExplanationDto result = service.explain(userId, txnId);
 
         assertThat(result.summary()).isEqualTo("Categorized the way you categorized this same line before.");
-        assertThat(String.join(" ", result.evidence())).doesNotContain("merchant");
+        assertThat(result.evidence()).containsExactly(
+                "This line names no shop or person, so Fynora remembers your choice for this exact line.");
         verifyNoInteractions(merchantRepository);
     }
 
@@ -270,7 +319,49 @@ class TransactionExplanationServiceTest {
 
         TransactionExplanationDto result = service.explain(userId, txnId);
 
-        assertThat(result.summary()).isEqualTo("Matched a keyword Finora recognizes in the description.");
+        assertThat(result.summary()).isEqualTo("Matched a keyword Fynora recognizes in the description.");
+    }
+
+    @Test
+    void aStructuralTransferNamesFynoraInItsCorrectionLine() {
+        Transaction t = transaction(Transaction.DecisionSource.STRUCTURAL_P2P, null, Transaction.Source.CSV_IMPORT);
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+
+        TransactionExplanationDto result = service.explain(userId, txnId);
+
+        assertThat(result.summary())
+                .isEqualTo("Recognized as a transfer involving a person, from the wording of the description.");
+        assertThat(result.evidence()).containsExactly(
+                "No rule, learned pattern, or keyword matched — the description's structure was the signal.",
+                "If this isn't right, correcting it teaches Fynora for next time.");
+    }
+
+    @Test
+    void aSharedCorpusAnswerNamesFynoraUsers() {
+        Transaction t = transaction(Transaction.DecisionSource.SHARED_CORPUS, null, Transaction.Source.CSV_IMPORT);
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+
+        TransactionExplanationDto result = service.explain(userId, txnId);
+
+        assertThat(result.summary()).isEqualTo(
+                "Multiple other Fynora users have independently categorized this merchant the same way.");
+        assertThat(result.evidence()).containsExactly(
+                "No rule, learned pattern, or keyword matched for you specifically.",
+                "If this isn't right, correcting it teaches Fynora for next time.");
+    }
+
+    @Test
+    void anAiAnswerNamesFynorasAssistant() {
+        Transaction t = transaction(Transaction.DecisionSource.AI_FALLBACK, null, Transaction.Source.CSV_IMPORT);
+        when(transactionRepository.findById(txnId)).thenReturn(Optional.of(t));
+
+        TransactionExplanationDto result = service.explain(userId, txnId);
+
+        assertThat(result.summary())
+                .isEqualTo("Fyn, Fynora's AI assistant, suggested this category from the description.");
+        assertThat(result.evidence()).containsExactly(
+                "No rule, learned pattern, keyword, or shared merchant history matched.",
+                "If this isn't right, correcting it teaches Fynora for next time.");
     }
 
     @Test
@@ -294,10 +385,8 @@ class TransactionExplanationServiceTest {
 
         TransactionExplanationDto result = service.explain(userId, txnId);
 
-        assertThat(result.summary())
-                .contains("Gmail receipt")
-                .contains("amazon.in")
-                .contains("doesn't auto-detect a category for this merchant yet");
+        assertThat(result.summary()).isEqualTo("Imported from a Gmail receipt (\"amazon.in\"). Fynora doesn't "
+                + "auto-detect a category for this merchant yet, so it defaulted to \"Other\".");
     }
 
     @Test

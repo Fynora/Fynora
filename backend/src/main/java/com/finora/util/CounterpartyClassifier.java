@@ -137,7 +137,20 @@ public final class CounterpartyClassifier {
     //    was typed PERSON, so its bills became "Personal Transfer". Measured on the corpus (1,969
     //    rows): no type or category changes (it has no such payee). Bumped so the backfill re-types
     //    stored rows.
-    public static final short VERSION = 14;
+    // 15: purchase words are never a name (2026-12-04, PersonToPersonTransferDetector
+    //    NEVER_A_NAME_TRADE_TOKENS): RECHARGE, METRO, FUEL, PETROL, PARKING, ELECTRICITY, BROADBAND,
+    //    GROCERY, GROCERIES. A payee line printed with no UPI id ("UPI-METRO CARD RECHARGE") read as a
+    //    three-word name, was typed PERSON, and the People tab asked whether it was a loan; it now
+    //    reads UNKNOWN. Measured on the corpus (1,965 rows): no type, person-check or name-masking
+    //    changes; on a synthetic demo statement one row PERSON -> UNKNOWN. No key changes. Then, in
+    //    the same unreleased revision (2026-12-05), shops typed PERSON: four merchant id families
+    //    count as a merchant rail, a stall's or service's own words (TEA, JUICE, STUDIO, ...) are
+    //    never a name, and a payee cut at its layout's fixed width whose last fragment starts a trade
+    //    word is not read as a name. Measured on the corpus: 27 rows leave PERSON (8 -> BUSINESS,
+    //    19 -> UNKNOWN), every one a shop by its own words or id; no person's row changes; 10 shop
+    //    names (no person's) stop being masked before the model. No key changes. Bumped so the
+    //    backfill re-types stored rows.
+    public static final short VERSION = 15;
 
     /**
      * Bank-generated activity, where the counterparty is the institution itself. These words are
