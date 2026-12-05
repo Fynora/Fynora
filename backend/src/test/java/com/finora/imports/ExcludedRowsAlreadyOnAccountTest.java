@@ -44,7 +44,7 @@ class ExcludedRowsAlreadyOnAccountTest {
         transactionRepository = mock(TransactionRepository.class);
         detector = new DuplicateDetector(transactionRepository, mock(AccountRepository.class));
         when(transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(
-                eq(userId), eq(DAY), eq(DAY), eq(List.of(accountId)))).thenReturn(ledger);
+                eq(userId), any(), any(), eq(List.of(accountId)))).thenReturn(ledger);
     }
 
     private Transaction held(String description, String amount, Transaction.Type type) {
@@ -214,5 +214,22 @@ class ExcludedRowsAlreadyOnAccountTest {
     void noExcludedRowsNoQuery() {
         assertThat(detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(), Set.of()).total()).isZero();
         verify(transactionRepository, never()).findByUserIdAndTxnDateBetweenAndAccountIdIn(any(), any(), any(), any());
+    }
+    @Test
+    @DisplayName("one query covers every excluded date, and rows on other dates in that range do not match")
+    void oneRangeQueryAndDateStillMatters() {
+        LocalDate nextDay = DAY.plusDays(1);
+        Transaction other = held("GROCERY STORE", "400.00", Transaction.Type.EXPENSE);
+        other.setTxnDate(DAY.plusDays(2));
+        ConfirmedRow onDay = unticked("GROCERY STORE", "400.00", "EXPENSE");
+        ConfirmedRow onNextDay = new ConfirmedRow(nextDay, "GROCERY STORE", new BigDecimal("400.00"), "EXPENSE",
+                "Other", false, "rule", null, true, null, null, false);
+        held("GROCERY STORE", "400.00", Transaction.Type.EXPENSE);
+
+        var result = detector.excludedRowsAlreadyOnAccount(userId, accountId, List.of(onNextDay, onDay), Set.of());
+
+        assertThat(result.held()).containsExactly(onDay);
+        verify(transactionRepository, org.mockito.Mockito.times(1))
+                .findByUserIdAndTxnDateBetweenAndAccountIdIn(eq(userId), eq(DAY), eq(nextDay), eq(List.of(accountId)));
     }
 }

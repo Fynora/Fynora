@@ -179,20 +179,29 @@ public class DuplicateDetector {
             return new ExcludedRowsInLedger(List.of(), List.of());
         }
         java.util.Set<UUID> replaceable = replaceableStatementIds == null ? java.util.Set.of() : replaceableStatementIds;
+        // One query over the excluded rows' whole date range, not one per date: a year-long
+        // statement uploaded again could otherwise cost a query per day inside the confirm.
         java.util.Map<LocalDate, List<Transaction>> byDate = new java.util.HashMap<>();
+        LocalDate from = excluded.stream().map(ImportDto.ConfirmedRow::date).filter(java.util.Objects::nonNull)
+                .min(LocalDate::compareTo).orElse(null);
+        LocalDate to = excluded.stream().map(ImportDto.ConfirmedRow::date).filter(java.util.Objects::nonNull)
+                .max(LocalDate::compareTo).orElse(null);
+        if (from == null) return new ExcludedRowsInLedger(List.of(), List.of());
+        for (Transaction t : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(
+                userId, from, to, List.of(accountId))) {
+            if (t.getTxnDate() == null || t.getIsDuplicateOf() != null
+                    || t.getReconciliationStatus() == Transaction.ReconciliationStatus.DUPLICATE
+                    || t.getReconciliationStatus() == Transaction.ReconciliationStatus.SUPERSEDED
+                    || t.getAmount() == null || t.getTxnType() == null) continue;
+            byDate.computeIfAbsent(t.getTxnDate(), d -> new java.util.ArrayList<>()).add(t);
+        }
         java.util.Set<UUID> used = new java.util.HashSet<>();
         List<ImportDto.ConfirmedRow> held = new java.util.ArrayList<>();
         List<ImportDto.ConfirmedRow> heldOnlyByReplaceable = new java.util.ArrayList<>();
         for (ImportDto.ConfirmedRow row : excluded) {
             Transaction.Type type = typeOf(row.type());
             if (row.date() == null || row.amount() == null || type == null) continue;
-            List<Transaction> candidates = byDate.computeIfAbsent(row.date(), d -> transactionRepository
-                    .findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, d, d, List.of(accountId)).stream()
-                    .filter(t -> t.getIsDuplicateOf() == null
-                            && t.getReconciliationStatus() != Transaction.ReconciliationStatus.DUPLICATE
-                            && t.getReconciliationStatus() != Transaction.ReconciliationStatus.SUPERSEDED
-                            && t.getAmount() != null && t.getTxnType() != null)
-                    .toList());
+            List<Transaction> candidates = byDate.getOrDefault(row.date(), List.of());
             List<Transaction> lasting = candidates.stream()
                     .filter(t -> t.getStatementImportId() == null || !replaceable.contains(t.getStatementImportId()))
                     .toList();
