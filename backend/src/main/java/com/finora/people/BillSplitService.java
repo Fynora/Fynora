@@ -335,6 +335,11 @@ public class BillSplitService {
             BigDecimal room = partLeft.add(earlierAmount).min(creditLeft);
             if (room.signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_LEFT);
             BigDecimal amount = req.amount() == null ? room : req.amount();
+            // A typed amount (Part 12: part of a salary) can be short on the part's side, not the credit's.
+            if (amount.compareTo(partLeft.add(earlierAmount)) > 0) {
+                throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT,
+                        "Only " + rupees(partLeft.add(earlierAmount)) + " is left of this part.");
+            }
             if (amount.compareTo(room) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
             row = earlier != null ? earlier : new SplitPayment(part.getId(), userId, credit.getId(), amount);
             row.setAmount(amount);

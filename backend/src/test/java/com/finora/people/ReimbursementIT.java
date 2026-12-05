@@ -224,6 +224,18 @@ class ReimbursementIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aTypedAmountAboveWhatTheBillHasLeftSaysWhatIsLeft() {
+        UUID partId = markReimbursable().parts().get(0).partId();
+
+        // The salary has far more than 3,000 free: what is short is the bill, so the words are about it.
+        assertThatThrownBy(() -> splits.pay(userId, partId, new PeopleDtos.PartPaymentRequest(salary.getId(), new BigDecimal("3000"))))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.PEOPLE_MORE_THAN_LEFT);
+                    assertThat(e.getMessage()).isEqualTo("Only ₹2,400 is left of this part.");
+                });
+    }
+
+    @Test
     void theKindCannotChangeOncePaid() {
         UUID partId = markReimbursable().parts().get(0).partId();
         splits.pay(userId, partId, new PeopleDtos.PartPaymentRequest(salary.getId(), new BigDecimal("1000")));
