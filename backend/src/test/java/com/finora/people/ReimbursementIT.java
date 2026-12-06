@@ -143,6 +143,23 @@ class ReimbursementIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPayoutInsideMoneyNotYetNamedLeavesOnlyTheRestUnnamed() {
+        // The office paid 3,000 from a personal UPI id: money Fynora cannot yet call income. 2,400 of it
+        // was the taxi; only the other 600 is still money in to name.
+        Transaction lump = txn(Transaction.Type.INCOME, 3000, "vpa:acme.owner", CounterpartyType.PERSON, null, month.atDay(20));
+        lump.setSource(Transaction.Source.CSV_IMPORT);
+        transactionRepository.save(lump);
+        assertThat(reports.forMonth(userId, month.toString()).unresolvedInflow()).isEqualByComparingTo("3000");
+        UUID partId = markReimbursable().parts().get(0).partId();
+
+        splits.pay(userId, partId, new PeopleDtos.PartPaymentRequest(lump.getId(), null));
+
+        assertThat(reports.forMonth(userId, month.toString()).unresolvedInflow()).isEqualByComparingTo("600");
+        assertThat(reports.forRange(userId, month.atDay(1), month.atEndOfMonth()).unresolvedInflow()).isEqualByComparingTo("600");
+        assertThat(earned()).isEqualByComparingTo("80000");
+    }
+
+    @Test
     void notReimbursedPutsItBackIntoSpending() {
         BigDecimal before = spent();
         UUID partId = markReimbursable().parts().get(0).partId();
