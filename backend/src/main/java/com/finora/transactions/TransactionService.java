@@ -1477,9 +1477,22 @@ public class TransactionService {
      *  here, once again via the bulk "Categorize a whole merchant at once" card — since both
      *  queries drew from the same unfiltered needs-review set with nothing making them disjoint.
      *  Also excludes {@code DUPLICATE}-status transactions, matching the grouping query, since
-     *  those are resolved through the duplicate-review flow instead. */
+     *  those are resolved through the duplicate-review flow instead.
+     *
+     *  <p>Rows in a group by who you paid ({@link TransactionGroupingService#groupNeedsReviewByCounterparty})
+     *  are left out only when {@code withoutPersonGroups} is set. The review screens set it, since
+     *  they show those groups beside this list and would otherwise ask about a payment twice. It is
+     *  not the default because app builds already installed count their dashboard nudge as this
+     *  list plus the merchant groups alone: dropping the rows for every caller would make that
+     *  nudge undercount, or disappear when every waiting payment is in a person group. */
     @Transactional(readOnly = true)
     public List<TransactionDto> needsReview(UUID userId) {
+        return needsReview(userId, false);
+    }
+
+    /** See {@link #needsReview(UUID)}. */
+    @Transactional(readOnly = true)
+    public List<TransactionDto> needsReview(UUID userId, boolean withoutPersonGroups) {
         Map<UUID, String> namesById = categoryNamesById(userId);
         // Deleted-account leak (see DashboardService.summarize for the original fix): a deleted
         // account's transactions deliberately keep deleted_at unset, so the unscoped finder would
@@ -1496,6 +1509,12 @@ public class TransactionService {
         Set<UUID> groupedTransactionIds = new HashSet<>();
         for (TransactionGroupingService.MerchantGroup group : transactionGroupingService.groupNeedsReviewByMerchant(userId)) {
             groupedTransactionIds.addAll(group.transactionIds());
+        }
+        if (withoutPersonGroups) {
+            for (TransactionGroupingService.CounterpartyGroup group
+                    : transactionGroupingService.groupNeedsReviewByCounterparty(userId)) {
+                groupedTransactionIds.addAll(group.transactionIds());
+            }
         }
 
         return needsReview.stream()

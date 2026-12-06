@@ -86,10 +86,14 @@ public class TransactionController {
         return ApiResponse.ok(transactionService.search(currentUser.id(), filter));
     }
 
-    /** Backs the "Ask Once, Learn Forever" review queue — see Dashboard's review card. */
+    /** Backs the "Ask Once, Learn Forever" review queue — see Dashboard's review card.
+     *  {@code withoutPersonGroups=true} also leaves out the rows the by-counterparty groups below
+     *  already offer; off by default for app builds already installed (see
+     *  TransactionService.needsReview). */
     @GetMapping("/needs-review")
-    public ApiResponse<List<TransactionDto>> needsReview() {
-        return ApiResponse.ok(transactionService.needsReview(currentUser.id()));
+    public ApiResponse<List<TransactionDto>> needsReview(
+            @RequestParam(defaultValue = "false") boolean withoutPersonGroups) {
+        return ApiResponse.ok(transactionService.needsReview(currentUser.id(), withoutPersonGroups));
     }
 
     /** Backs the Ledger's bulk "N similar transactions found" review card (Phase A). */

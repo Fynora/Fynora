@@ -296,14 +296,20 @@ export interface CreateTransactionPayload {
 export const transactionsApi = {
   search: (filters: TransactionFilters) =>
     api.get<PagedResponse<Transaction>>('/transactions', { params: filters }).then((r) => r.data),
-  needsReview: () => api.get<Transaction[]>('/transactions/needs-review').then((r) => r.data),
+  // withoutPersonGroups leaves out the payments the by-counterparty groups already offer, so a
+  // screen showing those groups beside this list asks about each payment once. Off by default:
+  // the server keeps the full list for app builds already installed.
+  needsReview: (withoutPersonGroups = false) =>
+    api.get<Transaction[]>('/transactions/needs-review', {
+      params: withoutPersonGroups ? { withoutPersonGroups: true } : undefined,
+    }).then((r) => r.data),
   // The bulk half of the review backlog. Disjoint from needsReview() above -- the server removes
   // anything it returns here from that list, so the two are rendered together, not as alternatives.
   needsReviewGroups: () =>
     api.get<MerchantGroup[]>('/transactions/groups/needs-review').then((r) => r.data),
-  // Phase 4. Disjoint from BOTH needsReview() and needsReviewGroups() above -- a merchant-matched
-  // row never reaches this grouping (TransactionGroupingService's own doc), so the three partition
-  // the backlog rather than double-surfacing a row under two different headers.
+  // Phase 4. Disjoint from needsReviewGroups() above -- a merchant-matched row never reaches this
+  // grouping (TransactionGroupingService's own doc). Disjoint from needsReview() only when that is
+  // called with withoutPersonGroups; without it a row here is also there.
   needsReviewByCounterparty: () =>
     api.get<CounterpartyGroup[]>('/transactions/groups/needs-review/by-counterparty').then((r) => r.data),
   create: (body: CreateTransactionPayload) => api.post<Transaction>('/transactions', body).then((r) => r.data),

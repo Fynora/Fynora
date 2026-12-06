@@ -317,7 +317,13 @@ export interface TransactionReconciliationExplanation {
 export const transactionsApi = {
   search: (filters: TransactionFilters) =>
     api.get<PagedResponse<Transaction>>('/transactions', { params: filters }).then((r) => r.data),
-  needsReview: () => api.get<Transaction[]>('/transactions/needs-review').then((r) => r.data),
+  // withoutPersonGroups leaves out the payments the by-counterparty groups already offer, so a
+  // screen showing those groups beside this list asks about each payment once. Off by default:
+  // the server keeps the full list for app builds already installed.
+  needsReview: (withoutPersonGroups = false) =>
+    api.get<Transaction[]>('/transactions/needs-review', {
+      params: withoutPersonGroups ? { withoutPersonGroups: true } : undefined,
+    }).then((r) => r.data),
   groupsNeedsReview: () =>
     api.get<MerchantGroup[]>('/transactions/groups/needs-review').then((r) => r.data),
   groupsNeedsReviewByCounterparty: () =>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Dimensions, StyleSheet } from 'react-native';
 import { CategoryReviewScreen } from './CategoryReviewScreen';
@@ -188,6 +188,30 @@ describe('Quick sort first', () => {
     transactions.needsReview.mockResolvedValue([txn()]);
     renderScreen();
     expect(await screen.findByText('See all 6 waiting payments')).toBeTruthy();
+  });
+
+  // The server's one-by-one list leaves out rows already in a merchant group, but NOT rows in a
+  // group by who you paid, so the same payment can arrive in both lists. Count each payment once:
+  // two one-offs plus the person's two payments, which are also among the one-offs, is 4.
+  it('counts a payment once when it is both a one-off and in a group by who you paid', async () => {
+    mockQuickSortQuestions = 3;
+    transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup()]);
+    transactions.needsReview.mockResolvedValue([
+      txn({ id: 't-1' }), txn({ id: 't-2' }), txn({ id: 't-21' }), txn({ id: 't-22' }),
+    ]);
+    renderScreen();
+    expect(await screen.findByText('See all 4 waiting payments')).toBeTruthy();
+    expect(screen.queryByText('See all 6 waiting payments')).toBeNull();
+  });
+
+  // The server leaves payments in a group by who you paid out of the one-off list only when asked;
+  // this screen shows those groups, so it asks. The Dashboard nudge keeps the full list.
+  it('asks for the one-off list without payments in a group by who you paid', async () => {
+    transactions.needsReview.mockResolvedValue([txn()]);
+    renderScreen();
+    expect(await screen.findByText('Bank transfer to a person')).toBeTruthy();
+    expect(transactions.needsReview).toHaveBeenCalledWith(true);
+    expect(transactions.needsReview.mock.calls.every((c) => c[0] === true)).toBe(true);
   });
 
   it('names a single waiting payment in the singular', async () => {
@@ -409,6 +433,99 @@ describe('resolving a counterparty group', () => {
     await waitFor(() =>
       expect(transactions.bulkRecategorize).toHaveBeenCalledWith(['t-21', 't-22'], 'Food'));
     await waitFor(() => expect(screen.queryByText('Ravi Kumar')).toBeNull());
+  });
+
+  // The one-by-one list can carry a payment that is also in a group by who you paid (the server
+  // takes only merchant-grouped rows out of it). Applying the group answers that payment too, so it
+  // must leave the one-by-one list at once, not after the refetch, or it can be answered twice.
+  it('hides the one-off copy of a payment once its person group is applied', async () => {
+    transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup()]);
+    transactions.needsReview.mockResolvedValue([
+      txn({ id: 't-21', description: 'One-off copy of a Ravi payment' }),
+      txn({ id: 't-1', description: 'Unrelated one-off' }),
+    ]);
+    transactions.bulkRecategorize.mockResolvedValue({} as never);
+
+    renderScreen();
+    expect(await screen.findByText('One-off copy of a Ravi payment')).toBeTruthy();
+    fireEvent.press(screen.getByText('Ravi Kumar'));
+    fireEvent.press(await screen.findByText('Food'));
+
+    await waitFor(() => expect(screen.queryByText('One-off copy of a Ravi payment')).toBeNull());
+    expect(screen.getByText('Unrelated one-off')).toBeTruthy();
+  });
+
+  // The refetches after a save land one by one. When the group list comes back first (without the
+  // group), the one-off list still holds the old copy until its own refetch lands; it must stay
+  // hidden in between, or the user can answer it again.
+  it('keeps the one-off copy hidden when the group refetch lands before the one-off refetch', async () => {
+    transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup()]);
+    transactions.needsReview.mockResolvedValue([txn({ id: 't-21', description: 'One-off copy of a Ravi payment' })]);
+    transactions.bulkRecategorize.mockResolvedValue({} as never);
+
+    const { queryClient } = renderScreen();
+    fireEvent.press(await screen.findByText('Ravi Kumar'));
+    fireEvent.press(await screen.findByText('Food'));
+    await waitFor(() => expect(invalidateFinancialData).toHaveBeenCalled());
+
+    await act(async () => {
+      queryClient.setQueryData(['needs-review-by-counterparty'], []);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(screen.queryByText('Ravi Kumar')).toBeNull(); // the group refetch has landed on screen
+
+    expect(screen.queryByText('One-off copy of a Ravi payment')).toBeNull();
+  });
+
+  // Answering the one-off fails: the payment goes back into its person group as well.
+  it('puts a payment back in its person group when its one-off save fails', async () => {
+    transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup()]);
+    transactions.needsReview.mockResolvedValue([txn({ id: 't-21', description: 'One-off copy of a Ravi payment' })]);
+    transactions.updateCategory.mockRejectedValue(new Error('nope'));
+
+    renderScreen();
+    fireEvent.press(await screen.findByText('One-off copy of a Ravi payment'));
+    fireEvent.press(await screen.findByText('Food'));
+    expect(await screen.findByText(/Could not save that category/i)).toBeTruthy();
+
+    fireEvent.press(screen.getByText('Ravi Kumar'));
+    expect(await screen.findByText('Apply to 2 transactions')).toBeTruthy();
+  });
+
+  it('brings the one-off copy back when the person group apply fails', async () => {
+    transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup()]);
+    transactions.needsReview.mockResolvedValue([txn({ id: 't-21', description: 'One-off copy of a Ravi payment' })]);
+    transactions.bulkRecategorize.mockRejectedValue(new Error('nope'));
+
+    renderScreen();
+    fireEvent.press(await screen.findByText('Ravi Kumar'));
+    fireEvent.press(await screen.findByText('Food'));
+
+    expect(await screen.findByText(/Could not apply that category/i)).toBeTruthy();
+    expect(screen.getByText('One-off copy of a Ravi payment')).toBeTruthy();
+  });
+
+  // The other direction: a payment answered one by one must not be re-sent by its person group's
+  // bulk apply, which would overwrite the category the user just picked for it.
+  it('leaves a payment answered one by one out of its person group', async () => {
+    transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup()]);
+    transactions.needsReview.mockResolvedValue([txn({ id: 't-21', description: 'One-off copy of a Ravi payment' })]);
+    transactions.updateCategory.mockResolvedValue({} as never);
+    transactions.bulkRecategorize.mockResolvedValue({} as never);
+
+    renderScreen();
+    fireEvent.press(await screen.findByText('One-off copy of a Ravi payment'));
+    fireEvent.press(await screen.findByText('Food'));
+    await waitFor(() => expect(transactions.updateCategory).toHaveBeenCalledWith('t-21', 'Food', 'SIMILAR'));
+    await waitFor(() => expect(screen.queryByText('One-off copy of a Ravi payment')).toBeNull());
+    // The row says what is left: the ₹1,500 payment alone, not the ₹4,500 total of both.
+    expect(screen.getByLabelText('Ravi Kumar, person, ₹1,500 across 1 transaction')).toBeTruthy();
+    expect(screen.queryByText(/4,500/)).toBeNull();
+
+    fireEvent.press(screen.getByText('Ravi Kumar'));
+    expect(await screen.findByText('Apply to 1 transaction')).toBeTruthy();
+    fireEvent.press(await screen.findByText('Travel'));
+    await waitFor(() => expect(transactions.bulkRecategorize).toHaveBeenCalledWith(['t-22'], 'Travel'));
   });
 
   it('restores the group when the bulk apply fails', async () => {

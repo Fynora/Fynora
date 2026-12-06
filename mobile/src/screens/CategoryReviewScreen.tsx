@@ -74,6 +74,17 @@ export function CategoryReviewScreen() {
   // Phase 4. Same hide-not-remove reasoning as resolvedMerchantIds above, keyed by
   // counterpartyKey since that's this group's own identity, not a merchantId.
   const [resolvedCounterpartyKeys, setResolvedCounterpartyKeys] = useState(() => new Set());
+  // The payments of each group applied this visit, by "m:" + merchantId or "c:" + counterpartyKey,
+  // so their one-off copies stay hidden too (see resolvedGroupTxnIds below).
+  const [groupAnsweredTxnIds, setGroupAnsweredTxnIds] = useState(() => new Map<string, string[]>());
+  function setGroupAnswered(key: string, ids: string[] | null) {
+    setGroupAnsweredTxnIds((prev) => {
+      const next = new Map(prev);
+      if (ids) next.set(key, ids);
+      else next.delete(key);
+      return next;
+    });
+  }
   // Quick sort first: while its first batch has questions, the full lists below wait behind "See
   // all waiting payments". With none (or a failed load) the screen is exactly as it was, so every
   // waiting row stays reachable either way.
@@ -82,16 +93,20 @@ export function CategoryReviewScreen() {
   const listsBehindQuickSort = quickSortQuestions > 0 && !showAllWaiting;
 
   const singlesQ = useQuery({
-    queryKey: ['needs-review'],
-    queryFn: () => transactionsApi.needsReview(),
+    // Without the payments the by-counterparty groups below already offer, so each is asked about
+    // once. Its own key under 'needs-review': DashboardScreen keeps the full list for its nudge,
+    // and invalidating 'needs-review' still refetches both.
+    queryKey: ['needs-review', 'without-person-groups'],
+    queryFn: () => transactionsApi.needsReview(true),
   });
   const groupsQ = useQuery({
     queryKey: ['needs-review-groups'],
     queryFn: () => transactionsApi.needsReviewGroups(),
   });
-  // Phase 4. Disjoint from BOTH queries above -- a merchant-matched row never reaches this
-  // grouping (TransactionGroupingService's own doc), so all three partition the backlog rather
-  // than double-surfacing a row.
+  // Phase 4. Disjoint from the merchant groups above -- a merchant-matched row never reaches this
+  // grouping (TransactionGroupingService's own doc), and from the one-by-one list since that asks
+  // withoutPersonGroups. A server from before that parameter ignores it and sends the overlap,
+  // which is why the count and the hiding below still work by transaction id.
   const counterpartyQ = useQuery({
     queryKey: ['needs-review-by-counterparty'],
     queryFn: () => transactionsApi.needsReviewByCounterparty(),
@@ -105,10 +120,24 @@ export function CategoryReviewScreen() {
     staleTime: 5 * 60_000, // the category list barely changes within a session
   });
 
-  const singles = (singlesQ.data ?? []).filter((t) => !resolvedTxnIds.has(t.id));
-  const groups = (groupsQ.data ?? []).filter((g) => !resolvedMerchantIds.has(g.merchantId));
+  // A payment can be both a one-off and in a group by who you paid (see counterpartyQ), so hiding
+  // has to work across lists: a resolved group hides its payments' one-off copies, and a payment
+  // answered one by one leaves its group, so the group's bulk apply cannot overwrite that answer.
+  // A group's payments are recorded when it is applied (groupAnsweredTxnIds), not read back from
+  // the group list: the refetches after a save land one by one, and the group list coming back
+  // first, without the group, would otherwise un-hide a one-off copy still in the older one-off
+  // list. A failed save's rollback removes the group's entry, restoring both sides.
+  const resolvedGroupTxnIds = new Set([...groupAnsweredTxnIds.values()].flat());
+  const singles = (singlesQ.data ?? [])
+    .filter((t) => !resolvedTxnIds.has(t.id) && !resolvedGroupTxnIds.has(t.id));
+  const groups = (groupsQ.data ?? [])
+    .filter((g) => !resolvedMerchantIds.has(g.merchantId))
+    .map((g) => withoutAnswered(g, resolvedTxnIds))
+    .filter((g) => g.transactionIds.length > 0);
   const counterpartyGroups = (counterpartyQ.data ?? [])
-    .filter((g) => !resolvedCounterpartyKeys.has(g.counterpartyKey));
+    .filter((g) => !resolvedCounterpartyKeys.has(g.counterpartyKey))
+    .map((g) => withoutAnswered(g, resolvedTxnIds))
+    .filter((g) => g.transactionIds.length > 0);
   const loading = singlesQ.isLoading || groupsQ.isLoading || counterpartyQ.isLoading;
   // All three down AND nothing left to show. The `.length === 0` half is not redundant: in
   // TanStack v5 a query KEEPS its data and flips to status 'error' when a *background* refetch
@@ -194,6 +223,7 @@ export function CategoryReviewScreen() {
     if (chosen.kind === 'group') {
       const merchantId = chosen.group.merchantId;
       setResolvedMerchantIds((prev) => new Set(prev).add(merchantId));
+      setGroupAnswered(`m:${merchantId}`, chosen.group.transactionIds);
       const startedAt = requestStartedAt();
       try {
         await transactionsApi.bulkRecategorize(chosen.group.transactionIds, categoryName);
@@ -207,6 +237,7 @@ export function CategoryReviewScreen() {
           next.delete(merchantId);
           return next;
         });
+        setGroupAnswered(`m:${merchantId}`, null);
         showToast(toUserMessage(e, 'Could not apply that category.'), undefined, 'error');
         hapticError();
       }
@@ -217,6 +248,7 @@ export function CategoryReviewScreen() {
     // counterpartyKey instead of merchantId since that's this group's own identity.
     const counterpartyKey = chosen.group.counterpartyKey;
     setResolvedCounterpartyKeys((prev) => new Set(prev).add(counterpartyKey));
+    setGroupAnswered(`c:${counterpartyKey}`, chosen.group.transactionIds);
     const startedAt = requestStartedAt();
     try {
       await transactionsApi.bulkRecategorize(chosen.group.transactionIds, categoryName);
@@ -230,6 +262,7 @@ export function CategoryReviewScreen() {
         next.delete(counterpartyKey);
         return next;
       });
+      setGroupAnswered(`c:${counterpartyKey}`, null);
       showToast(toUserMessage(e, 'Could not apply that category.'), undefined, 'error');
       hapticError();
     }
@@ -244,10 +277,14 @@ export function CategoryReviewScreen() {
   const empty = singlesQ.isSuccess && groupsQ.isSuccess && counterpartyQ.isSuccess
     && singles.length === 0 && groups.length === 0 && counterpartyGroups.length === 0;
 
-  // Payments still waiting across the three lists, for the link that opens them.
-  const waitingPayments = singles.length
-    + groups.reduce((n, g) => n + g.transactionIds.length, 0)
-    + counterpartyGroups.reduce((n, g) => n + g.transactionIds.length, 0);
+  // Payments still waiting across the three lists, for the link that opens them. Counted by id,
+  // not summed: a server from before withoutPersonGroups leaves payments in a group by who you
+  // paid in the one-by-one list too (TransactionService.needsReview), so one can be in both.
+  const waitingPayments = new Set([
+    ...singles.map((t) => t.id),
+    ...groups.flatMap((g) => g.transactionIds),
+    ...counterpartyGroups.flatMap((g) => g.transactionIds),
+  ]).size;
 
   function toggleGroup(key: string) {
     setOpenGroups((prev) => {
@@ -378,7 +415,7 @@ export function CategoryReviewScreen() {
                     style={styles.rowInGroup}
                     android_ripple={{ color: c.border }}
                     accessibilityRole="button"
-                    accessibilityLabel={`${g.merchantName}, ${g.transactionIds.length} transactions`}
+                    accessibilityLabel={`${g.merchantName}, ${transactionCount(g.transactionIds.length)}`}
                     accessibilityHint="Opens the category picker for every transaction from this merchant"
                   >
                     {logo(g.merchantName, g.logoDomain)}
@@ -387,7 +424,7 @@ export function CategoryReviewScreen() {
                         {g.merchantName}
                       </Text>
                       <Text style={[styles.rowMeta, { color: c.mutedInk }]}>
-                        {g.transactionIds.length} transactions
+                        {transactionCount(g.transactionIds.length)}
                       </Text>
                     </View>
                     {chevron}
@@ -422,7 +459,7 @@ export function CategoryReviewScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`${g.label}, ${g.counterpartyType === 'PERSON' ? 'person' : 'business'}${
                       g.identityIsStrong ? '' : ', probable match'
-                    }, ${fmtCurrency(g.totalValue)} across ${g.transactionIds.length} transactions`}
+                    }, ${fmtCurrency(g.totalValue)} across ${transactionCount(g.transactionIds.length)}`}
                     accessibilityHint="Opens the category picker for every transaction with this counterparty"
                   >
                     {/* The label is the latest row's bank narration (TransactionGroupingService), not a name. */}
@@ -449,7 +486,7 @@ export function CategoryReviewScreen() {
                         ) : null}
                       </View>
                       <Text style={[styles.rowMeta, { color: c.mutedInk }]}>
-                        {fmtCurrency(g.totalValue)} · {g.transactionIds.length} transactions
+                        {fmtCurrency(g.totalValue)} · {transactionCount(g.transactionIds.length)}
                       </Text>
                     </View>
                     {chevron}
@@ -559,6 +596,21 @@ function pickerTitle(target: PickerTarget | null): string {
 }
 
 const LOGO_SIZE = 32;
+
+/**
+ * The group without payments already answered one by one this visit. Returns the same object when
+ * none were, so nothing changes for the usual case. A person group's total is re-added from its
+ * remaining payments, the way the server adds it (amounts without sign).
+ */
+function withoutAnswered<G extends MerchantGroup | CounterpartyGroup>(g: G, answered: Set<unknown>): G {
+  if (!g.transactionIds.some((id) => answered.has(id))) return g;
+  const transactions = g.transactions?.filter((t) => !answered.has(t.id));
+  const next = { ...g, transactionIds: g.transactionIds.filter((id) => !answered.has(id)), transactions };
+  if ('totalValue' in next && transactions) {
+    next.totalValue = transactions.reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  }
+  return next;
+}
 
 function transactionCount(n: number): string {
   return `${n} ${n === 1 ? 'transaction' : 'transactions'}`;
