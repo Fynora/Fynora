@@ -102,6 +102,8 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
   const [taggedIds, setTaggedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [tagUndo, setTagUndo] = useState<{
     personKey: string; undoId: string; relationship: Relationship; previousRelationship: Relationship | null;
+    /** The question's money when the tag answered it: Undo puts it back as waiting. */
+    answeredTotal: number | null;
   } | null>(null);
 
   function load(skip: number, first = false) {
@@ -178,7 +180,10 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
       setPayoff(tagPayoffLine(result, relationshipLabel(relationship), q.payee, fmt));
       setTaggedIds((ids) => new Set(ids).add(q.id));
       setTagUndo(result.undoId && result.personKey
-        ? { personKey: result.personKey, undoId: result.undoId, relationship, previousRelationship: result.previousRelationship ?? null }
+        ? {
+          personKey: result.personKey, undoId: result.undoId, relationship,
+          previousRelationship: result.previousRelationship ?? null, answeredTotal: result.answered ? q.total : null,
+        }
         : null);
       if (result.answered) {
         setAnsweredInBatch((n) => n + q.total);
@@ -200,7 +205,14 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
     setSaving(true);
     setError(null);
     try {
-      const { restored } = await peopleApi.undoRelationship(tagUndo);
+      const { answeredTotal, ...undo } = tagUndo;
+      const { restored } = await peopleApi.undoRelationship(undo);
+      // The question's payments are waiting again: counted as a skipped question, not as sorted, so
+      // "Ask the skipped ones again" (or the Dashboard's waiting count) brings the payee back.
+      if (restored > 0 && answeredTotal !== null) {
+        setAnsweredInBatch((n) => n - answeredTotal);
+        setSkipped((n) => n + 1);
+      }
       setPayoff(restored > 0 ? 'Undone.' : 'Nothing to undo: who they are was changed since.');
       setTagUndo(null);
       refreshViews();
@@ -287,7 +299,8 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
     // Still waiting once this visit's few are done: the batch's unasked questions, the ones skipped
     // here (skipping files nothing), and every payee after the batch.
     const stillWaiting = batch.questions.length - asked + skipped + batch.rest.questions;
-    if (!current && stillWaiting === 0) return null;
+    // Kept while a tag's Undo is on offer, even with nothing left to ask.
+    if (!current && stillWaiting === 0 && !tagUndo) return null;
     return (
       <section className="rounded-xl border border-border bg-card p-4 space-y-3" aria-label="Sort a few payments">
         <div className="flex items-center justify-between gap-2">
@@ -361,7 +374,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
               </button>
             </div>
           </div>
-        ) : (
+        ) : stillWaiting > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-ink">
               {stillWaiting} {stillWaiting === 1 ? 'payee' : 'payees'} still waiting

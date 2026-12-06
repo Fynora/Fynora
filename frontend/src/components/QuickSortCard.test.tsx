@@ -860,6 +860,36 @@ describe('QuickSortCard "Who is X to you?"', () => {
     expect(await screen.findByRole('group', { name: 'Who is Sample Cook to you?' })).toBeInTheDocument();
   });
 
+  it('Undo of a tag that answered puts the money back as waiting: a skipped question, not sorted', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook({ total: 5000 })]));
+    vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+      filed: 2, amount: 5000, categoryName: 'Household help', undoId: 'undo-1',
+      personKey: 'vpa:samplecook@okaxis', answered: true,
+    });
+    renderVariant('full');
+    await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
+    expect(await screen.findByText(/All sorted/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText(/You skipped 1 question/)).toBeInTheDocument();
+    expect(screen.getByText("You've sorted 0% of your waiting money")).toBeInTheDocument();
+  });
+
+  it('Dashboard: a tag on the last question keeps the card for its Undo, then says the payee is waiting', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook({ total: 5000 })]));
+    vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+      filed: 2, amount: 5000, categoryName: 'Household help', undoId: 'undo-1',
+      personKey: 'vpa:samplecook@okaxis', answered: true,
+    });
+    renderVariant('dashboard');
+    await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText(/1 payee still waiting/)).toBeInTheDocument();
+  });
+
   it('a failed tag says so and keeps the question', async () => {
     vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
     vi.mocked(transactionsApi.quickSortTag).mockRejectedValue(new Error('boom'));

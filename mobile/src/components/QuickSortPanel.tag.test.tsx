@@ -172,6 +172,33 @@ describe.each(['full', 'dashboard'] as const)('QuickSortPanel tag line (%s)', (v
   });
 });
 
+describe('QuickSortPanel tag line, Undo of a tag that answered', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    storage.getItem.mockResolvedValue(null);
+    tx.quickSortTag.mockResolvedValue(COOK_FILED);
+    people.undoRelationship.mockResolvedValue({ restored: 3 });
+  });
+
+  it('puts the money back as waiting: a skipped question, not sorted', async () => {
+    tx.quickSort.mockResolvedValue(batch([question({ total: 5000 })]));
+    renderPanel('full');
+    fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
+    expect(await screen.findByText(/All sorted/)).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(/You skipped 1 question/)).toBeOnTheScreen();
+    expect(screen.getByText("You've sorted 0% of your waiting money")).toBeOnTheScreen();
+  });
+
+  it('Dashboard: a tag on the last question keeps the card for its Undo, then says the payee is waiting', async () => {
+    tx.quickSort.mockResolvedValue(batch([question({ total: 5000 })]));
+    renderPanel('dashboard');
+    fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(/1 payee still waiting/)).toBeOnTheScreen();
+  });
+});
+
 describe('QuickSortPanel tag line, a batch loaded again', () => {
   beforeEach(() => {
     jest.clearAllMocks();

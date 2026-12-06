@@ -91,6 +91,8 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   const [taggedIds, setTaggedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [tagUndo, setTagUndo] = useState<{
     personKey: string; undoId: string; relationship: Relationship; previousRelationship: Relationship | null;
+    /** The question's money when the tag answered it: Undo puts it back as waiting. */
+    answeredTotal: number | null;
   } | null>(null);
 
   function load(skip: number, first: boolean) {
@@ -205,7 +207,10 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       setSaved({ question: q, line });
       setTaggedIds((ids) => new Set(ids).add(q.id));
       setTagUndo(result.undoId && result.personKey
-        ? { personKey: result.personKey, undoId: result.undoId, relationship, previousRelationship: result.previousRelationship ?? null }
+        ? {
+          personKey: result.personKey, undoId: result.undoId, relationship,
+          previousRelationship: result.previousRelationship ?? null, answeredTotal: result.answered ? q.total : null,
+        }
         : null);
       if (result.answered) {
         setAnsweredInBatch((n) => n + q.total);
@@ -228,7 +233,14 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     setSaving(true);
     setError(null);
     try {
-      const { restored } = await peopleApi.undoRelationship(tagUndo);
+      const { answeredTotal, ...undo } = tagUndo;
+      const { restored } = await peopleApi.undoRelationship(undo);
+      // The question's payments are waiting again: counted as a skipped question, not as sorted, so
+      // "Ask the skipped ones again" (or the Dashboard's waiting count) brings the payee back.
+      if (restored > 0 && answeredTotal !== null) {
+        setAnsweredInBatch((n) => n - answeredTotal);
+        setSkipped((n) => n + 1);
+      }
       hapticSuccess();
       const text = restored > 0 ? 'Undone.' : 'Nothing to undo: who they are was changed since.';
       setSaved({ question, line: () => text });
@@ -356,7 +368,8 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   }
 
   if (dashboard) {
-    if (!current && stillWaiting === 0) return null;
+    // Kept while a tag's Undo is on offer, even with nothing left to ask.
+    if (!current && stillWaiting === 0 && !tagUndo) return null;
     return (
       <Card style={styles.card}>
         <SectionHeading
@@ -402,14 +415,14 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
               </Pressable>
             </View>
           </View>
-        ) : (
+        ) : stillWaiting > 0 ? (
           <View>
             <Text style={[styles.body, { color: c.ink }]}>
               {stillWaiting} {stillWaiting === 1 ? 'payee' : 'payees'} still waiting
             </Text>
             <View style={styles.chips}>{chip('Open Quick sort', () => onOpenFull?.())}</View>
           </View>
-        )}
+        ) : null}
         {error ? <Text style={[styles.body, { color: c.dangerInk }]}>{error}</Text> : null}
         <CategoryPickerModal
           visible={pickerOpen}
