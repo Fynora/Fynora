@@ -507,6 +507,37 @@ public class PeopleService {
         return entry;
     }
 
+    /** The furthest a due date may be (Part 13). */
+    static final int DUE_MAX_YEARS = 10;
+
+    /** Refuses a due date before the loan's day or more than {@link #DUE_MAX_YEARS} years after today. */
+    static void checkDueDate(LocalDate due, LocalDate loanDay, LocalDate today) {
+        if (due == null) return;
+        if (loanDay != null && due.isBefore(loanDay)) throw new ApiException(ErrorCode.PEOPLE_DUE_BEFORE_LOAN);
+        if (due.isAfter(today.plusYears(DUE_MAX_YEARS))) throw new ApiException(ErrorCode.PEOPLE_DUE_TOO_FAR);
+    }
+
+    /** Part 13: sets or (null) clears when a Lent or Borrowed loan is due. */
+    @Transactional
+    public PeopleDtos.EntryDto setEntryDueDate(UUID userId, UUID entryId, LocalDate due) {
+        oneWriteAtATime(userId);
+        LoanEntry e = loanEntries.findById(entryId).filter(x -> x.getUserId().equals(userId))
+                .orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        if (e.getDirection() != LoanEntry.Direction.LENT && e.getDirection() != LoanEntry.Direction.BORROWED) {
+            throw new ApiException(ErrorCode.PEOPLE_DUE_NOT_A_LOAN);
+        }
+        java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+        Transaction t = e.getTxnId() == null ? null : transactions.findById(e.getTxnId()).orElse(null);
+        checkDueDate(due, PeopleLedger.entryDay(e, t, zone), LocalDate.now(zone));
+        if (!java.util.Objects.equals(due, e.getDueDate())) {
+            e.setDueDate(due);
+            loanEntries.save(e);
+            audit.record(userId, due == null ? "LOAN_DUE_DATE_CLEARED" : "LOAN_DUE_DATE_SET", "Transaction", e.getTxnId(),
+                    due == null ? Map.of() : Map.<String, Object>of("dueDate", due.toString()));
+        }
+        return entryDto(e);
+    }
+
     @Transactional
     public void deleteEntry(UUID userId, UUID entryId) {
         oneWriteAtATime(userId);
@@ -681,13 +712,22 @@ public class PeopleService {
         List<LoanEntry> entries = entriesOf(userId, personKey, joins);
         Map<UUID, Transaction> rows = byId(entries.stream().map(LoanEntry::getTxnId).filter(java.util.Objects::nonNull).toList());
         java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+        // Part 13: what is still open, by the entry or part that made it.
+        Set<UUID> openIds = new java.util.HashSet<>();
+        for (PeopleLedger.OpenItem o : ledger.openItems(personKey)) {
+            if (o.entryId() != null) openIds.add(o.entryId());
+            if (o.partId() != null) openIds.add(o.partId());
+        }
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : rows.get(e.getTxnId());
             // As the balance reads it: a corrected payment's amount, nothing for one that no longer fits.
             BigDecimal amount = PeopleLedger.entryAmount(e, t, t == null ? BigDecimal.ZERO : ledger.usedFromCredit(t.getId()));
             if (amount == null) continue;
             LocalDate date = PeopleLedger.entryDay(e, t, zone);
-            timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId(), e.getId()));
+            boolean loan = e.getDirection() == LoanEntry.Direction.LENT || e.getDirection() == LoanEntry.Direction.BORROWED;
+            boolean open = loan && openIds.contains(e.getId());
+            timeline.add(new PeopleDtos.TimelineItem(date, e.getDirection().name(), amount, e.getTxnId(), e.getId(), null,
+                    loan ? open : null, open ? e.getDueDate() : null, null));
         }
         Map<UUID, Transaction> credits = byId(ledger.allShares().stream().map(PeopleLedger.Share::creditId).toList());
         PersonKeys keys = personKeys(userId, joins);
@@ -697,7 +737,7 @@ public class PeopleService {
                 timeline.add(new PeopleDtos.TimelineItem(c.getTxnDate(), "SHARE", s.amount(), c.getId(), null));
             }
         }
-        timeline.addAll(splitTimeline(userId, personKey, ledger, joins));
+        timeline.addAll(splitTimeline(userId, personKey, ledger, joins, openIds));
         timeline.sort(Comparator.comparing(PeopleDtos.TimelineItem::date));
         List<PeopleDtos.SplitRuleDto> rules = splitRules.findByUserId(userId).stream()
                 .filter(r -> r.isActive() && joins.same(r.getSenderKey(), personKey)).map(this::ruleDto).toList();
@@ -713,7 +753,7 @@ public class PeopleService {
      * newer one say "their part of a split bill". No {@code entryId}: a part is changed on its bill.
      */
     private List<PeopleDtos.TimelineItem> splitTimeline(UUID userId, String personKey, PeopleLedger ledger,
-                                                        com.finora.util.PayeeJoins joins) {
+                                                        com.finora.util.PayeeJoins joins, Set<UUID> openIds) {
         if (billSplits == null) return List.of();
         List<PeopleDtos.TimelineItem> out = new ArrayList<>();
         java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
@@ -726,7 +766,9 @@ public class PeopleService {
             for (PeopleLedger.PartView p : mine) {
                 PeopleLedger.PartStatus status = ledger.partStatus().get(p.partId());
                 if (status == null || bill == null || status.counted().signum() <= 0) continue;
-                out.add(new PeopleDtos.TimelineItem(bill.getTxnDate(), "LENT", status.counted(), bill.getId(), null, bill.getId()));
+                boolean open = openIds.contains(p.partId());
+                out.add(new PeopleDtos.TimelineItem(bill.getTxnDate(), "LENT", status.counted(), bill.getId(), null, bill.getId(),
+                        open, open ? p.dueDate() : null, p.partId()));
                 BigDecimal room = status.paid();
                 for (PeopleLedger.PayView pay : p.payments()) {
                     if (room.signum() <= 0) break;
@@ -750,7 +792,8 @@ public class PeopleService {
         Map<UUID, Transaction> rows = byId(open.stream().map(PeopleLedger.OpenItem::txnId).filter(java.util.Objects::nonNull).toList());
         return open.stream().map(i -> {
             Transaction t = i.txnId() == null ? null : rows.get(i.txnId());
-            return new PeopleDtos.OpenItemDto(i.date(), i.left(), i.original(), i.kind(), summaryNote(t == null ? null : t.getNotes()));
+            return new PeopleDtos.OpenItemDto(i.date(), i.left(), i.original(), i.kind(), summaryNote(t == null ? null : t.getNotes()),
+                    i.dueDate());
         }).toList();
     }
 
@@ -788,7 +831,8 @@ public class PeopleService {
         PeopleLedger.Balance balance = trackable ? ledger.balances().get(key) : null;
         BigDecimal amount = entry == null ? null : PeopleLedger.entryAmount(entry, t, shared);
         PeopleDtos.EntryDto answer = amount == null ? null
-                : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount, null);
+                : new PeopleDtos.EntryDto(entry.getId(), entry.getPersonKey(), entry.getTxnId(), entry.getDirection(), amount, null,
+                        entry.getDueDate());
         // Part 7: a plain bill with no loan answer can be split; a split one says how much of it others owe.
         boolean canSplit = PeopleLedger.isBill(t) && loanEntries.findByUserIdAndTxnId(userId, t.getId()).isEmpty();
         BigDecimal splitTotal = splitOf(userId, t.getId()).map(sp -> splitParts.findBySplitIdOrderByPositionAsc(sp.getId()).stream()
@@ -1209,6 +1253,7 @@ public class PeopleService {
     }
 
     private static PeopleDtos.EntryDto entryDto(LoanEntry e) {
-        return new PeopleDtos.EntryDto(e.getId(), e.getPersonKey(), e.getTxnId(), e.getDirection(), e.getAmount(), null);
+        return new PeopleDtos.EntryDto(e.getId(), e.getPersonKey(), e.getTxnId(), e.getDirection(), e.getAmount(), null,
+                e.getDueDate());
     }
 }

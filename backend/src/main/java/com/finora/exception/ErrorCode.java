@@ -74,6 +74,10 @@ public enum ErrorCode {
     PEOPLE_SPLIT_PART_LET_GO("TXN_025", HttpStatus.UNPROCESSABLE_ENTITY, "You let this part go. Undo that first."),
     /** Office reimbursements (people spec Part 12): a split with money on it keeps its kind. */
     PEOPLE_SPLIT_KIND_PAID("TXN_026", HttpStatus.UNPROCESSABLE_ENTITY, "Undo the payment first to change this."),
+    /** Due dates on loans (people spec Part 13). */
+    PEOPLE_DUE_BEFORE_LOAN("TXN_027", HttpStatus.UNPROCESSABLE_ENTITY, "A due date can't be before the loan."),
+    PEOPLE_DUE_TOO_FAR("TXN_028", HttpStatus.UNPROCESSABLE_ENTITY, "A due date can be at most 10 years away."),
+    PEOPLE_DUE_NOT_A_LOAN("TXN_029", HttpStatus.UNPROCESSABLE_ENTITY, "Only money lent or borrowed can have a due date."),
     /** Payee joins (2026-12-01). TXN_031 on, clear of the People parts still being built. */
     PAYEE_JOIN_SAME_PAYEE("TXN_031", HttpStatus.UNPROCESSABLE_ENTITY, "That's the same payee."),
     PAYEE_JOINS_OFF("TXN_032", HttpStatus.CONFLICT, "Joining payees isn't available yet."),

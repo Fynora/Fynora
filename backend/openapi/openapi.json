@@ -370,6 +370,47 @@
                 }
             }
         },
+        "/api/v1/people/split-parts/{partId}/due-date": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleSetSplitPartDueDate",
+                "parameters": [
+                    {
+                        "name": "partId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DueDateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseSplitDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/preferences": {
             "get": {
                 "tags": [
@@ -471,6 +512,47 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponsePersonRefDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/entries/{id}/due-date": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleSetEntryDueDate",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DueDateRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEntryDto"
                                 }
                             }
                         }
@@ -17476,6 +17558,10 @@
                     "lentEntryId": {
                         "type": "string",
                         "format": "uuid"
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },
@@ -17519,6 +17605,159 @@
                     },
                     "label": {
                         "type": "string"
+                    }
+                }
+            },
+            "DueDateRequest": {
+                "type": "object",
+                "properties": {
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "ApiResponseSplitDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/SplitDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PartDto": {
+                "type": "object",
+                "properties": {
+                    "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "parts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "counted": {
+                        "type": "number"
+                    },
+                    "paid": {
+                        "type": "number"
+                    },
+                    "left": {
+                        "type": "number"
+                    },
+                    "letGo": {
+                        "type": "boolean"
+                    },
+                    "payments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PartPaymentDto"
+                        }
+                    },
+                    "cashOnPersonPage": {
+                        "type": "number"
+                    },
+                    "letGoOnPersonPage": {
+                        "type": "number"
+                    },
+                    "paidBackOnPersonPage": {
+                        "type": "number"
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "PartPaymentDto": {
+                "type": "object",
+                "properties": {
+                    "paymentId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "creditId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount": {
+                        "type": "number"
+                    }
+                }
+            },
+            "SplitDto": {
+                "type": "object",
+                "properties": {
+                    "billId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "billAmount": {
+                        "type": "number"
+                    },
+                    "available": {
+                        "type": "number"
+                    },
+                    "mode": {
+                        "type": "string"
+                    },
+                    "userParts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "yourShare": {
+                        "type": "number"
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PartDto"
+                        }
+                    },
+                    "canSplit": {
+                        "type": "boolean"
+                    },
+                    "cannotSplitReason": {
+                        "type": "string"
+                    },
+                    "repeats": {
+                        "type": "boolean"
+                    },
+                    "reimburse": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -17698,6 +17937,34 @@
                     }
                 }
             },
+            "ApiResponseEntryDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/EntryDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
             "PartRequest": {
                 "type": "object",
                 "properties": {
@@ -17758,152 +18025,19 @@
                     },
                     "reimburse": {
                         "type": "boolean"
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "setDueDate": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "mode",
                     "parts"
                 ]
-            },
-            "ApiResponseSplitDto": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/SplitDto"
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                }
-            },
-            "PartDto": {
-                "type": "object",
-                "properties": {
-                    "partId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "personKey": {
-                        "type": "string"
-                    },
-                    "label": {
-                        "type": "string"
-                    },
-                    "amount": {
-                        "type": "number"
-                    },
-                    "parts": {
-                        "type": "integer",
-                        "format": "int32"
-                    },
-                    "counted": {
-                        "type": "number"
-                    },
-                    "paid": {
-                        "type": "number"
-                    },
-                    "left": {
-                        "type": "number"
-                    },
-                    "letGo": {
-                        "type": "boolean"
-                    },
-                    "payments": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/PartPaymentDto"
-                        }
-                    },
-                    "cashOnPersonPage": {
-                        "type": "number"
-                    },
-                    "letGoOnPersonPage": {
-                        "type": "number"
-                    },
-                    "paidBackOnPersonPage": {
-                        "type": "number"
-                    }
-                }
-            },
-            "PartPaymentDto": {
-                "type": "object",
-                "properties": {
-                    "paymentId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "creditId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "date": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "amount": {
-                        "type": "number"
-                    }
-                }
-            },
-            "SplitDto": {
-                "type": "object",
-                "properties": {
-                    "billId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "billAmount": {
-                        "type": "number"
-                    },
-                    "available": {
-                        "type": "number"
-                    },
-                    "mode": {
-                        "type": "string"
-                    },
-                    "userParts": {
-                        "type": "integer",
-                        "format": "int32"
-                    },
-                    "yourShare": {
-                        "type": "number"
-                    },
-                    "parts": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/PartDto"
-                        }
-                    },
-                    "canSplit": {
-                        "type": "boolean"
-                    },
-                    "cannotSplitReason": {
-                        "type": "string"
-                    },
-                    "repeats": {
-                        "type": "boolean"
-                    },
-                    "reimburse": {
-                        "type": "boolean"
-                    }
-                }
             },
             "UpdatePreferenceRequest": {
                 "type": "object",
@@ -22466,34 +22600,6 @@
                     "direction",
                     "txnId"
                 ]
-            },
-            "ApiResponseEntryDto": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/EntryDto"
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                }
             },
             "JoinRequest": {
                 "type": "object",
@@ -30790,6 +30896,10 @@
                     },
                     "part": {
                         "$ref": "#/components/schemas/PartOffer"
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },
@@ -30968,6 +31078,10 @@
                     },
                     "note": {
                         "type": "string"
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },
@@ -31062,6 +31176,17 @@
                         "format": "uuid"
                     },
                     "splitBillId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "open": {
+                        "type": "boolean"
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "partId": {
                         "type": "string",
                         "format": "uuid"
                     }

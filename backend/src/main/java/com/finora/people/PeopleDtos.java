@@ -65,7 +65,15 @@ public final class PeopleDtos {
      *  {@code lentTxnId}; null otherwise. An app that sent one and gets null back is talking to an
      *  older server that ignored it. */
     public record EntryDto(UUID id, String personKey, UUID txnId, LoanEntry.Direction direction, BigDecimal amount,
-                           UUID lentEntryId) {}
+                           UUID lentEntryId, java.time.LocalDate dueDate) {
+        public EntryDto(UUID id, String personKey, UUID txnId, LoanEntry.Direction direction, BigDecimal amount,
+                        UUID lentEntryId) {
+            this(id, personKey, txnId, direction, amount, lentEntryId, null);
+        }
+    }
+
+    /** Part 13: a Lent or Borrowed loan's or a split part's due date; null clears it. */
+    public record DueDateRequest(java.time.LocalDate dueDate) {}
 
     public enum SettleHow { CASH, LET_GO }
 
@@ -83,10 +91,16 @@ public final class PeopleDtos {
 
     /** One line of a person's history. {@code kind}: a loan entry's direction, or SHARE for a share they
      *  paid toward a bill. {@code entryId}: the loan entry it shows, which undoes it; null for a share
-     *  (undone on its bill). */
-    public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId, UUID splitBillId) {
+     *  (undone on its bill). Part 13: {@code open} -- on a LENT or BORROWED row (a loan entry's or a split
+     *  part's), whether any of it is still open; null on every other row. {@code dueDate}: its due date while
+     *  it is open, null otherwise. {@code partId}: the split part a part's LENT row shows. */
+    public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId, UUID splitBillId,
+                               Boolean open, LocalDate dueDate, UUID partId) {
         public TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {
-            this(date, kind, amount, txnId, entryId, null);
+            this(date, kind, amount, txnId, entryId, null, null, null, null);
+        }
+        public TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId, UUID splitBillId) {
+            this(date, kind, amount, txnId, entryId, splitBillId, null, null, null);
         }
     }
 
@@ -102,7 +116,12 @@ public final class PeopleDtos {
      *  summary to share). {@code left}: how much of it is open; {@code original}: the whole of it.
      *  {@code kind}: LENT, BORROWED, REPAID, PAID_BACK or LET_GO. {@code note}: the first line of the
      *  user's own note on its payment, at most 40 characters; null with none. */
-    public record OpenItemDto(LocalDate date, BigDecimal left, BigDecimal original, String kind, String note) {}
+    public record OpenItemDto(LocalDate date, BigDecimal left, BigDecimal original, String kind, String note,
+                              LocalDate dueDate) {
+        public OpenItemDto(LocalDate date, BigDecimal left, BigDecimal original, String kind, String note) {
+            this(date, left, original, kind, note, null);
+        }
+    }
 
     /** {@code relationship}: the tag to set (family follows it). {@code clearRelationship}: no tag, not family.
      *  {@code family} alone is what apps sent before tags: true makes someone Relative unless already a
@@ -187,12 +206,19 @@ public final class PeopleDtos {
     public record SplitRequest(@NotNull com.finora.entity.BillSplit.Mode mode,
                                @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer userParts,
                                @NotNull @Size(min = 1, max = 20) List<@NotNull @jakarta.validation.Valid PartRequest> parts,
-                               Boolean repeat, Boolean reimburse) {
+                               Boolean repeat, Boolean reimburse,
+                               /** Part 13: with {@code setDueDate} true, every part's due date (null clears it). Unset,
+                                *  as from an older app, each part keeps its own and a new one has none. */
+                               LocalDate dueDate, Boolean setDueDate) {
         public SplitRequest(com.finora.entity.BillSplit.Mode mode, Integer userParts, List<PartRequest> parts) {
-            this(mode, userParts, parts, null, null);
+            this(mode, userParts, parts, null, null, null, null);
         }
         public SplitRequest(com.finora.entity.BillSplit.Mode mode, Integer userParts, List<PartRequest> parts, Boolean repeat) {
-            this(mode, userParts, parts, repeat, null);
+            this(mode, userParts, parts, repeat, null, null, null);
+        }
+        public SplitRequest(com.finora.entity.BillSplit.Mode mode, Integer userParts, List<PartRequest> parts, Boolean repeat,
+                            Boolean reimburse) {
+            this(mode, userParts, parts, repeat, reimburse, null, null);
         }
     }
 
@@ -211,7 +237,15 @@ public final class PeopleDtos {
      *  always-paid-back rule) that closed it; undone where it was answered. */
     public record PartDto(UUID partId, String personKey, String label, BigDecimal amount, Integer parts, BigDecimal counted,
                           BigDecimal paid, BigDecimal left, boolean letGo, List<PartPaymentDto> payments,
-                          BigDecimal cashOnPersonPage, BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {}
+                          BigDecimal cashOnPersonPage, BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage,
+                          LocalDate dueDate) {
+        public PartDto(UUID partId, String personKey, String label, BigDecimal amount, Integer parts, BigDecimal counted,
+                       BigDecimal paid, BigDecimal left, boolean letGo, List<PartPaymentDto> payments,
+                       BigDecimal cashOnPersonPage, BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {
+            this(partId, personKey, label, amount, parts, counted, paid, left, letGo, payments, cashOnPersonPage,
+                    letGoOnPersonPage, paidBackOnPersonPage, null);
+        }
+    }
 
     /** A bill's split. {@code repeats} (Part 7c): later matching bills are split the same way. {@code available}: the bill less what is linked to it as shares, which the parts may
      *  take; {@code yourShare}: what the bill counts as the user's spending now. {@code parts} is empty for a
