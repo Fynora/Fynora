@@ -1,4 +1,5 @@
-import type { ExpectedPart, ExpectedShare, PersonBalance } from '../api/endpoints';
+import type { ExpectedPart, ExpectedShare, PersonBalance, SplitPart, WaitingReimbursement } from '../api/endpoints';
+import { exactRupees } from './shareAmount';
 import { formatDate } from '../utils/date';
 
 /**
@@ -52,6 +53,26 @@ export function expectedPartsDue(parts: ExpectedPart[]): {
     when: p.late ? `late, due since ${dayMonth(p.billDate)}` : `due since ${dayMonth(p.billDate)}`,
     amount: p.left,
     late: p.late,
+  }));
+}
+
+/** People Part 12: where an office reimbursement stands, for the bill's summary. */
+export function reimbursementLine(part: SplitPart): string {
+  if (part.letGo) return part.paid > 0 ? `Reimbursed ${exactRupees(part.paid)} · rest not reimbursed` : 'Not reimbursed';
+  if (part.left <= 0) return `Reimbursed ${exactRupees(part.paid)}`;
+  return `Reimbursable · waiting ${exactRupees(part.left)}`;
+}
+
+/** People Part 12: office reimbursements still waiting, in the shape of the shares expected in. */
+export function waitingReimbursementsDue(list: WaitingReimbursement[]): {
+  key: string; title: string; when: string; amount: number; late: boolean;
+}[] {
+  return list.map((w) => ({
+    key: w.partId,
+    title: `Reimbursement from ${w.employerLabel}`,
+    when: `${w.billLabel ?? 'a bill'}, ${dayMonth(w.billDate)}`,
+    amount: w.left,
+    late: false,
   }));
 }
 

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDownLeft, ChevronRight } from 'lucide-react';
 import { peopleApi, type PersonBalance } from '../../api/endpoints';
 import { FinoraCard, SectionHeader } from '../../design-system';
-import { expectedPartsDue, expectedSharesIn, rupees, withPeople } from '../../lib/people';
+import { expectedPartsDue, expectedSharesIn, rupees, waitingReimbursementsDue, withPeople } from '../../lib/people';
 
 /** The person's page. The key is the server's payee key ("vpa:..."), so it is encoded in the path. */
 export function personPath(personKey: string): string {
@@ -24,6 +24,8 @@ export function WithPeopleCard() {
   const expected = useMemo(() => [
     ...expectedSharesIn(suggestionsQ.data?.expected ?? []),
     ...expectedPartsDue(suggestionsQ.data?.expectedParts ?? []),
+    // Office reimbursements still waiting (Part 12).
+    ...waitingReimbursementsDue(suggestionsQ.data?.waitingReimbursements ?? []),
   ], [suggestionsQ.data]);
 
   if (owedToYou.length === 0 && youOwe.length === 0 && expected.length === 0) return null;

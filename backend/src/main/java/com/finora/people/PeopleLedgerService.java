@@ -86,7 +86,8 @@ public class PeopleLedgerService {
                     p.getPersonKey(), p.getPosition(), p.getAmount(), p.getLetGoAt() != null, pays.getOrDefault(p.getId(), List.of()),
                     p.getLetGoPageClosed() == null ? java.math.BigDecimal.ZERO : p.getLetGoPageClosed()));
         }
-        return splits.stream().map(s -> new PeopleLedger.SplitView(s.getId(), s.getBillTxnId(), parts.getOrDefault(s.getId(), List.of())))
+        return splits.stream().map(s -> new PeopleLedger.SplitView(s.getId(), s.getBillTxnId(), parts.getOrDefault(s.getId(), List.of()),
+                s.isReimburse()))
                 .toList();
     }
 

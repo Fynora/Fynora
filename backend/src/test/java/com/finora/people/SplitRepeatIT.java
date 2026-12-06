@@ -124,6 +124,54 @@ class SplitRepeatIT extends AbstractIntegrationTest {
         return s.parts().stream().filter(p -> p.personKey().equals(key)).findFirst().orElseThrow().amount();
     }
 
+    // ---- Part 12: a repeated office reimbursement ----
+
+    private static final String ACME = "name:acme tech";
+
+    private PeopleDtos.SplitRequest reimburseWhole(boolean repeat) {
+        txn(Transaction.Type.INCOME, 50000, ACME, null, first.atDay(1));
+        return new PeopleDtos.SplitRequest(BillSplit.Mode.PARTS, 0, List.of(parts(ACME, 1)), repeat, true);
+    }
+
+    @Test
+    void aWholeBillReimbursementRepeatsForTheWholeNewAmount() {
+        splits.save(userId, rent(2400, 0).getId(), reimburseWhole(true));
+        Transaction june = rent(2600, 1);
+
+        read();
+
+        PeopleDtos.SplitDto s = splits.split(userId, june.getId());
+        assertThat(s.reimburse()).isTrue();
+        assertThat(s.repeats()).isTrue();
+        assertThat(amountOf(s, ACME)).isEqualByComparingTo("2600");
+        assertThat(s.yourShare()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aTypedReimbursementThatNoLongerFitsIsAskedAbout() {
+        txn(Transaction.Type.INCOME, 50000, ACME, null, first.atDay(1));
+        splits.save(userId, rent(3000, 0).getId(),
+                new PeopleDtos.SplitRequest(BillSplit.Mode.AMOUNT, null, List.of(amount(ACME, "2400")), true, true));
+        Transaction june = rent(2000, 1);
+
+        read();
+
+        assertThat(billSplits.findByUserIdAndBillTxnId(userId, june.getId())).isEmpty();
+        assertThat(repeats.didntFit(userId)).extracting(SplitRepeatService.DidntFit::billId).containsExactly(june.getId());
+    }
+
+    @Test
+    void aRepeatedReimbursementIsComingUpAsWaitingNotAsSomeonesPart() {
+        splits.save(userId, rent(2400, 0).getId(), reimburseWhole(true));
+        Transaction june = rent(2600, 1);
+        read();
+
+        PeopleSuggestions.PeopleSuggestionsResult r = people.suggestions(userId, PeopleSuggestions.ASKED_FOR);
+
+        assertThat(r.expectedParts()).isEmpty();
+        assertThat(r.waitingReimbursements()).extracting(PeopleSuggestions.WaitingReimbursement::billId).contains(june.getId());
+    }
+
     /** Admin pages, analytics and system passes read the figures too: none of them may split a
      *  customer's bill, so reading alone splits nothing. */
     @Test

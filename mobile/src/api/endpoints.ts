@@ -1418,11 +1418,23 @@ export interface ExpectedPart {
   billDate: string;
   late: boolean;
 }
+/** People Part 12, for Coming up: an office reimbursement still waiting. billLabel: the bill's category, else
+ *  its payee. */
+export interface WaitingReimbursement {
+  partId: string;
+  billId: string;
+  employerLabel: string;
+  billLabel: string | null;
+  left: number;
+  billDate: string;
+}
 export interface PeopleSuggestions {
   items: PeopleSuggestion[];
   expected: ExpectedShare[];
   /** An older server omits it. */
   expectedParts?: ExpectedPart[];
+  /** People Part 12. An older server omits it. */
+  waitingReimbursements?: WaitingReimbursement[];
 }
 /** Positive owedToUser: they owe the user; negative: the user owes them. */
 export interface PersonBalance {
@@ -1570,6 +1582,15 @@ export interface BillSplit {
   /** People Part 7c: later matching bills are split the same way. An older server omits it: then the
    *  sheet offers no "Repeat every month". */
   repeats?: boolean;
+  /** People Part 12: an office reimbursement; its one part is the employer's. An older server omits it: then
+   *  the sheet offers no "Reimbursable". */
+  reimburse?: boolean;
+}
+/** People Part 12: someone who has sent the user money, a company too ("Who pays you back?"). */
+export interface Payer {
+  personKey: string;
+  label: string;
+  latest: string | null;
 }
 /** One row sent on Save: an existing part (partId), one of the user's people (personKey), or someone
  *  new (newName). amount for By amount, parts for By parts. */
@@ -1586,6 +1607,9 @@ export interface SplitRequest {
   parts: SplitPartRequest[];
   /** People Part 7c: true repeats this split on later matching bills, false stops that; left out, unchanged. */
   repeat?: boolean;
+  /** People Part 12: an office reimbursement (one part: the whole bill as PARTS with userParts 0 and the part
+   *  on 1, or a typed AMOUNT); false, a split with friends; left out, unchanged. */
+  reimburse?: boolean;
 }
 /** Money in that could have paid a part; samePerson: it came from the part's own person. */
 export interface PartCredit {
@@ -1655,7 +1679,10 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<SplitRequest, GeneratedSchemas['SplitRequest']>,
   FieldsOf<PartCredit, GeneratedSchemas['PartCreditDto']>,
   FieldsOf<PartOffer, GeneratedSchemas['PartOffer']>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+  FieldsOf<Payer, GeneratedSchemas['PayerDto']>,
+  FieldsOf<WaitingReimbursement, GeneratedSchemas['WaitingReimbursement']>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+  true, true];
 void _peopleShapesMatchTheServer;
 
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
@@ -1747,6 +1774,9 @@ export const peopleApi = {
   /** The user's people a bill can be split with, newest first; q narrows by name. */
   splitCandidates: (q: string | null) =>
     api.get<WhoseCandidate[]>('/people/split-candidates', { params: { q: q || undefined } }).then((r) => r.data),
+  /** People Part 12: everyone who has sent the user money, a Salary sender first ("Who pays you back?"). */
+  payers: () =>
+    api.get<Payer[]>('/people/payers').then((r) => r.data),
   /** Money in that could have paid this part, its own person first. */
   partCredits: (partId: string) =>
     api.get<PartCredit[]>(`/people/split-parts/${partId}/credits`).then((r) => r.data),

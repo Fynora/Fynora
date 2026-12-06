@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { peopleApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
-import { dayMonth, rupees, serverMessage } from '../../lib/people';
+import { dayMonth, reimbursementLine, rupees, serverMessage } from '../../lib/people';
 import { exactRupees } from '../../lib/shareAmount';
 import type { Transaction } from '../../types';
 import { SplitBillModal } from './SplitBillModal';
@@ -203,7 +203,8 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
             <div className="border border-border rounded-lg p-3 mb-3 space-y-2">
               <div className="flex items-center gap-3">
                 <p className="flex-1 text-sm font-semibold text-ink">
-                  {`Split with ${split.parts.length} · your share ${exactRupees(split.yourShare)}`}
+                  {split.reimburse && split.parts[0] ? reimbursementLine(split.parts[0])
+                    : `Split with ${split.parts.length} · your share ${exactRupees(split.yourShare)}`}
                 </p>
                 <button type="button" disabled={busy} onClick={() => setSplitting(true)}
                   className="text-xs font-medium text-primary hover:underline disabled:opacity-50">
@@ -212,20 +213,23 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
                 {!undoingSplit && (
                   <button type="button" disabled={busy} onClick={() => setUndoingSplit(true)}
                     className="text-xs font-medium text-primary hover:underline disabled:opacity-50">
-                    Undo split
+                    {split.reimburse ? 'Undo' : 'Undo split'}
                   </button>
                 )}
               </div>
               {undoingSplit && (
-                <div role="alertdialog" aria-label="Undo this split?" className="space-y-2">
-                  <p className="text-xs text-ink">Undo this split? Its parts, and any payments marked on them, are removed.</p>
+                <div role="alertdialog" aria-label={split.reimburse ? 'Undo this?' : 'Undo this split?'} className="space-y-2">
+                  <p className="text-xs text-ink">
+                    {split.reimburse ? 'Undo this? It is no longer reimbursable, and any payment marked on it is removed.'
+                      : 'Undo this split? Its parts, and any payments marked on them, are removed.'}
+                  </p>
                   <div className="flex gap-2">
                     <Button size="sm" disabled={busy}
                       onClick={() => void save(async () => {
                         await peopleApi.undoBillSplit(t.id);
                         setUndoingSplit(false);
                         await queryClient.invalidateQueries({ queryKey: ['people', 'split', t.id] });
-                      }, 'Split undone.')}>
+                      }, split.reimburse ? 'Undone.' : 'Split undone.')}>
                       Yes, undo it
                     </Button>
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => setUndoingSplit(false)}>Keep it</Button>

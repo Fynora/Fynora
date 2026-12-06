@@ -38,6 +38,8 @@ public class BillSplitService {
     /** How far before a bill money in can have paid a part of it (paid ahead), and how far after. */
     static final int CREDITS_BEFORE_DAYS = 14;
     static final int CREDITS_AFTER_DAYS = 60;
+    /** An office reimbursement can take months, and often arrives inside a salary (Sid, 2026-12-05). */
+    static final int REIMBURSEMENT_AFTER_DAYS = 180;
     static final int MAX_CREDITS = 20;
 
     private final PeopleService people;
@@ -90,7 +92,8 @@ public class BillSplitService {
         List<PeopleDtos.PartDto> partDtos = split == null ? List.of() : partDtos(userId, split, ledger);
         boolean repeating = repeats != null && repeats.repeatOf(userId, billId, split).isPresent();
         return new PeopleDtos.SplitDto(billId, amount, available(userId, bill), split == null ? null : split.getMode().name(),
-                split == null ? null : split.getUserParts(), yourShare, partDtos, reason == null, reason, repeating);
+                split == null ? null : split.getUserParts(), yourShare, partDtos, reason == null, reason, repeating,
+                split != null && split.isReimburse());
     }
 
     /** Money in that could have paid {@code partId}: plain credits near the bill with something left, none
@@ -103,7 +106,7 @@ public class BillSplitService {
         Transaction bill = people.owned(userId, split.getBillTxnId());
         if (bill.getTxnDate() == null) return List.of();
         LocalDate from = bill.getTxnDate().minusDays(CREDITS_BEFORE_DAYS);
-        LocalDate to = bill.getTxnDate().plusDays(CREDITS_AFTER_DAYS);
+        LocalDate to = bill.getTxnDate().plusDays(split.isReimburse() ? REIMBURSEMENT_AFTER_DAYS : CREDITS_AFTER_DAYS);
         com.finora.util.PayeeJoins joins = people.joins(userId);
         PersonKeys keys = people.personKeys(userId, joins);
         PeopleLedger ledger = ledgers.forUser(userId, joins);
@@ -156,6 +159,23 @@ public class BillSplitService {
         Map<UUID, SplitPart> existingById = new HashMap<>();
         existing.forEach(p -> existingById.put(p.getId(), p));
         com.finora.util.PayeeJoins joins = people.joins(userId);
+
+        // Part 12: an office reimbursement is one part, the employer's: the whole bill (by parts, the user on
+        // none) or a typed amount. An older app sends no kind, and its edit keeps the split's own.
+        boolean wasReimburse = split != null && split.isReimburse();
+        boolean reimburse = req.reimburse() != null ? req.reimburse() : wasReimburse;
+        if (reimburse) {
+            if (req.parts().size() != 1) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+            boolean whole = req.mode() == BillSplit.Mode.PARTS && Integer.valueOf(0).equals(req.userParts())
+                    && Integer.valueOf(1).equals(req.parts().get(0).parts());
+            if (req.mode() != BillSplit.Mode.AMOUNT && !whole) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
+        if (split != null && reimburse != wasReimburse) {
+            PeopleLedger before = ledgers.forUser(userId, joins);
+            boolean paid = !payments.findByPartIdIn(existing.stream().map(SplitPart::getId).toList()).isEmpty()
+                    || existing.stream().anyMatch(p -> paidOf(p, before).signum() > 0);
+            if (paid) throw new ApiException(ErrorCode.PEOPLE_SPLIT_KIND_PAID);
+        }
 
         // Who: an existing part, one of the user's people, or someone new by name (made only once all else fits).
         // Two parts a payee join has since made one person's stay two parts, each sent by its id.
@@ -231,6 +251,7 @@ public class BillSplitService {
         if (split == null) split = new BillSplit(userId, billId, req.mode(), null);
         split.setMode(req.mode());
         split.setUserParts(req.mode() == BillSplit.Mode.PARTS ? userParts(req) : null);
+        split.setReimburse(reimburse);
         split.touch();
         split = splits.save(split);
         for (SplitPart old : existing) if (!kept.contains(old.getId())) parts.delete(old);
@@ -250,7 +271,7 @@ public class BillSplitService {
             }
         }
         audit.record(userId, "BILL_SPLIT_SAVED", "Transaction", billId,
-                Map.<String, Object>of("mode", req.mode().name(), "people", keys.size(), "edited", edited));
+                Map.<String, Object>of("mode", req.mode().name(), "people", keys.size(), "edited", edited, "reimburse", reimburse));
         // Part 7c: "Repeat every month" on (later matching bills split the same way) or off (they stop; the
         // splits it made stay). Null, from an older app, leaves it as it is.
         if (repeats != null && req.repeat() != null) {
@@ -314,6 +335,11 @@ public class BillSplitService {
             BigDecimal room = partLeft.add(earlierAmount).min(creditLeft);
             if (room.signum() <= 0) throw new ApiException(ErrorCode.PEOPLE_NOTHING_LEFT);
             BigDecimal amount = req.amount() == null ? room : req.amount();
+            // A typed amount (Part 12: part of a salary) can be short on the part's side, not the credit's.
+            if (amount.compareTo(partLeft.add(earlierAmount)) > 0) {
+                throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT,
+                        "Only " + rupees(partLeft.add(earlierAmount)) + " is left of this part.");
+            }
             if (amount.compareTo(room) > 0) throw new ApiException(ErrorCode.PEOPLE_MORE_THAN_LEFT);
             row = earlier != null ? earlier : new SplitPayment(part.getId(), userId, credit.getId(), amount);
             row.setAmount(amount);

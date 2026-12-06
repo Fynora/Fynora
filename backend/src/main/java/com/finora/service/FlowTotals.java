@@ -106,7 +106,17 @@ public final class FlowTotals {
     /** Money that came in and that Fynora cannot yet say is income -- shown beside income, never in it. */
     public static BigDecimal unresolvedInflow(Collection<Transaction> reportable, Context ctx) {
         return reportable.stream().filter(t -> isUnresolvedInflow(t, ctx))
-                .map(Transaction::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(t -> unresolvedAmount(t, ctx)).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** What of an unresolved credit is still to be named: less what of it paid office reimbursements
+     *  (people spec Part 12), which is money back for a bill, not money to name. */
+    private static BigDecimal unresolvedAmount(Transaction t, Context ctx) {
+        BigDecimal amount = t.getAmount() == null ? BigDecimal.ZERO : t.getAmount();
+        BigDecimal taken = ctx.people() == null || t.getId() == null ? null : ctx.people().incomeTakenByCredit().get(t.getId());
+        if (taken == null) return amount;
+        BigDecimal rest = amount.subtract(taken);
+        return rest.signum() < 0 ? BigDecimal.ZERO : rest;
     }
 
     /** How many rows {@link #unresolvedInflow} summed -- the "N transactions need classification" count. */
@@ -120,7 +130,7 @@ public final class FlowTotals {
         Map<FlowClassifier.FlowReason, BigDecimal> byReason = new EnumMap<>(FlowClassifier.FlowReason.class);
         for (Transaction t : reportable) {
             if (!isUnresolvedInflow(t, ctx)) continue;
-            byReason.merge(decision(t, ctx).reason(), t.getAmount(), BigDecimal::add);
+            byReason.merge(decision(t, ctx).reason(), unresolvedAmount(t, ctx), BigDecimal::add);
         }
         // Ties break on enum declaration order, which EnumMap iterates in -- deterministic.
         FlowClassifier.FlowReason top = null;

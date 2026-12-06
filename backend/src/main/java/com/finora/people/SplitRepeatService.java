@@ -157,7 +157,7 @@ public class SplitRepeatService {
                     r.getMode() == BillSplit.Mode.PARTS ? p.getParts() : null));
         }
         if (req.isEmpty()) throw new ApiException(ErrorCode.VALIDATION_ERROR);
-        billSplits.save(userId, billId, new PeopleDtos.SplitRequest(r.getMode(), r.getUserParts(), req, null));
+        billSplits.save(userId, billId, new PeopleDtos.SplitRequest(r.getMode(), r.getUserParts(), req, null, r.isReimburse()));
         BillSplit split = splits.findByUserIdAndBillTxnId(userId, billId).orElseThrow();
         split.setRepeatId(repeatId);
         splits.saveAndFlush(split);
@@ -204,11 +204,14 @@ public class SplitRepeatService {
                 .or(() -> repeats.findActive(userId).stream().filter(x -> matches(x, bill, joins)).findFirst())
                 .orElse(null);
         if (r == null) {
-            r = repeats.save(new SplitRepeat(userId, bill.getId(), bill.getCategoryId(), payee, merchant, bill.getTxnDate(),
-                    split.getMode(), split.getUserParts()));
+            r = new SplitRepeat(userId, bill.getId(), bill.getCategoryId(), payee, merchant, bill.getTxnDate(),
+                    split.getMode(), split.getUserParts());
+            r.setReimburse(split.isReimburse());
+            r = repeats.save(r);
         } else {
             r.setMode(split.getMode());
             r.setUserParts(split.getUserParts());
+            r.setReimburse(split.isReimburse());
             r.touch();
             r = repeats.save(r);
             repeatParts.deleteByRepeatId(r.getId());
@@ -270,6 +273,8 @@ public class SplitRepeatService {
         if (active.isEmpty()) return List.of();
         List<PeopleSuggestions.ExpectedPart> out = new ArrayList<>();
         for (SplitRepeat r : active) {
+            // An office reimbursement is Coming up as waiting (Part 12), never as someone's part.
+            if (r.isReimburse()) continue;
             List<UUID> latest = jdbc.queryForList("""
                     SELECT s.bill_txn_id FROM bill_splits s JOIN transactions t ON t.id = s.bill_txn_id
                     WHERE s.user_id = ? AND t.deleted_at IS NULL

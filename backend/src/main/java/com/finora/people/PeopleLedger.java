@@ -39,13 +39,21 @@ public final class PeopleLedger {
     static final int RULE_WINDOW_DAYS = 14;
 
     public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(),
-            com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), List.of());
+            com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), List.of(), Map.of(), List.of());
 
     /** A part still owed: whose (main key), on which bill and its date, and how much is left (Part 7b). */
     public record OpenPart(UUID partId, UUID billId, String personKey, LocalDate billDate, BigDecimal left) {}
 
-    /** A bill split among people (V353, spec Part 7), as the ledger reads it. */
-    public record SplitView(UUID splitId, UUID billId, List<PartView> parts) {}
+    /** A bill split among people (V353, spec Part 7), as the ledger reads it. {@code reimburse}: an office
+     *  reimbursement (V359, Part 12): its one part, the employer's, lowers the bill but opens no balance. */
+    public record SplitView(UUID splitId, UUID billId, List<PartView> parts, boolean reimburse) {
+        public SplitView(UUID splitId, UUID billId, List<PartView> parts) {
+            this(splitId, billId, parts, false);
+        }
+    }
+
+    /** A reimbursement still waiting (Part 12): the employer's part, on which bill, and how much is left. */
+    public record Waiting(UUID partId, UUID billId, String employerKey, LocalDate billDate, BigDecimal left) {}
 
     /** One person's part: {@code amount} as saved; {@code letGo}: the unpaid rest goes back to the user.
      *  {@code letGoPageClosed}: what the person's page had closed of it when it was let go, which stays counted. */
@@ -104,13 +112,18 @@ public final class PeopleLedger {
     private final Map<UUID, PartStatus> partStatus;
     private final Map<UUID, BigDecimal> splitPaidByCredit;
     private final List<OpenPart> openParts;
+    private final Map<UUID, BigDecimal> incomeTakenByCredit;
+    private final List<Waiting> waitingReimbursements;
 
     private PeopleLedger(Map<UUID, BigDecimal> sharedByBillId, Map<UUID, List<Share>> sharesByBillId, Set<UUID> droppedIds,
                          Map<UUID, FlowClassifier.FlowDecision> creditDecisions, Map<String, Balance> balances,
                          Map<String, List<OpenItem>> openItems, com.finora.util.PayeeJoins joins,
                          Map<UUID, PartStatus> partStatus, Map<UUID, BigDecimal> splitPaidByCredit,
-                         List<OpenPart> openParts) {
+                         List<OpenPart> openParts, Map<UUID, BigDecimal> incomeTakenByCredit,
+                         List<Waiting> waitingReimbursements) {
         this.openParts = openParts;
+        this.incomeTakenByCredit = incomeTakenByCredit;
+        this.waitingReimbursements = waitingReimbursements;
         this.partStatus = partStatus;
         this.splitPaidByCredit = splitPaidByCredit;
         this.sharedByBillId = sharedByBillId;
@@ -127,7 +140,7 @@ public final class PeopleLedger {
     /** Nothing linked or answered yet, read with {@code joins}: a question still compares spellings. */
     public static PeopleLedger empty(com.finora.util.PayeeJoins joins) {
         return joins.isEmpty() ? EMPTY : new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), joins,
-                Map.of(), Map.of(), List.of());
+                Map.of(), Map.of(), List.of(), Map.of(), List.of());
     }
 
     /** The person a payee key is read as: its group's main key once joined (payee joins), else itself.
@@ -174,8 +187,16 @@ public final class PeopleLedger {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    /** Every split part with something left, oldest bill first. */
+    /** Every split part with something left, oldest bill first. Never an office reimbursement (Part 12). */
     public List<OpenPart> openParts() { return openParts; }
+
+    /** Credit id -> how much of it paid office reimbursements, for a credit that is otherwise still income
+     *  (Part 12: a salary that carried one). Reports take only that much off it (ReportRows.netting). A
+     *  credit used wholly is in {@link #droppedIds} instead. */
+    public Map<UUID, BigDecimal> incomeTakenByCredit() { return incomeTakenByCredit; }
+
+    /** Office reimbursements with something still to come, oldest bill first (Part 12). */
+    public List<Waiting> waitingReimbursements() { return waitingReimbursements; }
 
     /** How much of this credit is spoken for: its shares and the split parts it pays. What is left of it
      *  is the leftover the user is asked about. */
@@ -268,6 +289,10 @@ public final class PeopleLedger {
         Map<UUID, Event> partEvents = new HashMap<>();
         // A part's own payments: money in, but not "paid back on their page" -- the part counts them itself.
         Set<Event> partPayments = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        // Part 12: what credits paid of office reimbursements, and the credits that also paid a friend's part.
+        Map<UUID, BigDecimal> reimbursedByCredit = new HashMap<>();
+        Set<UUID> payingFriends = new HashSet<>();
+        List<Waiting> waiting = new ArrayList<>();
         for (SplitView split : splits) {
             Transaction bill = live.get(split.billId());
             if (!isBill(bill) || answered.contains(bill.getId())) continue;
@@ -291,11 +316,14 @@ public final class PeopleLedger {
                         if (amount.signum() <= 0) continue;
                         creditLeft.put(credit.getId(), left(creditLeft, credit).subtract(amount));
                         splitPaidByCredit.merge(credit.getId(), amount, BigDecimal::add);
+                        if (split.reimburse()) reimbursedByCredit.merge(credit.getId(), amount, BigDecimal::add);
+                        else payingFriends.add(credit.getId());
                         day = credit.getTxnDate();
                         creditId = credit.getId();
                     }
                     if (amount.signum() <= 0 || day == null) continue;
                     paid = paid.add(amount);
+                    if (split.reimburse()) continue; // the employer is no person: no balance moves
                     Event payment = new Event(joins.mainOf(part.personKey()), day, amount.negate(), Cap.NONE, false, creditId,
                             LoanEntry.Direction.PAID_BACK.name());
                     splitEvents.add(payment);
@@ -307,6 +335,13 @@ public final class PeopleLedger {
                 if (counted.signum() <= 0) continue;
                 billLeft.put(bill.getId(), left(billLeft, bill).subtract(counted));
                 splitLowered.merge(bill.getId(), counted, BigDecimal::add);
+                if (split.reimburse()) {
+                    if (counted.subtract(paid).signum() > 0) {
+                        waiting.add(new Waiting(part.partId(), bill.getId(), joins.mainOf(part.personKey()), bill.getTxnDate(),
+                                counted.subtract(paid)));
+                    }
+                    continue;
+                }
                 Event opened = new Event(joins.mainOf(part.personKey()), bill.getTxnDate(), counted, Cap.NONE, false, bill.getId(),
                         LoanEntry.Direction.LENT.name());
                 splitEvents.add(opened);
@@ -347,10 +382,20 @@ public final class PeopleLedger {
         });
 
         splitLowered.forEach((billId, amount) -> shared.merge(billId, amount, BigDecimal::add));
+        // A credit that paid only office reimbursements and is not used up stays income, less what it paid
+        // (Part 12: a salary that carried one); used up, or also paying a friend, it leaves income whole.
+        Map<UUID, BigDecimal> incomeTaken = new HashMap<>();
         for (UUID creditId : paidParts) {
+            BigDecimal reimbursed = reimbursedByCredit.get(creditId);
+            if (reimbursed != null && !payingFriends.contains(creditId) && !dropped.contains(creditId)
+                    && left(creditLeft, live.get(creditId)).signum() > 0) {
+                incomeTaken.put(creditId, reimbursed);
+                continue;
+            }
             dropped.add(creditId);
             decisions.putIfAbsent(creditId, PAID_BACK);
         }
+        waiting.sort(Comparator.comparing(Waiting::billDate).thenComparing(Waiting::partId));
 
         // 3. Loan entries, each for what its payment says now (entryAmount): an entry whose payment was
         //    corrected follows the correction, and one whose payment no longer fits it is gone.
@@ -453,7 +498,7 @@ public final class PeopleLedger {
 
         return new PeopleLedger(Map.copyOf(shared), Map.copyOf(sharesByBill), Set.copyOf(dropped),
                 Map.copyOf(decisions), balances, Map.copyOf(openItems), joins, Map.copyOf(partStatus),
-                Map.copyOf(splitPaidByCredit), List.copyOf(openParts));
+                Map.copyOf(splitPaidByCredit), List.copyOf(openParts), Map.copyOf(incomeTaken), List.copyOf(waiting));
     }
 
     /**

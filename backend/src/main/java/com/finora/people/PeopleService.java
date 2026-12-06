@@ -183,15 +183,17 @@ public class PeopleService {
         LocalDate today = LocalDate.now(com.finora.util.UserZone.of(
                 users.findById(userId).map(com.finora.entity.User::getTimezone).orElse(null)));
         com.finora.util.PayeeJoins joins = joins(userId);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        List<PeopleSuggestions.WaitingReimbursement> waiting = waitingReimbursements(userId, ledger, rows, categoryNames);
         PeopleSuggestions.PeopleSuggestionsResult built = PeopleSuggestions.build(new PeopleSuggestions.Input(
-                ledgers.forUser(userId, joins), rows, categoryNames, acked,
+                ledger, rows, categoryNames, acked,
                 familyKeys(userId), splitRules.findByUserId(userId), loanEntries.findByUserId(userId),
                 withJoined(ledgers.repaymentSenderKeys(userId), joins), today,
                 withJoined(ledgers.senderKeysWithAKind(userId), joins), also,
                 personNames.namesFor(userId), personKeys(userId, joins)));
         List<PeopleSuggestions.Suggestion> items = joinsOffered ? built.items()
                 : built.items().stream().map(PeopleSuggestions.Suggestion::withoutJoin).toList();
-        if (repeats == null) return new PeopleSuggestions.PeopleSuggestionsResult(items, built.expected());
+        if (repeats == null) return new PeopleSuggestions.PeopleSuggestionsResult(items, built.expected(), List.of(), waiting);
         // Part 7c: a bill a repeated split could not split is asked about first (only of an app that asks).
         List<PeopleSuggestions.Suggestion> withRepeats = new ArrayList<>();
         if (also.contains("REPEAT_CHECK")) {
@@ -209,7 +211,93 @@ public class PeopleService {
         }
         withRepeats.addAll(items);
         return new PeopleSuggestions.PeopleSuggestionsResult(withRepeats, built.expected(),
-                repeats.expectedParts(userId, today, categoryNames));
+                repeats.expectedParts(userId, today, categoryNames), waiting);
+    }
+
+    /** Coming up's office reimbursements (Part 12): each still waiting, with who pays and the bill's label. */
+    private List<PeopleSuggestions.WaitingReimbursement> waitingReimbursements(UUID userId, PeopleLedger ledger,
+                                                                               List<Transaction> rows, Map<UUID, String> categoryNames) {
+        List<PeopleLedger.Waiting> waiting = ledger.waitingReimbursements();
+        if (waiting.isEmpty()) return List.of();
+        Map<UUID, Transaction> byId = new HashMap<>();
+        rows.forEach(t -> byId.put(t.getId(), t));
+        Set<String> employers = new HashSet<>();
+        waiting.forEach(w -> employers.add(w.employerKey()));
+        Map<String, String> labels = labels(userId, employers);
+        List<PeopleSuggestions.WaitingReimbursement> out = new ArrayList<>();
+        for (PeopleLedger.Waiting w : waiting) {
+            Transaction bill = byId.get(w.billId());
+            if (bill == null) continue;
+            String billLabel = categoryNames.get(bill.getCategoryId());
+            if (billLabel == null) billLabel = bill.getMerchant() != null ? bill.getMerchant() : PersonNames.bankLabel(bill);
+            out.add(new PeopleSuggestions.WaitingReimbursement(w.partId(), w.billId(), labels.getOrDefault(w.employerKey(), "Your office"),
+                    billLabel, w.left(), w.billDate()));
+        }
+        return out;
+    }
+
+    /** At most this many in "Who pays you back?". */
+    static final int MAX_PAYERS = 20;
+
+    /**
+     * "Who pays you back?" for an office reimbursement (Part 12): everyone who has sent the user money, a
+     * company too, one per joined person. Whoever sent money filed as Salary first, then those who sent most
+     * often, then the most recent.
+     */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.PayerDto> payers(UUID userId) {
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PersonKeys keys = personKeys(userId, joins);
+        Set<UUID> salary = new HashSet<>();
+        for (Category c : categories.findByUserId(userId)) {
+            if (c.getName() != null && c.getName().trim().equalsIgnoreCase("Salary")) salary.add(c.getId());
+        }
+        Map<String, Integer> count = new HashMap<>();
+        Map<String, LocalDate> latest = new HashMap<>();
+        Set<String> paidSalary = new HashSet<>();
+        for (Transaction t : transactions.findByUserIdAndAccountIdIn(userId, liveAccounts(userId))) {
+            if (!PeopleLedger.isCredit(t) || !keys.hasPerson(t) || t.getTxnDate() == null || t.getIsDuplicateOf() != null) continue;
+            String who = keys.personOf(t);
+            count.merge(who, 1, Integer::sum);
+            latest.merge(who, t.getTxnDate(), (a, b) -> a.isAfter(b) ? a : b);
+            if (t.getCategoryId() != null && salary.contains(t.getCategoryId())) paidSalary.add(who);
+        }
+        Map<String, String> labels = labels(userId, count.keySet());
+        return count.keySet().stream()
+                .filter(labels::containsKey)
+                .sorted(Comparator.comparing((String k) -> !paidSalary.contains(k))
+                        .thenComparing(count::get, Comparator.reverseOrder())
+                        .thenComparing(latest::get, Comparator.reverseOrder())
+                        .thenComparing(Comparator.naturalOrder()))
+                .limit(MAX_PAYERS)
+                .map(k -> new PeopleDtos.PayerDto(k, labels.get(k), latest.get(k)))
+                .toList();
+    }
+
+    /** People typed in by name only as an employer on an office reimbursement (Part 12): not people the
+     *  user splits with, so the Split screen never offers them. */
+    private Set<String> employersOnly(UUID userId, com.finora.util.PayeeJoins joins) {
+        List<String> asEmployer = jdbc.queryForList("""
+                SELECT p.person_key FROM split_parts p JOIN bill_splits s ON s.id = p.split_id
+                WHERE s.user_id = ? AND s.reimburse
+                UNION SELECT rp.person_key FROM split_repeat_parts rp JOIN split_repeats r ON r.id = rp.repeat_id
+                WHERE r.user_id = ? AND r.reimburse""", String.class, userId, userId);
+        if (asEmployer.isEmpty()) return Set.of();
+        List<String> otherwise = jdbc.queryForList("""
+                SELECT p.person_key FROM split_parts p JOIN bill_splits s ON s.id = p.split_id
+                WHERE s.user_id = ? AND NOT s.reimburse
+                UNION SELECT rp.person_key FROM split_repeat_parts rp JOIN split_repeats r ON r.id = rp.repeat_id
+                WHERE r.user_id = ? AND NOT r.reimburse
+                UNION SELECT person_key FROM payment_people WHERE user_id = ?
+                UNION SELECT person_key FROM loan_entries WHERE user_id = ?""", String.class, userId, userId, userId, userId);
+        Set<String> used = new HashSet<>();
+        otherwise.forEach(k -> used.add(joins.mainOf(k)));
+        Set<String> out = new HashSet<>();
+        for (String k : asEmployer) {
+            String main = joins.mainOf(k);
+            if (PersonKeys.isTyped(main) && !used.contains(main)) out.add(main);
+        }
+        return out;
     }
 
     /** Part 7c; setter-injected and lazy (it saves splits through BillSplitService, which needs this service). */
@@ -754,6 +842,7 @@ public class PeopleService {
             latest.merge(person, t.getTxnDate(), (a, b) -> a.isAfter(b) ? a : b);
         }
         people.removeIf(k -> !PersonKeys.isOnePerson(k));
+        people.removeAll(employersOnly(userId, joins));
         Map<String, String> labels = labels(userId, people);
         String needle = q == null || q.isBlank() ? null : q.strip().toLowerCase(java.util.Locale.ROOT);
         List<PeopleDtos.WhoseCandidate> out = new ArrayList<>();

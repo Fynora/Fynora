@@ -93,10 +93,18 @@ public final class PeopleSuggestions {
     public record ExpectedPart(UUID partId, UUID billId, String personKey, String label, String billLabel, BigDecimal left,
                                LocalDate billDate, boolean late) {}
 
-    /** {@code expectedParts} (Part 7c): an older app leaves it unread. */
-    public record PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected, List<ExpectedPart> expectedParts) {
+    /** An office reimbursement still waiting (Part 12), for Coming up: who pays, which bill, what is left. */
+    public record WaitingReimbursement(UUID partId, UUID billId, String employerLabel, String billLabel, BigDecimal left,
+                                       LocalDate billDate) {}
+
+    /** {@code expectedParts} (Part 7c) and {@code waitingReimbursements} (Part 12): an older app leaves them unread. */
+    public record PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected, List<ExpectedPart> expectedParts,
+                                          List<WaitingReimbursement> waitingReimbursements) {
         public PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected) {
-            this(items, expected, List.of());
+            this(items, expected, List.of(), List.of());
+        }
+        public PeopleSuggestionsResult(List<Suggestion> items, List<ExpectedShare> expected, List<ExpectedPart> expectedParts) {
+            this(items, expected, expectedParts, List.of());
         }
     }
 
@@ -167,6 +175,9 @@ public final class PeopleSuggestions {
             if (ChronoUnit.DAYS.between(c.getTxnDate(), in.today()) > ASK_WITHIN_DAYS) continue;
             // The user already said what this money is: a kind on the payment, or on its sender.
             if (c.getInflowKindId() != null || in.kindSenderKeys().contains(c.getCounterpartyKey())) continue;
+            // Money that paid only office reimbursements (Part 12) is the employer's: the employer is no one who
+            // owes the user or lent to them, so its rest is never a "they owed you, or borrowed?" question.
+            if (in.ledger().incomeTakenByCredit().containsKey(c.getId())) continue;
             // D. the part of a credit left over after the bills it is linked to: they owed you, or borrowed?
             if (sharedCredits.contains(c.getId()) && !entryTxns.contains(c.getId())
                     && CounterpartyIdentity.identifiesOnePayee(c.getCounterpartyKey())) {

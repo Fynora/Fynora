@@ -11687,6 +11687,26 @@
                 }
             }
         },
+        "/api/v1/people/payers": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peoplePayers",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListPayerDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/of-transaction/{txnId}": {
             "get": {
                 "tags": [
@@ -17735,6 +17755,9 @@
                     },
                     "repeat": {
                         "type": "boolean"
+                    },
+                    "reimburse": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -17875,6 +17898,9 @@
                         "type": "string"
                     },
                     "repeats": {
+                        "type": "boolean"
+                    },
+                    "reimburse": {
                         "type": "boolean"
                     }
                 }
@@ -30708,6 +30734,12 @@
                         "items": {
                             "$ref": "#/components/schemas/ExpectedPart"
                         }
+                    },
+                    "waitingReimbursements": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WaitingReimbursement"
+                        }
                     }
                 }
             },
@@ -30758,6 +30790,32 @@
                     },
                     "part": {
                         "$ref": "#/components/schemas/PartOffer"
+                    }
+                }
+            },
+            "WaitingReimbursement": {
+                "type": "object",
+                "properties": {
+                    "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "billId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "employerLabel": {
+                        "type": "string"
+                    },
+                    "billLabel": {
+                        "type": "string"
+                    },
+                    "left": {
+                        "type": "number"
+                    },
+                    "billDate": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },
@@ -31050,6 +31108,52 @@
                     "keptAsSet": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseListPayerDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PayerDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PayerDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "latest": {
+                        "type": "string",
+                        "format": "date"
                     }
                 }
             },

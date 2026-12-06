@@ -353,4 +353,24 @@ class RefundNettingTest {
 
         assertThat(spend.spendTotal(List.of(purchase, salary))).isEqualByComparingTo("400.00");
     }
+
+    @Test
+    @DisplayName("People Part 12: a salary that carried a reimbursement counts as income less that amount")
+    void incomeTakenByAReimbursementComesOffThatCredit() {
+        Transaction salary = income("80000.00");
+        Transaction other = income("500.00");
+        RefundNetting n = RefundNetting.from(List.of()).withIncomeTaken(java.util.Map.of(salary.getId(), money("2400.00")));
+
+        assertThat(n.reportableAmount(salary)).isEqualByComparingTo("77600.00");
+        assertThat(n.reportableAmount(other)).isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    @DisplayName("People Part 12: income taken never makes a credit negative")
+    void incomeTakenIsFlooredAtZero() {
+        Transaction credit = income("1000.00");
+        RefundNetting n = RefundNetting.from(List.of()).withIncomeTaken(java.util.Map.of(credit.getId(), money("1500.00")));
+
+        assertThat(n.reportableAmount(credit)).isEqualByComparingTo("0");
+    }
 }

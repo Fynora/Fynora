@@ -29,7 +29,8 @@ import {
 } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import {
-  ackEntry, buildToLookAt, comingUp, expectedPartsDue, expectedSharesIn, isAcked, lookAtRowsFromServer, paidRegularly, withPeople,
+  ackEntry, buildToLookAt, comingUp, expectedPartsDue, expectedSharesIn, isAcked, lookAtRowsFromServer, paidRegularly,
+  waitingReimbursementsDue, withPeople,
   type LookAtRow,
 } from '../lib/insightsFeed';
 import { deriveRefreshing } from '../lib/refreshingIndicator';
@@ -165,10 +166,12 @@ export function InsightsScreen() {
   // The month an AI "Why?" answer was opened for, for the footnote: another month's rows are new rows.
   const [aiWhyFor, setAiWhyFor] = useState<{ month: string | undefined } | null>(null);
   const aiWhyShown = aiWhyFor !== null && aiWhyFor.month === month;
-  // Shares from an every-month rule, then parts of repeated splits not paid yet (Part 7c).
+  // Shares from an every-month rule, parts of repeated splits not paid yet (Part 7c), and reimbursements waiting.
   const expectedIn = useMemo(() => [
     ...expectedSharesIn(peopleSuggestionsQ.data?.expected ?? []),
     ...expectedPartsDue(peopleSuggestionsQ.data?.expectedParts ?? []),
+    // Office reimbursements still waiting (Part 12).
+    ...waitingReimbursementsDue(peopleSuggestionsQ.data?.waitingReimbursements ?? []),
   ], [peopleSuggestionsQ.data]);
   const people = useMemo(() => withPeople(peopleQ.data ?? []), [peopleQ.data]);
   const peopleCount = people.owedToYou.length + people.youOwe.length;

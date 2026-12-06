@@ -48,6 +48,10 @@ public class SplitRepeat {
     @Column(name = "user_parts")
     private Integer userParts;
 
+    /** The repeated split is an office reimbursement (V359, people spec Part 12). */
+    @Column(name = "reimburse", nullable = false)
+    private boolean reimburse;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -83,6 +87,8 @@ public class SplitRepeat {
     public Integer getUserParts() { return userParts; }
     public void setUserParts(Integer userParts) { this.userParts = userParts; }
     public Instant getCreatedAt() { return createdAt; }
+    public boolean isReimburse() { return reimburse; }
+    public void setReimburse(boolean reimburse) { this.reimburse = reimburse; }
     public Instant getRemovedAt() { return removedAt; }
     public void setRemovedAt(Instant removedAt) { this.removedAt = removedAt; }
     public boolean isActive() { return removedAt == null; }

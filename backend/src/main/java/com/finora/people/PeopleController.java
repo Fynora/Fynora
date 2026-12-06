@@ -203,6 +203,12 @@ public class PeopleController {
         return ApiResponse.ok(people.splitCandidates(currentUser.id(), q));
     }
 
+    /** "Who pays you back?" for an office reimbursement (Part 12): everyone who has sent the user money. */
+    @GetMapping("/payers")
+    public ApiResponse<List<PeopleDtos.PayerDto>> peoplePayers() {
+        return ApiResponse.ok(people.payers(currentUser.id()));
+    }
+
     /** Money in that could have paid this part. */
     @GetMapping("/split-parts/{partId}/credits")
     public ApiResponse<List<PeopleDtos.PartCreditDto>> peopleSplitPartCredits(@PathVariable UUID partId) {

@@ -8,6 +8,7 @@ import { fmtCurrency, fromLocalDateString, withSep } from '../../lib/format';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { exactRupees } from '../../lib/shareAmount';
+import { reimbursementLine } from '../../lib/reimbursement';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
@@ -186,13 +187,14 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
         <View style={[styles.shares, { borderColor: c.border }]}>
           <View style={styles.shareRow}>
             <Text style={[typography.numberS, styles.shareText, { color: c.ink }]}>
-              {`Split with ${split.parts.length} · your share ${exactRupees(split.yourShare)}`}
+              {split.reimburse && split.parts[0] ? reimbursementLine(split.parts[0])
+                : `Split with ${split.parts.length} · your share ${exactRupees(split.yourShare)}`}
             </Text>
             <Pressable
               onPress={onSplitBill}
               disabled={busy}
               accessibilityRole="button"
-              accessibilityLabel="Edit the split"
+              accessibilityLabel={split.reimburse ? 'Edit the reimbursement' : 'Edit the split'}
               accessibilityState={{ disabled: busy }}
               hitSlop={8}
               style={[styles.undo, busy && styles.disabled]}
@@ -204,25 +206,28 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
                 onPress={() => setUndoingSplit(true)}
                 disabled={busy}
                 accessibilityRole="button"
-                accessibilityLabel="Undo split"
+                accessibilityLabel={split.reimburse ? 'Undo' : 'Undo split'}
                 accessibilityState={{ disabled: busy }}
                 hitSlop={8}
                 style={[styles.undo, busy && styles.disabled]}
               >
-                <Text style={[typography.labelS, { color: c.primary }]}>Undo split</Text>
+                <Text style={[typography.labelS, { color: c.primary }]}>{split.reimburse ? 'Undo' : 'Undo split'}</Text>
               </Pressable>
             )}
           </View>
           {undoingSplit ? (
             <View style={styles.confirm}>
-              <Text style={[typography.bodyS, { color: c.ink }]}>Undo this split? Its parts, and any payments marked on them, are removed.</Text>
+              <Text style={[typography.bodyS, { color: c.ink }]}>
+                {split.reimburse ? 'Undo this? It is no longer reimbursable, and any payment marked on it is removed.'
+                  : 'Undo this split? Its parts, and any payments marked on them, are removed.'}
+              </Text>
               <View style={styles.shareRow}>
                 <Pressable
                   onPress={() => void save(async () => {
                     await peopleApi.undoBillSplit(t.id);
                     setUndoingSplit(false);
                     await queryClient.invalidateQueries({ queryKey: ['people', 'split', t.id] });
-                  }, 'Split undone.')}
+                  }, split.reimburse ? 'Undone.' : 'Split undone.')}
                   disabled={busy}
                   accessibilityRole="button"
                   accessibilityLabel="Yes, undo it"

@@ -104,6 +104,18 @@ describe('PeopleTransactionSection: a split bill (people Part 7)', () => {
     expect(onSplitBill).toHaveBeenCalledTimes(1);
   });
 
+  it('a reimbursable bill says what is waiting, and its Undo says what it undoes (Part 12)', async () => {
+    const employer = { ...splitInTwo.parts[0], partId: 'p-e', personKey: 'name:qzx tech', label: 'Qzx Tech',
+      amount: 24000, parts: 1, counted: 24000, paid: 0, left: 24000, letGo: false, payments: [] };
+    billSplit.mockResolvedValue({ ...splitInTwo, mode: 'PARTS', userParts: 0, yourShare: 0, parts: [employer], reimburse: true });
+    show(txn());
+    expect(await screen.findByText('Reimbursable · waiting ₹24,000')).toBeOnTheScreen();
+    expect(screen.queryByText(/Split with/)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByText('Undo this? It is no longer reimbursable, and any payment marked on it is removed.')).toBeOnTheScreen();
+    expect(undoBillSplit).not.toHaveBeenCalled();
+  });
+
   it('Undo split asks first', async () => {
     billSplit.mockResolvedValue(splitInTwo);
     show(txn());

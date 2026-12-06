@@ -642,6 +642,16 @@ describe('money with people', () => {
     expect(screen.getByText('late, due since 5 Sep')).toBeTruthy();
   });
 
+  it('shows office reimbursements still waiting under Coming up (Part 12)', async () => {
+    people.suggestions.mockResolvedValue({
+      items: [], expected: [],
+      waitingReimbursements: [{ partId: 'p9', billId: 'b9', employerLabel: 'Qzx Tech', billLabel: 'Travel', left: 2400, billDate: '2026-09-04' }],
+    });
+    renderScreen();
+    expect(await screen.findByText('Reimbursement from Qzx Tech')).toBeTruthy();
+    expect(screen.getByText('Travel, 4 Sep')).toBeTruthy();
+  });
+
   it('"Split it" on a repeat that did not fit opens that bill\'s split (Part 7c)', async () => {
     people.billSplit.mockResolvedValue({ billId: 'b-2', billAmount: 1900, available: 1900, mode: null, userParts: null, yourShare: 1900, parts: [], canSplit: true, cannotSplitReason: null, repeats: false });
     people.suggestions.mockResolvedValue({

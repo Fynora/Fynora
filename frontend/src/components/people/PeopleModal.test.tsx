@@ -177,6 +177,22 @@ describe('PeopleModal: splitting a bill (people Part 7)', () => {
     expect(await screen.findByRole('group', { name: 'Flatmate A' })).toBeInTheDocument();
   });
 
+  it('a reimbursable bill says it is waiting, and Undo asks first (Part 12)', async () => {
+    billSplit.mockResolvedValue({
+      ...notSplit, mode: 'PARTS', userParts: 0, yourShare: 0, reimburse: true,
+      parts: [{
+        partId: 'p-e', personKey: 'name:qzx tech', label: 'Qzx Tech', amount: 24000, parts: 1, counted: 24000, paid: 0, left: 24000,
+        letGo: false, payments: [], cashOnPersonPage: 0, letGoOnPersonPage: 0,
+      }],
+    });
+    show(txn());
+    expect(await screen.findByText('Reimbursable · waiting ₹24,000')).toBeInTheDocument();
+    expect(screen.queryByText(/Split with/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(undoBillSplit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog', { name: 'Undo this?' })).toBeInTheDocument();
+  });
+
   it('Undo split asks first', async () => {
     billSplit.mockResolvedValue(splitInTwo);
     show(txn());

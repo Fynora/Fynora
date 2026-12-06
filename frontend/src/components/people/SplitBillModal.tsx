@@ -40,9 +40,26 @@ const typedAmount = (text: string): number => {
 };
 
 function rowsOf(split: BillSplit): Row[] {
+  if (split.reimburse) return [];
   return split.parts.map((p) => ({
     key: p.partId, partId: p.partId, personKey: p.personKey, label: p.label, amount: amountText(p.amount), parts: p.parts ?? 1,
   }));
+}
+
+/** Who pays an office reimbursement back (Part 12): a saved part, someone who sent money before, or a name. */
+interface Employer {
+  partId?: string;
+  personKey?: string;
+  newName?: string;
+  label: string;
+}
+
+/** Where an office reimbursement stands (Part 12). */
+function reimbursementStatus(p: SplitPart): string {
+  if (p.letGo) return 'not reimbursed';
+  if (p.left <= 0) return 'reimbursed ✓';
+  if (p.paid > 0) return `${exactRupees(p.left)} left`;
+  return 'waiting';
 }
 
 /** Where a saved part stands, in the words of the approved mockup. */
@@ -79,6 +96,13 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
   const [rows, setRows] = useState<Row[]>([]);
   // People Part 7c: "Repeat every month". An older server sends no repeats, and gets no switch.
   const [repeat, setRepeat] = useState(false);
+  // People Part 12: an office reimbursement instead of a split with friends. An older server sends no
+  // reimburse, and gets no Reimbursable tab.
+  const [reimbursing, setReimbursing] = useState(false);
+  const [employer, setEmployer] = useState<Employer | null>(null);
+  const [typingEmployer, setTypingEmployer] = useState<string | null>(null);
+  const [wholeBill, setWholeBill] = useState(true);
+  const [reimbursed, setReimbursed] = useState('');
   // Changed since the split was loaded or saved: per-part actions wait for a save.
   const [edited, setEdited] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -100,7 +124,17 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
     setUserParts(data.userParts ?? 1);
     setRows(rowsOf(data));
     setRepeat(data.repeats ?? false);
+    const own = data.reimburse ? data.parts[0] : undefined;
+    setReimbursing(!!data.reimburse);
+    setEmployer(own ? { partId: own.partId, personKey: own.personKey, label: own.label } : null);
+    setWholeBill(own ? data.mode === 'PARTS' : true);
+    setReimbursed(own && data.mode === 'AMOUNT' ? amountText(own.amount) : '');
+    setTypingEmployer(null);
   }
+  const offersReimbursable = data?.reimburse !== undefined;
+  const payersQ = useQuery({
+    queryKey: ['people', 'payers'], queryFn: () => peopleApi.payers(), enabled: offersReimbursable && reimbursing, retry: false,
+  });
 
   async function write(call: () => Promise<BillSplit | void>, after?: () => void) {
     if (inFlight.current) return;
@@ -158,11 +192,15 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
   const each = preview ? preview.each : amounts;
   const yours = preview ? preview.yours : fit.yours;
   const over = preview ? 0 : fit.over;
-  const fits = rows.length > 0 && rows.length <= MAX_PEOPLE && over === 0
-    && each.every((n) => !Number.isNaN(n) && n > 0);
+  const reimbursedAmount = wholeBill ? available : typedAmount(reimbursed);
+  const reimburseOver = Number.isNaN(reimbursedAmount) ? 0 : Math.max(0, Math.round((reimbursedAmount - available) * 100) / 100);
+  const fits = reimbursing
+    ? employer != null && !Number.isNaN(reimbursedAmount) && reimbursedAmount > 0 && reimburseOver === 0
+    : rows.length > 0 && rows.length <= MAX_PEOPLE && over === 0 && each.every((n) => !Number.isNaN(n) && n > 0);
   const savedParts = new Map(data.parts.map((p) => [p.partId, p]));
 
   const switchMode = (next: SplitMode) => edit(() => {
+    setReimbursing(false);
     // By amount starts from what the screen showed, so switching keeps the division.
     if (next === 'AMOUNT') setRows(rows.map((r, i) => ({ ...r, amount: Number.isNaN(each[i]) ? r.amount : amountText(each[i]) })));
     setMode(next);
@@ -180,7 +218,16 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
     });
   };
 
-  const request = (): SplitRequest => ({
+  const request = (): SplitRequest => {
+    if (!reimbursing) return friendsRequest();
+    const who = employer?.partId ? { partId: employer.partId }
+      : employer?.personKey ? { personKey: employer.personKey } : { newName: employer?.newName };
+    return wholeBill
+      ? { mode: 'PARTS', userParts: 0, parts: [{ ...who, parts: 1 }], reimburse: true, ...(data.repeats !== undefined ? { repeat } : {}) }
+      : { mode: 'AMOUNT', parts: [{ ...who, amount: reimbursedAmount }], reimburse: true, ...(data.repeats !== undefined ? { repeat } : {}) };
+  };
+
+  const friendsRequest = (): SplitRequest => ({
     mode,
     userParts: mode === 'PARTS' ? userParts : 1,
     parts: rows.map((r) => ({
@@ -189,7 +236,10 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       ...(mode === 'PARTS' ? { parts: r.parts } : {}),
     })),
     ...(data.repeats !== undefined ? { repeat } : {}),
+    ...(offersReimbursable ? { reimburse: false } : {}),
   });
+
+  const savedEmployer = data.reimburse ? data.parts[0] : undefined;
 
   const stepper = (label: string, value: number, min: number, set: (n: number) => void) => (
     <span className="flex items-center gap-1">
@@ -215,14 +265,107 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
         </p>
       )}
       <div role="tablist" aria-label="How to split" className="flex gap-1 mb-3">
-        {MODES.map((m) => (
-          <button key={m.mode} type="button" role="tab" aria-selected={mode === m.mode} disabled={busy}
-            onClick={() => mode !== m.mode && switchMode(m.mode)}
-            className={`flex-1 rounded-md px-2 py-1 text-xs font-medium ${mode === m.mode ? 'bg-primary text-on-primary' : 'border border-border text-ink'}`}>
-            {m.label}
+        {MODES.map((m) => {
+          const on = !reimbursing && mode === m.mode;
+          return (
+            <button key={m.mode} type="button" role="tab" aria-selected={on} disabled={busy}
+              onClick={() => !on && switchMode(m.mode)}
+              className={`flex-1 rounded-md px-2 py-1 text-xs font-medium ${on ? 'bg-primary text-on-primary' : 'border border-border text-ink'}`}>
+              {m.label}
+            </button>
+          );
+        })}
+        {offersReimbursable && (
+          <button type="button" role="tab" aria-selected={reimbursing} disabled={busy}
+            onClick={() => !reimbursing && edit(() => setReimbursing(true))}
+            className={`flex-1 rounded-md px-2 py-1 text-xs font-medium ${reimbursing ? 'bg-primary text-on-primary' : 'border border-border text-ink'}`}>
+            Reimbursable
           </button>
-        ))}
+        )}
       </div>
+
+      {reimbursing ? (
+        <div className="space-y-3 mb-2">
+          <div>
+            <p className="text-xs text-muted mb-1">Who pays you back?</p>
+            {employer ? (
+              <div role="group" aria-label={employer.label} className="space-y-1">
+                <div className="flex items-center gap-3 text-sm">
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate text-ink">{employer.label}</span>
+                    {savedEmployer && employer.partId === savedEmployer.partId && (
+                      <span className="text-2xs text-muted">{reimbursementStatus(savedEmployer)}</span>
+                    )}
+                  </span>
+                  <button type="button" disabled={busy} className={link}
+                    onClick={() => edit(() => setEmployer(null))}>Change</button>
+                </div>
+                {savedEmployer && employer.partId === savedEmployer.partId && !edited && (
+                  <PartActions part={savedEmployer} reimbursement busy={busy} paying={paying === savedEmployer.partId}
+                    cash={paying === savedEmployer.partId ? cash : null}
+                    onPay={() => { setPaying(savedEmployer.partId); setCash(null); }}
+                    onCash={setCash}
+                    onCancel={() => { setPaying(null); setCash(null); }}
+                    write={(call) => void write(call, () => { setPaying(null); setCash(null); })} />
+                )}
+              </div>
+            ) : typingEmployer !== null ? (
+              <form className="flex items-center gap-2" onSubmit={(e) => {
+                e.preventDefault();
+                const name = typingEmployer.trim();
+                if (name) edit(() => { setEmployer({ newName: name, label: name }); setTypingEmployer(null); });
+              }}>
+                <input aria-label="Who pays you back" value={typingEmployer} maxLength={60} disabled={busy}
+                  onChange={(e) => setTypingEmployer(e.target.value)}
+                  className="flex-1 rounded-md border border-border bg-card px-2 py-1 text-base text-ink" />
+                <Button size="sm" type="submit" disabled={busy || !typingEmployer.trim()}>Use this name</Button>
+              </form>
+            ) : (
+              <ul>
+                {payersQ.isLoading && <li className="text-xs text-muted">Loading…</li>}
+                {payersQ.isError && !payersQ.data && (
+                  <li className="text-xs text-muted">Couldn't load who has paid you before. Type a name instead.</li>
+                )}
+                {(payersQ.data ?? []).map((p) => (
+                  <li key={p.personKey}>
+                    <button type="button" disabled={busy}
+                      onClick={() => edit(() => setEmployer({ personKey: p.personKey, label: p.label }))}
+                      className="w-full text-left text-xs py-1 text-ink hover:bg-surface disabled:opacity-50">
+                      {p.latest ? `${p.label} · last sent ${dayMonth(p.latest)}` : p.label}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <button type="button" disabled={busy} className={link} onClick={() => setTypingEmployer('')}>Someone else</button>
+                </li>
+              </ul>
+            )}
+          </div>
+          <fieldset className="space-y-1">
+            <legend className="sr-only">How much is paid back</legend>
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input type="radio" name="reimbursed" checked={wholeBill} disabled={busy}
+                onChange={() => edit(() => setWholeBill(true))} />
+              The whole bill
+            </label>
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input type="radio" name="reimbursed" checked={!wholeBill} disabled={busy}
+                onChange={() => edit(() => setWholeBill(false))} />
+              Part of it
+            </label>
+            {!wholeBill && (
+              <input aria-label="Amount reimbursed" inputMode="decimal" value={reimbursed} disabled={busy}
+                onChange={(e) => edit(() => setReimbursed(e.target.value))}
+                className="w-28 rounded-md border border-border bg-card px-2 py-1 text-right text-base text-ink" />
+            )}
+          </fieldset>
+          <p className={`text-sm font-medium ${reimburseOver > 0 ? 'text-danger' : 'text-ink'}`}>
+            {reimburseOver > 0 ? `${exactRupees(reimburseOver)} over`
+              : `Your share ${exactRupees(Number.isNaN(reimbursedAmount) ? available : available - reimbursedAmount)}`}
+          </p>
+          {edited && savedEmployer && <p className="text-xs text-muted">Save first to mark it paid.</p>}
+        </div>
+      ) : (<>
 
       <ul className="space-y-2 mb-2">
         <li role="group" aria-label="You" className="flex items-center gap-3 text-sm">
@@ -279,6 +422,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
         {over > 0 ? `${exactRupees(over)} over` : `Total ${exactRupees(available)} ✓`}
       </p>
       {edited && data.parts.length > 0 && <p className="text-xs text-muted">Save first to mark parts paid.</p>}
+      </>)}
 
       {data.repeats !== undefined && (
         <div className="mt-3">
@@ -290,7 +434,10 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
             Repeat every month
           </label>
           {repeat ? (
-            <p className="text-xs text-muted">Later bills to the same payee, in the same category, are split this way too.</p>
+            <p className="text-xs text-muted">
+              {reimbursing ? 'Later bills to the same payee, in the same category, are marked reimbursable too.'
+                : 'Later bills to the same payee, in the same category, are split this way too.'}
+            </p>
           ) : data.repeats && (
             <p className="text-xs text-muted">Save to stop repeating. Bills already split stay split.</p>
           )}
@@ -300,13 +447,16 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       <div className="flex flex-wrap items-center gap-2 mt-3">
         <Button size="sm" disabled={busy || !fits} onClick={() => void write(() => peopleApi.saveBillSplit(t.id, request()))}>Save</Button>
         {data.mode != null && !confirmingUndo && (
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmingUndo(true)}>Undo split</Button>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmingUndo(true)}>
+            {data.reimburse ? 'Undo' : 'Undo split'}
+          </Button>
         )}
       </div>
       {confirmingUndo && (
         <div role="alertdialog" aria-label="Undo this split?" className="mt-2 rounded-lg border border-border p-3 space-y-2">
           <p className="text-xs text-ink">
-            Undo this split? Its parts, and any payments marked on them, are removed.
+            {data.reimburse ? 'Undo this? It is no longer reimbursable, and any payment marked on it is removed.'
+              : 'Undo this split? Its parts, and any payments marked on them, are removed.'}
             {data.repeats ? ' Other months keep their splits, and later bills still repeat.' : ''}
           </p>
           <div className="flex gap-2">
@@ -322,18 +472,22 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
         </div>
       )}
 
-      <p className="text-xs text-muted mt-3">
-        Money already received from someone?{' '}
-        <button type="button" disabled={busy} onClick={onLinkIt} className={link}>Link it</button>
-      </p>
+      {!reimbursing && (
+        <p className="text-xs text-muted mt-3">
+          Money already received from someone?{' '}
+          <button type="button" disabled={busy} onClick={onLinkIt} className={link}>Link it</button>
+        </p>
+      )}
       {failed && <p role="alert" className="text-danger text-xs mt-2">{failed}</p>}
     </Frame>
   );
 }
 
-/** A saved part's payments (each with Undo), and Mark paid / Let go, or Undo let go. */
-function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write }: {
+/** A saved part's payments (each with Undo), and Mark paid / Let go, or Undo let go. An office reimbursement
+ *  (Part 12) says Not reimbursed, and asks first. */
+function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, onCash, onCancel, write }: {
   part: SplitPart;
+  reimbursement?: boolean;
   busy: boolean;
   paying: boolean;
   /** The cash amount being typed, or null when the credit list shows. */
@@ -351,6 +505,15 @@ function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write 
     retry: false,
   });
   const cashAmount = cash === null ? NaN : typedAmount(cash);
+  const [confirmingNo, setConfirmingNo] = useState(false);
+  // Part 12: how much of the chosen credit paid this back; a salary credit carries only part of it.
+  const [payBack, setPayBack] = useState(() => amountText(part.left));
+  const payBackAmount = typedAmount(payBack);
+  const payBackOk = !Number.isNaN(payBackAmount) && payBackAmount > 0;
+  const creditPayment = (creditId: string) => (reimbursement && payBackAmount !== part.left
+    ? { creditId, amount: payBackAmount } : { creditId });
+  // Each time: what is left now, not what was typed for an earlier payment.
+  const markPaid = () => { setPayBack(amountText(part.left)); onPay(); };
   return (
     <div className="pl-2 space-y-1">
       {part.payments.map((p) => {
@@ -376,17 +539,39 @@ function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write 
       )}
       {part.letGo ? (
         <button type="button" disabled={busy} className={link} onClick={() => write(() => peopleApi.undoLetPartGo(part.partId))}>
-          Undo let go
+          {reimbursement ? 'Undo not reimbursed' : 'Undo let go'}
         </button>
+      ) : confirmingNo ? (
+        <div role="alertdialog" aria-label="Not reimbursed?" className="rounded-lg border border-border p-2 space-y-1">
+          <p className="text-xs text-ink">{`${exactRupees(part.left)} goes back into your spending, in this bill's own category.`}</p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={busy} onClick={() => { setConfirmingNo(false); write(() => peopleApi.letPartGo(part.partId)); }}>
+              Yes, not reimbursed
+            </Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmingNo(false)}>Cancel</Button>
+          </div>
+        </div>
       ) : part.left > 0 && !paying && (
         <div className="flex gap-3">
-          <button type="button" disabled={busy} className={link} onClick={onPay}>Mark paid</button>
-          <button type="button" disabled={busy} className={link} onClick={() => write(() => peopleApi.letPartGo(part.partId))}>Let go</button>
+          <button type="button" disabled={busy} className={link} onClick={markPaid}>Mark paid</button>
+          {reimbursement ? (
+            <button type="button" disabled={busy} className={link} onClick={() => setConfirmingNo(true)}>Not reimbursed</button>
+          ) : (
+            <button type="button" disabled={busy} className={link} onClick={() => write(() => peopleApi.letPartGo(part.partId))}>Let go</button>
+          )}
         </div>
       )}
       {paying && cash === null && (
         <div className="rounded-lg border border-border bg-surface p-2 space-y-1">
-          <p className="text-2xs text-muted">{`Which money paid ${part.label}'s part?`}</p>
+          <p className="text-2xs text-muted">{reimbursement ? 'Which money paid this back?' : `Which money paid ${part.label}'s part?`}</p>
+          {reimbursement && (
+            <label className="flex items-center gap-2 text-xs text-muted">
+              Amount paid back
+              <input aria-label="Amount paid back" inputMode="decimal" value={payBack} disabled={busy}
+                onChange={(e) => setPayBack(e.target.value)}
+                className="w-28 rounded-md border border-border bg-card px-2 py-1 text-right text-base text-ink" />
+            </label>
+          )}
           {creditsQ.isLoading ? (
             <p className="text-xs text-muted">Loading…</p>
           ) : creditsQ.isError && !creditsQ.data ? (
@@ -397,8 +582,8 @@ function PartActions({ part, busy, paying, cash, onPay, onCash, onCancel, write 
             <ul>
               {(creditsQ.data ?? []).map((c) => (
                 <li key={c.creditId}>
-                  <button type="button" disabled={busy}
-                    onClick={() => write(() => peopleApi.payPart(part.partId, { creditId: c.creditId }))}
+                  <button type="button" disabled={busy || (reimbursement && !payBackOk)}
+                    onClick={() => write(() => peopleApi.payPart(part.partId, creditPayment(c.creditId)))}
                     className="w-full text-left text-xs py-1 text-ink hover:bg-card disabled:opacity-50">
                     {`${c.label} · ${dayMonth(c.date)} · ${exactRupees(c.remaining)}`}
                     {c.suggested && <>{' '}<span className="ml-1 font-medium text-primary">Suggested</span></>}
