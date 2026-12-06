@@ -252,7 +252,7 @@ public class BillSplitService {
         java.time.LocalDate due = reimburse ? null : req.dueDate();
         if (setDue && due != null) {
             java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
-            PeopleService.checkDueDate(due, bill.getTxnDate(), java.time.LocalDate.now(zone));
+            PeopleService.checkDueDate(due, bill.getTxnDate(), java.time.LocalDate.now(zone), true);
         }
 
         boolean edited = split != null;
@@ -474,7 +474,7 @@ public class BillSplitService {
         if (split.isReimburse()) throw new ApiException(ErrorCode.PEOPLE_DUE_NOT_A_LOAN);
         Transaction bill = people.owned(userId, split.getBillTxnId());
         java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
-        PeopleService.checkDueDate(due, bill.getTxnDate(), java.time.LocalDate.now(zone));
+        PeopleService.checkDueDate(due, bill.getTxnDate(), java.time.LocalDate.now(zone), true);
         if (!java.util.Objects.equals(due, part.getDueDate())) {
             part.setDueDate(due);
             parts.save(part);

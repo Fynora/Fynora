@@ -213,8 +213,14 @@ class LoanDueDateIT extends AbstractIntegrationTest {
 
     @Test
     void aSplitDueDateBeforeTheBillIsRefused() {
+        // A split's parts are dated by the bill, and the message says so: "the loan" read wrongly on the Split screen.
         assertThatThrownBy(() -> splitDinner(today.minusDays(4), true))
-                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_DUE_BEFORE_LOAN));
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_DUE_BEFORE_LOAN))
+                .hasMessage("A due date can't be before the bill.");
+        PeopleDtos.SplitDto s = splitDinner(today.plusDays(4), true);
+        assertThatThrownBy(() -> splits.setPartDueDate(userId, s.parts().get(0).partId(), today.minusDays(4)))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_DUE_BEFORE_LOAN))
+                .hasMessage("A due date can't be before the bill.");
     }
 
     @Test

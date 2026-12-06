@@ -512,8 +512,16 @@ public class PeopleService {
 
     /** Refuses a due date before the loan's day or more than {@link #DUE_MAX_YEARS} years after today. */
     static void checkDueDate(LocalDate due, LocalDate loanDay, LocalDate today) {
+        checkDueDate(due, loanDay, today, false);
+    }
+
+    /** {@code bill}: a split bill's part, which is dated by the bill, and the refusal says so. */
+    static void checkDueDate(LocalDate due, LocalDate loanDay, LocalDate today, boolean bill) {
         if (due == null) return;
-        if (loanDay != null && due.isBefore(loanDay)) throw new ApiException(ErrorCode.PEOPLE_DUE_BEFORE_LOAN);
+        if (loanDay != null && due.isBefore(loanDay)) {
+            throw bill ? new ApiException(ErrorCode.PEOPLE_DUE_BEFORE_LOAN, "A due date can't be before the bill.")
+                    : new ApiException(ErrorCode.PEOPLE_DUE_BEFORE_LOAN);
+        }
         if (due.isAfter(today.plusYears(DUE_MAX_YEARS))) throw new ApiException(ErrorCode.PEOPLE_DUE_TOO_FAR);
     }
 
