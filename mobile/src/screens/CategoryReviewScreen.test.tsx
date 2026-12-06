@@ -190,6 +190,20 @@ describe('Quick sort first', () => {
     expect(await screen.findByText('See all 6 waiting payments')).toBeTruthy();
   });
 
+  // The server's one-by-one list leaves out rows already in a merchant group, but NOT rows in a
+  // group by who you paid, so the same payment can arrive in both lists. Count each payment once:
+  // two one-offs plus the person's two payments, which are also among the one-offs, is 4.
+  it('counts a payment once when it is both a one-off and in a group by who you paid', async () => {
+    mockQuickSortQuestions = 3;
+    transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup()]);
+    transactions.needsReview.mockResolvedValue([
+      txn({ id: 't-1' }), txn({ id: 't-2' }), txn({ id: 't-21' }), txn({ id: 't-22' }),
+    ]);
+    renderScreen();
+    expect(await screen.findByText('See all 4 waiting payments')).toBeTruthy();
+    expect(screen.queryByText('See all 6 waiting payments')).toBeNull();
+  });
+
   it('names a single waiting payment in the singular', async () => {
     mockQuickSortQuestions = 1;
     transactions.needsReview.mockResolvedValue([txn()]);

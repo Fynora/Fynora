@@ -89,9 +89,10 @@ export function CategoryReviewScreen() {
     queryKey: ['needs-review-groups'],
     queryFn: () => transactionsApi.needsReviewGroups(),
   });
-  // Phase 4. Disjoint from BOTH queries above -- a merchant-matched row never reaches this
-  // grouping (TransactionGroupingService's own doc), so all three partition the backlog rather
-  // than double-surfacing a row.
+  // Phase 4. Disjoint from the merchant groups above -- a merchant-matched row never reaches this
+  // grouping (TransactionGroupingService's own doc). NOT disjoint from the one-by-one list: the
+  // server removes merchant-grouped rows from that list, not these, so count by id (see
+  // waitingPayments).
   const counterpartyQ = useQuery({
     queryKey: ['needs-review-by-counterparty'],
     queryFn: () => transactionsApi.needsReviewByCounterparty(),
@@ -244,10 +245,14 @@ export function CategoryReviewScreen() {
   const empty = singlesQ.isSuccess && groupsQ.isSuccess && counterpartyQ.isSuccess
     && singles.length === 0 && groups.length === 0 && counterpartyGroups.length === 0;
 
-  // Payments still waiting across the three lists, for the link that opens them.
-  const waitingPayments = singles.length
-    + groups.reduce((n, g) => n + g.transactionIds.length, 0)
-    + counterpartyGroups.reduce((n, g) => n + g.transactionIds.length, 0);
+  // Payments still waiting across the three lists, for the link that opens them. Counted by id,
+  // not summed: the server takes merchant-grouped rows out of the one-by-one list but not rows in
+  // a group by who you paid (TransactionService.needsReview), so one payment can be in both.
+  const waitingPayments = new Set([
+    ...singles.map((t) => t.id),
+    ...groups.flatMap((g) => g.transactionIds),
+    ...counterpartyGroups.flatMap((g) => g.transactionIds),
+  ]).size;
 
   function toggleGroup(key: string) {
     setOpenGroups((prev) => {

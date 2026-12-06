@@ -301,9 +301,9 @@ export const transactionsApi = {
   // anything it returns here from that list, so the two are rendered together, not as alternatives.
   needsReviewGroups: () =>
     api.get<MerchantGroup[]>('/transactions/groups/needs-review').then((r) => r.data),
-  // Phase 4. Disjoint from BOTH needsReview() and needsReviewGroups() above -- a merchant-matched
-  // row never reaches this grouping (TransactionGroupingService's own doc), so the three partition
-  // the backlog rather than double-surfacing a row under two different headers.
+  // Phase 4. Disjoint from needsReviewGroups() above -- a merchant-matched row never reaches this
+  // grouping (TransactionGroupingService's own doc). NOT disjoint from needsReview(): the server
+  // removes only merchant-grouped rows from that list, so a row here can also be there.
   needsReviewByCounterparty: () =>
     api.get<CounterpartyGroup[]>('/transactions/groups/needs-review/by-counterparty').then((r) => r.data),
   create: (body: CreateTransactionPayload) => api.post<Transaction>('/transactions', body).then((r) => r.data),
