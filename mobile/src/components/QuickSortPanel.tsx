@@ -6,9 +6,10 @@ import { CategoryPickerModal } from './CategoryPickerModal';
 import { QuickSortPattern } from './QuickSortPattern';
 import { patternLine, payeeKeyOf } from '../lib/payeePattern';
 import { usePersonLabel } from '../lib/personLabel';
-import { payoffLine } from '../lib/quickSortPayoff';
+import { payoffLine, tagPayoffLine } from '../lib/quickSortPayoff';
+import { relationshipLabel, type Relationship } from '../lib/relationships';
 import { ProgressBar } from './dashboard/ProgressBar';
-import { transactionsApi } from '../api/endpoints';
+import { peopleApi, transactionsApi } from '../api/endpoints';
 import { fmtCurrency, fmtDate } from '../lib/format';
 import { hapticError, hapticSuccess } from '../lib/haptics';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
@@ -19,6 +20,7 @@ import {
 import { spacing, useTheme } from '../theme';
 import type { CounterpartyWho, QuickSortBatch, QuickSortKind, QuickSortQuestion } from '../types';
 import { WhoStep } from './WhoStep';
+import { QuickSortTagLine } from './QuickSortTagLine';
 
 /** The question once "Who is this?" is answered -- the web's WHO_PROMPT. */
 const WHO_PROMPT: Record<CounterpartyWho, string> = {
@@ -84,6 +86,10 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   const [loadedAt, setLoadedAt] = useState(0);
   // "Who is this?" for the current question: undefined until picked, null for Not sure.
   const [who, setWho] = useState<CounterpartyWho | null | undefined>(undefined);
+  // "Who is X to you?" (people relationships spec §6): the questions whose person was tagged here, so
+  // the line is not offered twice, and the Undo for the last tag that filed anything.
+  const [taggedIds, setTaggedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [tagUndo, setTagUndo] = useState<{ personKey: string; undoId: string; relationship: Relationship } | null>(null);
 
   function load(skip: number, first: boolean) {
     // From when it was asked, not answered: a rename in between is newer than these names.
@@ -179,10 +185,64 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     return q.kind === 'GUESS' ? `Fynora thinks: ${q.currentCategory}` : PROMPT[q.kind];
   }
 
+  /** The line shows for a person the server says can be tagged; after "Who is this?", only once Person is picked. */
+  function canTag(q: QuickSortQuestion): boolean {
+    return q.canTag === true && !taggedIds.has(q.id) && (!q.askWho || who === 'PERSON');
+  }
+
+  async function tag(q: QuickSortQuestion, relationship: Relationship) {
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await transactionsApi.quickSortTag(q.anchorTransactionId, relationship,
+        dashboard ? 'DASHBOARD' : undefined, ...(q.askWho ? [who ?? null] as const : [] as const));
+      hapticSuccess();
+      const line = (payee: string) => tagPayoffLine(result, relationshipLabel(relationship), payee, fmtCurrency);
+      setSaved({ question: q, line });
+      setTaggedIds((ids) => new Set(ids).add(q.id));
+      setTagUndo(result.undoId && result.personKey
+        ? { personKey: result.personKey, undoId: result.undoId, relationship } : null);
+      if (result.answered) {
+        setAnsweredInBatch((n) => n + q.total);
+        setIndex((i) => i + 1);
+        setWho(undefined);
+      }
+      AccessibilityInfo.announceForAccessibility(line(q.payee));
+      invalidateFinancialData(queryClient);
+    } catch {
+      hapticError();
+      setError("Couldn't save that answer — please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function undoTag() {
+    if (!tagUndo || !saved) return;
+    const question = saved.question;
+    setSaving(true);
+    setError(null);
+    try {
+      const { restored } = await peopleApi.undoRelationship({ ...tagUndo, previousRelationship: null });
+      hapticSuccess();
+      const text = restored > 0 ? 'Undone.' : 'Nothing to undo: who they are was changed since.';
+      setSaved({ question, line: () => text });
+      setTagUndo(null);
+      AccessibilityInfo.announceForAccessibility(text);
+      invalidateFinancialData(queryClient);
+    } catch {
+      hapticError();
+      setError("Couldn't undo that — please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function answer(q: QuickSortQuestion, category: string) {
     setSaving(true);
     setError(null);
     setSaved(null);
+    setTagUndo(null);
     // Sent only for a question that asked who, so a question without the step answers exactly as before.
     const whoArg = q.askWho ? [who ?? null] as const : [] as const;
     try {
@@ -209,6 +269,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   }
 
   function skip() {
+    setTagUndo(null);
     setSkipped((n) => n + 1);
     setIndex((i) => i + 1);
     setWho(undefined);
@@ -266,6 +327,23 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     </Pressable>
   );
 
+  /** What the last answer or tag did; after a tag that filed payments, with its Undo. */
+  const payoff = (text: string) => (
+    <View style={styles.savedRow}>
+      <Text style={[styles.saved, styles.grow, { color: c.successInk }]} testID="quick-sort-payoff">{text}</Text>
+      {tagUndo ? (
+        <Pressable onPress={() => void undoTag()} disabled={saving} accessibilityRole="button"
+          style={[styles.undo, saving && styles.dimmed]}>
+          <Text style={[styles.skipText, { color: c.primary }]}>Undo</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
+  const tagLine = (q: QuickSortQuestion) => canTag(q)
+    ? <QuickSortTagLine payee={q.payee} disabled={saving} onPick={(t) => void tag(q, t)} />
+    : null;
+
   function notNow() {
     void safeStorage.setItem(DASHBOARD_QUICK_SORT_KEY, notNowValue(accountEmail, new Date()));
     setHidden(true);
@@ -287,9 +365,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
             </Text>
           ) : undefined}
         />
-        {lastSaved ? (
-          <Text style={[styles.saved, { color: c.successInk }]} testID="quick-sort-payoff">{lastSaved}</Text>
-        ) : null}
+        {lastSaved ? payoff(lastSaved) : null}
         {current ? (
           <View>
             <Text style={[styles.payee, { color: c.ink }]}>{current.payee}</Text>
@@ -311,6 +387,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
                 .map((a) => chip(a, () => void answer(current, a)))}
               {chip(current.kind === 'GUESS' ? 'Change' : 'More…', () => setPickerOpen(true))}
             </View>
+            {tagLine(current)}
             <View style={styles.dashboardActions}>
               <Pressable onPress={skip} disabled={saving} accessibilityRole="button" style={[styles.skip, saving && styles.dimmed]}>
                 <Text style={[styles.skipText, { color: c.mutedInk }]}>Skip</Text>
@@ -362,9 +439,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
         You've sorted {sortedPct}% of your waiting money
       </Text>
 
-      {lastSaved ? (
-        <Text style={[styles.saved, { color: c.successInk }]} testID="quick-sort-payoff">{lastSaved}</Text>
-      ) : null}
+      {lastSaved ? payoff(lastSaved) : null}
 
       {allSorted ? (
         <Text style={[styles.body, { color: c.ink }]}>All sorted. You can change any category later from the Ledger.</Text>
@@ -392,6 +467,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
               .map((a) => chip(a, () => void answer(current, a)))}
             {chip(current.kind === 'GUESS' ? 'Change' : 'More…', () => setPickerOpen(true))}
           </View>
+          {tagLine(current)}
           {/* Apart from the answers: Skip saves nothing, and as a chip among them it read as one. */}
           <Pressable onPress={skip} disabled={saving} accessibilityRole="button" style={[styles.skip, saving && styles.dimmed]}>
             <Text style={[styles.skipText, { color: c.mutedInk }]}>Skip for now</Text>
@@ -440,6 +516,10 @@ const styles = StyleSheet.create({
   progress: { fontSize: 12, marginTop: 6, marginBottom: spacing.sm },
   counter: { fontSize: 12, fontWeight: '600' },
   saved: { fontSize: 12, fontWeight: '600', marginBottom: spacing.sm },
+  savedRow: { flexDirection: 'row', alignItems: 'center', columnGap: spacing.sm },
+  grow: { flex: 1 },
+  // 44pt tall, like Skip: the smallest comfortable touch target.
+  undo: { minHeight: 44, justifyContent: 'center', marginBottom: spacing.sm },
   payee: { fontSize: 16, fontWeight: '700' },
   meta: { fontSize: 12, marginTop: 2 },
   badge: {
