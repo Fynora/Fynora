@@ -175,6 +175,9 @@ public final class PeopleSuggestions {
             if (ChronoUnit.DAYS.between(c.getTxnDate(), in.today()) > ASK_WITHIN_DAYS) continue;
             // The user already said what this money is: a kind on the payment, or on its sender.
             if (c.getInflowKindId() != null || in.kindSenderKeys().contains(c.getCounterpartyKey())) continue;
+            // Money that paid only office reimbursements (Part 12) is the employer's: the employer is no one who
+            // owes the user or lent to them, so its rest is never a "they owed you, or borrowed?" question.
+            if (in.ledger().incomeTakenByCredit().containsKey(c.getId())) continue;
             // D. the part of a credit left over after the bills it is linked to: they owed you, or borrowed?
             if (sharedCredits.contains(c.getId()) && !entryTxns.contains(c.getId())
                     && CounterpartyIdentity.identifiesOnePayee(c.getCounterpartyKey())) {

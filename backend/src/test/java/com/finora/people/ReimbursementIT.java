@@ -160,6 +160,21 @@ class ReimbursementIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPayoutFromSomeonesOwnUpiIdOpensNoQuestionAboutTheRest() {
+        // The office paid 3,000 from a personal UPI id and 2,400 of it was the taxi. The rest is not a
+        // "they owed you, or borrowed?" question: the employer is no one who owes you (Sid, 2026-12-05).
+        Transaction lump = txn(Transaction.Type.INCOME, 3000, "vpa:acme.owner", CounterpartyType.PERSON, null, month.atDay(20));
+        lump.setSource(Transaction.Source.CSV_IMPORT);
+        transactionRepository.save(lump);
+        UUID partId = markReimbursable().parts().get(0).partId();
+
+        splits.pay(userId, partId, new PeopleDtos.PartPaymentRequest(lump.getId(), null));
+
+        assertThat(people.suggestions(userId, PeopleSuggestions.ASKED_FOR).items())
+                .noneMatch(i -> lump.getId().equals(i.txnId()));
+    }
+
+    @Test
     void notReimbursedPutsItBackIntoSpending() {
         BigDecimal before = spent();
         UUID partId = markReimbursable().parts().get(0).partId();
