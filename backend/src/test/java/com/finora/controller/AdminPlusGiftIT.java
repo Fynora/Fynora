@@ -159,6 +159,42 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
         assertThat(audit).hasSize(1);
         assertThat(audit.get(0).get("entity_id")).isEqualTo(gift.getId());
         assertThat((String) audit.get(0).get("metadata")).contains(admin.getId().toString()).contains("\"months\": 3");
+
+        // The customer's phone is told, once, with the gift's own length and end date.
+        List<Map<String, Object>> pushes = giftPushes(target);
+        assertThat(pushes).hasSize(1);
+        assertThat(pushes.get(0).get("channel")).isEqualTo("PUSH");
+        assertThat(pushes.get(0).get("category")).isEqualTo("FINANCIAL");
+        assertThat(pushes.get(0).get("notification_key")).isEqualTo("PLUS_GIFT_GRANTED_" + gift.getId() + ":PUSH");
+        assertThat(pushes.get(0).get("title")).isEqualTo("You have Fynora Plus");
+        assertThat(pushes.get(0).get("message")).isEqualTo("A gift from Fynora: 3 months of Plus, free until "
+                + ReferralGrantSweepService.EXPIRY_DATE_FORMAT.format(gift.getExpiresAt())
+                + ". Nothing to pay and nothing to cancel.");
+    }
+
+    private List<Map<String, Object>> giftPushes(User target) {
+        return jdbc.queryForList("select channel, category, notification_key, title, message from notifications"
+                + " where user_id = ? and type = 'PLUS_GIFT_GRANTED'", target.getId());
+    }
+
+    @Test
+    void oneMonthGift_pushSaysOneMonth() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        assertThat(grant(admin, target, 1).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat((String) giftPushes(target).get(0).get("message")).startsWith("A gift from Fynora: 1 month of Plus, free until ");
+    }
+
+    @Test
+    void customerWhoTurnedOffMoneyPushes_getsTheGiftButNoPush() {
+        User admin = createUser("ADMIN");
+        User target = customer();
+        jdbc.update("insert into notification_preferences (id, user_id, category, channel, enabled)"
+                + " values (?, ?, 'FINANCIAL', 'PUSH', false)", UUID.randomUUID(), target.getId());
+
+        assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE)).isPresent();
+        assertThat(giftPushes(target)).isEmpty();
     }
 
     @Test
@@ -170,6 +206,8 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(again.getBody()).contains("already has a gift of Plus running");
         assertThat(grantRepository.findByUserIdOrderByCreatedAtDesc(target.getId())).hasSize(1);
+        // A refused gift tells the customer nothing.
+        assertThat(giftPushes(target)).hasSize(1);
     }
 
     @Test
@@ -252,6 +290,10 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
 
         assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(grantRepository.findById(old.getId()).orElseThrow().getStatus()).isEqualTo(ReferralGrant.STATUS_EXPIRED);
+        // Each gift is told on its own: the new one gets its own push, not swallowed as a duplicate.
+        ReferralGrant current = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+        assertThat(giftPushes(target)).extracting(row -> row.get("notification_key")).containsExactlyInAnyOrder(
+                "PLUS_GIFT_GRANTED_" + old.getId() + ":PUSH", "PLUS_GIFT_GRANTED_" + current.getId() + ":PUSH");
     }
 
     @Test
