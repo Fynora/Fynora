@@ -1307,6 +1307,15 @@ jobs:
         working-directory: mobile
         run: npm ci
 
+      # Native packages on the versions the installed Expo SDK was tested with. Dependabot's patch
+      # bumps moved Reanimated, worklets and svg past them, and expo / expo-file-system fell behind,
+      # between the 1.2.2 and 1.2.3 store builds with nothing failing (2026-12-06). Jest never builds
+      # the native app, so only this catches it before a store build. A package kept off Expo's
+      # version on purpose goes in "expo.install.exclude" in mobile/package.json, with its reason.
+      - name: Expo SDK package versions
+        working-directory: mobile
+        run: npx expo install --check
+
       # Mobile had no lint script at all until now -- `npx expo lint` set up eslint-config-expo
       # (see mobile/eslint.config.js for which of its rules are turned off and why). It caught a
       # dead ActivityIndicator import in ImportScreen.tsx on its first run.
