@@ -44,6 +44,10 @@ public class SplitPart {
     @Column(name = "let_go_page_closed", precision = 15, scale = 2)
     private BigDecimal letGoPageClosed;
 
+    /** Part 13 (V361): when this person said they would pay their part; null with none. */
+    @Column(name = "due_date")
+    private java.time.LocalDate dueDate;
+
     protected SplitPart() {}
 
     public SplitPart(UUID splitId, UUID userId, String personKey, int position, BigDecimal amount, Integer parts) {
@@ -69,4 +73,6 @@ public class SplitPart {
     public void setLetGoAt(Instant letGoAt) { this.letGoAt = letGoAt; }
     public BigDecimal getLetGoPageClosed() { return letGoPageClosed; }
     public void setLetGoPageClosed(BigDecimal letGoPageClosed) { this.letGoPageClosed = letGoPageClosed; }
+    public java.time.LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(java.time.LocalDate dueDate) { this.dueDate = dueDate; }
 }

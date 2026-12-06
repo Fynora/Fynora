@@ -526,6 +526,24 @@ class PeopleLedgerTest {
         assertThat(owed(l)).isEqualByComparingTo("1200");
     }
 
+    /** Part 13: a loan partly paid back keeps its due date and its entry on what is still open of it. */
+    @Test
+    void partlyPaidLoanKeepsItsDueDate() {
+        Transaction dinner = toFriend(1000, d(11, 2));
+        Transaction back = fromFriend(300, d(11, 12));
+        LoanEntry lent = entry(dinner, LoanEntry.Direction.LENT, 1000);
+        UUID id = UUID.randomUUID();
+        ReflectionTestUtils.setField(lent, "id", id);
+        lent.setDueDate(d(12, 5));
+        PeopleLedger l = build(List.of(), List.of(), List.of(lent, entry(back, LoanEntry.Direction.PAID_BACK, 300)), Set.of());
+        List<PeopleLedger.OpenItem> open = l.openItems(FRIEND);
+        assertThat(open).hasSize(1);
+        assertThat(open.get(0).left()).isEqualByComparingTo("700");
+        assertThat(open.get(0).dueDate()).isEqualTo(d(12, 5));
+        assertThat(open.get(0).entryId()).isEqualTo(id);
+        assertThat(open.get(0).partId()).isNull();
+    }
+
     /** Only what is open since the balance was last zero: a loan paid back in full is gone. */
     @Test
     void openItemsStartWhereTheBalanceWasLastZero() {

@@ -73,6 +73,11 @@ public class LoanEntry {
     @Column(name = "cash_from_user", nullable = false)
     private boolean cashFromUser;
 
+    /** Part 13 (V361): when they said they would pay (LENT) or the user said they would (BORROWED); null
+     *  with none. The settle question waits for the day after it instead of the fixed 60 days. */
+    @Column(name = "due_date")
+    private java.time.LocalDate dueDate;
+
     protected LoanEntry() {}
 
     public LoanEntry(UUID userId, String personKey, UUID txnId, Direction direction, BigDecimal amount) {
@@ -113,4 +118,6 @@ public class LoanEntry {
     public UUID getLetGoCategoryId() { return letGoCategoryId; }
     public boolean isCashFromUser() { return cashFromUser; }
     public void setCashFromUser(boolean cashFromUser) { this.cashFromUser = cashFromUser; }
+    public java.time.LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(java.time.LocalDate dueDate) { this.dueDate = dueDate; }
 }

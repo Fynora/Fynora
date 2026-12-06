@@ -84,7 +84,7 @@ public class PeopleLedgerService {
         for (com.finora.entity.SplitPart p : splitParts.findByUserId(userId)) {
             parts.computeIfAbsent(p.getSplitId(), k -> new java.util.ArrayList<>()).add(new PeopleLedger.PartView(p.getId(),
                     p.getPersonKey(), p.getPosition(), p.getAmount(), p.getLetGoAt() != null, pays.getOrDefault(p.getId(), List.of()),
-                    p.getLetGoPageClosed() == null ? java.math.BigDecimal.ZERO : p.getLetGoPageClosed()));
+                    p.getLetGoPageClosed() == null ? java.math.BigDecimal.ZERO : p.getLetGoPageClosed(), p.getDueDate()));
         }
         return splits.stream().map(s -> new PeopleLedger.SplitView(s.getId(), s.getBillTxnId(), parts.getOrDefault(s.getId(), List.of()),
                 s.isReimburse()))

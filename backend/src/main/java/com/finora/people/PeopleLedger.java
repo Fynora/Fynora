@@ -58,9 +58,13 @@ public final class PeopleLedger {
     /** One person's part: {@code amount} as saved; {@code letGo}: the unpaid rest goes back to the user.
      *  {@code letGoPageClosed}: what the person's page had closed of it when it was let go, which stays counted. */
     public record PartView(UUID partId, String personKey, int position, BigDecimal amount, boolean letGo, List<PayView> payments,
-                           BigDecimal letGoPageClosed) {
+                           BigDecimal letGoPageClosed, LocalDate dueDate) {
         public PartView(UUID partId, String personKey, int position, BigDecimal amount, boolean letGo, List<PayView> payments) {
-            this(partId, personKey, position, amount, letGo, payments, BigDecimal.ZERO);
+            this(partId, personKey, position, amount, letGo, payments, BigDecimal.ZERO, null);
+        }
+        public PartView(UUID partId, String personKey, int position, BigDecimal amount, boolean letGo, List<PayView> payments,
+                        BigDecimal letGoPageClosed) {
+            this(partId, personKey, position, amount, letGo, payments, letGoPageClosed, null);
         }
     }
 
@@ -92,8 +96,15 @@ public final class PeopleLedger {
      *  {@code left}: how much of it is still open, always positive; {@code original}: the whole
      *  movement, as the balance counted it. {@code txnId}: its payment, null for one with none.
      *  {@code kind}: the loan entry's direction that made it (PAID_BACK for the repayment rule). Money
-     *  back closes the oldest first, so the items' {@code left} add up to the balance. */
-    public record OpenItem(LocalDate date, BigDecimal left, BigDecimal original, UUID txnId, String kind) {}
+     *  back closes the oldest first, so the items' {@code left} add up to the balance.
+     *  {@code dueDate} (Part 13): when the loan entry or split part that made it is due; null with none.
+     *  {@code entryId} / {@code partId}: that entry or part; null for what neither made. */
+    public record OpenItem(LocalDate date, BigDecimal left, BigDecimal original, UUID txnId, String kind,
+                           LocalDate dueDate, UUID entryId, UUID partId) {
+        public OpenItem(LocalDate date, BigDecimal left, BigDecimal original, UUID txnId, String kind) {
+            this(date, left, original, txnId, kind, null, null, null);
+        }
+    }
 
     private static final FlowClassifier.FlowDecision SHARE = new FlowClassifier.FlowDecision(
             FlowClassifier.FlowClass.ADJUSTMENT, FlowClassifier.FlowReason.SHARE_OF_BILL);
@@ -343,7 +354,7 @@ public final class PeopleLedger {
                     continue;
                 }
                 Event opened = new Event(joins.mainOf(part.personKey()), bill.getTxnDate(), counted, Cap.NONE, false, bill.getId(),
-                        LoanEntry.Direction.LENT.name());
+                        LoanEntry.Direction.LENT.name(), null, part.partId(), part.dueDate());
                 splitEvents.add(opened);
                 partEvents.put(part.partId(), opened);
             }
@@ -426,8 +437,10 @@ public final class PeopleLedger {
             // The user paying them in cash closes what the user owes: the other way from their paying.
             BigDecimal signed = e.getDirection() == LoanEntry.Direction.CASH_SETTLED && e.isCashFromUser()
                     ? amount : signed(e.getDirection(), amount);
+            boolean takesDue = e.getDirection() == LoanEntry.Direction.LENT || e.getDirection() == LoanEntry.Direction.BORROWED;
             events.add(new Event(joins.mainOf(e.getPersonKey()), when, signed, cap,
-                    e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId(), e.getDirection().name()));
+                    e.getDirection() == LoanEntry.Direction.LET_GO, t == null ? null : t.getId(), e.getDirection().name(),
+                    e.getId(), null, takesDue ? e.getDueDate() : null));
         }
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : live.get(e.getTxnId());
@@ -536,7 +549,14 @@ public final class PeopleLedger {
 
     /** One movement of a person's balance. {@code letGo}: a let-go entry, on lent payment {@code txnId}
      *  (null for the part no lent payment carries). {@code kind}: the direction that made it. */
-    private record Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind) {}
+    /** {@code entryId} / {@code partId}: the loan entry or split part that made it; {@code dueDate} (Part 13):
+     *  when that LENT or BORROWED entry, or part, is due. */
+    private record Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind,
+                         UUID entryId, UUID partId, LocalDate dueDate) {
+        Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind) {
+            this(personKey, date, amount, cap, letGo, txnId, kind, null, null, null);
+        }
+    }
 
     private static BigDecimal signed(LoanEntry.Direction direction, BigDecimal a) {
         return switch (direction) {
@@ -612,7 +632,8 @@ public final class PeopleLedger {
                 LocalDate since = open.isEmpty() ? null : (LocalDate) open.peekFirst()[0];
                 out.put(person, new Balance(person, total, since));
                 openItems.put(person, open.stream().map(o -> new OpenItem((LocalDate) o[0], ((BigDecimal) o[1]).abs(),
-                        ((BigDecimal) o[3]).abs(), ((Event) o[2]).txnId(), ((Event) o[2]).kind())).toList());
+                        ((BigDecimal) o[3]).abs(), ((Event) o[2]).txnId(), ((Event) o[2]).kind(), ((Event) o[2]).dueDate(),
+                        ((Event) o[2]).entryId(), ((Event) o[2]).partId())).toList());
             }
         });
         return Map.copyOf(out);

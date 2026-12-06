@@ -391,6 +391,103 @@ class PeopleSuggestionsTest {
                 .noneSatisfy(i -> assertThat(i.label()).isEqualTo("Kiran"));
     }
 
+    // ---- Part 13: due dates ----
+
+    private LoanEntry lentDue(int daysAgo, LocalDate due) {
+        Transaction lent = debit(2000, TODAY.minusDays(daysAgo), "vpa:friend.k", null);
+        LoanEntry e = entry(lent, LoanEntry.Direction.LENT);
+        e.setDueDate(due);
+        return e;
+    }
+
+    private List<PeopleSuggestions.Suggestion> settles() {
+        return build().items().stream().filter(i -> i.kind().startsWith("SETTLE")).toList();
+    }
+
+    /** Asked the day after the due date, not on it, with the date on the question and in its ack. */
+    @Test
+    void settleAskedTheDayAfterTheDueDate() {
+        LoanEntry e = lentDue(10, TODAY);
+        assertThat(settles()).isEmpty();
+        e.setDueDate(TODAY.minusDays(1));
+        PeopleSuggestions.Suggestion s = settles().get(0);
+        assertThat(s.kind()).isEqualTo("SETTLE");
+        assertThat(s.dueDate()).isEqualTo(TODAY.minusDays(1));
+        assertThat(s.ackKey()).isEqualTo("vpa:friend.k|" + e.getId() + "|due:" + TODAY.minusDays(1));
+    }
+
+    /** A due date still ahead holds the question back, even past 60 days. */
+    @Test
+    void aDueDateAheadHoldsTheQuestionBack() {
+        lentDue(90, TODAY.plusDays(10));
+        assertThat(settles()).isEmpty();
+    }
+
+    /** One loan due far ahead does not hold back another, undated and 61 days old. */
+    @Test
+    void undatedOldLoanStillAsksBesideAFarDueDate() {
+        lentDue(5, TODAY.plusDays(100));
+        LoanEntry old = lentDue(61, null);
+        ReflectionTestUtils.setField(old, "createdAt", Instant.now().minusSeconds(60));
+        PeopleSuggestions.Suggestion s = settles().get(0);
+        assertThat(s.dueDate()).isNull();
+        assertThat(s.ackKey()).doesNotContain("|due:");
+    }
+
+    /** Clearing the date puts the loan back on the 60 days. */
+    @Test
+    void clearedDueDateFallsBackToSixtyDays() {
+        LoanEntry e = lentDue(61, TODAY.plusDays(30));
+        assertThat(settles()).isEmpty();
+        e.setDueDate(null);
+        assertThat(settles()).hasSize(1);
+        assertThat(settles().get(0).ackKey()).isEqualTo("vpa:friend.k|" + e.getId());
+    }
+
+    /** "Keep waiting" before a due date was set stays answered while none has passed; a passed one asks again. */
+    @Test
+    void aPassedDueDateAsksAgainAfterKeepWaiting() {
+        LoanEntry e = lentDue(70, null);
+        acks.add("SETTLE|vpa:friend.k|" + e.getId());
+        assertThat(settles()).isEmpty();
+        e.setDueDate(TODAY.minusDays(2));
+        assertThat(settles()).hasSize(1);
+        acks.add("SETTLE|vpa:friend.k|" + e.getId() + "|due:" + TODAY.minusDays(2));
+        assertThat(settles()).isEmpty();
+        e.setDueDate(TODAY.minusDays(1));
+        assertThat(settles()).hasSize(1);
+    }
+
+    /** What the user borrowed asks "paid them in cash?" on its due date's next day as well. */
+    @Test
+    void borrowedDueDateAsksSettleOwed() {
+        also.add("SETTLE_OWED");
+        Transaction in = credit(3000, TODAY.minusDays(5), "vpa:friend.k", null);
+        LoanEntry e = entry(in, LoanEntry.Direction.BORROWED);
+        e.setDueDate(TODAY.minusDays(1));
+        PeopleSuggestions.Suggestion s = settles().get(0);
+        assertThat(s.kind()).isEqualTo("SETTLE_OWED");
+        assertThat(s.dueDate()).isEqualTo(TODAY.minusDays(1));
+    }
+
+    /** A split part's due date: asked the day after it, and it reaches the person its key is joined to. */
+    @Test
+    void dueDateFollowsJoinedPerson() {
+        joins = com.finora.util.PayeeJoins.of(List.of(new com.finora.entity.PayeeJoin(USER, "vpa:asha.new", "vpa:asha.old", null)));
+        Transaction bill = debit(3000, TODAY.minusDays(10), "vpa:cafe.x", FOOD);
+        UUID partId = UUID.randomUUID();
+        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(new PeopleLedger.PartView(partId,
+                "vpa:asha.new", 0, BigDecimal.valueOf(800), false, List.of(), BigDecimal.ZERO, TODAY.minusDays(1)))));
+        PeopleLedger ledger = PeopleLedger.build(rows, links, rules, entries, splits, repaymentKeys,
+                com.finora.util.UserZone.DEFAULT, joins);
+        PeopleLedger.OpenItem open = ledger.openItems("vpa:asha.old").get(0);
+        assertThat(open.partId()).isEqualTo(partId);
+        assertThat(open.dueDate()).isEqualTo(TODAY.minusDays(1));
+        PeopleSuggestions.Suggestion s = settles().get(0);
+        assertThat(s.personKey()).isEqualTo("vpa:asha.old");
+        assertThat(s.dueDate()).isEqualTo(TODAY.minusDays(1));
+    }
+
     @Test
     void settleSilencedUntilBalanceChanges() {
         Transaction lent = debit(2000, TODAY.minusDays(90), "vpa:friend.k", null);
