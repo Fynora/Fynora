@@ -581,6 +581,8 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, link, on
   const creditPayment = (creditId: string) => (reimbursement && payBackAmount !== part.left
     ? { creditId, amount: payBackAmount } : { creditId });
   const creditsOff = busy || (reimbursement && !payBackOk);
+  // Each time: what is left now, not what was typed for an earlier payment.
+  const markPaid = () => { setPayBack(amountText(part.left)); onPay(); };
   return (
     <View style={styles.partActions}>
       {part.payments.map((p) => {
@@ -626,7 +628,7 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, link, on
         </View>
       ) : part.left > 0 && !paying ? (
         <View style={styles.row}>
-          {link('Mark paid', onPay)}
+          {link('Mark paid', markPaid)}
           {reimbursement
             ? link('Not reimbursed', () => setConfirmingNo(true))
             : link('Let go', () => write(() => peopleApi.letPartGo(part.partId), 'Let go.'))}

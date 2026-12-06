@@ -209,6 +209,20 @@ describe('SplitBillSheet, office reimbursements (Part 12)', () => {
     await waitFor(() => expect(payPart).toHaveBeenCalledWith('p-e', { creditId: 'c-s', amount: 600 }));
   });
 
+  it('offers what is still left, not the amount typed last time, when marking paid again', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    partCredits.mockResolvedValue([credit]);
+    payPart.mockResolvedValue(reimbursable(employer({ paid: 600, left: 400 })));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Mark paid' }));
+    fireEvent.changeText(await screen.findByLabelText('Amount paid back'), '600');
+    fireEvent.press(await screen.findByRole('button', { name: /Qzx Tech · 28 Nov/ }));
+    await waitFor(() => expect(payPart).toHaveBeenCalled());
+    fireEvent.press(await screen.findByRole('button', { name: 'Mark paid' }));
+
+    expect((await screen.findByLabelText('Amount paid back')).props.value).toBe('400');
+  });
+
   it('pays nothing while the amount paid back is not a number above zero', async () => {
     billSplit.mockResolvedValue(reimbursable());
     partCredits.mockResolvedValue([credit]);

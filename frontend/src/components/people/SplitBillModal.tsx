@@ -509,6 +509,8 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, o
   const payBackOk = !Number.isNaN(payBackAmount) && payBackAmount > 0;
   const creditPayment = (creditId: string) => (reimbursement && payBackAmount !== part.left
     ? { creditId, amount: payBackAmount } : { creditId });
+  // Each time: what is left now, not what was typed for an earlier payment.
+  const markPaid = () => { setPayBack(amountText(part.left)); onPay(); };
   return (
     <div className="pl-2 space-y-1">
       {part.payments.map((p) => {
@@ -548,7 +550,7 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, o
         </div>
       ) : part.left > 0 && !paying && (
         <div className="flex gap-3">
-          <button type="button" disabled={busy} className={link} onClick={onPay}>Mark paid</button>
+          <button type="button" disabled={busy} className={link} onClick={markPaid}>Mark paid</button>
           {reimbursement ? (
             <button type="button" disabled={busy} className={link} onClick={() => setConfirmingNo(true)}>Not reimbursed</button>
           ) : (

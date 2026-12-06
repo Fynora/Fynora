@@ -188,6 +188,21 @@ describe('SplitBillModal, office reimbursements (Part 12)', () => {
     expect(payPart).toHaveBeenCalledWith('p-e', { creditId: 'c-s', amount: 600 });
   });
 
+  it('offers what is still left, not the amount typed last time, when marking paid again', async () => {
+    billSplit.mockResolvedValue(reimbursable());
+    partCredits.mockResolvedValue([{ creditId: 'c-s', label: 'Qzx Tech', date: '2026-11-28', remaining: 80000, samePerson: true, suggested: false }]);
+    payPart.mockResolvedValue(reimbursable(employer({ paid: 600, left: 400 })));
+    show();
+    await press(await screen.findByRole('button', { name: 'Mark paid' }).then(() => 'Mark paid'));
+    const amount = await screen.findByRole('textbox', { name: 'Amount paid back' });
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '600');
+    await press(/Qzx Tech · 28 Nov/);
+    await press(await screen.findByRole('button', { name: 'Mark paid' }).then(() => 'Mark paid'));
+
+    expect(await screen.findByRole('textbox', { name: 'Amount paid back' })).toHaveValue('400');
+  });
+
   it('pays nothing while the amount paid back is not a number above zero', async () => {
     billSplit.mockResolvedValue(reimbursable());
     partCredits.mockResolvedValue([{ creditId: 'c-s', label: 'Qzx Tech', date: '2026-11-28', remaining: 80000, samePerson: true, suggested: false }]);
