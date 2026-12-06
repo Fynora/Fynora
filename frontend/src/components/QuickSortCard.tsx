@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
-import { transactionsApi } from '../api/endpoints';
+import { peopleApi, transactionsApi } from '../api/endpoints';
 import { CategoryCombobox } from './CategoryCombobox';
 import { CategoryCreateEditPanel } from './CategoryCreateEditPanel';
 import { Link } from 'react-router-dom';
@@ -10,7 +10,9 @@ import { WhoStep } from './WhoStep';
 import { formatDate } from '../utils/date';
 import { trackNavigation } from '../lib/trackNavigation';
 import { patternLine } from '../lib/payeePattern';
-import { payoffLine } from '../lib/quickSortPayoff';
+import { payoffLine, tagPayoffLine } from '../lib/quickSortPayoff';
+import { relationshipLabel, type Relationship } from '../lib/relationships';
+import { QuickSortTagLine } from './QuickSortTagLine';
 import { QuickSortPattern } from './QuickSortPattern';
 import { safeStorage } from '../lib/safeStorage';
 import {
@@ -42,8 +44,18 @@ const AFFECTED_QUERIES = ['transactions', 'recent-transactions', 'dashboard-summ
  * What the last answer filed (spec 2026-11-15-quick-sort-answer-payoff-design.md). Always rendered,
  * empty when there is nothing to say, so a screen reader announces each new line once.
  */
-function PayoffLine({ text }: { text: string | null }) {
-  return <p role="status" className={text ? 'text-sm text-ink' : 'sr-only'}>{text ?? ''}</p>;
+function PayoffLine({ text, onUndo, disabled = false }: { text: string | null; onUndo?: () => void; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3">
+      <p role="status" className={text ? 'text-sm text-ink' : 'sr-only'}>{text ?? ''}</p>
+      {text && onUndo && (
+        <button type="button" disabled={disabled} className="text-sm font-medium text-primary underline disabled:opacity-60"
+          onClick={onUndo}>
+          Undo
+        </button>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -85,6 +97,10 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
   const [restStopped, setRestStopped] = useState(false);
   // "Who is this?" for the current question: undefined until picked, null for Not sure.
   const [who, setWho] = useState<CounterpartyWho | null | undefined>(undefined);
+  // "Who is X to you?" (people relationships spec §6): the questions whose person was tagged here, so
+  // the line is not offered twice, and the Undo for the last tag that filed anything.
+  const [taggedIds, setTaggedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [tagUndo, setTagUndo] = useState<{ personKey: string; undoId: string; relationship: Relationship } | null>(null);
 
   function load(skip: number, first = false) {
     (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
@@ -144,9 +160,56 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
     return q.kind === 'GUESS' ? `Fynora thinks: ${q.currentCategory}` : PROMPT[q.kind];
   }
 
+  /** The line shows for a person the server says can be tagged; after "Who is this?", only once Person is picked. */
+  function canTag(q: QuickSortQuestion): boolean {
+    return q.canTag === true && !taggedIds.has(q.id) && (!q.askWho || who === 'PERSON');
+  }
+
+  async function tag(q: QuickSortQuestion, relationship: Relationship) {
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await transactionsApi.quickSortTag(q.anchorTransactionId, relationship,
+        dashboard ? 'DASHBOARD' : undefined, q.askWho ? who ?? null : undefined);
+      setPayoff(tagPayoffLine(result, relationshipLabel(relationship), q.payee, fmt));
+      setTaggedIds((ids) => new Set(ids).add(q.id));
+      setTagUndo(result.undoId && result.personKey
+        ? { personKey: result.personKey, undoId: result.undoId, relationship } : null);
+      if (result.answered) {
+        setAnsweredInBatch((n) => n + q.total);
+        setIndex((i) => i + 1);
+        setWho(undefined);
+        setShowMore(false);
+        setCreating(null);
+      }
+      refreshViews();
+    } catch {
+      setError("Couldn't save that answer — please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function undoTag() {
+    if (!tagUndo) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const { restored } = await peopleApi.undoRelationship({ ...tagUndo, previousRelationship: null });
+      setPayoff(restored > 0 ? 'Undone.' : 'Nothing to undo: who they are was changed since.');
+      setTagUndo(null);
+      refreshViews();
+    } catch {
+      setError("Couldn't undo that — please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function answer(q: QuickSortQuestion, category: string) {
     setSaving(true);
     setError(null);
+    setTagUndo(null);
     // Sent only for a question that asked who, so a question without the step answers exactly as before.
     const whoArg = q.askWho ? [who ?? null] as const : [] as const;
     try {
@@ -171,6 +234,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
 
   function skip() {
     setPayoff(null);
+    setTagUndo(null);
     setSkipped((n) => n + 1);
     setIndex((i) => i + 1);
     setWho(undefined);
@@ -227,7 +291,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
           </h2>
           {current && <span className="text-xs text-muted">{index + 1} of {asked}</span>}
         </div>
-        <PayoffLine text={payoff} />
+        <PayoffLine text={payoff} onUndo={tagUndo ? () => void undoTag() : undefined} disabled={saving} />
 
         {current ? (
           <div className="space-y-3">
@@ -280,6 +344,9 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
                 onCreateNew={(text) => setCreating(text)}
               />
             ))}
+            {canTag(current) && (
+              <QuickSortTagLine payee={current.payee} disabled={saving} onPick={(t) => void tag(current, t)} />
+            )}
             <div className="flex justify-end gap-3">
               <button type="button" disabled={saving} className="text-sm text-muted underline" onClick={skip}>
                 Skip
@@ -319,7 +386,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
         </h2>
         <p className="text-xs text-muted">You've sorted {sortedPct}% of your waiting money</p>
       </div>
-      <PayoffLine text={payoff} />
+      <PayoffLine text={payoff} onUndo={tagUndo ? () => void undoTag() : undefined} disabled={saving} />
 
       {allSorted && <p className="text-sm text-ink">All sorted. You can change any category later from the Ledger.</p>}
 
@@ -383,6 +450,10 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
               onCreateNew={(text) => setCreating(text)}
             />
           ))}
+
+          {canTag(current) && (
+            <QuickSortTagLine payee={current.payee} disabled={saving} onPick={(t) => void tag(current, t)} />
+          )}
 
           {/* Only without a pattern (an older server, or a one-row question): the pattern line opens the
               payee's payments itself. */}

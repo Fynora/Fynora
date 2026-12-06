@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { QuickSortCard } from './QuickSortCard';
-import { transactionsApi, categoriesApi } from '../api/endpoints';
+import { transactionsApi, categoriesApi, peopleApi } from '../api/endpoints';
 import type { QuickSortBatch, QuickSortQuestion } from '../types';
 import { formatDate } from '../utils/date';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -18,8 +18,10 @@ vi.mock('../api/endpoints', () => ({
     quickSortAnswer: vi.fn(),
     quickSortMore: vi.fn(),
     quickSortKeepRest: vi.fn(),
+    quickSortTag: vi.fn(),
   },
   categoriesApi: { list: vi.fn(), options: vi.fn(), create: vi.fn() },
+  peopleApi: { undoRelationship: vi.fn() },
 }));
 
 function question(over: Partial<QuickSortQuestion> = {}): QuickSortQuestion {
@@ -691,5 +693,146 @@ describe('QuickSortCard who step', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Person' }));
     expect(screen.getByText('Fynora thinks: Personal Transfer')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Correct' })).toBeInTheDocument();
+  });
+});
+
+describe('QuickSortCard "Who is X to you?"', () => {
+  const cook = (over: Partial<QuickSortQuestion> = {}) => question({
+    id: 'vpa:samplecook@okaxis|EXPENSE', anchorTransactionId: 'txn-cook', kind: 'PERSON_PAID', payee: 'Sample Cook',
+    answers: ['Personal Transfer', 'Friend Repayment'], canTag: true, ...over,
+  });
+  const next = question({ id: 'vpa:next|EXPENSE', anchorTransactionId: 'txn-next', payee: 'NEXT STORE' });
+
+  function renderVariant(variant: 'full' | 'dashboard') {
+    const queryClient = new QueryClient();
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <QuickSortCard variant={variant} accountEmail="a@example.com" />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(transactionsApi.quickSort).mockReset();
+    vi.mocked(transactionsApi.quickSortAnswer).mockReset().mockResolvedValue({ filed: 1 });
+    vi.mocked(transactionsApi.quickSortTag).mockReset();
+    vi.mocked(peopleApi.undoRelationship).mockReset().mockResolvedValue({ restored: 3 });
+    vi.mocked(categoriesApi.list).mockResolvedValue([] as any);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
+  });
+
+  for (const variant of ['full', 'dashboard'] as const) {
+    it(`${variant}: offers Cook, Maid, Driver, Landlord, Family, Friend and More… when the person can be tagged`, async () => {
+      vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
+      renderVariant(variant);
+
+      const line = await screen.findByRole('group', { name: 'Who is Sample Cook to you?' });
+      const names = Array.from(line.querySelectorAll('button')).map((b) => b.textContent);
+      expect(names).toEqual(['Cook', 'Maid', 'Driver', 'Landlord', 'Family', 'Friend', 'More…']);
+    });
+
+    it(`${variant}: a service tag files the person, says what it filed and moves on`, async () => {
+      vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
+      vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+        filed: 3, amount: 1500, categoryName: 'Household help', undoId: 'undo-1',
+        personKey: 'vpa:samplecook@okaxis', answered: true,
+      });
+      renderVariant(variant);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
+
+      expect(transactionsApi.quickSortTag).toHaveBeenCalledWith('txn-cook', 'COOK',
+        variant === 'dashboard' ? 'DASHBOARD' : undefined, undefined);
+      expect(await screen.findByText('✓ Sample Cook saved as your Cook. 3 payments filed as Household help (₹1,500).')).toBeInTheDocument();
+      expect(screen.getByText('NEXT STORE')).toBeInTheDocument();
+      expect(transactionsApi.quickSortAnswer).not.toHaveBeenCalled();
+    });
+
+    it(`${variant}: Undo after a service tag puts it back`, async () => {
+      vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
+      vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+        filed: 3, amount: 1500, categoryName: 'Household help', undoId: 'undo-1',
+        personKey: 'vpa:samplecook@okaxis', answered: true,
+      });
+      renderVariant(variant);
+      await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+      expect(peopleApi.undoRelationship).toHaveBeenCalledWith({
+        personKey: 'vpa:samplecook@okaxis', undoId: 'undo-1', relationship: 'COOK', previousRelationship: null,
+      });
+      expect(await screen.findByText('Undone.')).toBeInTheDocument();
+    });
+  }
+
+  it('Family tags as Relative, keeps the question, and its answers still file it', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
+    vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+      filed: 0, amount: 0, categoryName: null, undoId: null, personKey: 'vpa:samplecook@okaxis', answered: false,
+    });
+    renderVariant('full');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Family' }));
+
+    expect(transactionsApi.quickSortTag).toHaveBeenCalledWith('txn-cook', 'RELATIVE', undefined, undefined);
+    expect(await screen.findByText('✓ Sample Cook saved as your Relative.')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Who is Sample Cook to you?' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Personal Transfer' }));
+    expect(transactionsApi.quickSortAnswer).toHaveBeenCalledWith('txn-cook', 'Personal Transfer', 'PERSON_PAID');
+  });
+
+  it('More… opens every tag, grouped, and a pick is sent', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
+    vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+      filed: 1, amount: 300, categoryName: 'Education', undoId: 'undo-2', personKey: 'vpa:samplecook@okaxis', answered: true,
+    });
+    renderVariant('full');
+    const line = await screen.findByRole('group', { name: 'Who is Sample Cook to you?' });
+
+    await userEvent.click(within(line).getByRole('button', { name: 'More…' }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Who is Sample Cook to you?' }), 'TUTOR');
+
+    expect(transactionsApi.quickSortTag).toHaveBeenCalledWith('txn-cook', 'TUTOR', undefined, undefined);
+  });
+
+  it('shows no line when the person cannot be tagged', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook({ canTag: false })]));
+    renderVariant('full');
+
+    await screen.findByText('Sample Cook');
+    expect(screen.queryByRole('group', { name: 'Who is Sample Cook to you?' })).not.toBeInTheDocument();
+  });
+
+  it('on a "Who is this?" question shows the line only once Person is picked, and sends that answer', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook({
+      kind: 'GUESS', currentCategory: 'Other', askWho: true,
+      answersByWho: { PERSON: ['Personal Transfer'], BUSINESS: ['Groceries'], FINANCIAL_INSTITUTION: ['Loan EMI'] },
+    }), next]));
+    vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+      filed: 1, amount: 300, categoryName: 'Household help', undoId: 'undo-3', personKey: 'vpa:samplecook@okaxis', answered: true,
+    });
+    renderVariant('full');
+    await screen.findByText('Sample Cook');
+    expect(screen.queryByRole('group', { name: 'Who is Sample Cook to you?' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Person' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Who is Sample Cook to you?' })).getByRole('button', { name: 'Maid' }));
+
+    expect(transactionsApi.quickSortTag).toHaveBeenCalledWith('txn-cook', 'MAID', undefined, 'PERSON');
+  });
+
+  it('a failed tag says so and keeps the question', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
+    vi.mocked(transactionsApi.quickSortTag).mockRejectedValue(new Error('boom'));
+    renderVariant('full');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
+
+    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Who is Sample Cook to you?' })).toBeInTheDocument();
   });
 });
