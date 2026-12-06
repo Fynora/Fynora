@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { MONEY_FIGURE_KEYS } from '../lib/invalidateMoneyFigures';
 import { transactionsApi } from '../api/endpoints';
 import type { CounterpartyAnswerType, CounterpartyType } from '../types';
 
@@ -18,7 +19,9 @@ const CHOICES: { value: CounterpartyAnswerType; label: string }[] = [
 ];
 
 /** Query keys that show who a payee is. */
-const AFFECTED_QUERIES = ['transactions', 'recent-transactions', 'dashboard-summary', 'report', 'reports', 'advanced-report', 'people'];
+// Every money figure: saying a payee is a business also puts back what a person's service tag filed
+// there, which moves budgets and the dashboard as well as the lists.
+const AFFECTED_QUERIES = [...MONEY_FIGURE_KEYS, 'reports'];
 
 /**
  * "Paid to" / "Received from" on a transaction, with Change (who-is-this design, section 8.3). A

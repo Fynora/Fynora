@@ -139,6 +139,24 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         assertThat(reload(credit).isCategoryManuallySet()).isFalse();
     }
 
+    /** A payment the customer said went to a business (who-is-this) is not the person's pay: the tag
+     *  leaves it where it is, and the preview counts it as kept. */
+    @Test
+    void aPaymentTheCustomerCalledABusinessIsNotFiled() {
+        Transaction shop = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        shop.setCounterpartyType(CounterpartyType.BUSINESS);
+        shop.setCounterpartyTypeSetByCustomer(true);
+        transactionRepository.save(shop);
+        txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+
+        PeopleDtos.RelationshipPreviewDto preview = people.relationshipPreview(userId, COOK_KEY, PersonRelationship.COOK);
+        assertThat(preview.willFile()).isEqualTo(1);
+        assertThat(preview.keptAsSet()).isEqualTo(1);
+        assertThat(tag(COOK_KEY, PersonRelationship.COOK).filed()).isEqualTo(1);
+        assertThat(categoryName(shop)).isEqualTo("Personal Transfer");
+        assertThat(reload(shop).isCategoryManuallySet()).isFalse();
+    }
+
     @Test
     void rowsSetByHandUntouched() {
         Transaction mine = txn(Transaction.Type.EXPENSE, COOK_KEY, groceries, true);
@@ -504,5 +522,75 @@ class PersonRelationshipFilingIT extends AbstractIntegrationTest {
         joinRepository.save(new com.finora.entity.PayeeJoin(userId, COOK_OTHER_SPELLING, COOK_KEY, null));
 
         assertThat(people.relationshipOf(userId, COOK_OTHER_SPELLING)).isEqualTo(PersonRelationship.COOK);
+    }
+
+    // --- "this is a business" after a tag --------------------------------------------------
+
+    @Autowired private com.finora.transactions.CounterpartyAnswerService whoIsThis;
+
+    /** The customer tagged the cook, then said the payee is a business: what the tag filed goes back
+     *  to the choice it had, as Undo would put it. */
+    @Test
+    void sayingBusinessPutsBackWhatTheTagFiled() {
+        Transaction a = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        Transaction b = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        assertThat(tag(COOK_KEY, PersonRelationship.COOK).filed()).isEqualTo(2);
+        assertThat(categoryName(a)).isEqualTo("Household help");
+
+        whoIsThis.answer(userId, a.getId(), CounterpartyType.BUSINESS);
+
+        for (Transaction t : new Transaction[]{a, b}) {
+            assertThat(categoryName(t)).isEqualTo("Personal Transfer");
+            assertThat(reload(t).isCategoryManuallySet()).isFalse();
+            assertThat(reload(t).isNeedsCategoryReview()).isTrue();
+            assertThat(reload(t).getDecisionSource()).isEqualTo(Transaction.DecisionSource.STRUCTURAL_P2P);
+            assertThat(reload(t).getCounterpartyType()).isEqualTo(CounterpartyType.BUSINESS);
+        }
+    }
+
+    /** A category the customer chose after the tag filed the payment is theirs: business leaves it. */
+    @Test
+    void sayingBusinessKeepsAChoiceMadeSinceTheTag() {
+        Transaction a = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        tag(COOK_KEY, PersonRelationship.COOK);
+        Transaction moved = reload(a);
+        moved.setCategoryId(groceries.getId());
+        transactionRepository.save(moved);
+
+        whoIsThis.answer(userId, a.getId(), CounterpartyType.BUSINESS);
+
+        assertThat(categoryName(a)).isEqualTo("Groceries");
+    }
+
+    /** Filed by the tag when it was imported (no earlier choice kept): the engine names it again,
+     *  now that the payee is a business and the tag no longer decides it. */
+    @Test
+    void sayingBusinessRefilesWhatTheTagFiledAtImport() {
+        tag(COOK_KEY, PersonRelationship.COOK);
+        Category household = categoryRepository.findByUserId(userId).stream()
+                .filter(c -> c.getName().equals("Household help")).findFirst()
+                .orElseGet(() -> category("Household help"));
+        Transaction t = txn(Transaction.Type.EXPENSE, COOK_KEY, household, false);
+        t.setDescription("UPI-SAMPLE COOK-samplecook@ybl-REF100000000001");
+        t.setDecisionSource(Transaction.DecisionSource.LEARNED_PATTERN);
+        t.setDecisionConfidence(100);
+        t.setNeedsCategoryReview(false);
+        transactionRepository.save(t);
+
+        whoIsThis.answer(userId, t.getId(), CounterpartyType.BUSINESS);
+
+        assertThat(categoryName(t)).isNotEqualTo("Household help");
+        assertThat(reload(t).isCategoryManuallySet()).isFalse();
+    }
+
+    /** Saying "person" files nothing back and puts nothing back. */
+    @Test
+    void sayingPersonLeavesTheTagsFiling() {
+        Transaction a = txn(Transaction.Type.EXPENSE, COOK_KEY, personal, false);
+        tag(COOK_KEY, PersonRelationship.COOK);
+
+        whoIsThis.answer(userId, a.getId(), CounterpartyType.PERSON);
+
+        assertThat(categoryName(a)).isEqualTo("Household help");
     }
 }

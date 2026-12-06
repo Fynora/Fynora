@@ -74,6 +74,8 @@ describe('WhoIsThisModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['report'] });
+    // A business answer can put back what a service tag filed: budgets move too.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['budgets'] });
   });
 
   it("shows the payee's pattern without calling its payments waiting", async () => {

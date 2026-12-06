@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { MONEY_FIGURE_KEYS } from '../lib/invalidateMoneyFigures';
 import { X } from 'lucide-react';
 import { transactionsApi } from '../api/endpoints';
 import { useDialogA11y } from '../design-system';
@@ -20,7 +21,9 @@ function asPatternQuestion(w: WhoQuestion): QuickSortQuestion {
 }
 
 /** Query keys that show who a payee is; refreshed when the window closes. */
-const AFFECTED_QUERIES = ['report', 'reports', 'advanced-report', 'transactions', 'recent-transactions', 'people'];
+// Every money figure: saying a payee is a business also puts back what a person's service tag filed
+// there, which moves budgets and the dashboard as well as the lists.
+const AFFECTED_QUERIES = [...MONEY_FIGURE_KEYS, 'reports'];
 
 /**
  * "Tell us who" (who-is-this design, section 8.2): the month's payees nothing says who they are, one

@@ -28,7 +28,7 @@ import java.util.UUID;
  * <p>Which payments: the person's money-out rows on live accounts whose category the customer has
  * not set by hand, plus rows an earlier service tag filed that are still where it put it. Not a
  * payment with a People answer (lent, paid back, let go), not a transfer between the customer's own
- * accounts, and not one already in the category. Filing
+ * accounts, not one typed a business, and not one already in the category. Filing
  * marks them chosen, as "apply to all similar" does, so without the second group a switch from Cook
  * to Landlord would see the cook's rows as the customer's own and leave them in Household help.
  */
@@ -53,6 +53,57 @@ public class PersonRelationshipFilingService {
         this.filings = filings;
         this.loanEntries = loanEntries;
         this.joinReader = joinReader;
+    }
+
+    /** The tags themselves, for payments a tag filed when they were imported; setter-injected. */
+    private PersonServiceTags serviceTags;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setServiceTags(PersonServiceTags serviceTags) {
+        this.serviceTags = serviceTags;
+    }
+
+    /**
+     * The customer said the payee is a business after a service tag filed its payments (Sid
+     * 2026-12-06: "put them back when I say business"). What a tag save filed goes back to the
+     * choice it had, while it is still where the tag put it, as Undo would. What the tag filed as it
+     * was imported has no earlier choice kept: the engine names it again, now without the tag. A
+     * category the customer chose since stays theirs. Runs in the caller's transaction, after the
+     * rows are typed a business.
+     *
+     * @return payments put back or filed again
+     */
+    @Transactional
+    public int putBackForBusiness(UUID userId, java.util.Collection<Transaction> rows) {
+        List<Transaction> out = rows.stream().filter(t -> t.getTxnType() == Transaction.Type.EXPENSE).toList();
+        if (out.isEmpty()) return 0;
+        Map<UUID, PersonRelationshipFiling> latest = new HashMap<>();
+        filings.findByUserIdAndTxnIdIn(userId, out.stream().map(Transaction::getId).toList()).stream()
+                .sorted(Comparator.comparing(PersonRelationshipFiling::getCreatedAt))
+                .forEach(f -> latest.put(f.getTxnId(), f));
+        int changed = 0;
+        List<Transaction> filedAtImport = new ArrayList<>();
+        for (Transaction t : out) {
+            PersonRelationshipFiling f = latest.get(t.getId());
+            if (f != null) {
+                if (transactions.restoreCategoryChoice(userId, t.getId(), f.before(), f.getCategoryId())) changed++;
+            } else if (filedByTheTagAtImport(userId, t)) {
+                filedAtImport.add(t);
+            }
+        }
+        return changed + transactions.refileByEngine(userId, filedAtImport);
+    }
+
+    /** In the tag's category as the engine's own answer (the tag files LEARNED_PATTERN), not the
+     *  customer's choice. */
+    private boolean filedByTheTagAtImport(UUID userId, Transaction t) {
+        if (serviceTags == null || t.isCategoryManuallySet() || t.getCategoryId() == null
+                || t.getDecisionSource() != Transaction.DecisionSource.LEARNED_PATTERN) {
+            return false;
+        }
+        return serviceTags.categoryFor(userId, t.getCounterpartyKey(), Transaction.Type.EXPENSE)
+                .flatMap(name -> categorization.existingCategoryNamed(userId, name))
+                .map(c -> c.getId().equals(t.getCategoryId())).orElse(false);
     }
 
     /** Every spelling of the person (payee joins, #2710): a joined person is filed and put back as one. */
@@ -151,7 +202,10 @@ public class PersonRelationshipFilingService {
         for (Transaction t : rows) {
             if (target != null && target.equals(t.getCategoryId())) continue;
             // Linked as a transfer between the customer's own accounts: not a payment to the person.
-            if (answered.contains(t.getId()) || t.isTransfer()) {
+            // Typed a business (the customer's who-is-this answer, else the narration): not their pay,
+            // and its row shows "Business", not the tag.
+            if (answered.contains(t.getId()) || t.isTransfer()
+                    || t.getCounterpartyType() == com.finora.util.CounterpartyType.BUSINESS) {
                 kept++;
                 continue;
             }

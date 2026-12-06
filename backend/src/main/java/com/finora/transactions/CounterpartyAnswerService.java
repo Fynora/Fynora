@@ -51,6 +51,15 @@ public class CounterpartyAnswerService {
         this.joinRepository = joinRepository;
     }
 
+    /** Puts back what a service tag filed when the customer says the payee is a business (Sid
+     *  2026-12-06); setter-injected as the joins are. Unset puts nothing back. */
+    private com.finora.people.PersonRelationshipFilingService relationshipFiling;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRelationshipFiling(com.finora.people.PersonRelationshipFilingService relationshipFiling) {
+        this.relationshipFiling = relationshipFiling;
+    }
+
     public CounterpartyAnswerService(TransactionRepository transactionRepository, AccountRepository accountRepository,
                                      UserCounterpartyAnswerRepository answerRepository,
                                      com.finora.service.ReconciliationService reconciliationService) {
@@ -83,8 +92,21 @@ public class CounterpartyAnswerService {
             changed = keys.size() > 1
                     ? transactionRepository.stampCounterpartyAnswerOnKeys(userId, keys, type, liveAccountIds, now)
                     : transactionRepository.stampCounterpartyAnswer(userId, key, type, liveAccountIds, now);
+            if (type == CounterpartyType.BUSINESS && relationshipFiling != null) {
+                // Read after the stamp (it clears the persistence context), so these are typed BUSINESS.
+                java.util.List<Transaction> rows = new java.util.ArrayList<>();
+                for (String k : keys) {
+                    rows.addAll(transactionRepository.findByUserIdAndCounterpartyKeyAndTxnTypeAndAccountIdIn(
+                            userId, k, Transaction.Type.EXPENSE, liveAccountIds));
+                }
+                relationshipFiling.putBackForBusiness(userId, rows);
+            }
         } else {
             changed = transactionRepository.stampCounterpartyAnswerOnRow(userId, row.getId(), type, now);
+            if (type == CounterpartyType.BUSINESS && relationshipFiling != null) {
+                transactionRepository.findById(row.getId())
+                        .ifPresent(t -> relationshipFiling.putBackForBusiness(userId, java.util.List.of(t)));
+            }
         }
         // A new type can change what reconciliation concludes (a shop's credit typed PERSON is never
         // linked to its payment by name, typed BUSINESS it is), as after any edit and the backfill sweep.
