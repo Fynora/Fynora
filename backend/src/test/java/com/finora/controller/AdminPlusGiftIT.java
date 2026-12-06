@@ -290,6 +290,10 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
 
         assertThat(grant(admin, target, 3).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(grantRepository.findById(old.getId()).orElseThrow().getStatus()).isEqualTo(ReferralGrant.STATUS_EXPIRED);
+        // Each gift is told on its own: the new one gets its own push, not swallowed as a duplicate.
+        ReferralGrant current = grantRepository.findByUserIdAndStatus(target.getId(), ReferralGrant.STATUS_ACTIVE).orElseThrow();
+        assertThat(giftPushes(target)).extracting(row -> row.get("notification_key")).containsExactlyInAnyOrder(
+                "PLUS_GIFT_GRANTED_" + old.getId() + ":PUSH", "PLUS_GIFT_GRANTED_" + current.getId() + ":PUSH");
     }
 
     @Test
