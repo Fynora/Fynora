@@ -49,6 +49,7 @@ describe('PlusGiftSection', () => {
     await userEvent.click(give);
 
     expect(screen.getByText(/free for 6 months/i)).toBeInTheDocument();
+    expect(screen.getByText(/phone gets a push notification now/i)).toBeInTheDocument();
     expect(adminPlusGiftApi.grant).not.toHaveBeenCalled();
     const confirmButtons = screen.getAllByRole('button', { name: 'Gift Plus' });
     await userEvent.click(confirmButtons[confirmButtons.length - 1]);

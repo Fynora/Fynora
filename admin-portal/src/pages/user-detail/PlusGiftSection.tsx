@@ -172,7 +172,7 @@ export function PlusGiftSection({ userId, canManage }: { userId: string; canMana
       {confirmGrant && (
         <ConfirmDialog
           title="Gift Plus?"
-          message={`This customer gets Plus free for ${months} ${months === 1 ? 'month' : 'months'}, starting now and ending on its own around ${expectedEnd(months)}. No email is sent until you choose to send one.`}
+          message={`This customer gets Plus free for ${months} ${months === 1 ? 'month' : 'months'}, starting now and ending on its own around ${expectedEnd(months)}. Their phone gets a push notification now (unless they turned those off); no email is sent until you choose to send one.`}
           confirmLabel="Gift Plus"
           busy={grantMutation.isPending}
           onConfirm={() => grantMutation.mutate()}
