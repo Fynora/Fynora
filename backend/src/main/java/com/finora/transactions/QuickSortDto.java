@@ -98,9 +98,11 @@ public final class QuickSortDto {
      * @param undoId       for {@code POST /people/person/relationship-undo}; null when nothing was re-filed
      * @param personKey    the person tagged, for that undo
      * @param answered     true when the question is done: the tag named a category
+     * @param previousRelationship the tag the person had before, null for none: Undo puts it back. A
+     *                     person tagged elsewhere since the batch was loaded still shows the line.
      */
     public record TagResult(int filed, BigDecimal amount, String categoryName, UUID undoId, String personKey,
-                            boolean answered) {}
+                            boolean answered, com.finora.people.PersonRelationship previousRelationship) {}
 
     public record Sample(UUID id, LocalDate date, String description, BigDecimal amount, String type) {}
 

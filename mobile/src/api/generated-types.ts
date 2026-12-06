@@ -8682,6 +8682,8 @@ export interface components {
             undoId?: string;
             personKey?: string;
             answered?: boolean;
+            /** @enum {string} */
+            previousRelationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
         KeepRestRequest: {
             transactionIds: string[];

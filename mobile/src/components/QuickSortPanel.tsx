@@ -89,7 +89,9 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   // "Who is X to you?" (people relationships spec §6): the questions whose person was tagged here, so
   // the line is not offered twice, and the Undo for the last tag that filed anything.
   const [taggedIds, setTaggedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [tagUndo, setTagUndo] = useState<{ personKey: string; undoId: string; relationship: Relationship } | null>(null);
+  const [tagUndo, setTagUndo] = useState<{
+    personKey: string; undoId: string; relationship: Relationship; previousRelationship: Relationship | null;
+  } | null>(null);
 
   function load(skip: number, first: boolean) {
     // From when it was asked, not answered: a rename in between is newer than these names.
@@ -97,6 +99,8 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     (dashboard ? transactionsApi.quickSort(skip, false, 'DASHBOARD') : transactionsApi.quickSort(skip))
       .then((b) => {
         setBatch(b);
+        // A fresh batch's canTag is the server's word: a tag undone since is offered again.
+        setTaggedIds(new Set());
         setLoadedAt(askedAt);
         setIndex(0);
         setAnsweredInBatch(0);
@@ -201,7 +205,8 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       setSaved({ question: q, line });
       setTaggedIds((ids) => new Set(ids).add(q.id));
       setTagUndo(result.undoId && result.personKey
-        ? { personKey: result.personKey, undoId: result.undoId, relationship } : null);
+        ? { personKey: result.personKey, undoId: result.undoId, relationship, previousRelationship: result.previousRelationship ?? null }
+        : null);
       if (result.answered) {
         setAnsweredInBatch((n) => n + q.total);
         setIndex((i) => i + 1);
@@ -223,7 +228,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
     setSaving(true);
     setError(null);
     try {
-      const { restored } = await peopleApi.undoRelationship({ ...tagUndo, previousRelationship: null });
+      const { restored } = await peopleApi.undoRelationship(tagUndo);
       hapticSuccess();
       const text = restored > 0 ? 'Undone.' : 'Nothing to undo: who they are was changed since.';
       setSaved({ question, line: () => text });

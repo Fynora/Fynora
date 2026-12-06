@@ -861,6 +861,61 @@ class QuickSortIT extends AbstractIntegrationTest {
         assertThat(reload(unknown).isNeedsCategoryReview()).isFalse();
     }
 
+    @Test
+    void tag_overAnExistingTag_saysWhichSoUndoPutsItBack() throws Exception {
+        personPaid(COOK_KEY, 1000, false);
+        // Tagged on the person page since this batch was loaded: the line was still showing.
+        ResponseEntity<String> maid = send(HttpMethod.PUT, "/api/v1/people/person/settings",
+                "{\"personKey\":\"" + COOK_KEY + "\",\"relationship\":\"MAID\"}", user);
+        assertThat(maid.getStatusCode()).as(maid.getBody()).isEqualTo(HttpStatus.OK);
+        UUID waiting = personPaid(COOK_KEY, 300, true);
+
+        JsonNode result = tag(waiting, "LANDLORD");
+        assertThat(result.get("previousRelationship").asText()).isEqualTo("MAID");
+
+        ResponseEntity<String> undo = send(HttpMethod.POST, "/api/v1/people/person/relationship-undo",
+                "{\"personKey\":\"" + COOK_KEY + "\",\"undoId\":\"" + result.get("undoId").asText()
+                        + "\",\"relationship\":\"LANDLORD\",\"previousRelationship\":\"MAID\"}", user);
+        assertThat(undo.getStatusCode()).as(undo.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode person = data(send(HttpMethod.GET, "/api/v1/people/person?key=" + COOK_KEY, null, user));
+        assertThat(person.get("relationship").asText()).isEqualTo("MAID");
+    }
+
+    @Test
+    void tag_onAnUntaggedPerson_previousRelationshipIsNull() throws Exception {
+        JsonNode result = tag(personPaid(COOK_KEY, 300, true), "COOK");
+        assertThat(result.get("previousRelationship").isNull()).isTrue();
+    }
+
+    @Test
+    void tag_withAWhoOtherThanPerson_isRefusedAndSavesNothing() throws Exception {
+        UUID unknown = personPaid(COOK_KEY, 300, true);
+        Transaction t = reload(unknown);
+        t.setCounterpartyType(CounterpartyType.UNKNOWN);
+        transactionRepository.save(t);
+
+        ResponseEntity<String> r = send(HttpMethod.POST, "/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + unknown + "\",\"relationship\":\"COOK\",\"who\":\"BUSINESS\"}", user);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(reload(unknown).getCounterpartyType()).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(reload(unknown).isNeedsCategoryReview()).isTrue();
+    }
+
+    @Test
+    void tag_aShopPayment_isRefusedAndSavesNothing() throws Exception {
+        UUID shop = personPaid("vpa:sampleshop@okicici", 300, true);
+        Transaction t = reload(shop);
+        t.setCounterpartyType(CounterpartyType.BUSINESS);
+        transactionRepository.save(t);
+
+        ResponseEntity<String> r = send(HttpMethod.POST, "/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + shop + "\",\"relationship\":\"COOK\"}", user);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(reload(shop).isNeedsCategoryReview()).isTrue();
+    }
+
     private JsonNode tag(UUID anchor, String relationship) throws Exception {
         return data(post("/api/v1/transactions/quick-sort/tag",
                 "{\"anchorTransactionId\":\"" + anchor + "\",\"relationship\":\"" + relationship + "\"}", user));

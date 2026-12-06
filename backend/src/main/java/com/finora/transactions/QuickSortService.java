@@ -187,19 +187,26 @@ public class QuickSortService {
     @Transactional
     public QuickSortDto.TagResult tag(UUID userId, QuickSortDto.TagRequest req) {
         if (people == null) throw new IllegalStateException("People is not wired");
-        if (req.who() != null && req.who() != com.finora.util.CounterpartyType.UNKNOWN) {
+        // The line shows only once "Person" is picked: any other who is a client out of step.
+        if (req.who() != null && req.who() != com.finora.util.CounterpartyType.PERSON) {
+            throw new com.finora.exception.ApiException(com.finora.exception.ErrorCode.VALIDATION_ERROR);
+        }
+        if (req.who() != null) {
             counterpartyAnswerService.answer(userId, req.anchorTransactionId(), req.who());
             metrics.whoAnswered(req.who().name(), req.sourceOrDefault());
         }
         Transaction anchor = OwnershipGuard.requireOwned(transactionRepository.findById(req.anchorTransactionId()),
                 Transaction::getUserId, userId, "Transaction");
-        if (anchor.getTxnType() != Transaction.Type.EXPENSE) {
+        // Money paid out to a person, as canTag offers: never a shop, whatever its key.
+        if (anchor.getTxnType() != Transaction.Type.EXPENSE
+                || anchor.getCounterpartyType() != com.finora.util.CounterpartyType.PERSON) {
             throw new com.finora.exception.ApiException(com.finora.exception.ErrorCode.VALIDATION_ERROR);
         }
         if (!CounterpartyIdentity.identifiesOnePayee(anchor.getCounterpartyKey())) {
             throw new com.finora.exception.ApiException(com.finora.exception.ErrorCode.PEOPLE_NOT_ONE_PAYEE);
         }
         String personKey = people.personOf(userId, anchor.getId()).personKey();
+        com.finora.people.PersonRelationship previous = people.relationshipOf(userId, personKey);
 
         // The question's waiting payments, read before the tag files any of them.
         List<UUID> waiting = new ArrayList<>();
@@ -216,7 +223,7 @@ public class QuickSortService {
                 new com.finora.people.PeopleDtos.PersonSettingsRequest(personKey, null, req.relationship(), null));
         java.util.Optional<String> categoryName = req.relationship().categoryName();
         if (categoryName.isEmpty()) {
-            return new QuickSortDto.TagResult(0, BigDecimal.ZERO, null, saved.undoId(), personKey, false);
+            return new QuickSortDto.TagResult(0, BigDecimal.ZERO, null, saved.undoId(), personKey, false, previous);
         }
 
         List<Transaction> afterTag = transactionRepository.findAllById(waiting);
@@ -235,7 +242,7 @@ public class QuickSortService {
             if (stillWaiting.contains(t.getId()) && t.getAmount() != null) amount = amount.add(t.getAmount().abs());
         }
         return new QuickSortDto.TagResult(saved.filed() + stillWaiting.size(), amount, categoryName.get(),
-                saved.undoId(), personKey, true);
+                saved.undoId(), personKey, true, previous);
     }
 
     /** "Stop asking about these": the rows keep their category and leave the review queue. */

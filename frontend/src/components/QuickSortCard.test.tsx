@@ -825,6 +825,41 @@ describe('QuickSortCard "Who is X to you?"', () => {
     expect(transactionsApi.quickSortTag).toHaveBeenCalledWith('txn-cook', 'MAID', undefined, 'PERSON');
   });
 
+  it('Undo puts back the tag the person had before, as the server reported it', async () => {
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
+    vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+      filed: 3, amount: 1500, categoryName: 'Household help', undoId: 'undo-1',
+      personKey: 'vpa:samplecook@okaxis', answered: true, previousRelationship: 'MAID',
+    });
+    renderVariant('full');
+    await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(peopleApi.undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:samplecook@okaxis', undoId: 'undo-1', relationship: 'COOK', previousRelationship: 'MAID',
+    });
+  });
+
+  it('a batch loaded again offers the line when the server does (after an Undo, say)', async () => {
+    vi.mocked(transactionsApi.quickSort)
+      .mockResolvedValueOnce(batch([cook(), next]))
+      .mockResolvedValueOnce(batch([cook()]));
+    vi.mocked(transactionsApi.quickSortTag).mockResolvedValue({
+      filed: 3, amount: 1500, categoryName: 'Household help', undoId: 'undo-1',
+      personKey: 'vpa:samplecook@okaxis', answered: true,
+    });
+    renderVariant('full');
+    await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await screen.findByText('Undone.');
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask the skipped ones again' }));
+
+    expect(await screen.findByRole('group', { name: 'Who is Sample Cook to you?' })).toBeInTheDocument();
+  });
+
   it('a failed tag says so and keeps the question', async () => {
     vi.mocked(transactionsApi.quickSort).mockResolvedValue(batch([cook(), next]));
     vi.mocked(transactionsApi.quickSortTag).mockRejectedValue(new Error('boom'));

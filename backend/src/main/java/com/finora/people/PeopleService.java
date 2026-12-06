@@ -1060,7 +1060,7 @@ public class PeopleService {
     }
 
     /** The tag on one person, the group's main spelling first; null for none. */
-    PersonRelationship relationshipOf(UUID userId, String personKey) {
+    public PersonRelationship relationshipOf(UUID userId, String personKey) {
         for (String k : joins(userId).keysOf(personKey)) {
             PersonRelationship r = personSettings.findByUserIdAndPersonKey(userId, k)
                     .map(s -> PersonRelationship.ofStored(s.getRelationship())).orElse(null);

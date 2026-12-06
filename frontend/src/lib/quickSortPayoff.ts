@@ -1,3 +1,4 @@
+import type { Relationship } from './relationships';
 /**
  * The line shown after a Quick sort answer (spec docs/superpowers/specs/2026-11-15-quick-sort-answer-payoff-design.md).
  * Mirrored in mobile/src/lib/quickSortPayoff.ts.
@@ -31,6 +32,8 @@ export type QuickSortTagResult = {
   personKey?: string;
   /** The question is done: the tag named a category. */
   answered?: boolean;
+  /** The tag the person had before, null for none: Undo puts it back. */
+  previousRelationship?: Relationship | null;
 };
 
 /**

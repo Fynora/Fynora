@@ -149,6 +149,17 @@ describe.each(['full', 'dashboard'] as const)('QuickSortPanel tag line (%s)', (v
     expect(screen.getByText('Who is Sample Cook to you?')).toBeOnTheScreen();
   });
 
+  it('Undo puts back the tag the person had before, as the server reported it', async () => {
+    tx.quickSortTag.mockResolvedValue({ ...COOK_FILED, previousRelationship: 'MAID' });
+    tx.quickSort.mockResolvedValue(batch([question(), NEXT]));
+    renderPanel(variant);
+    fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(people.undoRelationship).toHaveBeenCalledWith({
+      personKey: 'vpa:samplecook@okaxis', undoId: 'undo-1', relationship: 'COOK', previousRelationship: 'MAID',
+    }));
+  });
+
   it('answering the next question drops the Undo', async () => {
     tx.quickSortAnswer.mockResolvedValue({ filed: 1 });
     tx.quickSort.mockResolvedValue(batch([question(), NEXT, question({ id: 'q3', anchorTransactionId: 'txn-3', payee: 'THIRD', canTag: false })]));
@@ -158,5 +169,26 @@ describe.each(['full', 'dashboard'] as const)('QuickSortPanel tag line (%s)', (v
     fireEvent.press(screen.getByRole('button', { name: 'Rent' }));
     await screen.findByText('THIRD');
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeOnTheScreen();
+  });
+});
+
+describe('QuickSortPanel tag line, a batch loaded again', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    tx.quickSortTag.mockResolvedValue(COOK_FILED);
+    people.undoRelationship.mockResolvedValue({ restored: 3 });
+  });
+
+  it('offers the line when the server does (after an Undo, say)', async () => {
+    tx.quickSort
+      .mockResolvedValueOnce(batch([question(), NEXT]))
+      .mockResolvedValueOnce(batch([question()]));
+    renderPanel('full');
+    fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Undo' }));
+    await screen.findByText('Undone.');
+    fireEvent.press(screen.getByRole('button', { name: 'Skip for now' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Ask the skipped ones again' }));
+    expect(await screen.findByText('Who is Sample Cook to you?')).toBeOnTheScreen();
   });
 });
