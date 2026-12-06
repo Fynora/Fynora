@@ -160,6 +160,17 @@ describe('usePushNotificationNavigation', () => {
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
+  it('opens Subscription for PLUS_GIFT_GRANTED, where the gift and its end date show', async () => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(readyMessage('PLUS_GIFT_GRANTED'));
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Subscription', initial: false });
+  });
+
   it('does nothing for a type this app does not know how to route', async () => {
     const navigationRef = fakeNavigationRef();
     const messaging = fakeMessaging();

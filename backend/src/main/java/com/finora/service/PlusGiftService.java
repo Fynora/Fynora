@@ -6,6 +6,12 @@ import com.finora.entity.ReferralGrant;
 import com.finora.entity.Subscription;
 import com.finora.entity.User;
 import com.finora.exception.ApiException;
+import com.finora.notification.api.NotificationRequest;
+import com.finora.notification.api.NotificationService;
+import com.finora.notification.domain.NotificationCategory;
+import com.finora.notification.domain.NotificationChannel;
+import com.finora.notification.domain.NotificationPriority;
+import com.finora.notification.domain.NotificationType;
 import com.finora.repository.PlanRepository;
 import com.finora.repository.ReferralGrantRepository;
 import com.finora.repository.SubscriptionRepository;
@@ -25,6 +31,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -36,7 +43,9 @@ import java.util.UUID;
  * ReferralGrantSweepService expires it once the end date passes -- and EntitlementService already
  * stops counting it at that instant, before the sweep's next hourly run.
  *
- * <p>The gift and its email are two separate admin actions, so each is its own decision.
+ * <p>The gift and its email are two separate admin actions, so each is its own decision. The gift
+ * also queues a push (PLUS_GIFT_GRANTED) in its own transaction, so the customer's phone hears
+ * about it the moment it is given -- or not at all if the gift rolls back.
  */
 @Service
 public class PlusGiftService {
@@ -54,26 +63,30 @@ public class PlusGiftService {
     private final UserRepository userRepository;
     private final AuditService auditService;
     private final EmailProvider emailProvider;
+    private final NotificationService notificationService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     @Autowired
     public PlusGiftService(ReferralGrantRepository grantRepository, SubscriptionRepository subscriptionRepository,
                            PlanRepository planRepository, UserRepository userRepository, AuditService auditService,
-                           EmailProvider emailProvider, PlatformTransactionManager transactionManager) {
+                           EmailProvider emailProvider, NotificationService notificationService,
+                           PlatformTransactionManager transactionManager) {
         this(grantRepository, subscriptionRepository, planRepository, userRepository, auditService, emailProvider,
-                transactionManager, Clock.systemUTC());
+                notificationService, transactionManager, Clock.systemUTC());
     }
 
     PlusGiftService(ReferralGrantRepository grantRepository, SubscriptionRepository subscriptionRepository,
                     PlanRepository planRepository, UserRepository userRepository, AuditService auditService,
-                    EmailProvider emailProvider, PlatformTransactionManager transactionManager, Clock clock) {
+                    EmailProvider emailProvider, NotificationService notificationService,
+                    PlatformTransactionManager transactionManager, Clock clock) {
         this.grantRepository = grantRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.planRepository = planRepository;
         this.userRepository = userRepository;
         this.auditService = auditService;
         this.emailProvider = emailProvider;
+        this.notificationService = notificationService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -124,6 +137,19 @@ public class PlusGiftService {
                 "expiresAt", gift.getExpiresAt().toString(),
                 "reason", reason,
                 "actorId", actingAdminId.toString()));
+
+        // Joins this transaction (NotificationService.request is the outbox): queued only if the
+        // gift commits, and it never fails the gift. PUSH only; the email is the admin's own choice.
+        // FINANCIAL, like REFERRAL_GRANT_ACTIVATED, so the customer's own switch for it is honoured.
+        notificationService.request(NotificationRequest.of(
+                userId,
+                NotificationType.PLUS_GIFT_GRANTED,
+                NotificationCategory.FINANCIAL,
+                NotificationPriority.NORMAL,
+                "PLUS_GIFT_GRANTED_" + gift.getId(),
+                Set.of(NotificationChannel.PUSH),
+                Map.of("length", months == 1 ? "1 month" : months + " months",
+                        "endsAt", ReferralGrantSweepService.EXPIRY_DATE_FORMAT.format(gift.getExpiresAt()))));
         return stateOf(user, now);
     }
 

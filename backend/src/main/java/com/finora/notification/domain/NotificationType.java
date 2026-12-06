@@ -65,6 +65,11 @@ public enum NotificationType {
     // A friend's counted payment was refunded or charged back, so that referral no longer counts
     // (ReferralService.onChargeReversed). Templates seeded in V241 alongside this addition.
     REFERRAL_REVERSED,
+    // An admin gave the customer free Plus (PlusGiftService.grant). PUSH only, category FINANCIAL;
+    // templates in V360 with {{length}} ("3 months") and {{endsAt}} ("05 Mar 2027"). Sent with the
+    // gift itself, in its transaction; the gift email stays a separate admin action. Keyed
+    // "PLUS_GIFT_GRANTED_" + the gift's id, so one gift is told once.
+    PLUS_GIFT_GRANTED,
     /** Statement refresh, step 5: an improved parser would change some of the user's statements. */
     STATEMENT_REFRESH_AVAILABLE,
     // An admin applied a statement correction on the user's behalf -- see
