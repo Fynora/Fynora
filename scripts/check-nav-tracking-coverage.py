@@ -37,6 +37,7 @@ WEB_ROUTES = {
     "/app": "home",
     "/app/accounts": "accounts",
     "/app/transactions": "transactions",
+    "/app/people": "people",
     "/app/import": "import-statement",
     "/app/statements": "statement-history",
     "/app/financial-memory": "financial-memory",
@@ -57,6 +58,7 @@ WEB_ROUTES = {
 MOBILE_SCREENS = {
     "Home": "home",
     "Transactions": "transactions",
+    "People": "people",
     "Import": "import-statement",
     "Insights": "insights",
     "Accounts": "accounts",

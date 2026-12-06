@@ -46,6 +46,7 @@ const GROUPS: [string, Row[]][] = [
   ['Money', [
     ['Accounts', 'accounts', { screen: 'Accounts' }],
     ['Transactions', 'transactions', { tab: 'Transactions' }],
+    ['People', 'people', { screen: 'People' }],
   ]],
   ['Statements', [
     ['Import Statement', 'import-statement', { tab: 'Import' }],
@@ -84,9 +85,9 @@ test('shows the five group headings, in taxonomy order', () => {
     .toEqual(['Money', 'Statements', 'Planning', 'Analysis', 'Your Account']);
 });
 
-test('lists all eighteen grouped destinations, each exactly once', () => {
+test('lists all nineteen grouped destinations, each exactly once', () => {
   renderScreen();
-  expect(ROWS).toHaveLength(18);
+  expect(ROWS).toHaveLength(19);
   for (const [label] of ROWS) {
     expect(screen.getAllByText(label)).toHaveLength(1);
   }

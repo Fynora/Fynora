@@ -20,6 +20,7 @@ export const NAV_TAXONOMY: readonly NavEntry[] = [
 
   { id: 'accounts', group: 'money', label: 'Accounts' },
   { id: 'transactions', group: 'money', label: 'Transactions' },
+  { id: 'people', group: 'money', label: 'People' },
 
   { id: 'import-statement', group: 'statements', label: 'Import Statement' },
   { id: 'statement-history', group: 'statements', label: 'Statement History' },

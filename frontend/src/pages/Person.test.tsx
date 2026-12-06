@@ -686,3 +686,27 @@ describe('Person page, who they are to you', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 });
+
+describe('Person: the way back', () => {
+  function showFrom(state: unknown) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[{ pathname: '/app/people/vpa%3Afriend.k', state }]}>
+          <Routes><Route path="/app/people/:personKey" element={<Person />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('goes back to People when opened from the People list', async () => {
+    showFrom({ from: 'people' });
+    const back = await screen.findByRole('link', { name: 'People' });
+    expect(back).toHaveAttribute('href', '/app/people');
+  });
+
+  it('goes back to Insights otherwise', async () => {
+    showFrom(null);
+    expect(await screen.findByRole('link', { name: 'Insights' })).toHaveAttribute('href', '/app/insights');
+  });
+});

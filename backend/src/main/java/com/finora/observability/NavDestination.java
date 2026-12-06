@@ -22,6 +22,7 @@ public enum NavDestination {
     HOME("home"),
     ACCOUNTS("accounts"),
     TRANSACTIONS("transactions"),
+    PEOPLE("people"),
     IMPORT_STATEMENT("import-statement"),
     STATEMENT_HISTORY("statement-history"),
     REVIEW_CATEGORIES("review-categories"),

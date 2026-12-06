@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { peopleApi, type PersonDetail, type PersonTimelineItem, type PersonRef, type RelationshipPreview } from '../api/endpoints';
@@ -48,6 +48,8 @@ export default function Person() {
 }
 
 function PersonPage({ personKey }: { personKey: string }) {
+  // Opened from the People list, the way back is People; from anywhere else it stays Insights.
+  const fromPeople = (useLocation().state as { from?: string } | null)?.from === 'people';
   const queryClient = useQueryClient();
   const refreshFigures = useInvalidateMoneyFigures();
   const personQ = useQuery({ queryKey: ['people', 'person', personKey], queryFn: () => peopleApi.person(personKey), enabled: !!personKey });
@@ -216,9 +218,15 @@ function PersonPage({ personKey }: { personKey: string }) {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <Link to="/app/insights" onClick={() => trackNavigation('insights', 'contextual')} className="inline-flex items-center gap-1 text-xs font-medium text-primary">
-        <ArrowLeft size={14} aria-hidden /> Insights
-      </Link>
+      {fromPeople ? (
+        <Link to="/app/people" onClick={() => trackNavigation('people', 'contextual')} className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+          <ArrowLeft size={14} aria-hidden /> People
+        </Link>
+      ) : (
+        <Link to="/app/insights" onClick={() => trackNavigation('insights', 'contextual')} className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+          <ArrowLeft size={14} aria-hidden /> Insights
+        </Link>
+      )}
 
       {personQ.isLoading ? (
         <Skeleton.Region label="Loading this person">

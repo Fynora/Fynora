@@ -1335,6 +1335,17 @@ export interface PersonBalance {
   /** Who they are to the user; null with no tag. An older server leaves it out. */
   relationship?: Relationship | null;
 }
+/** A row of the People list: everyone the apps treat as a person. {@code latest} is null for someone
+ *  typed in with no payment of their own; owedToUser is 0 when nothing is open. */
+export interface PeopleListItem {
+  personKey: string;
+  label: string;
+  latest: string | null;
+  typed: boolean;
+  relationship: Relationship | null;
+  family: boolean;
+  owedToUser: number;
+}
 /** What saving a tag did: payments a service tag filed, and the name of the save for Undo. */
 export interface RelationshipSaved {
   filed: number;
@@ -1572,6 +1583,7 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<PeopleSuggestion, GeneratedSchemas['Suggestion']>,
   FieldsOf<ExpectedShare, GeneratedSchemas['ExpectedShare']>,
   FieldsOf<PersonBalance, GeneratedSchemas['PersonDto']>,
+  FieldsOf<PeopleListItem, GeneratedSchemas['PeopleListItem']>,
   FieldsOf<PersonTimelineItem, GeneratedSchemas['TimelineItem']>,
   FieldsOf<SplitRule, GeneratedSchemas['SplitRuleDto']>,
   FieldsOf<PersonDetail, GeneratedSchemas['PersonDetailDto']>,
@@ -1593,7 +1605,7 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<Payer, GeneratedSchemas['PayerDto']>,
   FieldsOf<WaitingReimbursement, GeneratedSchemas['WaitingReimbursement']>,
 ] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-  true, true];
+  true, true, true];
 void _peopleShapesMatchTheServer;
 
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
@@ -1652,6 +1664,8 @@ export const payeeJoinsApi = {
 export const peopleApi = {
   /** Everyone with an open balance, both directions. */
   list: () => api.get<PersonBalance[]>('/people').then((r) => r.data),
+  /** The People list: everyone the apps treat as a person, newest payment first. */
+  all: () => api.get<PeopleListItem[]>('/people/all').then((r) => r.data),
   /** The To look at rows about people, and the shares expected in for Coming up. */
   // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED, PART_CHECK, REPEAT_CHECK); the server holds them back
   // from an app that does not ask. Every caller shares the ['people', 'suggestions'] cache, so all ask alike.
