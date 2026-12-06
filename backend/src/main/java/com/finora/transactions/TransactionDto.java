@@ -91,7 +91,10 @@ public record TransactionDto(
         /** People Part 5: the user can say whose payment this is ("Whose payment is this?"): a plain
          *  payment whose bank details name no one payee, or one already said to be someone's. Lets
          *  the apps offer People on a "Not sure" payment without the payee key ever reaching them. */
-        boolean canChoosePerson
+        boolean canChoosePerson,
+        /** Ideas 5 (2026-12-06): the tag of the person on the other side ("COOK"), RELATIVE for the old family
+         *  switch with no tag; null with none, on a row that does not read as a person, and in admin views. */
+        com.finora.people.PersonRelationship relationship
 ) {
     public static TransactionDto from(Transaction t, String categoryName) {
         return new TransactionDto(t.getId(), t.getAccountId(), t.getCategoryId(), categoryName, t.getTxnDate(),
@@ -113,7 +116,8 @@ public record TransactionDto(
                         : com.finora.util.MerchantBrands.domainFor(t.getMerchant()),
                 null,
                 t.getReconciliationStatus() == Transaction.ReconciliationStatus.OK
-                        && !com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()));
+                        && !com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey()),
+                null);
     }
 
     /** This row with the user's name for its person (or null). */
@@ -122,7 +126,16 @@ public record TransactionDto(
                 amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
                 categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
                 foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, name,
-                canChoosePerson);
+                canChoosePerson, relationship);
+    }
+
+    /** This row with its person's tag (or null). */
+    public TransactionDto withRelationship(com.finora.people.PersonRelationship tag) {
+        return new TransactionDto(id, accountId, categoryId, categoryName, date, description, merchant, paymentMethod,
+                amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
+                categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
+                foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, personName,
+                canChoosePerson, tag);
     }
 
     /** This row once the user said whose payment it is: the choice can be changed or undone. */
@@ -132,7 +145,7 @@ public record TransactionDto(
                 amount, type, tags, notes, reconciliationStatus, recurring, needsCategoryReview, pendingBankCorrection,
                 categoryManuallySet, counterpartyType, counterpartySetByCustomer, international, foreignCurrency,
                 foreignAmount, awaitingTransferPartner, referenceNumber, balanceAfter, cardInstalment, logoDomain, personName,
-                reconciliationStatus == Transaction.ReconciliationStatus.OK);
+                reconciliationStatus == Transaction.ReconciliationStatus.OK, relationship);
     }
 
     /** Body of {@code PUT /transactions/{id}/counterparty}: PERSON, BUSINESS, FINANCIAL_INSTITUTION or

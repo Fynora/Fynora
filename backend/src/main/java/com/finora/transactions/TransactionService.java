@@ -75,16 +75,26 @@ public class TransactionService {
 
     /** The names the user gave people, by payee key; and by payment, for the unclear payments they said
      *  were someone's (People Part 5), that person's name, the bank's when the user gave none. */
-    private record RowNames(Map<String, String> byKey, Map<UUID, String> byPayment, java.util.Set<UUID> chosen) {}
+    private record RowNames(Map<String, String> byKey, Map<UUID, String> byPayment, java.util.Set<UUID> chosen,
+                            Map<String, com.finora.people.PersonRelationship> tagByKey,
+                            Map<UUID, com.finora.people.PersonRelationship> tagByPayment) {}
 
     private RowNames personNamesFor(UUID userId) {
         Map<String, String> names = personNames == null ? Map.of() : personNames.namesFor(userId);
+        // Ideas 5: who each person is to the user, shown on their payments ("Cook").
+        Map<String, com.finora.people.PersonRelationship> tags = personNames == null ? Map.of() : personNames.relationshipsFor(userId);
         List<com.finora.entity.PaymentPerson> chosen = paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId);
         java.util.Set<UUID> chosenIds = chosen.stream().map(com.finora.entity.PaymentPerson::getTxnId)
                 .collect(Collectors.toUnmodifiableSet());
-        if (chosen.isEmpty()) return new RowNames(names, Map.of(), chosenIds);
+        if (chosen.isEmpty()) return new RowNames(names, Map.of(), chosenIds, tags, Map.of());
         com.finora.util.PayeeJoins joins = com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
         Map<UUID, String> byPayment = new java.util.HashMap<>();
+        // A payment said to be someone's carries their tag, by its person: its own payee key names no one.
+        Map<UUID, com.finora.people.PersonRelationship> tagByPayment = new java.util.HashMap<>();
+        for (com.finora.entity.PaymentPerson p : chosen) {
+            com.finora.people.PersonRelationship tag = tags.getOrDefault(p.getPersonKey(), tags.get(joins.mainOf(p.getPersonKey())));
+            if (tag != null) tagByPayment.put(p.getTxnId(), tag);
+        }
         // A chosen payment's own bank line names no one: it is titled as its person, by the name the user
         // gave them, else the bank's name for them, as the person page names them.
         Map<String, List<UUID>> unnamed = new java.util.HashMap<>();
@@ -106,7 +116,7 @@ public class TransactionService {
                     .map(com.finora.people.PersonNames::bankLabel)
                     .ifPresent(label -> ids.forEach(id -> byPayment.put(id, label))));
         }
-        return new RowNames(names, byPayment, chosenIds);
+        return new RowNames(names, byPayment, chosenIds, tags, tagByPayment);
     }
 
     /** {@code dto} with the user's name for {@code t}'s person, so a renamed person's row keeps its title. */
@@ -118,7 +128,13 @@ public class TransactionService {
         if (t.getId() != null && names.chosen().contains(t.getId())) dto = dto.withPersonChosen();
         String name = t.getId() == null ? null : names.byPayment().get(t.getId());
         if (name == null) name = t.getCounterpartyKey() == null ? null : names.byKey().get(t.getCounterpartyKey());
-        return name == null ? dto : dto.withPersonName(name);
+        if (name != null) dto = dto.withPersonName(name);
+        com.finora.people.PersonRelationship tag = t.getId() == null ? null : names.tagByPayment().get(t.getId());
+        // By its payee key only while the row reads as a person: one the user calls a business is not theirs.
+        if (tag == null && t.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON && t.getCounterpartyKey() != null) {
+            tag = names.tagByKey().get(t.getCounterpartyKey());
+        }
+        return tag == null ? dto : dto.withRelationship(tag);
     }
 
     /** "Show all payments" on a person's page (People Parts 5 and 9): the person {@code personOf} reads as,
