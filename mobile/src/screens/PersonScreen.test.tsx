@@ -1,4 +1,6 @@
-import { AccessibilityInfo, ScrollView, Share } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, Share } from 'react-native';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { light } from '../theme/palette';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { payeeJoinsApi, peopleApi, type PersonDetail } from '../api/endpoints';
@@ -15,6 +17,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../api/endpoints', () => ({
   peopleApi: {
     person: jest.fn(), setRelationship: jest.fn(), relationshipPreview: jest.fn(), undoRelationship: jest.fn(), removeSplitRule: jest.fn(), deleteEntry: jest.fn(), settle: jest.fn(), renamePerson: jest.fn(),
+    setEntryDueDate: jest.fn(), setPartDueDate: jest.fn(),
     preferences: jest.fn(), setOwnUpiId: jest.fn(),
   },
   // Payee joins (2026-12-01): not offered here; PayeeJoinPicker.test.tsx covers it.
@@ -637,5 +640,73 @@ describe('PersonScreen, who they are to you', () => {
     await choose('Cook');
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
     expect(setRelationship).not.toHaveBeenCalled();
+  });
+});
+
+describe('PersonScreen: due dates (People Part 13)', () => {
+  const setEntryDueDate = peopleApi.setEntryDueDate as jest.Mock;
+  const setPartDueDate = peopleApi.setPartDueDate as jest.Mock;
+  const originalOS = Platform.OS;
+  // The Android picker is the one tests can answer (LedgerScreen.test.tsx's convention).
+  const pick = (date: Date) => (DateTimePickerAndroid.open as jest.Mock).mockImplementation(({ onChange }) => {
+    onChange?.({ type: 'set' }, date);
+  });
+  const timeline: PersonDetail['timeline'] = [
+    { date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1', open: true, dueDate: '2099-12-05' },
+    { date: '2026-09-10', kind: 'LENT', amount: 300, txnId: 't3', entryId: 'e3', open: true, dueDate: '2020-01-05' },
+    { date: '2026-09-12', kind: 'LENT', amount: 600, txnId: 'b1', entryId: null, splitBillId: 'b1', partId: 'p1', open: true, dueDate: null },
+    { date: '2026-08-01', kind: 'LENT', amount: 900, txnId: 't4', entryId: 'e4', open: false, dueDate: null },
+  ];
+
+  beforeEach(() => {
+    Platform.OS = 'android';
+    (DateTimePickerAndroid.open as jest.Mock).mockReset();
+    setEntryDueDate.mockReset().mockResolvedValue({});
+    setPartDueDate.mockReset().mockResolvedValue({});
+    person.mockResolvedValue(detail({ timeline }));
+  });
+  afterEach(() => { Platform.OS = originalOS; });
+
+  it('says Due, and Was due in the warning ink once the day has passed; a closed loan says neither', async () => {
+    show();
+    expect(await screen.findByText('Due 5 Dec')).toBeTruthy();
+    expect(screen.getByText('Was due 5 Jan')).toHaveStyle({ color: light.warningInk });
+    expect(screen.queryByLabelText('Due date for you lent ₹900')).toBeNull();
+  });
+
+  it('sets a loan\'s date through its entry, and a split part\'s through the part', async () => {
+    show();
+    fireEvent.press(await screen.findByLabelText('Due date for you lent ₹2,000'));
+    expect(await screen.findByText('When will they pay you back?')).toBeTruthy();
+    pick(new Date(2030, 11, 20));
+    fireEvent.press(screen.getByLabelText(/^Due date: /));
+    fireEvent.press(screen.getByTestId('due-save'));
+    await waitFor(() => expect(setEntryDueDate).toHaveBeenCalledWith('e1', '2030-12-20'));
+
+    fireEvent.press(await screen.findByLabelText('Due date for their part of a split bill ₹600'));
+    pick(new Date(2030, 10, 1));
+    fireEvent.press(await screen.findByLabelText('Due date: not set. Choose a date'));
+    fireEvent.press(screen.getByTestId('due-save'));
+    await waitFor(() => expect(setPartDueDate).toHaveBeenCalledWith('p1', '2030-11-01'));
+  });
+
+  it('Remove clears it; with none set there is nothing to remove and Save waits for a date', async () => {
+    show();
+    fireEvent.press(await screen.findByLabelText('Due date for you lent ₹2,000'));
+    fireEvent.press(await screen.findByTestId('due-remove'));
+    await waitFor(() => expect(setEntryDueDate).toHaveBeenCalledWith('e1', null));
+
+    fireEvent.press(await screen.findByLabelText('Due date for their part of a split bill ₹600'));
+    await screen.findByText('When will they pay you back?');
+    expect(screen.queryByTestId('due-remove')).toBeNull();
+    fireEvent.press(screen.getByTestId('due-save'));
+    expect(setPartDueDate).not.toHaveBeenCalled();
+  });
+
+  it('an older server sends no open flag: no due date offered', async () => {
+    person.mockResolvedValue(detail({ timeline: [{ date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1' }] }));
+    show();
+    expect(await screen.findByText('You lent ₹2,000')).toBeTruthy();
+    expect(screen.queryByLabelText(/^Due date for/)).toBeNull();
   });
 });

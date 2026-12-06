@@ -205,7 +205,9 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
     case 'SETTLE': {
       Icon = Hourglass;
       const days = item.date ? daysBetween(item.date, today) : null;
-      line = `${label} owes you ${rupees(item.owed ?? item.amount)}${days != null ? `, ${days} days` : ''}.`;
+      // People Part 13: asked because a due date passed -- say that date, not how long it has been open.
+      const when = item.dueDate ? `, was due ${dayMonth(item.dueDate)}` : days != null ? `, ${days} days` : '';
+      line = `${label} owes you ${rupees(item.owed ?? item.amount)}${when}.`;
       choices = [
         { text: `Ask ${label}`, primary: true, onClick: () => onAsk(item) },
         { text: 'Paid in cash', write: () => peopleApi.settle(item.personKey, 'CASH') },
@@ -226,7 +228,9 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
     case 'SETTLE_OWED': {
       Icon = Hourglass;
       const days = item.date ? daysBetween(item.date, today) : null;
-      line = `You owe ${label} ${rupees(item.owed ?? item.amount)}${days != null ? `, ${days} days` : ''}.`;
+      // People Part 13: asked because a due date passed -- say that date, not how long it has been open.
+      const when = item.dueDate ? `, was due ${dayMonth(item.dueDate)}` : days != null ? `, ${days} days` : '';
+      line = `You owe ${label} ${rupees(item.owed ?? item.amount)}${when}.`;
       // "They let it go" is not offered for what the user owes (D2).
       choices = [
         { text: 'Paid them in cash', primary: true, write: () => peopleApi.settle(item.personKey, 'CASH') },

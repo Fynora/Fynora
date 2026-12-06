@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/split-parts/{partId}/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleSetSplitPartDueDate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/preferences": {
         parameters: {
             query?: never;
@@ -141,6 +157,22 @@ export interface paths {
         };
         get?: never;
         put: operations["peopleRenamePerson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/entries/{id}/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleSetEntryDueDate"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7526,6 +7558,8 @@ export interface components {
             amount?: number;
             /** Format: uuid */
             lentEntryId?: string;
+            /** Format: date */
+            dueDate?: string;
         };
         PaymentPeopleDto: {
             trackable?: boolean;
@@ -7537,10 +7571,70 @@ export interface components {
             personChosen?: boolean;
             canSplit?: boolean;
             splitTotal?: number;
+            answerOpen?: boolean;
         };
         PersonRefDto: {
             personKey?: string;
             label?: string;
+        };
+        DueDateRequest: {
+            /** Format: date */
+            dueDate?: string;
+        };
+        ApiResponseSplitDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["SplitDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PartDto: {
+            /** Format: uuid */
+            partId?: string;
+            personKey?: string;
+            label?: string;
+            amount?: number;
+            /** Format: int32 */
+            parts?: number;
+            counted?: number;
+            paid?: number;
+            left?: number;
+            letGo?: boolean;
+            payments?: components["schemas"]["PartPaymentDto"][];
+            cashOnPersonPage?: number;
+            letGoOnPersonPage?: number;
+            paidBackOnPersonPage?: number;
+            /** Format: date */
+            dueDate?: string;
+        };
+        PartPaymentDto: {
+            /** Format: uuid */
+            paymentId?: string;
+            /** Format: uuid */
+            creditId?: string;
+            /** Format: date */
+            date?: string;
+            amount?: number;
+        };
+        SplitDto: {
+            /** Format: uuid */
+            billId?: string;
+            billAmount?: number;
+            available?: number;
+            mode?: string;
+            /** Format: int32 */
+            userParts?: number;
+            yourShare?: number;
+            parts?: components["schemas"]["PartDto"][];
+            canSplit?: boolean;
+            cannotSplitReason?: string;
+            repeats?: boolean;
+            reimburse?: boolean;
         };
         PreferencesRequest: {
             ownUpiId?: string;
@@ -7601,6 +7695,18 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ApiResponseEntryDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["EntryDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         PartRequest: {
             /** Format: uuid */
             partId?: string;
@@ -7618,59 +7724,9 @@ export interface components {
             parts: components["schemas"]["PartRequest"][];
             repeat?: boolean;
             reimburse?: boolean;
-        };
-        ApiResponseSplitDto: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["SplitDto"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
-        };
-        PartDto: {
-            /** Format: uuid */
-            partId?: string;
-            personKey?: string;
-            label?: string;
-            amount?: number;
-            /** Format: int32 */
-            parts?: number;
-            counted?: number;
-            paid?: number;
-            left?: number;
-            letGo?: boolean;
-            payments?: components["schemas"]["PartPaymentDto"][];
-            cashOnPersonPage?: number;
-            letGoOnPersonPage?: number;
-            paidBackOnPersonPage?: number;
-        };
-        PartPaymentDto: {
-            /** Format: uuid */
-            paymentId?: string;
-            /** Format: uuid */
-            creditId?: string;
             /** Format: date */
-            date?: string;
-            amount?: number;
-        };
-        SplitDto: {
-            /** Format: uuid */
-            billId?: string;
-            billAmount?: number;
-            available?: number;
-            mode?: string;
-            /** Format: int32 */
-            userParts?: number;
-            yourShare?: number;
-            parts?: components["schemas"]["PartDto"][];
-            canSplit?: boolean;
-            cannotSplitReason?: string;
-            repeats?: boolean;
-            reimburse?: boolean;
+            dueDate?: string;
+            setDueDate?: boolean;
         };
         UpdatePreferenceRequest: {
             /** @enum {string} */
@@ -9312,18 +9368,6 @@ export interface components {
             /** Format: uuid */
             lentTxnId?: string;
             fromQuestion?: boolean;
-        };
-        ApiResponseEntryDto: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["EntryDto"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         JoinRequest: {
             /** Format: uuid */
@@ -12422,6 +12466,8 @@ export interface components {
             owed?: number;
             trackable?: boolean;
             part?: components["schemas"]["PartOffer"];
+            /** Format: date */
+            dueDate?: string;
         };
         WaitingReimbursement: {
             /** Format: uuid */
@@ -12493,6 +12539,8 @@ export interface components {
             original?: number;
             kind?: string;
             note?: string;
+            /** Format: date */
+            dueDate?: string;
         };
         PersonDetailDto: {
             personKey?: string;
@@ -12521,6 +12569,11 @@ export interface components {
             entryId?: string;
             /** Format: uuid */
             splitBillId?: string;
+            open?: boolean;
+            /** Format: date */
+            dueDate?: string;
+            /** Format: uuid */
+            partId?: string;
         };
         ApiResponseRelationshipPreviewDto: {
             success?: boolean;
@@ -17228,6 +17281,32 @@ export interface operations {
             };
         };
     };
+    peopleSetSplitPartDueDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DueDateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSplitDto"];
+                };
+            };
+        };
+    };
     peoplePreferences: {
         parameters: {
             query?: never;
@@ -17316,6 +17395,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePersonRefDto"];
+                };
+            };
+        };
+    };
+    peopleSetEntryDueDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DueDateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEntryDto"];
                 };
             };
         };

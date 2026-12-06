@@ -4,10 +4,11 @@ import { Minus, Plus, X } from 'lucide-react';
 import { peopleApi, type BillSplit, type SplitMode, type SplitPart, type SplitRequest } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
-import { dayMonth, serverMessage } from '../../lib/people';
+import { dayMonth, latestDueDate, serverMessage } from '../../lib/people';
 import { amountText, exactRupees, readShareAmount } from '../../lib/shareAmount';
 import { divideByParts, divideEqually, partsFit } from '../../lib/splitMath';
 import type { Transaction } from '../../types';
+import { toLocalDateString } from '../../utils/date';
 import { WhosePicker } from './WhosePicker';
 
 /** The server's limits on one split (PeopleDtos.SplitRequest / PartRequest). */
@@ -103,6 +104,11 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
   const [typingEmployer, setTypingEmployer] = useState<string | null>(null);
   const [wholeBill, setWholeBill] = useState(true);
   const [reimbursed, setReimbursed] = useState('');
+  // People Part 13: one due date for every part. Sent only once changed, so a save leaves each part's own
+  // date alone otherwise; parts with different dates show none until one is picked.
+  const [due, setDue] = useState('');
+  const [dueTouched, setDueTouched] = useState(false);
+  const [dueMixed, setDueMixed] = useState(false);
   // Changed since the split was loaded or saved: per-part actions wait for a save.
   const [edited, setEdited] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -124,6 +130,10 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
     setUserParts(data.userParts ?? 1);
     setRows(rowsOf(data));
     setRepeat(data.repeats ?? false);
+    const dates = new Set(data.parts.map((p) => p.dueDate ?? ''));
+    setDue(dates.size === 1 ? [...dates][0] : '');
+    setDueMixed(dates.size > 1);
+    setDueTouched(false);
     const own = data.reimburse ? data.parts[0] : undefined;
     setReimbursing(!!data.reimburse);
     setEmployer(own ? { partId: own.partId, personKey: own.personKey, label: own.label } : null);
@@ -237,9 +247,11 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
     })),
     ...(data.repeats !== undefined ? { repeat } : {}),
     ...(offersReimbursable ? { reimburse: false } : {}),
+    ...(dueTouched ? { dueDate: due || null, setDueDate: true } : {}),
   });
 
   const savedEmployer = data.reimburse ? data.parts[0] : undefined;
+  const tenYearsOn = latestDueDate(toLocalDateString(new Date()));
 
   const stepper = (label: string, value: number, min: number, set: (n: number) => void) => (
     <span className="flex items-center gap-1">
@@ -423,6 +435,29 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       </p>
       {edited && data.parts.length > 0 && <p className="text-xs text-muted">Save first to mark parts paid.</p>}
       </>)}
+
+      {!reimbursing && (
+        <div className="mt-3">
+          <label className="block text-xs text-muted">
+            Due by (optional)
+            <input
+              type="date"
+              value={due}
+              min={t.date}
+              max={tenYearsOn}
+              disabled={busy}
+              onChange={(e) => {
+                const value = e.target.value;
+                edit(() => { setDue(value); setDueTouched(true); });
+              }}
+              className="mt-1 block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
+            />
+          </label>
+          {dueMixed && !dueTouched && (
+            <p className="text-xs text-muted mt-1">Each person has their own date. Pick one to set it for everyone.</p>
+          )}
+        </div>
+      )}
 
       {data.repeats !== undefined && (
         <div className="mt-3">

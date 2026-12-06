@@ -17,6 +17,8 @@ import { divideByParts, divideEqually, partsFit } from '../../lib/splitMath';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
+import { DateField } from '../DateField';
+import { latestDueDate, todayLocal } from '../../lib/dueDate';
 
 /** The server's limits on one split (PeopleDtos.SplitRequest / PartRequest). */
 const MAX_PEOPLE = 20;
@@ -111,6 +113,11 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
   const [rows, setRows] = useState<Row[]>([]);
   // People Part 7c: "Repeat every month". An older server sends no repeats, and gets no switch.
   const [repeat, setRepeat] = useState(false);
+  // People Part 13: one due date for every part. Sent only once changed, so a save leaves each part's own
+  // date alone otherwise; parts with different dates show none until one is picked.
+  const [due, setDue] = useState<string | null>(null);
+  const [dueTouched, setDueTouched] = useState(false);
+  const [dueMixed, setDueMixed] = useState(false);
   // People Part 12: an office reimbursement instead of a split with friends. An older server sends no
   // reimburse, and gets no Reimbursable tab.
   const [reimbursing, setReimbursing] = useState(false);
@@ -138,6 +145,10 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
     setUserParts(data.userParts ?? 1);
     setRows(rowsOf(data));
     setRepeat(data.repeats ?? false);
+    const dates = new Set(data.parts.map((p) => p.dueDate ?? ''));
+    setDue(dates.size === 1 ? [...dates][0] || null : null);
+    setDueMixed(dates.size > 1);
+    setDueTouched(false);
     const own = data.reimburse ? data.parts[0] : undefined;
     setReimbursing(!!data.reimburse);
     setEmployer(own ? { partId: own.partId, personKey: own.personKey, label: own.label } : null);
@@ -262,6 +273,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
       })),
       ...(data.repeats !== undefined ? { repeat } : {}),
       ...(offersReimbursable ? { reimburse: false } : {}),
+      ...(dueTouched ? { dueDate: due, setDueDate: true } : {}),
     });
     const stepper = (label: string, value: number, min: number, set: (n: number) => void) => (
       <View style={styles.stepper}>
@@ -467,6 +479,21 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
           <Text style={[typography.bodyS, { color: c.mutedInk }]}>Save first to mark parts paid.</Text>
         ) : null}
         </>)}
+
+        {!reimbursing ? (
+          <View style={styles.repeat}>
+            <DateField
+              label="Due by (optional)"
+              value={due}
+              onChange={(value) => edit(() => { setDue(value); setDueTouched(true); })}
+              minimumDate={fromLocalDateString(t.date)}
+              maximumDate={fromLocalDateString(latestDueDate(todayLocal()))}
+            />
+            {dueMixed && !dueTouched ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Each person has their own date. Pick one to set it for everyone.</Text>
+            ) : null}
+          </View>
+        ) : null}
 
         {data.repeats !== undefined ? (
           <View style={styles.repeat}>

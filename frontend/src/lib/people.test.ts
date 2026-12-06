@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ExpectedPart, ExpectedShare, SplitPart } from '../api/endpoints';
 import {
-  UPI_ID, dayMonth, daysBetween, expectedPartsDue, expectedSharesIn, reimbursementLine, serverMessage, upiRequestUrl,
+  UPI_ID, dayMonth, daysBetween, latestDueDate, expectedPartsDue, expectedSharesIn, reimbursementLine, serverMessage, upiRequestUrl,
   waitingReimbursementsDue, withPeople,
 } from './people';
 
@@ -124,5 +124,14 @@ describe('office reimbursements (Part 12)', () => {
     expect(waitingReimbursementsDue([{
       partId: 'p-f', billId: 'b-2', employerLabel: 'Qzx Tech', billLabel: null, left: 500, billDate: '2026-11-06',
     }])[0].when).toBe('a bill, 6 Nov');
+  });
+});
+
+describe('latestDueDate (Part 13)', () => {
+  it('is the same day ten years on', () => {
+    expect(latestDueDate('2026-12-06')).toBe('2036-12-06');
+  });
+  it('is 28 Feb ten years on from 29 Feb, as the server counts it', () => {
+    expect(latestDueDate('2028-02-29')).toBe('2038-02-28');
   });
 });

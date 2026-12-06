@@ -245,6 +245,20 @@ public class PeopleController {
         return ApiResponse.ok(people.addEntry(currentUser.id(), request));
     }
 
+    /** Part 13: when a Lent or Borrowed loan is due; a null date clears it. */
+    @PutMapping("/entries/{id}/due-date")
+    public ApiResponse<PeopleDtos.EntryDto> peopleSetEntryDueDate(@PathVariable UUID id,
+                                                                 @Valid @RequestBody PeopleDtos.DueDateRequest request) {
+        return ApiResponse.ok(people.setEntryDueDate(currentUser.id(), id, request.dueDate()));
+    }
+
+    /** Part 13: when one person's part of a split bill is due; a null date clears it. */
+    @PutMapping("/split-parts/{partId}/due-date")
+    public ApiResponse<PeopleDtos.SplitDto> peopleSetSplitPartDueDate(@PathVariable UUID partId,
+                                                                     @Valid @RequestBody PeopleDtos.DueDateRequest request) {
+        return ApiResponse.ok(splits.setPartDueDate(currentUser.id(), partId, request.dueDate()));
+    }
+
     @DeleteMapping("/entries/{id}")
     public ApiResponse<Void> peopleDeleteEntry(@PathVariable UUID id) {
         people.deleteEntry(currentUser.id(), id);

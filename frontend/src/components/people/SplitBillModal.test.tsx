@@ -289,6 +289,45 @@ describe('SplitBillModal', () => {
     expect(saveBillSplit).toHaveBeenCalledWith('b-1', { mode: 'AMOUNT', userParts: 1, parts: [{ partId: 'p-a', amount: 450 }] });
   });
 
+  // ---- People Part 13: one due date for the split ----
+
+  it('one due date for every part, sent only once it is changed', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ dueDate: '2030-01-05' })]));
+    saveBillSplit.mockResolvedValue(splitWith([part({ dueDate: '2030-02-01' })]));
+    show();
+    const field = await screen.findByLabelText('Due by (optional)');
+    expect(field).toHaveValue('2030-01-05');
+    await userEvent.clear(field);
+    await userEvent.type(field, '2030-02-01');
+    await press('Save');
+    expect(saveBillSplit).toHaveBeenCalledWith('b-1', {
+      mode: 'AMOUNT', userParts: 1, parts: [{ partId: 'p-a', amount: 400 }], dueDate: '2030-02-01', setDueDate: true,
+    });
+  });
+
+  it('parts with their own dates say so; emptying the field clears every one', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ dueDate: '2030-01-05' }),
+      part({ partId: 'p-b', personKey: 'vpa:friend.b', label: 'Friend B', amount: 300, counted: 300, left: 300, dueDate: null })]));
+    saveBillSplit.mockResolvedValue(splitWith([part()]));
+    show();
+    const field = await screen.findByLabelText('Due by (optional)');
+    expect(field).toHaveValue('');
+    expect(screen.getByText('Each person has their own date. Pick one to set it for everyone.')).toBeInTheDocument();
+    await userEvent.type(field, '2030-03-03');
+    await userEvent.clear(field);
+    await press('Save');
+    expect(saveBillSplit).toHaveBeenCalledWith('b-1', expect.objectContaining({ dueDate: null, setDueDate: true }));
+  });
+
+  it('a reimbursable bill has no due date', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: true, mode: 'PARTS', userParts: 0,
+      parts: [part({ partId: 'p-o', personKey: 'typed:office', label: 'Office', parts: 1, amount: 1000, counted: 1000, left: 1000 })] }));
+    show();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await waitFor(() => expect(billSplit).toHaveBeenCalled());
+    expect(screen.queryByLabelText('Due by (optional)')).toBeNull();
+  });
+
   it('shows the server\'s refusal', async () => {
     billSplit.mockResolvedValue(splitWith([part({ paid: 400, left: 0 })]));
     saveBillSplit.mockRejectedValue(refused('Friend A has already paid ₹400, so their part can\'t be less than that.'));

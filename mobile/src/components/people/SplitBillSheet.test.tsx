@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type BillSplit, type SplitPart } from '../../api/endpoints';
@@ -465,5 +467,51 @@ describe('SplitBillSheet', () => {
       press('Undo split');
       expect(screen.getByText(/Other months keep their splits, and later bills still repeat\./)).toBeOnTheScreen();
     });
+  });
+});
+
+describe('one due date for the split (People Part 13)', () => {
+  const originalOS = Platform.OS;
+  const pick = (date: Date) => (DateTimePickerAndroid.open as jest.Mock).mockImplementation(({ onChange }) => {
+    onChange?.({ type: 'set' }, date);
+  });
+  beforeEach(() => {
+    Platform.OS = 'android';
+    (DateTimePickerAndroid.open as jest.Mock).mockReset();
+  });
+  afterEach(() => { Platform.OS = originalOS; });
+
+  it('is sent for every part only once it is changed', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ dueDate: '2030-01-05' })]));
+    saveBillSplit.mockResolvedValue(splitWith([part({ dueDate: '2030-02-01' })]));
+    show();
+    pick(new Date(2030, 1, 1));
+    fireEvent.press(await screen.findByLabelText(/^Due by \(optional\): .*Change$/));
+    press('Save');
+    await waitFor(() => expect(saveBillSplit).toHaveBeenCalledWith('b-1', {
+      mode: 'AMOUNT', userParts: 1, parts: [{ partId: 'p-a', amount: 400 }], dueDate: '2030-02-01', setDueDate: true,
+    }));
+  });
+
+  it('parts with their own dates say so; clearing the field clears every one', async () => {
+    billSplit.mockResolvedValue(splitWith([part({ dueDate: '2030-01-05' }),
+      part({ partId: 'p-b', personKey: 'vpa:friend.b', label: 'Friend B', amount: 300, counted: 300, left: 300, dueDate: null })]));
+    saveBillSplit.mockResolvedValue(splitWith([part()]));
+    show();
+    expect(await screen.findByText('Each person has their own date. Pick one to set it for everyone.')).toBeOnTheScreen();
+    pick(new Date(2030, 2, 3));
+    fireEvent.press(screen.getByLabelText('Due by (optional): not set. Choose a date'));
+    fireEvent.press(screen.getByLabelText('Clear Due by (optional)'));
+    press('Save');
+    await waitFor(() => expect(saveBillSplit).toHaveBeenCalledWith('b-1', expect.objectContaining({ dueDate: null, setDueDate: true })));
+  });
+
+  it('a reimbursable bill has no due date', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: true, mode: 'PARTS', userParts: 0,
+      parts: [part({ partId: 'p-o', personKey: 'typed:office', label: 'Office', parts: 1, amount: 1000, counted: 1000, left: 1000 })] }));
+    show();
+    await waitFor(() => expect(billSplit).toHaveBeenCalled());
+    await screen.findByRole('tab', { name: 'Reimbursable' });
+    expect(screen.queryByLabelText(/^Due by/)).toBeNull();
   });
 });

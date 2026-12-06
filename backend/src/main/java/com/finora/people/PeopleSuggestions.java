@@ -61,18 +61,24 @@ public final class PeopleSuggestions {
      *  sender's id is unclear. */
     public record Suggestion(String kind, String ackKey, UUID txnId, UUID relatedTxnId, String personKey, String label,
                              BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed,
-                             boolean trackable, PartOffer part) {
+                             boolean trackable, PartOffer part, LocalDate dueDate) {
         public Suggestion(String kind, String ackKey, UUID txnId, UUID relatedTxnId, String personKey, String label,
                           BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed) {
             this(kind, ackKey, txnId, relatedTxnId, personKey, label, amount, date, category, bills, owed,
-                    CounterpartyIdentity.identifiesOnePayee(personKey), null);
+                    CounterpartyIdentity.identifiesOnePayee(personKey), null, null);
+        }
+        public Suggestion(String kind, String ackKey, UUID txnId, UUID relatedTxnId, String personKey, String label,
+                          BigDecimal amount, LocalDate date, String category, List<BillOption> bills, BigDecimal owed,
+                          boolean trackable, PartOffer part) {
+            this(kind, ackKey, txnId, relatedTxnId, personKey, label, amount, date, category, bills, owed, trackable, part, null);
         }
 
         /** The same question with no join offered (payee joins switched off). */
         public Suggestion withoutJoin() {
             if (part == null || !part.canJoin()) return this;
             return new Suggestion(kind, ackKey, txnId, relatedTxnId, personKey, label, amount, date, category, bills, owed,
-                    trackable, new PartOffer(part.partId(), part.personKey(), part.label(), part.billDate(), part.samePerson(), false));
+                    trackable, new PartOffer(part.partId(), part.personKey(), part.label(), part.billDate(), part.samePerson(), false),
+                    dueDate);
         }
     }
 
@@ -266,12 +272,27 @@ public final class PeopleSuggestions {
             // E'. the user owes them: paid in cash? Only for an app that can show it.
             boolean userOwes = b.owedToUser().signum() < 0;
             if (userOwes && !in.also().contains("SETTLE_OWED")) continue;
-            if (ChronoUnit.DAYS.between(b.since(), in.today()) < SETTLE_AFTER_DAYS) continue;
+            // Part 13: each open item is asked about the day after its due date, or SETTLE_AFTER_DAYS after
+            // it opened when it has none; the question comes once the first of those days has come.
+            LocalDate askFrom = null;
+            LocalDate passedDue = null;
+            for (PeopleLedger.OpenItem o : in.ledger().openItems(b.personKey())) {
+                LocalDate from = o.dueDate() != null ? o.dueDate().plusDays(1) : o.date().plusDays(SETTLE_AFTER_DAYS);
+                if (askFrom == null || from.isBefore(askFrom)) askFrom = from;
+                if (o.dueDate() != null && o.dueDate().isBefore(in.today())
+                        && (passedDue == null || o.dueDate().isBefore(passedDue))) passedDue = o.dueDate();
+            }
+            if (askFrom == null) askFrom = b.since().plusDays(SETTLE_AFTER_DAYS);
+            if (in.today().isBefore(askFrom)) continue;
             LoanEntry newest = newestEntry.get(b.personKey());
-            String ack = b.personKey() + "|" + (newest == null ? "" : newest.getId());
+            // A passed due date is part of the key: "Keep waiting" holds until a date that has since passed
+            // changes; with none, the key is as it always was, so earlier answers stay answered.
+            String ack = b.personKey() + "|" + (newest == null ? "" : newest.getId())
+                    + (passedDue == null ? "" : "|due:" + passedDue);
             BigDecimal open = b.owedToUser().abs();
             items.add(new Suggestion(userOwes ? "SETTLE_OWED" : "SETTLE", ack, null, null, b.personKey(),
-                    labelOfKey(in, live, b.personKey()), open, b.since(), null, List.of(), open));
+                    labelOfKey(in, live, b.personKey()), open, b.since(), null, List.of(), open,
+                    CounterpartyIdentity.identifiesOnePayee(b.personKey()), null, passedDue));
         }
 
         // F. every month?

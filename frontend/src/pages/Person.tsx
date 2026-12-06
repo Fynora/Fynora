@@ -6,10 +6,12 @@ import { peopleApi, type PersonDetail, type PersonTimelineItem, type PersonRef, 
 import { Button, FinoraCard, SectionHeader, Skeleton, useDialogA11y } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import type { SeeAllState } from '../lib/payeePattern';
-import { dayMonth, rupees, serverMessage, upiRequestUrl } from '../lib/people';
+import { dayMonth, dueLine, rupees, serverMessage, upiRequestUrl } from '../lib/people';
+import { toLocalDateString } from '../utils/date';
 import { summaryText } from '../lib/personSummary';
 import { handOver } from '../components/people/AskForMoney';
 import PayeeJoin from '../components/people/PayeeJoin';
+import DueDateForm from '../components/people/DueDateForm';
 import { useAuth } from '../context/AuthContext';
 import { trackNavigation } from '../lib/trackNavigation';
 import {
@@ -80,6 +82,17 @@ function PersonPage({ personKey }: { personKey: string }) {
   }
 
   const p = personQ.data;
+
+  // People Part 13: the loan whose due date is being set, and today as the user's calendar has it.
+  const [dueFor, setDueFor] = useState<PersonTimelineItem | null>(null);
+  const today = toLocalDateString(new Date());
+  function saveDue(item: PersonTimelineItem, dueDate: string | null) {
+    setDueFor(null);
+    const entryId = item.entryId;
+    const partId = item.partId;
+    void save(() => (entryId ? peopleApi.setEntryDueDate(entryId, dueDate)
+      : partId ? peopleApi.setPartDueDate(partId, dueDate) : Promise.resolve()), 'Saved.');
+  }
 
   // The summary to share (people spec Part 10). The pay link needs the user's saved UPI id; with
   // none saved (or it cannot be read) the summary goes without one, and nothing is asked here. It
@@ -305,10 +318,28 @@ function PersonPage({ personKey }: { personKey: string }) {
               <ul>
                 {p.timeline.map((item, i) => {
                   const entryId = item.entryId;
+                  // People Part 13: an open loan (or split part) can say when it is due. An older server
+                  // sends no open flag, and no due date is offered.
+                  const canDue = item.open === true && (!!entryId || !!item.partId);
+                  const due = item.open && item.dueDate ? dueLine(item.dueDate, today) : null;
                   return (
-                    <li key={entryId ?? `${item.date}-${item.kind}-${item.txnId ?? i}`} className="flex items-center gap-3 text-sm border-b border-dashed py-2 last:border-b-0">
+                    <li key={entryId ?? item.partId ?? `${item.date}-${item.kind}-${item.txnId ?? i}`} className="flex items-center gap-3 text-sm border-b border-dashed py-2 last:border-b-0">
                       <span className="w-14 text-2xs text-muted">{dayMonth(item.date)}</span>
-                      <span className="flex-1 text-ink">{describe(item)}</span>
+                      <span className="flex-1 text-ink">
+                        {describe(item)}
+                        {due && <span className={`block text-xs ${due.late ? 'text-warning' : 'text-muted'}`}>{due.text}</span>}
+                      </span>
+                      {canDue && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setDueFor(item)}
+                          aria-label={`Due date for ${describe(item).toLowerCase()}`}
+                          className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                        >
+                          Due date
+                        </button>
+                      )}
                       {/* A share has no entry: it is undone on its bill. An older server sends no ids. */}
                       {entryId && (
                         <button
@@ -377,6 +408,9 @@ function PersonPage({ personKey }: { personKey: string }) {
               <p className="text-xs text-muted mt-1">{relationshipHelper(shownRelationship(p), p.label)}</p>
             )}
           </FinoraCard>
+          {dueFor && (
+            <DueDateDialog item={dueFor} today={today} onClose={() => setDueFor(null)} onSave={(d) => saveDue(dueFor, d)} />
+          )}
           {confirm && (
             <FileConfirm
               name={p.label}
@@ -417,6 +451,31 @@ function PersonPage({ personKey }: { personKey: string }) {
         </>
       )}
     </div>
+  );
+}
+
+/** People Part 13: the due date form, as a dialog over the person page. */
+function DueDateDialog({ item, today, onClose, onSave }: {
+  item: PersonTimelineItem; today: string; onClose: () => void; onSave: (dueDate: string | null) => void;
+}) {
+  const panelRef = useDialogA11y({ onClose });
+  return (
+    <>
+      <div className="fixed inset-0 bg-black/40 z-30" onClick={onClose} />
+      <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="due-date-title"
+          tabIndex={-1}
+          className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-sm p-5 pointer-events-auto"
+        >
+          <DueDateForm borrowed={item.kind === 'BORROWED'} loanDay={item.date} dueDate={item.dueDate ?? null} today={today}
+            titleId="due-date-title" onCancel={onClose} onSave={onSave} />
+        </div>
+      </div>
+    </>
   );
 }
 

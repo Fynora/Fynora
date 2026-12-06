@@ -151,7 +151,8 @@ public class SplitRepeatService {
         }
         PayeeJoins joins = people.joins(userId);
         List<PeopleDtos.PartRequest> req = new ArrayList<>();
-        for (SplitRepeatPart p : repeatParts.findByRepeatIdOrderByPositionAsc(repeatId)) {
+        List<SplitRepeatPart> template = repeatParts.findByRepeatIdOrderByPositionAsc(repeatId);
+        for (SplitRepeatPart p : template) {
             req.add(new PeopleDtos.PartRequest(null, joins.mainOf(p.getPersonKey()), null,
                     r.getMode() == BillSplit.Mode.AMOUNT ? p.getAmount() : null,
                     r.getMode() == BillSplit.Mode.PARTS ? p.getParts() : null));
@@ -159,6 +160,15 @@ public class SplitRepeatService {
         if (req.isEmpty()) throw new ApiException(ErrorCode.VALIDATION_ERROR);
         billSplits.save(userId, billId, new PeopleDtos.SplitRequest(r.getMode(), r.getUserParts(), req, null, r.isReimburse()));
         BillSplit split = splits.findByUserIdAndBillTxnId(userId, billId).orElseThrow();
+        // Part 13: each person's due date, the same days after this bill. The parts were saved in the
+        // template's order, so a part's position is its template's index.
+        for (SplitPart made : parts.findBySplitIdOrderByPositionAsc(split.getId())) {
+            Integer days = made.getPosition() < template.size() ? template.get(made.getPosition()).getDueDays() : null;
+            if (days != null) {
+                made.setDueDate(bill.getTxnDate().plusDays(days));
+                parts.save(made);
+            }
+        }
         split.setRepeatId(repeatId);
         splits.saveAndFlush(split);
         mark(repeatId, userId, billId, Outcome.SPLIT, false);
@@ -217,8 +227,13 @@ public class SplitRepeatService {
             repeatParts.deleteByRepeatId(r.getId());
         }
         for (SplitPart p : parts.findBySplitIdOrderByPositionAsc(split.getId())) {
-            repeatParts.save(new SplitRepeatPart(r.getId(), userId, joins.mainOf(p.getPersonKey()), p.getPosition(), p.getAmount(),
-                    p.getParts()));
+            SplitRepeatPart rp = new SplitRepeatPart(r.getId(), userId, joins.mainOf(p.getPersonKey()), p.getPosition(), p.getAmount(),
+                    p.getParts());
+            // Part 13: their due date, as the days after this bill, for every bill the repeat splits.
+            if (p.getDueDate() != null) {
+                rp.setDueDays((int) Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(bill.getTxnDate(), p.getDueDate())));
+            }
+            repeatParts.save(rp);
         }
         split.setRepeatId(r.getId());
         splits.save(split);

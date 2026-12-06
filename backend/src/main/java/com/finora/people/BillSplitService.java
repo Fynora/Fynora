@@ -247,6 +247,14 @@ public class BillSplitService {
             }
         }
 
+        // Part 13: one due date for every part, when the app sets it; an office reimbursement takes none.
+        boolean setDue = Boolean.TRUE.equals(req.setDueDate()) || reimburse;
+        java.time.LocalDate due = reimburse ? null : req.dueDate();
+        if (setDue && due != null) {
+            java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+            PeopleService.checkDueDate(due, bill.getTxnDate(), java.time.LocalDate.now(zone), true);
+        }
+
         boolean edited = split != null;
         if (split == null) split = new BillSplit(userId, billId, req.mode(), null);
         split.setMode(req.mode());
@@ -264,10 +272,13 @@ public class BillSplitService {
                 old.setAmount(amounts.get(i));
                 old.setParts(partCount);
                 old.setPosition(i);
+                if (setDue) old.setDueDate(due);
                 parts.save(old);
             } else {
                 String key = keys.get(i) != null ? keys.get(i) : people.newTypedPerson(userId, p.newName());
-                parts.save(new SplitPart(split.getId(), userId, key, i, amounts.get(i), partCount));
+                SplitPart made = new SplitPart(split.getId(), userId, key, i, amounts.get(i), partCount);
+                if (setDue) made.setDueDate(due);
+                parts.save(made);
             }
         }
         audit.record(userId, "BILL_SPLIT_SAVED", "Transaction", billId,
@@ -454,6 +465,25 @@ public class BillSplitService {
         if (!loanEntries.findByUserIdAndTxnId(userId, bill.getId()).isEmpty()) throw new ApiException(ErrorCode.PEOPLE_ALREADY_LENT);
     }
 
+    /** Part 13: sets or (null) clears when one person's part is due. An office reimbursement's part takes none. */
+    @Transactional
+    public PeopleDtos.SplitDto setPartDueDate(UUID userId, UUID partId, java.time.LocalDate due) {
+        people.oneWriteAtATime(userId);
+        SplitPart part = ownedPart(userId, partId);
+        BillSplit split = splits.findById(part.getSplitId()).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        if (split.isReimburse()) throw new ApiException(ErrorCode.PEOPLE_DUE_NOT_A_LOAN);
+        Transaction bill = people.owned(userId, split.getBillTxnId());
+        java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+        PeopleService.checkDueDate(due, bill.getTxnDate(), java.time.LocalDate.now(zone), true);
+        if (!java.util.Objects.equals(due, part.getDueDate())) {
+            part.setDueDate(due);
+            parts.save(part);
+            audit.record(userId, due == null ? "SPLIT_PART_DUE_DATE_CLEARED" : "SPLIT_PART_DUE_DATE_SET", "Transaction",
+                    split.getBillTxnId(), due == null ? Map.of() : Map.<String, Object>of("dueDate", due.toString()));
+        }
+        return split(userId, split.getBillTxnId());
+    }
+
     private SplitPart ownedPart(UUID userId, UUID partId) {
         return parts.findById(partId).filter(p -> userId.equals(p.getUserId()))
                 .orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
@@ -511,7 +541,7 @@ public class BillSplitService {
                     status == null ? BigDecimal.ZERO : status.left(), p.getLetGoAt() != null, paid,
                     status == null ? BigDecimal.ZERO : status.cashOnPersonPage(),
                     status == null ? BigDecimal.ZERO : status.letGoOnPersonPage(),
-                    status == null ? BigDecimal.ZERO : status.paidBackOnPersonPage());
+                    status == null ? BigDecimal.ZERO : status.paidBackOnPersonPage(), p.getDueDate());
         }).toList();
     }
 }
