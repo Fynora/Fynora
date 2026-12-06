@@ -45,7 +45,7 @@ const GROUP_LABEL: Record<Exclude<NavGroupId, 'root'>, string> = {
 type MenuRoute =
   | 'Accounts' | 'Investments' | 'Budgets' | 'Goals' | 'Reports' | 'AdvancedReports' | 'Fyn'
   | 'CategoryReview' | 'Statements' | 'FinancialMemory' | 'Subscription' | 'Referrals' | 'Settings'
-  | 'Profile' | 'SupportTickets';
+  | 'Profile' | 'SupportTickets' | 'People';
 
 // The three destinations that are also tabs (Import is the centre button). They stay listed in
 // their groups: a shortcut never removes an item from its group, or the two clients' group contents
@@ -60,6 +60,7 @@ type Destination = { icon: MenuIcon } & ({ screen: MenuRoute } | { tab: Promoted
 const DESTINATIONS: Record<string, Destination> = {
   accounts: { screen: 'Accounts', icon: 'wallet-outline' },
   transactions: { tab: 'Transactions', icon: 'swap-horizontal-outline' },
+  people: { screen: 'People', icon: 'people-outline' },
 
   'import-statement': { tab: 'Import', icon: 'cloud-upload-outline' },
   'statement-history': { screen: 'Statements', icon: 'document-text-outline' },

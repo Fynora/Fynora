@@ -347,3 +347,14 @@ describe('Sidebar — phone drawer', () => {
     }
   });
 });
+
+describe('Sidebar — People', () => {
+  it('links to People right after Transactions', () => {
+    render(withProviders(<Sidebar />));
+    const labels = screen.getAllByRole('link').map((l) => l.textContent?.trim());
+    const at = labels.indexOf('Transactions');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(labels[at + 1]).toBe('People');
+    expect(screen.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/app/people');
+  });
+});

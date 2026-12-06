@@ -56,6 +56,8 @@ export type MoreStackParamList = {
   // Shared payments and loans: one person's balance, history and rules. Opened from Insights'
   // With people and from a transaction's details; the key is the server's payee key.
   Person: { personKey: string };
+  // Everyone the apps treat as a person (People list, 2026-12-06), from More's Money group.
+  People: undefined;
   Statements: undefined;
   Budgets: undefined;
   // Insights' "Where did my money go?" opens the month it is showing.

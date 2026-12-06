@@ -878,14 +878,18 @@ public class PeopleService {
         return candidates(userId, q);
     }
 
-    private List<PeopleDtos.WhoseCandidate> candidates(UUID userId, String q) {
-        com.finora.util.PayeeJoins joins = joins(userId);
+    /**
+     * Everyone the apps treat as a person, by main key, with the date of their latest payment (null for
+     * someone typed in with none of their own). One collection for the pickers and the People list, so the
+     * two never disagree about who is a person.
+     */
+    private Map<String, LocalDate> everyonePeople(UUID userId, com.finora.util.PayeeJoins joins, PeopleLedger ledger) {
         PersonKeys keys = personKeys(userId, joins);
         Set<String> people = new HashSet<>();
         for (PersonSetting ps : personSettings.findByUserId(userId)) {
             if (PersonKeys.isOnePerson(ps.getPersonKey())) people.add(joins.mainOf(ps.getPersonKey()));
         }
-        people.addAll(ledgers.forUser(userId, joins).balances().keySet());
+        people.addAll(ledger.balances().keySet());
         Set<UUID> live = accounts.findByUserId(userId).stream()
                 .map(com.finora.entity.Account::getId).collect(java.util.stream.Collectors.toSet());
         Map<String, LocalDate> latest = new HashMap<>();
@@ -899,6 +903,15 @@ public class PeopleService {
         }
         people.removeIf(k -> !PersonKeys.isOnePerson(k));
         people.removeAll(employersOnly(userId, joins));
+        Map<String, LocalDate> out = new HashMap<>();
+        for (String person : people) out.put(person, latest.get(person));
+        return out;
+    }
+
+    private List<PeopleDtos.WhoseCandidate> candidates(UUID userId, String q) {
+        com.finora.util.PayeeJoins joins = joins(userId);
+        Map<String, LocalDate> latest = everyonePeople(userId, joins, ledgers.forUser(userId, joins));
+        Set<String> people = latest.keySet();
         Map<String, String> labels = labels(userId, people);
         String needle = q == null || q.isBlank() ? null : q.strip().toLowerCase(java.util.Locale.ROOT);
         List<PeopleDtos.WhoseCandidate> out = new ArrayList<>();
@@ -914,6 +927,34 @@ public class PeopleService {
                 .thenComparing(PeopleDtos.WhoseCandidate::latest, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(PeopleDtos.WhoseCandidate::label).thenComparing(PeopleDtos.WhoseCandidate::personKey));
         return out.size() > MAX_WHOSE_CANDIDATES ? out.subList(0, MAX_WHOSE_CANDIDATES) : out;
+    }
+
+    /**
+     * The People list: everyone {@link #candidates} could offer, with no name filter and no cap, plus the
+     * tag, the family flag and the open balance. Newest payment first; someone with no payment last.
+     */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.PeopleListItem> everyone(UUID userId) {
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        Map<String, LocalDate> latest = everyonePeople(userId, joins, ledger);
+        if (latest.isEmpty()) return List.of();
+        Map<String, String> labels = labels(userId, latest.keySet());
+        Map<String, PeopleLedger.Balance> balances = ledger.balances();
+        Map<String, PersonRelationship> tags = relationships(userId);
+        Set<String> family = familyKeys(userId);
+        List<PeopleDtos.PeopleListItem> out = new ArrayList<>();
+        for (Map.Entry<String, LocalDate> e : latest.entrySet()) {
+            String person = e.getKey();
+            String label = labels.get(person);
+            if (label == null) continue;
+            PeopleLedger.Balance b = balances.get(person);
+            out.add(new PeopleDtos.PeopleListItem(person, label, e.getValue(), PersonKeys.isTyped(person),
+                    tags.get(person), family.contains(person), b == null ? BigDecimal.ZERO : b.owedToUser()));
+        }
+        out.sort(Comparator.comparing(PeopleDtos.PeopleListItem::latest, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(PeopleDtos.PeopleListItem::label).thenComparing(PeopleDtos.PeopleListItem::personKey));
+        return out;
     }
 
     /**

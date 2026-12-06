@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   LayoutDashboard, Wallet, ArrowLeftRight, PiggyBank, Target, UploadCloud, History,
   TrendingUp, BarChart3, Crown, Sparkles, User, Settings as SettingsIcon, MoreVertical, LogOut,
-  ChevronsLeft, ChevronsRight, Gift, CreditCard, Archive, X,
+  ChevronsLeft, ChevronsRight, Gift, CreditCard, Archive, X, Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { safeStorage } from '../lib/safeStorage';
@@ -37,6 +37,7 @@ const links = [
   { id: 'financial-memory', to: '/app/financial-memory', label: 'Financial Memory', icon: Archive },
   { id: 'accounts', to: '/app/accounts', label: 'Accounts', icon: Wallet, tourId: 'accounts' },
   { id: 'transactions', to: '/app/transactions', label: 'Transactions', icon: ArrowLeftRight, tourId: 'transactions' },
+  { id: 'people', to: '/app/people', label: 'People', icon: Users },
   { id: 'budgets', to: '/app/budgets', label: 'Budgets', icon: PiggyBank, tourId: 'budgets' },
   { id: 'goals', to: '/app/goals', label: 'Goals', icon: Target, tourId: 'goals' },
   { id: 'investments', to: '/app/investments', label: 'Investments', icon: TrendingUp },

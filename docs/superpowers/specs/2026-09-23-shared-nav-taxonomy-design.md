@@ -78,6 +78,7 @@ Five groups plus an ungrouped root.
 **Money**
 - Accounts
 - Transactions
+- People *(added 2026-12-06, see below)*
 
 **Statements**
 - Import Statement
@@ -135,6 +136,7 @@ grouping Financial Memory with them.
 | *(root)* | Home | Sidebar #1, labelled "Dashboard" | Tab "Home" | Rename web |
 | Money | Accounts | Sidebar #5 | More #1 | Regroup both |
 | Money | Transactions | Sidebar #6 | Tab | Regroup web; mobile keeps tab and gains group entry |
+| Money | People | Sidebar, after Transactions | More, Money group | **Added 2026-12-06** (People list design `2026-12-06-people-list-design.md`, approved by Sid). A new destination, not a regrouping: the web sidebar's grouping (plan Task 1) is still gated by the baseline. |
 | Statements | Import Statement | Sidebar #2 | FAB → QuickActionSheet | Regroup web; mobile keeps FAB and gains group entry |
 | Statements | Statement History | Sidebar #3 | More #9 | Regroup both |
 | Statements | Review Categories | absent | More #8 | **Built on web** — see Convergence work |

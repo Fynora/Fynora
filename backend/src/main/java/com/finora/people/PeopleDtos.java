@@ -281,6 +281,11 @@ public final class PeopleDtos {
      *  day, null for a typed-in person with none. */
     public record WhoseCandidate(String personKey, String label, LocalDate latest, boolean typed) {}
 
+    /** A row of the People list. {@code latest}: the person's newest payment, null for someone typed in with
+     *  none. {@code owedToUser}: positive, they owe the user; negative, the user owes them; 0 when nothing is open. */
+    public record PeopleListItem(String personKey, String label, LocalDate latest, boolean typed,
+                                 PersonRelationship relationship, boolean family, BigDecimal owedToUser) {}
+
     /** {@code personKey}: one of the candidates; or {@code newName}: someone new, typed in by name. */
     public record ChoosePersonRequest(@Size(max = 200) String personKey, @Size(max = 200) String newName) {}
 
