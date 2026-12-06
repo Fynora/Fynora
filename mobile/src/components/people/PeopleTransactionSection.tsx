@@ -12,6 +12,8 @@ import { reimbursementLine } from '../../lib/reimbursement';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
+import { DueDateForm } from './DueDateForm';
+import { dueLine, todayLocal } from '../../lib/dueDate';
 
 interface Props {
   transaction: Transaction;
@@ -49,6 +51,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [undoingSplit, setUndoingSplit] = useState(false);
+  const [editingDue, setEditingDue] = useState(false);
   const inFlight = useRef(false);
 
   const plain = t.reconciliationStatus === 'OK';
@@ -114,6 +117,9 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   const isPerson = t.counterpartyType === 'PERSON' || row?.personChosen === true;
   const fromPerson = incoming && isPerson;
   const answer = row?.answer ?? null;
+  // People Part 13: an open Lent or Borrowed loan says when it is due, and it is changed here.
+  const loanOpen = row?.answerOpen === true && (answer?.direction === 'LENT' || answer?.direction === 'BORROWED');
+  const today = todayLocal();
   // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
   // server's failure brings back today's rules.
   const canAnswer = row ? row.trackable : rowQ.isError;
@@ -280,9 +286,28 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       {answer ? (
         // Undo needs no identity check, so it shows even on a payment Fynora can't tell apart.
         <View style={[styles.shareRow, styles.answer]}>
-          <Text style={[typography.bodyM, styles.shareText, { color: c.ink }]}>
-            {`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${fmtCurrency(answer.amount)}`}
-          </Text>
+          <View style={styles.shareText}>
+            <Text style={[typography.bodyM, { color: c.ink }]}>
+              {`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${fmtCurrency(answer.amount)}`}
+            </Text>
+            {loanOpen && answer.dueDate ? (() => {
+              const due = dueLine(answer.dueDate, today);
+              return <Text style={[typography.bodyS, { color: due.late ? c.warningInk : c.mutedInk }]}>{due.text}</Text>;
+            })() : null}
+          </View>
+          {loanOpen ? (
+            <Pressable
+              onPress={() => setEditingDue(true)}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Due date for this loan"
+              accessibilityState={{ disabled: busy }}
+              hitSlop={8}
+              style={[styles.undo, busy && styles.disabled]}
+            >
+              <Text style={[typography.labelS, { color: c.primary }]}>Due date</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => void save(() => peopleApi.deleteEntry(answer.id), 'Undone.')}
             disabled={busy}
@@ -294,6 +319,17 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
           >
             <Text style={[typography.labelS, { color: c.primary }]}>Undo</Text>
           </Pressable>
+        </View>
+      ) : null}
+      {answer && loanOpen && editingDue ? (
+        // Inline: this section already sits in a sheet, and a second native modal over it freezes iOS.
+        <View style={[styles.dueBox, { borderColor: c.border }]}>
+          <DueDateForm borrowed={answer.direction === 'BORROWED'} loanDay={t.date} dueDate={answer.dueDate ?? null}
+            today={today} busy={busy} onCancel={() => setEditingDue(false)}
+            onSave={(d) => {
+              setEditingDue(false);
+              void save(() => peopleApi.setEntryDueDate(answer.id, d), 'Saved.');
+            }} />
         </View>
       ) : null}
       {chosen && person ? (
@@ -379,6 +415,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
 }
 
 const styles = StyleSheet.create({
+  dueBox: { borderWidth: 1, borderRadius: radius.md, padding: spacing.sm, marginBottom: spacing.sm },
   section: { marginBottom: spacing.md },
   heading: { marginBottom: spacing.xs },
   shares: { borderWidth: 1, borderRadius: radius.md, padding: spacing.sm, marginBottom: spacing.sm, gap: 2 },

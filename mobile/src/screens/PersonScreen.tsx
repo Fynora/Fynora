@@ -16,6 +16,8 @@ import { upiRequestUrl } from '../components/people/AskForMoney';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
+import { DueDateForm } from '../components/people/DueDateForm';
+import { dueLine, todayLocal } from '../lib/dueDate';
 import { OptionPickerModal } from '../components/OptionPickerModal';
 import { AppAlert } from '../lib/appAlert';
 import {
@@ -88,6 +90,16 @@ function PersonPage({ personKey }: { personKey: string }) {
   // server's Undo cannot name) saving the tag they had again.
   const [undo, setUndo] = useState<{ run: () => Promise<unknown>; previous: Relationship | null } | null>(null);
   const [picking, setPicking] = useState(false);
+  // People Part 13: the loan whose due date is being set.
+  const [dueFor, setDueFor] = useState<PersonTimelineItem | null>(null);
+  const today = todayLocal();
+  function saveDue(item: PersonTimelineItem, dueDate: string | null) {
+    setDueFor(null);
+    const entryId = item.entryId;
+    const partId = item.partId;
+    void save(() => (entryId ? peopleApi.setEntryDueDate(entryId, dueDate)
+      : partId ? peopleApi.setPartDueDate(partId, dueDate) : Promise.resolve()), 'Saved.');
+  }
 
   /** `done`: what to say when it is saved, or a function that knows once the write is done; a write
    *  that only knows afterwards may also return it. */
@@ -240,6 +252,9 @@ function PersonPage({ personKey }: { personKey: string }) {
 
   return (
     <GlassScreen style={styles.root}>
+      {dueFor ? (
+        <DueDateSheet item={dueFor} today={today} onClose={() => setDueFor(null)} onSave={(d) => saveDue(dueFor, d)} />
+      ) : null}
       {preview && p ? (
         <SummaryPreview
           to={p.label}
@@ -395,13 +410,35 @@ function PersonPage({ personKey }: { personKey: string }) {
                 <Card>
                   {p.timeline.map((item, i) => {
                     const entryId = item.entryId;
+                    // People Part 13: an open loan (or split part) can say when it is due. An older server
+                    // sends no open flag, and no due date is offered.
+                    const canDue = item.open === true && (!!entryId || !!item.partId);
+                    const due = item.open && item.dueDate ? dueLine(item.dueDate, today) : null;
                     return (
                       <View
-                        key={entryId ?? `${item.date}-${item.kind}-${item.txnId ?? i}`}
+                        key={entryId ?? item.partId ?? `${item.date}-${item.kind}-${item.txnId ?? i}`}
                         style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
                       >
                         <Text style={[typography.bodyS, styles.date, { color: c.mutedInk }]}>{dayMonth(item.date)}</Text>
-                        <Text style={[typography.bodyM, styles.grow, { color: c.ink }]}>{describe(item)}</Text>
+                        <View style={styles.grow}>
+                          <Text style={[typography.bodyM, { color: c.ink }]}>{describe(item)}</Text>
+                          {due ? (
+                            <Text style={[typography.bodyS, { color: due.late ? c.warningInk : c.mutedInk }]}>{due.text}</Text>
+                          ) : null}
+                        </View>
+                        {canDue ? (
+                          <Pressable
+                            onPress={() => setDueFor(item)}
+                            disabled={busy}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Due date for ${describe(item).toLowerCase()}`}
+                            accessibilityState={{ disabled: busy }}
+                            hitSlop={8}
+                            style={[styles.remove, busy && styles.disabled]}
+                          >
+                            <Text style={[typography.labelS, { color: c.primary }]}>Due date</Text>
+                          </Pressable>
+                        ) : null}
                         {/* A share has no entry: it is undone on its bill. An older server sends no ids. */}
                         {entryId ? (
                           <Pressable
@@ -516,6 +553,30 @@ function PersonPage({ personKey }: { personKey: string }) {
         )}
       </ScrollView>
     </GlassScreen>
+  );
+}
+
+/** People Part 13: the due date form, as a sheet over the person page. */
+function DueDateSheet({ item, today, onClose, onSave }: {
+  item: PersonTimelineItem; today: string; onClose: () => void; onSave: (dueDate: string | null) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <AppModal visible animationType="slide" transparent onRequestClose={onClose}>
+      <View style={styles.flex}>
+        <Pressable
+          style={styles.backdrop}
+          onPress={onClose}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+        <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]} accessibilityViewIsModal>
+          <DueDateForm borrowed={item.kind === 'BORROWED'} loanDay={item.date} dueDate={item.dueDate ?? null} today={today}
+            onCancel={onClose} onSave={onSave} />
+        </GlassSurface>
+      </View>
+    </AppModal>
   );
 }
 

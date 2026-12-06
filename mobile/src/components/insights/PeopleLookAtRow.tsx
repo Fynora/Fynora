@@ -224,7 +224,9 @@ export function PeopleLookAtRow({
     case 'SETTLE': {
       icon = 'hourglass-outline';
       const days = item.date ? daysBetween(item.date, today) : null;
-      line = `${label} owes you ${fmtCurrency(item.owed ?? item.amount)}${days != null ? `, ${days} days` : ''}.`;
+      // People Part 13: asked because a due date passed -- say that date, not how long it has been open.
+      const when = item.dueDate ? `, was due ${dayMonth(item.dueDate)}` : days != null ? `, ${days} days` : '';
+      line = `${label} owes you ${fmtCurrency(item.owed ?? item.amount)}${when}.`;
       chips = [
         { text: `Ask ${label}`, primary: true, onPress: () => onAsk(item) },
         { text: 'Paid in cash', write: (() => peopleApi.settle(item.personKey, 'CASH')) },
@@ -247,7 +249,9 @@ export function PeopleLookAtRow({
     case 'SETTLE_OWED': {
       icon = 'hourglass-outline';
       const days = item.date ? daysBetween(item.date, today) : null;
-      line = `You owe ${label} ${fmtCurrency(item.owed ?? item.amount)}${days != null ? `, ${days} days` : ''}.`;
+      // People Part 13: asked because a due date passed -- say that date, not how long it has been open.
+      const when = item.dueDate ? `, was due ${dayMonth(item.dueDate)}` : days != null ? `, ${days} days` : '';
+      line = `You owe ${label} ${fmtCurrency(item.owed ?? item.amount)}${when}.`;
       // "They let it go" is not offered for what the user owes (D2).
       chips = [
         { text: 'Paid them in cash', primary: true, write: (() => peopleApi.settle(item.personKey, 'CASH')) },

@@ -1,4 +1,6 @@
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { light } from '../../theme/palette';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type BillShare, type BillSplit } from '../../api/endpoints';
@@ -9,6 +11,7 @@ import { PeopleTransactionSection } from './PeopleTransactionSection';
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
   peopleApi: { billShares: jest.fn(), unlink: jest.fn(), addEntry: jest.fn(), deleteEntry: jest.fn(), paymentPeople: jest.fn(),
+    setEntryDueDate: jest.fn(),
     whose: jest.fn(), choosePerson: jest.fn(), clearPerson: jest.fn(), billSplit: jest.fn(), undoBillSplit: jest.fn() },
 }));
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
@@ -650,5 +653,38 @@ describe('PeopleTransactionSection: whose payment is this (Part 5)', () => {
       expect(screen.getByRole('button', { name: 'Borrowed' })).toBeOnTheScreen();
       expect(screen.getByRole('button', { name: 'Share of a bill' })).toBeOnTheScreen();
     });
+  });
+});
+
+describe('a loan\'s due date (People Part 13)', () => {
+  const lent = { id: 'e1', personKey: 'vpa:friend.k', txnId: 'b-oct', direction: 'LENT' as const, amount: 500 };
+  const friend = { personKey: 'vpa:friend.k', label: 'Friend K' };
+  const setEntryDueDate = peopleApi.setEntryDueDate as jest.Mock;
+  const originalOS = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = 'android';
+    setEntryDueDate.mockReset().mockResolvedValue({ ...lent, dueDate: '2030-01-10' });
+  });
+  afterEach(() => { Platform.OS = originalOS; });
+
+  it('an open loan shows its due date and changes it here, without a second sheet', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: friend, answer: { ...lent, dueDate: '2020-03-04' }, answerOpen: true });
+    show(txn());
+    expect(await screen.findByText('Was due 4 Mar')).toHaveStyle({ color: light.warningInk });
+    fireEvent.press(screen.getByLabelText('Due date for this loan'));
+    expect(await screen.findByText('When will they pay you back?')).toBeTruthy();
+    (DateTimePickerAndroid.open as jest.Mock).mockImplementation(({ onChange }) => onChange?.({ type: 'set' }, new Date(2030, 0, 10)));
+    fireEvent.press(screen.getByLabelText(/^Due date: /));
+    fireEvent.press(screen.getByTestId('due-save'));
+    await waitFor(() => expect(setEntryDueDate).toHaveBeenCalledWith('e1', '2030-01-10'));
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+  });
+
+  it('a closed loan, or an older server, shows no due date and offers none', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: friend, answer: { ...lent, dueDate: '2020-03-04' }, answerOpen: false });
+    show(txn());
+    expect(await screen.findByText('Marked as lent · ₹500')).toBeTruthy();
+    expect(screen.queryByText('Was due 4 Mar')).toBeNull();
+    expect(screen.queryByLabelText('Due date for this loan')).toBeNull();
   });
 });
