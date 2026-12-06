@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../../design-system';
+import { latestDueDate } from '../../lib/people';
 
 /**
  * People Part 13: when a loan is due -- set, changed or removed. Any day from the loan's own to ten
@@ -18,8 +19,7 @@ export default function DueDateForm({ borrowed, loanDay, dueDate, today, titleId
   onSave: (dueDate: string | null) => void;
 }) {
   const [value, setValue] = useState(dueDate ?? '');
-  const [y, m, d] = today.split('-');
-  const latest = `${Number(y) + 10}-${m}-${d}`;
+  const latest = latestDueDate(today);
   const valid = !!value && value >= loanDay && value <= latest;
   return (
     <div className="space-y-3">

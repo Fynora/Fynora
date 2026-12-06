@@ -16,8 +16,9 @@ export function todayLocal(): string {
   return toLocalDateString(new Date());
 }
 
-/** The furthest a due date may be: ten years from today (the server refuses the rest). */
+/** The furthest a due date may be: ten years from today, as the server counts it (29 Feb gives 28 Feb,
+ *  since ten years on is never a leap year). */
 export function latestDueDate(today: string): string {
   const [y, m, d] = today.split('-');
-  return `${Number(y) + 10}-${m}-${d}`;
+  return `${Number(y) + 10}-${m}-${m === '02' && d === '29' ? '28' : d}`;
 }

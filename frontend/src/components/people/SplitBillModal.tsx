@@ -4,7 +4,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import { peopleApi, type BillSplit, type SplitMode, type SplitPart, type SplitRequest } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
-import { dayMonth, serverMessage } from '../../lib/people';
+import { dayMonth, latestDueDate, serverMessage } from '../../lib/people';
 import { amountText, exactRupees, readShareAmount } from '../../lib/shareAmount';
 import { divideByParts, divideEqually, partsFit } from '../../lib/splitMath';
 import type { Transaction } from '../../types';
@@ -251,10 +251,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
   });
 
   const savedEmployer = data.reimburse ? data.parts[0] : undefined;
-  const tenYearsOn = (() => {
-    const [y, m, d] = toLocalDateString(new Date()).split('-');
-    return `${Number(y) + 10}-${m}-${d}`;
-  })();
+  const tenYearsOn = latestDueDate(toLocalDateString(new Date()));
 
   const stepper = (label: string, value: number, min: number, set: (n: number) => void) => (
     <span className="flex items-center gap-1">

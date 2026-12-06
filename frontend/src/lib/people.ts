@@ -22,6 +22,13 @@ export function dueLine(dueDate: string, today: string): { text: string; late: b
   return { text: `${late ? 'Was due' : 'Due'} ${dayMonth(dueDate)}`, late };
 }
 
+/** The furthest a due date may be: ten years from today, as the server counts it (29 Feb gives 28 Feb,
+ *  since ten years on is never a leap year). */
+export function latestDueDate(today: string): string {
+  const [y, m, d] = today.split('-');
+  return `${Number(y) + 10}-${m}-${m === '02' && d === '29' ? '28' : d}`;
+}
+
 /** Whole days from one YYYY-MM-DD to another, counted on the calendar. */
 export function daysBetween(from: string, to: string): number {
   const at = (d: string) => {
