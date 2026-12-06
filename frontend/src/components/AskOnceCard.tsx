@@ -38,7 +38,7 @@ export function AskOnceCard() {
 
   function load() {
     setLoading(true);
-    transactionsApi.needsReview()
+    transactionsApi.needsReview(true)
       .then(setItems)
       // A failed fetch here just leaves items at its default [] -- the widget already renders
       // nothing when items.length === 0, so this "no card" fallback for a Dashboard nice-to-have
@@ -79,7 +79,7 @@ export function AskOnceCard() {
       await transactionsApi.updateCategory(id, category, scope);
       // Other rows from the same payee may have left the queue with this one. Refetched quietly,
       // without the skeleton: the rest of the queue is already on screen.
-      if (scope === 'SIMILAR') transactionsApi.needsReview().then(setItems).catch(() => {});
+      if (scope === 'SIMILAR') transactionsApi.needsReview(true).then(setItems).catch(() => {});
       // This card now lives on the Transactions page (Ledger.tsx), directly above the table
       // showing the very row just re-categorized — without this, the table keeps its stale
       // TanStack Query cache (old category, "needs review" badge still on) until some unrelated

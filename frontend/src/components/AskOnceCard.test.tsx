@@ -38,6 +38,20 @@ function renderCard() {
   );
 }
 
+// The Ledger shows this card under the group by who you paid; the server returned those payments
+// in both, so each was asked about twice. The card asks for the list without them.
+describe('AskOnceCard list', () => {
+  it('asks for the one-off payments without those in a group by who you paid', async () => {
+    vi.mocked(categoriesApi.list).mockResolvedValue([] as any);
+    vi.mocked(categoriesApi.options).mockResolvedValue({ icons: [], colors: [] } as any);
+    vi.mocked(transactionsApi.needsReview).mockResolvedValue([txn('t-1', 'Card purchase')]);
+    renderCard();
+    await screen.findByText('Card purchase');
+    expect(transactionsApi.needsReview).toHaveBeenCalledWith(true);
+    expect(vi.mocked(transactionsApi.needsReview).mock.calls.every((c) => c[0] === true)).toBe(true);
+  });
+});
+
 // It printed the API's ISO date and an unsigned amount ("2026-07-01 · ₹100"), where the group cards
 // and the mobile list show a readable date and a signed, coloured amount.
 describe('AskOnceCard row details', () => {

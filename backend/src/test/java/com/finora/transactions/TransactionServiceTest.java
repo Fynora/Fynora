@@ -2448,6 +2448,51 @@ class TransactionServiceTest {
         assertThat(result).extracting(TransactionDto::id).containsExactly(singleton.getId());
     }
 
+    // --- The group by who you paid: the review screens ask for those rows to be left out too, so a
+    // payment is asked about once. Opt-in, because the app builds already installed count their
+    // dashboard nudge as this list plus the merchant groups only: dropping these rows for every
+    // caller would make that nudge undercount, or vanish when every waiting payment is grouped. ---
+
+    private record PersonGroupFixture(Transaction grouped1, Transaction grouped2, Transaction loner) {}
+
+    private PersonGroupFixture personGroupFixture() {
+        Account liveAccount = account(UUID.randomUUID(), Account.Type.SAVINGS, BigDecimal.ZERO);
+        when(accountRepository.findByUserId(userId)).thenReturn(List.of(liveAccount));
+        Transaction grouped1 = ownedTransaction(UUID.randomUUID(), userId);
+        grouped1.setNeedsCategoryReview(true);
+        Transaction grouped2 = ownedTransaction(UUID.randomUUID(), userId);
+        grouped2.setNeedsCategoryReview(true);
+        Transaction loner = ownedTransaction(UUID.randomUUID(), userId);
+        loner.setNeedsCategoryReview(true);
+        when(transactionRepository.findByUserIdAndNeedsCategoryReviewTrueAndAccountIdInOrderByTxnDateDesc(eq(userId), any()))
+                .thenReturn(List.of(grouped1, grouped2, loner));
+        when(transactionGroupingService.groupNeedsReviewByCounterparty(userId)).thenReturn(List.of(
+                new TransactionGroupingService.CounterpartyGroup("vpa:payee.one@okbank",
+                        com.finora.util.CounterpartyType.PERSON, true, "UPI to a person", new BigDecimal("4500"),
+                        List.of(grouped1.getId(), grouped2.getId()), List.of())));
+        return new PersonGroupFixture(grouped1, grouped2, loner);
+    }
+
+    @Test
+    void needsReview_leavingOutGroups_excludesTransactionsAlreadyOfferedAsAPersonGroup() {
+        PersonGroupFixture f = personGroupFixture();
+
+        List<TransactionDto> result = transactionService.needsReview(userId, true);
+
+        assertThat(result).extracting(TransactionDto::id).containsExactly(f.loner().getId());
+    }
+
+    @Test
+    void needsReview_byDefault_stillListsPersonGroupedTransactions_forInstalledAppBuilds() {
+        PersonGroupFixture f = personGroupFixture();
+
+        List<TransactionDto> result = transactionService.needsReview(userId);
+
+        assertThat(result).extracting(TransactionDto::id)
+                .containsExactly(f.grouped1().getId(), f.grouped2().getId(), f.loner().getId());
+        verify(transactionGroupingService, never()).groupNeedsReviewByCounterparty(any());
+    }
+
     @Test
     void needsReview_excludesDuplicateStatusTransactions() {
         Account liveAccount = account(UUID.randomUUID(), Account.Type.SAVINGS, BigDecimal.ZERO);

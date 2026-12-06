@@ -24584,7 +24584,9 @@ export interface operations {
     };
     needsReview: {
         parameters: {
-            query?: never;
+            query?: {
+                withoutPersonGroups?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

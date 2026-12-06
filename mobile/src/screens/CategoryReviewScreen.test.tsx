@@ -204,6 +204,16 @@ describe('Quick sort first', () => {
     expect(screen.queryByText('See all 6 waiting payments')).toBeNull();
   });
 
+  // The server leaves payments in a group by who you paid out of the one-off list only when asked;
+  // this screen shows those groups, so it asks. The Dashboard nudge keeps the full list.
+  it('asks for the one-off list without payments in a group by who you paid', async () => {
+    transactions.needsReview.mockResolvedValue([txn()]);
+    renderScreen();
+    expect(await screen.findByText('Bank transfer to a person')).toBeTruthy();
+    expect(transactions.needsReview).toHaveBeenCalledWith(true);
+    expect(transactions.needsReview.mock.calls.every((c) => c[0] === true)).toBe(true);
+  });
+
   it('names a single waiting payment in the singular', async () => {
     mockQuickSortQuestions = 1;
     transactions.needsReview.mockResolvedValue([txn()]);

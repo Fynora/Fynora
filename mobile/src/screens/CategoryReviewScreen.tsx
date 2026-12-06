@@ -93,17 +93,20 @@ export function CategoryReviewScreen() {
   const listsBehindQuickSort = quickSortQuestions > 0 && !showAllWaiting;
 
   const singlesQ = useQuery({
-    queryKey: ['needs-review'],
-    queryFn: () => transactionsApi.needsReview(),
+    // Without the payments the by-counterparty groups below already offer, so each is asked about
+    // once. Its own key under 'needs-review': DashboardScreen keeps the full list for its nudge,
+    // and invalidating 'needs-review' still refetches both.
+    queryKey: ['needs-review', 'without-person-groups'],
+    queryFn: () => transactionsApi.needsReview(true),
   });
   const groupsQ = useQuery({
     queryKey: ['needs-review-groups'],
     queryFn: () => transactionsApi.needsReviewGroups(),
   });
   // Phase 4. Disjoint from the merchant groups above -- a merchant-matched row never reaches this
-  // grouping (TransactionGroupingService's own doc). NOT disjoint from the one-by-one list: the
-  // server removes merchant-grouped rows from that list, not these, so count by id (see
-  // waitingPayments).
+  // grouping (TransactionGroupingService's own doc), and from the one-by-one list since that asks
+  // withoutPersonGroups. A server from before that parameter ignores it and sends the overlap,
+  // which is why the count and the hiding below still work by transaction id.
   const counterpartyQ = useQuery({
     queryKey: ['needs-review-by-counterparty'],
     queryFn: () => transactionsApi.needsReviewByCounterparty(),
@@ -275,8 +278,8 @@ export function CategoryReviewScreen() {
     && singles.length === 0 && groups.length === 0 && counterpartyGroups.length === 0;
 
   // Payments still waiting across the three lists, for the link that opens them. Counted by id,
-  // not summed: the server takes merchant-grouped rows out of the one-by-one list but not rows in
-  // a group by who you paid (TransactionService.needsReview), so one payment can be in both.
+  // not summed: a server from before withoutPersonGroups leaves payments in a group by who you
+  // paid in the one-by-one list too (TransactionService.needsReview), so one can be in both.
   const waitingPayments = new Set([
     ...singles.map((t) => t.id),
     ...groups.flatMap((g) => g.transactionIds),
