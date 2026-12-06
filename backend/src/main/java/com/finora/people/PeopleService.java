@@ -838,8 +838,12 @@ public class PeopleService {
         BigDecimal splitTotal = splitOf(userId, t.getId()).map(sp -> splitParts.findBySplitIdOrderByPositionAsc(sp.getId()).stream()
                 .map(p -> ledger.partStatus().get(p.getId())).filter(java.util.Objects::nonNull)
                 .map(PeopleLedger.PartStatus::counted).reduce(BigDecimal.ZERO, BigDecimal::add)).orElse(null);
+        Boolean answerOpen = answer == null || (answer.direction() != LoanEntry.Direction.LENT
+                && answer.direction() != LoanEntry.Direction.BORROWED) ? null
+                : ledger.openItems(joins.mainOf(entry.getPersonKey())).stream().anyMatch(o -> entry.getId().equals(o.entryId()));
         return new PeopleDtos.PaymentPeopleDto(trackable, person, answer, shared,
-                balance == null ? BigDecimal.ZERO : balance.owedToUser(), canChoose, keys.chosen(t), canSplit, splitTotal);
+                balance == null ? BigDecimal.ZERO : balance.owedToUser(), canChoose, keys.chosen(t), canSplit, splitTotal,
+                answerOpen);
     }
 
     // ---- whose payment is this (Part 5) ----

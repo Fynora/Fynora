@@ -17594,6 +17594,9 @@
                     },
                     "splitTotal": {
                         "type": "number"
+                    },
+                    "answerOpen": {
+                        "type": "boolean"
                     }
                 }
             },

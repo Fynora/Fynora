@@ -130,6 +130,16 @@ class LoanDueDateIT extends AbstractIntegrationTest {
         PeopleDtos.TimelineItem r = row(KABIR, e.txnId());
         assertThat(r.open()).isFalse();
         assertThat(r.dueDate()).isNull();
+        // The payment's details say the same: the loan is closed.
+        assertThat(people.paymentPeople(userId, e.txnId()).answerOpen()).isFalse();
+    }
+
+    @Test
+    void thePaymentsDetailsSayWhetherItsLoanIsStillOpen() {
+        PeopleDtos.EntryDto e = lent(1000, 5);
+        assertThat(people.paymentPeople(userId, e.txnId()).answerOpen()).isTrue();
+        Transaction plain = txn(Transaction.Type.EXPENSE, 50, KABIR, 2);
+        assertThat(people.paymentPeople(userId, plain.getId()).answerOpen()).isNull();
     }
 
     @Test

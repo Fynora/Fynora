@@ -7571,6 +7571,7 @@ export interface components {
             personChosen?: boolean;
             canSplit?: boolean;
             splitTotal?: number;
+            answerOpen?: boolean;
         };
         PersonRefDto: {
             personKey?: string;

@@ -180,10 +180,18 @@ public final class PeopleDtos {
      *  person's balance (positive: they owe the user; negative: the user owes them), zero when untracked. */
     public record PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared,
                                    BigDecimal owedToUser, Boolean canChoosePerson, Boolean personChosen,
-                                   Boolean canSplit, BigDecimal splitTotal) {
+                                   Boolean canSplit, BigDecimal splitTotal,
+                                   /** Part 13: with a LENT or BORROWED answer, whether any of that loan is still
+                                    *  open; null with any other answer or none. */
+                                   Boolean answerOpen) {
         public PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared,
                                 BigDecimal owedToUser, Boolean canChoosePerson, Boolean personChosen) {
-            this(trackable, person, answer, shared, owedToUser, canChoosePerson, personChosen, null, null);
+            this(trackable, person, answer, shared, owedToUser, canChoosePerson, personChosen, null, null, null);
+        }
+        public PaymentPeopleDto(boolean trackable, PersonRefDto person, EntryDto answer, BigDecimal shared,
+                                BigDecimal owedToUser, Boolean canChoosePerson, Boolean personChosen,
+                                Boolean canSplit, BigDecimal splitTotal) {
+            this(trackable, person, answer, shared, owedToUser, canChoosePerson, personChosen, canSplit, splitTotal, null);
         }
     }
 
