@@ -861,6 +861,9 @@ export interface QuickSortQuestion {
   askWho?: boolean;
   /** The answer list once a who is picked; `answers` stays the list for "Not sure". */
   answersByWho?: Partial<Record<CounterpartyWho, string[]>>;
+  /** "Who is X to you?" can be offered: a person, on a key naming one payee, not tagged yet (people
+   *  relationships spec §6). Absent from an older server. */
+  canTag?: boolean;
 }
 
 /** The three answers the Quick sort "Who is this?" step offers (government only under Change).

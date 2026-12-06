@@ -17,7 +17,7 @@ import type {
   WorkspaceSettings, UnparseableRow, WorkspaceSummary, TimelineEvent, GoalMomentum, Wrapped,
   ChoiceScope, CountsAs, InflowKind, SenderRule, UnresolvedSender,
 } from '../types';
-import type { QuickSortAnswerResult } from '../lib/quickSortPayoff';
+import type { QuickSortAnswerResult, QuickSortTagResult } from '../lib/quickSortPayoff';
 
 // Ported from frontend/src/api/endpoints.ts -- these are plain axios calls with TS types, no DOM
 // dependency, so almost everything here is unchanged from the web app. The two exceptions are
@@ -334,6 +334,13 @@ export const transactionsApi = {
     who?: CounterpartyWho | null) =>
     api.post<QuickSortAnswerResult>('/transactions/quick-sort/answer',
       { anchorTransactionId, category, kind, ...(source ? { source } : {}), ...(who ? { who } : {}) })
+      .then((r) => r.data),
+  // "Who is X to you?" under a person question: tag the person as the person page does; a service
+  // tag also answers the question (people relationships spec §6).
+  quickSortTag: (anchorTransactionId: string, relationship: Relationship, source?: QuickSortSource,
+    who?: CounterpartyWho | null) =>
+    api.post<QuickSortTagResult>('/transactions/quick-sort/tag',
+      { anchorTransactionId, relationship, ...(source ? { source } : {}), ...(who ? { who } : {}) })
       .then((r) => r.data),
   // "Tell us who" from the Reports card: the month's payees nothing says who they are.
   quickSortWho: (month: string, skip = 0) =>

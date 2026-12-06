@@ -900,6 +900,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/quick-sort/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/quick-sort/more": {
         parameters: {
             query?: never;
@@ -8691,6 +8707,40 @@ export interface components {
             /** Format: uuid */
             pairedTransactionId: string;
         };
+        TagRequest: {
+            /** Format: uuid */
+            anchorTransactionId: string;
+            /** @enum {string} */
+            relationship: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            /** @enum {string} */
+            source?: "QUICK_SORT" | "DASHBOARD";
+            /** @enum {string} */
+            who?: "PERSON" | "BUSINESS" | "FINANCIAL_INSTITUTION" | "GOVERNMENT" | "UNKNOWN";
+        };
+        ApiResponseTagResult: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["TagResult"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        TagResult: {
+            /** Format: int32 */
+            filed?: number;
+            amount?: number;
+            categoryName?: string;
+            /** Format: uuid */
+            undoId?: string;
+            personKey?: string;
+            answered?: boolean;
+            /** @enum {string} */
+            previousRelationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+        };
         KeepRestRequest: {
             transactionIds: string[];
         };
@@ -11717,6 +11767,7 @@ export interface components {
             answersByWho?: {
                 [key: string]: string[];
             };
+            canTag?: boolean;
         };
         Rest: {
             /** Format: int32 */
@@ -18993,6 +19044,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseTransactionDto"];
+                };
+            };
+        };
+    };
+    tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTagResult"];
                 };
             };
         };

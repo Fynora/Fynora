@@ -333,6 +333,68 @@ class QuickSortServiceTest {
         assertThat(service.batch(userId, 0).questions().get(0).samples()).hasSize(3);
     }
 
+    // ---- "Who is X to you?" line (people relationships spec, section 6) ----
+
+    @Test
+    void canTag_followsPeoplesAnswerForAPersonQuestion() {
+        Transaction untagged = person("vpa:samplecook", 300);
+        Transaction other = person("vpa:sampleother", 200);
+        com.finora.people.PeopleService people = mock(com.finora.people.PeopleService.class);
+        when(people.untaggedPersonsOf(eq(userId), any())).thenReturn(Map.of(untagged.getId(), "vpa:samplecook"));
+        ReflectionTestUtils.setField(service, "people", people);
+
+        Map<UUID, Boolean> canTag = new HashMap<>();
+        service.batch(userId, 0).questions().forEach(q -> canTag.put(q.anchorTransactionId(), q.canTag()));
+
+        assertThat(canTag).containsEntry(untagged.getId(), true).containsEntry(other.getId(), false);
+    }
+
+    @Test
+    void canTag_isNeverOfferedForMoneyInOrARowQuestion() {
+        Transaction in = person("vpa:samplein", 300);
+        in.setTxnType(Transaction.Type.INCOME);
+        Transaction weak = person("cut:samplepay.12", 200);
+        com.finora.people.PeopleService people = mock(com.finora.people.PeopleService.class);
+        when(people.untaggedPersonsOf(eq(userId), any()))
+                .thenReturn(Map.of(in.getId(), "vpa:samplein", weak.getId(), "cut:samplepay.12"));
+        ReflectionTestUtils.setField(service, "people", people);
+
+        List<QuickSortDto.Question> questions = service.batch(userId, 0).questions();
+
+        assertThat(questions).extracting(QuickSortDto.Question::anchorTransactionId).contains(weak.getId());
+        assertThat(questions).allSatisfy(q -> assertThat(q.canTag()).isFalse());
+    }
+
+    @Test
+    void canTag_isNeverOfferedForAShopEvenOnAClearKey() {
+        Transaction shop = shop("vpa:sampleshop", 300);
+        com.finora.people.PeopleService people = mock(com.finora.people.PeopleService.class);
+        when(people.untaggedPersonsOf(eq(userId), any())).thenReturn(Map.of(shop.getId(), "vpa:sampleshop"));
+        ReflectionTestUtils.setField(service, "people", people);
+
+        assertThat(service.batch(userId, 0).questions().get(0).canTag()).isFalse();
+    }
+
+    @Test
+    void canTag_isOfferedOnAWhoQuestionForThePersonAnswer() {
+        Transaction unknown = row("vpa:samplewho", 300, Transaction.DecisionSource.KEYWORD_MATCH, CounterpartyType.UNKNOWN);
+        com.finora.people.PeopleService people = mock(com.finora.people.PeopleService.class);
+        when(people.untaggedPersonsOf(eq(userId), any())).thenReturn(Map.of(unknown.getId(), "vpa:samplewho"));
+        ReflectionTestUtils.setField(service, "people", people);
+
+        QuickSortDto.Question q = service.batch(userId, 0).questions().get(0);
+
+        assertThat(q.askWho()).isTrue();
+        assertThat(q.canTag()).isTrue();
+    }
+
+    @Test
+    void canTag_isFalseWhenPeopleIsNotWired() {
+        person("vpa:samplecook", 300);
+
+        assertThat(service.batch(userId, 0).questions().get(0).canTag()).isFalse();
+    }
+
     // ---- "Who is this?" step (who-is-this design, section 8.1) ----
 
     @Test

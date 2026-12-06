@@ -703,6 +703,244 @@ class QuickSortIT extends AbstractIntegrationTest {
         assertThat(questionFor(batch(0), "vpa:samplea|EXPENSE").get("payee").asText()).isEqualTo(bankName);
     }
 
+    // ---- "Who is X to you?" in Quick sort (people relationships spec, section 6) ----
+
+    private static final String COOK_KEY = "vpa:samplecook@okaxis";
+
+    @Test
+    void aPersonQuestionCanTagUntilThePersonIsTagged() throws Exception {
+        personPaid(COOK_KEY, 300, true);
+        seed(user.getId(), accountId, "vpa:sampleshop", 200);
+
+        assertThat(questionFor(batch(0), COOK_KEY + "|EXPENSE").get("canTag").asBoolean()).isTrue();
+        assertThat(questionFor(batch(0), "vpa:sampleshop|EXPENSE").get("canTag").asBoolean()).isFalse();
+
+        tag(personPaid(COOK_KEY, 50, true), "FRIEND");
+        assertThat(questionFor(batch(0), COOK_KEY + "|EXPENSE").get("canTag").asBoolean()).isFalse();
+    }
+
+    @Test
+    void tag_serviceTagFilesPastAndWaitingRowsAndAnswersTheQuestion() throws Exception {
+        UUID past = personPaid(COOK_KEY, 1000, false);
+        UUID waitingA = personPaid(COOK_KEY, 300, true);
+        UUID waitingB = personPaid(COOK_KEY, 200, true);
+
+        JsonNode result = tag(waitingA, "COOK");
+
+        assertThat(result.get("answered").asBoolean()).isTrue();
+        assertThat(result.get("categoryName").asText()).isEqualTo("Household help");
+        assertThat(result.get("filed").asInt()).isEqualTo(3);
+        assertThat(result.get("amount").decimalValue()).isEqualByComparingTo("1500");
+        assertThat(result.get("undoId").asText()).isNotBlank();
+        assertThat(result.get("personKey").asText()).isEqualTo(COOK_KEY);
+        UUID household = categoryRepository.findByUserId(user.getId()).stream()
+                .filter(c -> c.getName().equals("Household help")).findFirst().orElseThrow().getId();
+        for (UUID id : List.of(past, waitingA, waitingB)) {
+            Transaction t = reload(id);
+            assertThat(t.getCategoryId()).isEqualTo(household);
+            assertThat(t.isNeedsCategoryReview()).isFalse();
+        }
+        assertThat(reload(waitingA).getQuickSortedAt()).isNotNull();
+        assertThat(reload(waitingB).getQuickSortedAt()).isNotNull();
+        assertThat(reload(past).getQuickSortedAt()).isNull();
+        assertThat(questionIds(batch(0))).doesNotContain(COOK_KEY + "|EXPENSE");
+    }
+
+    @Test
+    void tag_aWaitingRowAlreadyInTheTagsCategoryIsFiledToo() throws Exception {
+        UUID household = category(user.getId(), "Household help");
+        UUID guessed = personPaid(COOK_KEY, 300, true);
+        Transaction t = reload(guessed);
+        t.setCategoryId(household);
+        transactionRepository.save(t);
+
+        JsonNode result = tag(guessed, "COOK");
+
+        assertThat(result.get("filed").asInt()).isEqualTo(1);
+        assertThat(reload(guessed).isNeedsCategoryReview()).isFalse();
+        assertThat(reload(guessed).getQuickSortedAt()).isNotNull();
+        assertThat(questionIds(batch(0))).doesNotContain(COOK_KEY + "|EXPENSE");
+    }
+
+    @Test
+    void tag_keepsARowTheCustomerSetByHand() throws Exception {
+        UUID handSet = personPaid(COOK_KEY, 700, false);
+        Transaction h = reload(handSet);
+        h.setCategoryManuallySet(true);
+        h.setCategoryId(otherId);
+        transactionRepository.save(h);
+        UUID waiting = personPaid(COOK_KEY, 300, true);
+
+        JsonNode result = tag(waiting, "COOK");
+
+        assertThat(result.get("filed").asInt()).isEqualTo(1);
+        assertThat(result.get("amount").decimalValue()).isEqualByComparingTo("300");
+        assertThat(reload(handSet).getCategoryId()).isEqualTo(otherId);
+    }
+
+    @Test
+    void tag_thenRelationshipUndoPutsTheRowsBackAndClearsTheTag() throws Exception {
+        UUID past = personPaid(COOK_KEY, 1000, false);
+        UUID waiting = personPaid(COOK_KEY, 300, true);
+        UUID before = reload(past).getCategoryId();
+
+        JsonNode result = tag(waiting, "COOK");
+        ResponseEntity<String> undo = send(HttpMethod.POST, "/api/v1/people/person/relationship-undo",
+                "{\"personKey\":\"" + COOK_KEY + "\",\"undoId\":\"" + result.get("undoId").asText()
+                        + "\",\"relationship\":\"COOK\",\"previousRelationship\":null}", user);
+
+        assertThat(undo.getStatusCode()).as(undo.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(reload(past).getCategoryId()).isEqualTo(before);
+        assertThat(reload(waiting).getCategoryId()).isEqualTo(before);
+        assertThat(questionFor(batch(0), COOK_KEY + "|EXPENSE").get("canTag").asBoolean()).isTrue();
+    }
+
+    @Test
+    void tag_familyFilesNothingAndLeavesTheQuestion() throws Exception {
+        UUID waiting = personPaid(COOK_KEY, 300, true);
+
+        JsonNode result = tag(waiting, "RELATIVE");
+
+        assertThat(result.get("answered").asBoolean()).isFalse();
+        assertThat(result.get("filed").asInt()).isZero();
+        assertThat(result.get("categoryName").isNull()).isTrue();
+        assertThat(reload(waiting).isNeedsCategoryReview()).isTrue();
+        JsonNode q = questionFor(batch(0), COOK_KEY + "|EXPENSE");
+        assertThat(q.get("canTag").asBoolean()).isFalse();
+        JsonNode person = data(send(HttpMethod.GET, "/api/v1/people/person?key=" + COOK_KEY, null, user));
+        assertThat(person.get("relationship").asText()).isEqualTo("RELATIVE");
+    }
+
+    @Test
+    void tag_moneyInIsRefusedAndSavesNothing() throws Exception {
+        UUID in = moneyIn(user.getId(), COOK_KEY, 300, CounterpartyType.PERSON);
+
+        ResponseEntity<String> r = send(HttpMethod.POST, "/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + in + "\",\"relationship\":\"COOK\"}", user);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(reload(in).isNeedsCategoryReview()).isTrue();
+    }
+
+    @Test
+    void tag_aWeakKeyIsRefusedAndSavesNothing() throws Exception {
+        UUID weak = personPaid("cut:samplepay.12", 300, true);
+
+        ResponseEntity<String> r = send(HttpMethod.POST, "/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + weak + "\",\"relationship\":\"COOK\"}", user);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(reload(weak).isNeedsCategoryReview()).isTrue();
+    }
+
+    @Test
+    void tag_anotherUsersRowIsRefused() throws Exception {
+        User other = newUser();
+        UUID theirs = seed(other.getId(), newAccount(other.getId()), COOK_KEY, 300);
+
+        ResponseEntity<String> r = send(HttpMethod.POST, "/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + theirs + "\",\"relationship\":\"COOK\"}", user);
+
+        assertThat(r.getStatusCode().is2xxSuccessful()).isFalse();
+        assertThat(reload(theirs).isNeedsCategoryReview()).isTrue();
+    }
+
+    @Test
+    void tag_withWhoSavesTheWhoAnswerFirst() throws Exception {
+        UUID unknown = personPaid(COOK_KEY, 300, true);
+        Transaction t = reload(unknown);
+        t.setCounterpartyType(CounterpartyType.UNKNOWN);
+        t.setDecisionSource(Transaction.DecisionSource.KEYWORD_MATCH);
+        transactionRepository.save(t);
+
+        JsonNode result = data(post("/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + unknown + "\",\"relationship\":\"COOK\",\"who\":\"PERSON\"}", user));
+
+        assertThat(result.get("answered").asBoolean()).isTrue();
+        assertThat(reload(unknown).getCounterpartyType()).isEqualTo(CounterpartyType.PERSON);
+        assertThat(reload(unknown).isNeedsCategoryReview()).isFalse();
+    }
+
+    @Test
+    void tag_overAnExistingTag_saysWhichSoUndoPutsItBack() throws Exception {
+        personPaid(COOK_KEY, 1000, false);
+        // Tagged on the person page since this batch was loaded: the line was still showing.
+        ResponseEntity<String> maid = send(HttpMethod.PUT, "/api/v1/people/person/settings",
+                "{\"personKey\":\"" + COOK_KEY + "\",\"relationship\":\"MAID\"}", user);
+        assertThat(maid.getStatusCode()).as(maid.getBody()).isEqualTo(HttpStatus.OK);
+        UUID waiting = personPaid(COOK_KEY, 300, true);
+
+        JsonNode result = tag(waiting, "LANDLORD");
+        assertThat(result.get("previousRelationship").asText()).isEqualTo("MAID");
+
+        ResponseEntity<String> undo = send(HttpMethod.POST, "/api/v1/people/person/relationship-undo",
+                "{\"personKey\":\"" + COOK_KEY + "\",\"undoId\":\"" + result.get("undoId").asText()
+                        + "\",\"relationship\":\"LANDLORD\",\"previousRelationship\":\"MAID\"}", user);
+        assertThat(undo.getStatusCode()).as(undo.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode person = data(send(HttpMethod.GET, "/api/v1/people/person?key=" + COOK_KEY, null, user));
+        assertThat(person.get("relationship").asText()).isEqualTo("MAID");
+    }
+
+    @Test
+    void tag_onAnUntaggedPerson_previousRelationshipIsNull() throws Exception {
+        JsonNode result = tag(personPaid(COOK_KEY, 300, true), "COOK");
+        assertThat(result.get("previousRelationship").isNull()).isTrue();
+    }
+
+    @Test
+    void tag_withAWhoOtherThanPerson_isRefusedAndSavesNothing() throws Exception {
+        UUID unknown = personPaid(COOK_KEY, 300, true);
+        Transaction t = reload(unknown);
+        t.setCounterpartyType(CounterpartyType.UNKNOWN);
+        transactionRepository.save(t);
+
+        ResponseEntity<String> r = send(HttpMethod.POST, "/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + unknown + "\",\"relationship\":\"COOK\",\"who\":\"BUSINESS\"}", user);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(reload(unknown).getCounterpartyType()).isEqualTo(CounterpartyType.UNKNOWN);
+        assertThat(reload(unknown).isNeedsCategoryReview()).isTrue();
+    }
+
+    @Test
+    void tag_aShopPayment_isRefusedAndSavesNothing() throws Exception {
+        UUID shop = personPaid("vpa:sampleshop@okicici", 300, true);
+        Transaction t = reload(shop);
+        t.setCounterpartyType(CounterpartyType.BUSINESS);
+        transactionRepository.save(t);
+
+        ResponseEntity<String> r = send(HttpMethod.POST, "/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + shop + "\",\"relationship\":\"COOK\"}", user);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(reload(shop).isNeedsCategoryReview()).isTrue();
+    }
+
+    private JsonNode tag(UUID anchor, String relationship) throws Exception {
+        return data(post("/api/v1/transactions/quick-sort/tag",
+                "{\"anchorTransactionId\":\"" + anchor + "\",\"relationship\":\"" + relationship + "\"}", user));
+    }
+
+    /** Money paid to a person, as the structural P2P step files it: Personal Transfer, waiting or not. */
+    private UUID personPaid(String key, double amount, boolean waiting) {
+        Transaction t = new Transaction();
+        t.setUserId(user.getId());
+        t.setAccountId(accountId);
+        t.setCategoryId(categoryRepository.findByUserId(user.getId()).stream()
+                .filter(c -> c.getName().equals("Personal Transfer")).findFirst().orElseThrow().getId());
+        t.setTxnDate(nextDate);
+        nextDate = nextDate.minusDays(1);
+        t.setAmount(BigDecimal.valueOf(amount));
+        t.setTxnType(Transaction.Type.EXPENSE);
+        t.setDescription("UPI/DR/900011112203/SAMPLE COOK/" + key + "/Payment"); // synthetic-ok
+        t.setCounterpartyKey(key);
+        t.setCounterpartyType(CounterpartyType.PERSON);
+        t.setDecisionSource(Transaction.DecisionSource.STRUCTURAL_P2P);
+        t.setSource(Transaction.Source.CSV_IMPORT);
+        t.setNeedsCategoryReview(waiting);
+        return transactionRepository.save(t).getId();
+    }
+
     private void rename(User who, String jsonName) {
         ResponseEntity<String> r = send(HttpMethod.PUT, "/api/v1/people/person/name",
                 "{\"personKey\":\"vpa:samplea\",\"displayName\":" + jsonName + "}", who);

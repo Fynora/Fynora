@@ -920,6 +920,9 @@ export interface QuickSortQuestion {
   askWho?: boolean;
   /** The answer list once a who is picked; `answers` stays the list for "Not sure". */
   answersByWho?: Partial<Record<CounterpartyWho, string[]>>;
+  /** "Who is X to you?" may be asked under the question (people relationships spec §6); on an askWho
+   *  question only once Person is picked. Absent from an older server. */
+  canTag?: boolean;
 }
 
 /** The three answers the Quick sort "Who is this?" step offers (government only under Change). */

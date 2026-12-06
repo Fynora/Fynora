@@ -2914,6 +2914,36 @@
                 }
             }
         },
+        "/api/v1/transactions/quick-sort/tag": {
+            "post": {
+                "tags": [
+                    "quick-sort-controller"
+                ],
+                "operationId": "tag",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TagRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseTagResult"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/transactions/quick-sort/more": {
             "post": {
                 "tags": [
@@ -20684,6 +20714,135 @@
                     "pairedTransactionId"
                 ]
             },
+            "TagRequest": {
+                "type": "object",
+                "properties": {
+                    "anchorTransactionId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "QUICK_SORT",
+                            "DASHBOARD"
+                        ]
+                    },
+                    "who": {
+                        "type": "string",
+                        "enum": [
+                            "PERSON",
+                            "BUSINESS",
+                            "FINANCIAL_INSTITUTION",
+                            "GOVERNMENT",
+                            "UNKNOWN"
+                        ]
+                    }
+                },
+                "required": [
+                    "anchorTransactionId",
+                    "relationship"
+                ]
+            },
+            "ApiResponseTagResult": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/TagResult"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "TagResult": {
+                "type": "object",
+                "properties": {
+                    "filed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "categoryName": {
+                        "type": "string"
+                    },
+                    "undoId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "answered": {
+                        "type": "boolean"
+                    },
+                    "previousRelationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    }
+                }
+            },
             "KeepRestRequest": {
                 "type": "object",
                 "properties": {
@@ -28936,6 +29095,9 @@
                                 "type": "string"
                             }
                         }
+                    },
+                    "canTag": {
+                        "type": "boolean"
                     }
                 }
             },

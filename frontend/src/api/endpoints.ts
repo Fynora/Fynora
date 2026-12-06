@@ -16,7 +16,7 @@ import type {
   ImportSummary, MerchantGroup, QuickSortBatch, QuickSortKind, QuickSortSource, ReimportResult, StagedAccountSection, StagedRow, StatementSummary, SupersedeResult, Transaction,
   WorkspaceSettings, WorkspaceSummary, UnparseableRow, VerificationReport, TimelineEvent, GoalMomentum, Wrapped,
 } from '../types';
-import type { QuickSortAnswerResult } from '../lib/quickSortPayoff';
+import type { QuickSortAnswerResult, QuickSortTagResult } from '../lib/quickSortPayoff';
 
 // Which portal this account belongs to. The same person may hold a USER account and an ADMIN
 // account under one email and one mobile number, so login and password reset have to say which
@@ -352,6 +352,13 @@ export const transactionsApi = {
     who?: CounterpartyWho | null) =>
     api.post<QuickSortAnswerResult>('/transactions/quick-sort/answer',
       { anchorTransactionId, category, kind, ...(source ? { source } : {}), ...(who ? { who } : {}) })
+      .then((r) => r.data),
+  // "Who is X to you?" under a person question: tag the person as the person page does; a service
+  // tag also answers the question (people relationships spec §6).
+  quickSortTag: (anchorTransactionId: string, relationship: Relationship, source?: QuickSortSource,
+    who?: CounterpartyWho | null) =>
+    api.post<QuickSortTagResult>('/transactions/quick-sort/tag',
+      { anchorTransactionId, relationship, ...(source ? { source } : {}), ...(who ? { who } : {}) })
       .then((r) => r.data),
   // "Tell us who" from the Reports card: the month's payees nothing says who they are.
   quickSortWho: (month: string, skip = 0) =>

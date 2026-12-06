@@ -107,6 +107,15 @@ public class QuickSortService {
         this.joinReader = joinReader;
     }
 
+    /** People: the "Who is X to you?" line (relationships spec §6). Setter-injected for the same reason;
+     *  without it no question offers the line. */
+    private com.finora.people.PeopleService people;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPeople(com.finora.people.PeopleService people) {
+        this.people = people;
+    }
+
     private com.finora.util.PayeeJoins joins(UUID userId) {
         return com.finora.people.PayeeJoinReader.forUser(joinReader, userId);
     }
@@ -164,6 +173,78 @@ public class QuickSortService {
         return new QuickSortDto.AnswerResult(filed.size(), amount, onePayee);
     }
 
+    /**
+     * "Who is X to you?" answered in Quick sort (relationships spec §6). The tag is saved through
+     * People exactly as the person page saves it: tag, re-file the person's earlier payments, Undo.
+     * A tag that names a category then answers the question with it: the payee's waiting payments
+     * the tag left alone -- ones already in that category, which it does not count as a change --
+     * are filed too, so the question does not come back. A tag that names no category (Family,
+     * Friend) files nothing here, and the question stays open.
+     *
+     * <p>Money paid out to a key that names one person only, as {@code canTag} offers: money in
+     * from a cook may be a refund, and a weak key joins strangers (spec §2 anti-goals).
+     */
+    @Transactional
+    public QuickSortDto.TagResult tag(UUID userId, QuickSortDto.TagRequest req) {
+        if (people == null) throw new IllegalStateException("People is not wired");
+        // The line shows only once "Person" is picked: any other who is a client out of step.
+        if (req.who() != null && req.who() != com.finora.util.CounterpartyType.PERSON) {
+            throw new com.finora.exception.ApiException(com.finora.exception.ErrorCode.VALIDATION_ERROR);
+        }
+        if (req.who() != null) {
+            counterpartyAnswerService.answer(userId, req.anchorTransactionId(), req.who());
+            metrics.whoAnswered(req.who().name(), req.sourceOrDefault());
+        }
+        Transaction anchor = OwnershipGuard.requireOwned(transactionRepository.findById(req.anchorTransactionId()),
+                Transaction::getUserId, userId, "Transaction");
+        // Money paid out to a person, as canTag offers: never a shop, whatever its key.
+        if (anchor.getTxnType() != Transaction.Type.EXPENSE
+                || anchor.getCounterpartyType() != com.finora.util.CounterpartyType.PERSON) {
+            throw new com.finora.exception.ApiException(com.finora.exception.ErrorCode.VALIDATION_ERROR);
+        }
+        if (!CounterpartyIdentity.identifiesOnePayee(anchor.getCounterpartyKey())) {
+            throw new com.finora.exception.ApiException(com.finora.exception.ErrorCode.PEOPLE_NOT_ONE_PAYEE);
+        }
+        String personKey = people.personOf(userId, anchor.getId()).personKey();
+        com.finora.people.PersonRelationship previous = people.relationshipOf(userId, personKey);
+
+        // The question's waiting payments, read before the tag files any of them.
+        List<UUID> waiting = new ArrayList<>();
+        if (anchor.isNeedsCategoryReview() && !anchor.isCategoryManuallySet()) waiting.add(anchor.getId());
+        List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream().map(Account::getId).toList();
+        if (!liveAccountIds.isEmpty()) {
+            for (Transaction t : transactionRepository.findByUserIdAndCounterpartyKeyInAndTxnTypeAndIdNotAndAccountIdIn(
+                    userId, joins(userId).keysOf(anchor.getCounterpartyKey()), anchor.getTxnType(), anchor.getId(), liveAccountIds)) {
+                if (t.isNeedsCategoryReview() && !t.isCategoryManuallySet()) waiting.add(t.getId());
+            }
+        }
+
+        com.finora.people.PeopleDtos.PersonSettingsResponse saved = people.setPersonSettings(userId,
+                new com.finora.people.PeopleDtos.PersonSettingsRequest(personKey, null, req.relationship(), null));
+        java.util.Optional<String> categoryName = req.relationship().categoryName();
+        if (categoryName.isEmpty()) {
+            return new QuickSortDto.TagResult(0, BigDecimal.ZERO, null, saved.undoId(), personKey, false, previous);
+        }
+
+        List<Transaction> afterTag = transactionRepository.findAllById(waiting);
+        List<UUID> stillWaiting = afterTag.stream()
+                .filter(t -> t.isNeedsCategoryReview() && !t.isCategoryManuallySet()).map(Transaction::getId).toList();
+        transactionService.fileWithChosenCategory(userId, stillWaiting, categoryName.get());
+        transactionRepository.stampQuickSorted(userId, waiting, java.time.Instant.now());
+        metrics.answered(QuickSortDto.Kind.PERSON_PAID.name(), req.sourceOrDefault());
+
+        // The money this tag put in the category: what the tag re-filed, then the waiting ones filed above.
+        BigDecimal amount = BigDecimal.ZERO;
+        for (Transaction t : transactionRepository.findAllById(people.paymentsFiledBy(userId, personKey, saved.undoId()))) {
+            if (t.getAmount() != null) amount = amount.add(t.getAmount().abs());
+        }
+        for (Transaction t : afterTag) {
+            if (stillWaiting.contains(t.getId()) && t.getAmount() != null) amount = amount.add(t.getAmount().abs());
+        }
+        return new QuickSortDto.TagResult(saved.filed() + stillWaiting.size(), amount, categoryName.get(),
+                saved.undoId(), personKey, true, previous);
+    }
+
     /** "Stop asking about these": the rows keep their category and leave the review queue. */
     @Transactional
     public QuickSortDto.KeepRestResult keepRest(UUID userId, QuickSortDto.KeepRestRequest req) {
@@ -205,9 +286,11 @@ public class QuickSortService {
         Map<String, List<String>> ownChoices = new HashMap<>();
         Map<String, PayeePattern> patterns = patternsFor(userId, groups.subList(start, end), liveAccountIds);
         Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
+        Map<UUID, String> taggable = people == null ? Map.of()
+                : people.untaggedPersonsOf(userId, groups.subList(start, end).stream().map(g -> g.rows.get(0)).toList());
         List<QuickSortDto.Question> questions = new ArrayList<>();
         for (Group g : groups.subList(start, end)) {
-            questions.add(question(userId, g, categoryNames, ownChoices, patterns.get(g.id), givenNames));
+            questions.add(question(userId, g, categoryNames, ownChoices, patterns.get(g.id), givenNames, taggable));
         }
 
         List<UUID> restIds = new ArrayList<>();
@@ -250,7 +333,7 @@ public class QuickSortService {
 
     private QuickSortDto.Question question(UUID userId, Group g, Map<UUID, String> categoryNames,
                                            Map<String, List<String>> ownChoices, PayeePattern pattern,
-                                           Map<String, String> givenNames) {
+                                           Map<String, String> givenNames, Map<UUID, String> taggable) {
         Transaction anchor = g.rows.get(0);
         String current = categoryNames.get(anchor.getCategoryId());
         QuickSortDto.Kind kind = kindOf(anchor);
@@ -292,7 +375,11 @@ public class QuickSortService {
                 g.rows.size(), g.total, anchor.getTxnDate(), largeOneOff, current, offered, samples,
                 pattern == null ? null : pattern.payments(), pattern == null ? null : pattern.firstDate(),
                 pattern == null ? null : pattern.typicalLow(), pattern == null ? null : pattern.typicalHigh(),
-                pattern == null ? List.of() : pattern.recent(), askWho, answersByWho);
+                pattern == null ? List.of() : pattern.recent(), askWho, answersByWho,
+                // A person, or a payee "Who is this?" is still asking about (the line shows once
+                // "Person" is picked); never a shop, whatever its key.
+                kind != QuickSortDto.Kind.MONEY_IN && !g.id.startsWith("row:") && taggable.containsKey(anchor.getId())
+                        && (askWho || anchor.getCounterpartyType() == com.finora.util.CounterpartyType.PERSON));
     }
 
     /** "Tell us who": a page of the month's unknown payees, ranked as UnknownPayees ranks them. */
