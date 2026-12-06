@@ -36,6 +36,10 @@ public class SplitRepeatPart {
     @Column(name = "parts")
     private Integer parts;
 
+    /** Part 13 (V361): this person's due date as days after the bill; null with none. */
+    @Column(name = "due_days")
+    private Integer dueDays;
+
     protected SplitRepeatPart() {}
 
     public SplitRepeatPart(UUID repeatId, UUID userId, String personKey, int position, BigDecimal amount, Integer parts) {
@@ -54,4 +58,6 @@ public class SplitRepeatPart {
     public int getPosition() { return position; }
     public BigDecimal getAmount() { return amount; }
     public Integer getParts() { return parts; }
+    public Integer getDueDays() { return dueDays; }
+    public void setDueDays(Integer dueDays) { this.dueDays = dueDays; }
 }

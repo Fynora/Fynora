@@ -201,6 +201,65 @@ class SplitRepeatIT extends AbstractIntegrationTest {
         assertThat(billSplits.findByUserIdAndBillTxnId(userId, june.getId()).orElseThrow().getRepeatId()).isNotNull();
     }
 
+    private static LocalDate dueOf(PeopleDtos.SplitDto s, String key) {
+        return s.parts().stream().filter(p -> p.personKey().equals(key)).findFirst().orElseThrow().dueDate();
+    }
+
+    // ---- Part 13: a repeat carries each person's due date, the same days after the new bill ----
+
+    @Test
+    void aRepeatCarriesEachPersonsDueDateTheSameDaysAfterTheNewBill() {
+        Transaction may = rent(3000, 0);
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(person(RAHUL), person(PRIYA)), true, null, may.getTxnDate().plusDays(5), true));
+        // Priya's own date, changed on her page, then the split saved again with Repeat on: the repeat takes both.
+        PeopleDtos.SplitDto saved = splits.split(userId, may.getId());
+        UUID priyaPart = saved.parts().stream().filter(p -> p.personKey().equals(PRIYA)).findFirst().orElseThrow().partId();
+        splits.setPartDueDate(userId, priyaPart, may.getTxnDate().plusDays(12));
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(person(RAHUL), person(PRIYA)), true));
+
+        Transaction june = rent(3000, 1);
+        read();
+
+        PeopleDtos.SplitDto s = splits.split(userId, june.getId());
+        assertThat(dueOf(s, RAHUL)).isEqualTo(june.getTxnDate().plusDays(5));
+        assertThat(dueOf(s, PRIYA)).isEqualTo(june.getTxnDate().plusDays(12));
+        // The bill the repeat was set on keeps its own dates.
+        PeopleDtos.SplitDto again = splits.split(userId, may.getId());
+        assertThat(dueOf(again, RAHUL)).isEqualTo(may.getTxnDate().plusDays(5));
+        assertThat(dueOf(again, PRIYA)).isEqualTo(may.getTxnDate().plusDays(12));
+    }
+
+    @Test
+    void aRepeatWithNoDueDateGivesTheNewBillNone() {
+        Transaction may = rent(3000, 0);
+        repeatEqually(may);
+
+        Transaction june = rent(3000, 1);
+        read();
+
+        PeopleDtos.SplitDto s = splits.split(userId, june.getId());
+        assertThat(dueOf(s, RAHUL)).isNull();
+        assertThat(dueOf(s, PRIYA)).isNull();
+    }
+
+    @Test
+    void clearingTheDueDateWithRepeatOnStopsCarryingIt() {
+        Transaction may = rent(3000, 0);
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(person(RAHUL), person(PRIYA)), true, null, may.getTxnDate().plusDays(5), true));
+        splits.save(userId, may.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(person(RAHUL), person(PRIYA)), true, null, null, true));
+
+        Transaction june = rent(3000, 1);
+        read();
+
+        PeopleDtos.SplitDto s = splits.split(userId, june.getId());
+        assertThat(dueOf(s, RAHUL)).isNull();
+        assertThat(dueOf(s, PRIYA)).isNull();
+    }
+
     @Test
     void aLaterMatchingBillIsSplitTheSameWayOnTheNextRead() {
         Transaction may = rent(3000, 0);
