@@ -51,6 +51,12 @@ public class QuickSortController {
         return ApiResponse.ok(quickSortService.answer(currentUser.id(), request));
     }
 
+    /** "Who is X to you?" under a person question (people relationships spec, section 6). */
+    @PostMapping("/tag")
+    public ApiResponse<QuickSortDto.TagResult> tag(@Valid @RequestBody QuickSortDto.TagRequest request) {
+        return ApiResponse.ok(quickSortService.tag(currentUser.id(), request));
+    }
+
     /** "Sort 10 more": recorded so the usage counters show whether one batch is enough. */
     @PostMapping("/more")
     public ApiResponse<Void> more() {

@@ -61,12 +61,46 @@ public final class QuickSortDto {
      * @param answersByWho        the answer list to show once a who is picked, keyed PERSON, BUSINESS and
      *                            FINANCIAL_INSTITUTION; {@code answers} stays the list for "Not sure".
      *                            Empty when {@code askWho} is false or the question is money received.
+     * @param canTag              true when the client may ask "Who is X to you?" under the question and
+     *                            send the answer to {@code POST /quick-sort/tag}: money paid out, to a key
+     *                            that names one person, who has no tag yet (people relationships spec, 6).
+     *                            On an {@code askWho} question the line belongs after "Person" is picked.
      */
     public record Question(String id, UUID anchorTransactionId, Kind kind, String payee, int payments,
                            BigDecimal total, LocalDate latestDate, boolean largeOneOff, String currentCategory,
                            List<String> answers, List<Sample> samples, Integer allPayments, LocalDate firstDate,
                            BigDecimal typicalLow, BigDecimal typicalHigh, List<Sample> recent,
-                           boolean askWho, java.util.Map<String, List<String>> answersByWho) {}
+                           boolean askWho, java.util.Map<String, List<String>> answersByWho, boolean canTag) {}
+
+    /**
+     * "Who is X to you?" answered in Quick sort: tag the anchor's person as the person page does, and,
+     * for a tag that names a category, answer the question with it.
+     *
+     * @param who the customer's "Who is this?" answer, saved first as {@link AnswerRequest#who()} is
+     */
+    public record TagRequest(@jakarta.validation.constraints.NotNull UUID anchorTransactionId,
+                             @jakarta.validation.constraints.NotNull com.finora.people.PersonRelationship relationship,
+                             Source source,
+                             com.finora.util.CounterpartyType who) {
+
+        public Source sourceOrDefault() {
+            return source == null ? Source.QUICK_SORT : source;
+        }
+    }
+
+    /**
+     * What a tag from Quick sort did.
+     *
+     * @param filed        payments now in the tag's category because of it: the person's earlier ones the
+     *                     tag re-filed and the question's waiting ones; 0 for a tag that names no category
+     * @param amount       the money those payments add up to, as a positive number
+     * @param categoryName the tag's category; null when the tag files nothing
+     * @param undoId       for {@code POST /people/person/relationship-undo}; null when nothing was re-filed
+     * @param personKey    the person tagged, for that undo
+     * @param answered     true when the question is done: the tag named a category
+     */
+    public record TagResult(int filed, BigDecimal amount, String categoryName, UUID undoId, String personKey,
+                            boolean answered) {}
 
     public record Sample(UUID id, LocalDate date, String description, BigDecimal amount, String type) {}
 

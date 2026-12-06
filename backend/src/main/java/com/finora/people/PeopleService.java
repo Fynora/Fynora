@@ -1069,6 +1069,37 @@ public class PeopleService {
         return null;
     }
 
+    /**
+     * Quick sort's "Who is X to you?" (relationships spec §6): of these payments, the ones paid out
+     * to a key that names one person who has no tag yet, each with that person's key. A weak key
+     * (masked UPI id, gateway-only name) or a person chosen by hand onto an unclear payment is left
+     * out: a tag reaches payments by their own key, so it could not file theirs or would file a
+     * stranger's (spec §2 anti-goals). Two queries for the whole batch.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> untaggedPersonsOf(UUID userId, java.util.Collection<Transaction> payments) {
+        if (payments.isEmpty()) return Map.of();
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PersonKeys keys = personKeys(userId, joins);
+        Map<String, PersonRelationship> tags = relationships(userId);
+        Map<UUID, String> out = new HashMap<>();
+        for (Transaction t : payments) {
+            if (t.getTxnType() == Transaction.Type.EXPENSE
+                    && com.finora.util.CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())
+                    && keys.hasPerson(t)) {
+                String key = keys.personOf(t);
+                if (joins.keysOf(key).contains(t.getCounterpartyKey()) && tags.get(key) == null) out.put(t.getId(), key);
+            }
+        }
+        return out;
+    }
+
+    /** The payments one tag save re-filed, by id; empty for none. Runs in the caller's transaction
+     *  (no readOnly: joining a write transaction read-only would switch its flushing off). */
+    public List<UUID> paymentsFiledBy(UUID userId, String personKey, UUID undoId) {
+        return relationshipFiling.paymentsOfSave(userId, personKey, undoId);
+    }
+
     /** Each tagged person's tag, under every spelling of a joined person (the main spelling's tag
      *  first, as {@link #relationshipOf}). */
     private Map<String, PersonRelationship> relationships(UUID userId) {

@@ -119,6 +119,13 @@ public class PersonRelationshipFilingService {
                 .map(PersonRelationshipFiling::getRelationship).findFirst();
     }
 
+    /** The payments that save filed, by id; empty for none. In the caller's transaction, as {@link #tagOfSave}. */
+    public List<UUID> paymentsOfSave(UUID userId, String personKey, UUID undoId) {
+        if (undoId == null) return List.of();
+        return filings.findByUserIdAndPersonKeyInAndBatchId(userId, spellings(userId, personKey), undoId).stream()
+                .map(PersonRelationshipFiling::getTxnId).toList();
+    }
+
     private record Reach(List<Transaction> toFile, int kept) {}
 
     private UUID existingCategoryId(UUID userId, String name) {
