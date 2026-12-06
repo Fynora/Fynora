@@ -54,11 +54,11 @@ export default function People() {
                 const tag = shownRelationship(p);
                 const line = peopleSubLine(p);
                 return (
-                  <li key={p.personKey}>
+                  <li key={p.personKey} className="border-b border-dashed last:border-b-0">
                     <Link
                       to={personPath(p.personKey)}
                       state={{ from: 'people' }}
-                      className="flex items-center gap-3 border-b border-dashed py-2.5 hover:bg-black/[0.02]"
+                      className="flex items-center gap-3 py-2.5 hover:bg-black/[0.02]"
                     >
                       <span className="flex-1 min-w-0">
                         <span className="flex items-center gap-2 min-w-0">

@@ -1,3 +1,4 @@
+import { Keyboard } from 'react-native';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type PeopleListItem } from '../api/endpoints';
@@ -76,6 +77,16 @@ describe('PeopleScreen', () => {
     show();
     fireEvent.press((await screen.findAllByTestId('people-row'))[1]);
     expect(mockNavigate).toHaveBeenCalledWith('Person', { personKey: 'vpa:sample.friend' });
+  });
+
+  it('puts the keyboard away when a row opens, so it is not back up on return', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    show();
+    await screen.findAllByTestId('people-row');
+    fireEvent.changeText(screen.getByLabelText('Search by name'), 'pri');
+    fireEvent.press(screen.getAllByTestId('people-row')[0]);
+    expect(dismiss).toHaveBeenCalled();
+    dismiss.mockRestore();
   });
 
   it('invites an import when there is no one yet, without a search box', async () => {

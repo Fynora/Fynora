@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -36,10 +36,14 @@ export function PeopleScreen() {
     return (
       <Pressable
         testID="people-row"
-        onPress={() => navigation.navigate('Person', { personKey: p.personKey })}
+        onPress={() => {
+          // The search box keeps focus under the person page; without this the keyboard is back up on return.
+          Keyboard.dismiss();
+          navigation.navigate('Person', { personKey: p.personKey });
+        }}
         accessibilityRole="button"
         accessibilityLabel={spoken}
-        style={[styles.row, { borderBottomColor: c.border }]}
+        style={styles.row}
       >
         <View style={styles.grow}>
           <View style={styles.nameLine}>
@@ -105,6 +109,7 @@ export function PeopleScreen() {
         data={listed ? shown : []}
         keyExtractor={(p) => p.personKey}
         renderItem={row}
+        ItemSeparatorComponent={() => <View style={[styles.divider, { backgroundColor: c.border }]} />}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={padForTabBar(styles.content, tabBar)}
@@ -134,8 +139,8 @@ const styles = StyleSheet.create({
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56, paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  divider: { height: StyleSheet.hairlineWidth },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

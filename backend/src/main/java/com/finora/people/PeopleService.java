@@ -883,13 +883,13 @@ public class PeopleService {
      * someone typed in with none of their own). One collection for the pickers and the People list, so the
      * two never disagree about who is a person.
      */
-    private Map<String, LocalDate> everyonePeople(UUID userId, com.finora.util.PayeeJoins joins) {
+    private Map<String, LocalDate> everyonePeople(UUID userId, com.finora.util.PayeeJoins joins, PeopleLedger ledger) {
         PersonKeys keys = personKeys(userId, joins);
         Set<String> people = new HashSet<>();
         for (PersonSetting ps : personSettings.findByUserId(userId)) {
             if (PersonKeys.isOnePerson(ps.getPersonKey())) people.add(joins.mainOf(ps.getPersonKey()));
         }
-        people.addAll(ledgers.forUser(userId, joins).balances().keySet());
+        people.addAll(ledger.balances().keySet());
         Set<UUID> live = accounts.findByUserId(userId).stream()
                 .map(com.finora.entity.Account::getId).collect(java.util.stream.Collectors.toSet());
         Map<String, LocalDate> latest = new HashMap<>();
@@ -910,7 +910,7 @@ public class PeopleService {
 
     private List<PeopleDtos.WhoseCandidate> candidates(UUID userId, String q) {
         com.finora.util.PayeeJoins joins = joins(userId);
-        Map<String, LocalDate> latest = everyonePeople(userId, joins);
+        Map<String, LocalDate> latest = everyonePeople(userId, joins, ledgers.forUser(userId, joins));
         Set<String> people = latest.keySet();
         Map<String, String> labels = labels(userId, people);
         String needle = q == null || q.isBlank() ? null : q.strip().toLowerCase(java.util.Locale.ROOT);
@@ -936,10 +936,11 @@ public class PeopleService {
     @Transactional(readOnly = true)
     public List<PeopleDtos.PeopleListItem> everyone(UUID userId) {
         com.finora.util.PayeeJoins joins = joins(userId);
-        Map<String, LocalDate> latest = everyonePeople(userId, joins);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        Map<String, LocalDate> latest = everyonePeople(userId, joins, ledger);
         if (latest.isEmpty()) return List.of();
         Map<String, String> labels = labels(userId, latest.keySet());
-        Map<String, PeopleLedger.Balance> balances = ledgers.forUser(userId, joins).balances();
+        Map<String, PeopleLedger.Balance> balances = ledger.balances();
         Map<String, PersonRelationship> tags = relationships(userId);
         Set<String> family = familyKeys(userId);
         List<PeopleDtos.PeopleListItem> out = new ArrayList<>();
