@@ -18,7 +18,8 @@ export type PeopleSubLine = { text: string; tone: 'success' | 'danger' | 'muted'
  * balance lines elsewhere), else their latest payment, else that you typed them in.
  */
 export function peopleSubLine(p: PeopleListItem): PeopleSubLine | null {
-  const open = Math.round(p.owedToUser);
+  // Rounded by size, then signed: Math.round alone takes -450.5 to -450, a rupee under the card's ₹451.
+  const open = Math.sign(p.owedToUser) * Math.round(Math.abs(p.owedToUser));
   if (open > 0) return { text: `Owes you ${fmtCurrency(open)}`, tone: 'success' };
   if (open < 0) return { text: `You owe ${fmtCurrency(-open)}`, tone: 'danger' };
   if (p.latest) return { text: `Latest payment ${dayMonth(p.latest)}`, tone: 'muted' };

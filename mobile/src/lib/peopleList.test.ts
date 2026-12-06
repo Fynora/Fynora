@@ -38,6 +38,12 @@ describe('peopleSubLine', () => {
     expect(peopleSubLine(item({ owedToUser: 0.4 }))).toEqual({ text: 'Latest payment 3 Dec', tone: 'muted' });
   });
 
+  it('rounds half a rupee the same way in both directions, as the With people card does', () => {
+    expect(peopleSubLine(item({ owedToUser: 450.5 }))?.text).toBe('Owes you ₹451');
+    expect(peopleSubLine(item({ owedToUser: -450.5 }))?.text).toBe('You owe ₹451');
+    expect(peopleSubLine(item({ owedToUser: -0.5 }))?.text).toBe('You owe ₹1');
+  });
+
   it('gives the latest payment when nothing is open', () => {
     expect(peopleSubLine(item({ owedToUser: 0 }))).toEqual({ text: 'Latest payment 3 Dec', tone: 'muted' });
   });
