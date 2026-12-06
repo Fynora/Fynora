@@ -4772,6 +4772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleAll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payees/joins/candidates": {
         parameters: {
             query?: never;
@@ -12679,6 +12695,29 @@ export interface components {
             /** Format: uuid */
             id?: string;
             remaining?: number;
+        };
+        ApiResponseListPeopleListItem: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PeopleListItem"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PeopleListItem: {
+            personKey?: string;
+            label?: string;
+            /** Format: date */
+            latest?: string;
+            typed?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+            family?: boolean;
+            owedToUser?: number;
         };
         ApiResponseJoinsView: {
             success?: boolean;
@@ -25605,6 +25644,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListShareDto"];
+                };
+            };
+        };
+    };
+    peopleAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListPeopleListItem"];
                 };
             };
         };

@@ -11928,6 +11928,26 @@
                 }
             }
         },
+        "/api/v1/people/all": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleAll",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListPeopleListItem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/payees/joins/candidates": {
             "get": {
                 "tags": [
@@ -31497,6 +31517,84 @@
                         "format": "uuid"
                     },
                     "remaining": {
+                        "type": "number"
+                    }
+                }
+            },
+            "ApiResponseListPeopleListItem": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleListItem"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PeopleListItem": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "latest": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "typed": {
+                        "type": "boolean"
+                    },
+                    "relationship": {
+                        "type": "string",
+                        "enum": [
+                            "SPOUSE",
+                            "PARENT",
+                            "CHILD",
+                            "SIBLING",
+                            "RELATIVE",
+                            "FRIEND",
+                            "FLATMATE",
+                            "COLLEAGUE",
+                            "LANDLORD",
+                            "TUTOR",
+                            "DOCTOR",
+                            "COOK",
+                            "MAID",
+                            "DRIVER",
+                            "GARDENER",
+                            "WATCHMAN",
+                            "DHOBI",
+                            "OTHER"
+                        ]
+                    },
+                    "family": {
+                        "type": "boolean"
+                    },
+                    "owedToUser": {
                         "type": "number"
                     }
                 }

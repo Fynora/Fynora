@@ -56,6 +56,12 @@ public class PeopleController {
         return ApiResponse.ok(people.people(currentUser.id()));
     }
 
+    /** The People list: everyone the apps treat as a person, newest payment first. */
+    @GetMapping("/all")
+    public ApiResponse<List<PeopleDtos.PeopleListItem>> peopleAll() {
+        return ApiResponse.ok(people.everyone(currentUser.id()));
+    }
+
     /** Rows for Insights' To look at, and the shares expected in for Coming up. */
     @GetMapping("/suggestions")
     public ApiResponse<PeopleSuggestions.PeopleSuggestionsResult> peopleSuggestions(
