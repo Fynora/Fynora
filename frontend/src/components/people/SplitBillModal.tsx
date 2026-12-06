@@ -323,6 +323,9 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
             ) : (
               <ul>
                 {payersQ.isLoading && <li className="text-xs text-muted">Loading…</li>}
+                {payersQ.isError && !payersQ.data && (
+                  <li className="text-xs text-muted">Couldn't load who has paid you before. Type a name instead.</li>
+                )}
                 {(payersQ.data ?? []).map((p) => (
                   <li key={p.personKey}>
                     <button type="button" disabled={busy}

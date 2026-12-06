@@ -108,6 +108,15 @@ describe('SplitBillModal, office reimbursements (Part 12)', () => {
     });
   });
 
+  it('says when who sent money before could not be loaded, and still lets a name be typed', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: false }));
+    payers.mockRejectedValue(new Error('offline'));
+    show();
+    await userEvent.click(await screen.findByRole('tab', { name: 'Reimbursable' }));
+    expect(await screen.findByText("Couldn't load who has paid you before. Type a name instead.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Someone else' })).toBeInTheDocument();
+  });
+
   it('marks part of it reimbursable, by an office typed in by name', async () => {
     billSplit.mockResolvedValue(notSplit({ reimburse: false }));
     saveBillSplit.mockResolvedValue(reimbursable());

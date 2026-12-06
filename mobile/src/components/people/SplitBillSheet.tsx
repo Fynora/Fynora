@@ -351,6 +351,11 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
             ) : (
               <View>
                 {payersQ.isLoading ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text> : null}
+                {payersQ.isError && !payersQ.data ? (
+                  <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+                    Couldn't load who has paid you before. Type a name instead.
+                  </Text>
+                ) : null}
                 {(payersQ.data ?? []).map((p) => {
                   const words = p.latest ? `${p.label} · last sent ${dayMonth(p.latest)}` : p.label;
                   return (

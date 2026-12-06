@@ -115,6 +115,15 @@ describe('SplitBillSheet, office reimbursements (Part 12)', () => {
     }));
   });
 
+  it('says when who sent money before could not be loaded, and still lets a name be typed', async () => {
+    billSplit.mockResolvedValue(notSplit({ reimburse: false }));
+    payers.mockRejectedValue(new Error('offline'));
+    show();
+    fireEvent.press(await screen.findByRole('tab', { name: 'Reimbursable' }));
+    expect(await screen.findByText("Couldn't load who has paid you before. Type a name instead.")).toBeOnTheScreen();
+    expect(screen.getByText('Someone else')).toBeOnTheScreen();
+  });
+
   it('marks part of it reimbursable, by an office typed in by name', async () => {
     billSplit.mockResolvedValue(notSplit({ reimburse: false }));
     saveBillSplit.mockResolvedValue(reimbursable());
