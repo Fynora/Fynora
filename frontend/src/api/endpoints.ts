@@ -1259,6 +1259,9 @@ export interface PeopleSuggestion {
   /** PART_CHECK only: the split part the money may pay (txnId: the money, relatedTxnId: the bill, owed: what
    *  is left of the part, amount: what is left of the money). */
   part?: PartOffer | null;
+  /** SETTLE / SETTLE_OWED (People Part 13): the due date that has passed and raised it; null when the
+   *  60 days did. An older server leaves it out. */
+  dueDate?: string | null;
 }
 /** The split part a PART_CHECK offers (People Part 7b). personKey/label: whose part; samePerson: the money is
  *  from them. canJoin: it isn't, the part is someone typed in by name, and the money's sender is a clear id --
@@ -1344,6 +1347,13 @@ export interface PersonTimelineItem {
   /** Set on their part of a split bill (and its payments): the bill it belongs to. An older server
    *  leaves it out. */
   splitBillId?: string | null;
+  /** People Part 13: on a LENT or BORROWED line (a loan's or a split part's), whether any of it is still
+   *  open; null on other lines, missing from an older server. */
+  open?: boolean | null;
+  /** When it is due, while it is open; null with none. */
+  dueDate?: string | null;
+  /** The split part a part's LENT line shows, whose due date it changes. */
+  partId?: string | null;
 }
 export interface SplitRule {
   id: string;
@@ -1376,6 +1386,8 @@ export interface OpenItem {
   kind: LoanDirection;
   /** The first line of the user's own note on its payment, at most 40 characters; null with none. */
   note: string | null;
+  /** People Part 13: when it is due; null with none. An older server leaves it out. */
+  dueDate?: string | null;
 }
 export interface BillShare {
   creditId: string;
@@ -1417,6 +1429,9 @@ export interface PaymentPeople {
   canSplit?: boolean;
   /** What the parts of this bill's split count, together; 0 when it isn't split. Missing from an older server. */
   splitTotal?: number;
+  /** People Part 13: with a LENT or BORROWED answer, whether any of that loan is still open; null otherwise.
+   *  An older server leaves it out. */
+  answerOpen?: boolean | null;
 }
 
 export type SplitMode = 'EQUAL' | 'AMOUNT' | 'PARTS';
@@ -1446,6 +1461,9 @@ export interface SplitPart {
   /** Money answered "paid back" (or so filed by the always-paid-back rule) that reached this part. An older
    *  server omits it. */
   paidBackOnPersonPage?: number;
+  /** People Part 13: when this person said they would pay their part; null with none. An older server
+   *  leaves it out. */
+  dueDate?: string | null;
 }
 /** A bill's split. mode null: not split yet. available: what the parts may take (the bill less shares
  *  the user linked to it). */
@@ -1490,6 +1508,10 @@ export interface SplitRequest {
   /** People Part 12: an office reimbursement (one part: the whole bill as PARTS with userParts 0 and the part
    *  on 1, or a typed AMOUNT); false, a split with friends; left out, unchanged. */
   reimburse?: boolean;
+  /** People Part 13: with setDueDate true, every part's due date (null clears it); left out, each part keeps
+   *  its own. */
+  dueDate?: string | null;
+  setDueDate?: boolean;
 }
 /** Money in that could have paid a part; samePerson: it came from the part's own person. */
 export interface PartCredit {
@@ -1526,6 +1548,8 @@ export interface LoanEntry {
   /** Set when the request named a lentTxnId and the server saved that Lent answer with this one; an
    *  older server ignores lentTxnId and leaves this out. */
   lentEntryId?: string | null;
+  /** People Part 13: when a LENT or BORROWED loan is due; null with none. An older server leaves it out. */
+  dueDate?: string | null;
 }
 
 // Every field above exists on the server's schema of the same shape.
@@ -1704,6 +1728,12 @@ export const peopleApi = {
     fromQuestion?: boolean) =>
     api.post<LoanEntry>('/people/entries', { txnId, direction, amount, lentTxnId, fromQuestion }).then((r) => r.data),
   deleteEntry: (id: string) => api.delete<void>(`/people/entries/${id}`).then(() => undefined),
+  /** People Part 13: when a Lent or Borrowed loan is due; null clears it. */
+  setEntryDueDate: (id: string, dueDate: string | null) =>
+    api.put<LoanEntry>(`/people/entries/${id}/due-date`, { dueDate }).then((r) => r.data),
+  /** People Part 13: when one person's part of a split bill is due; null clears it. */
+  setPartDueDate: (partId: string, dueDate: string | null) =>
+    api.put<BillSplit>(`/people/split-parts/${partId}/due-date`, { dueDate }).then((r) => r.data),
   settle: (personKey: string, how: 'CASH' | 'LET_GO') =>
     api.post<void>('/people/settle', { personKey, how }).then(() => undefined),
   /** "Every month": a rule from this credit's sender and this bill's category and payee. */

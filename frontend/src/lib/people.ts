@@ -13,6 +13,15 @@ export function dayMonth(date: string): string {
   return formatDate(date, { day: 'numeric', month: 'short' });
 }
 
+/**
+ * People Part 13: a loan's due date as its line says it. "Due 5 Dec" up to and on the day; "Was due 5 Dec",
+ * shown in the warning colour, from the day after -- when the settle question starts asking.
+ */
+export function dueLine(dueDate: string, today: string): { text: string; late: boolean } {
+  const late = dueDate < today;
+  return { text: `${late ? 'Was due' : 'Due'} ${dayMonth(dueDate)}`, late };
+}
+
 /** Whole days from one YYYY-MM-DD to another, counted on the calendar. */
 export function daysBetween(from: string, to: string): number {
   const at = (d: string) => {

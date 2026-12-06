@@ -238,6 +238,20 @@ describe('PeopleQuestion: paying back what you borrowed?', () => {
   });
 });
 
+describe('PeopleQuestion: settle after a due date (People Part 13)', () => {
+  it('says the due date that passed in place of the days', () => {
+    show(suggestion({ kind: 'SETTLE', txnId: null, ackKey: 'vpa:friend.k|e1|due:2026-12-01', personKey: 'vpa:friend.k',
+      label: 'Friend K', amount: 500, owed: 500, date: '2026-11-20', dueDate: '2026-12-01' }));
+    expect(screen.getByText('Friend K owes you ₹500, was due 1 Dec.')).toBeInTheDocument();
+  });
+
+  it('and for what the user owes', () => {
+    show(suggestion({ kind: 'SETTLE_OWED', txnId: null, ackKey: 'vpa:friend.k|e1|due:2026-12-01', personKey: 'vpa:friend.k',
+      label: 'Friend K', amount: 500, owed: 500, date: '2026-11-20', dueDate: '2026-12-01' }));
+    expect(screen.getByText('You owe Friend K ₹500, was due 1 Dec.')).toBeInTheDocument();
+  });
+});
+
 describe('PeopleQuestion: settle what you owe', () => {
   const owe = suggestion({ kind: 'SETTLE_OWED', txnId: null, ackKey: 'vpa:friend.k|e1', personKey: 'vpa:friend.k', label: 'Friend K', amount: 500, owed: 500, date: '2026-10-06' });
 

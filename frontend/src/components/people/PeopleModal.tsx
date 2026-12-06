@@ -4,7 +4,9 @@ import { X } from 'lucide-react';
 import { peopleApi } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
-import { dayMonth, reimbursementLine, rupees, serverMessage } from '../../lib/people';
+import { dayMonth, dueLine, reimbursementLine, rupees, serverMessage } from '../../lib/people';
+import { toLocalDateString } from '../../utils/date';
+import DueDateForm from './DueDateForm';
 import { exactRupees } from '../../lib/shareAmount';
 import type { Transaction } from '../../types';
 import { SplitBillModal } from './SplitBillModal';
@@ -58,6 +60,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const [splitting, setSplitting] = useState(false);
   const [undoingSplit, setUndoingSplit] = useState(false);
   const inFlight = useRef(false);
+  const [editingDue, setEditingDue] = useState(false);
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
   const isBill = t.type === 'EXPENSE';
@@ -105,6 +108,9 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
   const isPerson = t.counterpartyType === 'PERSON' || row?.personChosen === true;
   const fromPerson = incoming && isPerson;
   const answer = row?.answer ?? null;
+  // People Part 13: an open Lent or Borrowed loan says when it is due, and it is changed here.
+  const loanOpen = row?.answerOpen === true && (answer?.direction === 'LENT' || answer?.direction === 'BORROWED');
+  const today = toLocalDateString(new Date());
   // Loan answers wait for the row, so a button the server would refuse never flashes up; an older
   // server's failure brings back today's rules.
   const canAnswer = row ? row.trackable : rowQ.isError;
@@ -271,7 +277,24 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
           {answer && (
             // Undo needs no identity check, so it shows even on a payment Fynora can't tell apart.
             <div className="flex items-center gap-3 mb-2">
-              <p className="flex-1 text-sm font-medium text-ink">{`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${rupees(answer.amount)}`}</p>
+              <p className="flex-1 text-sm font-medium text-ink">
+                {`${ANSWER_WORDS[answer.direction] ?? 'Answered'} · ${rupees(answer.amount)}`}
+                {loanOpen && answer.dueDate && (() => {
+                  const due = dueLine(answer.dueDate, today);
+                  return <span className={`block text-xs font-normal ${due.late ? 'text-warning' : 'text-muted'}`}>{due.text}</span>;
+                })()}
+              </p>
+              {loanOpen && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setEditingDue(true)}
+                  aria-label="Due date for this loan"
+                  className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                >
+                  Due date
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy}
@@ -281,6 +304,16 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
               >
                 Undo
               </button>
+            </div>
+          )}
+          {answer && loanOpen && editingDue && (
+            <div role="group" aria-labelledby="payment-due-title" className="mb-3 rounded-lg border border-border p-3">
+              <DueDateForm borrowed={answer.direction === 'BORROWED'} loanDay={t.date} dueDate={answer.dueDate ?? null} today={today}
+                titleId="payment-due-title" onCancel={() => setEditingDue(false)}
+                onSave={(d) => {
+                  setEditingDue(false);
+                  void save(() => peopleApi.setEntryDueDate(answer.id, d), 'Saved.');
+                }} />
             </div>
           )}
           {chosen && person && (

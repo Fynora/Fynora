@@ -10,6 +10,7 @@ import Person from './Person';
 vi.mock('../api/endpoints', () => ({
   peopleApi: {
     person: vi.fn(), setRelationship: vi.fn(), relationshipPreview: vi.fn(), undoRelationship: vi.fn(), removeSplitRule: vi.fn(), deleteEntry: vi.fn(), settle: vi.fn(), renamePerson: vi.fn(),
+    setEntryDueDate: vi.fn(), setPartDueDate: vi.fn(),
     preferences: vi.fn(), setOwnUpiId: vi.fn(),
   },
   // Payee joins (2026-12-01): not offered here; PayeeJoin.test.tsx covers it.
@@ -28,6 +29,8 @@ const deleteEntry = vi.mocked(peopleApi.deleteEntry);
 const settle = vi.mocked(peopleApi.settle);
 const renamePerson = vi.mocked(peopleApi.renamePerson);
 const preferences = vi.mocked(peopleApi.preferences);
+const setEntryDueDate = vi.mocked(peopleApi.setEntryDueDate);
+const setPartDueDate = vi.mocked(peopleApi.setPartDueDate);
 
 function detail(overrides: Partial<PersonDetail> = {}): PersonDetail {
   return {
@@ -63,6 +66,8 @@ beforeEach(() => {
   renamePerson.mockReset().mockResolvedValue({ personKey: 'vpa:friend.k', label: 'Kiran' });
   refreshed.mockReset();
   preferences.mockReset().mockResolvedValue({ ownUpiId: null });
+  setEntryDueDate.mockReset().mockResolvedValue({} as never);
+  setPartDueDate.mockReset().mockResolvedValue({} as never);
 });
 
 describe('Person', () => {
@@ -137,6 +142,71 @@ describe('Person: undoing a history line', () => {
       { date: '2026-09-20', kind: 'CASH_SETTLED', amount: 2000, txnId: null, entryId: 'e2' },
       { date: '2026-09-21', kind: 'LET_GO', amount: 700, txnId: 't3', entryId: 'e3' },
     ],
+  });
+
+  // ---- People Part 13: due dates ----
+
+  function dueTimeline(): PersonDetail['timeline'] {
+    return [
+      { date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1', open: true, dueDate: '2099-12-05' },
+      { date: '2026-09-10', kind: 'LENT', amount: 300, txnId: 't3', entryId: 'e3', open: true, dueDate: '2020-01-05' },
+      { date: '2026-09-12', kind: 'LENT', amount: 600, txnId: 'b1', entryId: null, splitBillId: 'b1', partId: 'p1', open: true, dueDate: null },
+      { date: '2026-08-01', kind: 'LENT', amount: 900, txnId: 't4', entryId: 'e4', open: false, dueDate: null },
+    ];
+  }
+
+  it('shows when an open loan is due, and "was due" in the warning colour once the day has passed', async () => {
+    person.mockResolvedValue(detail({ timeline: dueTimeline() }));
+    show();
+    expect(await screen.findByText('Due 5 Dec')).toBeInTheDocument();
+    const late = screen.getByText('Was due 5 Jan');
+    expect(late).toHaveClass('text-warning');
+    expect(screen.getByText('Due 5 Dec')).not.toHaveClass('text-warning');
+    // A closed loan says nothing about a due date and offers none.
+    expect(screen.queryByRole('button', { name: 'Due date for you lent ₹900' })).not.toBeInTheDocument();
+  });
+
+  it('sets a loan\'s due date through its entry, and a split part\'s through the part', async () => {
+    person.mockResolvedValue(detail({ timeline: dueTimeline() }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Due date for you lent ₹2,000' }));
+    const dialog = screen.getByRole('dialog', { name: 'When will they pay you back?' });
+    const field = within(dialog).getByLabelText('Due date');
+    expect(field).toHaveValue('2099-12-05');
+    await userEvent.clear(field);
+    await userEvent.type(field, '2030-12-20');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setEntryDueDate).toHaveBeenCalledWith('e1', '2030-12-20'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Due date for their part of a split bill ₹600' }));
+    const partDialog = screen.getByRole('dialog', { name: 'When will they pay you back?' });
+    await userEvent.type(within(partDialog).getByLabelText('Due date'), '2030-11-01');
+    await userEvent.click(within(partDialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setPartDueDate).toHaveBeenCalledWith('p1', '2030-11-01'));
+  });
+
+  it('Remove clears a due date; a borrowed loan asks when the user will pay', async () => {
+    person.mockResolvedValue(detail({ owedToUser: -800, timeline: [
+      { date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1', open: true, dueDate: '2099-12-05' },
+      { date: '2026-09-04', kind: 'BORROWED', amount: 800, txnId: 't2', entryId: 'e2', open: true, dueDate: null },
+    ] }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Due date for you lent ₹2,000' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(setEntryDueDate).toHaveBeenCalledWith('e1', null));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Due date for you borrowed ₹800' }));
+    const dialog = screen.getByRole('dialog', { name: 'When will you pay them back?' });
+    // Nothing set yet: nothing to remove, and Save waits for a date.
+    expect(within(dialog).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('an older server sends no open flag: no due date action', async () => {
+    person.mockResolvedValue(detail({ timeline: [{ date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1' }] }));
+    show();
+    expect(await screen.findByText('You lent ₹2,000')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Due date for/ })).not.toBeInTheDocument();
   });
 
   it('every entry line has Undo, and a share line has none', async () => {

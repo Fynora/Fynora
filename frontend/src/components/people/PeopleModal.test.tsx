@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi, type BillShare, type BillSplit } from '../../api/endpoints';
@@ -9,7 +9,7 @@ import { PeopleModal, qualifiesForPeople } from './PeopleModal';
 // Every name and amount here is invented.
 vi.mock('../../api/endpoints', () => ({
   peopleApi: {
-    billShares: vi.fn(), unlink: vi.fn(), addEntry: vi.fn(), deleteEntry: vi.fn(), paymentPeople: vi.fn(),
+    billShares: vi.fn(), unlink: vi.fn(), addEntry: vi.fn(), deleteEntry: vi.fn(), paymentPeople: vi.fn(), setEntryDueDate: vi.fn(),
     whose: vi.fn(), choosePerson: vi.fn(), clearPerson: vi.fn(),
     billSplit: vi.fn(), undoBillSplit: vi.fn(), saveBillSplit: vi.fn(), splitCandidates: vi.fn(),
   },
@@ -281,6 +281,34 @@ describe('PeopleModal: money from a person', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Borrowed' }));
     expect(await screen.findByText("Your bank didn't show who this was clearly enough, so Fynora can't keep track of money with them.")).toBeInTheDocument();
     expect(refreshed).not.toHaveBeenCalled();
+  });
+});
+
+describe('a loan\'s due date (People Part 13)', () => {
+  const lent = { id: 'e1', personKey: 'vpa:friend.k', txnId: 'b-oct', direction: 'LENT' as const, amount: 500 };
+  const friend = { personKey: 'vpa:friend.k', label: 'Friend K' };
+
+  it('an open loan shows its due date and changes it here', async () => {
+    const setDue = vi.mocked(peopleApi.setEntryDueDate).mockReset().mockResolvedValue({ ...lent, dueDate: '2030-01-10' });
+    paymentPeople.mockResolvedValue({ trackable: true, person: friend, answer: { ...lent, dueDate: '2020-03-04' }, answerOpen: true });
+    show(txn());
+    expect(await screen.findByText('Was due 4 Mar')).toHaveClass('text-warning');
+    await userEvent.click(screen.getByRole('button', { name: 'Due date for this loan' }));
+    const form = screen.getByRole('group', { name: 'When will they pay you back?' });
+    const field = within(form).getByLabelText('Due date');
+    await userEvent.clear(field);
+    await userEvent.type(field, '2030-01-10');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setDue).toHaveBeenCalledWith('e1', '2030-01-10'));
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('a closed loan, or an older server, shows no due date and offers none', async () => {
+    paymentPeople.mockResolvedValue({ trackable: true, person: friend, answer: { ...lent, dueDate: '2020-03-04' }, answerOpen: false });
+    show(txn());
+    expect(await screen.findByText('Marked as lent · ₹500')).toBeInTheDocument();
+    expect(screen.queryByText('Was due 4 Mar')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Due date for this loan' })).toBeNull();
   });
 });
 
