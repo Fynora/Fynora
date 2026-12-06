@@ -55,6 +55,11 @@ describe('LedgerDayCard', () => {
     expect(screen.queryByText(/UPI\/DR/)).toBeNull();
   });
 
+  it("shows a tagged person's tag where it said Person (ideas 5)", () => {
+    show(piece({ rows: [txn({ relationship: 'COOK' })] }));
+    expect(screen.getByText('Food · Cook')).toBeTruthy();
+  });
+
   // Logo.dev is asked only by the row's `logoDomain`: never by the name shown, which for a row with
   // no merchant name is its bank narration (UPI ids, phone and reference numbers).
   it('asks Logo.dev only by the row\'s address, never with a name or narration', () => {

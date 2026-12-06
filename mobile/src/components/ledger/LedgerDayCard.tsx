@@ -27,7 +27,7 @@ function tagTestId(tag: RowTag, id: string): string {
 // Memoised so a new page arriving, or another row's delete, does not redraw rows already drawn.
 const LedgerRow = memo(function LedgerRow({ t, deleting, divider, largeText, onOpen, onDelete }: RowProps) {
   const c = useTheme();
-  const cp = counterpartyLabel(t.counterpartyType, t.type);
+  const cp = counterpartyLabel(t.counterpartyType, t.type, t.relationship);
   const tags = rowTags(t);
   // Each pair is measured in theme/ledgerPairs.test.ts. Neutral is `ink`, not `mutedInk`: the dark
   // theme's mutedInk on its border falls just under 4.5:1.

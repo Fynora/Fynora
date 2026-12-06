@@ -149,6 +149,9 @@ export interface Transaction {
   // People Part 5: the user can say whose payment this is (a plain payment whose bank details name no
   // one payee, or one already said to be someone's). Missing from an older server.
   canChoosePerson?: boolean;
+  /** Ideas 5 (2026-12-06): who the person on the other side is to the user ("COOK"), RELATIVE for the
+   *  old family switch; null or absent with no tag, and from an older server. */
+  relationship?: import('../lib/relationships').Relationship | null;
 }
 
 // One AuditLog row behind a pendingBankCorrection badge -- see

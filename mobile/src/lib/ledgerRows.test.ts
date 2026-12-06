@@ -166,6 +166,11 @@ describe('rowSpokenLabel', () => {
     expect(label).toBe('Rahul Sh, expense ₹1,250, Food, 14 Jul 2026, Sent to a person');
   });
 
+  it("says who a tagged person is to the user (ideas 5)", () => {
+    const label = rowSpokenLabel(txn({ merchant: 'sample cook', counterpartyType: 'PERSON', relationship: 'COOK' }));
+    expect(label).toContain('Sent to your cook');
+  });
+
   it('adds the match explanation and the tags shown, with international last', () => {
     const label = rowSpokenLabel(txn({ reconciliationStatus: 'DUPLICATE', recurring: true, international: true }));
     expect(label).toBe('Grocery run, expense ₹1,250, Food, 14 Jul 2026, Matched as a repeat of another transaction, Recurring, international');

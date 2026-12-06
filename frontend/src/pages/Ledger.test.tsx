@@ -800,6 +800,21 @@ describe('Ledger — Phase 2 table skeleton and IconButton migration', () => {
     expect(screen.getAllByText('Person')).toHaveLength(2);
   });
 
+  it("shows a tagged person's tag on their row instead of Person (ideas 5)", async () => {
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({
+      content: [
+        txn({ id: 'txn-cook', description: 'PAID SAMPLE COOK', type: 'EXPENSE', counterpartyType: 'PERSON', relationship: 'COOK' }),
+        txn({ id: 'txn-plain', description: 'PAID SUNIL', type: 'EXPENSE', counterpartyType: 'PERSON' }),
+      ],
+      page: 0, size: 10, totalElements: 2, totalPages: 1,
+    });
+    renderLedger();
+
+    await screen.findByText('PAID SAMPLE COOK');
+    expect(screen.getByTitle('Sent to your cook')).toHaveTextContent('Cook');
+    expect(screen.getByTitle('Sent to a person')).toHaveTextContent('Person');
+  });
+
   it('renders no counterparty badge at all when the counterparty is unknown', async () => {
     // Roughly a fifth of real rows, plus everything the server backfill has not reached. A badge
     // reading "unknown" on that many rows would be noise, so there must be no badge.

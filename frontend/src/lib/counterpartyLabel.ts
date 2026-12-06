@@ -1,4 +1,5 @@
 import type { CounterpartyType } from '../types';
+import { relationshipLabel, type Relationship } from './relationships';
 
 /**
  * Mirrored verbatim in `mobile/src/lib/counterpartyLabel.ts` -- see that copy's header. Keep the
@@ -19,8 +20,17 @@ import type { CounterpartyType } from '../types';
 export function counterpartyLabel(
   type: CounterpartyType,
   direction: 'INCOME' | 'EXPENSE',
+  relationship?: Relationship | null,
 ): { short: string; full: string } | null {
   const inbound = direction === 'INCOME';
+
+  // Ideas 5: a tagged person reads as who they are to the user ("Cook"). The server sends a tag only for
+  // a row that reads as their person, which includes a payment said to be theirs whose bank details name
+  // no one (UNKNOWN); a row the user calls a business keeps saying Business.
+  if (relationship && (type === 'PERSON' || type === 'UNKNOWN')) {
+    const tag = relationshipLabel(relationship);
+    return { short: tag, full: `${inbound ? 'Received from' : 'Sent to'} your ${tag.toLowerCase()}` };
+  }
 
   switch (type) {
     case 'PERSON':

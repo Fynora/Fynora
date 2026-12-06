@@ -581,7 +581,7 @@ describe('Person page, who they are to you', () => {
     show();
     await userEvent.selectOptions(await picker(), 'COOK');
     await waitFor(() => expect(relationshipPreview).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
-    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K, and future ones, as Household help?' });
     expect(within(confirm).getByText('2 you set yourself stay as they are.')).toBeInTheDocument();
     expect(setRelationship).not.toHaveBeenCalled();
 
@@ -601,7 +601,7 @@ describe('Person page, who they are to you', () => {
     relationshipPreview.mockResolvedValue({ categoryName: 'Rent', willFile: 3, keptAsSet: 0 });
     show();
     await userEvent.selectOptions(await picker(), 'LANDLORD');
-    const confirm = await screen.findByRole('dialog', { name: 'File 3 payments to Friend K as Rent?' });
+    const confirm = await screen.findByRole('dialog', { name: 'File 3 payments to Friend K, and future ones, as Rent?' });
     expect(within(confirm).queryByText(/you set yourself/)).not.toBeInTheDocument();
   });
 
@@ -617,7 +617,7 @@ describe('Person page, who they are to you', () => {
     person.mockResolvedValue(detail({ relationship: 'FRIEND' }));
     show();
     await userEvent.selectOptions(await picker(), 'COOK');
-    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K, and future ones, as Household help?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(setRelationship).not.toHaveBeenCalled();
@@ -666,7 +666,7 @@ describe('Person page, who they are to you', () => {
     await userEvent.selectOptions(await picker(), 'SPOUSE');
     expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
     await userEvent.selectOptions(await picker(), 'COOK');
-    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K as Household help?' });
+    const confirm = await screen.findByRole('dialog', { name: 'File 7 payments to Friend K, and future ones, as Household help?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
   });

@@ -1027,7 +1027,7 @@ export default function Ledger() {
                                 other is how they get conflated. Muted, not accented: this is
                                 context, not a call to act. Nothing renders when unknown. */}
                             {(() => {
-                              const cp = counterpartyLabel(t.counterpartyType, t.type);
+                              const cp = counterpartyLabel(t.counterpartyType, t.type, t.relationship);
                               return cp ? (
                                 <span
                                   className="text-2xs uppercase bg-surface text-muted px-1.5 py-0.5 rounded"
@@ -1751,7 +1751,7 @@ function EditTransactionModal({
             </div>
             <div className="col-span-2">
               <CounterpartyChange transactionId={transaction.id} direction={transaction.type}
-                counterpartyType={transaction.counterpartyType}
+                counterpartyType={transaction.counterpartyType} relationship={transaction.relationship}
                 setByCustomer={transaction.counterpartySetByCustomer ?? false} />
               {/* Payee joins: one payee the bank prints two ways; only while the server offers it. */}
               <div className="mt-2"><PayeeJoin txnId={transaction.id} subject="payee" inDialog /></div>

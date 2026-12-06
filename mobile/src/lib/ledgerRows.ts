@@ -224,7 +224,7 @@ function spokenTag(tag: RowTag): string {
  * means, then the tags on the row.
  */
 export function rowSpokenLabel(t: Transaction): string {
-  const cp = counterpartyLabel(t.counterpartyType, t.type);
+  const cp = counterpartyLabel(t.counterpartyType, t.type, t.relationship);
   const match = reconciliationBadge(t.reconciliationStatus);
   const parts = [
     rowTitle(t),

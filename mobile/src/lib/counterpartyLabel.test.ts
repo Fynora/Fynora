@@ -48,4 +48,18 @@ describe('counterpartyLabel', () => {
       }
     }
   });
+
+  it("names a tagged person by their tag, in both forms (ideas 5)", () => {
+    expect(counterpartyLabel('PERSON', 'EXPENSE', 'COOK')).toEqual({ short: 'Cook', full: 'Sent to your cook' });
+    expect(counterpartyLabel('PERSON', 'INCOME', 'RELATIVE')).toEqual({ short: 'Relative', full: 'Received from your relative' });
+  });
+
+  it('names the tag on a payment said to be theirs, whose bank details read as unknown', () => {
+    expect(counterpartyLabel('UNKNOWN', 'EXPENSE', 'MAID')?.short).toBe('Maid');
+  });
+
+  it('never puts a tag on a row the user calls a business, and is unchanged with none', () => {
+    expect(counterpartyLabel('BUSINESS', 'EXPENSE', 'COOK')?.short).toBe('Business');
+    expect(counterpartyLabel('PERSON', 'EXPENSE', null)?.short).toBe('Person');
+  });
 });

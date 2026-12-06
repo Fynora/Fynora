@@ -519,7 +519,7 @@ describe('PersonScreen, who they are to you', () => {
     await choose('Cook');
     await waitFor(() => expect(relationshipPreview).toHaveBeenCalledWith('vpa:friend.k', 'COOK'));
     const confirm = await confirmShown();
-    expect(confirm.title).toBe('File 7 payments to Friend K as Household help?');
+    expect(confirm.title).toBe('File 7 payments to Friend K, and future ones, as Household help?');
     expect(confirm.message).toBe('2 you set yourself stay as they are.');
     expect(confirm.buttons.map((b) => b.text)).toEqual(['Cancel', 'File them']);
     expect(setRelationship).not.toHaveBeenCalled();
@@ -541,7 +541,7 @@ describe('PersonScreen, who they are to you', () => {
     show();
     await choose('Landlord');
     const confirm = await confirmShown();
-    expect(confirm.title).toBe('File 1 payment to Friend K as Rent?');
+    expect(confirm.title).toBe('File 1 payment to Friend K, and future ones, as Rent?');
     expect(confirm.message).toBeUndefined();
   });
 

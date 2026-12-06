@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { transactionsApi } from '../api/endpoints';
 import type { CounterpartyAnswerType, CounterpartyType } from '../types';
+import { relationshipLabel, type Relationship } from '../lib/relationships';
 
 const LABEL: Record<string, string> = {
   PERSON: 'Person',
@@ -25,11 +26,13 @@ const AFFECTED_QUERIES = ['transactions', 'recent-transactions', 'dashboard-summ
  * change is saved at once, separate from the edit form's Save: it can reach every payment to the
  * payee, which is not an edit of this one.
  */
-export function CounterpartyChange({ transactionId, direction, counterpartyType, setByCustomer }: {
+export function CounterpartyChange({ transactionId, direction, counterpartyType, setByCustomer, relationship }: {
   transactionId: string;
   direction: 'INCOME' | 'EXPENSE';
   counterpartyType: CounterpartyType | string;
   setByCustomer: boolean;
+  /** Ideas 5: who the person is to the user, shown after Person ("Person · Cook"). */
+  relationship?: Relationship | null;
 }) {
   const queryClient = useQueryClient();
   const [type, setType] = useState<string>(counterpartyType);
@@ -65,7 +68,11 @@ export function CounterpartyChange({ transactionId, direction, counterpartyType,
         <div>
           <p className="text-2xs uppercase text-muted">{direction === 'INCOME' ? 'Received from' : 'Paid to'}</p>
           <p className="text-sm text-ink">
-            {LABEL[type] ?? 'Not known'}
+            {/* A tag shows while the payee reads as a person: a payment said to be theirs has bank details
+                that name no one (UNKNOWN), and Change to Business takes the tag away. */}
+            {relationship && (type === 'PERSON' || type === 'UNKNOWN')
+              ? `Person · ${relationshipLabel(relationship)}`
+              : (LABEL[type] ?? 'Not known')}
             {byCustomer && <span className="ml-2 text-xs text-muted">You said</span>}
           </p>
         </div>

@@ -173,7 +173,7 @@ export function TransactionDetailSheet({
               <InfoRow label="Date" value={fmtDate(t.date) ?? t.date} />
               {t.paymentMethod ? <InfoRow label="Payment Method" value={t.paymentMethod} /> : null}
               <CounterpartyChangeRow transactionId={t.id} direction={t.type} counterpartyType={t.counterpartyType}
-                setByCustomer={t.counterpartySetByCustomer ?? false} />
+                relationship={t.relationship} setByCustomer={t.counterpartySetByCustomer ?? false} />
               {/* Payee joins: one payee the bank prints two ways. Shown only while the server offers it;
                   in place, never a sheet over this sheet. */}
               <PayeeJoinPicker txnId={t.id} subject="payee" inSheet />
