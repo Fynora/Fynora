@@ -537,7 +537,7 @@ function FileConfirm({ name, preview, onCancel, onFile }: {
           className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-md p-5 pointer-events-auto space-y-3"
         >
           <h3 id="file-confirm-title" className="font-semibold text-ink text-sm">
-            {`File ${n} ${n === 1 ? 'payment' : 'payments'} to ${name} as ${preview.categoryName}?`}
+            {`File ${n} ${n === 1 ? 'payment' : 'payments'} to ${name}, and future ones, as ${preview.categoryName}?`}
           </h3>
           {preview.keptAsSet > 0 && <p className="text-sm text-muted">{`${preview.keptAsSet} you set yourself stay as they are.`}</p>}
           <div className="flex gap-2">

@@ -7502,6 +7502,8 @@ export interface components {
             logoDomain?: string;
             personName?: string;
             canChoosePerson?: boolean;
+            /** @enum {string} */
+            relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
         };
         SetChoiceRequest: {
             /** Format: uuid */

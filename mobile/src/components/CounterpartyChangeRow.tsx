@@ -6,6 +6,7 @@ import { hapticError, hapticSuccess } from '../lib/haptics';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { spacing, useTheme } from '../theme';
 import type { CounterpartyAnswerType } from '../types';
+import { relationshipLabel, type Relationship } from '../lib/relationships';
 
 const LABEL: Record<string, string> = {
   PERSON: 'Person',
@@ -26,11 +27,13 @@ const CHOICES: { value: CounterpartyAnswerType; label: string }[] = [
  * 8.3) -- the web's CounterpartyChange. The choices open inside the sheet, not as a second native
  * modal over it: a stacked native modal closing with its parent leaves iOS touches dead.
  */
-export function CounterpartyChangeRow({ transactionId, direction, counterpartyType, setByCustomer }: {
+export function CounterpartyChangeRow({ transactionId, direction, counterpartyType, setByCustomer, relationship }: {
   transactionId: string;
   direction: 'INCOME' | 'EXPENSE';
   counterpartyType: string;
   setByCustomer: boolean;
+  /** Ideas 5: who the person is to the user, shown after Person ("Person · Cook"). */
+  relationship?: Relationship | null;
 }) {
   const c = useTheme();
   const queryClient = useQueryClient();
@@ -75,7 +78,11 @@ export function CounterpartyChangeRow({ transactionId, direction, counterpartyTy
       <View style={styles.row}>
         <Text style={[styles.label, { color: c.muted }]}>{direction === 'INCOME' ? 'Received from' : 'Paid to'}</Text>
         <View style={styles.valueBox}>
-          <Text style={[styles.value, { color: c.ink }]}>{LABEL[type] ?? 'Not known'}</Text>
+          <Text style={[styles.value, { color: c.ink }]}>{/* A tag shows while the payee reads as a person: a payment said to be theirs has bank details that
+              name no one (UNKNOWN), and Change to Business takes the tag away. */}
+            {relationship && (type === 'PERSON' || type === 'UNKNOWN')
+              ? `Person · ${relationshipLabel(relationship)}`
+              : (LABEL[type] ?? 'Not known')}</Text>
           {byCustomer ? <Text style={[styles.note, { color: c.mutedInk }]}>You said</Text> : null}
           <Pressable onPress={() => setOpen((v) => !v)} disabled={saving} accessibilityRole="button"
             accessibilityLabel="Change who this is" accessibilityState={{ expanded: open, disabled: saving }}

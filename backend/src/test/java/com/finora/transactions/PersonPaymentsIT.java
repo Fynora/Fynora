@@ -253,6 +253,42 @@ class PersonPaymentsIT extends AbstractIntegrationTest {
                 .containsEntry(chosenThenClear.getId(), true);
     }
 
+    /** Ideas 5 (2026-12-06 design): a row carries its person's tag, so the apps can say "Cook" where they
+     *  said "Person". Joined spellings and payments said to be theirs carry it too; a row the user calls a
+     *  business, and another user's row, never do. */
+    @Test
+    void rowsCarryTheirPersonsTag() {
+        Transaction cooks = row(Transaction.Type.EXPENSE, 3000, "vpa:sample.cook");
+        Transaction cooksOther = row(Transaction.Type.EXPENSE, 2900, "vpa:sample.cook2");
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, ?, ?)",
+                userId, "vpa:sample.cook2", "vpa:sample.cook");
+        Transaction asBusiness = row(Transaction.Type.EXPENSE, 50, "vpa:sample.cook");
+        asBusiness.setCounterpartyType(CounterpartyType.BUSINESS);
+        transactionRepository.save(asBusiness);
+        Transaction mothers = row(Transaction.Type.INCOME, 500, "vpa:sample.mother");
+        Transaction untagged = row(Transaction.Type.EXPENSE, 70, "vpa:someone.else");
+        Transaction unclear = unclearRow(300, "UPI/CUT/300");
+        UUID other = user();
+        Transaction theirs = row(other, account(other), Transaction.Type.EXPENSE, 900, "vpa:sample.cook");
+        people.setPersonSettings(userId, new com.finora.people.PeopleDtos.PersonSettingsRequest(
+                "vpa:sample.cook", null, com.finora.people.PersonRelationship.COOK, null));
+        people.setPersonSettings(userId, new com.finora.people.PeopleDtos.PersonSettingsRequest("vpa:sample.mother", true));
+        people.choosePerson(userId, unclear.getId(), new com.finora.people.PeopleDtos.ChoosePersonRequest("vpa:sample.cook", null));
+
+        var byId = new java.util.HashMap<UUID, com.finora.people.PersonRelationship>();
+        transactionService.search(userId, filter(null, null, "date", "desc", null, 50)).content()
+                .forEach(d -> byId.put(d.id(), d.relationship()));
+        assertThat(byId).containsEntry(cooks.getId(), com.finora.people.PersonRelationship.COOK)
+                .containsEntry(cooksOther.getId(), com.finora.people.PersonRelationship.COOK)
+                .containsEntry(unclear.getId(), com.finora.people.PersonRelationship.COOK)
+                // The old family switch reads as Relative, as on the person page.
+                .containsEntry(mothers.getId(), com.finora.people.PersonRelationship.RELATIVE)
+                .containsEntry(asBusiness.getId(), null)
+                .containsEntry(untagged.getId(), null);
+        assertThat(transactionService.search(other, filter(null, null, "date", "desc", null, 50)).content())
+                .filteredOn(d -> d.id().equals(theirs.getId())).singleElement().extracting(TransactionDto::relationship).isNull();
+    }
+
     private List<UUID> ids(TransactionDto.FilterRequest f) {
         return transactionService.search(userId, f).content().stream().map(TransactionDto::id).toList();
     }

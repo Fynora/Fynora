@@ -37,6 +37,16 @@ describe('CounterpartyChangeRow', () => {
     expect(screen.getByText('Business')).toBeOnTheScreen();
   });
 
+  it("adds the person's tag after Person (ideas 5)", () => {
+    renderRow({ counterpartyType: 'PERSON', relationship: 'COOK' });
+    expect(screen.getByText('Person · Cook')).toBeOnTheScreen();
+  });
+
+  it('reads a payment said to be a tagged person as theirs, though its bank details name no one', () => {
+    renderRow({ counterpartyType: 'UNKNOWN', relationship: 'MAID' });
+    expect(screen.getByText('Person · Maid')).toBeOnTheScreen();
+  });
+
   it('says Not known when nothing says who it was', () => {
     renderRow();
     expect(screen.getByText('Not known')).toBeOnTheScreen();

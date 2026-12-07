@@ -33,6 +33,26 @@ describe('CounterpartyChange', () => {
     expect(screen.getByText('Business')).toBeInTheDocument();
   });
 
+  it("adds the person's tag after Person (ideas 5)", () => {
+    renderChange({ counterpartyType: 'PERSON', relationship: 'COOK' });
+    expect(screen.getByText('Person · Cook')).toBeInTheDocument();
+  });
+
+  it('reads a payment said to be a tagged person as theirs, though its bank details name no one', () => {
+    renderChange({ counterpartyType: 'UNKNOWN', relationship: 'MAID' });
+    expect(screen.getByText('Person · Maid')).toBeInTheDocument();
+  });
+
+  it('drops the tag once the payee is changed to a business', async () => {
+    vi.mocked(transactionsApi.setCounterparty).mockResolvedValue({ changed: 1, remembered: false, type: 'BUSINESS' });
+    renderChange({ counterpartyType: 'PERSON', relationship: 'COOK' });
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Business' }));
+    expect(await screen.findByText('Changed for this payment only.')).toBeInTheDocument();
+    expect(screen.getByText('Business')).toBeInTheDocument();
+    expect(screen.queryByText(/Cook/)).not.toBeInTheDocument();
+  });
+
   it('says Not known when nothing says who it was', () => {
     renderChange();
     expect(screen.getByText('Not known')).toBeInTheDocument();

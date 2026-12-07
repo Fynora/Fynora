@@ -58,6 +58,34 @@ public class PersonNames {
         return joined;
     }
 
+    /**
+     * Who each person is to the user, by person key, for showing on their payments (ideas 5, 2026-12-06):
+     * their tag, else RELATIVE for the old family switch. A joined person's under every spelling: the first
+     * tag in {@link com.finora.util.PayeeJoins#keysOf} order, as the person page reads it; family if any
+     * spelling was. Empty for most users: one small read.
+     */
+    public Map<String, PersonRelationship> relationshipsFor(UUID userId) {
+        Map<String, PersonRelationship> tags = new HashMap<>();
+        java.util.Set<String> family = new java.util.HashSet<>();
+        for (PersonSetting s : settings.findByUserId(userId)) {
+            PersonRelationship r = PersonRelationship.ofStored(s.getRelationship());
+            if (r != null) tags.put(s.getPersonKey(), r);
+            if (s.isFamily()) family.add(s.getPersonKey());
+        }
+        if (tags.isEmpty() && family.isEmpty()) return Map.of();
+        com.finora.util.PayeeJoins joins = PayeeJoinReader.forUser(joinReader, userId);
+        java.util.Set<String> keys = new java.util.HashSet<>(tags.keySet());
+        keys.addAll(family);
+        Map<String, PersonRelationship> out = new HashMap<>();
+        for (String key : keys) {
+            java.util.Set<String> spellings = joins.isEmpty() ? java.util.Set.of(key) : joins.keysOf(key);
+            PersonRelationship shown = spellings.stream().map(tags::get).filter(java.util.Objects::nonNull).findFirst()
+                    .orElse(spellings.stream().anyMatch(family::contains) ? PersonRelationship.RELATIVE : null);
+            if (shown != null) for (String k : spellings) out.put(k, shown);
+        }
+        return out;
+    }
+
     /** What to call the person on the other side of {@code t}: the user's name for them, else the bank's. */
     public static String label(Transaction t, Map<String, String> names) {
         String given = t == null || t.getCounterpartyKey() == null ? null : names.get(t.getCounterpartyKey());

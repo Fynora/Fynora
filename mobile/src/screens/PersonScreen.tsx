@@ -171,7 +171,7 @@ function PersonPage({ personKey }: { personKey: string }) {
   function confirmFiling(name: string, preview: RelationshipPreview, onFile: () => void) {
     const n = preview.willFile;
     AppAlert.alert(
-      `File ${n} ${n === 1 ? 'payment' : 'payments'} to ${name} as ${preview.categoryName}?`,
+      `File ${n} ${n === 1 ? 'payment' : 'payments'} to ${name}, and future ones, as ${preview.categoryName}?`,
       preview.keptAsSet > 0 ? `${preview.keptAsSet} you set yourself stay as they are.` : undefined,
       [{ text: 'Cancel', style: 'cancel' }, { text: 'File them', onPress: onFile }],
       { cancelable: true },
