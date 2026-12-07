@@ -1207,6 +1207,14 @@ const _aiInsightShapesMatchTheServer: [
 ] = [true, true, true, true];
 void _aiInsightShapesMatchTheServer;
 
+// People Part 14: "With people" in Reports. A field renamed on the server fails the type check here.
+const _withPeopleShapesMatchTheServer: [
+  FieldsOf<WithPeople, GeneratedSchemas['WithPeople']>,
+  FieldsOf<PeopleLine, GeneratedSchemas['PeopleLine']>,
+  FieldsOf<PeopleItem, GeneratedSchemas['PeopleItem']>,
+] = [true, true, true];
+void _withPeopleShapesMatchTheServer;
+
 export const aiInsightsApi = {
   /** Reads only; never makes the server call the model. */
   story: (month?: string) =>
@@ -1866,6 +1874,36 @@ export interface ReportData {
   whoYouPaid?: WhoAmount[];
   /** How many payees "Tell us who" would list for this month. Optional: an older server omits it. */
   unknownPayees?: number;
+  /** "With people" (people spec Part 14): null in a month with nothing involving people; absent on an
+   *  older server. */
+  withPeople?: WithPeople | null;
+}
+/** Money with people in a month. `notSpending` lines are dated by the bill and add up to what was taken
+ *  off the month's spending; `cameBack` lines are dated by when the money came in and add up to what
+ *  is not counted as income. `letGo` is counted in spending; `settledInCash` is in no bank figure. */
+export interface WithPeople {
+  notSpending: PeopleLine[];
+  cameBack: PeopleLine[];
+  letGo: PeopleLine | null;
+  settledInCash: PeopleLine | null;
+}
+export interface PeopleLine {
+  /** LENT, REPAID, SHARE_OF_BILL, SPLIT_SETTLED, SPLIT_OWED, OFFICE_PART, PAID_BACK, PART_PAID,
+   *  SHARE_RECEIVED, OFFICE_PAID, BORROWED, NOT_ANSWERED, LET_GO or CASH; a newer server may send more. */
+  kind: string;
+  amount: number;
+  /** The payments behind the line, oldest first. */
+  items: PeopleItem[];
+}
+export interface PeopleItem {
+  /** Null for cash: no payment to open. */
+  txnId: string | null;
+  /** YYYY-MM-DD */
+  date: string;
+  label: string;
+  amount: number;
+  /** For cash: the user paid them. */
+  fromUser: boolean | null;
 }
 export interface PaymentMethodAmount {
   /** UPI, CARD, BANK_TRANSFER, CASH, CHEQUE, AUTO_DEBIT, WALLET or UNIDENTIFIED; a newer server may

@@ -228,6 +228,26 @@ describe('Reports — money not counted as income', () => {
       .toHaveAttribute('href', '/app/money-review?start=2026-08-01&end=2026-08-31');
   });
 
+  it('shows money with people below income, and nothing in a month without any', async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({
+      withPeople: {
+        notSpending: [{ kind: 'LENT', amount: 1000, items: [] }],
+        cameBack: [{ kind: 'PAID_BACK', amount: 400, items: [] }],
+        letGo: null, settledInCash: null,
+      },
+    }));
+    const { unmount } = renderPage();
+    expect(await screen.findByRole('heading', { name: 'With people' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Lent, ₹1,000/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Paid back to you, ₹400/ })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({ withPeople: null }));
+    renderPage();
+    await screen.findByText('₹1,00,000');
+    expect(screen.queryByRole('heading', { name: 'With people' })).not.toBeInTheDocument();
+  });
+
   it('shows no income-by-kind list for a single line', async () => {
     vi.mocked(reportsApi.forMonth).mockResolvedValue(report({ incomeByKind: [{ label: 'Salary', amount: 100000 }] }));
     renderPage();
