@@ -503,6 +503,42 @@ describe('money not counted as income', () => {
     expect(await screen.findByText('Salary')).toBeOnTheScreen();
   });
 
+  it('shows money with people on the Income tab, and a payment opens on its day in Transactions', async () => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
+      withPeople: {
+        notSpending: [{ kind: 'LENT', amount: 1000, items: [
+          { txnId: 't1', date: '2026-07-03', label: 'Kabir Test', amount: 1000, fromUser: null },
+          { txnId: 't2', date: '2026-07-05', label: 'Unknown', amount: 0.5, fromUser: null },
+        ] }],
+        cameBack: [], letGo: null, settledInCash: null,
+      },
+    }));
+    renderScreen();
+    await loadedReport();
+    await openTab('Income');
+    expect(await screen.findByText('With people')).toBeOnTheScreen();
+    const { navigate } = useNavigation<never>() as unknown as { navigate: jest.Mock };
+    navigate.mockClear();
+    fireEvent.press(screen.getByRole('button', { name: 'Lent, ₹1,000' }));
+    fireEvent.press(screen.getByLabelText(/Kabir Test, ₹1,000 on Jul 3/));
+    expect(navigate).toHaveBeenCalledWith('Transactions', {
+      filters: expect.objectContaining({ keyword: 'Kabir Test', dateFrom: '2026-07-03', dateTo: '2026-07-03' }),
+    });
+    navigate.mockClear();
+    fireEvent.press(screen.getByLabelText(/Unknown, .* on Jul 5/));
+    expect(navigate).toHaveBeenCalledWith('Transactions', {
+      filters: expect.objectContaining({ keyword: undefined, dateFrom: '2026-07-05', dateTo: '2026-07-05' }),
+    });
+  });
+
+  it('shows no With people section in a month without any', async () => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, { withPeople: null }));
+    renderScreen();
+    await loadedReport();
+    await openTab('Income');
+    expect(screen.queryByText('With people')).not.toBeOnTheScreen();
+  });
+
   it('says plainly when no income was counted, on the Income tab', async () => {
     api.forMonth.mockImplementation(async (m: string) => reportFor(m, { income: 0, expense: 800 }));
     renderScreen();
