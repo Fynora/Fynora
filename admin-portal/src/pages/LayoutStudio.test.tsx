@@ -605,7 +605,11 @@ describe('LayoutStudio', () => {
 
       await user.upload(await screen.findByLabelText(/statement \(pdf or csv\)/i), pdf('locked.pdf'));
       await user.click(screen.getByRole('button', { name: /^analyse$/i }));
-      await user.type(await screen.findByLabelText(/document password/i), 'letmein');
+      // The failed analysis opens in the drawer, whose backdrop covers the password field. Close it
+      // first, as an admin has to. Typing while the drawer is still opening raced its focus move:
+      // the characters went to Close and the retry was sent with no password.
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+      await user.type(screen.getByLabelText(/document password/i), 'letmein');
       await user.click(screen.getByRole('button', { name: /^analyse$/i }));
 
       expect(adminAnalysisRunApi.analyze).toHaveBeenLastCalledWith(expect.any(File), 'letmein');

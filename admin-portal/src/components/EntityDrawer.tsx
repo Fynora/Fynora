@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { X } from 'lucide-react';
 
@@ -62,8 +62,13 @@ export function EntityDrawer({ open, onClose, title, subtitle, headerActions, ta
    * The drawer is aria-modal, so keyboard focus belongs inside it: it moves to Close on open (unless
    * something inside already has it), and goes back to whatever opened the drawer when it closes.
    * Without this, a keyboard user who opened a drawer was left on the page behind the backdrop.
+   *
+   * A layout effect, not a passive one: focus moves in the same commit that puts the drawer on
+   * screen. A passive effect can run some time after the drawer appears (a drawer opened by a
+   * router transition is the slow case), and in that gap focus can land in a field behind the
+   * drawer, only to be pulled to Close mid-typing. That gap lost typed characters in a test run.
    */
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     if (!rootRef.current?.contains(document.activeElement)) closeRef.current?.focus();
