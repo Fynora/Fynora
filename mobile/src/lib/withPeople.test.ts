@@ -4,6 +4,8 @@ describe('peopleLineLabel', () => {
   it('names every line the server sends', () => {
     expect(peopleLineLabel('LENT')).toBe('Lent');
     expect(peopleLineLabel('SPLIT_OWED')).toBe('Split parts still owed');
+    // Settled covers paid, cash and let go on the person's page, not only paid.
+    expect(peopleLineLabel('SPLIT_SETTLED')).toBe('Split parts settled');
     expect(peopleLineLabel('NOT_ANSWERED')).toBe('Not answered yet');
     expect(peopleLineLabel('LET_GO')).toBe('Let go (counted in your spending)');
     expect(peopleLineLabel('CASH')).toBe('Settled in cash (not bank money)');

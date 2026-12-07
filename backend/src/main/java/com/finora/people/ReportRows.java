@@ -54,9 +54,13 @@ public class ReportRows {
      *  share, every lent or repaid-a-borrowing payment not let go, and every row dated after
      *  {@link #latestDate}. */
     public List<Transaction> reportable(UUID userId, Collection<Transaction> rows) {
+        return reportable(userId, ledger(userId), rows);
+    }
+
+    private List<Transaction> reportable(UUID userId, PeopleLedger ledger, Collection<Transaction> rows) {
         List<Transaction> dated = notInTheFuture(userId, rows);
         Set<UUID> excluded = new HashSet<>(transactionGraphService.ccPaymentFromTransactionIds(dated));
-        excluded.addAll(ledger(userId).droppedIds());
+        excluded.addAll(ledger.droppedIds());
         return RefundNetting.reportable(dated, excluded);
     }
 
@@ -76,7 +80,10 @@ public class ReportRows {
      *  what credits paid of office reimbursements off those credits (people spec Part 12). A
      *  refund dated in the future offsets nothing yet: it is left out like any other such row. */
     public RefundNetting netting(UUID userId, Collection<Transaction> refundSource) {
-        PeopleLedger ledger = ledger(userId);
+        return netting(userId, ledger(userId), refundSource);
+    }
+
+    private RefundNetting netting(UUID userId, PeopleLedger ledger, Collection<Transaction> refundSource) {
         return RefundNetting.from(notInTheFuture(userId, refundSource)).withShares(ledger.sharedByBillId())
                 .withIncomeTaken(ledger.incomeTakenByCredit());
     }
@@ -90,8 +97,44 @@ public class ReportRows {
     public com.finora.dto.ReportDto.WithPeople withPeople(UUID userId, Collection<Transaction> monthRows,
                                                           java.time.YearMonth month, java.util.Map<String, String> names,
                                                           java.util.function.Function<Collection<String>, List<Transaction>> rowsOfKeys) {
+        return withPeople(userId, ledger(userId), monthRows, month, names, rowsOfKeys);
+    }
+
+    private com.finora.dto.ReportDto.WithPeople withPeople(UUID userId, PeopleLedger ledger, Collection<Transaction> monthRows,
+                                                           java.time.YearMonth month, java.util.Map<String, String> names,
+                                                           java.util.function.Function<Collection<String>, List<Transaction>> rowsOfKeys) {
         if (peopleLedgerService == null) return null;
-        return WithPeopleSection.of(ledger(userId), notInTheFuture(userId, monthRows), month, names, rowsOfKeys);
+        // A card-bill payment is in no figure (see reportable), so it is in no line either.
+        List<Transaction> dated = notInTheFuture(userId, monthRows);
+        Set<UUID> cardBills = transactionGraphService.ccPaymentFromTransactionIds(dated);
+        List<Transaction> counted = dated.stream().filter(t -> !cardBills.contains(t.getId())).toList();
+        return WithPeopleSection.of(ledger, counted, month, names, rowsOfKeys);
+    }
+
+    /** One user's rows and netting read from one ledger, built once: for a screen that asks for several. */
+    public ForUser forUser(UUID userId) {
+        return new ForUser(userId, ledger(userId));
+    }
+
+    /** {@link #reportable}, {@link #netting} and {@link #withPeople} for one user, sharing one ledger. */
+    public final class ForUser {
+        private final UUID userId;
+        private final PeopleLedger ledger;
+
+        private ForUser(UUID userId, PeopleLedger ledger) {
+            this.userId = userId;
+            this.ledger = ledger;
+        }
+
+        public List<Transaction> reportable(Collection<Transaction> rows) { return ReportRows.this.reportable(userId, ledger, rows); }
+
+        public RefundNetting netting(Collection<Transaction> refundSource) { return ReportRows.this.netting(userId, ledger, refundSource); }
+
+        public com.finora.dto.ReportDto.WithPeople withPeople(Collection<Transaction> monthRows, java.time.YearMonth month,
+                                                              java.util.Map<String, String> names,
+                                                              java.util.function.Function<Collection<String>, List<Transaction>> rowsOfKeys) {
+            return ReportRows.this.withPeople(userId, ledger, monthRows, month, names, rowsOfKeys);
+        }
     }
 
     private List<Transaction> notInTheFuture(UUID userId, Collection<Transaction> rows) {

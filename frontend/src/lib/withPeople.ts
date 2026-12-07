@@ -6,7 +6,7 @@ const LABELS: Record<string, string> = {
   LENT: 'Lent',
   REPAID: 'You paid back',
   SHARE_OF_BILL: "Others' shares of your bills",
-  SPLIT_SETTLED: 'Split parts paid',
+  SPLIT_SETTLED: 'Split parts settled',
   SPLIT_OWED: 'Split parts still owed',
   OFFICE_PART: "Office's part of your bills",
   PAID_BACK: 'Paid back to you',

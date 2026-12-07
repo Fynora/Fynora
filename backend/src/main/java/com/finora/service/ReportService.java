@@ -91,13 +91,15 @@ public class ReportService {
         List<com.finora.entity.Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(com.finora.entity.Account::getId).toList();
         FlowTotals.Context flow = inflowChoices.contextFor(userId, accounts, categoriesById.values());
-        RefundNetting refunds = liveAccountIds.isEmpty() ? reportRows.netting(userId, List.of())
-                : reportRows.netting(userId, transactionRepository.findByUserIdAndReconciliationStatusInAndAccountIdIn(
+        // One ledger for the whole month: rows, netting and "With people" all read it.
+        com.finora.people.ReportRows.ForUser rows = reportRows.forUser(userId);
+        RefundNetting refunds = liveAccountIds.isEmpty() ? rows.netting(List.of())
+                : rows.netting(transactionRepository.findByUserIdAndReconciliationStatusInAndAccountIdIn(
                         userId, java.util.List.of(Transaction.ReconciliationStatus.REFUND, Transaction.ReconciliationStatus.REVERSAL),
                         liveAccountIds));
         List<Transaction> monthTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        List<Transaction> txns = reportRows.reportable(userId, monthTxns);
+        List<Transaction> txns = rows.reportable(monthTxns);
         // Narrower than `txns` -- see RefundNetting.excludingInvestmentTransfers's own comment.
         // Only the cross-category income/expense totals below use this; `byCategory` keeps reading
         // `txns` so an Investments line still shows up in the report's own category table.
@@ -182,7 +184,7 @@ public class ReportService {
                 savings.pct(), savings.gateReason(), biggestSpends, dailySpend, paymentMethods,
                 whoYouPaid(txns, spend, byCategory, categoriesById),
                 unknownPayees == null ? 0 : unknownPayees.forMonth(userId, month).size(),
-                reportRows.withPeople(userId, monthTxns, month, givenNames,
+                rows.withPeople(monthTxns, month, givenNames,
                         keys -> transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys)));
     }
 
@@ -411,13 +413,14 @@ public class ReportService {
         List<com.finora.entity.Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(com.finora.entity.Account::getId).toList();
         FlowTotals.Context flow = inflowChoices.contextFor(userId, accounts, categoryRepository.findByUserId(userId));
-        RefundNetting refunds = liveAccountIds.isEmpty() ? reportRows.netting(userId, List.of())
-                : reportRows.netting(userId, transactionRepository.findByUserIdAndReconciliationStatusInAndAccountIdIn(
+        com.finora.people.ReportRows.ForUser rows = reportRows.forUser(userId);
+        RefundNetting refunds = liveAccountIds.isEmpty() ? rows.netting(List.of())
+                : rows.netting(transactionRepository.findByUserIdAndReconciliationStatusInAndAccountIdIn(
                         userId, List.of(Transaction.ReconciliationStatus.REFUND, Transaction.ReconciliationStatus.REVERSAL),
                         liveAccountIds));
         List<Transaction> rangeTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        return totalsOf(reportRows.reportable(userId, rangeTxns), refunds, flow);
+        return totalsOf(rows.reportable(rangeTxns), refunds, flow);
     }
 
     /**

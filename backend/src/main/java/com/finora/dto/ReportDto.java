@@ -82,7 +82,9 @@ public record ReportDto(
      *
      * <p>{@code notSpending}: lines dated by the bill, saying why part of this month's payments out is not
      * the user's spending. They add up to exactly what Reports takes off the month's spending for money
-     * with people: this month's spending with no People answers at all, less their sum, is {@code expense}.
+     * with people: this month's spending with no People answers at all, less their sum, is {@code expense}
+     * (exact while no category's refunds come to more than what is left of its bills, where the category
+     * floors at zero). A card-bill payment, in no figure, is in no line.
      *
      * <p>{@code cameBack}: lines dated by when the money came in, saying why part of this month's money in
      * is not income. With no People answers this month's {@code income + unresolvedInflow} is that much
