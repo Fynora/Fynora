@@ -81,6 +81,19 @@ public class ReportRows {
                 .withIncomeTaken(ledger.incomeTakenByCredit());
     }
 
+    /**
+     * "With people" for {@code month} (people spec Part 14) over the month's rows, or null when nothing
+     * in it involves people. Rows dated after {@link #latestDate} are left out, as from every figure.
+     *
+     * @param rowsOfKeys every row of the given payee keys, to name a person cash was settled with
+     */
+    public com.finora.dto.ReportDto.WithPeople withPeople(UUID userId, Collection<Transaction> monthRows,
+                                                          java.time.YearMonth month, java.util.Map<String, String> names,
+                                                          java.util.function.Function<Collection<String>, List<Transaction>> rowsOfKeys) {
+        if (peopleLedgerService == null) return null;
+        return WithPeopleSection.of(ledger(userId), notInTheFuture(userId, monthRows), month, names, rowsOfKeys);
+    }
+
     private List<Transaction> notInTheFuture(UUID userId, Collection<Transaction> rows) {
         LocalDate latest = latestDate(userId);
         return rows.stream().filter(t -> !ReportableDates.isAfter(t.getTxnDate(), latest)).toList();

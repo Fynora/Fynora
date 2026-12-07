@@ -181,7 +181,9 @@ public class ReportService {
                 coverage == null || coverage.completeFor(month),
                 savings.pct(), savings.gateReason(), biggestSpends, dailySpend, paymentMethods,
                 whoYouPaid(txns, spend, byCategory, categoriesById),
-                unknownPayees == null ? 0 : unknownPayees.forMonth(userId, month).size());
+                unknownPayees == null ? 0 : unknownPayees.forMonth(userId, month).size(),
+                reportRows.withPeople(userId, monthTxns, month, givenNames,
+                        keys -> transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys)));
     }
 
     /** "Tell us who"'s payees, for the card's count; setter-injected like ReportRows, so unit tests
