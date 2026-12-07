@@ -10,6 +10,8 @@ import { ReviewQueuePanel, ProfilesPanel } from './LayoutRegistryPanels';
 import type { LayoutSummary, LayoutEvidenceReport, UnknownHeaderSummary } from '../types';
 import { withSep } from '../lib/withSep';
 import { scrollIntoViewOnce } from '../lib/scrollIntoViewOnce';
+import { importDuration as duration } from '../lib/importDuration';
+import { LayoutImportHistory } from './LayoutImportHistory';
 
 /**
  * Layout Intelligence — the read side of the layout fingerprint every import has recorded since
@@ -34,12 +36,6 @@ import { scrollIntoViewOnce } from '../lib/scrollIntoViewOnce';
  * here says "this changed", never "this is wrong" — because a layout legitimately varies between
  * statements, and calling that a fault would train an operator to ignore the signal.
  */
-
-/** ms → a duration a human reads without counting digits. Null is "not measured", never 0. */
-function duration(ms: number | null): string {
-  if (ms === null || ms === undefined) return 'Not measured';
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
 
 /**
  * Renders a nullable average without inventing a value.
@@ -128,7 +124,11 @@ function EvidencePanel({ report }: { report: LayoutEvidenceReport }) {
   );
 }
 
-function LayoutRow({ layout, focused = false }: { layout: LayoutSummary; focused?: boolean }) {
+function LayoutRow({ layout, focused = false, onOpen }: {
+  layout: LayoutSummary;
+  focused?: boolean;
+  onOpen: (fingerprint: string) => void;
+}) {
   const recurring = layout.usageCount > 1;
   return (
     <tr
@@ -137,8 +137,17 @@ function LayoutRow({ layout, focused = false }: { layout: LayoutSummary; focused
       className={`border-b border-border last:border-0 align-top ${focused ? 'bg-bg' : ''}`}
     >
       {/* The marked row: the page's selected-row background, which keeps text contrast, and a bar. */}
-      <td className={`py-2 pr-3 font-mono text-xs text-ink whitespace-nowrap ${
-        focused ? 'border-l-4 border-l-primary pl-2' : ''}`}>{layout.fingerprint}</td>
+      <td className={`py-2 pr-3 font-mono text-xs whitespace-nowrap ${
+        focused ? 'border-l-4 border-l-primary pl-2' : ''}`}>
+        <button
+          type="button"
+          onClick={() => onOpen(layout.fingerprint)}
+          aria-label={`Import history of ${layout.fingerprint}`}
+          className="text-primary hover:underline font-mono"
+        >
+          {layout.fingerprint}
+        </button>
+      </td>
       <td className="py-2 pr-3 text-muted">{layout.sourceFormat}</td>
       <td className="py-2 pr-3 text-ink">{layout.columns}</td>
       <td className="py-2 pr-3 text-ink">
@@ -202,6 +211,8 @@ export default function LayoutIntelligence() {
   const canDiagnose = hasPermission('PLATFORM_DIAGNOSTICS_VIEW');
   const canCurate = hasPermission('LAYOUT_REGISTRY_MANAGE');
   const [tab, setTab] = useState<LayoutTab>(() => initialTab(searchParams.get('tab'), focusFingerprint, canDiagnose));
+  // The layout whose import history is open, from a fingerprint in All layouts or Drifting.
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
   // Drives the count on the Needs review tab; the panel itself reads the same cached query.
   const reviewQ = useQuery({
     queryKey: ['layout-review-queue'], queryFn: adminLayoutRegistryApi.reviewQueue, enabled: canDiagnose || canCurate,
@@ -301,7 +312,7 @@ export default function LayoutIntelligence() {
           <p className="text-xs text-muted mb-3">
             Layouts whose most recent import differs structurally from the pattern before it. This
             says something changed — not that it is wrong. A statement can legitimately vary between
-            months.
+            months. Open a fingerprint to see each import and what changed.
           </p>
         )}
 
@@ -357,13 +368,15 @@ export default function LayoutIntelligence() {
               </thead>
               <tbody>
                 {layouts.map((l) => (
-                  <LayoutRow key={l.fingerprint} layout={l} focused={l.fingerprint === focusFingerprint} />
+                  <LayoutRow key={l.fingerprint} layout={l} focused={l.fingerprint === focusFingerprint}
+                    onOpen={setHistoryOf} />
                 ))}
               </tbody>
             </table>
           )}
         </div>
         )}
+        {canDiagnose && <LayoutImportHistory fingerprint={historyOf} onClose={() => setHistoryOf(null)} />}
       </RequirePermission>
     </AdminLayout>
   );

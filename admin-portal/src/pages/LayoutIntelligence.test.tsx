@@ -8,7 +8,9 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
 import { adminBlankedCopyApi, adminLayoutsApi, adminLayoutRegistryApi, banksApi } from '../api/endpoints';
 import * as download from '../lib/download';
-import type { LayoutEvidenceReport, LayoutProfileView, LayoutSummary, RegistryEntry, UnknownHeaderSummary } from '../types';
+import type {
+  LayoutEvidenceReport, LayoutProfileView, LayoutSummary, LayoutTimelinePoint, RegistryEntry, UnknownHeaderSummary,
+} from '../types';
 
 // AdminLayout now renders ThemeToggle (dark-mode support), which calls useTheme() --
 // same reason adminSearchApi is stubbed below for GlobalSearch: a real ThemeProvider isn't
@@ -772,5 +774,106 @@ describe('LayoutIntelligence — opened on one layout (?layout=)', () => {
   ])('opens the %s tab a dashboard link asks for', async (tab, emptyText) => {
     renderPage(`/layout-intelligence?tab=${tab}`);
     expect(await screen.findByText(emptyText)).toBeInTheDocument();
+  });
+});
+
+describe('LayoutIntelligence — one layout\'s import history', () => {
+  const TIMELINE: LayoutTimelinePoint[] = [
+    {
+      importedAt: '2026-10-01T06:30:00Z', capabilities: ['REPEATED_HEADER', 'RUNNING_BALANCE'], unknownHeaders: [],
+      durationMs: 2100, rowsImported: 40, rowsSkipped: 0, changedFromPrevious: false,
+    },
+    {
+      importedAt: '2026-11-01T06:30:00Z', capabilities: ['REPEATED_HEADER', 'RUNNING_BALANCE'], unknownHeaders: [],
+      durationMs: 900, rowsImported: 38, rowsSkipped: 2, changedFromPrevious: false,
+    },
+    {
+      importedAt: '2026-12-01T06:30:00Z', capabilities: ['NARRATION_WRAP_JOINED_AT_HANDLE', 'RUNNING_BALANCE'],
+      unknownHeaders: ['Chq/Ref. No.'], durationMs: null, rowsImported: 35, rowsSkipped: 14, changedFromPrevious: true,
+    },
+  ];
+
+  it('opens from a fingerprint, newest first, saying what changed from the import before', async () => {
+    vi.mocked(adminLayoutsApi.timeline).mockResolvedValue(TIMELINE);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import history of FP-1-A1B2C3D4' }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'FP-1-A1B2C3D4' });
+    expect(adminLayoutsApi.timeline).toHaveBeenCalledWith('FP-1-A1B2C3D4');
+    expect(await within(drawer).findByText(/3 imports, newest first\. 1 import differs from the one before it\./))
+      .toBeInTheDocument();
+    const entries = within(drawer).getAllByRole('listitem');
+    expect(entries.map((e) => within(e).getByText(/2026, .* IST$/).textContent)).toEqual([
+      expect.stringMatching(/^01 Dec 2026/), expect.stringMatching(/^01 Nov 2026/), expect.stringMatching(/^01 Oct 2026/),
+    ]);
+    expect(within(drawer).getByText(/Only imports whose statements are still kept are listed/)).toBeInTheDocument();
+
+    // The newest: changed, with what started and stopped against import 2 only.
+    expect(within(entries[0]).getByText('Changed')).toBeInTheDocument();
+    expect(within(entries[0]).getByText('35 imported · 14 left out at review · Not measured')).toBeInTheDocument();
+    expect(within(entries[0]).getByText('Started:').parentElement).toHaveTextContent('Started: NARRATION_WRAP_JOINED_AT_HANDLE');
+    expect(within(entries[0]).getByText('Stopped:').parentElement).toHaveTextContent('Stopped: REPEATED_HEADER');
+    expect(within(entries[0]).getByText('New unknown headers:').parentElement)
+      .toHaveTextContent('New unknown headers: Chq/Ref. No.');
+
+    // Unchanged, then the oldest kept, which has nothing listed before it to compare with. Not called
+    // the first import: a deleted statement's import is not listed.
+    expect(within(entries[1]).getByText('Same as before')).toBeInTheDocument();
+    expect(within(entries[1]).queryByText('Started:')).not.toBeInTheDocument();
+    expect(within(entries[1]).getByText('38 imported · 2 left out at review · 900 ms')).toBeInTheDocument();
+    expect(within(entries[2]).getByText('Oldest kept')).toBeInTheDocument();
+    expect(within(drawer).queryByText('First import')).not.toBeInTheDocument();
+    expect(within(entries[2]).queryByText('Started:')).not.toBeInTheDocument();
+    expect(within(entries[2]).getByText('All capabilities (2)')).toBeInTheDocument();
+  });
+
+  it('says so when every import matched the one before it', async () => {
+    vi.mocked(adminLayoutsApi.timeline).mockResolvedValue(TIMELINE.slice(0, 2));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import history of FP-1-A1B2C3D4' }));
+
+    expect(await screen.findByText(/2 imports, newest first\. Every import had the same capabilities/))
+      .toBeInTheDocument();
+  });
+
+  it('says a single import plainly, with nothing to compare it with', async () => {
+    vi.mocked(adminLayoutsApi.timeline).mockResolvedValue(TIMELINE.slice(0, 1));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import history of FP-1-A1B2C3D4' }));
+
+    expect(await screen.findByText(/^1 import\. Only imports/)).toBeInTheDocument();
+    expect(screen.queryByText(/newest first/)).not.toBeInTheDocument();
+    expect(screen.getByText('Oldest kept')).toBeInTheDocument();
+  });
+
+  it('opens from the Drifting tab too, closes, and gives focus back to the fingerprint', async () => {
+    vi.mocked(adminLayoutsApi.drifting).mockResolvedValue([{ ...LAYOUT, fingerprint: 'FP-1-D1F7D1F7' }]);
+    vi.mocked(adminLayoutsApi.timeline).mockResolvedValue(TIMELINE);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /Drifting/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Import history of FP-1-D1F7D1F7' }));
+
+    expect(await screen.findByRole('dialog', { name: 'FP-1-D1F7D1F7' })).toBeInTheDocument();
+    expect(adminLayoutsApi.timeline).toHaveBeenCalledWith('FP-1-D1F7D1F7');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import history of FP-1-D1F7D1F7' })).toHaveFocus();
+  });
+
+  it('says there is no history when every statement of the layout was deleted', async () => {
+    vi.mocked(adminLayoutsApi.timeline).mockResolvedValue([]);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import history of FP-1-A1B2C3D4' }));
+
+    expect(await screen.findByText(/No import of this layout remains/)).toBeInTheDocument();
+  });
+
+  it('says so when the history cannot be loaded', async () => {
+    vi.mocked(adminLayoutsApi.timeline).mockRejectedValue(new Error('boom'));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import history of FP-1-A1B2C3D4' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load this layout's imports.");
   });
 });
