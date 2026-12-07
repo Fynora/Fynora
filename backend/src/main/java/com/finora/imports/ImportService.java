@@ -1695,7 +1695,7 @@ public class ImportService {
             // a parser artifact to paper over -- the degradation belongs here, at the one call
             // site the bug report identifies as reachable with unbounded, possibly-blank raw
             // parser output.
-            row = filedByServiceTag(row, serviceTags);
+            row = filedByServiceTag(row, serviceTags, counterpartyAnswers);
             String rowCategory = (row.category() == null || row.category().isBlank()) ? "Other" : row.category();
             Optional<Category> existingCategory = categorizationService.findCategory(userId, rowCategory);
             // The engine named one of the user's own categories when the file was read, and the
@@ -2505,15 +2505,20 @@ public class ImportService {
      * since: filed by the tag, as staging would file it now (spec §5.6, Sid 2026-12-03: "tag always
      * wins"). The tag's own filing reached only rows already in the ledger, so without this the
      * rows landed in what was staged before the tag. A category the customer chose on the review
-     * screen, the file's own Category column, and the customer's own rule stay as they are.
+     * screen, the file's own Category column, and the customer's own rule stay as they are. So does
+     * a row typed a business (the customer's who-is-this answer, else the narration): it is not the
+     * person's pay, and it lands showing "Business", not the tag.
      */
-    private static ConfirmedRow filedByServiceTag(ConfirmedRow row, Map<String, String> serviceTags) {
+    private static ConfirmedRow filedByServiceTag(ConfirmedRow row, Map<String, String> serviceTags,
+                                                  com.finora.util.CounterpartyAnswers answers) {
         if (serviceTags.isEmpty() || !"EXPENSE".equals(row.type()) || !namedByTheEngine(row)
                 || "user_rule".equals(row.categorySource())) {
             return row;
         }
-        String tagCategory = serviceTags.get(com.finora.util.CounterpartyTyping.of(row.description()).key());
+        com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(row.description());
+        String tagCategory = serviceTags.get(typing.key());
         if (tagCategory == null || tagCategory.equalsIgnoreCase(row.category())) return row;
+        if (answers.forKey(typing.key()).orElse(typing.type()) == com.finora.util.CounterpartyType.BUSINESS) return row;
         return row.withServiceTag(tagCategory, CategorizationService.serviceTagConfidence());
     }
 

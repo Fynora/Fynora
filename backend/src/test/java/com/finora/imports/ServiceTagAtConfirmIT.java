@@ -47,6 +47,7 @@ class ServiceTagAtConfirmIT extends AbstractIntegrationTest {
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private PeopleService people;
+    @Autowired private com.finora.repository.UserCounterpartyAnswerRepository answers;
 
     private UUID userId;
     private UUID accountId;
@@ -131,6 +132,25 @@ class ServiceTagAtConfirmIT extends AbstractIntegrationTest {
         confirm(row, "Groceries");
 
         assertThat(categoryOf(only())).isEqualTo("Groceries");
+    }
+
+    /** Tagged as the cook, and the customer said the payee is a business: the row lands typed
+     *  Business, in what was staged, not filed as the cook's pay. */
+    @Test
+    void aPayeeTheCustomerCalledABusinessIsNotFiledAtConfirm() {
+        StagedRow row = staged(COOK, "EXPENSE", "Personal Transfer", "learned", 0);
+        tagCook();
+        com.finora.entity.UserCounterpartyAnswer answer = new com.finora.entity.UserCounterpartyAnswer();
+        answer.setUserId(userId);
+        answer.setCounterpartyKey(CounterpartyTyping.of(COOK).key());
+        answer.setCounterpartyType(com.finora.util.CounterpartyType.BUSINESS);
+        answers.save(answer);
+
+        confirm(row, "Personal Transfer");
+
+        Transaction t = only();
+        assertThat(t.getCounterpartyType()).isEqualTo(com.finora.util.CounterpartyType.BUSINESS);
+        assertThat(categoryOf(t)).isEqualTo("Personal Transfer");
     }
 
     @Test

@@ -994,6 +994,38 @@ public class TransactionService {
     }
 
     /**
+     * Asks the engine again for rows whose category was the engine's own answer and whose reason for
+     * it is gone (a service tag, once the customer said the payee is a business): category, review
+     * flag and decision, as {@link #create} sets them. A row the customer chose is never passed here.
+     * No learning: nothing the customer did is taught. Returns how many rows changed category.
+     */
+    @Transactional
+    public int refileByEngine(UUID userId, List<Transaction> rows) {
+        int changed = 0;
+        for (Transaction row : rows) {
+            Transaction t = transactionRepository.findById(row.getId()).filter(r -> userId.equals(r.getUserId())).orElse(null);
+            if (t == null || t.isCategoryManuallySet()) continue;
+            CategorizationService.Suggestion s = categorizationService.suggest(
+                    userId, t.getDescription(), t.getAmount(), null, t.getTxnType());
+            Category category = categorizationService.resolveOrCreateCategory(userId, s.category());
+            if (category.getId().equals(t.getCategoryId())) continue;
+            String previousCategoryId = String.valueOf(t.getCategoryId());
+            t.setCategoryId(category.getId());
+            t.setNeedsCategoryReview(categorizationService.needsCategoryReview(
+                    userId, CategorizationService.isUnconfirmedGuess(s.source(), s.category()), s.confidence()));
+            t.setDecisionSource(s.decisionSource());
+            t.setDecisionRuleId(s.ruleId());
+            t.setDecisionConfidence(s.confidence());
+            Transaction saved = transactionRepository.save(t);
+            reconciliationService.reconcileIfInvestmentExclusionMayChange(userId, List.of(saved), category);
+            auditService.record(userId, "TRANSACTION_CATEGORY_RESTORED", "Transaction", t.getId(),
+                    Map.of("previousCategoryId", previousCategoryId, "restoredCategoryId", String.valueOf(category.getId())));
+            changed++;
+        }
+        return changed;
+    }
+
+    /**
      * What "apply to all similar" would reach from {@code txnId}: see
      * {@link TransactionDto.SimilarSummary}. Read-only.
      */

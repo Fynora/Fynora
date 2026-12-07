@@ -836,10 +836,18 @@ public class CategorizationService {
                                                       Transaction.Type direction,
                                                       com.finora.imports.ResolutionIndex index) {
         if (direction != Transaction.Type.EXPENSE) return Optional.empty();
-        String key = com.finora.util.CounterpartyTyping.of(description).key();
+        com.finora.util.CounterpartyTyping typing = com.finora.util.CounterpartyTyping.of(description);
+        String key = typing.key();
         Optional<String> category = index != null && index.hasServiceTags()
                 ? index.serviceTagCategory(key)
                 : personServiceTags.categoryFor(userId, key, direction);
+        if (category.isEmpty()) return Optional.empty();
+        // A payment typed a business (the customer's who-is-this answer, else the narration) is not
+        // the person's pay: the tag does not file it, as the tag's own re-filing leaves such rows.
+        // Read only once a tag is found, so an untagged payee costs nothing more.
+        com.finora.util.CounterpartyAnswers answers = index != null && index.counterpartyAnswers() != null
+                ? index.counterpartyAnswers() : counterpartyAnswersFor(userId);
+        if (answers.forKey(key).orElse(typing.type()) == com.finora.util.CounterpartyType.BUSINESS) return Optional.empty();
         return category.map(name -> new Suggestion(name, "learned", merchantId,
                 Transaction.DecisionSource.LEARNED_PATTERN, null, REMEMBERED_CONFIDENCE));
     }

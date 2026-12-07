@@ -123,6 +123,48 @@ class PersonServiceTagCategorizationIT extends AbstractIntegrationTest {
         assertThat(staged(true, Transaction.Type.INCOME).category()).isEqualTo(CategorizationService.P2P_CATEGORY);
     }
 
+    /** Tagged as the cook, then the customer said the payee is a business: the tag no longer files
+     *  their money out, live, at staging, or at import confirm (all read the same tag map). */
+    @Test
+    void aPayeeTheCustomerCalledABusinessIsNotFiledByTheTag() {
+        learnedDiningThreeTimes();
+        tag(PersonRelationship.COOK);
+        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Household help");
+        com.finora.entity.UserCounterpartyAnswer answer = new com.finora.entity.UserCounterpartyAnswer();
+        answer.setUserId(userId);
+        answer.setCounterpartyKey(key);
+        answer.setCounterpartyType(com.finora.util.CounterpartyType.BUSINESS);
+        answers.save(answer);
+
+        assertThat(live(Transaction.Type.EXPENSE).category()).isEqualTo("Dining");
+        assertThat(staged(true).category()).isEqualTo("Dining");
+        assertThat(staged(false).category()).isEqualTo("Dining");
+    }
+
+    /** A narration that reads as a business on the tagged key (a merchant collection id) is not the
+     *  person's pay either, unless the customer said the payee is a person. */
+    @Test
+    void aPaymentWhoseNarrationReadsAsABusinessIsNotFiledByTheTag() {
+        String shop = "UPI-SUNIL VERMA-payu@sample-REF22";
+        String shopKey = CounterpartyTyping.of(shop).key();
+        assertThat(CounterpartyTyping.of(shop).type()).isEqualTo(com.finora.util.CounterpartyType.BUSINESS);
+        people.setPersonSettings(userId, new PeopleDtos.PersonSettingsRequest(shopKey, null, PersonRelationship.COOK, null));
+
+        assertThat(categorization.suggest(userId, shop, new BigDecimal("500.00"), null, Transaction.Type.EXPENSE).category())
+                .isNotEqualTo("Household help");
+        assertThat(categorization.suggestReadOnly(rules.ruleSet(userId), userId, shop, new BigDecimal("500.00"), null,
+                null, Transaction.Type.EXPENSE, categorization.resolutionIndexFor(userId)).category())
+                .isNotEqualTo("Household help");
+
+        com.finora.entity.UserCounterpartyAnswer person = new com.finora.entity.UserCounterpartyAnswer();
+        person.setUserId(userId);
+        person.setCounterpartyKey(shopKey);
+        person.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        answers.save(person);
+        assertThat(categorization.suggest(userId, shop, new BigDecimal("500.00"), null, Transaction.Type.EXPENSE).category())
+                .isEqualTo("Household help");
+    }
+
     /** The customer said the payee is a business (as on a small shop paid to a personal UPI id): its
      *  rows are typed BUSINESS, so its money in keeps the learned category, as a shop's refund does. */
     @Test
