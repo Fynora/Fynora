@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { EntityDrawer, type EntityDrawerTab } from './EntityDrawer';
 
@@ -110,5 +111,59 @@ describe('EntityDrawer', () => {
     rerender(<EntityDrawer open onClose={vi.fn()} title="Entity B" tabs={TABS} />);
 
     expect(screen.getByText('Summary content')).toBeInTheDocument();
+  });
+
+  describe('keyboard focus', () => {
+    function Opener({ content }: { content?: React.ReactNode }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>Open it</button>
+          <button type="button">Behind the drawer</button>
+          <EntityDrawer open={open} onClose={() => setOpen(false)} title="Entity"
+            tabs={[{ id: 'one', label: 'One', content: content ?? <button type="button">Inside</button> }]} />
+        </>
+      );
+    }
+
+    it('moves focus to Close on open, and back to the opener on close', async () => {
+      render(<Opener />);
+      await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
+      expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open it' })).toHaveFocus();
+    });
+
+    it('keeps Tab and Shift+Tab inside the drawer', async () => {
+      render(<Opener />);
+      await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
+      const close = screen.getByRole('button', { name: 'Close' });
+      const inside = screen.getByRole('button', { name: 'Inside' });
+
+      await userEvent.tab();
+      expect(inside).toHaveFocus();
+      await userEvent.tab();
+      expect(close).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(inside).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Behind the drawer' })).not.toHaveFocus();
+    });
+
+    it('leaves the keys of a dialog opened inside the drawer to that dialog', async () => {
+      render(<Opener content={(
+        <div role="dialog" aria-label="Nested">
+          <button type="button">Nested only</button>
+        </div>
+      )} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
+      const nested = screen.getByRole('button', { name: 'Nested only' });
+      nested.focus();
+
+      // The drawer does not pull focus back to its own Close button; the nested dialog decides.
+      await userEvent.tab();
+      expect(screen.getByRole('button', { name: 'Close' })).not.toHaveFocus();
+    });
   });
 });

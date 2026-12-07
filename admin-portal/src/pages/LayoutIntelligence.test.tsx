@@ -803,9 +803,10 @@ describe('LayoutIntelligence — one layout\'s import history', () => {
     expect(await within(drawer).findByText(/3 imports, newest first\. 1 import differs from the one before it\./))
       .toBeInTheDocument();
     const entries = within(drawer).getAllByRole('listitem');
-    expect(entries.map((e) => within(e).getByText(/^Import \d/).textContent)).toEqual([
-      expect.stringMatching(/^Import 3/), expect.stringMatching(/^Import 2/), expect.stringMatching(/^Import 1/),
+    expect(entries.map((e) => within(e).getByText(/2026, .* IST$/).textContent)).toEqual([
+      expect.stringMatching(/^01 Dec 2026/), expect.stringMatching(/^01 Nov 2026/), expect.stringMatching(/^01 Oct 2026/),
     ]);
+    expect(within(drawer).getByText(/Only imports whose statements are still kept are listed/)).toBeInTheDocument();
 
     // The newest: changed, with what started and stopped against import 2 only.
     expect(within(entries[0]).getByText('Changed')).toBeInTheDocument();
@@ -815,11 +816,13 @@ describe('LayoutIntelligence — one layout\'s import history', () => {
     expect(within(entries[0]).getByText('New unknown headers:').parentElement)
       .toHaveTextContent('New unknown headers: Chq/Ref. No.');
 
-    // Unchanged, then the first, which has nothing before it to compare with.
+    // Unchanged, then the oldest kept, which has nothing listed before it to compare with. Not called
+    // the first import: a deleted statement's import is not listed.
     expect(within(entries[1]).getByText('Same as before')).toBeInTheDocument();
     expect(within(entries[1]).queryByText('Started:')).not.toBeInTheDocument();
     expect(within(entries[1]).getByText('38 imported · 2 left out at review · 900 ms')).toBeInTheDocument();
-    expect(within(entries[2]).getByText('First import')).toBeInTheDocument();
+    expect(within(entries[2]).getByText('Oldest kept')).toBeInTheDocument();
+    expect(within(drawer).queryByText('First import')).not.toBeInTheDocument();
     expect(within(entries[2]).queryByText('Started:')).not.toBeInTheDocument();
     expect(within(entries[2]).getByText('All capabilities (2)')).toBeInTheDocument();
   });
@@ -833,7 +836,17 @@ describe('LayoutIntelligence — one layout\'s import history', () => {
       .toBeInTheDocument();
   });
 
-  it('opens from the Drifting tab too, and closes', async () => {
+  it('says a single import plainly, with nothing to compare it with', async () => {
+    vi.mocked(adminLayoutsApi.timeline).mockResolvedValue(TIMELINE.slice(0, 1));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import history of FP-1-A1B2C3D4' }));
+
+    expect(await screen.findByText(/^1 import\. Only imports/)).toBeInTheDocument();
+    expect(screen.queryByText(/newest first/)).not.toBeInTheDocument();
+    expect(screen.getByText('Oldest kept')).toBeInTheDocument();
+  });
+
+  it('opens from the Drifting tab too, closes, and gives focus back to the fingerprint', async () => {
     vi.mocked(adminLayoutsApi.drifting).mockResolvedValue([{ ...LAYOUT, fingerprint: 'FP-1-D1F7D1F7' }]);
     vi.mocked(adminLayoutsApi.timeline).mockResolvedValue(TIMELINE);
     renderPage();
@@ -842,8 +855,10 @@ describe('LayoutIntelligence — one layout\'s import history', () => {
 
     expect(await screen.findByRole('dialog', { name: 'FP-1-D1F7D1F7' })).toBeInTheDocument();
     expect(adminLayoutsApi.timeline).toHaveBeenCalledWith('FP-1-D1F7D1F7');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import history of FP-1-D1F7D1F7' })).toHaveFocus();
   });
 
   it('says there is no history when every statement of the layout was deleted', async () => {

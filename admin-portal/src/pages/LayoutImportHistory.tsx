@@ -26,21 +26,17 @@ function Names({ label, names, tone }: { label: string; names: string[]; tone: s
   );
 }
 
-function ImportEntry({ point, previous, number }: {
-  point: LayoutTimelinePoint;
-  previous: LayoutTimelinePoint | null;
-  number: number;
-}) {
+function ImportEntry({ point, previous }: { point: LayoutTimelinePoint; previous: LayoutTimelinePoint | null }) {
   const capabilities = previous ? difference(point.capabilities, previous.capabilities) : null;
   const headers = previous ? difference(point.unknownHeaders, previous.unknownHeaders) : null;
   return (
     <li className="border border-border rounded-lg p-3 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium text-ink">
-          Import {number} <span className="text-muted font-normal">· {formatIst(point.importedAt)}</span>
-        </p>
+        <p className="text-sm font-medium text-ink">{formatIst(point.importedAt)}</p>
+        {/* Not "first import": a deleted statement takes its import off this list, so the oldest
+            one shown may not be the layout's first. */}
         {previous === null ? (
-          <span className="text-[11px] text-muted">First import</span>
+          <span className="text-[11px] text-muted">Oldest kept</span>
         ) : point.changedFromPrevious ? (
           <span className="text-[11px] font-medium text-warning">Changed</span>
         ) : (
@@ -101,22 +97,22 @@ function History({ fingerprint }: { fingerprint: string }) {
   const changes = points.filter((p) => p.changedFromPrevious).length;
   // The server sends oldest first, which is what "changed" is measured against; newest is shown on
   // top because the latest import is the one the Drifting tab is about.
-  const newestFirst = points.map((point, i) => ({ point, previous: i > 0 ? points[i - 1] : null, number: i + 1 }))
-    .reverse();
+  const newestFirst = points.map((point, i) => ({ point, previous: i > 0 ? points[i - 1] : null })).reverse();
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">
-        {points.length === 1 ? '1 import' : `${points.length} imports`}, newest first.{' '}
+        {points.length === 1 ? '1 import.' : `${points.length} imports, newest first.`}{' '}
         {points.length > 1 && (changes === 0
           ? 'Every import had the same capabilities and unknown headers as the one before it.'
           : `${changes === 1 ? '1 import differs' : `${changes} imports differ`} from the one before it.`)}
-        {' '}A difference says the document changed, not that it was read wrongly. Rows left out at review
+        {' '}Only imports whose statements are still kept are listed, and each is compared with the one
+        listed before it. A difference says the document changed, not that it was read wrongly. Rows left out at review
         were read but not imported: unticked, skipped as a possible duplicate, or outside the latest month
         when only that month was imported.
       </p>
       <ol className="space-y-2">
-        {newestFirst.map(({ point, previous, number }) => (
-          <ImportEntry key={`${point.importedAt}-${number}`} point={point} previous={previous} number={number} />
+        {newestFirst.map(({ point, previous }, i) => (
+          <ImportEntry key={`${point.importedAt}-${i}`} point={point} previous={previous} />
         ))}
       </ol>
     </div>

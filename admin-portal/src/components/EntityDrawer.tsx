@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { X } from 'lucide-react';
+
+/** Tab stops inside the drawer, as ConfirmDialog counts them. */
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 export interface EntityDrawerTab {
   id: string;
@@ -51,6 +55,42 @@ export interface EntityDrawerProps {
 export function EntityDrawer({ open, onClose, title, subtitle, headerActions, tabs }: EntityDrawerProps) {
   const [activeTabId, setActiveTabId] = useState(tabs[0]?.id ?? '');
   const [entered, setEntered] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  /**
+   * The drawer is aria-modal, so keyboard focus belongs inside it: it moves to Close on open (unless
+   * something inside already has it), and goes back to whatever opened the drawer when it closes.
+   * Without this, a keyboard user who opened a drawer was left on the page behind the backdrop.
+   */
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    if (!rootRef.current?.contains(document.activeElement)) closeRef.current?.focus();
+    return () => {
+      if (previouslyFocused && document.contains(previouslyFocused)) previouslyFocused.focus();
+    };
+  }, [open]);
+
+  /** Tab and Shift+Tab wrap inside the drawer instead of walking into the page it covers. A dialog
+   *  opened from inside the drawer keeps its own trap: its key events are left alone here. */
+  function trapTab(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const root = rootRef.current;
+    if (e.key !== 'Tab' || !root) return;
+    if ((e.target as HTMLElement).closest('[role="dialog"]') !== root) return;
+    const focusable = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+      .filter((el) => el.closest('[role="dialog"]') === root);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   // Resets to the first tab and re-triggers the slide-in transition every time a (possibly
   // different) entity is opened -- keyed on `open`/`title` rather than just `open` so opening a
@@ -81,7 +121,8 @@ export function EntityDrawer({ open, onClose, title, subtitle, headerActions, ta
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={rootRef} onKeyDown={trapTab} className="fixed inset-0 z-50 flex justify-end" role="dialog"
+      aria-modal="true" aria-label={title}>
       <div
         className={`absolute inset-0 bg-black/30 transition-opacity duration-200 ${entered ? 'opacity-100' : 'opacity-0'}`}
         onClick={onClose}
@@ -98,7 +139,7 @@ export function EntityDrawer({ open, onClose, title, subtitle, headerActions, ta
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {headerActions}
-            <button type="button" onClick={onClose} aria-label="Close" className="text-muted hover:text-ink p-1">
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="text-muted hover:text-ink p-1">
               <X size={18} />
             </button>
           </div>
