@@ -20,6 +20,20 @@ describe('reportCsvRows', () => {
     ]);
   });
 
+  it('writes each With people line and the payments behind it', () => {
+    const rows = flat({ ...base, withPeople: {
+      notSpending: [{ kind: 'LENT', amount: 1000, items: [{ txnId: 't1', date: '2026-09-03', label: 'Kabir Test', amount: 1000, fromUser: null }] }],
+      cameBack: [],
+      letGo: null,
+      settledInCash: { kind: 'CASH', amount: 500, items: [{ txnId: null, date: '2026-09-15', label: 'Meera Test', amount: 500, fromUser: true }] },
+    } });
+    expect(rows).toContain('With people');
+    expect(rows).toContain('Not your spending|Lent|||1000');
+    expect(rows).toContain('Not your spending|Lent|2026-09-03|Kabir Test|1000');
+    expect(rows).toContain('Also|Settled in cash (not bank money)|2026-09-15|Meera Test|500');
+    expect(rows.some((r) => r.startsWith('Came back from people'))).toBe(false);
+  });
+
   it('writes the savings rate to one decimal', () => {
     expect(flat({ ...base, savingsRatePct: 60.04 })).toContain('Savings rate (%)|60');
     expect(flat({ ...base, savingsRatePct: 33.349 })).toContain('Savings rate (%)|33.3');

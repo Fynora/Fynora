@@ -346,3 +346,36 @@ describe('shareCsv / sharePdf clean up the cache file after sharing', () => {
     expect(printed.exists).toBe(false);
   });
 });
+
+describe('With people in the export (people Part 14)', () => {
+  const withPeople: ReportData = {
+    ...report,
+    withPeople: {
+      notSpending: [{ kind: 'LENT', amount: 1000, items: [{ txnId: 't1', date: '2026-07-03', label: 'Kabir Test', amount: 1000, fromUser: null }] }],
+      cameBack: [],
+      letGo: null,
+      settledInCash: { kind: 'CASH', amount: 500, items: [{ txnId: null, date: '2026-07-15', label: 'Meera Test', amount: 500, fromUser: true }] },
+    },
+  };
+
+  it('writes each line and the payments behind it to the CSV', () => {
+    const csv = toCsv(withPeople);
+    expect(csv).toContain('With people');
+    expect(csv).toContain('"Not your spending","Lent","","","1000"');
+    expect(csv).toContain('"Not your spending","Lent","2026-07-03","Kabir Test","1000"');
+    expect(csv).toContain('"Also","Settled in cash (not bank money)","2026-07-15","Meera Test","500"');
+    expect(csv).not.toContain('Came back from people');
+  });
+
+  it('lists each line in the PDF', () => {
+    const html = toPrintableHtml(withPeople);
+    expect(html).toContain('<h2>With people</h2>');
+    expect(html).toContain('Lent');
+    expect(html).toContain('Settled in cash (not bank money)');
+  });
+
+  it('leaves the section out when the month has none', () => {
+    expect(toCsv(report)).not.toContain('With people');
+    expect(toPrintableHtml(report)).not.toContain('With people');
+  });
+});

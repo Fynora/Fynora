@@ -12229,6 +12229,20 @@ export interface components {
             method?: string;
             amount?: number;
         };
+        PeopleItem: {
+            /** Format: uuid */
+            txnId?: string;
+            /** Format: date */
+            date?: string;
+            label?: string;
+            amount?: number;
+            fromUser?: boolean;
+        };
+        PeopleLine: {
+            kind?: string;
+            amount?: number;
+            items?: components["schemas"]["PeopleItem"][];
+        };
         ReportDto: {
             month?: string;
             income?: number;
@@ -12250,10 +12264,17 @@ export interface components {
             whoYouPaid?: components["schemas"]["WhoAmount"][];
             /** Format: int32 */
             unknownPayees?: number;
+            withPeople?: components["schemas"]["WithPeople"];
         };
         WhoAmount: {
             type?: string;
             amount?: number;
+        };
+        WithPeople: {
+            notSpending?: components["schemas"]["PeopleLine"][];
+            cameBack?: components["schemas"]["PeopleLine"][];
+            letGo?: components["schemas"]["PeopleLine"];
+            settledInCash?: components["schemas"]["PeopleLine"];
         };
         ApiResponseListReportTrendPoint: {
             success?: boolean;

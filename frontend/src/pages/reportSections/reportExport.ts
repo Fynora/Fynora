@@ -1,6 +1,7 @@
-import type { ReportData } from '../../api/endpoints';
+import type { PeopleLine, ReportData } from '../../api/endpoints';
 import { comparisonGateNote, comparisonMonthName } from '../../lib/reportComparison';
 import { methodBreakdown } from './methodBreakdown';
+import { peopleLineLabel } from '../../lib/withPeople';
 import { monthLabelLong } from './reportFormat';
 
 /** One decimal, so 12.34 reads as 12.3 and a whole number stays whole. */
@@ -72,6 +73,22 @@ export function reportCsvRows(report: ReportData): (string | number)[][] {
   if (report.biggestSpends && report.biggestSpends.length > 0) {
     rows.push([], ['Biggest spends'], ['Date', 'Description', 'Category', 'Amount'],
       ...report.biggestSpends.map((s): (string | number)[] => [s.date, s.label, s.category, s.amount]));
+  }
+  // People Part 14: each line of "With people" with its group, then the payments behind it.
+  const wp = report.withPeople;
+  if (wp) {
+    const groups: [string, PeopleLine[]][] = [
+      ['Not your spending', wp.notSpending],
+      ['Came back from people', wp.cameBack],
+      ['Also', [wp.letGo, wp.settledInCash].filter((l): l is PeopleLine => l != null)],
+    ];
+    rows.push([], ['With people'], ['Group', 'Line', 'Date', 'Payment', 'Amount']);
+    for (const [group, lines] of groups) {
+      for (const l of lines) {
+        rows.push([group, peopleLineLabel(l.kind), '', '', l.amount],
+          ...l.items.map((i): (string | number)[] => [group, peopleLineLabel(l.kind), i.date, i.label, i.amount]));
+      }
+    }
   }
   if (report.dailySpend && report.dailySpend.length > 0) {
     rows.push([], ['Spend by day'], ['Date', 'Amount'],

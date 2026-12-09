@@ -30279,6 +30279,45 @@
                     }
                 }
             },
+            "PeopleItem": {
+                "type": "object",
+                "properties": {
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "fromUser": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PeopleLine": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleItem"
+                        }
+                    }
+                }
+            },
             "ReportDto": {
                 "type": "object",
                 "properties": {
@@ -30353,6 +30392,9 @@
                     "unknownPayees": {
                         "type": "integer",
                         "format": "int32"
+                    },
+                    "withPeople": {
+                        "$ref": "#/components/schemas/WithPeople"
                     }
                 }
             },
@@ -30364,6 +30406,29 @@
                     },
                     "amount": {
                         "type": "number"
+                    }
+                }
+            },
+            "WithPeople": {
+                "type": "object",
+                "properties": {
+                    "notSpending": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleLine"
+                        }
+                    },
+                    "cameBack": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PeopleLine"
+                        }
+                    },
+                    "letGo": {
+                        "$ref": "#/components/schemas/PeopleLine"
+                    },
+                    "settledInCash": {
+                        "$ref": "#/components/schemas/PeopleLine"
                     }
                 }
             },

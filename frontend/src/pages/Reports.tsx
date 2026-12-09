@@ -15,6 +15,7 @@ import { ReviewNotice } from './reportSections/ReviewNotice';
 import { BiggestSpends } from './reportSections/BiggestSpends';
 import { CategoryBreakdown } from './reportSections/CategoryBreakdown';
 import { WhoYouPaid } from './reportSections/WhoYouPaid';
+import { WithPeopleCard } from './reportSections/WithPeopleCard';
 import { WhoIsThisModal } from '../components/WhoIsThisModal';
 import { CategoryChanges } from './reportSections/CategoryChanges';
 import { categoryChanges } from './reportSections/changeVsMonth';
@@ -158,7 +159,8 @@ export default function Reports() {
     : [];
   const priorName = report?.comparison ? comparisonMonthName(report.comparison.previousMonth, report.month) : '';
   const methods = report ? methodBreakdown(report.paymentMethods) : null;
-  const hasSide = observations.length > 0 || changes.length > 0 || methods !== null || (report?.incomeByKind?.length ?? 0) > 1;
+  const hasSide = observations.length > 0 || changes.length > 0 || methods !== null || (report?.incomeByKind?.length ?? 0) > 1
+    || report?.withPeople != null;
 
   const showMonthsSkeleton = useDelayedLoading(loading);
   // First load only -- `report === null` is what separates "nothing to show yet" from "showing last
@@ -283,6 +285,8 @@ export default function Reports() {
                     </ul>
                   </FinoraCard>
                 )}
+                {/* People Part 14: money with people this month, tied to the figures above. */}
+                <WithPeopleCard section={report.withPeople} />
               </div>
             )}
           </div>

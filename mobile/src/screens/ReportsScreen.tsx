@@ -14,6 +14,7 @@ import { OptionPickerModal } from '../components/OptionPickerModal';
 import { BiggestSpends } from '../components/reportSections/BiggestSpends';
 import { CategoryBreakdown } from '../components/reportSections/CategoryBreakdown';
 import { WhoYouPaid } from '../components/reportSections/WhoYouPaid';
+import { WithPeopleCard } from '../components/reportSections/WithPeopleCard';
 import { CategoryChanges } from '../components/reportSections/CategoryChanges';
 import { PaymentMethods } from '../components/reportSections/PaymentMethods';
 import { MerchantsCard } from '../components/reportSections/MerchantsCard';
@@ -47,6 +48,8 @@ type Exporting = 'csv' | 'pdf' | null;
 
 /** The label the server gives a purchase with no merchant and no description. */
 const NO_LABEL = 'Transaction';
+/** What the server calls a payee it has no name for (PersonNames.bankLabel): "With people" items. */
+const NO_NAME = 'Unknown';
 
 /** The hero, stat cards and a section: the skeleton shape shared by the months-still-loading shell
  *  and the report-still-loading (uncached month) branch below -- one definition means the two
@@ -389,6 +392,15 @@ export function ReportsScreen() {
           ) : (
             <Card><EmptyState message={`No income was counted in ${monthLabelLong(report.month)}.`} /></Card>
           )}
+          {/* People Part 14: money with people this month, tied to the figures. A payment opens on its
+              day in Transactions, by its name unless the bank gave none ("Unknown" finds nothing). */}
+          <WithPeopleCard
+            section={report.withPeople}
+            onOpen={(item) => openTransactions({
+              keyword: item.label === NO_NAME ? undefined : item.label,
+              dateFrom: item.date, dateTo: item.date, label: `${item.label} · ${shortDate(item.date)}`,
+            })}
+          />
           <ReviewNotice
             report={report}
             onReview={() => {

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.HashSet;
@@ -39,7 +40,26 @@ public final class PeopleLedger {
     static final int RULE_WINDOW_DAYS = 14;
 
     public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(),
-            com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), List.of(), Map.of(), List.of());
+            com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), List.of(), Map.of(), List.of(), MonthLines.NONE);
+
+    /**
+     * A line of "With people" in Reports (spec Part 14). The first six say why part of a payment out is not
+     * the user's spending; the rest why part of money in is not their income.
+     */
+    public enum Line {
+        LENT, REPAID, SHARE_OF_BILL, SPLIT_SETTLED, SPLIT_OWED, OFFICE_PART,
+        PAID_BACK, PART_PAID, SHARE_RECEIVED, OFFICE_PAID, BORROWED, NOT_ANSWERED
+    }
+
+    /** Cash the user marked as settled with a person: in no bank figure, so only listed. {@code fromUser}:
+     *  the user paid them, else they paid the user. */
+    public record Cash(UUID entryId, String personKey, LocalDate date, BigDecimal amount, boolean fromUser) {}
+
+    /** What the ledger takes off each bill and credit, by line, plus let-go counted as spending and cash. */
+    private record MonthLines(Map<UUID, Map<Line, BigDecimal>> offSpending, Map<UUID, Map<Line, BigDecimal>> offIncome,
+                              Map<UUID, BigDecimal> letGoSpent, List<Cash> cash) {
+        static final MonthLines NONE = new MonthLines(Map.of(), Map.of(), Map.of(), List.of());
+    }
 
     /** A part still owed: whose (main key), on which bill and its date, and how much is left (Part 7b). */
     public record OpenPart(UUID partId, UUID billId, String personKey, LocalDate billDate, BigDecimal left) {}
@@ -131,7 +151,8 @@ public final class PeopleLedger {
                          Map<String, List<OpenItem>> openItems, com.finora.util.PayeeJoins joins,
                          Map<UUID, PartStatus> partStatus, Map<UUID, BigDecimal> splitPaidByCredit,
                          List<OpenPart> openParts, Map<UUID, BigDecimal> incomeTakenByCredit,
-                         List<Waiting> waitingReimbursements) {
+                         List<Waiting> waitingReimbursements, MonthLines monthLines) {
+        this.monthLines = monthLines;
         this.openParts = openParts;
         this.incomeTakenByCredit = incomeTakenByCredit;
         this.waitingReimbursements = waitingReimbursements;
@@ -147,11 +168,27 @@ public final class PeopleLedger {
     }
 
     private final com.finora.util.PayeeJoins joins;
+    private final MonthLines monthLines;
+
+    /** Per bill, what of it is not the user's spending and why; the amounts add up to exactly what the
+     *  figures leave out of it: the whole bill when it is dropped, else {@link #sharedByBillId}'s amount. */
+    public Map<UUID, Map<Line, BigDecimal>> offSpending() { return monthLines.offSpending(); }
+
+    /** Per credit, what of it is not the user's income and why; the amounts add up to the whole credit when
+     *  it is dropped or the ledger decided it, else to {@link #incomeTakenByCredit}'s amount -- and a credit
+     *  from a sender who always pays back counts in full as paid back. */
+    public Map<UUID, Map<Line, BigDecimal>> offIncome() { return monthLines.offIncome(); }
+
+    /** Per lent payment let go, how much of it is counted as the user's spending. */
+    public Map<UUID, BigDecimal> letGoSpent() { return monthLines.letGoSpent(); }
+
+    /** Cash settled with people, oldest first. */
+    public List<Cash> cashSettled() { return monthLines.cash(); }
 
     /** Nothing linked or answered yet, read with {@code joins}: a question still compares spellings. */
     public static PeopleLedger empty(com.finora.util.PayeeJoins joins) {
         return joins.isEmpty() ? EMPTY : new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), joins,
-                Map.of(), Map.of(), List.of(), Map.of(), List.of());
+                Map.of(), Map.of(), List.of(), Map.of(), List.of(), MonthLines.NONE);
     }
 
     /** The person a payee key is read as: its group's main key once joined (payee joins), else itself.
@@ -302,6 +339,10 @@ public final class PeopleLedger {
         Set<Event> partPayments = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         // Part 12: what credits paid of office reimbursements, and the credits that also paid a friend's part.
         Map<UUID, BigDecimal> reimbursedByCredit = new HashMap<>();
+        // Part 14: what credits paid of friends' parts, and each part's bill and whether it is the office's.
+        Map<UUID, BigDecimal> friendPaidByCredit = new HashMap<>();
+        Map<UUID, UUID> partBill = new HashMap<>();
+        Set<UUID> officeParts = new HashSet<>();
         Set<UUID> payingFriends = new HashSet<>();
         List<Waiting> waiting = new ArrayList<>();
         for (SplitView split : splits) {
@@ -309,6 +350,8 @@ public final class PeopleLedger {
             if (!isBill(bill) || answered.contains(bill.getId())) continue;
             List<PartView> parts = split.parts().stream().sorted(Comparator.comparingInt(PartView::position)).toList();
             for (PartView part : parts) {
+                partBill.put(part.partId(), bill.getId());
+                if (split.reimburse()) officeParts.add(part.partId());
                 BigDecimal cap = part.amount().min(left(billLeft, bill)).max(BigDecimal.ZERO);
                 BigDecimal paid = BigDecimal.ZERO;
                 for (PayView pay : part.payments()) {
@@ -328,7 +371,10 @@ public final class PeopleLedger {
                         creditLeft.put(credit.getId(), left(creditLeft, credit).subtract(amount));
                         splitPaidByCredit.merge(credit.getId(), amount, BigDecimal::add);
                         if (split.reimburse()) reimbursedByCredit.merge(credit.getId(), amount, BigDecimal::add);
-                        else payingFriends.add(credit.getId());
+                        else {
+                            payingFriends.add(credit.getId());
+                            friendPaidByCredit.merge(credit.getId(), amount, BigDecimal::add);
+                        }
                         day = credit.getTxnDate();
                         creditId = credit.getId();
                     }
@@ -415,11 +461,22 @@ public final class PeopleLedger {
         // An entry on a credit beside the parts it pays is its leftover, as beside shares.
         splitPaidByCredit.forEach((id, amount) -> sharedFromCredit.merge(id, amount, BigDecimal::add));
         List<Event> events = new ArrayList<>(splitEvents);
+        Map<UUID, Map<Line, BigDecimal>> entriesOnCredits = new HashMap<>();
+        Map<UUID, Line> billAnswer = new HashMap<>();
+        List<Cash> cashSettled = new ArrayList<>();
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : live.get(e.getTxnId());
             BigDecimal amount = entryAmount(e, t, t == null ? BigDecimal.ZERO : sharedFromCredit.getOrDefault(t.getId(), BigDecimal.ZERO));
             if (amount == null) continue;
             LocalDate when = entryDay(e, t, zone);
+            switch (e.getDirection()) {
+                case PAID_BACK -> { if (isCredit(t)) entriesOnCredits.computeIfAbsent(t.getId(), k -> new EnumMap<>(Line.class)).merge(Line.PAID_BACK, amount, BigDecimal::add); }
+                case BORROWED -> { if (isCredit(t)) entriesOnCredits.computeIfAbsent(t.getId(), k -> new EnumMap<>(Line.class)).merge(Line.BORROWED, amount, BigDecimal::add); }
+                case LENT -> { if (isBill(t)) billAnswer.putIfAbsent(t.getId(), Line.LENT); }
+                case REPAID -> { if (isBill(t)) billAnswer.putIfAbsent(t.getId(), Line.REPAID); }
+                case CASH_SETTLED -> { if (when != null) cashSettled.add(new Cash(e.getId(), joins.mainOf(e.getPersonKey()), when, amount, e.isCashFromUser())); }
+                default -> { }
+            }
             Cap cap = switch (e.getDirection()) {
                 // Money back moves only a balance they owe: past it, it flips (more back than lent), but
                 // with nothing owed it is a debt Fynora never saw ("they owed you"), not money the user
@@ -454,12 +511,14 @@ public final class PeopleLedger {
 
         // 4. The repayment rule: a credit from the sender with no link or entry counts toward what
         //    they owe, never past zero.
+        Set<UUID> alwaysPaidBack = new HashSet<>();
         for (Transaction t : byDate) {
             if (!isCredit(t) || t.getCounterpartyKey() == null || !repaymentMains.contains(joins.mainOf(t.getCounterpartyKey()))) continue;
             if (answered.contains(t.getId()) || decisions.containsKey(t.getId())) continue;
             if (!CounterpartyIdentity.identifiesOnePayee(t.getCounterpartyKey())) continue;
             events.add(new Event(joins.mainOf(t.getCounterpartyKey()), t.getTxnDate(), t.getAmount().negate(), Cap.TO_ZERO, false, t.getId(),
                     LoanEntry.Direction.PAID_BACK.name()));
+            alwaysPaidBack.add(t.getId());
         }
 
         Map<UUID, BigDecimal> reclaimed = new HashMap<>();
@@ -502,16 +561,102 @@ public final class PeopleLedger {
                 dropped.add(t.getId());
             }
         }
+        Map<UUID, BigDecimal> letGoCameBack = new HashMap<>();
+        Map<UUID, BigDecimal> letGoSpent = new HashMap<>();
         letGoAmount.forEach((txnId, gone) -> {
             Transaction debit = live.get(txnId);
             if (!isBill(debit) || debit.getAmount() == null) return;
             BigDecimal cameBack = debit.getAmount().subtract(gone).min(debit.getAmount());
-            if (cameBack.signum() > 0) shared.merge(txnId, cameBack, BigDecimal::add);
+            if (cameBack.signum() > 0) {
+                shared.merge(txnId, cameBack, BigDecimal::add);
+                letGoCameBack.put(txnId, cameBack);
+            }
+            BigDecimal spent = debit.getAmount().subtract(cameBack.max(BigDecimal.ZERO));
+            if (spent.signum() > 0) letGoSpent.put(txnId, spent);
         });
+
+        MonthLines monthLines = monthLines(live.values(), dropped, decisions, sharesByBill, partStatus, partBill, officeParts,
+                letGoCameBack, letGoSpent, billAnswer, friendPaidByCredit, reimbursedByCredit, entriesOnCredits, incomeTaken,
+                alwaysPaidBack, cashSettled);
 
         return new PeopleLedger(Map.copyOf(shared), Map.copyOf(sharesByBill), Set.copyOf(dropped),
                 Map.copyOf(decisions), balances, Map.copyOf(openItems), joins, Map.copyOf(partStatus),
-                Map.copyOf(splitPaidByCredit), List.copyOf(openParts), Map.copyOf(incomeTaken), List.copyOf(waiting));
+                Map.copyOf(splitPaidByCredit), List.copyOf(openParts), Map.copyOf(incomeTaken), List.copyOf(waiting), monthLines);
+    }
+
+    /** Part 14: each bill's and credit's lines (see {@link #offSpending}, {@link #offIncome}). */
+    private static MonthLines monthLines(Collection<Transaction> live, Set<UUID> dropped,
+                                         Map<UUID, FlowClassifier.FlowDecision> decisions, Map<UUID, List<Share>> sharesByBill,
+                                         Map<UUID, PartStatus> partStatus, Map<UUID, UUID> partBill, Set<UUID> officeParts,
+                                         Map<UUID, BigDecimal> letGoCameBack, Map<UUID, BigDecimal> letGoSpent,
+                                         Map<UUID, Line> billAnswer, Map<UUID, BigDecimal> friendPaidByCredit,
+                                         Map<UUID, BigDecimal> reimbursedByCredit, Map<UUID, Map<Line, BigDecimal>> entriesOnCredits,
+                                         Map<UUID, BigDecimal> incomeTaken, Set<UUID> alwaysPaidBack, List<Cash> cash) {
+        Map<UUID, Map<Line, BigDecimal>> offSpending = new HashMap<>();
+        Map<UUID, Map<Line, BigDecimal>> offIncome = new HashMap<>();
+        Map<UUID, Map<Line, BigDecimal>> partLines = new HashMap<>();
+        partStatus.forEach((partId, st) -> {
+            UUID billId = partBill.get(partId);
+            if (billId == null || st.counted().signum() <= 0) return;
+            Map<Line, BigDecimal> lines = partLines.computeIfAbsent(billId, k -> new EnumMap<>(Line.class));
+            if (officeParts.contains(partId)) {
+                lines.merge(Line.OFFICE_PART, st.counted(), BigDecimal::add);
+            } else {
+                BigDecimal owed = st.left().max(BigDecimal.ZERO);
+                lines.merge(Line.SPLIT_OWED, owed, BigDecimal::add);
+                lines.merge(Line.SPLIT_SETTLED, st.counted().subtract(owed), BigDecimal::add);
+            }
+        });
+        Map<UUID, BigDecimal> sharesFromCredit = new HashMap<>();
+        for (Transaction t : live) {
+            Map<Line, BigDecimal> lines = new EnumMap<>(Line.class);
+            if (isBill(t)) {
+                if (dropped.contains(t.getId())) {
+                    lines.put(billAnswer.getOrDefault(t.getId(), Line.LENT), t.getAmount());
+                } else {
+                    for (Share s : sharesByBill.getOrDefault(t.getId(), List.of())) {
+                        lines.merge(Line.SHARE_OF_BILL, s.amount(), BigDecimal::add);
+                        sharesFromCredit.merge(s.creditId(), s.amount(), BigDecimal::add);
+                    }
+                    partLines.getOrDefault(t.getId(), Map.of()).forEach((k, v) -> lines.merge(k, v, BigDecimal::add));
+                    BigDecimal back = letGoCameBack.get(t.getId());
+                    if (back != null) lines.merge(Line.LENT, back, BigDecimal::add);
+                }
+                put(offSpending, t.getId(), lines);
+            }
+        }
+        for (Transaction t : live) {
+            if (!isCredit(t)) continue;
+            Map<Line, BigDecimal> lines = new EnumMap<>(Line.class);
+            boolean whole = dropped.contains(t.getId()) || decisions.containsKey(t.getId());
+            if (whole) {
+                lines.merge(Line.SHARE_RECEIVED, sharesFromCredit.getOrDefault(t.getId(), BigDecimal.ZERO), BigDecimal::add);
+                lines.merge(Line.PART_PAID, friendPaidByCredit.getOrDefault(t.getId(), BigDecimal.ZERO), BigDecimal::add);
+                lines.merge(Line.OFFICE_PAID, reimbursedByCredit.getOrDefault(t.getId(), BigDecimal.ZERO), BigDecimal::add);
+                entriesOnCredits.getOrDefault(t.getId(), Map.of()).forEach((k, v) -> lines.merge(k, v, BigDecimal::add));
+                BigDecimal rest = t.getAmount().subtract(lines.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+                if (rest.signum() > 0) {
+                    // Decided without an amount for all of it (a paid-back or borrowed whole credit): the
+                    // decision's line; dropped with nothing said about the rest: still to answer.
+                    FlowClassifier.FlowDecision d = decisions.get(t.getId());
+                    Line line = dropped.contains(t.getId()) ? Line.NOT_ANSWERED
+                            : d != null && d.reason() == FlowClassifier.FlowReason.BORROWED ? Line.BORROWED : Line.PAID_BACK;
+                    lines.merge(line, rest, BigDecimal::add);
+                }
+            } else if (incomeTaken.containsKey(t.getId())) {
+                lines.put(Line.OFFICE_PAID, incomeTaken.get(t.getId()));
+            } else if (alwaysPaidBack.contains(t.getId())) {
+                lines.put(Line.PAID_BACK, t.getAmount());
+            }
+            put(offIncome, t.getId(), lines);
+        }
+        List<Cash> sortedCash = cash.stream().sorted(Comparator.comparing(Cash::date)).toList();
+        return new MonthLines(Map.copyOf(offSpending), Map.copyOf(offIncome), Map.copyOf(letGoSpent), sortedCash);
+    }
+
+    private static void put(Map<UUID, Map<Line, BigDecimal>> into, UUID id, Map<Line, BigDecimal> lines) {
+        lines.values().removeIf(v -> v.signum() <= 0);
+        if (!lines.isEmpty()) into.put(id, java.util.Collections.unmodifiableMap(lines));
     }
 
     /**

@@ -1,9 +1,10 @@
 import { File, Paths } from 'expo-file-system';
-import type { ReportData } from '../api/endpoints';
+import type { PeopleLine, ReportData } from '../api/endpoints';
 import { fmtCurrency, monthLabelLong } from './format';
 import { comparisonGateNote, comparisonMonthName, deltaPhrase, netChangePhrase } from './reportSections/comparison';
 import { methodBreakdown } from './reportSections/methodBreakdown';
 import { printToPdfFile } from './printPdf';
+import { peopleLineLabel } from './withPeople';
 import { shareFileAndCleanUp } from './shareFile';
 
 /**
@@ -103,10 +104,33 @@ function reportRows(report: ReportData): string[][] {
     rows.push([], ['Biggest spends'], ['Date', 'Description', 'Category', 'Amount'],
       ...report.biggestSpends.map((s) => [s.date, s.label, s.category, String(s.amount)]));
   }
+  // People Part 14: each line of "With people" with its group, then the payments behind it.
+  const groups = withPeopleGroups(report);
+  if (groups.length > 0) {
+    rows.push([], ['With people'], ['Group', 'Line', 'Date', 'Payment', 'Amount']);
+    for (const [group, lines] of groups) {
+      for (const l of lines) {
+        rows.push([group, peopleLineLabel(l.kind), '', '', String(l.amount)],
+          ...l.items.map((i) => [group, peopleLineLabel(l.kind), i.date, i.label, String(i.amount)]));
+      }
+    }
+  }
   if (report.dailySpend && report.dailySpend.length > 0) {
     rows.push([], ['Spend by day'], ['Date', 'Amount'], ...report.dailySpend.map((d) => [d.date, String(d.amount)]));
   }
   return rows;
+}
+
+/** "With people" by group, the empty ones left out; none for a month without it or an older server. */
+function withPeopleGroups(report: ReportData): [string, PeopleLine[]][] {
+  const wp = report.withPeople;
+  if (!wp) return [];
+  const groups: [string, PeopleLine[]][] = [
+    ['Not your spending', wp.notSpending],
+    ['Came back from people', wp.cameBack],
+    ['Also', [wp.letGo, wp.settledInCash].filter((l): l is PeopleLine => l != null)],
+  ];
+  return groups.filter(([, lines]) => lines.length > 0);
 }
 
 export function toCsv(report: ReportData): string {
@@ -185,6 +209,12 @@ export function toPrintableHtml(report: ReportData): string {
       .map((s) => `<tr><td>${escapeHtml(s.date)}</td><td>${escapeHtml(s.label)}<div class="sub">${escapeHtml(s.category)}</div></td><td class="num">${escapeHtml(fmtCurrency(s.amount))}</td></tr>`)
       .join('')}</table>`
     : '';
+  const peopleGroups = withPeopleGroups(report);
+  const peopleHtml = peopleGroups.length > 0
+    ? `<h2>With people</h2><table>${peopleGroups
+      .flatMap(([group, lines]) => lines.map((l) => `<tr><td>${escapeHtml(peopleLineLabel(l.kind))}<div class="sub">${escapeHtml(group)}</div></td><td class="num">${escapeHtml(fmtCurrency(l.amount))}</td></tr>`))
+      .join('')}</table>`
+    : '';
   const dailyHtml = report.dailySpend && report.dailySpend.length > 0
     ? `<h2>Spend by day</h2><table>${report.dailySpend
       .map((d) => `<tr><td>${escapeHtml(d.date)}</td><td class="num">${escapeHtml(fmtCurrency(d.amount))}</td></tr>`)
@@ -228,6 +258,7 @@ export function toPrintableHtml(report: ReportData): string {
   ${categoryRows ? `<table>${categoryRows}</table>` : '<p class="empty">No expenses recorded this month.</p>'}
   ${methodsHtml}
   ${biggestHtml}
+  ${peopleHtml}
   ${dailyHtml}
 </body>
 </html>`;
