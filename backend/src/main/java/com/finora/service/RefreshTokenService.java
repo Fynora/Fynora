@@ -258,6 +258,14 @@ public class RefreshTokenService {
                 && refreshTokenRepository.existsBySessionIdAndRevokedAtIsNullAndExpiresAtAfter(sessionId, Instant.now());
     }
 
+    /** When this user's sign-in session began: the moment they actually signed in, not the last
+     *  silent refresh. Empty when there is no session id or the session is not this user's. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> sessionStartedAt(UUID userId, UUID sessionId) {
+        if (userId == null || sessionId == null) return Optional.empty();
+        return Optional.ofNullable(refreshTokenRepository.findSessionStartedAt(userId, sessionId));
+    }
+
     /**
      * Whose still-live session this refresh token belongs to, without rotating it or changing
      * anything. Empty for an unknown token and for a token whose session has ended.

@@ -25,7 +25,7 @@ class AccountRequestThrottleTest {
     }
 
     private AccountRequestThrottle throttle() {
-        return new AccountRequestThrottle(redisDown(), 3, 900, 5, 600);
+        return new AccountRequestThrottle(redisDown(), 3, 900, 5, 600, 5, 900);
     }
 
     @Test
@@ -37,6 +37,20 @@ class AccountRequestThrottleTest {
         assertThat(t.resetRequestsExceeded("USER", "owner@example.com")).isFalse(); // the third is still allowed
         assertThat(t.resetRequestsExceeded("USER", "owner@example.com")).isTrue();  // the fourth is not
         assertThat(t.resetRequestsExceeded("USER", "owner@example.com")).isTrue();
+    }
+
+    /** Security review FYN-19: tries at the password that starts a phone number change. */
+    @Test
+    void phoneChangeProofAttemptsAreAllowedUpToTheCeiling_perAccount_andSeparateFromTheOtherCounts() {
+        AccountRequestThrottle t = throttle();
+        java.util.UUID account = java.util.UUID.randomUUID();
+        for (int i = 0; i < 5; i++) t.codeRequestsExceeded(account); // another counter for the same account
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(t.phoneChangeProofsExceeded(account)).as("attempt %d", i + 1).isFalse();
+        }
+        assertThat(t.phoneChangeProofsExceeded(account)).as("the sixth").isTrue();
+        assertThat(t.phoneChangeProofsExceeded(java.util.UUID.randomUUID())).as("another account").isFalse();
     }
 
     @Test

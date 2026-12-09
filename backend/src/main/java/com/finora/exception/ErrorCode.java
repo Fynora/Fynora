@@ -462,6 +462,13 @@ public enum ErrorCode {
     AUTH_ACCOUNT_SUSPENDED("AUTH_018", HttpStatus.FORBIDDEN,
             "This account has been suspended. Contact support for assistance."),
 
+    // Security review FYN-19. PhoneChangeService.start(): the phone number on an account cannot be
+    // set or changed on the strength of a signed-in session alone. Thrown when the request carried
+    // no proof (password, or a fresh Google/Apple sign-in) and the sign-in is not recent enough to
+    // stand in for one. A wrong password is a 400 with its own message, as in EmailChangeService.
+    AUTH_REAUTH_REQUIRED("AUTH_019", HttpStatus.FORBIDDEN,
+            "For your security, sign out and sign in again, then add your phone number."),
+
     // Uploads (com.finora.uploads.UploadScanGate, audit F-18). Every upload endpoint shares these,
     // so a client can tell "your file was refused" from "the platform could not check it" by code
     // rather than by parsing a message. The 503 is an intentional rejection like

@@ -146,7 +146,8 @@ export const phoneApi = {
 // machine. Reachable by an unverified user (PhoneVerificationFilter's PHONE_CHANGE_ENDPOINTS
 // carve-out) unlike passwordChangeApi above -- this IS the recovery path for someone who cannot
 // verify at all, including a Google/Apple account that never had a number on file. Same contract
-// as frontend/src/api/endpoints.ts's identical phoneChangeApi.
+// as frontend/src/api/endpoints.ts's identical phoneChangeApi, including who the backend lets
+// start one (security review FYN-19; see the comment there).
 export const phoneChangeApi = {
   start: (newPhoneNumber: string) =>
     api.post<{ sessionId: string; maskedPhone: string }>(
