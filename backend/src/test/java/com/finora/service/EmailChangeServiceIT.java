@@ -126,6 +126,89 @@ class EmailChangeServiceIT extends AbstractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    private UUID verifiedSession(String requestedEmail) {
+        StartResponse start = service.start(userId, new StartRequest(PASSWORD, null, null, requestedEmail));
+        EmailChangeSession session = sessionRepository.findById(UUID.fromString(start.sessionId())).orElseThrow();
+        session.setStatus(EmailChangeSession.Status.EMAIL_VERIFIED);
+        session.setEmailVerifiedAt(Instant.now());
+        return sessionRepository.save(session).getId();
+    }
+
+    /** Two changes opened one after the other, both confirmed. Whichever completes first wins;
+     *  the other set out to replace an address that is no longer on the account. */
+    @Test
+    void complete_theSecondOfTwoOpenChanges_isRefusedOnceTheFirstHasGoneThrough() {
+        String first = randomEmail();
+        UUID firstSession = verifiedSession(first);
+        UUID secondSession = verifiedSession(randomEmail());
+
+        service.complete(userId, new CompleteRequest(firstSession.toString()), UUID.randomUUID());
+        assertThatThrownBy(() -> service.complete(userId, new CompleteRequest(secondSession.toString()), UUID.randomUUID()))
+                .isInstanceOf(ApiException.class).hasMessageContaining("start again");
+
+        assertThat(userRepository.findById(userId).orElseThrow().getEmail()).isEqualTo(first);
+        assertThat(sessionRepository.findById(secondSession).orElseThrow().getStatus())
+                .isEqualTo(EmailChangeSession.Status.EXPIRED);
+        assertThat(actionsFor(userId)).contains("EMAIL_CHANGE_REJECTED");
+        assertThat(actionsFor(userId).stream().filter("EMAIL_CHANGED"::equals).count()).isEqualTo(1);
+    }
+
+    /** The owner replaces the password while a change started with the old one is still open. */
+    @Test
+    void complete_afterThePasswordWasChanged_isRefused() {
+        String oldEmail = userRepository.findById(userId).orElseThrow().getEmail();
+        UUID session = verifiedSession(randomEmail());
+        User user = userRepository.findById(userId).orElseThrow();
+        user.setPasswordHash(passwordEncoder.encode("Quartz-Lantern-Harbour-48"));
+        user.setPasswordChangedAt(Instant.now().plusSeconds(1));
+        userRepository.save(user);
+
+        assertThatThrownBy(() -> service.complete(userId, new CompleteRequest(session.toString()), UUID.randomUUID()))
+                .isInstanceOf(ApiException.class).hasMessageContaining("start again");
+
+        assertThat(userRepository.findById(userId).orElseThrow().getEmail()).isEqualTo(oldEmail);
+    }
+
+    /** The same two open changes, completed at the same moment. The account row is locked, so
+     *  they run one after the other: exactly one goes through and the other is refused cleanly,
+     *  not with a database error. */
+    @Test
+    void complete_twoOpenChangesAtTheSameMoment_exactlyOneGoesThrough() throws Exception {
+        String first = randomEmail();
+        String second = randomEmail();
+        List<UUID> sessions = List.of(verifiedSession(first), verifiedSession(second));
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        List<Throwable> failures = new java.util.ArrayList<>();
+        try {
+            List<java.util.concurrent.Future<Throwable>> results = new java.util.ArrayList<>();
+            for (UUID sessionId : sessions) {
+                results.add(pool.submit(() -> {
+                    go.await();
+                    try {
+                        service.complete(userId, new CompleteRequest(sessionId.toString()), UUID.randomUUID());
+                        return null;
+                    } catch (Throwable t) {
+                        return t;
+                    }
+                }));
+            }
+            go.countDown();
+            for (java.util.concurrent.Future<Throwable> result : results) {
+                Throwable t = result.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                if (t != null) failures.add(t);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(failures).hasSize(1);
+        assertThat(failures.get(0)).isInstanceOf(ApiException.class).hasMessageContaining("start again");
+        assertThat(userRepository.findById(userId).orElseThrow().getEmail()).isIn(first, second);
+        assertThat(actionsFor(userId).stream().filter("EMAIL_CHANGED"::equals).count()).isEqualTo(1);
+    }
+
     private List<String> actionsFor(UUID userId) {
         return auditLogRepository.findByUserIdOrderByCreatedAtDesc(userId).stream().map(AuditLog::getAction).toList();
     }

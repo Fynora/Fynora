@@ -495,7 +495,7 @@ class PasswordChangeServiceTest {
         verify(refreshTokenService, never()).revokeAllForUser(any());
         verify(auditService).record(userId, "OTHER_SESSIONS_REVOKED", "User", userId);
         verify(auditService, never()).record(any(), eq("OTHER_SESSIONS_PRESERVED"), any(), any());
-        verify(auditService).record(eq(userId), eq("EMAIL_SENT"), eq("User"), eq(userId),
+        verify(auditService).recordEvenOnRollback(eq(userId), eq("EMAIL_SENT"), eq("User"), eq(userId),
                 argThat(metadata -> "password_changed".equals(metadata.get("type")) && Boolean.TRUE.equals(metadata.get("success"))));
     }
 

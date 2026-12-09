@@ -323,7 +323,9 @@ public class PasswordChangeService {
         String changedEmail = user.getEmail();
         AfterCommit.run("password changed email", () -> {
             EmailResult changedEmailResult = emailProvider.sendPasswordChangedEmail(changedEmail);
-            auditService.record(userId, "EMAIL_SENT", "User", userId, Map.of(
+            // recordEvenOnRollback, not record: inside an after-commit step a plain record() joins
+            // the transaction that has just committed and the row is never stored.
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "password_changed", "provider", changedEmailResult.provider().name(),
                     "success", changedEmailResult.success()));
         });
