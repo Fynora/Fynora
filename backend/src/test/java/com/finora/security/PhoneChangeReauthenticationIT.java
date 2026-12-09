@@ -459,6 +459,48 @@ class PhoneChangeReauthenticationIT extends AbstractIntegrationTest {
     }
 
     /**
+     * A verify-otp request reads its change, and before it saves, the customer starts again (which
+     * ends that change). The late save must fail, not bring the ended change back as "code
+     * confirmed". Replayed here step by step: the row is read, then ended, then the stale copy is
+     * saved the way verifyOtp would save it.
+     */
+    @Test
+    void aChangeEndedByStartingAgain_cannotBeBroughtBackByARequestThatReadItEarlier() {
+        User user = newUser(randomPhoneNumber(), true);
+        SignedIn signedIn = signInJustNow(user);
+        StartResponse first = service.start(user.getId(),
+                new StartRequest(randomPhoneNumber(), PASSWORD, null, null), signedIn.sessionId());
+        UUID firstId = UUID.fromString(first.sessionId());
+        PhoneChangeSession readEarlier = sessionRepository.findById(firstId).orElseThrow();
+
+        service.start(user.getId(), new StartRequest(randomPhoneNumber(), PASSWORD, null, null), signedIn.sessionId());
+
+        readEarlier.setStatus(PhoneChangeSession.Status.OTP_VERIFIED);
+        Throwable staleSave = org.assertj.core.api.Assertions.catchThrowable(() -> sessionRepository.saveAndFlush(readEarlier));
+
+        assertThat(staleSave).isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+        assertThat(sessionRepository.findById(firstId).orElseThrow().getStatus()).isEqualTo(PhoneChangeSession.Status.EXPIRED);
+        assertThat(inProgressSessionsOf(user)).isEqualTo(1);
+    }
+
+    /** Renewing the access token must not make an old sign-in look recent: the session keeps the
+     *  time the customer actually signed in. */
+    @Test
+    void renewingTheTokenOfAnOldSignIn_doesNotMakeItRecent() {
+        User user = newUser(null, false);
+        RefreshTokenService.IssuedToken old = refreshTokenService.issue(
+                user.getId(), Instant.now().minusSeconds(3 * 3600), UUID.randomUUID(), SessionKind.WEB);
+
+        RefreshTokenService.RotationResult renewed = refreshTokenService.rotate(old.rawToken());
+
+        assertThat(renewed).isNotNull();
+        assertThat(refreshTokenService.isSessionLive(old.sessionId())).isTrue();
+        ApiException rejected = refused(() -> service.start(user.getId(), new StartRequest(randomPhoneNumber()), old.sessionId()));
+        assertThat(rejected).isNotNull();
+        assertThat(rejected.getCode()).isEqualTo(ErrorCode.AUTH_REAUTH_REQUIRED);
+    }
+
+    /**
      * Two proven changes for one account, completed at the same moment. Exactly one may win; the
      * other set out to replace a number that is no longer there. (start() allows one open change
      * at a time, so the second row is written directly: this is the state two start() calls racing

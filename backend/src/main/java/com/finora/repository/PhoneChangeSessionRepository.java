@@ -16,10 +16,13 @@ public interface PhoneChangeSessionRepository extends JpaRepository<PhoneChangeS
 
     /** Ends every change this user still has in progress, except one. Starting a change and
      *  completing one both call this, so an account never has two changes that can finish.
-     *  A bulk update: it does not move {@code version}, which is fine here because a row it ends
-     *  is never saved again as anything but EXPIRED. */
+     *  A bulk update skips Hibernate's own version handling, so the query moves {@code version}
+     *  itself. Without that, a verify-otp request that had read the row a moment earlier would
+     *  save it back as OTP_VERIFIED and bring an ended change back to life; with it, that save
+     *  fails as a stale write. */
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE PhoneChangeSession p SET p.status = com.finora.entity.PhoneChangeSession.Status.EXPIRED "
+    @Query("UPDATE PhoneChangeSession p SET p.status = com.finora.entity.PhoneChangeSession.Status.EXPIRED, "
+            + "p.version = p.version + 1 "
             + "WHERE p.userId = :userId AND p.id <> :keptId "
             + "AND p.status IN (com.finora.entity.PhoneChangeSession.Status.STARTED, "
             + "com.finora.entity.PhoneChangeSession.Status.OTP_VERIFIED)")
