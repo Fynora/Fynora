@@ -264,14 +264,27 @@ const config: ExpoConfig = {
   web: {
     favicon: './assets/favicon.png',
   },
-  // EAS Update: JS/asset-only OTA pushes, gated to whichever build's native code the update
-  // targets. "appVersion" ties the runtime version to the `version` field above rather than a
+  // EAS Update (currently switched off; see `updates` below): JS/asset-only OTA pushes, gated to
+  // whichever build's native code the update targets. "appVersion" ties the runtime version to the `version` field above rather than a
   // manually bumped separate counter -- bump `version` (already done for any App Store/Play
   // Store release) and both platforms compute the same runtimeVersion from it automatically.
   runtimeVersion: {
     policy: 'appVersion',
   },
+  // Over-the-air updates are OFF (security finding FYN-01, 2026-12-09). With them on, the app
+  // fetched new JavaScript from Expo's servers at every launch and ran it without checking who
+  // signed it, so anyone who could publish to this project (one account, the owner's) could put
+  // code on every customer's phone without a store review. Expo's update signing is only on its
+  // paid Production plan, and no update has been published for any version since 1.0.0, so the
+  // capability was all risk and no use. With `enabled: false` a build runs only the code bundled
+  // into it at build time (Expo SDK 58 config reference, `updates.enabled`); every fix ships as a
+  // store release. Phones already on an earlier version keep checking until they update.
+  //
+  // To turn it back on, do it together with code signing (`codeSigningCertificate` and
+  // `codeSigningMetadata`, docs.expo.dev/eas-update/code-signing), never unsigned. The `url` stays
+  // so that re-enabling is one line once signing is in place.
   updates: {
+    enabled: false,
     url: 'https://u.expo.dev/26326587-eec7-4917-a1ab-5a2390f41714',
   },
   // The EAS account that owns this project's projectId below -- renamed from the personal

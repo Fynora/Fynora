@@ -91,7 +91,8 @@ per `GoogleOAuthProperties`, production access beyond 100 test users needs both.
    project (Production), then redeploy. It is inlined at build time, so setting it alone does nothing. No code
    change and no web test change: the tests run with the variable unset, so they keep describing the paused default.
 3. Mobile: set `GMAIL_SYNC_UI_ENABLED = true` in `mobile/src/lib/features.ts` and update
-   `mobile/src/lib/features.test.ts` (it asserts the paused value on purpose), then ship a new build or OTA update.
+   `mobile/src/lib/features.test.ts` (it asserts the paused value on purpose), then ship a new store build (over-the-air updates are
+   switched off, security finding FYN-01; see `updates` in `mobile/app.config.ts`).
 4. Restore the landing-page, plans and Help copy that #1694 removed (from git history), and restore the Privacy
    Policy's Gmail section (from git history), re-reading it against what the feature does by then. The policy
    must describe the live feature before anyone is asked to connect. `Privacy.test.tsx` asserts the policy does
