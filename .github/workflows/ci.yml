@@ -441,6 +441,26 @@ jobs:
       - name: Dashboard metrics
         run: python3 scripts/check-dashboard-metrics.py
 
+      # The check above proves an alert names a metric that exists. It cannot prove the rule
+      # fires: a threshold on the wrong side, a label that never matches or a `for:` longer than
+      # the window all pass it and produce an alert that stays silent for ever. These are
+      # promtool's own unit tests for the security and watchdog rules (security finding FYN-03),
+      # run with the Prometheus version production runs (ops/monitoring/railway/prometheus/
+      # Dockerfile). `check rules` first, so a file that does not parse fails with that message
+      # and not as a confusing test error. No third-party action: plain `docker run`.
+      #
+      # Skipped on a private push to main, the same condition as the whole-tree ratchet above and
+      # for the same reason: this job is billed one minute there only while it stays under sixty
+      # seconds, and pulling the image would take it over. The rules were already tested on the
+      # PR's own full run, which the merge alarm below requires.
+      - name: Alert rules (parse, then unit tests)
+        if: ${{ !(github.event_name == 'push' && github.event.repository.private) }}
+        run: |
+          docker run --rm -v "$PWD/ops/monitoring:/m:ro" --entrypoint promtool \
+            prom/prometheus:v2.54.1 check rules /m/alerts.yml
+          docker run --rm -v "$PWD/ops/monitoring:/m:ro" --entrypoint promtool \
+            prom/prometheus:v2.54.1 test rules /m/alerts.test.yml
+
       # --self-test first, because this checker CAN be silently vacuous -- a tokeniser that
       # matches nothing passes every run and looks identical to a clean tree. The self-test asserts
       # it still detects a genuinely missing import, and still does NOT fire on the four patterns

@@ -1,6 +1,7 @@
 package com.finora.uploads;
 
 import com.finora.exception.ApiException;
+import com.finora.observability.SecurityMetrics;
 import com.finora.exception.ErrorCode;
 import com.finora.imports.StatementUpload;
 import com.finora.service.AuditService;
@@ -193,6 +194,7 @@ public class UploadScanGate {
             case CLEAN -> log.debug("Upload {} ({} bytes, {}) scanned clean by {}",
                     loggedName, size, context, active.describe());
             case INFECTED -> {
+                SecurityMetrics.uploadScan(SecurityMetrics.ScanOutcome.INFECTED);
                 log.warn("Upload {} ({} bytes, {}) rejected by {}: {}",
                         loggedName, size, context, active.describe(), loggedDetail);
                 // "actorId" alongside the subject, as every admin-reachable audit write does (FG-025):
@@ -209,6 +211,9 @@ public class UploadScanGate {
                 throw new ApiException(ErrorCode.UPLOAD_MALWARE_DETECTED);
             }
             case UNAVAILABLE -> {
+                // Once per upload, after the retries: counted whether the upload is then refused or
+                // let through unscanned. Either way the scanner is not doing its job.
+                SecurityMetrics.uploadScan(SecurityMetrics.ScanOutcome.UNAVAILABLE);
                 if (rejectWhenUnavailable) {
                     log.error("Malware scanner unavailable ({}) after {} attempt(s) over {} ms; refusing upload {} ({}) "
                             + "per app.malware-scan.on-unavailable=reject: {}",

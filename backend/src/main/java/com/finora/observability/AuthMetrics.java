@@ -31,6 +31,13 @@ public class AuthMetrics {
 
     public AuthMetrics(MeterRegistry registry) {
         this.registry = registry;
+        // The two counters the RefreshTokenReuseDetected alert reads are created here, at zero.
+        // The others in this class appear at their first event, which is fine for a dashboard;
+        // an alert on "any event" reads increase(), and increase() over a series that first
+        // appears already holding 1 reports nothing, so the first theft response after every
+        // restart would be missed.
+        refreshReusedCounter();
+        refreshBothCopiesUsedCounter();
     }
 
     /** A new session minted -- {@link com.finora.service.RefreshTokenService#issue} called from a
@@ -67,10 +74,28 @@ public class AuthMetrics {
      *  session, read as theft, every session ended (audit F-05, 2026-11-20). Expected to stay at
      *  zero; anything else is either a stolen token or a client that keeps two copies. */
     public void refreshBothCopiesUsed() {
-        Counter.builder("finora.auth.refresh_both_copies_used")
+        refreshBothCopiesUsedCounter().increment();
+    }
+
+    private Counter refreshBothCopiesUsedCounter() {
+        return Counter.builder("finora.auth.refresh_both_copies_used")
                 .description("Both tokens issued for one replayed refresh were used; every session of the user was ended")
-                .register(registry)
-                .increment();
+                .register(registry);
+    }
+
+    /** A refresh token that had already been used was presented again outside the grace window,
+     *  and not from a device that was merely signed out remotely. Read as theft: every session
+     *  of the user was ended. Until this counter existed that response was visible only in the
+     *  customer's own error; the alert {@code RefreshTokenReuseDetected} reads it together with
+     *  {@link #refreshBothCopiesUsed}. */
+    public void refreshReused() {
+        refreshReusedCounter().increment();
+    }
+
+    private Counter refreshReusedCounter() {
+        return Counter.builder("finora.auth.refresh_reused")
+                .description("A used refresh token was presented again; every session of the user was ended")
+                .register(registry);
     }
 
     /** A refresh was refused because the token sat unused longer than {@code idle-timeout-ms} --

@@ -1,6 +1,7 @@
 package com.finora.integrations.setu;
 
 import com.finora.service.WebhookEventService;
+import com.finora.observability.SecurityMetrics;
 import com.finora.util.LogSanitizer;
 import org.json.JSONObject;
 import org.slf4j.Logger;
@@ -57,6 +58,7 @@ public class AccountAggregatorWebhookController {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
         if (!verifySignature(rawBody, signature)) {
+            SecurityMetrics.webhookSignatureRejected(SecurityMetrics.WebhookProvider.SETU);
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
 

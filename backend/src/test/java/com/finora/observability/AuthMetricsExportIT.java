@@ -53,6 +53,13 @@ class AuthMetricsExportIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void refreshReusedAppearsInTheScrape() {
+        authMetrics.refreshReused();
+
+        assertThat(scrape()).contains("finora_auth_refresh_reused_total");
+    }
+
+    @Test
     void refreshExpiredIdleAppearsInTheScrape() {
         authMetrics.refreshExpiredIdle();
 

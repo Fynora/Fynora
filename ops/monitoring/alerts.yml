@@ -192,3 +192,185 @@ groups:
             Several device tokens revoked on INVALID_ARGUMENT within an hour. Suspect a malformed
             push message before suspecting the tokens. Each one is in Sentry tagged
             outcome=token-revoked-invalid-argument with the notification id as jobId.
+
+  # ---------------------------------------------------------------------------------- security
+  #
+  # Security finding FYN-03 (audit of 2026-12-09): until this group existed, none of the rules in
+  # this file was a security rule. Every counter read here is created at zero when the backend
+  # starts (SecurityMetrics and AuthMetrics do that on purpose), so `increase()` sees the first
+  # event after a restart instead of missing it.
+  #
+  # Several rules are of the form "any event in the last N minutes". They still carry a `for:`
+  # clause, as the philosophy above requires: `increase()` over a window keeps the condition true
+  # for the length of that window after one event, so a short `for:` drops a single bad scrape
+  # without dropping a real event.
+  #
+  # The thresholds are starting points. There is no baseline for any of these series yet; revise
+  # them after two weeks of production data.
+  - name: finora-security
+    rules:
+
+      - alert: SignInFailuresSurging
+        # Both halves must hold. The absolute floor (20 in ten minutes) keeps a quiet day from
+        # alerting on three typos; the relative half (five times the average ten-minute count of
+        # the last day, 144 ten-minute windows in a day) keeps a busy day from alerting on its
+        # ordinary volume.
+        #
+        # `for:` is two minutes, not ten. The window already is ten minutes, so the condition
+        # stays true for about that long after a burst; a `for:` as long as the window would need
+        # the failures to keep arriving for the whole of it, and a guessing run that is over in
+        # three minutes would never alert.
+        expr: >-
+          sum(increase(finora_security_audit_event_total{action="LOGIN_FAILED"}[10m])) > 20
+          and
+          sum(increase(finora_security_audit_event_total{action="LOGIN_FAILED"}[10m]))
+            > 5 * (sum(increase(finora_security_audit_event_total{action="LOGIN_FAILED"}[1d])) / 144)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#signinfailuressurging"
+          summary: "Failed sign-ins are far above the last day's normal"
+          description: >-
+            More than 20 failed sign-ins in ten minutes, and more than five times the last day's
+            average. Password guessing against many accounts looks like this; so does a broken
+            client release.
+
+      - alert: AccountLockoutsSurging
+        # One lockout is a customer who forgot a password. Several accounts locked inside half an
+        # hour is someone working through a list of accounts, a few guesses each, which stays
+        # under SignInFailuresSurging's floor when it is done slowly.
+        expr: sum(increase(finora_security_audit_event_total{action="ACCOUNT_LOCKED"}[30m])) > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#accountlockoutssurging"
+          summary: "Several accounts were locked after repeated wrong passwords"
+          description: >-
+            More than five accounts were locked in thirty minutes. One lockout is a forgotten
+            password; this many together is someone guessing passwords across accounts.
+
+      - alert: VerificationCodeAttemptsExhausted
+        expr: >-
+          sum by (action) (
+            increase(finora_security_audit_event_total{action=~"ADMIN_MFA_CHALLENGE_EXHAUSTED|OTP_ATTEMPTS_EXHAUSTED"}[30m])
+          ) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#verificationcodeattemptsexhausted"
+          summary: "Every allowed try at a one-time code was used up: {{ $labels.action }}"
+          description: >-
+            Someone who already had the password, or an open session, entered a wrong one-time
+            code until no tries were left. For ADMIN_MFA_CHALLENGE_EXHAUSTED that someone holds an
+            admin's password.
+
+      - alert: SignInCeilingReached
+        expr: sum(increase(finora_security_rate_limit_refused_total{scope="auth_global"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#signinceilingreached"
+          summary: "The sign-in limit shared by all callers is refusing requests"
+          description: >-
+            The ceiling across every client address has been refusing sign-in requests for five
+            minutes. Real customers are being turned away with 429 while it lasts.
+
+      - alert: RefreshTokenReuseDetected
+        expr: >-
+          (
+            sum(increase(finora_auth_refresh_reused_total[30m]))
+            + sum(increase(finora_auth_refresh_both_copies_used_total[30m]))
+          ) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#refreshtokenreusedetected"
+          summary: "A used refresh token was presented again and a customer was signed out everywhere"
+          description: >-
+            The backend treated a refresh token as stolen and ended every session of its owner.
+            One event can be a client fault; several, across accounts, is not.
+
+      - alert: WebhookSignatureFailures
+        # Any refusal, not a rate. A signing secret that no longer matches shows up as one refused
+        # event per payment, and payments here are a few a day: a threshold of several in ten
+        # minutes would stay silent for days while every subscription event was being dropped.
+        expr: sum by (provider) (increase(finora_security_webhook_signature_rejected_total[30m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#webhooksignaturefailures"
+          summary: "{{ $labels.provider }} webhooks are failing signature verification"
+          description: >-
+            A webhook from {{ $labels.provider }} was refused in the last thirty minutes because
+            its signature did not verify. Either someone is sending forged events or the signing
+            secret no longer matches, in which case real payment events are being dropped.
+
+      - alert: MalwareUploadDetected
+        expr: sum(increase(finora_security_upload_scan_total{outcome="infected"}[30m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#malwareuploaddetected"
+          summary: "An upload was refused as malware"
+          description: >-
+            The scanner named an uploaded file as malware and the upload was refused. The audit log
+            has an UPLOAD_MALWARE_REJECTED entry with the account and the signature.
+
+      - alert: MalwareScannerUnavailable
+        expr: sum(increase(finora_security_upload_scan_total{outcome="unavailable"}[10m])) > 0
+        # One upload is enough. Uploads are few, so waiting for several would wait for hours; the
+        # `for:` only drops a bad scrape.
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#malwarescannerunavailable"
+          summary: "Uploads cannot be scanned for malware"
+          description: >-
+            The malware scanner did not answer, after retries, for at least one upload in the last
+            ten minutes. Under the default policy that upload was refused, so customers cannot
+            import statements; under the allow policy it was stored unscanned.
+
+      - alert: AdminAccessChanged
+        expr: >-
+          sum by (action) (
+            increase(finora_security_audit_event_total{action=~"ROLE_.+|PERMISSION_.+|ADMIN_MFA_DISABLED|ADMIN_MFA_RECOVERY_CODE_USED|USER_CREATED_BY_ADMIN"}[30m])
+          ) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#adminaccesschanged"
+          summary: "Admin access event: {{ $labels.action }}"
+          description: >-
+            A role or a permission was changed, an admin's two-step sign-in was turned off or
+            passed with a recovery code, or an account was created from the admin side. This is
+            expected only when someone on the team did it on purpose; confirm with them.
+
+  # ---------------------------------------------------------------------------------- watchdog
+  #
+  # Always firing, by design. Alertmanager sends it to an outside heartbeat monitor once a minute
+  # (the `watchdog` receiver in alertmanager/alertmanager.yml), and that monitor raises the alarm
+  # when the heartbeat STOPS. Without it, a Prometheus or Alertmanager that has died looks exactly
+  # like a system with nothing to report. It is routed away from email; it must never be silenced.
+  - name: finora-watchdog
+    rules:
+
+      - alert: Watchdog
+        expr: vector(1)
+        for: 1m
+        labels:
+          severity: none
+        annotations:
+          runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#watchdog"
+          summary: "Heartbeat: the alerting pipeline is alive"
+          description: >-
+            This alert is meant to fire all the time. If the outside heartbeat monitor says it
+            stopped arriving, Prometheus or Alertmanager is down or cannot send.

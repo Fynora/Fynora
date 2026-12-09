@@ -40,6 +40,9 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
+    @Autowired
+    private io.micrometer.core.instrument.MeterRegistry meterRegistry;
+
     /**
      * The ObjectMapper mirrors what Spring Boot's own JacksonAutoConfiguration gives the managed
      * bean (JavaTimeModule registered, among other things) -- a bare `new ObjectMapper()` here
@@ -838,6 +841,50 @@ class RateLimitFilterIT extends AbstractIntegrationTest {
         assertThat(refused)
                 .as("six different IPs, ceiling of three: the last three must be refused by the shared limit")
                 .isEqualTo(3);
+    }
+
+    // Security finding FYN-03: a refusal that is not counted cannot raise an alert. The two scopes
+    // are counted apart because they mean different things: one address over its own allowance is
+    // ordinary, the shared sign-in ceiling being reached is an attack or an outage.
+    @Test
+    void aRefusalByTheSharedSignInCeilingIsCountedAsAuthGlobal_andNotAsPerClient() throws Exception {
+        RateLimitFilter filter = filterWithAuthGlobalCeiling(3);
+        FilterChain chain = mock(FilterChain.class);
+        double globalBefore = com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "auth_global");
+        double perClientBefore = com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "per_client");
+
+        for (int i = 0; i < 6; i++) {
+            filter.doFilterInternal(requestFor("/api/v1/auth/login", "198.51.100." + (110 + i), null),
+                    new MockHttpServletResponse(), chain);
+        }
+
+        assertThat(com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "auth_global") - globalBefore)
+                .as("six addresses, ceiling of three: three refusals, each counted once")
+                .isEqualTo(3.0);
+        assertThat(com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "per_client") - perClientBefore).isZero();
+    }
+
+    @Test
+    void aRefusalOfOneAddressOverItsOwnAllowanceIsCountedAsPerClient_andNotAsAuthGlobal() throws Exception {
+        RateLimitFilter filter = newFilter(false);
+        FilterChain chain = mock(FilterChain.class);
+        double globalBefore = com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "auth_global");
+        double perClientBefore = com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "per_client");
+
+        int refused = 0;
+        int allowed = 0;
+        for (int i = 0; i < 20; i++) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilterInternal(requestFor("/api/v1/import/jobs", "10.0.7.77", null), response, chain);
+            if (response.getStatus() == 429) refused++; else allowed++;
+        }
+
+        assertThat(refused).as("the test must actually trip the limit").isPositive();
+        assertThat(allowed).as("and must also let some requests through, which are not refusals").isPositive();
+        assertThat(com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "per_client") - perClientBefore)
+                .as("one count per 429, none for a request that was let through")
+                .isEqualTo((double) refused);
+        assertThat(com.finora.observability.SecurityCounterReader.rateLimitRefusals(meterRegistry, "auth_global") - globalBefore).isZero();
     }
 
     @Test

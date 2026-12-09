@@ -1,0 +1,537 @@
+# Unit tests for the security and watchdog rules in alerts.yml (security finding FYN-03).
+#
+# Run them with the same Prometheus version production uses:
+#
+#   docker run --rm -v "$PWD/ops/monitoring:/m" --entrypoint promtool prom/prometheus:v2.54.1 \
+#     test rules /m/alerts.test.yml
+#
+# Each rule has at least one case where it must fire and one where it must stay silent. The silent
+# cases matter as much as the firing ones: a rule that fires on an ordinary day gets muted, and a
+# muted rule is the same as no rule.
+#
+# Series are written the way the backend exports them: a counter that exists from startup at zero.
+# `0+0x20 1+0x60` reads "0 for 21 samples, then 1 for 61 samples", one sample per `interval`.
+
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+
+  # ------------------------------------------------------------------ Watchdog
+  - name: the watchdog fires all the time
+    interval: 1m
+    input_series:
+      - series: 'up{job="finora-backend"}'
+        values: '1+0x10'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: Watchdog
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels:
+              severity: none
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#watchdog"
+              summary: "Heartbeat: the alerting pipeline is alive"
+              description: "This alert is meant to fire all the time. If the outside heartbeat monitor says it stopped arriving, Prometheus or Alertmanager is down or cannot send."
+
+  # ------------------------------------------------------------------ MalwareUploadDetected
+  - name: one infected upload fires, and the alert clears once the window has passed
+    interval: 1m
+    input_series:
+      - series: 'finora_security_upload_scan_total{outcome="infected"}'
+        values: '0+0x20 1+0x90'
+      - series: 'finora_security_upload_scan_total{outcome="unavailable"}'
+        values: '0+0x111'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MalwareUploadDetected
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: MalwareUploadDetected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#malwareuploaddetected"
+              summary: "An upload was refused as malware"
+              description: "The scanner named an uploaded file as malware and the upload was refused. The audit log has an UPLOAD_MALWARE_REJECTED entry with the account and the signature."
+      - eval_time: 60m
+        alertname: MalwareUploadDetected
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: MalwareScannerUnavailable
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ MalwareScannerUnavailable
+  - name: a scanner that stays down fires after five minutes
+    interval: 1m
+    input_series:
+      - series: 'finora_security_upload_scan_total{outcome="unavailable"}'
+        values: '0+0x10 1+1x30'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: MalwareScannerUnavailable
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: MalwareScannerUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#malwarescannerunavailable"
+              summary: "Uploads cannot be scanned for malware"
+              description: "The malware scanner did not answer, after retries, for at least one upload in the last ten minutes. Under the default policy that upload was refused, so customers cannot import statements; under the allow policy it was stored unscanned."
+
+  - name: one upload the scanner could not take is enough, and the alert clears when the window has passed
+    interval: 1m
+    input_series:
+      - series: 'finora_security_upload_scan_total{outcome="unavailable"}'
+        values: '0+0x10 1+0x60'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: MalwareScannerUnavailable
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: MalwareScannerUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#malwarescannerunavailable"
+              summary: "Uploads cannot be scanned for malware"
+              description: "The malware scanner did not answer, after retries, for at least one upload in the last ten minutes. Under the default policy that upload was refused, so customers cannot import statements; under the allow policy it was stored unscanned."
+      - eval_time: 40m
+        alertname: MalwareScannerUnavailable
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ SignInCeilingReached
+  - name: the shared sign-in ceiling refusing for five minutes fires; one address over its own limit does not
+    interval: 1m
+    input_series:
+      - series: 'finora_security_rate_limit_refused_total{scope="auth_global"}'
+        values: '0+0x10 3+3x30'
+      - series: 'finora_security_rate_limit_refused_total{scope="per_client"}'
+        values: '0+50x41'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SignInCeilingReached
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: SignInCeilingReached
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: SignInCeilingReached
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#signinceilingreached"
+              summary: "The sign-in limit shared by all callers is refusing requests"
+              description: "The ceiling across every client address has been refusing sign-in requests for five minutes. Real customers are being turned away with 429 while it lasts."
+
+  - name: per-client refusals alone, however many, never fire the ceiling alert
+    interval: 1m
+    input_series:
+      - series: 'finora_security_rate_limit_refused_total{scope="auth_global"}'
+        values: '0+0x60'
+      - series: 'finora_security_rate_limit_refused_total{scope="per_client"}'
+        values: '0+500x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: SignInCeilingReached
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ RefreshTokenReuseDetected
+  - name: a reused refresh token fires, from either of the two counters
+    interval: 1m
+    input_series:
+      - series: 'finora_auth_refresh_reused_total'
+        values: '0+0x10 1+0x60'
+      - series: 'finora_auth_refresh_both_copies_used_total'
+        values: '0+0x71'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: RefreshTokenReuseDetected
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: RefreshTokenReuseDetected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#refreshtokenreusedetected"
+              summary: "A used refresh token was presented again and a customer was signed out everywhere"
+              description: "The backend treated a refresh token as stolen and ended every session of its owner. One event can be a client fault; several, across accounts, is not."
+      - eval_time: 55m
+        alertname: RefreshTokenReuseDetected
+        exp_alerts: []
+
+  - name: both copies of one replayed refresh being used fires the same alert
+    interval: 1m
+    input_series:
+      - series: 'finora_auth_refresh_reused_total'
+        values: '0+0x71'
+      - series: 'finora_auth_refresh_both_copies_used_total'
+        values: '0+0x10 1+0x60'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: RefreshTokenReuseDetected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#refreshtokenreusedetected"
+              summary: "A used refresh token was presented again and a customer was signed out everywhere"
+              description: "The backend treated a refresh token as stolen and ended every session of its owner. One event can be a client fault; several, across accounts, is not."
+
+  - name: no reuse, no alert
+    interval: 1m
+    input_series:
+      - series: 'finora_auth_refresh_reused_total'
+        values: '0+0x71'
+      - series: 'finora_auth_refresh_both_copies_used_total'
+        values: '0+0x71'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: RefreshTokenReuseDetected
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ WebhookSignatureFailures
+  - name: refused webhooks fire once for each provider that had any, and not for one that had none
+    interval: 1m
+    input_series:
+      - series: 'finora_security_webhook_signature_rejected_total{provider="razorpay"}'
+        values: '0+0x10 2+2x20'
+      - series: 'finora_security_webhook_signature_rejected_total{provider="revenuecat"}'
+        values: '0+0x31'
+      - series: 'finora_security_webhook_signature_rejected_total{provider="setu"}'
+        values: '0+0x10 1+0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WebhookSignatureFailures
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: WebhookSignatureFailures
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: razorpay
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#webhooksignaturefailures"
+              summary: "razorpay webhooks are failing signature verification"
+              description: "A webhook from razorpay was refused in the last thirty minutes because its signature did not verify. Either someone is sending forged events or the signing secret no longer matches, in which case real payment events are being dropped."
+          - exp_labels:
+              severity: warning
+              provider: setu
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#webhooksignaturefailures"
+              summary: "setu webhooks are failing signature verification"
+              description: "A webhook from setu was refused in the last thirty minutes because its signature did not verify. Either someone is sending forged events or the signing secret no longer matches, in which case real payment events are being dropped."
+
+  # The case the rule exists for: one payment event refused because the secret no longer matches.
+  - name: a single refused webhook fires, and the alert clears once the window has passed
+    interval: 1m
+    input_series:
+      - series: 'finora_security_webhook_signature_rejected_total{provider="razorpay"}'
+        values: '0+0x10 1+0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WebhookSignatureFailures
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: WebhookSignatureFailures
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: razorpay
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#webhooksignaturefailures"
+              summary: "razorpay webhooks are failing signature verification"
+              description: "A webhook from razorpay was refused in the last thirty minutes because its signature did not verify. Either someone is sending forged events or the signing secret no longer matches, in which case real payment events are being dropped."
+      - eval_time: 55m
+        alertname: WebhookSignatureFailures
+        exp_alerts: []
+
+  - name: no refused webhook, no alert
+    interval: 1m
+    input_series:
+      - series: 'finora_security_webhook_signature_rejected_total{provider="razorpay"}'
+        values: '0+0x60'
+      - series: 'finora_security_webhook_signature_rejected_total{provider="revenuecat"}'
+        values: '0+0x60'
+      - series: 'finora_security_webhook_signature_rejected_total{provider="setu"}'
+        values: '0+0x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: WebhookSignatureFailures
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ AdminAccessChanged
+  - name: a role assignment fires and names the action; an ordinary audit action does not
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ROLE_ASSIGNED"}'
+        values: '0+0x10 1+0x60'
+      - series: 'finora_security_audit_event_total{action="ROLE_PERMISSION_GRANTED"}'
+        values: '0+0x71'
+      - series: 'finora_security_audit_event_total{action="ADMIN_MFA_DISABLED"}'
+        values: '0+0x71'
+      - series: 'finora_security_audit_event_total{action="LOGIN_FAILED"}'
+        values: '0+1x71'
+      - series: 'finora_security_audit_event_total{action="PASSWORD_CHANGED"}'
+        values: '0+1x71'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AdminAccessChanged
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: AdminAccessChanged
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: ROLE_ASSIGNED
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#adminaccesschanged"
+              summary: "Admin access event: ROLE_ASSIGNED"
+              description: "A role or a permission was changed, an admin's two-step sign-in was turned off or passed with a recovery code, or an account was created from the admin side. This is expected only when someone on the team did it on purpose; confirm with them."
+      - eval_time: 55m
+        alertname: AdminAccessChanged
+        exp_alerts: []
+
+  - name: an admin turning off two-step sign-in fires
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ADMIN_MFA_DISABLED"}'
+        values: '0+0x10 1+0x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: AdminAccessChanged
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: ADMIN_MFA_DISABLED
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#adminaccesschanged"
+              summary: "Admin access event: ADMIN_MFA_DISABLED"
+              description: "A role or a permission was changed, an admin's two-step sign-in was turned off or passed with a recovery code, or an account was created from the admin side. This is expected only when someone on the team did it on purpose; confirm with them."
+
+  - name: a recovery code used, or an account created from the admin side, fires
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ADMIN_MFA_RECOVERY_CODE_USED"}'
+        values: '0+0x10 1+0x30'
+      - series: 'finora_security_audit_event_total{action="USER_CREATED_BY_ADMIN"}'
+        values: '0+0x10 1+0x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: AdminAccessChanged
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: ADMIN_MFA_RECOVERY_CODE_USED
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#adminaccesschanged"
+              summary: "Admin access event: ADMIN_MFA_RECOVERY_CODE_USED"
+              description: "A role or a permission was changed, an admin's two-step sign-in was turned off or passed with a recovery code, or an account was created from the admin side. This is expected only when someone on the team did it on purpose; confirm with them."
+          - exp_labels:
+              severity: warning
+              action: USER_CREATED_BY_ADMIN
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#adminaccesschanged"
+              summary: "Admin access event: USER_CREATED_BY_ADMIN"
+              description: "A role or a permission was changed, an admin's two-step sign-in was turned off or passed with a recovery code, or an account was created from the admin side. This is expected only when someone on the team did it on purpose; confirm with them."
+
+  # Things admins do every day must not fire it: turning two-step sign-in ON, reading a
+  # customer's data, and the installer account written at startup.
+  - name: routine admin events do not fire the admin access alert
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ADMIN_MFA_ENABLED"}'
+        values: '0+1x60'
+      - series: 'finora_security_audit_event_total{action="ADMIN_USER_DATA_VIEWED"}'
+        values: '0+5x60'
+      - series: 'finora_security_audit_event_total{action="ADMIN_USER_DATA_LISTED"}'
+        values: '0+5x60'
+      - series: 'finora_security_audit_event_total{action="ADMIN_MFA_CHALLENGE_EXHAUSTED"}'
+        values: '0+0x60'
+      - series: 'finora_security_audit_event_total{action="BOOTSTRAP_CREATED"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: AdminAccessChanged
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ VerificationCodeAttemptsExhausted
+  - name: an admin's two-step code guessed until no tries were left fires and names the action
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ADMIN_MFA_CHALLENGE_EXHAUSTED"}'
+        values: '0+0x10 1+0x60'
+      - series: 'finora_security_audit_event_total{action="OTP_ATTEMPTS_EXHAUSTED"}'
+        values: '0+0x71'
+      - series: 'finora_security_audit_event_total{action="INVALID_OTP"}'
+        values: '0+1x71'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: VerificationCodeAttemptsExhausted
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: VerificationCodeAttemptsExhausted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: ADMIN_MFA_CHALLENGE_EXHAUSTED
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#verificationcodeattemptsexhausted"
+              summary: "Every allowed try at a one-time code was used up: ADMIN_MFA_CHALLENGE_EXHAUSTED"
+              description: "Someone who already had the password, or an open session, entered a wrong one-time code until no tries were left. For ADMIN_MFA_CHALLENGE_EXHAUSTED that someone holds an admin's password."
+      - eval_time: 55m
+        alertname: VerificationCodeAttemptsExhausted
+        exp_alerts: []
+
+  - name: a customer's one-time code tries used up fires too; single wrong codes do not
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="OTP_ATTEMPTS_EXHAUSTED"}'
+        values: '0+0x10 1+0x60'
+      - series: 'finora_security_audit_event_total{action="INVALID_OTP"}'
+        values: '0+1x71'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: VerificationCodeAttemptsExhausted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              action: OTP_ATTEMPTS_EXHAUSTED
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#verificationcodeattemptsexhausted"
+              summary: "Every allowed try at a one-time code was used up: OTP_ATTEMPTS_EXHAUSTED"
+              description: "Someone who already had the password, or an open session, entered a wrong one-time code until no tries were left. For ADMIN_MFA_CHALLENGE_EXHAUSTED that someone holds an admin's password."
+
+  - name: wrong codes that never use up the tries stay silent
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ADMIN_MFA_CHALLENGE_EXHAUSTED"}'
+        values: '0+0x60'
+      - series: 'finora_security_audit_event_total{action="OTP_ATTEMPTS_EXHAUSTED"}'
+        values: '0+0x60'
+      - series: 'finora_security_audit_event_total{action="INVALID_OTP"}'
+        values: '0+3x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: VerificationCodeAttemptsExhausted
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ AccountLockoutsSurging
+  - name: eight accounts locked in a few minutes fires, and clears once the window has passed
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ACCOUNT_LOCKED"}'
+        values: '0+0x10 2 4 6 8+0x70'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AccountLockoutsSurging
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: AccountLockoutsSurging
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#accountlockoutssurging"
+              summary: "Several accounts were locked after repeated wrong passwords"
+              description: "More than five accounts were locked in thirty minutes. One lockout is a forgotten password; this many together is someone guessing passwords across accounts."
+      - eval_time: 60m
+        alertname: AccountLockoutsSurging
+        exp_alerts: []
+
+  - name: the odd forgotten password, a lockout every twenty minutes, stays silent
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="ACCOUNT_LOCKED"}'
+        values: '0+0.05x120'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: AccountLockoutsSurging
+        exp_alerts: []
+
+  # ------------------------------------------------------------------ SignInFailuresSurging
+  # A quiet service: two failed sign-ins an hour for a day, then 10 a minute.
+  - name: a sudden wave of failed sign-ins fires within a few minutes
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="LOGIN_FAILED"}'
+        values: '0+0.0333x1440 58+10x60'
+    alert_rule_test:
+      - eval_time: 1440m
+        alertname: SignInFailuresSurging
+        exp_alerts: []
+      - eval_time: 1441m
+        alertname: SignInFailuresSurging
+        exp_alerts: []
+      - eval_time: 1446m
+        alertname: SignInFailuresSurging
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#signinfailuressurging"
+              summary: "Failed sign-ins are far above the last day's normal"
+              description: "More than 20 failed sign-ins in ten minutes, and more than five times the last day's average. Password guessing against many accounts looks like this; so does a broken client release."
+
+  # A guessing run that is over in two minutes: 100 failures, then nothing. With a `for:` as long
+  # as the window this never fired, because the failures had to keep arriving for ten minutes.
+  - name: a short burst that stops after two minutes still fires, then clears
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="LOGIN_FAILED"}'
+        values: '0+0.0333x1440 98 148+0x60'
+    alert_rule_test:
+      - eval_time: 1440m
+        alertname: SignInFailuresSurging
+        exp_alerts: []
+      # The burst is already in the window here; the alert is still waiting out its `for:`.
+      - eval_time: 1442m
+        alertname: SignInFailuresSurging
+        exp_alerts: []
+      - eval_time: 1445m
+        alertname: SignInFailuresSurging
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              runbook_url: "https://github.com/Fynora/finora/blob/main/docs/engineering/observability.md#signinfailuressurging"
+              summary: "Failed sign-ins are far above the last day's normal"
+              description: "More than 20 failed sign-ins in ten minutes, and more than five times the last day's average. Password guessing against many accounts looks like this; so does a broken client release."
+      - eval_time: 1470m
+        alertname: SignInFailuresSurging
+        exp_alerts: []
+
+  # A busy service: a steady 5 failed sign-ins a minute all day. 50 in ten minutes is above the
+  # floor of 20 but is exactly the day's average, so the relative half keeps the rule silent.
+  - name: a steady high rate that is the day's normal stays silent
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="LOGIN_FAILED"}'
+        values: '0+5x1500'
+    alert_rule_test:
+      - eval_time: 1480m
+        alertname: SignInFailuresSurging
+        exp_alerts: []
+
+  # A quiet service where failures jump tenfold, from 1 to 10 in ten minutes: far above the
+  # average, but under the floor of 20, so the absolute half keeps the rule silent.
+  - name: a tenfold jump that is still a handful stays silent
+    interval: 1m
+    input_series:
+      - series: 'finora_security_audit_event_total{action="LOGIN_FAILED"}'
+        values: '0+0.1x1440 144+1x60'
+    alert_rule_test:
+      - eval_time: 1480m
+        alertname: SignInFailuresSurging
+        exp_alerts: []

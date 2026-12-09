@@ -327,6 +327,7 @@ public class RefreshTokenService {
                         "This device was signed out. Please sign in again.");
             }
             revokeAllForUser(rt.getUserId());
+            authMetrics.refreshReused();
             throw new ApiException(ErrorCode.AUTH_SESSION_REVOKED,
                     "This refresh token has already been used. All sessions have been signed out as a precaution.");
         }

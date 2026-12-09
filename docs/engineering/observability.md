@@ -649,6 +649,265 @@ Nothing needs restoring by hand; a user who never reopens the app stays without 
 
 ---
 
+### SignInFailuresSurging
+
+**What happened.** More than 20 sign-ins failed in ten minutes, and that is more than five times the
+last day's ten-minute average. It fires two minutes after both became true, so a guessing run that
+has already stopped still alerts.
+
+**Severity: warning.** Two very different things look like this. Someone trying passwords against
+many accounts, or one account from many addresses. Or a client release that sends a bad request and
+retries it.
+
+**Check first.** Whether the failures belong to a few accounts or to many. The admin audit log,
+filtered to `LOGIN_FAILED`, shows the account on each entry (entries for an email that matches no
+account have none). Many accounts from few addresses is guessing. A spread that began at the time of
+a web or app release is the release.
+
+**Metrics.** `finora_security_audit_event_total{action="LOGIN_FAILED"}`, beside
+`finora_auth_login_success_total`: guessing raises failures while successes stay flat, a broken
+client lowers successes. `{action="ACCOUNT_LOCKED"}` shows whether lockouts are following.
+`finora_security_rate_limit_refused_total` shows whether the limits are already refusing.
+
+**Logs.** Audit rows with action `LOGIN_FAILED`; their metadata carries the reason
+(`bad_credentials`, `unknown_identifier` or `locked`).
+
+**Recovery.** Guessing: the per-address limits, the shared ceiling and account lockout are already
+working against it. If it continues, block the source at Cloudflare. If any targeted account then
+shows a successful sign-in from the same source, treat that account as taken over: end its sessions
+and contact the owner. A broken client: roll the release back.
+
+---
+
+### AccountLockoutsSurging
+
+**What happened.** More than five accounts were locked in thirty minutes, each after repeated wrong
+passwords.
+
+**Severity: warning.** One lockout is a customer who forgot a password. Several together is someone
+trying a few passwords against each of many accounts, slowly enough to stay under
+`SignInFailuresSurging`.
+
+**Check first.** The admin audit log, filtered to `ACCOUNT_LOCKED`: which accounts, and whether the
+`LOGIN_FAILED` entries before each lockout came close together in time.
+
+**Metrics.** `finora_security_audit_event_total{action="ACCOUNT_LOCKED"}`, beside
+`{action="LOGIN_FAILED"}`.
+
+**Logs.** Audit rows with action `ACCOUNT_LOCKED`; their metadata carries the number of failed
+attempts.
+
+**Recovery.** The lock is the defence and it has already worked. If the pattern continues, block the
+source at Cloudflare. A locked customer who writes in is unlocked from the admin console. If any of
+the locked accounts shows a successful sign-in shortly before the lock from an unfamiliar place,
+treat it as taken over: end its sessions and contact the owner.
+
+---
+
+### VerificationCodeAttemptsExhausted
+
+**What happened.** Someone entered a wrong one-time code until no tries were left. The `action` label
+says where: `ADMIN_MFA_CHALLENGE_EXHAUSTED` is an admin's two-step sign-in, `OTP_ATTEMPTS_EXHAUSTED`
+is the code a signed-in customer is sent to confirm a password change.
+
+**Severity: warning.** Both happen only after the first barrier is already passed. For the admin
+case the person had the admin's correct password. For the customer case the person had an open
+session on the account. Guessing the code is what someone does when they have stolen that much and
+not the phone.
+
+**Check first.** Whose account, from the admin audit log filtered to the action, and ask that person
+whether it was them. An admin who mistyped an authenticator code five times will say so.
+
+**Metrics.** `finora_security_audit_event_total` for the two actions. `{action="INVALID_OTP"}` counts
+each single wrong code and does not alert.
+
+**Logs.** Audit rows with the action; the customer one carries the number of attempts.
+
+**Recovery.** If it was the owner, nothing. If it was not: for an admin, change the password at
+once, end the sessions, and read the audit log for that admin since the password could have leaked.
+For a customer, end the account's sessions and contact the owner.
+
+---
+
+### SignInCeilingReached
+
+**What happened.** The limit shared by every caller of the sign-in endpoints has been refusing
+requests for five minutes.
+
+**Severity: critical.** While it refuses, real customers get a 429 on sign-in. The ceiling exists to
+protect the server from the cost of password hashing under a distributed attack, so it tripping means
+either that attack is happening or legitimate traffic has outgrown the setting.
+
+**Check first.** `SignInFailuresSurging`. Firing together with it, this is an attack arriving from
+many addresses. Firing alone, with successes high and failures normal, the ceiling is too low for
+real traffic.
+
+**Metrics.** `finora_security_rate_limit_refused_total` by `scope`. `auth_global` is this ceiling;
+`per_client` is one address over its own allowance, which is routine and does not alert.
+
+**Logs.** None per refusal: the filter answers 429 before the request reaches a controller. Railway's
+HTTP log shows the 429s and their paths.
+
+**Recovery.** An attack: block the sources at Cloudflare; the ceiling refills on its own once the
+volume drops. Outgrown: raise the ceiling in `RateLimitFilter`'s settings and redeploy, but only
+after confirming the traffic is real.
+
+---
+
+### RefreshTokenReuseDetected
+
+**What happened.** A refresh token that had already been used was presented again, outside the short
+window that allows for a retry, or both tokens issued for one replayed refresh were used. The backend
+read it as theft and ended every session of that customer.
+
+**Severity: warning.** One event can be a client fault, such as an app restored from a backup that
+still holds an old token. Several in a short time, across different accounts, means tokens are
+leaking from somewhere: a compromised device class, a proxy, or a client bug that keeps two copies.
+
+**Check first.** How many, and whether they share anything. Railway logs name the user and session
+for the both-copies case. A burst that began with an app or web release points at that release.
+
+**Metrics.** `finora_auth_refresh_reused_total` (reuse outside the window) and
+`finora_auth_refresh_both_copies_used_total` (both copies used inside it).
+`finora_auth_refresh_replayed_within_grace_total` is the harmless retry and does not alert.
+
+**Logs.** `Refresh token copies from one replayed refresh were both used: user ... session ...` from
+`RefreshTokenService`. Reuse outside the window writes no log line of its own; the customer sees
+"This refresh token has already been used".
+
+**Recovery.** The response has already happened: every session of the account is over and the owner
+must sign in again. For a single event, nothing more. For a pattern, find what the accounts share
+before anything else, and if a release caused it, roll it back.
+
+---
+
+### WebhookSignatureFailures
+
+**What happened.** At least one webhook from a provider was refused in the last thirty minutes
+because its signature did not verify. The `provider` label says which: `razorpay`, `revenuecat` or
+`setu`. The rule fires on a single refusal on purpose: payment events are few, and a signing secret
+that no longer matches shows as one refusal per payment.
+
+**Severity: warning.** Either someone is sending forged events to a public endpoint, which the check
+is correctly refusing, or the signing secret on our side no longer matches the provider's. The
+second case is the urgent one: genuine payment events are being refused, so subscriptions are not
+being activated, renewed or cancelled.
+
+**Check first.** Whether genuine events are still being accepted. In the provider's dashboard, look
+at recent webhook deliveries: failures answered `400` there mean the secret is wrong. If the
+provider shows only successful deliveries, the refused requests came from someone else.
+
+**Metrics.** `finora_security_webhook_signature_rejected_total` by `provider`. A request with no
+signature header at all is refused earlier, as a malformed request, and is not counted here.
+
+**Logs.** The controllers log nothing for a bad signature, so that a flood of forged requests cannot
+fill the log. Railway's HTTP log shows `400` on `/api/v1/webhooks/<provider>`.
+
+**Recovery.** Wrong secret: set the provider's current signing secret in the backend's variables and
+redeploy, then have the provider send the failed events again (an event already processed is
+recognised by its id and ignored, so sending them again is safe). Forged requests: nothing to
+recover, the check held. If the volume is a nuisance, block the source at Cloudflare.
+
+---
+
+### MalwareUploadDetected
+
+**What happened.** The malware scanner named an uploaded file as malware and the upload was refused.
+
+**Severity: warning.** The control worked: the file was not stored and not parsed. What needs a
+person is the account. A customer whose own machine is infected may upload an infected file without
+knowing; an account uploading several is probing.
+
+**Check first.** The audit log entry `UPLOAD_MALWARE_REJECTED`. It has the account, the file name,
+its size, where it was uploaded (statement import, support attachment) and the signature the scanner
+reported.
+
+**Metrics.** `finora_security_upload_scan_total{outcome="infected"}`.
+
+**Logs.** `Upload ... rejected by ...` from `UploadScanGate`, at warning level, with the same
+details as the audit entry.
+
+**Recovery.** None for the file. One detection on a long-standing account: consider telling the
+customer their file was flagged. Repeated detections from one account, or from a new one: suspend it
+from the admin console while you look.
+
+---
+
+### MalwareScannerUnavailable
+
+**What happened.** The malware scanner did not answer, even after the retries, for at least one
+upload in the last ten minutes. One upload is enough to fire it: uploads are few, and each one
+refused is a customer who could not import a statement.
+
+**Severity: critical.** Under the default setting (`app.malware-scan.on-unavailable=reject`) every
+such upload is refused, so customers cannot import statements or attach files. Under `allow` the
+uploads are stored without having been scanned, which is worse and quieter.
+
+**Check first.** The scanner service on Railway (`clamav`). It sleeps when idle and wakes on a
+connection; the upload path waits for that. A scanner that is crashed, out of memory or still
+loading its signature database after a restart does not wake in time.
+
+**Metrics.** `finora_security_upload_scan_total{outcome="unavailable"}`. It counts once per upload,
+after the retries, not once per attempt.
+
+**Logs.** `Malware scanner unavailable (...) after N attempt(s) over M ms` from `UploadScanGate`:
+at error level when the upload was refused, at warning level when it was let through unscanned.
+
+**Recovery.** Restart the scanner service and wait for it to finish loading. Uploads work again as
+soon as it answers; nothing is queued, customers simply retry. If uploads were let through unscanned
+while it was down, list them from the logs and decide whether to rescan the stored files.
+
+---
+
+### AdminAccessChanged
+
+**What happened.** A role or permission was created, changed, assigned or removed, an admin's
+two-step sign-in was turned off or passed with a recovery code instead of the authenticator, or an
+account was created from the admin side. The `action` label says which.
+
+**Severity: warning.** These are rare and deliberate. The alert exists so that a change nobody on the
+team made is noticed the same day, because granting oneself a role is the first thing someone does
+with a stolen admin session.
+
+**Check first.** Ask who did it. If someone on the team did, that is the end of it.
+
+**Metrics.** `finora_security_audit_event_total` for the actions `ROLE_*`, `PERMISSION_*`,
+`ADMIN_MFA_DISABLED`, `ADMIN_MFA_RECOVERY_CODE_USED` and `USER_CREATED_BY_ADMIN`. Turning two-step
+sign-in on (`ADMIN_MFA_ENABLED`) and an admin reading a customer's data (`ADMIN_USER_DATA_VIEWED`,
+`ADMIN_USER_DATA_LISTED`) are counted and do not alert.
+
+**Logs.** The admin audit log, filtered to the action. Each entry names the admin who acted and the
+admin or role it was done to.
+
+**Recovery.** If nobody on the team did it: end that admin's sessions, reset the password and
+two-step sign-in, undo the change, and read the audit log for everything else that admin did since
+the session began. Then follow `docs/operations/runbooks/personal-data-breach.md`.
+
+---
+
+### Watchdog
+
+**What happened.** Nothing, when it is firing: this alert fires all the time on purpose. What needs
+attention is the outside heartbeat monitor reporting that it has STOPPED arriving.
+
+**Severity: none** for the alert itself. A missed heartbeat is **critical**: it means no other alert
+in this file can reach anyone.
+
+**Check first.** Which of the two is down. On Railway, look at the Prometheus service and the
+`Alertmanager` service. Prometheus down: nothing is evaluating rules. Alertmanager down or failing to
+send: rules fire and go nowhere.
+
+**Metrics.** None reachable, which is the point. Use Railway's service status and logs.
+
+**Logs.** Prometheus: `Error sending alert`. Alertmanager: `Notify ... failed`, and at start, either
+nothing or `ALERT_WATCHDOG_URL is not set`, which means the heartbeat was never being sent.
+
+**Recovery.** Restart whichever service is down. The heartbeat resumes within two minutes of both
+being up. If the heartbeat monitor was never registered, register one and set `ALERT_WATCHDOG_URL`
+on the Alertmanager service (`ops/monitoring/README.md`, "Alertmanager").
+
+---
+
 ### Nothing is arriving at all
 
 Not an alert — the absence of one.
@@ -667,6 +926,10 @@ identical.
   `ManagementPortSeparationGuard` refuses to boot if the separation is lost. The credential option
   was never viable in practice — the only tokens this system issues expire in fifteen minutes and
   belong to real users.
+- **Update, 2026-12-09.** The next bullet is out of date in one respect: Prometheus, Grafana and
+  Alertmanager are deployed as Railway services (each listed with a successful deployment on
+  2026-12-09, and Prometheus' log shows it compacting stored data). Whether its scrape target is
+  up, and whether an alert email actually arrives, has not been checked from this repository.
 - **No production Prometheus or Grafana yet.** This is now the whole of the gap: the endpoint is
   scrapeable, but nothing is scraping it in production, so counters still reset on every deploy and
   no baseline accumulates. Deploying both as Railway services on the project's private network is
@@ -1050,3 +1313,51 @@ Every `@Scheduled` method's runs are recorded (`com.finora.observability.jobs`, 
   run whose only failed steps are "no fix" or "the guard refused the public PR" counts as OK. GitHub
   traffic metrics is Off until it has a token. If the token stops working, the "GitHub checks reader"
   row turns Partly failed. Design: `docs/superpowers/specs/2026-11-14-background-jobs-github-design.md`.
+
+## 17. Security metrics and alerts
+
+Added for security finding FYN-03 (audit of 2026-12-09): until then no rule in
+`ops/monitoring/alerts.yml` was a security rule, because the events were written to the audit log
+or the application log and nowhere Prometheus could read.
+
+`SecurityMetrics` (`com.finora.observability`) holds four counters. Two more for refresh-token
+theft live in `AuthMetrics` (§12), which `RefreshTokenService` already had injected.
+
+| Metric | Tag | Counted when |
+|---|---|---|
+| `finora.security.audit_event` | `action` | `AuditService.record` writes an entry whose action is in `SecurityMetrics.COUNTED_AUDIT_ACTIONS`: failed sign-ins, lockouts and wrong one-time codes; password, email, phone and session changes and an account handed to another owner; data export and account deletion requests; an admin reading a customer's data; and every change to roles, permissions, admin two-step sign-in and accounts created from the admin side. Any other action is not counted. `SecurityMetricsTest` fails if a listed action is one no code writes. |
+| `finora.security.rate_limit_refused` | `scope` | `RateLimitFilter` answers 429. `per_client`: one address over its own allowance. `auth_global`: the ceiling shared by all callers of the sign-in endpoints. |
+| `finora.security.webhook_signature_rejected` | `provider` | A Razorpay, RevenueCat or Setu webhook's signature does not verify. A request with no signature header is refused earlier and is not counted. |
+| `finora.security.upload_scan` | `outcome` | An upload scan ends `infected`, or `unavailable` after its retries (once per upload, whether the upload is then refused or let through). A clean scan is not counted. |
+| `finora.auth.refresh_reused` | none | A used refresh token is presented again outside the grace window and every session of its owner is ended. |
+| `finora.auth.refresh_both_copies_used` | none | See §12. |
+
+**Every one of these series exists from startup, at zero.** `SecurityMetrics`' constructor and
+`AuthMetrics`' constructor create them. An alert on "any event" reads `increase()`, and `increase()`
+over a series that first appears already holding 1 reports nothing, so without this the first event
+after every restart would be missed.
+
+**Tags are closed lists.** Each tag value comes from a fixed list in `SecurityMetrics` and from
+nowhere else: no user id, address, path or file name, nothing a caller of the API can choose.
+`SecurityMetricsTest` passes it everything a caller could and asserts the number of series does not
+change.
+
+**Static methods, on Micrometer's global registry.** Unlike the rest of the package, `SecurityMetrics`
+is called statically, because its callers are constructed by hand in many unit tests. That works only
+because Spring Boot adds the application's registry to the global one
+(`management.metrics.use-global-registry`, on by default; do not turn it off).
+`SecurityMetricsExportIT` proves a call made this way reaches the real scrape.
+
+**The audit counter counts the write, not the commit.** An entry written inside a transaction that
+later rolls back is still counted. That is deliberate: the event happened.
+
+**Alerts.** Nine rules in the `finora-security` group and one `Watchdog`, each with a runbook
+section in §9. `ops/monitoring/alerts.test.yml` tests every one of them, firing and silent, with
+`promtool test rules`; CI runs it.
+
+**Not built yet** (from the audit's list): alerts on session-revocation spikes, on data export and
+account deletion volume, on how much customer data an admin reads, and on one user being refused
+other users' data. The first three have their counters here already (`OTHER_SESSIONS_REVOKED`,
+`DATA_EXPORT_REQUESTED`, `ACCOUNT_DELETION_REQUESTED`, `ADMIN_USER_DATA_VIEWED`,
+`ADMIN_USER_DATA_LISTED`) and need a baseline before a threshold means anything; the last needs a
+counter in the ownership checks.

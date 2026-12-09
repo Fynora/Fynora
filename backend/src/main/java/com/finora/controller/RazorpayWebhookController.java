@@ -1,6 +1,7 @@
 package com.finora.controller;
 
 import com.finora.integrations.razorpay.RazorpayProperties;
+import com.finora.observability.SecurityMetrics;
 import com.finora.service.RazorpayWebhookDispatcher;
 import com.finora.service.WebhookEventService;
 import com.finora.util.LogSanitizer;
@@ -80,9 +81,11 @@ public class RazorpayWebhookController {
         try {
             valid = Utils.verifyWebhookSignature(rawBody, signature, properties.getWebhookSecret());
         } catch (RazorpayException e) {
+            SecurityMetrics.webhookSignatureRejected(SecurityMetrics.WebhookProvider.RAZORPAY);
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
         if (!valid) {
+            SecurityMetrics.webhookSignatureRejected(SecurityMetrics.WebhookProvider.RAZORPAY);
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
 
