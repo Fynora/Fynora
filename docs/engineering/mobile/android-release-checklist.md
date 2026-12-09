@@ -69,15 +69,16 @@ unchanged or lower `versionCode`.
 ## 6. Screen capture protection is on, and no photo or video read permissions (live release)
 
 Screenshots and screen recording are blocked on the balance and statement screens (SEC-17). The
-flag was set to `true` for a while so the product could be filmed; before the live release, and
-before any OTA update that ships to real users, check it is back to blocking:
+flag was set to `true` for a while so the product could be filmed; before the live release, check
+it is back to blocking (over-the-air updates are switched off since security finding FYN-01, so
+every change reaches phones through a build like this one):
 
 ```bash
 grep -n "ALLOW_SCREEN_CAPTURE =" mobile/src/lib/screenCapture.ts
 ```
 
 It must print `= false`. If it prints `= true`, set it to `false` in a PR first: it is one line, and
-every protected screen follows it. This applies to iOS builds and OTA updates as well as Android.
+every protected screen follows it. This applies to iOS builds as well as Android.
 
 Google Play also refuses to send a production release whose bundle declares `READ_MEDIA_IMAGES` or
 `READ_MEDIA_VIDEO` ("Use alternative system pickers for photos / videos"). `expo-screen-capture`
