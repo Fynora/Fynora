@@ -36,6 +36,7 @@ class PhoneChangeServiceTest {
     private RefreshTokenService refreshTokenService;
     private GoogleReauthVerifier googleReauthVerifier;
     private AccountRequestThrottle accountRequestThrottle;
+    private ContactChangeNotifier contactChangeNotifier;
     private PhoneChangeService service;
     private final UUID userId = UUID.randomUUID();
     private final UUID thisDevicesSession = UUID.randomUUID();
@@ -49,6 +50,7 @@ class PhoneChangeServiceTest {
         refreshTokenService = mock(RefreshTokenService.class);
         googleReauthVerifier = mock(GoogleReauthVerifier.class);
         accountRequestThrottle = mock(AccountRequestThrottle.class);
+        contactChangeNotifier = mock(ContactChangeNotifier.class);
         // This device signed in a minute ago: recent enough for an account with no verified
         // number to set one. Tests of an old sign-in override this.
         when(refreshTokenService.sessionStartedAt(userId, thisDevicesSession))
@@ -69,7 +71,8 @@ class PhoneChangeServiceTest {
         when(userRepository.findByIdForUpdate(userId)).thenAnswer(inv -> Optional.of(existingUser()));
 
         service = new PhoneChangeService(userRepository, sessionRepository, phoneVerificationProvider,
-                auditService, refreshTokenService, googleReauthVerifier, accountRequestThrottle);
+                auditService, refreshTokenService, googleReauthVerifier, accountRequestThrottle,
+                contactChangeNotifier);
         ReflectionTestUtils.setField(service, "sessionTtlMinutes", 15L);
         ReflectionTestUtils.setField(service, "recentSignInMinutes", 30L);
     }
@@ -77,6 +80,7 @@ class PhoneChangeServiceTest {
     private User existingUser() {
         User u = new User();
         ReflectionTestUtils.setField(u, "id", userId);
+        u.setEmail("jane@example.com");
         u.setPhoneNumber("+919888888888");
         u.setPhoneVerified(false);
         return u;
@@ -342,6 +346,27 @@ class PhoneChangeServiceTest {
         assertThat(session.getCompletedAt()).isNotNull();
         assertThat(response.phoneNumber()).isEqualTo("+919999999999");
         verify(auditService).record(eq(userId), eq("PHONE_NUMBER_CHANGED"), eq("User"), eq(userId), any());
+        // FYN-20. The number being replaced here was never confirmed, and the notifier is told so:
+        // it is what decides that an unconfirmed number gets no text.
+        verify(contactChangeNotifier).phoneChanged(eq(userId), eq("jane@example.com"), eq("+919888888888"),
+                eq(false), eq("+919999999999"), any(Instant.class));
+        verifyNoMoreInteractions(contactChangeNotifier);
+    }
+
+    /** FYN-20. An account with no number yet (a new Google or Apple account) adds its first one. */
+    @Test
+    void complete_addingAFirstNumber_tellsTheAccountsEmailThereWasNoneBefore() {
+        PhoneChangeSession session = sessionWith(PhoneChangeSession.Status.OTP_VERIFIED, Instant.now().plusSeconds(600));
+        session.setCurrentPhoneNumber("");  // what start() stores when the account has no number yet
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        User user = existingUser();
+        user.setPhoneNumber(null);
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
+
+        verify(contactChangeNotifier).phoneChanged(eq(userId), eq("jane@example.com"), isNull(),
+                eq(false), eq("+919999999999"), any(Instant.class));
     }
 
     /**
@@ -404,6 +429,8 @@ class PhoneChangeServiceTest {
         verify(userRepository, never()).findById(any());
         verify(userRepository, never()).save(any());
         verify(auditService, never()).record(any(), eq("PHONE_NUMBER_CHANGED"), any(), any(), any());
+        // A retry must not tell the old number or the email address a second time.
+        verifyNoInteractions(contactChangeNotifier);
     }
 
     @Test
@@ -420,6 +447,7 @@ class PhoneChangeServiceTest {
 
         assertThat(user.getPhoneNumber()).isEqualTo("+919888888888");
         verify(userRepository, never()).save(any());
+        verifyNoInteractions(contactChangeNotifier);
     }
 
     @Test
@@ -784,6 +812,7 @@ class PhoneChangeServiceTest {
         verify(userRepository, never()).save(any(User.class));
         verify(refreshTokenService, never()).revokeAllOtherSessionsForUser(any(), any());
         verify(refreshTokenService, never()).revokeAllForUser(any());
+        verifyNoInteractions(contactChangeNotifier);
     }
 
     @Test
@@ -878,5 +907,8 @@ class PhoneChangeServiceTest {
         verify(refreshTokenService).revokeAllOtherSessionsForUser(userId, thisDevicesSession);
         verify(auditService).record(eq(userId), eq("PHONE_NUMBER_CHANGED"), eq("User"), eq(userId),
                 eq(java.util.Map.of("method", "firebase", "reauthMethod", "PASSWORD")));
+        // FYN-20. A confirmed number is being replaced, so it is passed on as confirmed.
+        verify(contactChangeNotifier).phoneChanged(eq(userId), any(), eq(VERIFIED_NUMBER), eq(true),
+                eq(NEW_NUMBER), any(Instant.class));
     }
 }

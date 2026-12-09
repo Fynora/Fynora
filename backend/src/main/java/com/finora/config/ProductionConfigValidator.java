@@ -387,13 +387,14 @@ public class ProductionConfigValidator implements SmartInitializingSingleton {
 
         // Unlike RESEND_API_KEY/GOOGLE_APPLICATION_CREDENTIALS above, TWO_FACTOR_API_KEY is
         // deliberately NOT a hard boot-time requirement -- see SmsProperties' own doc comment for
-        // why (transaction alert SMS is a best-effort notification, not a security control; a
-        // missing key just means TwoFactorSmsProvider's NoOp fallback logs instead of sending).
+        // why (its two texts, the transaction alert and the notice to a replaced phone number, are
+        // best-effort notifications and the second is always also sent by email; a missing key
+        // just means TwoFactorSmsProvider's NoOp fallback logs instead of sending).
         // Still surfaced as a startup warning, not silence, so an operator who meant to configure
         // it notices immediately rather than discovering it the first time a user asks "why didn't
         // I get an SMS for that transaction."
         if (!smsProvider.isConfigured()) {
-            log.warn("TWO_FACTOR_API_KEY is unset -- transaction alert SMS will be logged only, never actually sent.");
+            log.warn("TWO_FACTOR_API_KEY is unset -- transaction alert SMS, and the SMS to a phone number that was replaced on an account, will be logged only, never actually sent.");
         }
 
         // Same soft-warning treatment as TWO_FACTOR_API_KEY above, for the same reason: correctness

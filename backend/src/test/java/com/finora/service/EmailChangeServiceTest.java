@@ -43,6 +43,7 @@ class EmailChangeServiceTest {
     private RefreshTokenService refreshTokenService;
     private AuditService auditService;
     private EmailProvider emailProvider;
+    private ContactChangeNotifier contactChangeNotifier;
     private EmailChangeService service;
     private final UUID userId = UUID.randomUUID();
     private final UUID thisDevicesSession = UUID.randomUUID();
@@ -57,6 +58,7 @@ class EmailChangeServiceTest {
         refreshTokenService = mock(RefreshTokenService.class);
         auditService = mock(AuditService.class);
         emailProvider = mock(EmailProvider.class);
+        contactChangeNotifier = mock(ContactChangeNotifier.class);
         when(emailProvider.isConfigured()).thenReturn(true);
         when(emailProvider.sendEmailChangeVerificationEmail(any(), any()))
                 .thenReturn(EmailResult.success(ProviderType.RESEND, "test-message-id"));
@@ -75,7 +77,7 @@ class EmailChangeServiceTest {
 
         service = new EmailChangeService(userRepository, sessionRepository,
                 new GoogleReauthVerifier(passwordEncoder, googleIdTokenVerifierService, appleIdTokenVerifierService),
-                refreshTokenService, auditService, emailProvider, emailProperties);
+                refreshTokenService, auditService, emailProvider, emailProperties, contactChangeNotifier);
         // AfterCommit.run executes immediately when no Spring transaction synchronization is
         // active -- true for every test here, which calls the service directly with no real
         // @Transactional in play. See AfterCommit's own doc comment.
@@ -335,6 +337,33 @@ class EmailChangeServiceTest {
         verify(auditService).record(eq(userId), eq("EMAIL_CHANGED"), eq("User"), eq(userId), any());
     }
 
+    /** FYN-20. The confirmation link went to the new address, so the old one is told here. */
+    @Test
+    void complete_tellsTheAddressTheAccountMovedAwayFrom() {
+        EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+
+        service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
+
+        verify(contactChangeNotifier).emailChanged(eq(userId), eq("jane@example.com"), any(Instant.class));
+        verifyNoMoreInteractions(contactChangeNotifier);
+    }
+
+    /** The session remembers the address from when it was started. If the account has moved since,
+     *  the notice belongs at the address actually being replaced. */
+    @Test
+    void complete_tellsTheAddressOnTheAccount_notTheOneTheSessionRemembers() {
+        EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
+        session.setCurrentEmail("older@example.com");
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+
+        service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
+
+        verify(contactChangeNotifier).emailChanged(eq(userId), eq("jane@example.com"), any(Instant.class));
+    }
+
     /** Phase 3.5 lesson applied from day one here, unlike PhoneChangeService which needed a
      *  follow-up fix: unconditional, current device spared. See EmailChangeService.complete's
      *  own doc comment for why unconditional is the right default absent a frontend toggle. */
@@ -359,6 +388,7 @@ class EmailChangeServiceTest {
                 .hasMessageContaining("Confirm the link");
 
         verify(userRepository, never()).save(any());
+        verifyNoInteractions(contactChangeNotifier);
     }
 
     /** Idempotency, not replay rejection: a session already COMPLETED (the frontend retried after
@@ -377,6 +407,8 @@ class EmailChangeServiceTest {
         verify(userRepository, never()).save(any());
         verify(refreshTokenService, never()).revokeAllOtherSessionsForUser(any(), any());
         verify(auditService, never()).record(any(), eq("EMAIL_CHANGED"), any(), any(), any());
+        // A retry must not tell the old address a second time.
+        verifyNoInteractions(contactChangeNotifier);
     }
 
     @Test
@@ -393,5 +425,6 @@ class EmailChangeServiceTest {
 
         assertThat(user.getEmail()).isEqualTo("jane@example.com");
         verify(userRepository, never()).save(any());
+        verifyNoInteractions(contactChangeNotifier);
     }
 }

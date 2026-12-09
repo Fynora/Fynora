@@ -72,6 +72,20 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
+    public EmailResult sendEmailAddressChangedEmail(String toOldEmail, java.time.Instant changedAt) {
+        log.info("No email provider configured — would have sent an email-address-changed notice to {}", LogSanitizer.sanitize(toOldEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
+    public EmailResult sendPhoneNumberChangedEmail(String toEmail, String newPhoneNumber, boolean replaced,
+                                                   boolean bySupport, java.time.Instant changedAt, String device, String ip) {
+        // The number is left out: this line is about whether a notice went, not where the account moved.
+        log.info("No email provider configured — would have sent a phone-number-changed notice to {}", LogSanitizer.sanitize(toEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
     public EmailResult sendAccountDeactivatedEmail(String toEmail, java.time.Instant deactivatedAt, String device, String ip) {
         log.info("No email provider configured — would have sent an account-deactivated notification to {}", LogSanitizer.sanitize(toEmail));
         return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
