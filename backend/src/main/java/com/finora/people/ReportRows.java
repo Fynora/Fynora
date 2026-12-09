@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,6 +34,15 @@ public class ReportRows {
         this.transactionGraphService = transactionGraphService;
         this.peopleLedgerService = peopleLedgerService;
         this.reportableDates = reportableDates;
+    }
+
+    /** Whose payment each chosen one is (Part 5), to name it in "With people"; setter-injected so the
+     *  tests that build this by hand need no change. Unset names every payment by its bank line. */
+    private com.finora.repository.PaymentPersonRepository paymentPeople;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPaymentPeople(com.finora.repository.PaymentPersonRepository paymentPeople) {
+        this.paymentPeople = paymentPeople;
     }
 
     /** The rows and netting as before shares and loans existed -- the default a service built by hand
@@ -108,7 +118,9 @@ public class ReportRows {
         List<Transaction> dated = notInTheFuture(userId, monthRows);
         Set<UUID> cardBills = transactionGraphService.ccPaymentFromTransactionIds(dated);
         List<Transaction> counted = dated.stream().filter(t -> !cardBills.contains(t.getId())).toList();
-        return WithPeopleSection.of(ledger, counted, month, names, rowsOfKeys);
+        Map<UUID, String> chosen = new java.util.HashMap<>();
+        if (paymentPeople != null) paymentPeople.findByUserId(userId).forEach(p -> chosen.put(p.getTxnId(), p.getPersonKey()));
+        return WithPeopleSection.of(ledger, counted, month, names, rowsOfKeys, chosen);
     }
 
     /** One user's rows and netting read from one ledger, built once: for a screen that asks for several. */

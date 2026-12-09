@@ -36,10 +36,19 @@ final class WithPeopleSection {
      * @param monthRows   the month's rows, as Reports reads them (live accounts, nothing dated in the future)
      * @param names       the names the user gave people (PersonNames)
      * @param rowsOfKeys  every row of the given payee keys, to name a person cash was settled with
+     * @param chosen      whose each payment is, where the user said (Part 5, "Whose payment is this?"): such a
+     *                    payment is named as its person, as the Transactions list titles it, not by its bank line
      * @return null when the month has nothing with people
      */
     static ReportDto.WithPeople of(PeopleLedger ledger, Collection<Transaction> monthRows, YearMonth month,
-                                   Map<String, String> names, Function<Collection<String>, List<Transaction>> rowsOfKeys) {
+                                   Map<String, String> names, Function<Collection<String>, List<Transaction>> rowsOfKeys,
+                                   Map<java.util.UUID, String> chosen) {
+        // One lookup per person, however many of their payments and cash entries the month has.
+        Map<String, String> personLabels = new java.util.HashMap<>();
+        Function<String, String> personName = key -> personLabels.computeIfAbsent(key,
+                k -> personLabel(ledger, k, names, rowsOfKeys));
+        Function<Transaction, String> labelOf = t -> chosen.containsKey(t.getId())
+                ? personName.apply(chosen.get(t.getId())) : PersonNames.label(t, names);
         Map<PeopleLedger.Line, List<ReportDto.PeopleItem>> byLine = new EnumMap<>(PeopleLedger.Line.class);
         List<ReportDto.PeopleItem> letGo = new ArrayList<>();
         for (Transaction t : monthRows) {
@@ -48,15 +57,15 @@ final class WithPeopleSection {
                     ? ledger.offSpending().get(t.getId()) : ledger.offIncome().get(t.getId());
             if (lines != null) {
                 lines.forEach((line, amount) -> byLine.computeIfAbsent(line, k -> new ArrayList<>())
-                        .add(new ReportDto.PeopleItem(t.getId(), t.getTxnDate(), PersonNames.label(t, names), amount, null)));
+                        .add(new ReportDto.PeopleItem(t.getId(), t.getTxnDate(), labelOf.apply(t), amount, null)));
             }
             BigDecimal spent = t.getTxnType() == Transaction.Type.EXPENSE ? ledger.letGoSpent().get(t.getId()) : null;
-            if (spent != null) letGo.add(new ReportDto.PeopleItem(t.getId(), t.getTxnDate(), PersonNames.label(t, names), spent, null));
+            if (spent != null) letGo.add(new ReportDto.PeopleItem(t.getId(), t.getTxnDate(), labelOf.apply(t), spent, null));
         }
         List<ReportDto.PeopleItem> cash = new ArrayList<>();
         for (PeopleLedger.Cash c : ledger.cashSettled()) {
             if (!YearMonth.from(c.date()).equals(month)) continue;
-            cash.add(new ReportDto.PeopleItem(null, c.date(), personLabel(ledger, c.personKey(), names, rowsOfKeys),
+            cash.add(new ReportDto.PeopleItem(null, c.date(), personName.apply(c.personKey()),
                     c.amount(), c.fromUser()));
         }
         List<ReportDto.PeopleLine> notSpending = lines(NOT_SPENDING, byLine);

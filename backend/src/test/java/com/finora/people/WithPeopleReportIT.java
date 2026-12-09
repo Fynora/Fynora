@@ -42,6 +42,8 @@ class WithPeopleReportIT extends AbstractIntegrationTest {
     @Autowired private PeopleService people;
     @Autowired private BillSplitService splits;
     @Autowired private ReportService reports;
+    @Autowired private com.finora.inflow.InflowKindService inflowKinds;
+    @Autowired private com.finora.transactions.TransactionService transactionService;
 
     private static final String FLATMATE = "vpa:flatmate.rahul";
     private static final String FRIEND = "vpa:friend.kabir";
@@ -225,6 +227,65 @@ class WithPeopleReportIT extends AbstractIntegrationTest {
         assertThat(now.notSpending()).isEmpty();
         assertThat(byKind(now.cameBack())).containsOnlyKeys("PART_PAID");
         assertThat(byKind(now.cameBack()).get("PART_PAID")).isEqualByComparingTo("1000");
+    }
+
+    /** The two answers that act on their own: a monthly share rule and "always paid back" for a sender. */
+    private Seeded seedRules() {
+        Seeded s = seed();
+        Category rentCategory = new Category();
+        rentCategory.setUserId(s.userId());
+        rentCategory.setName("Rent");
+        UUID rentId = categoryRepository.save(rentCategory).getId();
+        Transaction rent = s.rows().get("rent");
+        rent.setCategoryId(rentId);
+        transactionRepository.save(rent);
+        s.rows().put("kabir", txn(s.userId(), rent.getAccountId(), Transaction.Type.INCOME, 500, "vpa:kabir.test",
+                CounterpartyType.PERSON, null, 15));
+        return s;
+    }
+
+    @Test
+    void aShareRuleAndAnAlwaysPaidBackSenderAreTheGapBetweenTheFiguresToo() {
+        Seeded plain = seedRules();
+        Seeded answered = seedRules();
+        UUID u = answered.userId();
+        people.addSplitRule(u, new PeopleDtos.SplitRuleRequest(answered.rows().get("rentShare").getId(), answered.rows().get("rent").getId()));
+        UUID paidBack = inflowKinds.list(u).stream().filter(k -> "PAID_BACK".equals(k.builtIn())).findFirst().orElseThrow().id();
+        inflowKinds.setChoice(u, answered.rows().get("kabir").getId(),
+                new com.finora.inflow.InflowDtos.SetChoiceRequest(paidBack, com.finora.service.InflowChoices.Scope.SENDER));
+
+        ReportDto without = reports.forMonth(plain.userId(), month.toString());
+        ReportDto with = reports.forMonth(u, month.toString());
+        ReportDto.WithPeople section = with.withPeople();
+        assertThat(section).isNotNull();
+        assertThat(byKind(section.notSpending())).containsOnlyKeys("SHARE_OF_BILL");
+        assertThat(byKind(section.cameBack())).containsKeys("SHARE_RECEIVED", "PAID_BACK");
+        assertThat(byKind(section.cameBack()).get("PAID_BACK")).isEqualByComparingTo("500");
+        assertThat(without.expense().subtract(with.expense())).isEqualByComparingTo(sum(section.notSpending()));
+        assertThat(without.income().add(without.unresolvedInflow()).subtract(with.income().add(with.unresolvedInflow())))
+                .isEqualByComparingTo(sum(section.cameBack()));
+    }
+
+    @Test
+    void aPaymentTheUserSaidIsSomeonesIsNamedByThemAndOpensByThatName() {
+        Seeded s = seed();
+        UUID u = s.userId();
+        Transaction made = txn(u, s.rows().get("rent").getAccountId(), Transaction.Type.INCOME, 600, null,
+                CounterpartyType.PERSON, null, 16);
+        made.setDescription("UPI/CR/445566/NA");
+        Transaction unclear = transactionRepository.save(made);
+        people.choosePerson(u, unclear.getId(), new PeopleDtos.ChoosePersonRequest(null, "Meera Test"));
+        people.addEntry(u, new PeopleDtos.EntryRequest(unclear.getId(), LoanEntry.Direction.BORROWED));
+
+        ReportDto.WithPeople section = reports.forMonth(u, month.toString()).withPeople();
+        ReportDto.PeopleItem item = section.cameBack().stream().filter(l -> l.kind().equals("BORROWED"))
+                .flatMap(l -> l.items().stream()).filter(i -> unclear.getId().equals(i.txnId())).findFirst().orElseThrow();
+        assertThat(item.label()).isEqualTo("Meera Test");
+
+        // A tap opens Transactions searched by the item's name on its day: it must find this payment.
+        var found = transactionService.search(u, new com.finora.transactions.TransactionDto.FilterRequest(null, null, null, null,
+                item.date(), item.date(), null, null, item.label(), 0, 20, null, null, null, null));
+        assertThat(found.content()).extracting(com.finora.transactions.TransactionDto::id).contains(unclear.getId());
     }
 
     @Test

@@ -76,4 +76,66 @@ class ReportRowsWithPeopleTest {
         assertThat(line.amount()).isEqualByComparingTo("400");
         assertThat(line.items()).extracting(ReportDto.PeopleItem::txnId).containsExactly(lentPayment.getId());
     }
+
+    private ReportRows reportRows(PeopleLedger ledger, List<com.finora.entity.PaymentPerson> chosen) {
+        TransactionGraphService graph = mock(TransactionGraphService.class);
+        when(graph.ccPaymentFromTransactionIds(anyCollection())).thenReturn(Set.of());
+        PeopleLedgerService people = mock(PeopleLedgerService.class);
+        when(people.forUser(USER)).thenReturn(ledger);
+        ReportableDates dates = mock(ReportableDates.class);
+        when(dates.latestFor(any())).thenReturn(LocalDate.of(2026, 11, 30));
+        com.finora.repository.PaymentPersonRepository paymentPeople = mock(com.finora.repository.PaymentPersonRepository.class);
+        when(paymentPeople.findByUserId(USER)).thenReturn(chosen);
+        ReportRows rows = new ReportRows(graph, people, dates);
+        rows.setPaymentPeople(paymentPeople);
+        return rows;
+    }
+
+    /** A payment the bank did not name, which the user said is someone's (Whose payment is this?). */
+    private Transaction unclearIn(int amount, int day) {
+        Transaction t = new Transaction();
+        ReflectionTestUtils.setField(t, "id", UUID.randomUUID());
+        t.setUserId(USER);
+        t.setTxnType(Transaction.Type.INCOME);
+        t.setAmount(BigDecimal.valueOf(amount));
+        t.setTxnDate(LocalDate.of(2026, 11, day));
+        t.setDescription("UPI/CR/000111/NA");
+        rows.add(t);
+        return t;
+    }
+
+    @Test
+    void aPaymentTheUserSaidIsSomeonesIsNamedByThatPerson() {
+        String meera = PersonKeys.TYPED_PREFIX + UUID.randomUUID();
+        Transaction credit = unclearIn(600, 8);
+        LoanEntry paidBack = new LoanEntry(USER, meera, credit.getId(), LoanEntry.Direction.PAID_BACK, credit.getAmount());
+        PeopleLedger ledger = PeopleLedger.build(rows, List.of(), List.of(), List.of(paidBack), List.of(), Set.of(),
+                com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
+
+        ReportDto.WithPeople section = reportRows(ledger, List.of(new com.finora.entity.PaymentPerson(USER, credit.getId(), meera)))
+                .forUser(USER).withPeople(rows, NOV, Map.of(meera, "Meera Test"), keys -> List.of());
+
+        assertThat(section.cameBack()).singleElement().satisfies(line ->
+                assertThat(line.items()).singleElement().satisfies(i -> assertThat(i.label()).isEqualTo("Meera Test")));
+    }
+
+    @Test
+    void aChosenPersonWithNoNameOfTheirsIsNamedAsTheBankNamesThem() {
+        Transaction theirs = out(300, 2);
+        theirs.setDescription("UPI/DR/222/Friend K");
+        theirs.setMerchant("Friend K");
+        Transaction credit = unclearIn(300, 9);
+        LoanEntry lent = lent(theirs);
+        LoanEntry paidBack = new LoanEntry(USER, FRIEND, credit.getId(), LoanEntry.Direction.PAID_BACK, credit.getAmount());
+        PeopleLedger ledger = PeopleLedger.build(rows, List.of(), List.of(), List.of(lent, paidBack), List.of(), Set.of(),
+                com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
+
+        ReportDto.WithPeople section = reportRows(ledger, List.of(new com.finora.entity.PaymentPerson(USER, credit.getId(), FRIEND)))
+                .forUser(USER).withPeople(rows, NOV, Map.of(), keys -> keys.contains(FRIEND) ? List.of(theirs) : List.of());
+
+        assertThat(section.cameBack()).singleElement().satisfies(line ->
+                assertThat(line.items()).singleElement().satisfies(i ->
+                        assertThat(i.label()).isEqualTo(PersonNames.bankLabel(theirs))));
+        assertThat(PersonNames.bankLabel(theirs)).isNotEqualTo(PersonNames.bankLabel(credit));
+    }
 }
