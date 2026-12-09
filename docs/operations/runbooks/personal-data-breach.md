@@ -59,6 +59,14 @@ Users are sent the email through Resend from a template counsel has approved. No
 - Railway said customer environment variables, some decrypted, may have been read.
 - Several secrets were rotated on 2026-10-23: the Razorpay keys, the R2 keys and, as far as is known, the database password.
 - `JWT_SECRET` was rotated on 2026-12-09, as reported by the owner.
-- `FINORA_ENCRYPTION_KEY` has not been rotated. It cannot simply be replaced: follow `encryption-key-rotation.md`, and record each step's date here.
+- `FINORA_ENCRYPTION_KEY` was rotated on 2026-12-09, following `encryption-key-rotation.md`:
+  - Second key added and made active (`v2`), then the re-key job switched on at about 08:15 UTC.
+  - 08:22 UTC: the job's log line showed nothing left under `v1`. Statement files, saved statement passwords, Gmail tokens, admin two-step secrets and push tokens had moved.
+  - 11:21 UTC: no old file copies left awaiting delete. Final line: `Still not under 'v2': {stored statement files={(file missing from storage)=3}}`.
+  - 11:23 UTC: `v1` marked retired. An older statement's original file opened and admin sign-in with an authenticator code worked, both checked by the owner. No decryption failures in the log.
+  - About 11:30 UTC: `FINORA_ENCRYPTION_KEY` deleted from Railway and the re-key job switched off. The backend started at 11:31 UTC without it; health `UP`.
+  - The old key value is kept outside Railway, marked retired, and is needed only to read a database backup taken before this date. It can be destroyed once the last such backup has expired.
+  - Not reached by the rotation, as that runbook states: database backups from before this date, and any file in the bucket that no database row names.
+- Three statement rows name a file the bucket does not have. This predates the rotation, which found them and left them alone. Not yet investigated. Until those rows are settled, the backend logs one error at each start saying values are still recorded under the retired `v1`; it refers to these three.
 - Other secrets have no rotation record.
 - **Counsel has not yet decided whether this was a notifiable breach.** This runbook's assessment steps apply to it.
