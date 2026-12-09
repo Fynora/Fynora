@@ -12,14 +12,21 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.ZoneOffset;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Re-encrypts statement files kept in object storage.
@@ -51,6 +58,12 @@ import java.util.Optional;
  * deleted only if, at that point, no row names it. A row that does name it again is still under
  * the old key id, so the next pass re-encrypts it like any other.
  *
+ * <h2>Checks before any row is repointed</h2>
+ * The new object is read back from the provider and must decrypt to the same bytes; otherwise it is
+ * deleted and the old one stays in place. The new object is recorded alongside the old one, so that
+ * if the rows it was written for go away in the same moment (an account purge, the storage sweep)
+ * it is deleted after the same wait rather than left in the bucket for good.
+ *
  * <h2>Files stored before encryption existed</h2>
  * A row with an object and no key id is a file written before V107, held in the bucket unencrypted.
  * It is re-written under the active key by the same steps. It is reported under
@@ -62,6 +75,10 @@ public class StoredObjectRekeyTarget implements RekeyTarget {
     private static final Logger log = LoggerFactory.getLogger(StoredObjectRekeyTarget.class);
 
     static final String RETIRED_AWAITING_DELETE = "(old copy awaiting delete)";
+
+    /** Rows naming a file the storage provider does not have. Not readable under any key, so not a
+     *  reason to keep an old one; reported so that nobody has to take that on trust. */
+    static final String MISSING_FROM_STORAGE = "(file missing from storage)";
 
     /**
      * Every row that can name a stored object, with the key id that says how the object is
@@ -88,6 +105,10 @@ public class StoredObjectRekeyTarget implements RekeyTarget {
 
     private String cursor;
 
+    /** Object keys the provider reported absent, as of the last time each was tried. In memory: a
+     *  restart forgets them and the next pass finds them again. */
+    private final Set<String> missingFromStorage = ConcurrentHashMap.newKeySet();
+
     public StoredObjectRekeyTarget(JdbcTemplate jdbc, TransactionTemplate tx, Optional<StatementStorage> storage,
                                    EncryptionService encryption, KeyProvider keys,
                                    @Value("${app.encryption.rekey.delete-old-objects-after-minutes:60}")
@@ -108,14 +129,22 @@ public class StoredObjectRekeyTarget implements RekeyTarget {
     @Override
     public Map<String, Long> countByKeyId() {
         Map<String, Long> counts = new LinkedHashMap<>();
+        // Files found missing are counted apart, by asking the database about exactly those keys
+        // rather than subtracting a remembered number: a remembered key whose row has since gone
+        // then changes nothing, instead of hiding some other file still under the old key.
+        String[] missing = missingFromStorage.toArray(String[]::new);
         jdbc.query("SELECT encryption_key_id AS key_id, COUNT(DISTINCT object_key) AS n FROM (" + LIVE_OBJECTS
-                        + ") o GROUP BY encryption_key_id",
+                        + ") o WHERE object_key <> ALL (?) GROUP BY encryption_key_id",
                 rs -> {
                     String keyId = rs.getString("key_id");
                     counts.put(keyId == null ? NO_KEY : keyId, rs.getLong("n"));
-                });
+                }, (Object) missing);
+        Long gone = jdbc.queryForObject("SELECT COUNT(DISTINCT object_key) FROM (" + LIVE_OBJECTS
+                + ") o WHERE object_key = ANY (?)", Long.class, (Object) missing);
+        if (gone != null && gone > 0) counts.put(MISSING_FROM_STORAGE, gone);
         Long waiting = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM encryption_rekey_retired_objects WHERE deleted_at IS NULL", Long.class);
+                "SELECT COUNT(*) FROM encryption_rekey_retired_objects WHERE deleted_at IS NULL AND NOT replacement",
+                Long.class);
         if (waiting != null && waiting > 0) counts.put(RETIRED_AWAITING_DELETE, waiting);
         return counts;
     }
@@ -157,7 +186,13 @@ public class StoredObjectRekeyTarget implements RekeyTarget {
                 rekeyed++;
             } catch (RuntimeException e) {
                 failed++;
-                log.warn("Re-key of a stored statement file failed ({}): {}", oldKey, e.getClass().getSimpleName());
+                if (e instanceof MissingObjectException) {
+                    missingFromStorage.add(oldKey);
+                    log.warn("Re-key skipped a statement file that is missing from storage ({}). No key can"
+                            + " read it; it does not need the old key kept.", oldKey);
+                } else {
+                    log.warn("Re-key of a stored statement file failed ({}): {}", oldKey, e.getClass().getSimpleName());
+                }
             }
             cursor = oldKey;
         }
@@ -169,11 +204,40 @@ public class StoredObjectRekeyTarget implements RekeyTarget {
         StatementStorage store = storage.orElseThrow();
         // The hash half of the address only labels the provider's own error messages; the object is
         // fetched by key. A job row can lack a hash, and that must not stop its file being re-keyed.
-        byte[] stored = store.retrieve(new ContentAddress(contentHash == null ? "unrecorded" : contentHash, oldKey));
-        byte[] plain = oldKeyId == null ? stored : encryption.decryptBytes(new EncryptedBytes(oldKeyId, stored));
+        ContentAddress oldAddress = new ContentAddress(contentHash == null ? "unrecorded" : contentHash, oldKey);
+        if (!store.exists(oldAddress)) {
+            // Said in so many words because it is the one failure no key can fix, and an operator
+            // reading the log needs to tell it from a file that is there and will not decrypt.
+            throw new MissingObjectException();
+        }
+        missingFromStorage.remove(oldKey);
+        byte[] stored = store.retrieve(oldAddress);
+        byte[] plain;
+        if (oldKeyId == null) {
+            // "No key id" is a claim that the object is not encrypted. If the claim is wrong and
+            // the object is in fact ciphertext, encrypting it again would bury it under two layers
+            // with a row that only knows about one. So the claim is checked: the bytes, as they are
+            // or unzipped, must hash to what the customer uploaded. Anything else is left alone.
+            requirePlainMatches(stored, contentHash);
+            plain = stored;
+        } else {
+            // AES-GCM: a wrong key or a damaged object fails here rather than producing bytes.
+            plain = encryption.decryptBytes(new EncryptedBytes(oldKeyId, stored));
+        }
         EncryptedBytes fresh = encryption.encryptBytes(plain);
-        String newKey = store.store(fresh.data()).key();
+        ContentAddress newAddress = store.store(fresh.data());
+        String newKey = newAddress.key();
+        // Read back what the provider now holds before any row is pointed at it. After this
+        // transaction the old object is on a timer, so this is the last moment a bad write costs
+        // nothing.
+        byte[] written = store.retrieve(newAddress);
+        if (!Arrays.equals(written, fresh.data())
+                || !Arrays.equals(encryption.decryptBytes(new EncryptedBytes(fresh.keyId(), written)), plain)) {
+            store.delete(newKey);
+            throw new IllegalStateException("the re-encrypted copy did not read back as written");
+        }
         long storedSize = fresh.data().length;
+        OffsetDateTime now = Instant.now().atOffset(ZoneOffset.UTC);
 
         tx.executeWithoutResult(status -> {
             jdbc.update("UPDATE statement_imports SET object_key = ?, encryption_key_id = ?, stored_size = ?"
@@ -185,29 +249,67 @@ public class StoredObjectRekeyTarget implements RekeyTarget {
             jdbc.update("UPDATE held_statements SET statement_object_key = ? WHERE statement_object_key = ?",
                     newKey, oldKey);
             // Retired again after an earlier retirement was undone by a late save: start its wait over.
-            jdbc.update("INSERT INTO encryption_rekey_retired_objects (object_key, retired_at) VALUES (?, ?)"
-                            + " ON CONFLICT (object_key) DO UPDATE SET retired_at = EXCLUDED.retired_at, deleted_at = NULL",
-                    oldKey, Instant.now().atOffset(ZoneOffset.UTC));
+            jdbc.update(RECORD, oldKey, false, now);
+            jdbc.update(RECORD, newKey, true, now);
         });
     }
 
-    /** Deletes old copies whose wait is over and that nothing names any more. Only failures are
-     *  reported: an old copy removed is the tail of a re-key already counted, not a new one. */
+    private static final String RECORD = "INSERT INTO encryption_rekey_retired_objects"
+            + " (object_key, replacement, retired_at) VALUES (?, ?, ?)"
+            + " ON CONFLICT (object_key) DO UPDATE SET replacement = EXCLUDED.replacement,"
+            + " retired_at = EXCLUDED.retired_at, deleted_at = NULL, kept_at = NULL";
+
+    private static void requirePlainMatches(byte[] stored, String contentHash) {
+        if (contentHash == null) {
+            throw new IllegalStateException("no key id and no content hash to check it against");
+        }
+        if (contentHash.equals(ContentAddress.hashOf(stored))) return;
+        try (GZIPInputStream unzipped = new GZIPInputStream(new ByteArrayInputStream(stored))) {
+            if (contentHash.equals(ContentAddress.hashOf(unzipped.readAllBytes()))) return;
+        } catch (IOException notGzip) {
+            // Falls through: neither reading matches.
+        }
+        throw new IllegalStateException("no key id, but the object is not the plain file the row describes");
+    }
+
+    /** The row names an object the storage provider does not have. */
+    static final class MissingObjectException extends RuntimeException {
+        MissingObjectException() { super("object missing from storage"); }
+    }
+
+    /**
+     * Settles records whose wait is over. An old copy that nothing names is deleted; one a row
+     * names again is left pending, and the next pass re-keys that row. A new copy that a row names
+     * is closed as kept, which is the normal case; one that nothing names is deleted, because the
+     * rows it was written for went away while it was being written and nothing else ever would.
+     * Only failures are reported: this is the tail of a re-key already counted, not a new one.
+     */
     private Outcome deleteRetired(int limit) {
         StatementStorage store = storage.orElseThrow();
-        List<String> due = jdbc.queryForList("SELECT object_key FROM encryption_rekey_retired_objects"
-                        + " WHERE deleted_at IS NULL AND retired_at <= ? ORDER BY retired_at LIMIT ?",
-                String.class, Instant.now().minus(deleteAfter).atOffset(ZoneOffset.UTC), limit);
+        List<Map<String, Object>> due = jdbc.queryForList("SELECT object_key, replacement"
+                        + " FROM encryption_rekey_retired_objects"
+                        + " WHERE deleted_at IS NULL AND kept_at IS NULL AND retired_at <= ?"
+                        + " ORDER BY retired_at LIMIT ?",
+                Instant.now().minus(deleteAfter).atOffset(ZoneOffset.UTC), limit);
         int failed = 0;
-        for (String objectKey : due) {
+        for (Map<String, Object> record : due) {
+            String objectKey = (String) record.get("object_key");
+            boolean replacement = Boolean.TRUE.equals(record.get("replacement"));
             try {
-                if (isNamedByAnyRow(objectKey)) continue;
+                OffsetDateTime now = Instant.now().atOffset(ZoneOffset.UTC);
+                if (isNamedByAnyRow(objectKey)) {
+                    if (replacement) {
+                        jdbc.update("UPDATE encryption_rekey_retired_objects SET kept_at = ? WHERE object_key = ?",
+                                now, objectKey);
+                    }
+                    continue;
+                }
                 store.delete(objectKey);
                 jdbc.update("UPDATE encryption_rekey_retired_objects SET deleted_at = ? WHERE object_key = ?",
-                        Instant.now().atOffset(ZoneOffset.UTC), objectKey);
+                        now, objectKey);
             } catch (RuntimeException e) {
                 failed++;
-                log.warn("Could not delete the old copy of a re-keyed statement file ({}): {}",
+                log.warn("Could not delete a statement file copy left by re-keying ({}): {}",
                         objectKey, e.getClass().getSimpleName());
             }
         }

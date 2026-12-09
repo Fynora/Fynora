@@ -71,8 +71,16 @@ request already in progress can finish. Old copies waiting for that hour show as
 Encryption re-key: 0 value(s) moved this run. Nothing is left under any key but 'v2'.
 ```
 
-An entry under `(none)` is a value that was never encrypted. It does not stop you removing the old
-key.
+Two entries can stay in the line for good and do not stop you removing the old key:
+
+- `(none)`: a value that was never encrypted.
+- `(file missing from storage)`: a row that names a file the bucket does not have. No key can read
+  it, old or new. Each one is also logged as `Re-key skipped a statement file that is missing from
+  storage`.
+
+Before a file's rows are pointed at its new copy, the job reads the new copy back from the bucket
+and checks it decrypts to the same bytes. A file that fails any check is left exactly as it was and
+counted under `failed`.
 
 If the same `v1` count stays for more than ten minutes with a non-zero `failed`, stop here and look
 at the warnings logged just before the line (`Re-key of ... failed`). They give the table and row
@@ -90,8 +98,11 @@ Only when step 3 is finished.
    | `FINORA_ENCRYPTION_RETIRED_KEY_IDS` | `v1` |
 
 2. Check that things still work: open an old statement's original file, and sign in to the admin
-   portal with an authenticator code. If either fails, delete `FINORA_ENCRYPTION_RETIRED_KEY_IDS`
-   again; the old key is still in place and nothing is lost.
+   portal with an authenticator code. Search the logs of this deploy for `are retired, but values
+   are still recorded under them`: the backend writes that error at startup if anything is still
+   under `v1`. If either check fails, or that error appears for anything other than files missing
+   from storage, delete `FINORA_ENCRYPTION_RETIRED_KEY_IDS` again; the old key is still in place and
+   nothing is lost.
 3. Delete `FINORA_ENCRYPTION_KEY`.
 4. Set `APP_ENCRYPTION_REKEY_ENABLED` to `false`, or delete it.
 
@@ -111,6 +122,9 @@ The old key still opens anything encrypted with it that sits outside the live da
   backup taken before step 3 finished has expired.
 - **Bucket object versions**, if versioning or a retention lock is ever switched on for the
   statements bucket. Deleting an object then leaves an old version behind.
+- **Files in the bucket that no database row names.** An upload that failed half way, or a copy
+  whose delete failed, can leave a file behind under the old key. The job finds files through the
+  rows that name them, so it never sees these. Nothing in the product can open them either.
 - **Copies someone already took.** Rotation stops the old key being useful against what is stored
   from now on. It cannot recall a copy made while the old key was current.
 

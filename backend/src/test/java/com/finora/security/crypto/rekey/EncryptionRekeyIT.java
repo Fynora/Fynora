@@ -2,12 +2,14 @@ package com.finora.security.crypto.rekey;
 
 import com.finora.AbstractIntegrationTest;
 import com.finora.entity.Account;
+import com.finora.entity.ImportJob;
 import com.finora.entity.StatementImport;
 import com.finora.entity.User;
 import com.finora.imports.storage.ContentAddress;
 import com.finora.imports.storage.FilesystemStatementStorage;
 import com.finora.imports.storage.StatementContentService;
 import com.finora.repository.AccountRepository;
+import com.finora.repository.ImportJobRepository;
 import com.finora.repository.StatementImportRepository;
 import com.finora.repository.UserRepository;
 import com.finora.security.crypto.CryptoProperties;
@@ -57,6 +59,7 @@ class EncryptionRekeyIT extends AbstractIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private AccountRepository accountRepository;
     @Autowired private StatementImportRepository statementImportRepository;
+    @Autowired private ImportJobRepository importJobRepository;
     @Autowired private List<RekeyTarget> registeredTargets;
     @Autowired private List<ColumnRekeyTarget> registeredColumnTargets;
 
@@ -88,9 +91,19 @@ class EncryptionRekeyIT extends AbstractIntegrationTest {
                 + " (id UUID PRIMARY KEY, secret TEXT, blob BYTEA, key_id VARCHAR(64))");
     }
 
+    /** Users this test made. Their rows are removed afterwards: the tables are shared by the whole
+     *  suite, and a row left pointing into this test's temporary storage would be a file "missing
+     *  from storage" to every later test that runs a re-key. */
+    private final List<UUID> createdUsers = new java.util.ArrayList<>();
+
     @AfterEach
-    void dropScratch() {
+    void cleanUp() {
         jdbc.execute("DROP TABLE IF EXISTS " + SCRATCH);
+        for (UUID userId : createdUsers) {
+            jdbc.update("DELETE FROM statement_imports WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM import_jobs WHERE user_id = ?", userId);
+        }
+        jdbc.update("DELETE FROM encryption_rekey_retired_objects");
     }
 
     // ── columns ──────────────────────────────────────────────────────────────────────────────
@@ -169,7 +182,7 @@ class EncryptionRekeyIT extends AbstractIntegrationTest {
         insertText(before.encrypt("one"));
         insertText(before.encrypt("two"));
         insertText(during.encrypt("three"));
-        EncryptionRekeyService service = new EncryptionRekeyService(List.of(textTarget()), duringKeys);
+        EncryptionRekeyService service = new EncryptionRekeyService(List.of(textTarget()), duringKeys, new CryptoProperties());
         org.springframework.test.util.ReflectionTestUtils.setField(service, "batchSize", 1);
 
         assertThat(service.remainingUnderOtherKeys()).isEqualTo(Map.of(SCRATCH + ".secret", Map.of("old", 2L)));
@@ -261,6 +274,102 @@ class EncryptionRekeyIT extends AbstractIntegrationTest {
         assertThat(contentService(after).read(reload(statement))).isEqualTo(file);
     }
 
+    @Test
+    void anUploadStillWaitingAsAJobIsRewritten_andTheWorkerCanStillReadIt() {
+        // A job's file is written by the streaming path: encrypted, not compressed.
+        byte[] file = statementBytes();
+        ContentAddress old = storage.store(before.encryptBytes(file).data());
+        ImportJob job = importJobRepository.saveAndFlush(new ImportJob(
+                newUser(), "statement.pdf", ContentAddress.hashOf(file), old.key(), "PDF", "old"));
+
+        objectTarget(60).rekeyBatch(WHOLE_TABLE);
+
+        ImportJob reloaded = importJobRepository.findById(job.getId()).orElseThrow();
+        assertThat(reloaded.getEncryptionKeyId()).isEqualTo("new");
+        assertThat(reloaded.getObjectKey()).isNotEqualTo(old.key());
+        assertThat(contentService(after).read(reloaded)).isEqualTo(file);
+    }
+
+    @Test
+    void aFileWithNoKeyIdThatIsNotThePlainFileItsRowDescribes_isLeftExactlyAsItIs() {
+        // The dangerous shape: the row says "not encrypted", the object is in fact ciphertext.
+        // Encrypting it again would leave it under two layers with a row that knows about one.
+        byte[] file = statementBytes();
+        ContentAddress mislabelled = storage.store(before.encryptBytes(file).data());
+        StatementImport statement = new StatementImport();
+        statement.setUserId(newUser());
+        statement.setAccountId(newAccount(statement.getUserId()));
+        statement.setFileName("statement.pdf");
+        statement.setSourceFormat("PDF");
+        statement.setContentHash(ContentAddress.hashOf(file));
+        statement.setObjectKey(mislabelled.key());
+        statement = statementImportRepository.saveAndFlush(statement);
+
+        assertThat(objectTarget(0).rekeyBatch(WHOLE_TABLE).failed()).isPositive();
+
+        Map<String, Object> row = objectColumns(statement.getId());
+        assertThat(row.get("object_key")).isEqualTo(mislabelled.key());
+        assertThat(row.get("encryption_key_id")).isNull();
+        assertThat(storage.exists(mislabelled)).isTrue();
+    }
+
+    @Test
+    void aFileMissingFromStorageIsCountedApart_notAsSomethingTheOldKeyIsStillNeededFor() {
+        StatementContentService.StoredContent stored = contentService(before).store(statementBytes(), "application/pdf").orElseThrow();
+        StatementImport statement = saveStatement(stored);
+        storage.delete(stored.address().key());
+        StoredObjectRekeyTarget target = objectTarget(60);
+
+        assertThat(target.rekeyBatch(WHOLE_TABLE).failed()).isPositive();
+
+        assertThat(objectColumns(statement.getId()).get("object_key")).isEqualTo(stored.address().key());
+        Map<String, Long> counts = target.countByKeyId();
+        assertThat(counts).containsKey(StoredObjectRekeyTarget.MISSING_FROM_STORAGE);
+        assertThat(counts).doesNotContainKey("old");
+    }
+
+    @Test
+    void aNewCopyNoRowEndsUpNaming_isDeleted_ratherThanKeptForever() {
+        StatementContentService.StoredContent stored = contentService(before).store(statementBytes(), "application/pdf").orElseThrow();
+        StatementImport statement = saveStatement(stored);
+        objectTarget(60).rekeyBatch(WHOLE_TABLE);
+        String newObject = (String) objectColumns(statement.getId()).get("object_key");
+        ContentAddress newAddress = new ContentAddress(stored.address().hash(), newObject);
+        // What an account purge does in the same moment: the row goes.
+        jdbc.update("DELETE FROM statement_imports WHERE id = ?", statement.getId());
+
+        objectTarget(0).rekeyBatch(WHOLE_TABLE);
+
+        assertThat(storage.exists(newAddress)).isFalse();
+        assertThat(storage.exists(stored.address())).isFalse();
+    }
+
+    @Test
+    void aNewCopyInUseIsKept_andNeverCountsAsWaiting() {
+        StatementContentService.StoredContent stored = contentService(before).store(statementBytes(), "application/pdf").orElseThrow();
+        StatementImport statement = saveStatement(stored);
+        objectTarget(60).rekeyBatch(WHOLE_TABLE);
+        String newObject = (String) objectColumns(statement.getId()).get("object_key");
+
+        StoredObjectRekeyTarget impatient = objectTarget(0);
+        impatient.rekeyBatch(WHOLE_TABLE);
+        impatient.rekeyBatch(WHOLE_TABLE);
+
+        assertThat(storage.exists(new ContentAddress(stored.address().hash(), newObject))).isTrue();
+        assertThat(impatient.countByKeyId()).doesNotContainKey(StoredObjectRekeyTarget.RETIRED_AWAITING_DELETE);
+        assertThat(contentService(after).read(reload(statement))).isNotEmpty();
+    }
+
+    @Test
+    void retiringAKeyThatStillHoldsDataIsFound() {
+        insertText(before.encrypt("still-old"));
+        insertText(during.encrypt("moved"));
+        EncryptionRekeyService service = new EncryptionRekeyService(List.of(textTarget()), duringKeys, new CryptoProperties());
+
+        assertThat(service.underKeys(List.of("old"))).isEqualTo(Map.of(SCRATCH + ".secret", Map.of("old", 1L)));
+        assertThat(service.underKeys(List.of("never-used"))).isEmpty();
+    }
+
     // ── the real schema ──────────────────────────────────────────────────────────────────────
 
     /** The context has one key, so this moves nothing. What it proves is that every registered
@@ -272,6 +381,19 @@ class EncryptionRekeyIT extends AbstractIntegrationTest {
         for (RekeyTarget target : registeredTargets) {
             target.countByKeyId();
             target.rekeyBatch(1);
+        }
+    }
+
+    /** Batches page by id as a UUID. A table keyed any other way would pass every empty-table check
+     *  and fail on its first real row. */
+    @Test
+    void everyColumnTargetsTableIsKeyedByAUuidId() {
+        for (ColumnRekeyTarget target : registeredColumnTargets) {
+            String type = jdbc.queryForObject("""
+                    SELECT data_type FROM information_schema.columns
+                     WHERE table_schema = current_schema() AND table_name = ? AND column_name = 'id'
+                    """, String.class, target.table());
+            assertThat(type).as(target.table() + ".id").isEqualTo("uuid");
         }
     }
 
@@ -343,7 +465,9 @@ class EncryptionRekeyIT extends AbstractIntegrationTest {
         user.setEmail("rekey-" + UUID.randomUUID() + "@example.com");
         user.setPasswordHash("irrelevant-for-this-test");
         user.setFullName("Rekey Test User");
-        return userRepository.save(user).getId();
+        UUID id = userRepository.save(user).getId();
+        createdUsers.add(id);
+        return id;
     }
 
     private UUID newAccount(UUID userId) {

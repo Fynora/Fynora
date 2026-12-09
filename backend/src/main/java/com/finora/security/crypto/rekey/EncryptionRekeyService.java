@@ -1,10 +1,13 @@
 package com.finora.security.crypto.rekey;
 
 import com.finora.observability.jobs.BackgroundJobReport;
+import com.finora.security.crypto.CryptoProperties;
 import com.finora.security.crypto.KeyProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -40,9 +43,48 @@ public class EncryptionRekeyService {
     @Value("${app.encryption.rekey.batch-size:25}")
     private int batchSize;
 
-    public EncryptionRekeyService(List<RekeyTarget> targets, KeyProvider keys) {
+    private final CryptoProperties cryptoProperties;
+
+    public EncryptionRekeyService(List<RekeyTarget> targets, KeyProvider keys, CryptoProperties cryptoProperties) {
         this.targets = targets;
         this.keys = keys;
+        this.cryptoProperties = cryptoProperties;
+    }
+
+    /**
+     * Says so, loudly, when a key id has been retired while values are still recorded under it.
+     * Those values cannot be read from this moment on. The runbook's last step is built so that
+     * this is still undoable (the old key is deleted only after a check), and this is what makes
+     * the mistake visible during that window rather than when a customer opens a statement.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void warnIfRetiredKeysStillHoldData() {
+        List<String> retired = cryptoProperties.getRetiredKeyIds();
+        if (retired == null || retired.isEmpty()) return;
+        try {
+            Map<String, Map<String, Long>> stranded = underKeys(retired);
+            if (!stranded.isEmpty()) {
+                log.error("Encryption key id(s) {} are retired, but values are still recorded under them and"
+                        + " cannot be read: {}. Unless these are files already missing from storage, remove the"
+                        + " id from FINORA_ENCRYPTION_RETIRED_KEY_IDS now and finish"
+                        + " docs/operations/runbooks/encryption-key-rotation.md step 3 first.", retired, stranded);
+            }
+        } catch (RuntimeException e) {
+            log.error("Could not check whether retired encryption keys still hold data: {}",
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    /** Target name to key id to count, for the given key ids only. */
+    Map<String, Map<String, Long>> underKeys(List<String> keyIds) {
+        Map<String, Map<String, Long>> found = new LinkedHashMap<>();
+        for (RekeyTarget target : targets) {
+            Map<String, Long> counts = new TreeMap<>(target.countByKeyId());
+            counts.keySet().removeIf(id -> keyIds.stream().noneMatch(k -> k != null && k.trim().equals(id)));
+            counts.values().removeIf(n -> n == 0);
+            if (!counts.isEmpty()) found.put(target.name(), counts);
+        }
+        return found;
     }
 
     @Scheduled(fixedDelayString = "${app.encryption.rekey.interval-ms:60000}",

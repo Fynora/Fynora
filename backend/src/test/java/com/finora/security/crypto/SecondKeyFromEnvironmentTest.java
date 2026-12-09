@@ -97,6 +97,67 @@ class SecondKeyFromEnvironmentTest {
         assertThat(railway.getProperty("app.encryption.rekey.delete-old-objects-after-minutes")).isEqualTo("90");
     }
 
+    // ── against the application.yml that ships ───────────────────────────────────────────────
+    // The cases above describe the yml by hand. These read the real file, so the variable names
+    // in the runbook are checked against the placeholders an operator's values actually land in.
+
+    @Test
+    void realYml_beforeAnyRotation_oneKeyAndItIsActive() throws Exception {
+        CryptoProperties properties = bindRealYml(Map.of("FINORA_ENCRYPTION_KEY", OLD_KEY));
+
+        assertThat(properties.getActiveKeyId()).isEqualTo("v1");
+        assertThat(properties.usableKeys()).containsOnlyKeys("v1");
+        assertThat(properties.usableKeys().get("v1")).isEqualTo(OLD_KEY);
+    }
+
+    @Test
+    void realYml_runbookStepOne_addsTheSecondKeyAndKeepsWritingWithTheFirst() throws Exception {
+        CryptoProperties properties = bindRealYml(Map.of(
+                "FINORA_ENCRYPTION_KEY", OLD_KEY,
+                "FINORA_SECURITY_ENCRYPTION_KEYS_V2", NEW_KEY));
+
+        assertThat(properties.getActiveKeyId()).isEqualTo("v1");
+        assertThat(properties.usableKeys()).containsOnlyKeys("v1", "v2");
+        assertThat(new EncryptionService(new EnvironmentKeyProvider(properties)).encrypt("x").keyId()).isEqualTo("v1");
+    }
+
+    @Test
+    void realYml_runbookStepTwo_writesWithTheSecondKeyAndStillReadsTheFirst() throws Exception {
+        CryptoProperties stepOne = bindRealYml(Map.of("FINORA_ENCRYPTION_KEY", OLD_KEY));
+        EncryptedValue writtenBefore = new EncryptionService(new EnvironmentKeyProvider(stepOne)).encrypt("kept");
+
+        CryptoProperties properties = bindRealYml(Map.of(
+                "FINORA_ENCRYPTION_KEY", OLD_KEY,
+                "FINORA_SECURITY_ENCRYPTION_KEYS_V2", NEW_KEY,
+                "FINORA_ENCRYPTION_ACTIVE_KEY_ID", "v2"));
+
+        EncryptionService service = new EncryptionService(new EnvironmentKeyProvider(properties));
+        assertThat(service.encrypt("x").keyId()).isEqualTo("v2");
+        assertThat(service.decrypt(writtenBefore)).isEqualTo("kept");
+    }
+
+    @Test
+    void realYml_runbookStepFour_theOldVariableIsGoneAndTheBackendStillStarts() throws Exception {
+        CryptoProperties properties = bindRealYml(Map.of(
+                "FINORA_SECURITY_ENCRYPTION_KEYS_V2", NEW_KEY,
+                "FINORA_ENCRYPTION_ACTIVE_KEY_ID", "v2",
+                "FINORA_ENCRYPTION_RETIRED_KEY_IDS", "v1"));
+
+        assertThat(properties.usableKeys()).containsOnlyKeys("v2");
+        assertThat(new EncryptionService(new EnvironmentKeyProvider(properties)).encrypt("x").keyId()).isEqualTo("v2");
+    }
+
+    private static CryptoProperties bindRealYml(Map<String, Object> railwayVariables) throws Exception {
+        MutablePropertySources sources = new MutablePropertySources();
+        sources.addLast(new SystemEnvironmentPropertySource("systemEnvironment", railwayVariables));
+        new org.springframework.boot.env.YamlPropertySourceLoader()
+                .load("applicationYml", new org.springframework.core.io.ClassPathResource("application.yml"))
+                .forEach(sources::addLast);
+        return new Binder(ConfigurationPropertySources.from(sources),
+                new org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver(sources))
+                .bind("finora.security.encryption", CryptoProperties.class).get();
+    }
+
     /** Retiring the key still in use must stop the boot, not start writing under nothing. */
     @Test
     void retiringTheActiveKeyRefusesToStart() {
