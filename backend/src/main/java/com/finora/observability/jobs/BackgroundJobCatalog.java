@@ -68,6 +68,8 @@ public final class BackgroundJobCatalog {
                 "Cleans narrations older imports saved, so they read like a fresh import.");
         put("StatementStorageSweepService.scheduledSweep", "Statement file cleanup",
                 "Deletes stored statement files nothing refers to after 90 days.");
+        put("EncryptionRekeyService.scheduledRekey", "Encryption key rotation",
+                "Moves stored secrets and statement files onto the current encryption key. Off except during a rotation.");
         put("StatementSendCodeRetentionSweep.sweep", "Send-a-statement code cleanup",
                 "Deletes send-a-statement codes a day after they were issued.");
         put("ImportSessionService.scheduledSweep", "Expired import session cleanup",

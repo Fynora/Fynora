@@ -58,5 +58,7 @@ Users are sent the email through Resend from a template counsel has approved. No
 **Railway security incident, 2026-10-21** (workstream 1).
 - Railway said customer environment variables, some decrypted, may have been read.
 - Several secrets were rotated on 2026-10-23: the Razorpay keys, the R2 keys and, as far as is known, the database password.
-- `FINORA_ENCRYPTION_KEY`, `JWT_SECRET` and others were not rotated as of the last record.
+- `JWT_SECRET` was rotated on 2026-12-09, as reported by the owner.
+- `FINORA_ENCRYPTION_KEY` has not been rotated. It cannot simply be replaced: follow `encryption-key-rotation.md`, and record each step's date here.
+- Other secrets have no rotation record.
 - **Counsel has not yet decided whether this was a notifiable breach.** This runbook's assessment steps apply to it.

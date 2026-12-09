@@ -185,4 +185,24 @@ class EncryptionServiceTest {
 
         assertThat(service.rotate(alreadyCurrent)).isSameAs(alreadyCurrent);
     }
+
+    @Test
+    void rotateBytesMovesAFileOntoTheActiveKeyAndPreservesItsContent() {
+        byte[] file = {0, 1, 2, (byte) 0xFF, 37, 80, 68, 70};
+        EncryptedBytes underV1 = service.encryptBytes(file);
+        keyProvider.setActiveKeyId("v2");
+
+        EncryptedBytes rotated = service.rotateBytes(underV1);
+
+        assertThat(rotated.keyId()).isEqualTo("v2");
+        assertThat(rotated.data()).isNotEqualTo(underV1.data());
+        assertThat(service.decryptBytes(rotated)).isEqualTo(file);
+    }
+
+    @Test
+    void rotateBytesLeavesAFileAlreadyOnTheActiveKeyUntouched() {
+        EncryptedBytes alreadyCurrent = service.encryptBytes(new byte[]{1, 2, 3});
+
+        assertThat(service.rotateBytes(alreadyCurrent)).isSameAs(alreadyCurrent);
+    }
 }

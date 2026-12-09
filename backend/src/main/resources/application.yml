@@ -1180,6 +1180,11 @@ finora:
   security:
     encryption:
       active-key-id: ${FINORA_ENCRYPTION_ACTIVE_KEY_ID:v1}
+      # Comma-separated ids that are finished with after a completed rotation, e.g. "v1". A retired
+      # id is treated as never configured, which is what lets FINORA_ENCRYPTION_KEY be deleted
+      # without v1 falling back to the placeholder below and failing the prod boot check. Set it
+      # only by following docs/operations/runbooks/encryption-key-rotation.md to the end.
+      retired-key-ids: ${FINORA_ENCRYPTION_RETIRED_KEY_IDS:}
       keys:
         # Same posture as app.jwt.secret above: an obviously-fake placeholder so local development
         # and the test suite boot without setup, and ProductionConfigValidator refuses to start the

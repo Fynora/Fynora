@@ -54,7 +54,9 @@ public class EnvironmentKeyProvider implements KeyProvider {
         }
 
         Map<String, SecretKey> decoded = new HashMap<>();
-        properties.getKeys().forEach((id, base64) -> decoded.put(id, decodeKey(id, base64)));
+        // usableKeys, not getKeys: a retired id is not decoded, not validated and not resolvable.
+        // See CryptoProperties#getRetiredKeyIds for why its value may by then be a placeholder.
+        properties.usableKeys().forEach((id, base64) -> decoded.put(id, decodeKey(id, base64)));
         this.keys = Map.copyOf(decoded);
 
         if (!keys.containsKey(activeKeyId)) {
