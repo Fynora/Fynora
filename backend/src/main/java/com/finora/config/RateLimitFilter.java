@@ -2,6 +2,7 @@ package com.finora.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.dto.ApiResponse;
+import com.finora.observability.SecurityMetrics;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -624,12 +625,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         RateLimiter limiter = limiterFor(path);
         if (limiter != null && !limiter.allow(ip)) {
+            SecurityMetrics.rateLimitRefused(SecurityMetrics.RateLimitScope.PER_CLIENT);
             refuse(request, response);
             return;
         }
         // Per-IP first, then the shared ceiling: a client already over its own allowance must not
         // consume a slot of everyone's.
         if (isAuthGlobalEndpoint(path) && !authGlobalLimiter.allow(AUTH_GLOBAL_KEY)) {
+            SecurityMetrics.rateLimitRefused(SecurityMetrics.RateLimitScope.AUTH_GLOBAL);
             refuse(request, response);
             return;
         }

@@ -36,6 +36,7 @@ class RevenueCatWebhookControllerIT extends AbstractIntegrationTest {
     @Autowired private ReferralService referralService;
     @Autowired private ReferralRepository referralRepository;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Autowired private io.micrometer.core.instrument.MeterRegistry meterRegistry;
 
     @Value("${app.integrations.revenuecat.webhook-signing-secret}")
     private String webhookSecret;
@@ -115,6 +116,34 @@ class RevenueCatWebhookControllerIT extends AbstractIntegrationTest {
                 .as("the redelivered CANCELLATION must not be applied a second time")
                 .isTrue();
         assertThat(ledgerRows(cancellationId)).isEqualTo(1);
+    }
+
+    @Test
+    void aWebhookSignedWithTheWrongSecretIsRefusedAndCounted() {
+        String body = "{\"event\":{\"type\":\"TEST\",\"id\":\"" + java.util.UUID.randomUUID() + "\"}}";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-RevenueCat-Webhook-Signature",
+                TestHmac.header(body, Instant.now().getEpochSecond(), "not-the-webhook-secret"));
+        double rejectedBefore = com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "revenuecat");
+
+        ResponseEntity<String> response = restTemplate.postForEntity(
+                "/api/v1/webhooks/revenuecat", new HttpEntity<>(body, headers), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "revenuecat") - rejectedBefore)
+                .as("a forged RevenueCat webhook must be counted")
+                .isEqualTo(1.0);
+    }
+
+    @Test
+    void aCorrectlySignedWebhookIsNotCountedAsARejection() {
+        String body = "{\"event\":{\"type\":\"TEST\",\"id\":\"" + java.util.UUID.randomUUID() + "\"}}";
+        double rejectedBefore = com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "revenuecat");
+
+        postSigned(body);
+
+        assertThat(com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "revenuecat") - rejectedBefore).isZero();
     }
 
     // The webhook receivers are open to the internet. A request without the signature header came

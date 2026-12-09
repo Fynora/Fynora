@@ -1,6 +1,7 @@
 package com.finora.service;
 
 import com.finora.observability.jobs.BackgroundJobReport;
+import com.finora.observability.SecurityMetrics;
 import com.finora.entity.AuditLog;
 import com.finora.repository.AuditLogRepository;
 import org.slf4j.Logger;
@@ -118,6 +119,9 @@ public class AuditService {
         log.setMetadata(metadata);
         log.setRequestId(MDC.get("requestId")); // ties this audit entry to the request that caused it
         auditLogRepository.save(log);
+        // After the save, so a write that throws is not counted. Counted even when the surrounding
+        // transaction later rolls back: the event happened, and an alert should hear of it.
+        SecurityMetrics.auditEvent(action);
     }
 
     public void record(UUID userId, String action, String entityType, UUID entityId) {

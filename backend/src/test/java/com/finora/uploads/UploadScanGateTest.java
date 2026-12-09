@@ -28,6 +28,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+// Isolated: the four counting tests near the end attach a registry to Micrometer's process-wide
+// one, and unit test classes run concurrently. Another class refusing an upload at that moment
+// would be counted into it.
+@org.junit.jupiter.api.parallel.Isolated
 class UploadScanGateTest {
 
     private final UUID userId = UUID.randomUUID();
@@ -132,6 +136,69 @@ class UploadScanGateTest {
         UploadScanGate gate = gate(providing(answering(ScanResult.unavailable("connection refused"))), "allow");
 
         assertThatCode(() -> gate.requireClean(file, userId, "statement-import")).doesNotThrowAnyException();
+    }
+
+    // Security finding FYN-03: each verdict other than "clean" is counted, so an alert can fire on
+    // an infected upload and on a scanner that has stopped answering.
+    private double[] scanCountsAround(Runnable upload) {
+        io.micrometer.core.instrument.simple.SimpleMeterRegistry registry =
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        io.micrometer.core.instrument.Metrics.addRegistry(registry);
+        try {
+            new com.finora.observability.SecurityMetrics(registry);
+            try {
+                upload.run();
+            } catch (ApiException expected) {
+                // the refusal itself is asserted by the tests above; here only the count matters
+            }
+            return new double[] {
+                    com.finora.observability.SecurityCounterReader.uploadScans(registry, "infected"),
+                    com.finora.observability.SecurityCounterReader.uploadScans(registry, "unavailable")};
+        } finally {
+            io.micrometer.core.instrument.Metrics.removeRegistry(registry);
+            registry.close();
+        }
+    }
+
+    @Test
+    void anInfectedVerdictIsCountedOnceAsInfected() {
+        UploadScanGate gate = gate(providing(answering(ScanResult.infected("Eicar-Test-Signature"))), "reject");
+
+        assertThat(scanCountsAround(() -> gate.requireClean(file, userId, "statement-import")))
+                .containsExactly(1.0, 0.0);
+    }
+
+    @Test
+    void anUnavailableScannerIsCountedOnce_whetherTheUploadIsRefusedOrLetThrough() {
+        for (String policy : new String[] {"reject", "allow"}) {
+            UploadScanGate gate = gate(providing(answering(ScanResult.unavailable("connection refused"))), policy);
+
+            assertThat(scanCountsAround(() -> gate.requireClean(file, userId, "statement-import")))
+                    .as(policy)
+                    .containsExactly(0.0, 1.0);
+        }
+    }
+
+    @Test
+    void aScannerThatStaysDownThroughEveryRetryIsCountedOnceForTheUpload_notOncePerAttempt() {
+        FakeTime time = new FakeTime();
+        MalwareScanner down = answering(ScanResult.unavailable("connection refused"));
+        UploadScanGate gate = retrying(down, "reject", 25_000, time);
+
+        assertThat(scanCountsAround(() -> gate.requireClean(file, userId, "statement-import")))
+                .containsExactly(0.0, 1.0);
+        verify(down, org.mockito.Mockito.atLeast(2)).scan(any());
+    }
+
+    @Test
+    void aCleanVerdictAndAnUnconfiguredScannerCountNothing() {
+        UploadScanGate clean = gate(providing(answering(ScanResult.clean())), "reject");
+        UploadScanGate unconfigured = gate(providing(null), "reject");
+
+        assertThat(scanCountsAround(() -> clean.requireClean(file, userId, "statement-import")))
+                .containsExactly(0.0, 0.0);
+        assertThat(scanCountsAround(() -> unconfigured.requireClean(file, userId, "statement-import")))
+                .containsExactly(0.0, 0.0);
     }
 
     @Test

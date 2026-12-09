@@ -61,6 +61,23 @@ check_value ALERT_EMAIL_FROM "$ALERT_EMAIL_FROM"
 check_value ALERT_SMTP_SMARTHOST "$ALERT_SMTP_SMARTHOST"
 check_value ALERT_SMTP_USERNAME "$ALERT_SMTP_USERNAME"
 
+# The heartbeat address is optional, so that this service still starts where no outside monitor has
+# been registered yet. When it is set it must be an https address: the request carries nothing
+# secret, but the address itself is what keeps the heartbeat alive.
+ALERT_WATCHDOG_URL=${ALERT_WATCHDOG_URL:-}
+if [ -n "$ALERT_WATCHDOG_URL" ]; then
+  if [ "$(printf '%s' "$ALERT_WATCHDOG_URL" | wc -l)" -ne 0 ]; then
+    fail "ALERT_WATCHDOG_URL contains a line break"
+  fi
+  case "$ALERT_WATCHDOG_URL" in
+    https://?*) ;;
+    *) fail "ALERT_WATCHDOG_URL must start with https://" ;;
+  esac
+  case "$ALERT_WATCHDOG_URL" in
+    *' '*) fail "ALERT_WATCHDOG_URL contains a space" ;;
+  esac
+fi
+
 umask 077
 printf '%s' "$ALERT_SMTP_PASSWORD" > /etc/alertmanager/smtp-password
 
@@ -70,6 +87,18 @@ sed -e "s|__ALERT_EMAIL_TO__|${ALERT_EMAIL_TO}|" \
     -e "s|__ALERT_SMTP_USERNAME__|${ALERT_SMTP_USERNAME}|" \
     -e "s|__ALERT_SMTP_REQUIRE_TLS__|${ALERT_SMTP_REQUIRE_TLS}|" \
     "$TEMPLATE" > "$RENDERED"
+
+# The address goes into its own file, like the SMTP password, and is never substituted into the
+# config. Without one, the three marked lines are removed and the watchdog receiver is left empty.
+if [ -n "$ALERT_WATCHDOG_URL" ]; then
+  printf '%s' "$ALERT_WATCHDOG_URL" > /etc/alertmanager/watchdog-url
+else
+  echo "entrypoint: ALERT_WATCHDOG_URL is not set; the Watchdog heartbeat is not being sent anywhere, so nothing will notice if Prometheus or Alertmanager stops" >&2
+  sed -i '/# watchdog-webhook$/d' "$RENDERED"
+fi
+if grep -q '# watchdog-webhook$' "$RENDERED" && [ -z "$ALERT_WATCHDOG_URL" ]; then
+  fail "the watchdog webhook lines were not removed although ALERT_WATCHDOG_URL is not set"
+fi
 
 if grep -q "__ALERT_" "$RENDERED"; then
   fail "a placeholder in alertmanager.yml was left unfilled"

@@ -1,6 +1,7 @@
 package com.finora.controller;
 
 import com.finora.integrations.revenuecat.RevenueCatProperties;
+import com.finora.observability.SecurityMetrics;
 import com.finora.integrations.revenuecat.RevenueCatSignatureVerifier;
 import com.finora.service.RevenueCatWebhookDispatcher;
 import com.finora.service.WebhookEventService;
@@ -55,6 +56,7 @@ public class RevenueCatWebhookController {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
         if (!RevenueCatSignatureVerifier.verify(rawBody, signature, properties.getWebhookSigningSecret(), SIGNATURE_TOLERANCE)) {
+            SecurityMetrics.webhookSignatureRejected(SecurityMetrics.WebhookProvider.REVENUECAT);
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
 

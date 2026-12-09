@@ -257,6 +257,8 @@ class RefreshTokenSessionLimitsTest {
                 .isEqualTo(ErrorCode.AUTH_SESSION_REVOKED);
         verify(repository).endLiveRowsOfUserRemotely(eq(userId), any(Instant.class));
         verify(authMetrics, never()).refreshReplayedWithinGrace();
+        // Counted, so the RefreshTokenReuseDetected alert hears of it.
+        verify(authMetrics).refreshReused();
     }
 
     @Test

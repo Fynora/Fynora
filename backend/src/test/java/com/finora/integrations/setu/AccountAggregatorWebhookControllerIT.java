@@ -49,6 +49,7 @@ class AccountAggregatorWebhookControllerIT extends AbstractIntegrationTest {
     @Autowired private TestRestTemplate restTemplate;
     @Autowired private WebhookEventRepository webhookEventRepository;
     @MockitoBean private AccountAggregatorWebhookDispatcher dispatcher;
+    @Autowired private io.micrometer.core.instrument.MeterRegistry meterRegistry;
 
     private static String sign(String body) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
@@ -85,12 +86,16 @@ class AccountAggregatorWebhookControllerIT extends AbstractIntegrationTest {
     @Test
     void aBadSignatureIsRefusedByTheControllerNotByTheSecurityLayer() throws Exception {
         String body = "{\"event\":\"consent.revoked\",\"consentHandleId\":\"consent-x\"}";
+        double rejectedBefore = com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "setu");
 
         ResponseEntity<String> response = restTemplate.postForEntity("/api/v1/webhooks/setu",
                 new HttpEntity<>(body, headers(sign(body + " "), "setu-evt-" + UUID.randomUUID())), String.class);
 
         // 400 is the controller's own verdict; 401 would mean the request never reached it.
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "setu") - rejectedBefore)
+                .as("a forged Setu webhook must be counted")
+                .isEqualTo(1.0);
     }
 
     @Test

@@ -13,8 +13,9 @@ This file is how to run it.
 | File | Purpose |
 |---|---|
 | `prometheus.yml` | Scrape config. No credential — it reaches the backend's private management port. |
-| `alerts.yml` | 11 alert rules, every one on a sustained condition. |
-| `alertmanager/` | Where those alerts go: Alertmanager, emailing them through Resend. |
+| `alerts.yml` | 21 alert rules: 11 operational, 9 security, and the always-firing `Watchdog`. |
+| `alerts.test.yml` | Unit tests for the security and watchdog rules, run by `promtool test rules` (in CI too). |
+| `alertmanager/` | Where those alerts go: Alertmanager, emailing them through Resend, and sending the `Watchdog` heartbeat to an outside monitor. |
 | `grafana/dashboards/worker-health.json` | Worker + queue + infrastructure dashboard. |
 | `grafana/dashboards/reconciliation.json` | Reconciliation transfer-matching and duplicate-override counters (measurement only, no alerts yet). |
 | `grafana/dashboards/auth.json` | Session and authentication counters. |
@@ -197,6 +198,11 @@ docker run --rm --entrypoint cat <image> /etc/prometheus/prometheus.yml | grep t
 
 # Config and alert rules parse
 docker run --rm --entrypoint promtool <image> check config /etc/prometheus/prometheus.yml
+
+# The security and watchdog rules fire when they should and stay silent when they should
+# (run from the repository root; this is the command CI runs)
+docker run --rm -v "$PWD/ops/monitoring:/m:ro" --entrypoint promtool prom/prometheus:v2.54.1 \
+  test rules /m/alerts.test.yml
 ```
 
 Once deployed, the target list is the only thing worth checking: `Status -> Targets` in the
@@ -251,7 +257,7 @@ resolve correctly behind Railway's proxy.
 
 ### Alertmanager
 
-Without this service, Prometheus evaluates the ten rules in `alerts.yml` and notifies no one: a
+Without this service, Prometheus evaluates the rules in `alerts.yml` and notifies no one: a
 firing `BackendDown` was visible only to someone already looking at the Prometheus UI.
 `alertmanager/Dockerfile` builds a third Railway service. Prometheus sends alerts to it over the
 private network, and it **emails** them through Resend, the provider the backend already uses.
@@ -270,6 +276,7 @@ private network, and it **emails** them through Resend, the provider the backend
 | Variable `ALERT_EMAIL_TO` | **Required.** Who receives the alerts. It is kept out of this public repository. |
 | Variable `ALERT_SMTP_PASSWORD` | **Required.** A Resend API key. The simplest choice is a Railway reference to the backend service's `RESEND_API_KEY`. Typing `${{` in the variable editor lists the references it offers. |
 | Defaults (override only if needed) | `ALERT_SMTP_SMARTHOST=smtp.resend.com:587`, `ALERT_SMTP_USERNAME=resend`, `ALERT_SMTP_REQUIRE_TLS=true`, `ALERT_EMAIL_FROM="Fynora Alerts <alerts@fynora.net>"`. The sender has to be on a domain verified in Resend. <!-- synthetic-ok: Fynora's own sender address, not customer data --> |
+| Variable `ALERT_WATCHDOG_URL` | **Optional, and the service is blind to its own death without it.** The `https://` address of a heartbeat check at an outside monitor (see "The watchdog" below). Unset, the service starts, logs that no heartbeat is being sent, and drops the `Watchdog` alert. |
 | Public domain | **None.** Only Prometheus talks to it. |
 | Volume | None. The only state is silences and the notification log, and losing them on a redeploy costs at most one repeated notification. |
 
@@ -289,8 +296,23 @@ prove: that Prometheus reaches `alertmanager.railway.internal:9093` over Railway
 network (Alertmanager listens on `[::]:9093`, measured), and that Resend accepts the credentials and
 sender.
 
-**Not covered: a dead Prometheus or Alertmanager.** If either stops, alerts stop with it, and
-nothing says so. A watchdog would close that gap, and is a follow-up.
+**The watchdog: noticing a dead Prometheus or Alertmanager.** If either stops, alerts stop with it,
+and from the inside nothing can say so. `alerts.yml` therefore has one rule, `Watchdog`, that fires
+all the time. Alertmanager routes it away from email and requests `ALERT_WATCHDOG_URL` once a
+minute. The monitor at that address is set to expect a request every few minutes and to raise its
+own alarm, by its own channel, when they stop.
+
+To switch it on: create a heartbeat check at an outside monitor (Better Stack calls it a
+heartbeat, healthchecks.io a check), give it a period of 5 minutes and a grace of 5 more, and set
+the address it gives you as `ALERT_WATCHDOG_URL` on the Alertmanager service. Alertmanager makes
+an HTTP `POST` with a JSON body; the monitor has to count a `POST` as a heartbeat. Treat the
+address as a secret: anyone holding it can keep the heartbeat alive. `entrypoint.sh` writes it to
+a file only Alertmanager reads and never puts it in the config.
+
+**Until `ALERT_WATCHDOG_URL` is set, this gap is still open**, and the Alertmanager log says so at
+every start. That the monitor accepts the request and alarms when it stops can only be checked
+against the real monitor: after setting the variable, watch the check turn green, then stop the
+Alertmanager service and confirm the alarm arrives.
 
 ## Changing a dashboard or an alert
 

@@ -35,6 +35,7 @@ class RazorpayWebhookControllerIT extends AbstractIntegrationTest {
     @Autowired private SubscriptionRepository subscriptionRepository;
     @Autowired private SubscriptionOrderRepository subscriptionOrderRepository;
     @Autowired private SubscriptionService subscriptionService;
+    @Autowired private io.micrometer.core.instrument.MeterRegistry meterRegistry;
 
     @Value("${app.integrations.razorpay.webhook-secret}")
     private String webhookSecret;
@@ -144,11 +145,15 @@ class RazorpayWebhookControllerIT extends AbstractIntegrationTest {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Razorpay-Signature", "not-a-real-signature");
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        double rejectedBefore = com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "razorpay");
 
         ResponseEntity<String> response = restTemplate.postForEntity(
                 "/api/v1/webhooks/razorpay", new HttpEntity<>(body, headers), String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(com.finora.observability.SecurityCounterReader.webhookRejections(meterRegistry, "razorpay") - rejectedBefore)
+                .as("a forged Razorpay webhook must be counted, or the WebhookSignatureFailures alert can never fire")
+                .isEqualTo(1.0);
     }
 
     @Test

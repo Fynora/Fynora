@@ -3,8 +3,12 @@
 # Until Alertmanager existed, Prometheus evaluated every rule in alerts.yml and sent the result
 # nowhere. A firing BackendDown was visible only to someone already looking at the Prometheus UI.
 #
-# ONE RECEIVER: EMAIL THROUGH RESEND
-# ----------------------------------
+# EMAIL THROUGH RESEND, AND ONE HEARTBEAT
+# ---------------------------------------
+# Every alert but one goes to email. The exception is `Watchdog` (../alerts.yml), which fires all
+# the time on purpose and is sent once a minute to an outside heartbeat monitor; see the `watchdog`
+# receiver at the bottom of this file.
+#
 # Alerts are sent by SMTP through Resend, the provider the backend already sends its own mail with.
 # Two things this depends on, both checked on 2026-09-27:
 #   - Railway allows outbound SMTP only on the Pro plan and above. The project is on Pro. On a lower
@@ -37,9 +41,34 @@ route:
   group_interval: 5m
   # Re-send a still-firing alert every 4 hours, so one missed email is not the only notice.
   repeat_interval: 4h
+  routes:
+    # The heartbeat. It must never reach the email receiver: it is always firing, so it would be a
+    # mail every four hours that says nothing. It is re-sent every minute because the monitor on
+    # the other end alarms when the requests STOP.
+    - receiver: watchdog
+      matchers:
+        - alertname = "Watchdog"
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
 
 receivers:
   - name: email
     email_configs:
       - to: "__ALERT_EMAIL_TO__"
         send_resolved: true
+
+  # Where the Watchdog heartbeat goes: an outside monitor that expects a request every few minutes
+  # and raises its own alarm when they stop (a Better Stack heartbeat, healthchecks.io, or any
+  # service of that kind). Its address is a secret of sorts, since anyone holding it can keep the
+  # heartbeat alive, so it is read from a file entrypoint.sh writes and never appears in this
+  # config or in this public repository.
+  #
+  # The three lines marked `watchdog-webhook` are removed by entrypoint.sh when ALERT_WATCHDOG_URL
+  # is not set. The receiver is then empty and the heartbeat is dropped, which is the state before
+  # this receiver existed: nothing watches the alerting pipeline, and entrypoint.sh says so in the
+  # log at every start.
+  - name: watchdog
+    webhook_configs:                                  # watchdog-webhook
+      - url_file: /etc/alertmanager/watchdog-url      # watchdog-webhook
+        send_resolved: false                          # watchdog-webhook
