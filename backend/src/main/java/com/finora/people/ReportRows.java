@@ -119,7 +119,9 @@ public class ReportRows {
         Set<UUID> cardBills = transactionGraphService.ccPaymentFromTransactionIds(dated);
         List<Transaction> counted = dated.stream().filter(t -> !cardBills.contains(t.getId())).toList();
         Map<UUID, String> chosen = new java.util.HashMap<>();
-        if (paymentPeople != null) paymentPeople.findByUserId(userId).forEach(p -> chosen.put(p.getTxnId(), p.getPersonKey()));
+        // Read as the joined person, as every People reader reads a key.
+        com.finora.util.PayeeJoins joins = ledger.joins();
+        if (paymentPeople != null) paymentPeople.findByUserId(userId).forEach(p -> chosen.put(p.getTxnId(), joins.mainOf(p.getPersonKey())));
         return WithPeopleSection.of(ledger, counted, month, names, rowsOfKeys, chosen);
     }
 
