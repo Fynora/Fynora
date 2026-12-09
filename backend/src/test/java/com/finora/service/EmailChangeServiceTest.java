@@ -71,6 +71,8 @@ class EmailChangeServiceTest {
             return s;
         });
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        // complete() locks the account row before it reads anything else.
+        when(userRepository.findByIdForUpdate(userId)).thenAnswer(inv -> Optional.of(existingUser()));
 
         EmailProperties emailProperties = new EmailProperties();
         emailProperties.setAppBaseUrl("https://app.finora.test");
@@ -326,7 +328,7 @@ class EmailChangeServiceTest {
         EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         User user = existingUser();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
 
         var response = service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
 
@@ -342,7 +344,7 @@ class EmailChangeServiceTest {
     void complete_tellsTheAddressTheAccountMovedAwayFrom() {
         EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(existingUser()));
 
         service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
 
@@ -350,18 +352,88 @@ class EmailChangeServiceTest {
         verifyNoMoreInteractions(contactChangeNotifier);
     }
 
-    /** The session remembers the address from when it was started. If the account has moved since,
-     *  the notice belongs at the address actually being replaced. */
+    // --- complete(): the account must be as it was when the change was started ---
+
+    private void assertCompleteRefused(EmailChangeSession session, User user, String reason) {
+        assertThatThrownBy(() -> service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession))
+                .isInstanceOf(ApiException.class).hasMessageContaining("start again");
+        assertThat(session.getStatus()).isEqualTo(EmailChangeSession.Status.EXPIRED);
+        assertThat(user.getEmail()).isEqualTo("jane@example.com");
+        verify(userRepository, never()).save(any(User.class));
+        verify(refreshTokenService, never()).revokeAllOtherSessionsForUser(any(), any());
+        verify(auditService).record(eq(userId), eq("EMAIL_CHANGE_REJECTED"), eq("User"), eq(userId),
+                eq(java.util.Map.of("reason", reason)));
+        verify(auditService, never()).record(any(), eq("EMAIL_CHANGED"), any(), any(), any());
+        verifyNoInteractions(contactChangeNotifier);
+    }
+
+    /** Two changes were open and the other one finished first: this one set out to replace an
+     *  address that is no longer on the account. */
     @Test
-    void complete_tellsTheAddressOnTheAccount_notTheOneTheSessionRemembers() {
+    void complete_whenTheAddressOnTheAccountChangedSinceStart_isRefused() {
         EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
         session.setCurrentEmail("older@example.com");
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        User user = existingUser();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        assertCompleteRefused(session, user, "email_changed_since_start");
+    }
+
+    /** The password given at start is no longer the account's password. Whoever started this change
+     *  proved they knew the old one, which the owner has since replaced. */
+    @Test
+    void complete_whenThePasswordChangedAfterTheChangeWasStarted_isRefused() {
+        EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        User user = existingUser();
+        user.setPasswordChangedAt(session.getCreatedAt().plusSeconds(1));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        assertCompleteRefused(session, user, "password_changed_since_start");
+    }
+
+    @Test
+    void complete_whenThePasswordWasLastChangedBeforeTheChangeWasStarted_goesAhead() {
+        EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        User user = existingUser();
+        user.setPasswordChangedAt(session.getCreatedAt().minusSeconds(1));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
 
         service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
 
-        verify(contactChangeNotifier).emailChanged(eq(userId), eq("jane@example.com"), any(Instant.class));
+        assertThat(user.getEmail()).isEqualTo("jane.new@example.com");
+    }
+
+    /** Addresses are compared the way the unique index compares them. */
+    @Test
+    void complete_whenTheAddressDiffersFromTheSessionsOnlyByCase_goesAhead() {
+        EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
+        session.setCurrentEmail("Jane@Example.com");
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        User user = existingUser();
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
+
+        assertThat(user.getEmail()).isEqualTo("jane.new@example.com");
+    }
+
+    /** A retry of a change that already went through is answered as before, even though the
+     *  account's address is by then the new one and no longer the one the session started from. */
+    @Test
+    void complete_retriedAfterItSucceeded_isNotMistakenForAnAccountThatMoved() {
+        EmailChangeSession session = sessionWith(EmailChangeSession.Status.COMPLETED, Instant.now().plusSeconds(600), "correct-token");
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        User user = existingUser();
+        user.setEmail("jane.new@example.com");
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+
+        var response = service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
+
+        assertThat(response.email()).isEqualTo("jane.new@example.com");
+        assertThat(session.getStatus()).isEqualTo(EmailChangeSession.Status.COMPLETED);
     }
 
     /** Phase 3.5 lesson applied from day one here, unlike PhoneChangeService which needed a
@@ -371,7 +443,7 @@ class EmailChangeServiceTest {
     void complete_revokesEveryOtherSession_sparingOnlyThisDevice() {
         EmailChangeSession session = sessionWith(EmailChangeSession.Status.EMAIL_VERIFIED, Instant.now().plusSeconds(600), "correct-token");
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(existingUser()));
 
         service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession);
 
@@ -417,7 +489,7 @@ class EmailChangeServiceTest {
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         User user = existingUser();
         user.setStatus(User.STATUS_SUSPENDED);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> service.complete(userId, new CompleteRequest(session.getId().toString()), thisDevicesSession))
                 .isInstanceOf(ApiException.class)

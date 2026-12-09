@@ -375,6 +375,13 @@ notice is sent after the change commits and its outcome is in the audit
 trail (`EMAIL_SENT` / `SMS_SENT`, type `email_address_changed` /
 `phone_number_changed`).
 
+*Update 2026-12-09 (follow-up to FYN-19/FYN-20):* `EmailChangeService.complete`
+now holds the same line the phone flow does. It locks the account row, and
+refuses a change whose starting point has moved: the address on the account
+is no longer the one the change was started from, or the password was
+changed after it was started. The session ends and the customer starts
+again.
+
 ### 2.8 OTP-login as a first-class method — scope check
 Your brief lists Phone OTP as a *login* method equal to password/Google/
 Apple, but today it's only a step inside other flows — there's no

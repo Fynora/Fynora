@@ -128,7 +128,9 @@ public class EmailChangeService {
                 + session.getId() + "&token=" + rawToken;
         AfterCommit.run("email change verification email", () -> {
             EmailResult result = emailProvider.sendEmailChangeVerificationEmail(newEmail, verifyLink);
-            auditService.record(userId, "EMAIL_SENT", "User", userId, Map.of(
+            // recordEvenOnRollback, not record: inside an after-commit step a plain record() joins
+            // the transaction that has just committed and the row is never stored.
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "email_change_verification", "provider", result.provider().name(),
                     "success", result.success()));
         });
@@ -176,6 +178,12 @@ public class EmailChangeService {
      *  field a password reset is delivered through. */
     @Transactional(noRollbackFor = ApiException.class)
     public CompleteResponse complete(UUID userId, CompleteRequest request, UUID currentSessionId) {
+        // The account row is locked before anything is read, so two completions for one account
+        // run one after the other and the second reads what the first left: its own session
+        // already COMPLETED (a retry), or an address that is no longer the one it set out to
+        // replace. Same order as PhoneChangeService.complete().
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
         EmailChangeSession session = resolveSession(userId, request.sessionId());
 
         if (session.getStatus() == EmailChangeSession.Status.COMPLETED) {
@@ -185,17 +193,16 @@ public class EmailChangeService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Confirm the link sent to your new email before completing this change.");
         }
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
         // Deliberately after the COMPLETED-session idempotency check above, not before -- same
         // ordering PhoneChangeService.complete()/PasswordChangeService.complete() use, for the
         // same reason: a session that already succeeded must keep returning its original outcome
         // even if the account's status changed afterward.
         requireActiveAccount(user);
+        requireNothingMovedSinceStart(user, session);
 
         Instant now = Instant.now();
-        // Read from the account, not from the session: the session's own record of the address is
-        // from when it was started, and the notice belongs at whatever address is being replaced now.
+        // The address being replaced. requireNothingMovedSinceStart has just confirmed it is still
+        // the one this change was started from.
         String replacedEmail = user.getEmail();
         user.setEmail(session.getRequestedEmail());
         user.setEmailVerified(true);
@@ -218,6 +225,38 @@ public class EmailChangeService {
     }
 
     private static final String COMPLETE_MESSAGE = "Your email address has been updated.";
+
+    private static final String START_AGAIN_MESSAGE =
+            "This email change can't be continued. Please start again.";
+
+    /**
+     * The password or Google/Apple proof given at {@link #start} was about the account as it stood
+     * then. If the account has moved since, that proof no longer covers what this session would do,
+     * and the session ends:
+     * <ul>
+     *   <li>the address on the account is not the one this change set out to replace (another
+     *       change finished first);</li>
+     *   <li>the password changed after this session was started. Someone who knew the old password
+     *       could otherwise start a change, and still finish it after the owner had replaced that
+     *       password to shut them out.</li>
+     * </ul>
+     * Mirrors PhoneChangeService's check of the same name (security review FYN-19).
+     */
+    private void requireNothingMovedSinceStart(User user, EmailChangeSession session) {
+        String moved = null;
+        if (user.getEmail() == null || !user.getEmail().equalsIgnoreCase(session.getCurrentEmail())) {
+            moved = "email_changed_since_start";
+        } else if (user.getPasswordChangedAt() != null && user.getPasswordChangedAt().isAfter(session.getCreatedAt())) {
+            moved = "password_changed_since_start";
+        }
+        if (moved != null) {
+            session.setStatus(EmailChangeSession.Status.EXPIRED);
+            sessionRepository.save(session);
+            auditService.record(session.getUserId(), "EMAIL_CHANGE_REJECTED", "User", session.getUserId(),
+                    Map.of("reason", moved));
+            throw new ApiException(HttpStatus.BAD_REQUEST, START_AGAIN_MESSAGE);
+        }
+    }
 
     /** Same guard PasswordChangeService/PhoneChangeService apply at every step, for the identical
      *  reason: a suspended/deactivated/pending-deletion account's own still-valid JWT must not be

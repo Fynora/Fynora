@@ -137,7 +137,9 @@ public class UserAccountLifecycleService {
         String email = user.getEmail();
         AfterCommit.run("account deactivated email", () -> {
             EmailResult result = emailProvider.sendAccountDeactivatedEmail(email, now, device, ip);
-            auditService.record(userId, "EMAIL_SENT", "User", userId, Map.of(
+            // recordEvenOnRollback, not record: inside an after-commit step a plain record() joins
+            // the transaction that has just committed and the row is never stored.
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "account_deactivated", "provider", result.provider().name(),
                     "success", result.success()));
         });
