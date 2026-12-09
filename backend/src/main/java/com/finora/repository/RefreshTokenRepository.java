@@ -132,6 +132,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
      */
     boolean existsBySessionIdAndRevokedAtIsNullAndExpiresAtAfter(UUID sessionId, Instant now);
 
+    /** When this user's session was signed in. Every row of one session carries the same
+     *  {@code sessionStartedAt} (rotation copies it), so any row answers; MIN keeps the answer
+     *  the oldest one if that ever stopped being true. Null when the session is not this user's. */
+    @Query("SELECT MIN(r.sessionStartedAt) FROM RefreshToken r WHERE r.userId = :userId AND r.sessionId = :sessionId")
+    Instant findSessionStartedAt(@Param("userId") UUID userId, @Param("sessionId") UUID sessionId);
+
     /** Whether another token was minted from the same parent: the reuse window answered that
      *  parent twice. Backs the device list's leftover check (RefreshTokenService#listActiveSessions). */
     boolean existsByParentTokenIdAndIdNot(UUID parentTokenId, UUID id);

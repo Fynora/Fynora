@@ -46,9 +46,14 @@ class PhoneChangeServiceIT extends AbstractIntegrationTest {
     @Autowired private PhoneChangeSessionRepository sessionRepository;
     @Autowired private AuditLogRepository auditLogRepository;
     @Autowired private PhoneChangeService service;
+    @Autowired private RefreshTokenService refreshTokenService;
 
     private UUID userId;
     private String phoneNumber;
+    // The sign-in session these changes are made from. The account's number is unconfirmed and the
+    // sign-in is seconds old, so start() needs no password (PhoneChangeReauthenticationIT covers
+    // who may start a change; this class is about what the database guarantees afterwards).
+    private UUID loginSession;
 
     @BeforeEach
     void setUp() {
@@ -59,6 +64,7 @@ class PhoneChangeServiceIT extends AbstractIntegrationTest {
         user.setFullName("Phone Change Test User");
         user.setPhoneNumber(phoneNumber);
         userId = userRepository.save(user).getId();
+        loginSession = refreshTokenService.issue(userId).sessionId();
     }
 
     // Every test in this class runs against the same real, never-rolled-back-between-tests
@@ -73,14 +79,14 @@ class PhoneChangeServiceIT extends AbstractIntegrationTest {
     @Test
     void verifyOtp_wrongNumber_stillPersistsTheAuditRow_becauseNoRollbackForApiExceptionAlreadyCoversIt() {
         String requestedNumber = randomPhoneNumber();
-        StartResponse start = service.start(userId, new StartRequest(requestedNumber));
+        StartResponse start = service.start(userId, new StartRequest(requestedNumber), loginSession);
         // A validly-signed fake token, just for a DIFFERENT number than the one this session was
         // opened for -- reaches the PhoneNumbers.sameNumber() check (unlike an unrecognized token,
         // which 401s earlier in PhoneVerificationProvider itself) and fails it.
         String wrongNumberToken = FakePhoneVerificationProvider.tokenFor(randomPhoneNumber());
 
         assertThrows(ApiException.class,
-                () -> service.verifyOtp(userId, new VerifyOtpRequest(start.sessionId(), wrongNumberToken)));
+                () -> service.verifyOtp(userId, new VerifyOtpRequest(start.sessionId(), wrongNumberToken), loginSession));
 
         assertThat(actionsFor(userId)).contains("INVALID_OTP");
     }
@@ -111,8 +117,8 @@ class PhoneChangeServiceIT extends AbstractIntegrationTest {
     @Test
     void complete_whenAnotherAccountClaimedTheNumberAfterStart_failsCleanlyRatherThanCreatingADuplicate() {
         String requestedNumber = randomPhoneNumber();
-        StartResponse start = service.start(userId, new StartRequest(requestedNumber));
-        service.verifyOtp(userId, new VerifyOtpRequest(start.sessionId(), FakePhoneVerificationProvider.tokenFor(requestedNumber)));
+        StartResponse start = service.start(userId, new StartRequest(requestedNumber), loginSession);
+        service.verifyOtp(userId, new VerifyOtpRequest(start.sessionId(), FakePhoneVerificationProvider.tokenFor(requestedNumber)), loginSession);
 
         // A second account claims the exact number this session is about to commit to, simulating
         // the race the DB constraint (not the app-level check start() already ran) has to catch.
@@ -123,7 +129,7 @@ class PhoneChangeServiceIT extends AbstractIntegrationTest {
         anotherUser.setPhoneNumber(requestedNumber);
         userRepository.save(anotherUser);
 
-        assertThatThrownBy(() -> service.complete(userId, new CompleteRequest(start.sessionId()), UUID.randomUUID()))
+        assertThatThrownBy(() -> service.complete(userId, new CompleteRequest(start.sessionId()), loginSession))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         User unchangedUser = userRepository.findById(userId).orElseThrow();

@@ -133,17 +133,23 @@ public class UserController {
      * The authenticated, OTP-gated Change Phone Number flow -- see PhoneChangeService's own doc
      * comment for the full start -> verify-otp -> complete state machine these three back. Reached
      * from VerifyPhone.tsx when Firebase can't send a code to the number currently on file.
+     *
+     * <p>All three pass the sign-in session id (the access token's {@code sid}, as for
+     * password-change/complete above): a change is tied to the session that started it, and
+     * start() also reads how long ago that session signed in (security review FYN-19).
      */
     @PostMapping("/phone-change/start")
     public ApiResponse<com.finora.dto.PhoneChangeDtos.StartResponse> startPhoneChange(
-            @Valid @RequestBody com.finora.dto.PhoneChangeDtos.StartRequest request) {
-        return ApiResponse.ok(phoneChangeService.start(currentUser.id(), request));
+            @Valid @RequestBody com.finora.dto.PhoneChangeDtos.StartRequest request, HttpServletRequest httpRequest) {
+        UUID currentSessionId = (UUID) httpRequest.getAttribute(JwtAuthFilter.SESSION_ID_ATTRIBUTE);
+        return ApiResponse.ok(phoneChangeService.start(currentUser.id(), request, currentSessionId));
     }
 
     @PostMapping("/phone-change/verify-otp")
     public ApiResponse<com.finora.dto.PhoneChangeDtos.VerifyOtpResponse> verifyPhoneChangeOtp(
-            @Valid @RequestBody com.finora.dto.PhoneChangeDtos.VerifyOtpRequest request) {
-        return ApiResponse.ok(phoneChangeService.verifyOtp(currentUser.id(), request));
+            @Valid @RequestBody com.finora.dto.PhoneChangeDtos.VerifyOtpRequest request, HttpServletRequest httpRequest) {
+        UUID currentSessionId = (UUID) httpRequest.getAttribute(JwtAuthFilter.SESSION_ID_ATTRIBUTE);
+        return ApiResponse.ok(phoneChangeService.verifyOtp(currentUser.id(), request, currentSessionId));
     }
 
     @PostMapping("/phone-change/complete")

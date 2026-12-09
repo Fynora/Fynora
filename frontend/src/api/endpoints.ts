@@ -2048,9 +2048,11 @@ export const passwordChangeApi = {
 // PhoneChangeService on the backend for the full start -> verify-otp -> complete state machine.
 // Reachable by an unverified user (see PhoneVerificationFilter's own PHONE_CHANGE_ENDPOINTS
 // carve-out) unlike passwordChangeApi above -- this IS the recovery path for someone who cannot
-// verify at all. No currentPassword step first, unlike passwordChangeApi.start: the caller is
-// already authenticated, and the OTP itself (proving control of the NEW number) is the entire
-// proof this flow needs.
+// verify at all. The backend decides who may start one (security review FYN-19): an account with
+// no verified number yet may, without a password, only shortly after signing in; replacing a
+// verified number needs currentPassword/googleIdToken/appleIdToken in the start body, which no
+// screen sends today because no screen offers that change. A refusal comes back as AUTH_019 with
+// a message VerifyPhone.tsx shows as it is.
 export const phoneChangeApi = {
   start: (newPhoneNumber: string) =>
     api.post<{ sessionId: string; maskedPhone: string }>(

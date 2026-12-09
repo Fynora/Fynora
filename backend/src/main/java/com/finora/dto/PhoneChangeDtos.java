@@ -11,19 +11,38 @@ import jakarta.validation.constraints.Pattern;
  * is its own round trip so the backend can enforce that step N+1 never runs before step N actually
  * succeeded server-side.
  *
- * Unlike password change, there is no "prove you still are who you say you are" first step here --
- * the caller is already authenticated, and the OTP itself is the whole proof this flow needs: it
- * proves control of the NEW number, which is the only fact that matters before committing it.
+ * The OTP proves control of the NEW number. It does not show that the person asking owns the
+ * account, so StartRequest also carries the same currentPassword/googleIdToken/appleIdToken triple
+ * EmailChangeDtos.StartRequest does (security review FYN-19). PhoneChangeService's own doc comment
+ * says when one of them is required and when a recent sign-in is accepted instead.
  */
 public class PhoneChangeDtos {
 
     /** newPhoneNumber uses the same pattern registration validates against (RegisterRequest's own
-     *  field) -- accepts either a leading "+" or a bare 10-15 digit string. */
+     *  field) -- accepts either a leading "+" or a bare 10-15 digit string.
+     *
+     *  <p>currentPassword/googleIdToken/appleIdToken: which one applies depends on the account's own
+     *  User.signInMethod, known only server-side (GoogleReauthVerifier). Required to replace a
+     *  verified number. Optional for an account that has no verified number yet and signed in
+     *  minutes ago, which is how an app released before these fields existed still sets a first
+     *  number. None of the three is ever logged or written to the audit trail. */
     @Schema(name = "PhoneChangeStartRequest")
     public record StartRequest(
             @NotBlank @Pattern(regexp = AuthDtos.PHONE_REGEXP, message = AuthDtos.PHONE_MESSAGE)
-            String newPhoneNumber
-    ) {}
+            String newPhoneNumber,
+            String currentPassword, String googleIdToken, String appleIdToken
+    ) {
+        /** A request with no credential: only ever enough for first-time set-up. */
+        public StartRequest(String newPhoneNumber) {
+            this(newPhoneNumber, null, null, null);
+        }
+
+        /** The credentials are left out on purpose, so a stray log line cannot carry them. */
+        @Override
+        public String toString() {
+            return "StartRequest[newPhoneNumber=<redacted>, credential=<redacted>]";
+        }
+    }
 
     /** sessionId is what the frontend carries forward to the next two steps. maskedPhone echoes
      *  back the new number (masked) for on-screen confirmation -- unlike PasswordChangeDtos'

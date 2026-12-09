@@ -360,6 +360,12 @@ has one), a lower bar than a password change to begin with. Fixed by
 adding the same `revokeAllOtherSessionsForUser` call, unconditional (no
 UI toggle exists here), current device spared.
 
+*Update 2026-12-09 (security review FYN-19):* the lower bar is gone.
+`PhoneChangeService.start` now requires the current password, or a fresh
+Google/Apple proof, before a verified number can be replaced; setting a
+number on an account that has no verified one needs either that or a
+sign-in made in the last 30 minutes. See the class's own doc comment.
+
 ### 2.8 OTP-login as a first-class method — scope check
 Your brief lists Phone OTP as a *login* method equal to password/Google/
 Apple, but today it's only a step inside other flows — there's no

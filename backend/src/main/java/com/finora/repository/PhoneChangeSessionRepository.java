@@ -14,6 +14,17 @@ public interface PhoneChangeSessionRepository extends JpaRepository<PhoneChangeS
      *  someone else's in-progress phone number change, even if it were somehow guessed/leaked. */
     Optional<PhoneChangeSession> findByIdAndUserId(UUID id, UUID userId);
 
+    /** Ends every change this user still has in progress, except one. Starting a change and
+     *  completing one both call this, so an account never has two changes that can finish.
+     *  A bulk update: it does not move {@code version}, which is fine here because a row it ends
+     *  is never saved again as anything but EXPIRED. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE PhoneChangeSession p SET p.status = com.finora.entity.PhoneChangeSession.Status.EXPIRED "
+            + "WHERE p.userId = :userId AND p.id <> :keptId "
+            + "AND p.status IN (com.finora.entity.PhoneChangeSession.Status.STARTED, "
+            + "com.finora.entity.PhoneChangeSession.Status.OTP_VERIFIED)")
+    int expireOtherInProgress(@Param("userId") UUID userId, @Param("keptId") UUID keptId);
+
     /** AccountPurgeSweepService -- {@code user_id} carries a plain FK to {@code users(id)} with no
      *  {@code ON DELETE CASCADE}, and this flow anonymizes the {@code users} row rather than
      *  deleting it, so nothing else ever removes this table's rows for a purged user. */

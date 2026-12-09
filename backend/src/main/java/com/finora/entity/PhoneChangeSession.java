@@ -73,6 +73,24 @@ public class PhoneChangeSession {
     @Column(nullable = false)
     private Long version = 0L;
 
+    /** How the person proved who they are when this change was started (V363). Null only on a
+     *  row written before that column existed, and PhoneChangeService refuses to continue one. */
+    public enum ReauthMethod {
+        PASSWORD, GOOGLE, APPLE,
+        /** First-time set-up only: no verified number on the account yet, and the sign-in itself
+         *  happened minutes ago. Never enough to replace a verified number. */
+        FRESH_SIGN_IN
+    }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reauth_method", length = 20)
+    private ReauthMethod reauthMethod;
+
+    /** The sign-in session (RefreshToken.sessionId) that started this change. Only that session
+     *  may continue it. */
+    @Column(name = "login_session_id")
+    private UUID loginSessionId;
+
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
@@ -93,6 +111,11 @@ public class PhoneChangeSession {
     public void setVerificationProvider(ProviderType verificationProvider) { this.verificationProvider = verificationProvider; }
     public String getVerifiedPhoneNumber() { return verifiedPhoneNumber; }
     public void setVerifiedPhoneNumber(String verifiedPhoneNumber) { this.verifiedPhoneNumber = verifiedPhoneNumber; }
+
+    public ReauthMethod getReauthMethod() { return reauthMethod; }
+    public void setReauthMethod(ReauthMethod reauthMethod) { this.reauthMethod = reauthMethod; }
+    public UUID getLoginSessionId() { return loginSessionId; }
+    public void setLoginSessionId(UUID loginSessionId) { this.loginSessionId = loginSessionId; }
 
     public boolean isExpired() {
         return expiresAt.isBefore(Instant.now());

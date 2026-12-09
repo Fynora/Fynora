@@ -39,6 +39,7 @@ public class AccountRequestThrottle {
 
     private final RateLimiter resetRequests;
     private final RateLimiter codeRequests;
+    private final RateLimiter phoneChangeProofs;
     private final long resetWindowSeconds;
     private final long codeWindowSeconds;
 
@@ -47,9 +48,13 @@ public class AccountRequestThrottle {
             @Value("${app.rate-limit.reset-request-per-account.max:3}") int resetMax,
             @Value("${app.rate-limit.reset-request-per-account.window-seconds:900}") long resetWindowSeconds,
             @Value("${app.rate-limit.code-request-per-account.max:5}") int codeMax,
-            @Value("${app.rate-limit.code-request-per-account.window-seconds:600}") long codeWindowSeconds) {
+            @Value("${app.rate-limit.code-request-per-account.window-seconds:600}") long codeWindowSeconds,
+            @Value("${app.rate-limit.phone-change-proof-per-account.max:5}") int phoneChangeProofMax,
+            @Value("${app.rate-limit.phone-change-proof-per-account.window-seconds:900}") long phoneChangeProofWindowSeconds) {
         this.resetRequests = new RateLimiter(resetMax, resetWindowSeconds, "reset-request-account", redisTemplate);
         this.codeRequests = new RateLimiter(codeMax, codeWindowSeconds, "code-request-account", redisTemplate);
+        this.phoneChangeProofs = new RateLimiter(phoneChangeProofMax, phoneChangeProofWindowSeconds,
+                "phone-change-proof-account", redisTemplate);
         this.resetWindowSeconds = resetWindowSeconds;
         this.codeWindowSeconds = codeWindowSeconds;
     }
@@ -76,6 +81,17 @@ public class AccountRequestThrottle {
     }
 
     /** The longest an owner can be told to wait for a reset email: the whole window. */
+    /**
+     * Counts one attempt to prove who is asking for a phone number change (a password, or a
+     * Google/Apple token, sent to PhoneChangeService.start) and says whether this account has now
+     * had too many. Security review FYN-19: the route's own limit is per network address, so on
+     * its own it would let someone holding a session guess the password from many addresses.
+     * This one follows the account wherever the guesses come from.
+     */
+    public boolean phoneChangeProofsExceeded(UUID userId) {
+        return !phoneChangeProofs.allow(TokenHasher.sha256(userId.toString()));
+    }
+
     public long resetWindowSeconds() {
         return resetWindowSeconds;
     }

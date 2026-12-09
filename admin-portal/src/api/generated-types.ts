@@ -8497,6 +8497,9 @@ export interface components {
         };
         PhoneChangeStartRequest: {
             newPhoneNumber: string;
+            currentPassword?: string;
+            googleIdToken?: string;
+            appleIdToken?: string;
         };
         ApiResponsePhoneChangeStartResponse: {
             success?: boolean;

@@ -118,17 +118,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // step. 15/10min is generous for a legitimate user (including a few genuine retries after a
     // wrong current password or a mistyped code) while still bounding repeated abuse.
     private final RateLimiter passwordChangeLimiter;
-    // Change Phone Number, gated the same way password-change is and for a related but distinct
-    // reason: unlike password-change (a real bcrypt comparison on every start() call), start()
-    // here does only cheap, indexed lookups -- the concern isn't per-call cost, it's that a stolen
-    // JWT could otherwise hammer this flow to hijack the phone number an account's own password
-    // reset relies on. Same 15/10min ceiling as passwordChangeLimiter, for the same reason: generous
+    // Change Phone Number, gated the same way password-change is: a stolen JWT could otherwise
+    // hammer this flow to hijack the phone number an account's own password reset relies on, and
+    // since security review FYN-19 start() also checks the current password (bcrypt) or a fresh
+    // Google/Apple token. This limit is per IP; guesses at that password spread over many
+    // addresses are bounded per account by AccountRequestThrottle.phoneChangeProofsExceeded. Same 15/10min ceiling as passwordChangeLimiter, for the same reason: generous
     // enough for a legitimate user working through a few retries, tight enough to bound abuse of a
     // flow whose outcome is a real account-takeover vector.
     private final RateLimiter phoneChangeLimiter;
     // Change Email, gated the same way password-change is and for the same cost-class reason:
     // start() here does a real GoogleReauthVerifier check (bcrypt, or a fresh Google/Apple token
-    // verification) on every call, unlike phone-change's cheap indexed lookups. Same 15/10min
+    // verification) on every call, as phone-change's start() now does too. Same 15/10min
     // ceiling as passwordChangeLimiter/phoneChangeLimiter, for the same reason: generous enough
     // for a legitimate user working through a few retries, tight enough to bound abuse of a flow
     // whose outcome is the account's own password-reset delivery channel.

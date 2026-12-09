@@ -662,6 +662,11 @@ app:
     password-change-session-expiry-minutes: ${PASSWORD_CHANGE_SESSION_EXPIRY_MINUTES:15}
     # Same property, same reasoning, for the Change Phone Number flow (PhoneChangeSession).
     phone-change-session-expiry-minutes: ${PHONE_CHANGE_SESSION_EXPIRY_MINUTES:15}
+    # Security review FYN-19. An account with no verified phone number may set one without typing
+    # its password again only if it signed in within this many minutes (PhoneChangeService). It
+    # never applies to an account that already has a verified number: that always needs the
+    # password, or a fresh Google/Apple sign-in. 0 means a credential is always required.
+    phone-set-up-recent-sign-in-minutes: ${PHONE_SET_UP_RECENT_SIGN_IN_MINUTES:30}
     # Same property, same reasoning, for the Change Email flow (EmailChangeSession).
     email-change-session-expiry-minutes: ${EMAIL_CHANGE_SESSION_EXPIRY_MINUTES:15}
     # Bug 14 (docs/quality/bug-reports/BUG_REVIEW_REPORT.md). Same shape as
@@ -726,9 +731,10 @@ app:
     password-change:
       max: ${RATE_LIMIT_PASSWORD_CHANGE_MAX:15}
       window-seconds: ${RATE_LIMIT_PASSWORD_CHANGE_WINDOW_SECONDS:600}
-    # Change Phone Number. Same ceiling as password-change, and the same reason: not a per-call
-    # cost concern (start() here only does cheap, indexed lookups), but a stolen-JWT hammering
-    # concern -- a hijacked phone number is what an account's own password reset relies on.
+    # Change Phone Number. Same ceiling as password-change, and the same reasons: a stolen-JWT
+    # hammering concern -- a hijacked phone number is what an account's own password reset relies
+    # on -- and, since FYN-19, start() also checks the current password (bcrypt) or a fresh
+    # Google/Apple token, so this ceiling is what bounds guesses at that password from one session.
     phone-change:
       max: ${RATE_LIMIT_PHONE_CHANGE_MAX:15}
       window-seconds: ${RATE_LIMIT_PHONE_CHANGE_WINDOW_SECONDS:600}
@@ -806,6 +812,12 @@ app:
     code-request-per-account:
       max: ${RATE_LIMIT_CODE_REQUEST_PER_ACCOUNT_MAX:5}
       window-seconds: ${RATE_LIMIT_CODE_REQUEST_PER_ACCOUNT_WINDOW_SECONDS:600}
+    # Security review FYN-19. How many times in a window one account's password (or Google/Apple
+    # proof) may be tried at the start of a phone number change, from anywhere. The per-IP
+    # phone-change limit above cannot bound guesses that come from many addresses.
+    phone-change-proof-per-account:
+      max: ${RATE_LIMIT_PHONE_CHANGE_PROOF_PER_ACCOUNT_MAX:5}
+      window-seconds: ${RATE_LIMIT_PHONE_CHANGE_PROOF_PER_ACCOUNT_WINDOW_SECONDS:900}
   # The free statement converter (StatementConversionService; design 2026-10-31, approved by Sid):
   # a visitor with no account converts one statement PDF to a spreadsheet, and nothing is kept.
   # OFF by default: Sid switches it on with CONVERTER_ENABLED=true once TURNSTILE_SECRET is set (with
