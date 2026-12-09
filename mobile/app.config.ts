@@ -95,7 +95,10 @@ const config: ExpoConfig = {
   // 1.2.3: since the 1.2.2 store builds (2026-11-18, 8a9aaf29e) the native modules moved (Firebase
   // 26.4.2, Reanimated 4.7.2, notify-kit, Purchases, Expo 58.1), so a bundle from now must never reach
   // a 1.2.2 binary (2026-12-06).
-  version: '1.2.3',
+  // 1.2.4: after the 1.2.3 store builds (2026-12-06, 62e98f987) Expo published SDK 58 patches the CI
+  // check requires (expo 58.1.2, expo-secure-store, expo-status-bar, expo-file-system, screens 4.31),
+  // so a bundle from now must never reach a 1.2.3 binary (2026-12-09).
+  version: '1.2.4',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
