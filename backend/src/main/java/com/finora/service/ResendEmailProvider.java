@@ -260,6 +260,87 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendEmailAddressChangedEmail(String toOldEmail, Instant changedAt) {
+        return send(buildEmailAddressChangedMessage(toOldEmail, changedAt));
+    }
+
+    EmailMessage buildEmailAddressChangedMessage(String toOldEmail, Instant changedAt) {
+        String when = DEACTIVATED_AT_FORMAT.format(changedAt.atZone(ZoneOffset.UTC));
+        // No button and no link to the app: someone who did not make this change may already be
+        // signed out everywhere, and a password reset would now go to the new address. A reply is
+        // the one thing this reader can certainly still do, so the message goes out from support@.
+        // No device, network address or new address either: see EmailProvider for who may be reading.
+        String bodyHtml = """
+                <p>The email address on your Fynora account was changed on %s (UTC).</p>
+                <p>Messages about the account, including password reset links, now go to the new address and no longer to this one.</p>
+                <p>If you made this change, no further action is needed.</p>
+                <p>If this wasn't you, reply to this email straight away and we'll help you get the account back.</p>
+                """.formatted(when);
+        String subject = "The email address on your Fynora account was changed";
+        String html = EmailLayout.wrap("Email address changed", bodyHtml, null,
+                EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress());
+        return EmailMessage.html(toOldEmail, subject, html, EmailMessage.Sender.SUPPORT);
+    }
+
+    @Override
+    public EmailResult sendPhoneNumberChangedEmail(String toEmail, String newPhoneNumber, boolean replaced,
+                                                   boolean bySupport, Instant changedAt, String device, String ip) {
+        return send(buildPhoneNumberChangedMessage(toEmail, newPhoneNumber, replaced, bySupport, changedAt, device, ip));
+    }
+
+    EmailMessage buildPhoneNumberChangedMessage(String toEmail, String newPhoneNumber, boolean replaced,
+                                                boolean bySupport, Instant changedAt, String device, String ip) {
+        String when = DEACTIVATED_AT_FORMAT.format(changedAt.atZone(ZoneOffset.UTC));
+        String ending = lastDigits(newPhoneNumber);
+        String whatHappened = replaced
+                ? "The phone number on your Fynora account was changed%s on %s (UTC)."
+                        .formatted(ending.isEmpty() ? "" : " to one ending in " + ending, when)
+                : "A phone number%s was added to your Fynora account on %s (UTC)."
+                        .formatted(ending.isEmpty() ? "" : " ending in " + ending, when);
+        // An admin's device and address say nothing to the customer about who is on their account,
+        // so they are never shown for a change support made, whatever the caller passed.
+        String whoOrWhere = bySupport
+                ? "<p>The change was made by Fynora support.</p>"
+                : whereFromLines(device, ip);
+        String ifNotYou = bySupport
+                ? "<p>If you didn't ask for this, reply to this email straight away.</p>"
+                : "<p>If you made this change, no further action is needed.</p>"
+                        + "<p>If this wasn't you, change your password and reply to this email straight away.</p>";
+        String bodyHtml = """
+                <p>%s</p>
+                %s
+                <p>This number is used to sign in to the account and to confirm changes to it.</p>
+                %s
+                """.formatted(whatHappened, whoOrWhere, ifNotYou);
+        String heading = replaced ? "Phone number changed" : "Phone number added";
+        String subject = replaced
+                ? "The phone number on your Fynora account was changed"
+                : "A phone number was added to your Fynora account";
+        String html = EmailLayout.wrap(heading, bodyHtml, null,
+                EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress());
+        return EmailMessage.html(toEmail, subject, html, EmailMessage.Sender.SUPPORT);
+    }
+
+    /** The "Device:" and "IP address:" lines of a security notice, each left out when unknown. Both
+     *  values come from the request that made the change, so both are escaped. */
+    private static String whereFromLines(String device, String ip) {
+        String deviceLine = (device != null && !device.isBlank())
+                ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
+        String ipLine = (ip != null && !ip.isBlank())
+                ? "<p>IP address: %s (shared networks and VPNs can make an address look unfamiliar)</p>"
+                        .formatted(HtmlUtils.htmlEscape(ip)) : "";
+        return deviceLine + ipLine;
+    }
+
+    /** The last three digits of a phone number, enough for its owner to recognise it; empty when
+     *  the value has fewer than seven digits, where three would be most of it. */
+    static String lastDigits(String phoneNumber) {
+        if (phoneNumber == null) return "";
+        String digits = phoneNumber.replaceAll("\\D", "");
+        return digits.length() < 7 ? "" : digits.substring(digits.length() - 3);
+    }
+
+    @Override
     public EmailResult sendAccountDeactivatedEmail(String toEmail, Instant deactivatedAt, String device, String ip) {
         return send(buildAccountDeactivatedMessage(toEmail, deactivatedAt, device, ip));
     }

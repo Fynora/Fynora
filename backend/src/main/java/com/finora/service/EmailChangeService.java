@@ -50,11 +50,13 @@ public class EmailChangeService {
     private final AuditService auditService;
     private final EmailProvider emailProvider;
     private final EmailProperties emailProperties;
+    private final ContactChangeNotifier contactChangeNotifier;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public EmailChangeService(UserRepository userRepository, EmailChangeSessionRepository sessionRepository,
                                GoogleReauthVerifier googleReauthVerifier, RefreshTokenService refreshTokenService,
-                               AuditService auditService, EmailProvider emailProvider, EmailProperties emailProperties) {
+                               AuditService auditService, EmailProvider emailProvider, EmailProperties emailProperties,
+                               ContactChangeNotifier contactChangeNotifier) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.googleReauthVerifier = googleReauthVerifier;
@@ -62,6 +64,7 @@ public class EmailChangeService {
         this.auditService = auditService;
         this.emailProvider = emailProvider;
         this.emailProperties = emailProperties;
+        this.contactChangeNotifier = contactChangeNotifier;
     }
 
     /** Step 1: verify current identity, validate the requested address, open a session, and mail
@@ -191,6 +194,9 @@ public class EmailChangeService {
         requireActiveAccount(user);
 
         Instant now = Instant.now();
+        // Read from the account, not from the session: the session's own record of the address is
+        // from when it was started, and the notice belongs at whatever address is being replaced now.
+        String replacedEmail = user.getEmail();
         user.setEmail(session.getRequestedEmail());
         user.setEmailVerified(true);
         user.setUpdatedAt(now);
@@ -203,6 +209,10 @@ public class EmailChangeService {
         refreshTokenService.revokeAllOtherSessionsForUser(userId, currentSessionId);
 
         auditService.record(userId, "EMAIL_CHANGED", "User", userId, Map.of("method", "authenticated_settings_link_verified"));
+        // FYN-20. The link that confirmed this change went to the new address, so until now the old
+        // one heard nothing. Sent once the change has committed; a retry of a completed session
+        // returns above and sends nothing more.
+        contactChangeNotifier.emailChanged(userId, replacedEmail, now);
 
         return new CompleteResponse(COMPLETE_MESSAGE, session.getRequestedEmail());
     }

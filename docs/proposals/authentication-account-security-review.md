@@ -366,6 +366,15 @@ Google/Apple proof, before a verified number can be replaced; setting a
 number on an account that has no verified one needs either that or a
 sign-in made in the last 30 minutes. See the class's own doc comment.
 
+*Update 2026-12-09 (security review FYN-20):* a change to an email address
+or phone number is no longer silent at the place it moved away from.
+`ContactChangeNotifier` emails the old address when the email changes, and
+emails the account plus texts the old (confirmed) number when the phone
+number is added or replaced, including when an admin replaces it. Each
+notice is sent after the change commits and its outcome is in the audit
+trail (`EMAIL_SENT` / `SMS_SENT`, type `email_address_changed` /
+`phone_number_changed`).
+
 ### 2.8 OTP-login as a first-class method — scope check
 Your brief lists Phone OTP as a *login* method equal to password/Google/
 Apple, but today it's only a step inside other flows — there's no

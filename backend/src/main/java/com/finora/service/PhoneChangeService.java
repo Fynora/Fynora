@@ -79,11 +79,13 @@ public class PhoneChangeService {
     private final RefreshTokenService refreshTokenService;
     private final GoogleReauthVerifier googleReauthVerifier;
     private final AccountRequestThrottle accountRequestThrottle;
+    private final ContactChangeNotifier contactChangeNotifier;
 
     public PhoneChangeService(UserRepository userRepository, PhoneChangeSessionRepository sessionRepository,
                                PhoneVerificationProvider phoneVerificationProvider, AuditService auditService,
                                RefreshTokenService refreshTokenService, GoogleReauthVerifier googleReauthVerifier,
-                               AccountRequestThrottle accountRequestThrottle) {
+                               AccountRequestThrottle accountRequestThrottle,
+                               ContactChangeNotifier contactChangeNotifier) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.phoneVerificationProvider = phoneVerificationProvider;
@@ -91,6 +93,7 @@ public class PhoneChangeService {
         this.refreshTokenService = refreshTokenService;
         this.googleReauthVerifier = googleReauthVerifier;
         this.accountRequestThrottle = accountRequestThrottle;
+        this.contactChangeNotifier = contactChangeNotifier;
     }
 
     /** Step 1: check who is asking (see this class's own doc comment), then validate the requested
@@ -314,6 +317,8 @@ public class PhoneChangeService {
         requireNothingMovedSinceStart(user, session);
 
         Instant now = Instant.now();
+        String replacedNumber = user.getPhoneNumber();
+        boolean replacedNumberWasVerified = user.isPhoneVerified();
         user.setPhoneNumber(session.getRequestedPhoneNumber());
         user.setPhoneVerified(true);
         user.setUpdatedAt(now);
@@ -334,6 +339,11 @@ public class PhoneChangeService {
 
         auditService.record(userId, "PHONE_NUMBER_CHANGED", "User", userId,
                 Map.of("method", "firebase", "reauthMethod", session.getReauthMethod().name()));
+        // FYN-20. The code that confirmed this change went to the new number, so the account's
+        // email address and the number being replaced are told here. Sent once the change has
+        // committed; a retry of a completed session returns above and sends nothing more.
+        contactChangeNotifier.phoneChanged(userId, user.getEmail(), replacedNumber, replacedNumberWasVerified,
+                session.getRequestedPhoneNumber(), now);
 
         return new CompleteResponse(COMPLETE_MESSAGE, session.getRequestedPhoneNumber());
     }

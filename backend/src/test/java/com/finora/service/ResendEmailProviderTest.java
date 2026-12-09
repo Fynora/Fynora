@@ -83,6 +83,78 @@ class ResendEmailProviderTest {
         assertThat(message.html()).contains("Review Account Security");
     }
 
+    // --- FYN-20: notices sent when a contact detail changes ---
+
+    @Test
+    void emailAddressChanged_saysWhen_goesOutFromSupport_andSaysNothingAboutWhoOrWhere() {
+        EmailMessage message = provider.buildEmailAddressChangedMessage("old@example.test",
+                Instant.parse("2026-12-09T10:15:00Z"));
+
+        assertThat(message.to()).isEqualTo("old@example.test");
+        assertThat(message.subject()).isEqualTo("The email address on your Fynora account was changed");
+        assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
+        assertThat(message.html()).contains("9 Dec 2026, 10:15");
+        assertThat(message.html()).contains("reply to this email straight away");
+        // The reader may no longer be able to sign in: no button sends them to the app.
+        assertThat(message.html()).doesNotContain("/app/settings");
+        // The reader may not be the customer: nothing about the device or network is shown.
+        assertThat(message.html()).doesNotContain("Device:").doesNotContain("IP address:");
+    }
+
+    @Test
+    void phoneNumberChanged_escapesTheDeviceAndAddress() {
+        String html = provider.buildPhoneNumberChangedMessage("user@example.test", null, true, false,
+                Instant.now(), "<script>x</script>", "<b>1</b>").html();
+
+        assertThat(html).doesNotContain("<script>x</script>").doesNotContain("<b>1</b>");
+        assertThat(html).contains("&lt;script&gt;");
+    }
+
+    @Test
+    void phoneNumberChanged_showsOnlyTheLastDigitsOfTheNewNumber() {
+        EmailMessage message = provider.buildPhoneNumberChangedMessage("user@example.test", "+919876500002",  // synthetic-ok: sequential test number, not a real subscriber
+                true, false, Instant.parse("2026-12-09T10:15:00Z"), "Chrome on macOS", "203.0.113.4");
+
+        assertThat(message.subject()).isEqualTo("The phone number on your Fynora account was changed");
+        assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
+        assertThat(message.html()).contains("changed to one ending in 002 on 9 Dec 2026, 10:15 (UTC)");
+        assertThat(message.html()).doesNotContain("9876500002").doesNotContain("98765");
+        assertThat(message.html()).contains("Chrome on macOS").contains("203.0.113.4");
+        assertThat(message.html()).contains("change your password and reply to this email");
+    }
+
+    @Test
+    void phoneNumberChanged_forAFirstNumber_saysOneWasAdded() {
+        EmailMessage message = provider.buildPhoneNumberChangedMessage("user@example.test", "+919876500002",  // synthetic-ok: sequential test number, not a real subscriber
+                false, false, Instant.parse("2026-12-09T10:15:00Z"), null, null);
+
+        assertThat(message.subject()).isEqualTo("A phone number was added to your Fynora account");
+        assertThat(message.html()).contains("A phone number ending in 002 was added to your Fynora account");
+        assertThat(message.html()).doesNotContain("was changed");
+    }
+
+    /** An admin's device and address are never shown to the customer, even if a caller passes them. */
+    @Test
+    void phoneNumberChanged_bySupport_saysSo_andNeverShowsADeviceOrAddress() {
+        EmailMessage message = provider.buildPhoneNumberChangedMessage("user@example.test", "+919876500002",  // synthetic-ok: sequential test number, not a real subscriber
+                true, true, Instant.parse("2026-12-09T10:15:00Z"), "Admin Mac", "198.51.100.7");
+
+        assertThat(message.html()).contains("The change was made by Fynora support.");
+        assertThat(message.html()).contains("If you didn't ask for this, reply to this email");
+        assertThat(message.html()).doesNotContain("Admin Mac").doesNotContain("198.51.100.7");
+        assertThat(message.html()).doesNotContain("Device:").doesNotContain("IP address:");
+    }
+
+    @Test
+    void lastDigits_showsThreeOfALongNumber_andNothingOfAShortOrMissingOne() {
+        assertThat(ResendEmailProvider.lastDigits("+91 98765 00002")).isEqualTo("002");
+        assertThat(ResendEmailProvider.lastDigits("123456")).isEmpty();
+        assertThat(ResendEmailProvider.lastDigits(null)).isEmpty();
+        assertThat(provider.buildPhoneNumberChangedMessage("user@example.test", null, true, false,
+                Instant.parse("2026-12-09T10:15:00Z"), null, null).html())
+                .contains("was changed on 9 Dec 2026, 10:15 (UTC)");
+    }
+
     @Test
     void accountDeactivated_includesTimestampDeviceAndIp() {
         Instant when = Instant.parse("2026-08-14T20:15:00Z");

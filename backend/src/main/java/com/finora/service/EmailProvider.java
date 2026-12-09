@@ -35,6 +35,23 @@ public interface EmailProvider {
      *  types back into the app, so the body just displays it prominently. */
     EmailResult sendLoginOtpEmail(String toEmail, String code);
     EmailResult sendPasswordChangedEmail(String toEmail);
+    /** Sent to the address an account has just moved AWAY from (ContactChangeNotifier), so its
+     *  owner hears about a change they may not have made. It is the last message that address
+     *  gets: password reset links go to the new one from here on, which is why the copy asks for a
+     *  reply rather than pointing at a screen the reader may no longer be able to reach.
+     *
+     *  <p>It says when, and nothing else. The old address may be an inbox the customer has lost,
+     *  or one that was never theirs (a mistyped address nobody confirmed), so neither the new
+     *  address nor the device and network the change came from is put in front of its reader. */
+    EmailResult sendEmailAddressChangedEmail(String toOldEmail, Instant changedAt);
+    /** Sent to the account's email address when its phone number is added or replaced.
+     *
+     *  @param newPhoneNumber the number now on the account; only its last digits are shown
+     *  @param replaced       true when there was a number before, false when this is the first
+     *  @param bySupport      true when an admin made the change; {@code device}/{@code ip} are
+     *                        then the admin's and must be passed as null */
+    EmailResult sendPhoneNumberChangedEmail(String toEmail, String newPhoneNumber, boolean replaced,
+                                            boolean bySupport, Instant changedAt, String device, String ip);
     /** device/ip are the best-effort RequestMetadata labels for the request that made the
      *  deactivation call -- null-safe, since this is a security notification whose value degrades
      *  gracefully rather than failing outright when either is unavailable (e.g. a test harness, or

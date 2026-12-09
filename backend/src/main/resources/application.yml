@@ -358,8 +358,9 @@ app:
     two-factor:
       # Empty by default -- falls back to logging only (NoOpSmsProvider), not a hard boot-time
       # requirement in prod (see SmsProperties' own doc comment for why: unlike RESEND_API_KEY,
-      # a missing transaction-alert SMS provider is a degraded notification, not a security gap).
-      # 2Factor is used for real-time transaction alerts only -- never authentication OTPs, which
+      # a missing SMS provider is a degraded notification, not a security gap).
+      # 2Factor sends real-time transaction alerts and the notice to a phone number that was
+      # replaced on an account (also sent by email) -- never authentication OTPs, which
       # stay on Firebase Phone Authentication.
       api-key: ${TWO_FACTOR_API_KEY:}
   # Fyn, the AI assistant (docs/superpowers/specs/2026-09-13-fino-ai-implementation-plan.md).

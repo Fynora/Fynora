@@ -51,13 +51,15 @@ public class AdminUserService {
     private final AccountPurgeSweepService accountPurgeSweepService;
     private final AccountSuspensionNotices suspensionNotices;
     private final AdminUserListQuery listQuery;
+    private final ContactChangeNotifier contactChangeNotifier;
 
     public AdminUserService(UserRepository userRepository, AccountRepository accountRepository,
                              TransactionRepository transactionRepository, AuditService auditService,
                              AuthService authService, RefreshTokenService refreshTokenService,
                              AccountPurgeSweepService accountPurgeSweepService,
                              AccountSuspensionNotices suspensionNotices,
-                             AdminUserListQuery listQuery) {
+                             AdminUserListQuery listQuery,
+                             ContactChangeNotifier contactChangeNotifier) {
         this.userRepository = userRepository;
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
@@ -67,6 +69,7 @@ public class AdminUserService {
         this.accountPurgeSweepService = accountPurgeSweepService;
         this.suspensionNotices = suspensionNotices;
         this.listQuery = listQuery;
+        this.contactChangeNotifier = contactChangeNotifier;
     }
 
     /** Support-assisted signup (USER_CREATE) -- delegates the actual user-creation work to
@@ -119,6 +122,8 @@ public class AdminUserService {
                 if (userRepository.existsByPhoneNumberAndAccountScope(normalized, user.getAccountScope())) {
                     throw new ApiException(HttpStatus.CONFLICT, "Another account already uses this phone number.");
                 }
+                String replacedNumber = user.getPhoneNumber();
+                boolean replacedNumberWasVerified = user.isPhoneVerified();
                 user.setPhoneNumber(normalized);
                 changedFields.add("phoneNumber");
                 // A number nobody has proved control of is not a verified number. Changing the
@@ -144,6 +149,11 @@ public class AdminUserService {
                 refreshTokenService.revokeAllForUser(userId);
                 auditService.record(userId, "PHONE_VERIFICATION_RESET", "User", userId,
                         Map.of("reason", "phone_number_changed_by_admin", "changedBy", actingAdminId.toString()));
+                // FYN-20. The customer is signed out by the line above and would otherwise learn
+                // of this only when the new number is asked for. Their email address, and the
+                // number being replaced if they had confirmed it, are told once this commits.
+                contactChangeNotifier.phoneChangedBySupport(userId, user.getEmail(), replacedNumber,
+                        replacedNumberWasVerified, normalized, Instant.now());
             }
         }
         if (req.lowBalanceThreshold() != null) {

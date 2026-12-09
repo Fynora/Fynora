@@ -39,6 +39,7 @@ class AdminUserServiceTest {
     private RefreshTokenService refreshTokenService;
     private AccountPurgeSweepService accountPurgeSweepService;
     private AccountSuspensionNotices suspensionNotices;
+    private ContactChangeNotifier contactChangeNotifier;
     private AdminUserService adminUserService;
     private final UUID adminId = UUID.randomUUID();
     private final UUID targetId = UUID.randomUUID();
@@ -52,10 +53,11 @@ class AdminUserServiceTest {
         refreshTokenService = mock(RefreshTokenService.class);
         accountPurgeSweepService = mock(AccountPurgeSweepService.class);
         suspensionNotices = mock(AccountSuspensionNotices.class);
+        contactChangeNotifier = mock(ContactChangeNotifier.class);
         adminUserService = new AdminUserService(
                 userRepository, accountRepository, transactionRepository, auditService,
                 mock(AuthService.class), refreshTokenService, accountPurgeSweepService, suspensionNotices,
-                mock(com.finora.service.adminusers.AdminUserListQuery.class));
+                mock(com.finora.service.adminusers.AdminUserListQuery.class), contactChangeNotifier);
     }
 
     private User user(UUID id, String status) {
@@ -136,6 +138,25 @@ class AdminUserServiceTest {
         verify(auditService).record(eq(targetId), eq("PHONE_VERIFICATION_RESET"), eq("User"), eq(targetId), any());
     }
 
+    /** FYN-20. The customer is signed out by this change and is told about it: at their email
+     *  address, and at the number being replaced when they had confirmed it. */
+    @Test
+    void updateProfile_tellsTheCustomer_whenAnAdminChangesTheNumber() {
+        User target = user(targetId, "ACTIVE");
+        target.setPhoneNumber("+919999999999");
+        target.setPhoneVerified(true);
+        when(userRepository.findById(targetId)).thenReturn(Optional.of(target));
+        when(userRepository.existsByPhoneNumberAndAccountScope(any(), any())).thenReturn(false);
+
+        adminUserService.updateProfile(adminId, targetId, new AdminUpdateUserRequest(
+                null, "+918888888888", null, null));
+
+        // "true" is the number's state BEFORE the change; the change itself clears the flag.
+        verify(contactChangeNotifier).phoneChangedBySupport(eq(targetId), eq("target@example.com"),
+                eq("+919999999999"), eq(true), eq("+918888888888"), any(java.time.Instant.class));
+        verifyNoMoreInteractions(contactChangeNotifier);
+    }
+
     /** Only an actual change resets verification -- resubmitting the same number (an admin saving
      *  an unrelated field on the same form) must not sign the user out and force re-verification. */
     @Test
@@ -150,6 +171,7 @@ class AdminUserServiceTest {
 
         assertThat(target.isPhoneVerified()).isTrue();
         verify(refreshTokenService, never()).revokeAllForUser(any());
+        verifyNoInteractions(contactChangeNotifier);
     }
 
     @Test
@@ -396,6 +418,7 @@ class AdminUserServiceTest {
             assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
             verify(userRepository, never()).save(any());
             assertThat(target.getPhoneNumber()).isEqualTo("+919876500001");
+            verifyNoInteractions(contactChangeNotifier);
             return;
         }
         throw new AssertionError("Expected updateProfile() to reject a phone number already in use");

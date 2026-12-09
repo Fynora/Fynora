@@ -27,10 +27,10 @@ public class NoOpSmsProvider implements SmsProvider, SilentProductionFallback {
     @Override
     public boolean isConfigured() { return false; }
 
-    /** The message body is dropped rather than masked. Every body this provider is handed is
+    /** The message body is dropped rather than masked. A body handed to this provider may be
      *  composed from customer data -- see TwoFactorSmsProvider.sendTransactionAlert, which formats
-     *  the amount and the merchant description straight into it -- so there is no partial form of
-     *  it worth keeping. What an operator needs from this line is that a send was attempted and
+     *  the amount and the merchant description straight into it -- and this method cannot tell
+     *  that kind from fixed words such as ContactChangeNotifier's, so none of it is kept. What an operator needs from this line is that a send was attempted and
      *  went nowhere, which the recipient and the reason already carry. */
     @Override
     public SmsResult send(SmsRequest request) {
