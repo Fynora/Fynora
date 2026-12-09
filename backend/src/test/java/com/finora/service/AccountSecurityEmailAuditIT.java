@@ -88,6 +88,23 @@ class AccountSecurityEmailAuditIT extends AbstractIntegrationTest {
         assertThat(emailsRecorded("account_deactivated")).hasSize(1);
     }
 
+    /** This one is sent outside any transaction (see {@code requestDeletion}'s own doc comment),
+     *  where a plain record() is stored. Pinned here so a change to that arrangement shows up. */
+    @Test
+    void deletingAnAccount_recordsThatTheAccountDeletedEmailWasSent() {
+        PasswordChangeSession session = new PasswordChangeSession();
+        session.setUserId(userId);
+        session.setStatus(PasswordChangeSession.Status.OTP_VERIFIED);
+        session.setCurrentPasswordVerifiedAt(Instant.now());
+        session.setOtpVerifiedAt(Instant.now());
+        session.setExpiresAt(Instant.now().plusSeconds(600));
+        UUID sessionId = passwordSessionRepository.save(session).getId();
+
+        lifecycleService.requestDeletion(userId, sessionId.toString());
+
+        assertThat(emailsRecorded("account_deleted")).hasSize(1);
+    }
+
     private List<AuditLog> emailsRecorded(String type) {
         return auditLogRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .filter(log -> "EMAIL_SENT".equals(log.getAction()))
