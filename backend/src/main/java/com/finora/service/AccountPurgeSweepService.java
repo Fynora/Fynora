@@ -338,6 +338,15 @@ public class AccountPurgeSweepService {
         this.stuckCustomerService = stuckCustomerService;
     }
 
+    /** Two tables with a customer id and no repository (FYN-21); setter-injected for the same
+     *  reason as the one below. */
+    private AccountPurgeLooseTables looseTables;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setLooseTables(AccountPurgeLooseTables looseTables) {
+        this.looseTables = looseTables;
+    }
+
     /** The customer's "who is this?" answers (V341); setter-injected so the tests that build this
      *  sweep by hand need no change. */
     private com.finora.repository.UserCounterpartyAnswerRepository counterpartyAnswerRepository;
@@ -1110,6 +1119,8 @@ public class AccountPurgeSweepService {
             // The same file hash, on the customer's stuck-on-an-upload episodes (V350): users are
             // anonymized rather than deleted, so their CASCADE never fires.
             if (stuckCustomerService != null) stuckCustomerService.forgetUser(userId);
+            // FYN-21: two tables that counted on a database cascade the purge never sets off.
+            if (looseTables != null) looseTables.forgetUser(userId);
 
             // Never hard-deleted -- an ON DELETE CASCADE from accounts would vaporize
             // statement_imports rows outside Hibernate's @SQLDelete interceptor entirely,
