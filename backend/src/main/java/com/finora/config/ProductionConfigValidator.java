@@ -365,7 +365,9 @@ public class ProductionConfigValidator implements SmartInitializingSingleton {
         // Blank/null is included for completeness rather than reachability -- EnvironmentKeyProvider
         // is constructed before this runs (SmartInitializingSingleton) and already refuses an empty
         // key -- so that this check does not silently depend on that bean ordering.
-        List<String> unsafeKeyIds = cryptoProperties.getKeys().entrySet().stream()
+        // usableKeys: an id retired after a completed rotation is not held by this deployment at
+        // all, so what its leftover yml default says is not a key anything can be decrypted with.
+        List<String> unsafeKeyIds = cryptoProperties.usableKeys().entrySet().stream()
                 .filter(entry -> entry.getValue() == null
                         || entry.getValue().isBlank()
                         || LOCAL_DEV_ENCRYPTION_KEY.equals(entry.getValue().trim()))

@@ -243,4 +243,12 @@ public class EncryptionService {
         }
         return encrypt(decrypt(value));
     }
+
+    /** The byte-native twin of {@link #rotate(EncryptedValue)} — see {@link EncryptedBytes}. */
+    public EncryptedBytes rotateBytes(EncryptedBytes value) {
+        if (value.keyId().equals(keyProvider.activeKeyId())) {
+            return value;
+        }
+        return encryptBytes(decryptBytes(value));
+    }
 }

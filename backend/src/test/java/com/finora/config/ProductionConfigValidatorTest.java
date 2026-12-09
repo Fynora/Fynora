@@ -706,6 +706,29 @@ class ProductionConfigValidatorTest {
                 .hasMessageContaining("v1");
     }
 
+    /**
+     * The end of a rotation. FINORA_ENCRYPTION_KEY has been deleted, so application.yml gives v1 its
+     * placeholder default again -- the same shape as the case above. What makes this one safe is
+     * that v1 is listed as retired: the deployment no longer holds it as a key at all.
+     */
+    @Test
+    void run_inProdProfile_withThePlaceholderKeyRetired_doesNotComplain() {
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        when(environment.getProperty("app.statement-storage.provider")).thenReturn("r2");
+        CryptoProperties rotated = new CryptoProperties();
+        rotated.setActiveKeyId("v2");
+        java.util.Map<String, String> keys = new java.util.LinkedHashMap<>();
+        keys.put("v1", "Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=");
+        keys.put("v2", realCrypto().getKeys().get("v1"));
+        rotated.setKeys(keys);
+        rotated.setRetiredKeyIds(java.util.List.of("v1"));
+
+        var validator = new ProductionConfigValidator(environment, realJwt(), realEmail(),
+                configuredFirebase(), mock(SmsProvider.class), rotated);
+
+        assertThat(catchNoThrow(validator)).isTrue();
+    }
+
     @Test
     void run_inProdProfile_withEveryKeyReal_duringARotation_doesNotComplain() {
         // The negative: a correct rotation, with two real keys, must not be blocked -- otherwise the
