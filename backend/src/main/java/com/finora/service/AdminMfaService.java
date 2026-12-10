@@ -339,7 +339,8 @@ public class AdminMfaService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
         if (!googleReauthVerifier.verify(user, currentPassword, googleIdToken, appleIdToken)) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Current credential could not be verified.");
+            // 400, not 401: see wrongCodeOnASignedInRoute.
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Current credential could not be verified.");
         }
 
         // FYN-17. This is a code check too, so it shares sign-in's per-account count and pause:
@@ -559,7 +560,10 @@ public class AdminMfaService {
      *  sign-in, so a stolen session cannot put an attacker's authenticator on the account. */
     @Transactional(noRollbackFor = ApiException.class)
     public EnrollResponse beginCustomerEnrollment(UUID userId, StepUp proof) {
-        User user = requireCustomer(userId);
+        // The account row is locked first, so two starts at once (a double tap) take turns: the
+        // second finds the first one's pending key and replaces it, rather than both inserting
+        // one and the second failing on the one-key-per-account rule.
+        User user = requireCustomer(userRepository.findByIdForUpdate(userId));
         if (!customerEnrollmentEnabled) {
             throw new ApiException(ErrorCode.AUTH_MFA_NOT_AVAILABLE);
         }
@@ -601,7 +605,7 @@ public class AdminMfaService {
         }
         String secret = encryptionService.decrypt(credential.secret());
         if (!acceptTotp(userId, credential, secret, code)) {
-            throw new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE);
+            throw wrongCodeOnASignedInRoute();
         }
         credential.markEnabled();
         credentialRepository.save(credential);
@@ -690,14 +694,31 @@ public class AdminMfaService {
                 requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", action))));
     }
 
+    /**
+     * FYN-17. Removes two-step sign-in from an account handed to the proven owner of its email
+     * ({@code AuthService.handAccountToProvenOwner}). Whoever created the account may have turned
+     * two-step on with their own authenticator; left in place, it would ask the real owner for a
+     * code only the creator has. Joins the caller's transaction. Returns whether two-step was on.
+     */
+    public boolean removeForAccountHandover(UUID userId) {
+        boolean wasOn = credentialRepository.existsByUserIdAndEnabledTrue(userId);
+        credentialRepository.deleteByUserId(userId);
+        recoveryCodeRepository.deleteByUserId(userId);
+        challengeRepository.deleteByUserId(userId);
+        return wasOn;
+    }
+
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
 
     /** The account, refused unless it is a customer's: admins use /api/v1/admin-mfa. */
     private User requireCustomer(UUID userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        return requireCustomer(userRepository.findById(userId));
+    }
+
+    private User requireCustomer(Optional<User> found) {
+        User user = found.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
         if (!User.SCOPE_USER.equalsIgnoreCase(user.getAccountScope())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Use the admin portal's two-step settings.");
         }
@@ -711,7 +732,8 @@ public class AdminMfaService {
             // Kept although this throws: a run of these is someone with a session trying passwords.
             auditService.recordEvenOnRollback(user.getId(), "MFA_STEP_UP_FAILED", "User", user.getId(),
                     requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", action))));
-            throw new ApiException(HttpStatus.UNAUTHORIZED,
+            // 400, not 401: see wrongCodeOnASignedInRoute.
+            throw new ApiException(HttpStatus.BAD_REQUEST,
                     "We couldn't confirm it's you. Sign in again on this screen and try once more.");
         }
     }
@@ -744,7 +766,21 @@ public class AdminMfaService {
         failure.recordFailedAttempt();
         failure.markUsed();
         challengeRepository.saveAndFlush(failure);
-        throw refusalAfterWrongCode(userId, credential, failure, now, actingAdminId);
+        ApiException refusal = refusalAfterWrongCode(userId, credential, failure, now, actingAdminId);
+        throw refusal.getCode() == ErrorCode.AUTH_MFA_INVALID_CODE ? wrongCodeOnASignedInRoute() : refusal;
+    }
+
+    /**
+     * {@code AUTH_MFA_INVALID_CODE} answered with 400 rather than its usual 401, on routes the
+     * caller is already signed in to. All three apps answer a 401 there by refreshing the session
+     * and sending the same request again (frontend, mobile and admin-portal {@code api/client.ts}),
+     * so a wrong code would be counted twice and the pause would come after half the tries. The
+     * apps tell the cases apart by error code, which is unchanged. Sign-in's own
+     * {@code /auth/mfa/verify} is an auth route the apps never replay, so it keeps the 401.
+     */
+    private static ApiException wrongCodeOnASignedInRoute() {
+        return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.AUTH_MFA_INVALID_CODE,
+                ErrorCode.AUTH_MFA_INVALID_CODE.defaultMessage());
     }
 
     private List<String> replaceRecoveryCodes(UUID userId) {

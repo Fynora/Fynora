@@ -139,6 +139,26 @@ class EmailVerificationTakeoverIT extends AbstractIntegrationTest {
                 .contains("ACCOUNT_HANDED_TO_PROVEN_EMAIL_OWNER", "EMAIL_VERIFIED");
     }
 
+    /** FYN-17: two-step the stranger turned on goes with the rest, so the owner's Google
+     *  sign-in is not asked for a code only the stranger has. */
+    @Test
+    void openingTheGoogleConflictLink_removesTwoStepTheStrangerTurnedOn() {
+        String email = newEmail();
+        UUID userId = strangerSignsUp(email, newPhone()).id();
+        jdbcTemplate.update("INSERT INTO admin_totp_credentials (user_id, encrypted_secret, encryption_key_id, enabled, enabled_at) "
+                + "VALUES (?, 'not-a-real-ciphertext', 'test-key', true, now())", userId);
+        jdbcTemplate.update("INSERT INTO admin_mfa_recovery_codes (user_id, code_hash) VALUES (?, ?)", userId, "3".repeat(64));
+
+        String conflictLink = ownerTriesGoogleAndIsSentALink(email, userId);
+        authService.verifyEmail(conflictLink, null);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT (SELECT count(*) FROM admin_totp_credentials WHERE user_id = ?)"
+                + " + (SELECT count(*) FROM admin_mfa_recovery_codes WHERE user_id = ?)", Integer.class, userId, userId))
+                .isZero();
+        AuthResponse ownersSession = authService.loginWithGoogle(new GoogleIdentity(email, "Jane Doe"));
+        assertThat(ownersSession.id()).as("the owner signs in without the stranger's code").isEqualTo(userId);
+    }
+
     /**
      * The owner tries Google within minutes of the stranger's sign-up. The sign-up link in their
      * inbox is live and recent, but it is no use to them, so it must not stand in for the link

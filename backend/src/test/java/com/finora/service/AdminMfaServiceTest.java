@@ -937,6 +937,7 @@ class AdminMfaServiceTest {
         user.setEmail("jane@example.com");
         user.setEmailVerified(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         when(requestMetadata.addTo(any())).thenAnswer(inv -> inv.getArgument(0));
         when(googleReauthVerifier.verifyFresh(any(), eq("right-password"), any(), any(), any())).thenReturn(true);
         when(emailProvider.sendTwoStepChangedEmail(any(), any(), any(), any(), any()))
@@ -965,7 +966,7 @@ class AdminMfaServiceTest {
 
         assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, BAD))
                 .isInstanceOfSatisfying(ApiException.class,
-                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED));
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
         verify(auditService).recordEvenOnRollback(eq(userId), eq("MFA_STEP_UP_FAILED"), eq("User"), eq(userId), any());
         verify(credentialRepository, never()).save(any());
         // A Google or Apple token counts only if issued within five minutes.
@@ -1056,7 +1057,9 @@ class AdminMfaServiceTest {
         AdminTotpCredential pending = pendingCredentialStartedAgo(java.time.Duration.ofMinutes(2));
 
         assertThatThrownBy(() -> service.confirmCustomerEnrollment(userId, "000000", sessionId))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
         assertThat(pending.isEnabled()).isFalse();
         verify(refreshTokenService, never()).revokeAllOtherSessionsForUser(any(), any());
     }
@@ -1085,8 +1088,11 @@ class AdminMfaServiceTest {
         customer();
         customerCredentialOn();
 
+        // 400, not 401: the apps replay a 401 on a signed-in route, which would count it twice.
         assertThatThrownBy(() -> service.disableForCustomer(userId, GOOD, "000000", sessionId))
-                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
         verify(challengeRepository).saveAndFlush(argThat(c -> c.getAttemptCount() == 1 && c.getUsedAt() != null));
         verify(credentialRepository, never()).deleteByUserId(any());
     }
@@ -1208,7 +1214,7 @@ class AdminMfaServiceTest {
         customerCredentialOn();
         assertThatThrownBy(() -> service.requireTwoStepForAccountChange(userId, BAD, TotpGenerator.currentCode(SECRET), "data_export"))
                 .isInstanceOfSatisfying(ApiException.class,
-                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED));
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
         verify(credentialRepository, never()).claimStep(any(), anyLong());
     }
 

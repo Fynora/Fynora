@@ -4228,6 +4228,126 @@
                 }
             }
         },
+        "/api/v1/mfa/recovery-codes": {
+            "post": {
+                "tags": [
+                    "customer-mfa-controller"
+                ],
+                "operationId": "recoveryCodes",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CustomerMfaRecoveryCodesRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseAdminMfaConfirmResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/mfa/enroll": {
+            "post": {
+                "tags": [
+                    "customer-mfa-controller"
+                ],
+                "operationId": "enroll",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CustomerMfaEnrollRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEnrollResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/mfa/disable": {
+            "post": {
+                "tags": [
+                    "customer-mfa-controller"
+                ],
+                "operationId": "disable_1",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CustomerMfaDisableRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/mfa/confirm": {
+            "post": {
+                "tags": [
+                    "customer-mfa-controller"
+                ],
+                "operationId": "confirm_1",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CustomerMfaConfirmRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseAdminMfaConfirmResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/invite-prompt/events": {
             "post": {
                 "tags": [
@@ -5036,7 +5156,7 @@
                 "tags": [
                     "import-controller"
                 ],
-                "operationId": "confirm_1",
+                "operationId": "confirm_2",
                 "parameters": [
                     {
                         "name": "latestMonthOnly",
@@ -9698,7 +9818,7 @@
                 "tags": [
                     "admin-mfa-controller"
                 ],
-                "operationId": "enroll",
+                "operationId": "enroll_1",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -9718,7 +9838,7 @@
                 "tags": [
                     "admin-mfa-controller"
                 ],
-                "operationId": "disable_1",
+                "operationId": "disable_2",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -9748,7 +9868,7 @@
                 "tags": [
                     "admin-mfa-controller"
                 ],
-                "operationId": "confirm_2",
+                "operationId": "confirm_3",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -12039,6 +12159,26 @@
                 }
             }
         },
+        "/api/v1/mfa/status": {
+            "get": {
+                "tags": [
+                    "customer-mfa-controller"
+                ],
+                "operationId": "status_2",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseCustomerStatus"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/invite-prompt": {
             "get": {
                 "tags": [
@@ -12078,7 +12218,7 @@
                 "tags": [
                     "google-o-auth-controller"
                 ],
-                "operationId": "status_2",
+                "operationId": "status_3",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -16117,7 +16257,7 @@
                 "tags": [
                     "admin-blanked-copy-controller"
                 ],
-                "operationId": "status_3",
+                "operationId": "status_4",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -16539,7 +16679,7 @@
                 "tags": [
                     "admin-mfa-controller"
                 ],
-                "operationId": "status_4",
+                "operationId": "status_5",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -20120,6 +20260,9 @@
                     },
                     "appleIdToken": {
                         "type": "string"
+                    },
+                    "twoStepCode": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -20279,6 +20422,9 @@
                         "type": "string"
                     },
                     "appleIdToken": {
+                        "type": "string"
+                    },
+                    "twoStepCode": {
                         "type": "string"
                     }
                 }
@@ -20457,6 +20603,9 @@
                         "type": "string",
                         "format": "email",
                         "minLength": 1
+                    },
+                    "twoStepCode": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -20564,6 +20713,9 @@
                     },
                     "appleIdToken": {
                         "type": "string"
+                    },
+                    "twoStepCode": {
+                        "type": "string"
                     }
                 }
             },
@@ -20660,6 +20812,9 @@
                         "type": "string",
                         "maxLength": 500,
                         "minLength": 0
+                    },
+                    "twoStepCode": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -23190,6 +23345,152 @@
                         "format": "int32"
                     }
                 }
+            },
+            "CustomerMfaRecoveryCodesRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string"
+                    },
+                    "googleIdToken": {
+                        "type": "string"
+                    },
+                    "appleIdToken": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "code"
+                ]
+            },
+            "AdminMfaConfirmResponse": {
+                "type": "object",
+                "properties": {
+                    "recoveryCodes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ApiResponseAdminMfaConfirmResponse": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/AdminMfaConfirmResponse"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "CustomerMfaEnrollRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string"
+                    },
+                    "googleIdToken": {
+                        "type": "string"
+                    },
+                    "appleIdToken": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ApiResponseEnrollResponse": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/EnrollResponse"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "EnrollResponse": {
+                "type": "object",
+                "properties": {
+                    "secret": {
+                        "type": "string"
+                    },
+                    "provisioningUri": {
+                        "type": "string"
+                    }
+                }
+            },
+            "CustomerMfaDisableRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string"
+                    },
+                    "googleIdToken": {
+                        "type": "string"
+                    },
+                    "appleIdToken": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "code"
+                ]
+            },
+            "CustomerMfaConfirmRequest": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "code"
+                ]
             },
             "InvitePromptEventRequest": {
                 "type": "object",
@@ -27987,45 +28288,6 @@
                     }
                 }
             },
-            "ApiResponseEnrollResponse": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/EnrollResponse"
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                }
-            },
-            "EnrollResponse": {
-                "type": "object",
-                "properties": {
-                    "secret": {
-                        "type": "string"
-                    },
-                    "provisioningUri": {
-                        "type": "string"
-                    }
-                }
-            },
             "DisableRequest": {
                 "type": "object",
                 "properties": {
@@ -28054,45 +28316,6 @@
                 "required": [
                     "code"
                 ]
-            },
-            "AdminMfaConfirmResponse": {
-                "type": "object",
-                "properties": {
-                    "recoveryCodes": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    }
-                }
-            },
-            "ApiResponseAdminMfaConfirmResponse": {
-                "type": "object",
-                "properties": {
-                    "success": {
-                        "type": "boolean"
-                    },
-                    "message": {
-                        "type": "string"
-                    },
-                    "data": {
-                        "$ref": "#/components/schemas/AdminMfaConfirmResponse"
-                    },
-                    "timestamp": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "errorCode": {
-                        "type": "string"
-                    },
-                    "requestId": {
-                        "type": "string"
-                    },
-                    "details": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                }
             },
             "FunnelEventRequest": {
                 "type": "object",
@@ -31858,6 +32081,49 @@
                     "totalCount": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseCustomerStatus": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/CustomerStatus"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "CustomerStatus": {
+                "type": "object",
+                "properties": {
+                    "enrolled": {
+                        "type": "boolean"
+                    },
+                    "recoveryCodesLeft": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "enrollmentAvailable": {
+                        "type": "boolean"
                     }
                 }
             },

@@ -1716,6 +1716,9 @@ public class AuthService {
         reactivationTokenRepository.markAllUnusedAsUsed(user.getId(), now);
         refreshTokenService.revokeAllForUser(user.getId());
         int devicesRemoved = deviceTokenRepository.deleteByUserId(user.getId());
+        // FYN-17: the creator's authenticator, recovery codes and open code checks go too, or the
+        // owner would be asked for a code only the creator holds.
+        boolean twoStepRemoved = adminMfaService.removeForAccountHandover(user.getId());
 
         user.setPasswordHash(passwordEncoder.encode(randomUnguessablePassword()));
         user.setPasswordChangedAt(now);
@@ -1729,7 +1732,8 @@ public class AuthService {
         auditService.record(user.getId(), "ACCOUNT_HANDED_TO_PROVEN_EMAIL_OWNER", "User", user.getId(),
                 requestMetadata.addTo(new java.util.HashMap<>(Map.of(
                         "provider", provider.label, "sessionsRevoked", true, "passwordReplaced", true,
-                        "phoneRemoved", hadPhone, "pushDevicesRemoved", devicesRemoved))));
+                        "phoneRemoved", hadPhone, "pushDevicesRemoved", devicesRemoved,
+                        "twoStepRemoved", twoStepRemoved))));
     }
 
     /**

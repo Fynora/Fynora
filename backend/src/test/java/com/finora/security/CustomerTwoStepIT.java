@@ -113,7 +113,7 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
 
         // Starting needs the password again.
         ResponseEntity<String> noProof = post(first, "/api/v1/mfa/enroll", "{}");
-        assertThat(noProof.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(noProof.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         ResponseEntity<String> enroll = post(first, "/api/v1/mfa/enroll",
                 "{\"currentPassword\":\"" + PASSWORD + "\"}");
         assertThat(enroll.getStatusCode()).as(enroll.getBody()).isEqualTo(HttpStatus.OK);
@@ -152,7 +152,8 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
         int before = wrongCodeCount(user.getId());
         ResponseEntity<String> wrong = post(second, "/api/v1/users/me/data-export",
                 exportProof + ",\"twoStepCode\":\"000000\"}");
-        assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(errorCode(wrong)).isEqualTo("AUTH_009");
         assertThat(wrongCodeCount(user.getId())).isEqualTo(before + 1);
         ResponseEntity<byte[]> export = restTemplate.exchange("/api/v1/users/me/data-export", HttpMethod.POST,
                 new HttpEntity<>(exportProof + ",\"twoStepCode\":\"" + recovery.get(0).asText() + "\"}", second),
@@ -164,7 +165,7 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
         assertThat(errorCode(pwNoCode)).isEqualTo("AUTH_021");
         ResponseEntity<String> pwReused = post(second, "/api/v1/users/me/password-change/start",
                 exportProof + ",\"twoStepCode\":\"" + recovery.get(0).asText() + "\"}");
-        assertThat(pwReused.getStatusCode()).as("a recovery code works once").isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(pwReused.getStatusCode()).as("a recovery code works once").isEqualTo(HttpStatus.BAD_REQUEST);
         ResponseEntity<String> pw = post(second, "/api/v1/users/me/password-change/start",
                 exportProof + ",\"twoStepCode\":\"" + recovery.get(1).asText() + "\"}");
         assertThat(pw.getStatusCode()).as(pw.getBody()).isEqualTo(HttpStatus.OK);
@@ -177,6 +178,31 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM admin_mfa_recovery_codes WHERE user_id = ?", Integer.class, user.getId()))
                 .isZero();
+    }
+
+    @Test
+    void twoStartsAtOnce_bothAnswer_andLeaveOnePendingKey() throws Exception {
+        User user = customer();
+        HttpHeaders signedIn = session(token(login(user)));
+        String body = "{\"currentPassword\":\"" + PASSWORD + "\"}";
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<ResponseEntity<String>> start = () -> {
+                go.await();
+                return post(signedIn, "/api/v1/mfa/enroll", body);
+            };
+            var first = pool.submit(start);
+            var second = pool.submit(start);
+            go.countDown();
+            assertThat(first.get().getStatusCode()).as(first.get().getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(second.get().getStatusCode()).as(second.get().getBody()).isEqualTo(HttpStatus.OK);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM admin_totp_credentials WHERE user_id = ? AND NOT enabled", Integer.class, user.getId()))
+                .isEqualTo(1);
     }
 
     @Test
