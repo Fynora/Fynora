@@ -35,9 +35,9 @@ function Host({ owed = 1250 }: { owed?: number }) {
   );
 }
 
-function show(owed?: number) {
+function show(owed?: number, client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={client}>
       <Host owed={owed} />
     </QueryClientProvider>,
   );
@@ -207,6 +207,17 @@ describe('useAskForMoney', () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'ask' }));
     expect(await screen.findByRole('dialog', { name: 'Ask Friend K for ₹1,250' })).toBeInTheDocument();
+  });
+
+  it('uses the UPI id it already has when the saved one cannot be re-read', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['people', 'preferences'], { ownUpiId: ID }, { updatedAt: Date.now() - 10 * 60_000 });
+    preferences.mockRejectedValue(new Error('offline'));
+    show(undefined, client);
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }));
+    expect(await screen.findByRole('dialog', { name: 'Ask Friend K' })).toBeInTheDocument();
+    expect(preferences).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Ask Friend K for ₹1,250' })).not.toBeInTheDocument();
   });
 
   it('makes no request of its own beyond reading the saved UPI id', async () => {

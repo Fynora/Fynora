@@ -1,5 +1,5 @@
 import { createRef, type ComponentRef } from 'react';
-import type { View } from 'react-native';
+import { PixelRatio, Platform, type View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { shareFileAndCleanUp } from './shareFile';
 import { shareCard } from './shareCard';
@@ -23,11 +23,37 @@ beforeEach(() => {
 });
 
 describe('shareCard', () => {
-  it('captures only the card as a 1080 by 1440 PNG and shares that file', async () => {
+  it('captures only the card as a PNG and shares that file', async () => {
     const ref = createRef<ComponentRef<typeof View>>();
     await expect(shareCard(ref)).resolves.toBe('shared');
-    expect(capture).toHaveBeenCalledWith(ref, { format: 'png', result: 'tmpfile', width: 1080, height: 1440 });
+    expect(capture).toHaveBeenCalledWith(ref, expect.objectContaining({ format: 'png', result: 'tmpfile' }));
     expect(share).toHaveBeenCalledWith(expect.objectContaining({ uri: URI }), { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'Share QR' });
+  });
+
+  it('on iOS asks for 1080 by 1440 pixels, since iOS reads the size in points and multiplies by the screen scale', async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    const ratio = jest.spyOn(PixelRatio, 'get').mockReturnValue(3);
+    try {
+      await shareCard(createRef<ComponentRef<typeof View>>());
+      expect(capture).toHaveBeenCalledWith(expect.anything(), { format: 'png', result: 'tmpfile', width: 360, height: 480 });
+    } finally {
+      ratio.mockRestore();
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    }
+  });
+
+  it('on Android asks for 1080 by 1440 directly, since Android reads the size in pixels', async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+    const ratio = jest.spyOn(PixelRatio, 'get').mockReturnValue(3);
+    try {
+      await shareCard(createRef<ComponentRef<typeof View>>());
+      expect(capture).toHaveBeenCalledWith(expect.anything(), { format: 'png', result: 'tmpfile', width: 1080, height: 1440 });
+    } finally {
+      ratio.mockRestore();
+      Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    }
   });
 
   it('says it failed, and logs nothing, when the card cannot be captured', async () => {

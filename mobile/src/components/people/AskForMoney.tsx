@@ -43,9 +43,11 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
     if (opening.current) return;
     opening.current = true;
     try {
+      // A failed re-read (offline, server down) falls back to the UPI id already in the cache, so
+      // someone who saved one is not asked for it again just because they are offline.
       const saved = await queryClient.fetchQuery({
         queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
-      }).catch(() => null);
+      }).catch(() => queryClient.getQueryData<{ ownUpiId: string | null }>(['people', 'preferences']) ?? null);
       setStep(saved?.ownUpiId ? { kind: 'sheet', who, upiId: saved.ownUpiId } : { kind: 'prompt', who, change: false });
     } finally {
       opening.current = false;
@@ -276,5 +278,6 @@ const styles = StyleSheet.create({
   options: { flexDirection: 'row', gap: spacing.xs },
   option: { flex: 1, borderWidth: 1, borderRadius: radius.md, paddingVertical: spacing.sm, paddingHorizontal: 4, justifyContent: 'center' },
   cardWrap: { alignItems: 'center' },
-  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  // Gaps wider than twice the link hitSlop (8), so neighbouring links' tap areas do not overlap.
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.lg, rowGap: spacing.sm },
 });

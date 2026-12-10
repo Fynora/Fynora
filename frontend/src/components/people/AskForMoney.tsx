@@ -32,9 +32,11 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
     if (opening.current) return;
     opening.current = true;
     try {
+      // A failed re-read (offline, server down) falls back to the UPI id already in the cache, so
+      // someone who saved one is not asked for it again just because the request failed.
       const saved = await queryClient.fetchQuery({
         queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
-      }).catch(() => null);
+      }).catch(() => queryClient.getQueryData<{ ownUpiId: string | null }>(['people', 'preferences']) ?? null);
       setStep(saved?.ownUpiId ? { kind: 'sheet', who, upiId: saved.ownUpiId } : { kind: 'prompt', who, change: false });
     } finally {
       opening.current = false;

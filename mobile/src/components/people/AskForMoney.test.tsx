@@ -37,9 +37,9 @@ function Host({ owed }: { owed: number }) {
   );
 }
 
-function show(owed = 1250) {
+function show(owed = 1250, client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+    <QueryClientProvider client={client}>
       <Host owed={owed} />
     </QueryClientProvider>,
   );
@@ -164,6 +164,17 @@ describe('useAskForMoney', () => {
     show();
     fireEvent.press(screen.getByRole('button', { name: 'ask' }));
     expect(await screen.findByLabelText('Your UPI id')).toBeOnTheScreen();
+  });
+
+  it('uses the UPI id it already has when the saved one cannot be re-read', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['people', 'preferences'], { ownUpiId: ID }, { updatedAt: Date.now() - 10 * 60_000 });
+    preferences.mockRejectedValue(new Error('offline'));
+    show(1250, client);
+    fireEvent.press(screen.getByRole('button', { name: 'ask' }));
+    expect(await screen.findByText('Ask Friend K')).toBeOnTheScreen();
+    expect(preferences).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('Your UPI id')).not.toBeOnTheScreen();
   });
 
   it('asks nothing of the server beyond the saved UPI id', async () => {
