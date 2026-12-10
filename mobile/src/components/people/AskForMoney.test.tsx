@@ -2,7 +2,7 @@ import { Pressable, Share, Text } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { peopleApi } from '../../api/endpoints';
-import { askMessage, upiRequestUrl, useAskForMoney } from './AskForMoney';
+import { askMessage, useAskForMoney } from './AskForMoney';
 
 // Hoisted above the imports by babel-jest. Every id and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
@@ -44,24 +44,6 @@ beforeEach(() => {
 
 afterEach(() => share.mockRestore());
 
-describe('upiRequestUrl', () => {
-  // NPCI UPI Linking Specification 1.6: pa and pn (the payee's name) are mandatory.
-  it('asks for the amount owed, to the user\'s own UPI id and name, in rupees', () => {
-    expect(upiRequestUrl('user.sample@okbank', 'Sample User', 500))
-      .toBe('upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR');
-    expect(upiRequestUrl('user.sample@okbank', 'Sample User', 1234.5))
-      .toBe('upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=1234.50&cu=INR');
-  });
-
-  it('names the payee by the UPI handle when the account has no name', () => {
-    expect(upiRequestUrl('user.sample@okbank', null, 500)).toBe('upi://pay?pa=user.sample@okbank&pn=user.sample&am=500.00&cu=INR');
-  });
-
-  it('keeps a name\'s own characters from changing the request', () => {
-    expect(upiRequestUrl('user.sample@okbank', 'A&B=C', 500)).toBe('upi://pay?pa=user.sample@okbank&pn=A%26B%3DC&am=500.00&cu=INR');
-  });
-});
-
 describe('askMessage', () => {
   it('says what is open and gives the link, with paise only when there are some', () => {
     expect(askMessage('upi://x', 21433)).toBe('Hi, a reminder that ₹21,433 is still open between us. Pay here: upi://x');
@@ -74,7 +56,7 @@ describe('useAskForMoney', () => {
     preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
     show();
     fireEvent.press(screen.getByRole('button', { name: 'ask' }));
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR' }));
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample%40okbank&pn=Sample%20User&am=500.00&cu=INR' }));
     expect(setOwnUpiId).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Your UPI id')).toBeNull();
   });
@@ -88,7 +70,7 @@ describe('useAskForMoney', () => {
     fireEvent.changeText(input, ' user.sample@okbank ');
     fireEvent.press(screen.getByRole('button', { name: 'Save and share' }));
     await waitFor(() => expect(setOwnUpiId).toHaveBeenCalledWith('user.sample@okbank'));
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR' }));
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ message: 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample%40okbank&pn=Sample%20User&am=500.00&cu=INR' }));
     await waitFor(() => expect(screen.queryByLabelText('Your UPI id')).toBeNull());
   });
 

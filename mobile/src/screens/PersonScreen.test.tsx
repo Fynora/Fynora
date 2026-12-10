@@ -399,7 +399,7 @@ describe('PersonScreen: share a summary (people spec Part 10)', () => {
     await openAndShare();
     await waitFor(() => expect(share).toHaveBeenCalledWith({
       message: "Hi Friend, here's what's open between us: ₹700 left of ₹1,000 dinner on 2 Nov, ₹500 on 9 Nov. ₹1,200 in all.\n"
-        + 'Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=1200.00&cu=INR',
+        + 'Pay here: upi://pay?pa=user.sample%40okbank&pn=Sample%20User&am=1200.00&cu=INR',
     }));
   });
 

@@ -10,18 +10,11 @@ import { GlassSurface } from '../GlassSurface';
 import { fmtCurrency } from '../../lib/format';
 import { summaryRupees } from '../../lib/personSummary';
 import { hapticError } from '../../lib/haptics';
+import { upiPayUrl } from '../../lib/upiPay';
 import { radius, spacing, typography, useTheme } from '../../theme';
 
 /** name@bank: a handle, then the bank's short name. The same rule the server applies. */
 export const UPI_ID = /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/;
-
-/** A UPI request for what is owed, paid to the user's own UPI id. The NPCI UPI Linking
- *  Specification (1.6) makes the payee's name (pn) mandatory beside their address (pa): the user's
- *  own name, or the handle of their UPI id when the account has none. */
-export function upiRequestUrl(ownUpiId: string, name: string | null, owed: number): string {
-  const payee = name?.trim() || ownUpiId.split('@')[0];
-  return `upi://pay?pa=${ownUpiId}&pn=${encodeURIComponent(payee)}&am=${owed.toFixed(2)}&cu=INR`;
-}
 
 /** The message "Ask <person>" shares: what is open, then the pay link. It greets nobody by name: the
  *  label may be the bank's line ("UPI vpa:...") or a name with a role in it ("Flatmate Priya"), and
@@ -54,7 +47,7 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
       const saved = await queryClient.fetchQuery({
         queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
       }).catch(() => null);
-      if (saved?.ownUpiId) await Share.share({ message: askMessage(upiRequestUrl(saved.ownUpiId, fullName, who.owed), who.owed) });
+      if (saved?.ownUpiId) await Share.share({ message: askMessage(upiPayUrl({ upiId: saved.ownUpiId, payeeName: fullName, amountPaise: Math.round(who.owed * 100) }), who.owed) });
       else setAsking(who);
     } finally {
       opening.current = false;
@@ -71,7 +64,7 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
           queryClient.setQueryData(['people', 'preferences'], { ownUpiId });
           const who = asking;
           setAsking(null);
-          await Share.share({ message: askMessage(upiRequestUrl(ownUpiId, fullName, who.owed), who.owed) });
+          await Share.share({ message: askMessage(upiPayUrl({ upiId: ownUpiId, payeeName: fullName, amountPaise: Math.round(who.owed * 100) }), who.owed) });
         }}
       />
     ) : null,

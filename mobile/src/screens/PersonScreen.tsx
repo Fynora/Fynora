@@ -12,7 +12,7 @@ import { toUserMessage } from '../lib/apiError';
 import { withBypass } from '../lib/changeSync';
 import { fmtCurrency } from '../lib/format';
 import { dayMonth, summaryText } from '../lib/personSummary';
-import { upiRequestUrl } from '../components/people/AskForMoney';
+import { upiPayUrl } from '../lib/upiPay';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
@@ -240,7 +240,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         const saved = await queryClient.fetchQuery({
           queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
         }).catch(() => null);
-        if (saved?.ownUpiId) payUrl = upiRequestUrl(saved.ownUpiId, fullName, p.owedToUser);
+        if (saved?.ownUpiId) payUrl = upiPayUrl({ upiId: saved.ownUpiId, payeeName: fullName, amountPaise: Math.round(p.owedToUser * 100) });
       }
       setPreview(summaryText(p, payUrl));
     } finally {
