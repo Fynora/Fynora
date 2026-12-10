@@ -1,6 +1,6 @@
 # Ask with a UPI QR card: technical design
 
-Status: draft for Sid's approval, 2026-12-10. **Architecture approved** (Option A, Sid and ChatGPT
+Status: approved by Sid, 2026-12-10. **Architecture approved** (Option A, Sid and ChatGPT
 review 12-10). **Release NOT approved** until the real-device payment tests in §7 pass.
 
 ## 1. Intent
@@ -240,7 +240,7 @@ above ₹2,000 (expect the gallery block on GPay).
 **If fixed-amount cards fail:** switch the default to "Let them choose" (a one-line default change)
 and keep the amount printed on the card.
 
-## 8. Decisions left for Sid
+## 8. Decisions (Sid approved all three proposals, 2026-12-10)
 
 1. **Where Ask lives.** Today it is only on the Insights "Look at" card. Proposal: also add
    **Ask** to the Person page (owed to you only), next to Share summary.
