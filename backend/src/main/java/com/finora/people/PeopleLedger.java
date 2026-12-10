@@ -811,11 +811,7 @@ public final class PeopleLedger {
         List<Transaction> before = new ArrayList<>();
         List<Transaction> after = new ArrayList<>();
         for (Transaction b : byDate) {
-            if (!isBill(b) || !rule.getBillCategoryId().equals(b.getCategoryId())) continue;
-            boolean samePayee = rule.getBillPayeeKey() != null
-                    ? joins.same(rule.getBillPayeeKey(), b.getCounterpartyKey())
-                    : b.getMerchant() != null && b.getMerchant().equalsIgnoreCase(rule.getBillMerchant());
-            if (!samePayee) continue;
+            if (!billOfRule(rule, b, joins)) continue;
             long gap = b.getTxnDate().toEpochDay() - day.toEpochDay();
             if (gap < -RULE_WINDOW_DAYS || gap > RULE_WINDOW_DAYS) continue;
             (gap <= 0 ? before : after).add(b);
@@ -825,6 +821,14 @@ public final class PeopleLedger {
         List<Transaction> out = new ArrayList<>(before);
         out.addAll(after);
         return out;
+    }
+
+    /** A bill the rule shares: its category, paid to its payee (or merchant). */
+    static boolean billOfRule(SplitRule rule, Transaction b, com.finora.util.PayeeJoins joins) {
+        if (!isBill(b) || !rule.getBillCategoryId().equals(b.getCategoryId())) return false;
+        return rule.getBillPayeeKey() != null
+                ? joins.same(rule.getBillPayeeKey(), b.getCounterpartyKey())
+                : b.getMerchant() != null && b.getMerchant().equalsIgnoreCase(rule.getBillMerchant());
     }
 
     private static void record(Transaction credit, Transaction bill, BigDecimal amount, boolean fromRule,

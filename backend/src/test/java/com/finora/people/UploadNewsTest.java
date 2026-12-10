@@ -1,6 +1,7 @@
 package com.finora.people;
 
 import com.finora.entity.LoanEntry;
+import com.finora.entity.ShareLink;
 import com.finora.entity.SplitRule;
 import com.finora.entity.Transaction;
 import com.finora.util.CounterpartyType;
@@ -29,11 +30,18 @@ class UploadNewsTest {
     private static final UUID EARLIER_UPLOAD = UUID.randomUUID();
     private static final String FLATMATE = "vpa:flatmate.a";
     private static final String OWNER = "vpa:owner.b";
+    private static final String FRIEND = "vpa:friend.k";
+    private static final UUID SAVINGS = UUID.randomUUID();
+    private static final UUID CARD = UUID.randomUUID();
 
     private final List<Transaction> rows = new ArrayList<>();
     private final List<SplitRule> rules = new ArrayList<>();
     private final List<PeopleLedger.SplitView> splits = new ArrayList<>();
     private final List<LoanEntry> entries = new ArrayList<>();
+    private final List<ShareLink> links = new ArrayList<>();
+    private final Set<UUID> repeatedBills = new HashSet<>();
+    private final Map<UUID, LocalDate> partDue = new HashMap<>();
+    private Set<UUID> uploadAccounts = Set.of(SAVINGS);
     private final Set<String> family = new HashSet<>();
     private final List<UUID> questions = new ArrayList<>();
     private final Map<String, String> partLabels = new HashMap<>();
@@ -54,6 +62,7 @@ class UploadNewsTest {
         t.setCategoryManuallySet(true);
         t.setDescription("UPI/" + key);
         t.setStatementImportId(upload);
+        t.setAccountId(type == Transaction.Type.EXPENSE && OWNER.equals(key) ? CARD : SAVINGS);
         rows.add(t);
         return t;
     }
@@ -67,12 +76,12 @@ class UploadNewsTest {
     }
 
     private UploadNews.UploadNewsDto build() {
-        PeopleLedger ledger = PeopleLedger.build(rows, List.of(), rules, entries, splits, Set.of(),
+        PeopleLedger ledger = PeopleLedger.build(rows, links, rules, entries, splits, Set.of(),
                 com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
         UploadNews.Upload upload = new UploadNews.Upload("job-1", Instant.parse("2026-11-02T10:00:00Z"),
-                Set.of(THIS_UPLOAD), from, to);
+                Set.of(THIS_UPLOAD), uploadAccounts, from, to);
         return UploadNews.build(new UploadNews.Input(upload, ledger, rows, rules, categories, Map.of(), partLabels,
-                family, questions));
+                family, questions, repeatedBills, partDue, Set.of(SAVINGS)));
     }
 
     @Test
@@ -146,9 +155,9 @@ class UploadNewsTest {
     void aShareWhoseUsualDayFallsAfterTheStatementEndsIsNotMissingYet() {
         rules.add(new SplitRule(USER, FLATMATE, RENT, OWNER, null));
         rentBill(LocalDate.of(2026, 9, 1), EARLIER_UPLOAD);
-        share(LocalDate.of(2026, 9, 25), EARLIER_UPLOAD);
+        share(LocalDate.of(2026, 9, 11), EARLIER_UPLOAD);
         rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
-        to = LocalDate.of(2026, 10, 24);
+        to = LocalDate.of(2026, 10, 10);
 
         assertThat(build()).isNull();
     }
@@ -157,22 +166,21 @@ class UploadNewsTest {
     void theUsualDayRightAtTheStatementsLastDayCounts() {
         rules.add(new SplitRule(USER, FLATMATE, RENT, OWNER, null));
         rentBill(LocalDate.of(2026, 9, 1), EARLIER_UPLOAD);
-        share(LocalDate.of(2026, 9, 25), EARLIER_UPLOAD);
+        share(LocalDate.of(2026, 9, 11), EARLIER_UPLOAD);
         rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
-        to = LocalDate.of(2026, 10, 25);
+        to = LocalDate.of(2026, 10, 11);
 
-        assertThat(build().missing()).extracting(UploadNews.MissingLine::due).containsExactly(LocalDate.of(2026, 10, 25));
+        assertThat(build().missing()).extracting(UploadNews.MissingLine::due).containsExactly(LocalDate.of(2026, 10, 11));
     }
 
     @Test
-    void the31stIsTheLastDayInAShortMonth() {
+    void noBillThatMonthMeansNoShareIsMissing() {
         rules.add(new SplitRule(USER, FLATMATE, RENT, OWNER, null));
-        rentBill(LocalDate.of(2026, 10, 25), EARLIER_UPLOAD);
-        share(LocalDate.of(2026, 10, 31), EARLIER_UPLOAD);
-        from = LocalDate.of(2026, 11, 1);
-        to = LocalDate.of(2026, 11, 30);
+        rentBill(LocalDate.of(2026, 9, 1), EARLIER_UPLOAD);
+        share(LocalDate.of(2026, 9, 4), EARLIER_UPLOAD);
+        // No rent was paid in October: nothing of theirs is owed for it.
 
-        assertThat(build().missing()).extracting(UploadNews.MissingLine::due).containsExactly(LocalDate.of(2026, 11, 30));
+        assertThat(build()).isNull();
     }
 
     @Test
@@ -199,8 +207,7 @@ class UploadNewsTest {
     @Test
     void anUnpaidSplitPartOfABillInsideTheStatementIsMissing() {
         Transaction dinner = row(Transaction.Type.EXPENSE, 3000, LocalDate.of(2026, 10, 12), "vpa:cafe.d", FOOD, THIS_UPLOAD);
-        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), dinner.getId(), List.of(
-                new PeopleLedger.PartView(UUID.randomUUID(), "vpa:friend.k", 1, BigDecimal.valueOf(1000), false, List.of()))));
+        repeatedPart(dinner, null);
         partLabels.put("vpa:friend.k", "Friend K");
 
         assertThat(build().missing()).singleElement().satisfies(m -> {
@@ -208,14 +215,15 @@ class UploadNewsTest {
             assertThat(m.label()).isEqualTo("Friend K");
             assertThat(m.forLabel()).isEqualTo("Food");
             assertThat(m.amount()).isEqualByComparingTo("1000");
+            assertThat(m.due()).isEqualTo(LocalDate.of(2026, 10, 12));
+            assertThat(m.billDate()).isEqualTo(LocalDate.of(2026, 10, 12));
         });
     }
 
     @Test
     void aSplitPartOfABillOutsideTheStatementIsLeftOut() {
         Transaction dinner = row(Transaction.Type.EXPENSE, 3000, LocalDate.of(2026, 9, 12), "vpa:cafe.d", FOOD, EARLIER_UPLOAD);
-        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), dinner.getId(), List.of(
-                new PeopleLedger.PartView(UUID.randomUUID(), "vpa:friend.k", 1, BigDecimal.valueOf(1000), false, List.of()))));
+        repeatedPart(dinner, null);
 
         assertThat(build()).isNull();
     }
@@ -231,5 +239,96 @@ class UploadNewsTest {
 
         assertThat(news.toAnswer()).isEqualTo(1);
         assertThat(news.linked()).isEmpty();
+    }
+
+    /** A split of {@code bill} with one part for FRIEND, made by a repeat; {@code due}: the part's due date. */
+    private UUID repeatedPart(Transaction bill, LocalDate due) {
+        UUID partId = part(bill);
+        repeatedBills.add(bill.getId());
+        if (due != null) partDue.put(partId, due);
+        return partId;
+    }
+
+    private UUID part(Transaction bill) {
+        UUID partId = UUID.randomUUID();
+        splits.add(new PeopleLedger.SplitView(UUID.randomUUID(), bill.getId(), List.of(
+                new PeopleLedger.PartView(partId, FRIEND, 1, BigDecimal.valueOf(1000), false, List.of()))));
+        return partId;
+    }
+
+    @Test
+    void aOneOffSplitsPartIsNotListed() {
+        Transaction dinner = row(Transaction.Type.EXPENSE, 3000, LocalDate.of(2026, 10, 12), "vpa:cafe.d", FOOD, THIS_UPLOAD);
+        part(dinner);
+
+        assertThat(build()).isNull();
+    }
+
+    @Test
+    void aRepeatedPartDueAfterTheStatementEndsIsNotMissingYet() {
+        Transaction rent = rentBill(LocalDate.of(2026, 10, 25), THIS_UPLOAD);
+        repeatedPart(rent, LocalDate.of(2026, 11, 4));
+
+        assertThat(build()).isNull();
+    }
+
+    @Test
+    void aRepeatedPartIsDueOnItsDueDateNotTheBillsDay() {
+        Transaction rent = rentBill(LocalDate.of(2026, 9, 28), EARLIER_UPLOAD);
+        repeatedPart(rent, LocalDate.of(2026, 10, 8));
+
+        assertThat(build().missing()).singleElement().satisfies(m -> {
+            assertThat(m.due()).isEqualTo(LocalDate.of(2026, 10, 8));
+            assertThat(m.billDate()).isEqualTo(LocalDate.of(2026, 9, 28));
+        });
+    }
+
+    @Test
+    void aPartIsNotMissingWhenMoneyFromThemCameAfterTheBill() {
+        Transaction rent = rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
+        repeatedPart(rent, null);
+        // Not linked to the part yet: Insights asks about it, so the card must not say it has not come.
+        row(Transaction.Type.INCOME, 1000, LocalDate.of(2026, 10, 9), FRIEND, null, THIS_UPLOAD);
+
+        UploadNews.UploadNewsDto news = build();
+        assertThat(news == null ? List.of() : news.missing()).isEmpty();
+    }
+
+    @Test
+    void aCardStatementSaysNothingAboutMoneyThatLandsInAnotherAccount() {
+        rules.add(new SplitRule(USER, FLATMATE, RENT, OWNER, null));
+        rentBill(LocalDate.of(2026, 9, 1), EARLIER_UPLOAD);
+        share(LocalDate.of(2026, 9, 4), EARLIER_UPLOAD);
+        rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
+        Transaction oct = rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
+        repeatedPart(oct, null);
+        // The upload is the credit card's alone: the savings account's October is not in yet.
+        uploadAccounts = Set.of(CARD);
+
+        assertThat(build()).isNull();
+    }
+
+    @Test
+    void aShareThatCameADayEarlyIsNotMissing() {
+        rules.add(new SplitRule(USER, FLATMATE, RENT, OWNER, null));
+        rentBill(LocalDate.of(2026, 9, 1), EARLIER_UPLOAD);
+        share(LocalDate.of(2026, 9, 1), EARLIER_UPLOAD);
+        rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
+        // October's share, paid on the last day of September.
+        share(LocalDate.of(2026, 9, 30), EARLIER_UPLOAD);
+
+        UploadNews.UploadNewsDto news = build();
+        assertThat(news == null ? List.of() : news.missing()).isEmpty();
+    }
+
+    @Test
+    void aOneOffLinkDoesNotGiveARuleAUsualDay() {
+        rules.add(new SplitRule(USER, FLATMATE, RENT, OWNER, null));
+        Transaction dinner = row(Transaction.Type.EXPENSE, 3000, LocalDate.of(2026, 9, 20), "vpa:cafe.d", FOOD, EARLIER_UPLOAD);
+        Transaction paid = row(Transaction.Type.INCOME, 1000, LocalDate.of(2026, 9, 21), FLATMATE, FOOD, EARLIER_UPLOAD);
+        links.add(new ShareLink(USER, paid.getId(), dinner.getId(), BigDecimal.valueOf(1000)));
+        rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
+
+        assertThat(build()).isNull();
     }
 }

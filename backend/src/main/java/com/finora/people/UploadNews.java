@@ -8,10 +8,10 @@ import com.finora.util.PayeeJoins;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,22 +28,26 @@ public final class UploadNews {
 
     private UploadNews() {}
 
-    /** One upload: its key (the import job, or the import when it has no job), when it landed, the
-     *  statement imports it made, and the dates its statements cover. */
-    public record Upload(String key, Instant uploadedAt, Set<UUID> importIds, LocalDate from, LocalDate to) {}
+    /** One upload: its key (the newest import's id), when it landed, the statement imports it made, the
+     *  accounts they belong to, and the dates its statements cover. */
+    public record Upload(String key, Instant uploadedAt, Set<UUID> importIds, Set<UUID> accounts, LocalDate from, LocalDate to) {}
 
     /** {@code names}: the user's own names for people ({@link PersonNames#label}); {@code partLabels}:
-     *  each open part's person's name; {@code questionTxnIds}: the payments Insights asks about now. */
+     *  each open part's person's name; {@code questionTxnIds}: the payments Insights asks about now;
+     *  {@code repeatedBills}: bills a repeated split made or looked at; {@code partDue}: parts' own due
+     *  dates; {@code receivingAccounts}: the savings and wallet accounts money from people lands in. */
     public record Input(Upload upload, PeopleLedger ledger, List<Transaction> rows, List<SplitRule> rules,
                         Map<UUID, String> categoryNames, Map<String, String> names, Map<String, String> partLabels,
-                        Set<String> family, List<UUID> questionTxnIds) {}
+                        Set<String> family, List<UUID> questionTxnIds, Set<UUID> repeatedBills,
+                        Map<UUID, LocalDate> partDue, Set<UUID> receivingAccounts) {}
 
     /** Shares a rule linked to one bill, from this upload's money. */
     public record LinkedLine(UUID billId, String billLabel, LocalDate billDate, int shares, BigDecimal amount) {}
 
     /** {@code kind}: SHARE (an every-month share) or PART (a split part). {@code due}: the day it usually
      *  comes, or the bill's day for a part. */
-    public record MissingLine(String kind, String personKey, String label, String forLabel, LocalDate due, BigDecimal amount) {}
+    public record MissingLine(String kind, String personKey, String label, String forLabel, LocalDate due,
+                              LocalDate billDate, BigDecimal amount) {}
 
     public record UploadNewsDto(String uploadKey, Instant uploadedAt, LocalDate from, LocalDate to,
                                 List<LinkedLine> linked, int toAnswer, List<MissingLine> missing) {}
@@ -88,8 +92,10 @@ public final class UploadNews {
         return out;
     }
 
-    /** Each month the statement covers on the rule's usual day, from the month its shares began, with no
-     *  money in from that person that month. */
+    /** Each bill of an every-month rule inside the statement whose share, on its usual days after the bill,
+     *  was due by the statement's end and did not come. Only rules that have shared a bill before, only
+     *  when the upload covers an account their shares land in, and never when money from them came near
+     *  the bill however it was filed. */
     private static List<MissingLine> missingShares(Input in, Map<UUID, Transaction> byId) {
         Upload up = in.upload();
         // A person's payments under any spelling joined to theirs count as theirs.
@@ -97,50 +103,74 @@ public final class UploadNews {
         List<MissingLine> out = new ArrayList<>();
         for (SplitRule r : in.rules()) {
             if (!r.isActive() || !CounterpartyIdentity.identifiesOnePayee(r.getSenderKey()) || family(in, r.getSenderKey())) continue;
-            List<Transaction> shareCredits = new ArrayList<>();
-            Map<UUID, BigDecimal> amountByCredit = new HashMap<>();
-            Transaction ruleBill = null;
+            // Every share from them (by rule or by hand), by bill; and the rule's own, which set its pattern.
+            Map<UUID, Set<UUID>> creditsByBill = new HashMap<>();
+            List<PeopleLedger.Share> ruleShares = new ArrayList<>();
             for (PeopleLedger.Share s : in.ledger().allShares()) {
                 Transaction c = byId.get(s.creditId());
-                if (c == null || !joins.same(r.getSenderKey(), c.getCounterpartyKey())) continue;
-                if (!amountByCredit.containsKey(c.getId())) shareCredits.add(c);
-                amountByCredit.merge(c.getId(), s.amount(), BigDecimal::add);
-                if (s.fromRule() && (ruleBill == null || byId.get(s.billId()) != null
-                        && byId.get(s.billId()).getTxnDate().isAfter(ruleBill.getTxnDate()))) ruleBill = byId.get(s.billId());
+                if (c == null || byId.get(s.billId()) == null || !joins.same(r.getSenderKey(), c.getCounterpartyKey())) continue;
+                creditsByBill.computeIfAbsent(s.billId(), k -> new HashSet<>()).add(c.getId());
+                if (s.fromRule() && PeopleLedger.billOfRule(r, byId.get(s.billId()), joins)) ruleShares.add(s);
             }
-            if (shareCredits.isEmpty()) continue;
-            shareCredits.sort(Comparator.comparing(Transaction::getTxnDate));
-            // The usual day: the newest share on or before the statement's end (else the newest of all).
-            Transaction usual = shareCredits.get(0);
-            for (Transaction c : shareCredits) if (!c.getTxnDate().isAfter(up.to())) usual = c;
-            YearMonth first = YearMonth.from(shareCredits.get(0).getTxnDate());
+            if (ruleShares.isEmpty()) continue;
+            if (ruleShares.stream().noneMatch(s -> up.accounts().contains(byId.get(s.creditId()).getAccountId()))) continue;
+            LocalDate firstBill = ruleShares.stream().map(s -> byId.get(s.billId()).getTxnDate()).min(Comparator.naturalOrder()).orElseThrow();
+            // Usual days after the bill (the lower middle of all of them), and the newest share's amount.
+            List<Long> gaps = ruleShares.stream().map(s -> byId.get(s.creditId()).getTxnDate().toEpochDay()
+                    - byId.get(s.billId()).getTxnDate().toEpochDay()).sorted().toList();
+            long gap = Math.max(0, gaps.get((gaps.size() - 1) / 2));
+            Transaction usual = null;
+            for (PeopleLedger.Share s : ruleShares) {
+                Transaction c = byId.get(s.creditId());
+                if (c.getTxnDate().isAfter(up.to())) continue;
+                if (usual == null || c.getTxnDate().isAfter(usual.getTxnDate())) usual = c;
+            }
+            if (usual == null) usual = byId.get(ruleShares.get(0).creditId());
+            UUID usualId = usual.getId();
+            BigDecimal amount = ruleShares.stream().filter(s -> s.creditId().equals(usualId))
+                    .map(PeopleLedger.Share::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
             String label = PersonNames.label(usual, in.names());
-            String forLabel = ruleBill != null ? billLabel(in, ruleBill) : in.categoryNames().get(r.getBillCategoryId());
-            for (YearMonth m = YearMonth.from(up.from()); !m.isAfter(YearMonth.from(up.to())); m = m.plusMonths(1)) {
-                if (m.isBefore(first)) continue;
-                LocalDate due = m.atDay(Math.min(usual.getTxnDate().getDayOfMonth(), m.lengthOfMonth()));
-                if (due.isBefore(up.from()) || due.isAfter(up.to())) continue;
-                YearMonth month = m;
-                // Any money in from them that month, however it was filed: the card never says someone's
-                // share has not come when their money did.
-                boolean came = in.rows().stream().anyMatch(t -> PeopleLedger.isCredit(t)
-                        && t.getCounterpartyKey() != null && YearMonth.from(t.getTxnDate()).equals(month)
-                        && joins.same(r.getSenderKey(), t.getCounterpartyKey()));
-                if (!came) out.add(new MissingLine("SHARE", r.getSenderKey(), label, forLabel, due, amountByCredit.get(usual.getId())));
+            for (Transaction bill : in.rows()) {
+                if (!PeopleLedger.billOfRule(r, bill, joins) || in.ledger().droppedIds().contains(bill.getId())) continue;
+                LocalDate day = bill.getTxnDate();
+                if (day.isBefore(up.from()) || day.isAfter(up.to()) || day.isBefore(firstBill)) continue;
+                if (creditsByBill.containsKey(bill.getId())) continue;
+                LocalDate due = day.plusDays(gap);
+                if (due.isAfter(up.to())) continue;
+                // Money in from them near the bill that is not another bill's share, however it was filed:
+                // the card never says someone's share has not come when their money did.
+                boolean came = in.rows().stream().anyMatch(t -> PeopleLedger.isCredit(t) && t.getCounterpartyKey() != null
+                        && joins.same(r.getSenderKey(), t.getCounterpartyKey())
+                        && !t.getTxnDate().isBefore(day.minusDays(PeopleLedger.RULE_WINDOW_DAYS))
+                        && !t.getTxnDate().isAfter(up.to())
+                        && creditsByBill.values().stream().noneMatch(ids -> ids.contains(t.getId())));
+                if (!came) out.add(new MissingLine("SHARE", r.getSenderKey(), label, billLabel(in, bill), due, day, amount));
             }
         }
         return out;
     }
 
+    /** Unpaid parts of repeated splits whose due day (the part's own, else the bill's) falls inside the
+     *  statement, when the upload covers an account money from people lands in and nothing from that
+     *  person came after the bill. */
     private static List<MissingLine> missingParts(Input in, Map<UUID, Transaction> byId) {
         Upload up = in.upload();
+        if (up.accounts().stream().noneMatch(in.receivingAccounts()::contains)) return List.of();
+        PayeeJoins joins = in.ledger().joins();
         List<MissingLine> out = new ArrayList<>();
         for (PeopleLedger.OpenPart p : in.ledger().openParts()) {
-            if (p.billDate().isBefore(up.from()) || p.billDate().isAfter(up.to()) || family(in, p.personKey())) continue;
+            if (!in.repeatedBills().contains(p.billId()) || family(in, p.personKey())) continue;
+            LocalDate due = in.partDue().getOrDefault(p.partId(), p.billDate());
+            if (due.isBefore(up.from()) || due.isAfter(up.to())) continue;
             Transaction bill = byId.get(p.billId());
             if (bill == null) continue;
+            // Money from them since the bill: Insights asks whether it paid this part, so it has not "not come".
+            boolean came = in.rows().stream().anyMatch(t -> PeopleLedger.isCredit(t) && t.getCounterpartyKey() != null
+                    && joins.same(p.personKey(), t.getCounterpartyKey())
+                    && !t.getTxnDate().isBefore(p.billDate()) && !t.getTxnDate().isAfter(up.to()));
+            if (came) continue;
             out.add(new MissingLine("PART", p.personKey(), in.partLabels().getOrDefault(p.personKey(), "Someone"),
-                    billLabel(in, bill), p.billDate(), p.left()));
+                    billLabel(in, bill), due, p.billDate(), p.left()));
         }
         return out;
     }

@@ -31011,6 +31011,10 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "billDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
                     "amount": {
                         "type": "number"
                     }

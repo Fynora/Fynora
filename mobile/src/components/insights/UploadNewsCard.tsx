@@ -11,6 +11,11 @@ import { radius, spacing, typography, useTheme } from '../../theme';
 const TITLE = 'From your latest upload';
 const KEY = ['people', 'upload-news'];
 
+function missingWhen(m: UploadMissingLine): string {
+  if (m.kind === 'SHARE') return `Usually comes on ${dayMonth(m.due)}`;
+  return m.due !== m.billDate ? `Due on ${dayMonth(m.due)}` : `Bill on ${dayMonth(m.billDate)}`;
+}
+
 function missingTitle(m: UploadMissingLine): string {
   const what = m.forLabel ?? 'a bill';
   return m.kind === 'SHARE' ? `${m.label}'s share for ${what} hasn't come yet.` : `${m.label}'s part of ${what} hasn't come yet.`;
@@ -71,13 +76,13 @@ export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
           <Text style={[typography.numberS, { color: c.successInk }]}>{`+${fmtCurrency(l.amount)}`}</Text>
         </View>
       ))}
-      {news.missing.map((m) => (
-        <View key={`${m.kind}|${m.personKey}|${m.due}`} style={[styles.row, { borderBottomColor: c.border }]}>
+      {news.missing.map((m, i) => (
+        <View key={`${m.kind}|${m.personKey}|${m.billDate}|${i}`} style={[styles.row, { borderBottomColor: c.border }]}>
           <Ionicons name="time-outline" size={16} color={c.warningInk} />
           <View style={styles.text}>
             <Text style={[typography.bodyM, { color: c.ink }]}>{missingTitle(m)}</Text>
             <Text style={[typography.caption, { color: c.mutedInk }]}>
-              {m.kind === 'SHARE' ? `Usually comes on ${dayMonth(m.due)}` : `Bill on ${dayMonth(m.due)}`}
+              {missingWhen(m)}
             </Text>
           </View>
           <Text style={[typography.numberS, { color: c.mutedInk }]}>{fmtCurrency(m.amount)}</Text>
@@ -85,7 +90,7 @@ export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
       ))}
       {news.toAnswer > 0 ? (
         <Text style={[typography.bodyM, styles.answer, { color: c.ink }]}>
-          {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} from people to answer below.`}
+          {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to answer below.`}
         </Text>
       ) : null}
       {failed ? (

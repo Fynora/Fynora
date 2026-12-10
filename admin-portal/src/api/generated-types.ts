@@ -12507,6 +12507,8 @@ export interface components {
             forLabel?: string;
             /** Format: date */
             due?: string;
+            /** Format: date */
+            billDate?: string;
             amount?: number;
         };
         UploadNewsDto: {

@@ -9,6 +9,11 @@ import { formatDate } from '../../utils/date';
 const TITLE = 'From your latest upload';
 const KEY = ['people', 'upload-news'];
 
+function missingWhen(m: UploadMissingLine): string {
+  if (m.kind === 'SHARE') return `Usually comes on ${dayMonth(m.due)}`;
+  return m.due !== m.billDate ? `Due on ${dayMonth(m.due)}` : `Bill on ${dayMonth(m.billDate)}`;
+}
+
 function missingTitle(m: UploadMissingLine): string {
   const what = m.forLabel ?? 'a bill';
   return m.kind === 'SHARE' ? `${m.label}'s share for ${what} hasn't come yet.` : `${m.label}'s part of ${what} hasn't come yet.`;
@@ -55,13 +60,13 @@ export function UploadNewsCard() {
               <span className="font-medium text-success">{`+${rupees(l.amount)}`}</span>
             </li>
           ))}
-          {news.missing.map((m) => (
-            <li key={`${m.kind}|${m.personKey}|${m.due}`} className="flex items-center gap-3 text-sm border-b border-dashed py-2">
+          {news.missing.map((m, i) => (
+            <li key={`${m.kind}|${m.personKey}|${m.billDate}|${i}`} className="flex items-center gap-3 text-sm border-b border-dashed py-2">
               <Clock size={14} className="text-warning" aria-hidden />
               <span className="flex-1 min-w-0">
                 <span className="block text-ink">{missingTitle(m)}</span>
                 <span className="block text-2xs text-muted">
-                  {m.kind === 'SHARE' ? `Usually comes on ${dayMonth(m.due)}` : `Bill on ${dayMonth(m.due)}`}
+                  {missingWhen(m)}
                 </span>
               </span>
               <span className="font-medium text-muted">{rupees(m.amount)}</span>
@@ -70,7 +75,7 @@ export function UploadNewsCard() {
         </ul>
         {news.toAnswer > 0 && (
           <p className="text-sm text-ink mt-3">
-            {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} from people to answer below.`}
+            {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to answer below.`}
           </p>
         )}
         {failed && <p role="alert" className="text-xs text-danger mt-2">Couldn't hide it. Try again.</p>}

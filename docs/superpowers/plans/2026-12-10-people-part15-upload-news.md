@@ -38,19 +38,26 @@ no upload, it was acknowledged (`UPLOAD_NEWS|<uploadKey>`), or all three lists/c
   Bill label = category name, else merchant, else bank label (same as Part 12's `billLabel`).
 - `toAnswer`: Insights people questions (`suggestions(userId, ASKED_FOR)` items) whose `txnId` is a row
   of the upload. Capped by Insights' own five-at-a-time limit: it counts what Insights shows.
-- `MissingLine(String kind, String personKey, String label, String forLabel, LocalDate due, BigDecimal amount)`:
-  - `SHARE`: each active rule whose sender is one payee, for each month where (that month, the rule's
-    usual day from its latest share, clamped to month length) falls inside `[from, to]`, and no rule
-    share from that sender (joined ids count) came that month. `forLabel` = the rule's bill label.
-    Amount = the latest share's amount.
-  - `PART`: each `openParts()` entry whose `billDate` is inside `[from, to]` (left > 0).
+- `MissingLine(String kind, String personKey, String label, String forLabel, LocalDate due, LocalDate billDate,
+  BigDecimal amount)` (rules revised in the bug pass, 12-10):
+  - `SHARE`: per bill of an active one-payee rule (its category and payee) dated inside `[from, to]`, on or
+    after the first bill the rule ever shared, with no share from that sender on it. Due = bill day plus
+    the usual gap (lower middle of the rule's share gaps); listed only when due <= `to`. Never listed when
+    money from them came between 14 days before the bill and `to` that is not another bill's share, nor
+    when no share of the rule landed in an account this upload covers (a card statement alone says
+    nothing). A month with no bill owes nothing. Amount = the newest share's amount.
+  - `PART`: open parts of repeated splits only (Sid's question: "unpaid parts of repeated splits"), due
+    on the part's own due date, else the bill's day, inside `[from, to]`; skipped when money from that
+    person came after the bill, and when the upload covers no savings or wallet account.
   - Family people skipped; ordered by `due`.
+- The card belongs to the newest import ever made: if that one was deleted there is no card (the one
+  before it was replaced when it came).
 
 ## Apps (web + phone)
 `UploadNewsCard` at the top of Insights' money-with-people area, only when the endpoint returns data:
 - Title "From your latest upload".
 - One line per linked bill: "3 shares for Rent (Oct) linked" — `{n} share(s) for {billLabel} ({Mon}) linked`.
-- `toAnswer > 0`: "2 payments from people to answer below." (1 → "1 payment … ").
+- `toAnswer > 0`: "2 payments with people to answer below." (1 → "1 payment … ").
 - Missing: "{label}'s share for {forLabel} hasn't come yet." / "{label}'s part of {forLabel} hasn't come yet."
 - "Got it" posts the acknowledgement and hides the card at once; a failure says
   "Couldn't hide it. Try again." and keeps it.

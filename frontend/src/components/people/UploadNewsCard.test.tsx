@@ -20,8 +20,9 @@ const NEWS: UploadNews = {
   linked: [{ billId: 'b1', billLabel: 'Rent', billDate: '2026-10-01', shares: 2, amount: 15000 }],
   toAnswer: 2,
   missing: [
-    { kind: 'SHARE', personKey: 'vpa:flatmate.a', label: 'Flatmate A', forLabel: 'Rent', due: '2026-10-04', amount: 7500 },
-    { kind: 'PART', personKey: 'vpa:friend.k', label: 'Friend K', forLabel: 'Food', due: '2026-10-12', amount: 1000 },
+    { kind: 'SHARE', personKey: 'vpa:flatmate.a', label: 'Flatmate A', forLabel: 'Rent', due: '2026-10-04', billDate: '2026-10-01', amount: 7500 },
+    { kind: 'PART', personKey: 'vpa:friend.k', label: 'Friend K', forLabel: 'Food', due: '2026-10-12', billDate: '2026-10-12', amount: 1000 },
+    { kind: 'PART', personKey: 'vpa:friend.m', label: 'Friend M', forLabel: 'Rent', due: '2026-10-20', billDate: '2026-09-28', amount: 2000 },
   ],
 };
 
@@ -47,11 +48,14 @@ describe('UploadNewsCard', () => {
     const card = await screen.findByRole('region', { name: 'From your latest upload' });
     expect(within(card).getByText('2 shares for Rent (Oct) linked')).toBeInTheDocument();
     expect(within(card).getByText('+₹15,000')).toBeInTheDocument();
-    expect(within(card).getByText('2 payments from people to answer below.')).toBeInTheDocument();
+    expect(within(card).getByText('2 payments with people to answer below.')).toBeInTheDocument();
     expect(within(card).getByText("Flatmate A's share for Rent hasn't come yet.")).toBeInTheDocument();
     expect(within(card).getByText('Usually comes on 4 Oct')).toBeInTheDocument();
     expect(within(card).getByText("Friend K's part of Food hasn't come yet.")).toBeInTheDocument();
     expect(within(card).getByText('Bill on 12 Oct')).toBeInTheDocument();
+    // A repeated split's part with its own due date says when it was due, not the bill's day.
+    expect(within(card).getByText("Friend M's part of Rent hasn't come yet.")).toBeInTheDocument();
+    expect(within(card).getByText('Due on 20 Oct')).toBeInTheDocument();
   });
 
   it('says one share and one payment in the singular', async () => {
@@ -60,7 +64,7 @@ describe('UploadNewsCard', () => {
     });
     show();
     expect(await screen.findByText('1 share for Rent (Oct) linked')).toBeInTheDocument();
-    expect(screen.getByText('1 payment from people to answer below.')).toBeInTheDocument();
+    expect(screen.getByText('1 payment with people to answer below.')).toBeInTheDocument();
   });
 
   it('shows nothing with nothing to say, or on a server without it', async () => {

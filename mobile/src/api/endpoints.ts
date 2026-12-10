@@ -1472,13 +1472,15 @@ export interface UploadLinkedLine {
   amount: number;
 }
 /** People Part 15: SHARE, an every-month share that did not come inside the upload's dates; PART, an
- *  unpaid split part of a bill inside them. forLabel: the bill's name. */
+ *  unpaid part of a repeated split due inside them. forLabel: the bill's name; due: when it
+ *  usually comes (a part's own due date, else its bill's day); billDate: the bill's day. */
 export interface UploadMissingLine {
   kind: 'SHARE' | 'PART';
   personKey: string;
   label: string;
   forLabel: string | null;
   due: string;
+  billDate: string;
   amount: number;
 }
 /** People Part 15: what the latest upload brought. uploadKey is the "Got it" key (UPLOAD_NEWS). */
