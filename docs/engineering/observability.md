@@ -28,6 +28,12 @@ A stack trace is safe — it names classes, methods and line numbers. **The mess
 often is not.** Any monitoring integration added from here must assume exception messages are
 sensitive until explicitly sanitized.
 
+The clients' own messages carry no customer data, but a library, the runtime or the server can put
+the failing value into one (a JSON parse error quotes the response it could not read). Since
+2026-12-10 each client's `scrubEvent` also redacts exception messages, `event.message` and
+breadcrumb messages with `redactMessage`, which uses the same rules as `SentryScrubber.redactMessage`
+plus UPI handles and amounts written with separators.
+
 There is precedent for treating this seriously: a real customer's name and 14-digit account number
 once reached a source comment in this repository (see `scripts/check-fixture-hygiene.sh`). A crash
 reporter is a second route to the same failure, except the data leaves the building rather than
@@ -1424,10 +1430,11 @@ mistaken for oversights:
   when a declared key is missing from the list or when a navigator is created without a param-list
   type. A param set at runtime under an undeclared key would still be sent.
 - **Error messages are not sanitized.** The library sends an error's name, message and stack as they
-  are. That covers its global handler for unhandled errors, `Observe.reportError` (called from
-  `reportHandledError`) and native crash reports, and the library has no hook to rewrite them. Sid
-  first chose to include errors knowing this (2026-12-10). After a privacy review the same day,
-  `ignoredEvents` now drops them (switch 3 above), so error reports go only to Sentry.
+  are. That covers its global handler for unhandled errors, `Observe.reportError` and native crash
+  reports, and the library has no hook to rewrite them. Sid first chose to include errors knowing
+  this (2026-12-10). After a privacy review the same day, `ignoredEvents` drops them (switch 3
+  above), and `reportHandledError` no longer calls `Observe.reportError`, so error reports go only
+  to Sentry, whose `scrubEvent` redacts their messages.
 
 When switched on, release builds send by default. Debug builds send nothing unless
 `dispatchInDebug` is set in `configureObserve`. Network request tracing (`networkTraces`) is off and must stay off: it would
