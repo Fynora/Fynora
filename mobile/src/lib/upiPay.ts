@@ -17,10 +17,25 @@ export function paiseLabel(paise: number): string {
   return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** The name the request and the card give the payee: the user's own, else their UPI id's handle. */
+export function payeeOf(upiId: string, name: string | null): string {
+  return name?.trim() || upiId.split('@')[0];
+}
+
+/** What one card shows. `url` is the UPI request the QR carries; the rest is printed around it, so
+ *  the image still says what it is for once it is saved or forwarded without any message. */
+export interface CardContent {
+  amountPaise: number | null;
+  payeeName: string;
+  upiId: string;
+  url: string;
+  created: Date;
+}
+
 /** The request, paid to the user's own UPI id. NPCI's linking specification makes the payee's
  *  name (pn) mandatory: the user's own name, or the handle of their UPI id when there is none. */
 export function upiPayUrl(a: { upiId: string; payeeName: string | null; amountPaise: number | null }): string {
-  const payee = a.payeeName?.trim() || a.upiId.split('@')[0];
+  const payee = payeeOf(a.upiId, a.payeeName);
   const amount = a.amountPaise == null ? '' : `&am=${(a.amountPaise / 100).toFixed(2)}`;
   return `upi://pay?pa=${encodeURIComponent(a.upiId)}&pn=${encodeURIComponent(payee)}${amount}&cu=INR`;
 }
