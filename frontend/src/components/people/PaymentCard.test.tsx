@@ -1,0 +1,52 @@
+import { render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PaymentCard, type CardContent } from './PaymentCard';
+
+const URL = 'upi://pay?pa=meera.test%40okbank&pn=Meera%20Test&am=1250.00&cu=INR';
+const CARD: CardContent = {
+  amountPaise: 125000, payeeName: 'Meera Test', upiId: 'meera.test@okbank', url: URL, created: new Date(2026, 11, 10),
+};
+
+let texts: string[];
+let putImageData: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  texts = [];
+  putImageData = vi.fn();
+  const ctx = {
+    fillRect: vi.fn(), fillText: (t: string) => texts.push(t), measureText: (t: string) => ({ width: t.length * 10 }),
+    createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData, beginPath: vi.fn(), roundRect: vi.fn(), fill: vi.fn(),
+    set font(_: string) {}, set fillStyle(_: string) {}, set textAlign(_: string) {}, set textBaseline(_: string) {},
+    imageSmoothingEnabled: true,
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (cb: BlobCallback) { cb(new Blob(['png'], { type: 'image/png' })); });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('PaymentCard', () => {
+  it('draws the amount, who is paid, the UPI id, how to pay, a warning and the date', async () => {
+    const onBlob = vi.fn();
+    render(<PaymentCard card={CARD} onBlob={onBlob} />);
+    await waitFor(() => expect(onBlob).toHaveBeenCalledWith(expect.any(Blob)));
+    expect(texts).toEqual(expect.arrayContaining([
+      '₹1,250.00', 'Pay to Meera Test', 'meera.test@okbank', 'Scan or upload in any UPI app', 'Check the name before you pay.', '10 Dec 2026',
+    ]));
+    expect(putImageData).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the amount is as agreed when the friend chooses it', async () => {
+    const onBlob = vi.fn();
+    render(<PaymentCard card={{ ...CARD, amountPaise: null, url: URL.replace('&am=1250.00', '') }} onBlob={onBlob} />);
+    await waitFor(() => expect(onBlob).toHaveBeenCalled());
+    expect(texts).toContain('Amount: as agreed');
+    expect(texts).not.toContain('₹1,250.00');
+  });
+
+  it('is described for a screen reader', () => {
+    const { getByRole } = render(<PaymentCard card={CARD} onBlob={() => {}} />);
+    expect(getByRole('img', { name: 'Payment QR: ₹1,250.00 to Meera Test, meera.test@okbank' })).toBeInTheDocument();
+  });
+});

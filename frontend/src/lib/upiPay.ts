@@ -1,3 +1,5 @@
+import { create } from 'qrcode';
+
 /**
  * The UPI request Ask hands over, as a QR card or a link. Amounts are whole paise here, so the
  * request carries exactly the figure on the card. The same functions, with the same tests, are in
@@ -50,4 +52,11 @@ export function reminderText(a: { upiId: string; amountPaise: number | null }): 
     ? 'Hi, a reminder about the money still open between us.'
     : `Hi, a reminder that ${paiseLabel(a.amountPaise)} is still open between us.`;
   return `${what} You can pay with the QR I've sent, or to ${a.upiId}.`;
+}
+
+/** The QR's dark and light modules, row by row, at error correction M: the level that keeps the
+ *  modules large enough to survive a chat app's image compression. */
+export function qrModules(url: string): boolean[][] {
+  const m = create(url, { errorCorrectionLevel: 'M' }).modules;
+  return Array.from({ length: m.size }, (_, r) => Array.from({ length: m.size }, (_, c) => Boolean(m.get(r, c))));
 }
