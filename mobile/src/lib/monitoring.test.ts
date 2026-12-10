@@ -2,6 +2,7 @@ import type { Breadcrumb, ErrorEvent } from '@sentry/react-native';
 import * as Sentry from '@sentry/react-native';
 import { Observe } from 'expo-observe';
 import {
+  redactMessage,
   redactPath,
   reportHandledError,
   reportHandledEvent,
@@ -118,6 +119,219 @@ describe('scrubBreadcrumb', () => {
   });
 });
 
+/*
+ * Error text is the one field the app does not fully write: a library, the runtime or the server can
+ * quote the failing value in it. Every value below is invented.
+ */
+describe('redactMessage', () => {
+  it('redacts a quoted narration, an account number and a grouped amount', () => {
+    const out = redactMessage(
+      "Could not parse amount 1,23,456.78 in narration 'UPI/ACME STORES/paid' for account 100000000001" // synthetic-ok: invented
+    );
+    expect(out).toBe("Could not parse amount {n} in narration '{redacted}' for account {n}");
+  });
+
+  it('redacts email addresses before UPI handles, so each keeps its own label', () => {
+    expect(redactMessage('sent to someone@example.com and test.payee@okexample')).toBe(
+      'sent to {email} and {upi}'
+    );
+  });
+
+  it('redacts Indian mobile numbers with or without the country code', () => {
+    expect(redactMessage('phone +91 9000000001 or 8000000002 rejected')).toBe( // synthetic-ok: invented
+      'phone {phone} or {phone} rejected'
+    );
+  });
+
+  it('redacts UUIDs whole, even when the last group is all digits', () => {
+    expect(redactMessage('link 1b4e28ba-2fa1-11d2-883f-987654321012 failed')).toBe('link {id} failed'); // synthetic-ok: invented
+  });
+
+  it('redacts the response body a JSON parse error quotes', () => {
+    expect(redactMessage('JSON Parse error: Unexpected token "Balance due 100000000001" is not valid JSON')).toBe( // synthetic-ok: invented
+      'JSON Parse error: Unexpected token "{redacted}" is not valid JSON'
+    );
+    expect(redactMessage('Unexpected text `ACME STORES` here')).toBe('Unexpected text `{redacted}` here');
+  });
+
+  it('cuts a very long message before redacting it, and still redacts the part it keeps', () => {
+    const out = redactMessage(`account 100000000001 ${'x'.repeat(5000)}`); // synthetic-ok: invented
+    expect(out.startsWith('account {n} ')).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(2001);
+    expect(out.endsWith('…')).toBe(true);
+  });
+
+  it('keeps short numbers and plain wording, so errors still read and group', () => {
+    expect(redactMessage('Request failed with status code 500 on row 42')).toBe(
+      'Request failed with status code 500 on row 42'
+    );
+    expect(redactMessage('Network Error')).toBe('Network Error');
+  });
+});
+
+describe('scrubEvent: messages', () => {
+  it('redacts every exception value and keeps the type and stack frames', () => {
+    const frames = [{ filename: 'app:///index.bundle', function: 'parseRow', lineno: 12 }];
+    const event = {
+      exception: {
+        values: [
+          { type: 'Error', value: "narration 'ACME STORES' for 100000000001", stacktrace: { frames } }, // synthetic-ok: invented
+          { type: 'TypeError', value: 'cause: someone@example.com' },
+          { type: 'Error' },
+        ],
+      },
+    } as unknown as ErrorEvent;
+
+    const out = scrubEvent(event);
+
+    expect(out.exception?.values?.map((v) => v.value)).toEqual([
+      "narration '{redacted}' for {n}",
+      'cause: {email}',
+      undefined,
+    ]);
+    expect(out.exception?.values?.map((v) => v.type)).toEqual(['Error', 'TypeError', 'Error']);
+    expect(out.exception?.values?.[0].stacktrace?.frames).toEqual(frames);
+  });
+
+  it('redacts a captured message and its log entry', () => {
+    const event = {
+      message: 'payee test.payee@okexample',
+      logentry: { message: 'account %s', params: ['100000000001', 7] }, // synthetic-ok: invented
+    } as unknown as ErrorEvent;
+
+    const out = scrubEvent(event);
+
+    expect(out.message).toBe('payee {upi}');
+    expect(out.logentry).toEqual({ message: 'account %s', params: ['{n}', 7] });
+  });
+
+  it('redacts the message of a breadcrumb that records an earlier error', () => {
+    const event = {
+      breadcrumbs: [{ category: 'sentry.event', level: 'error', message: "Error: row 'ACME STORES'" }],
+    } as unknown as ErrorEvent;
+
+    expect(scrubEvent(event).breadcrumbs).toEqual([
+      { category: 'sentry.event', level: 'error', message: "Error: row '{redacted}'" },
+    ]);
+  });
+
+  it('copes with an exception list that is missing or empty', () => {
+    expect(scrubEvent({ exception: {} } as unknown as ErrorEvent)).toEqual({ exception: {} });
+    expect(scrubEvent({ exception: { values: [] } } as unknown as ErrorEvent)).toEqual({
+      exception: { values: [] },
+    });
+  });
+});
+
+describe('scrubEvent: other fields', () => {
+  it('keeps file, function and line on stack frames but drops variables and source lines', () => {
+    const event = {
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value: 'x',
+            stacktrace: {
+              frames: [
+                {
+                  filename: 'https://app.example.com/ledger?q=ACME',
+                  abs_path: 'https://app.example.com/ledger#token=abc',
+                  function: 'parseRow',
+                  lineno: 12,
+                  colno: 4,
+                  vars: { narration: 'ACME STORES' },
+                  pre_context: ['const narration = row.narration;'],
+                  context_line: 'throw new Error(narration);',
+                  post_context: ['}'],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    } as unknown as ErrorEvent;
+
+    const frame = scrubEvent(event).exception?.values?.[0].stacktrace?.frames?.[0];
+
+    expect(frame).toEqual({
+      filename: 'https://app.example.com/ledger',
+      abs_path: 'https://app.example.com/ledger',
+      function: 'parseRow',
+      lineno: 12,
+      colno: 4,
+    });
+  });
+
+  it('scrubs frames on thread stack traces too', () => {
+    const event = {
+      threads: { values: [{ stacktrace: { frames: [{ function: 'f', vars: { a: 'ACME' } }] } }] },
+    } as unknown as ErrorEvent;
+
+    expect(scrubEvent(event).threads?.values?.[0].stacktrace?.frames).toEqual([{ function: 'f' }]);
+  });
+
+  it('clears extras, which nothing in the app sets', () => {
+    const event = { extra: { row: 'ACME STORES 100000000001' } } as unknown as ErrorEvent; // synthetic-ok: invented
+    expect(scrubEvent(event).extra).toBeUndefined();
+  });
+});
+
+describe('scrubBreadcrumb: touches', () => {
+  // The SDK names a touched element by its accessibilityLabel, and this app builds labels from data.
+  const path = [
+    { name: 'PaymentRow', element: 'View', file: 'PaymentRow.tsx', label: 'Invoice for payment 100000000001' }, // synthetic-ok: invented
+    { name: 'PaymentList', file: 'PaymentList.tsx', label: 'Payments to ACME STORES' },
+  ];
+
+  it('rebuilds a touch breadcrumb from the component path, without labels', () => {
+    const crumb = {
+      category: 'touch',
+      level: 'info',
+      message: 'Touch event within element: Invoice for payment 100000000001', // synthetic-ok: invented
+      data: { path },
+    } as Breadcrumb;
+
+    expect(scrubBreadcrumb(crumb)).toEqual({
+      category: 'touch',
+      level: 'info',
+      message: 'Touch event within element: PaymentRow (PaymentRow.tsx)',
+      data: {
+        path: [
+          { name: 'PaymentRow', element: 'View', file: 'PaymentRow.tsx' },
+          { name: 'PaymentList', file: 'PaymentList.tsx' },
+        ],
+      },
+    });
+  });
+
+  it('rebuilds a rage-tap breadcrumb the same way and keeps the tap count', () => {
+    const crumb = {
+      category: 'ui.multiClick',
+      message: 'Payments to ACME STORES',
+      data: { clickCount: 4, metric: true, route: 'Payments', node: { attributes: { 'sentry-label': 'ACME' } }, path },
+    } as Breadcrumb;
+
+    const out = scrubBreadcrumb(crumb);
+
+    expect(out?.message).toBe('PaymentRow (PaymentRow.tsx)');
+    expect(out?.data).toEqual({ clickCount: 4, metric: true, path: expect.any(Array) });
+    expect(JSON.stringify(out)).not.toMatch(/ACME|100000000001/); // synthetic-ok: invented
+  });
+
+  it('says unknown when the path is missing', () => {
+    expect(scrubBreadcrumb({ category: 'touch', message: 'Touch event within element: ACME' })?.message).toBe(
+      'Touch event within element: unknown'
+    );
+  });
+});
+
+describe('scrubEvent: details context', () => {
+  it('redacts string values in the details context and keeps numbers', () => {
+    const event = { contexts: { details: { stage: 'send to test.payee@okexample', count: 2 } } } as unknown as ErrorEvent;
+    expect(scrubEvent(event).contexts?.details).toEqual({ stage: 'send to {upi}', count: 2 });
+  });
+});
+
 describe('scrubEvent', () => {
   // The worst case: registration sends email, phone, and a plaintext password, and a crash there
   // is both likely and maximally sensitive.
@@ -204,23 +418,20 @@ describe('reportHandledError', () => {
     expect(capture).toHaveBeenCalledWith(err, { tags: { context: 'some-context' } });
   });
 
-  it('sends nothing to Sentry when it has no DSN, but still reports to Expo Observe', () => {
+  it('sends nothing to Sentry when it has no DSN', () => {
     delete process.env.EXPO_PUBLIC_SENTRY_DSN;
-    const err = new Error('x');
 
-    reportHandledError(err, 'some-context', { a: 1 });
+    reportHandledError(new Error('x'), 'some-context', { a: 1 });
 
     expect(capture).not.toHaveBeenCalled();
-    expect(observeReport).toHaveBeenCalledWith(err);
   });
 
-  it('reports the error to Expo Observe once, without the context or details', () => {
-    const err = new Error('x');
+  it('never reports the error to Expo Observe, which cannot scrub its text', () => {
+    reportHandledError(new Error('x'), 'some-context', { a: 1 });
+    delete process.env.EXPO_PUBLIC_SENTRY_DSN;
+    reportHandledError(new Error('x'), 'some-context');
 
-    reportHandledError(err, 'some-context', { a: 1 });
-
-    expect(observeReport).toHaveBeenCalledTimes(1);
-    expect(observeReport).toHaveBeenCalledWith(err);
+    expect(observeReport).not.toHaveBeenCalled();
   });
 });
 

@@ -45,6 +45,93 @@ import type { Breadcrumb, ErrorEvent } from '@sentry/react';
  * and not found.
  */
 
+/*
+ * Patterns for redactMessage. Same as the backend's SentryScrubber, plus UPI handles and amounts
+ * written with separators, which a client can see in its own data.
+ */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/** Runs after EMAIL, so whatever still has an `@` between two words is a handle like name@bank. */
+const UPI_HANDLE = /[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]+/g;
+const PHONE = /(\+?91[-. ]?)?[6-9]\d{9}/g;
+const SINGLE_QUOTED = /'[^']{0,200}'/g;
+const DOUBLE_QUOTED = /"[^"]{0,200}"/g;
+const BACKTICK_QUOTED = /`[^`]{0,200}`/g;
+/** 1,23,456.78 and 123,456.78: an amount once it has separators. */
+const GROUPED_AMOUNT = /\d{1,3}(?:,\d{2,3})+(?:\.\d+)?/g;
+/** Four or more digits: account numbers, card fragments, references. "row 42" and "HTTP 500" stay. */
+const LONG_DIGITS = /\d{4,}/g;
+/** Longer messages are cut before redaction; the start is what identifies an error. */
+const MAX_MESSAGE_LENGTH = 2000;
+
+/**
+ * Redacts what an error message can quote: the input that failed.
+ *
+ * The app writes its own messages without customer data, but a library, the runtime or the server
+ * can put the failing value in one -- "Unexpected token ... is not valid JSON" quotes the response
+ * it could not parse. Over-redaction is the accepted cost: "Cannot read property 'balance' of
+ * undefined" loses the property name, because the rule that removes it is the same one that
+ * removes a quoted narration. Mirrors SentryScrubber.redactMessage on the backend.
+ *
+ * This is defence in depth, not a privacy boundary. Patterns cannot recognise an unquoted name or
+ * narration: "Failed to categorise payment to Example Merchant" passes through unchanged, and so do
+ * amounts under 1,000 written without separators. So write error messages as fixed text, and put
+ * context in `details` (fixed labels and numbers) rather than in the message.
+ */
+export function redactMessage(message: string): string {
+  // Capped first: the patterns rescan from every position, which is slow on a message the size of
+  // a response body, and this runs on the error path where it must stay cheap.
+  const capped =
+    message.length > MAX_MESSAGE_LENGTH ? `${message.slice(0, MAX_MESSAGE_LENGTH)}…` : message;
+  return capped
+    .replace(EMAIL, '{email}')
+    .replace(UPI_HANDLE, '{upi}')
+    .replace(UUID, '{id}')
+    .replace(PHONE, '{phone}')
+    .replace(SINGLE_QUOTED, "'{redacted}'")
+    .replace(DOUBLE_QUOTED, '"{redacted}"')
+    .replace(BACKTICK_QUOTED, '`{redacted}`')
+    .replace(GROUPED_AMOUNT, '{n}')
+    .replace(LONG_DIGITS, '{n}');
+}
+
+/** Page URLs can carry a search term or a reset token after `?` or `#`; a script path does not need them. */
+function withoutQuery(value: unknown): unknown {
+  return typeof value === 'string' ? value.split(/[?#]/)[0] : value;
+}
+
+/**
+ * Keeps what identifies a stack frame (file, function, line, column) and drops what can carry data:
+ * local variables and the lines of source around the frame. Sentry resolves source context on its
+ * side from the uploaded source maps, so dropping the copy sent from the device loses nothing.
+ */
+function scrubFrames(stacktrace: { frames?: unknown[] } | undefined): void {
+  if (!stacktrace || !Array.isArray(stacktrace.frames)) return;
+  for (const raw of stacktrace.frames) {
+    if (!raw || typeof raw !== 'object') continue;
+    const frame = raw as Record<string, unknown>;
+    delete frame.vars;
+    delete frame.pre_context;
+    delete frame.context_line;
+    delete frame.post_context;
+    frame.filename = withoutQuery(frame.filename);
+    frame.abs_path = withoutQuery(frame.abs_path);
+  }
+}
+
+/**
+ * Sentry's click breadcrumbs describe the element as a selector, and always include its aria-label,
+ * title and alt, whatever `serializeAttribute` says (@sentry/browser-utils htmlTreeAsString). This
+ * app builds many labels from data ("Edit the <category> limit, now <amount>"), so the values are
+ * dropped and the attribute names kept. The second pattern catches a value cut off by Sentry's
+ * selector length limit, which has no closing quote. Accessibility labels themselves are untouched.
+ */
+export function withoutLabelValues(selector: string): string {
+  return selector
+    .replace(/\[(aria-label|title|alt)="[^"]*"\]/g, '[$1]')
+    .replace(/\[(aria-label|title|alt)="[^"]*$/, '[$1]');
+}
+
 /** Replaces UUIDs and long digit runs in a path, so error grouping still works but the specific
  *  account, transaction, or statement isn't identifiable. */
 export function redactPath(path: string): string {
@@ -72,13 +159,21 @@ export function scrubUrl(raw: unknown): string | undefined {
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   if (breadcrumb.category === 'console') return null;
 
-  if (breadcrumb.category === 'xhr' || breadcrumb.category === 'fetch') {
-    const data = breadcrumb.data ?? {};
+  // A breadcrumb's message can quote an earlier error (Sentry records one for each event it sends).
+  const message =
+    typeof breadcrumb.message === 'string' && breadcrumb.category?.startsWith('ui.')
+      ? withoutLabelValues(breadcrumb.message)
+      : breadcrumb.message;
+  const crumb =
+    typeof message === 'string' ? { ...breadcrumb, message: redactMessage(message) } : breadcrumb;
+
+  if (crumb.category === 'xhr' || crumb.category === 'fetch') {
+    const data = crumb.data ?? {};
     // Method and status are what make a network breadcrumb useful; the body and headers are what
     // make it dangerous. Rebuilt from scratch rather than deleted key by key, so a field Sentry
     // adds in a future version isn't included by default.
     return {
-      ...breadcrumb,
+      ...crumb,
       data: {
         method: data.method,
         status_code: data.status_code,
@@ -90,10 +185,10 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   // Web-only, no mobile counterpart -- see this module's doc comment. `from`/`to` are full URLs,
   // and this app's URLs identify the customers an admin was looking at. Rebuilt rather than
   // patched so no other field Sentry attaches here survives by default.
-  if (breadcrumb.category === 'navigation') {
-    const data = breadcrumb.data ?? {};
+  if (crumb.category === 'navigation') {
+    const data = crumb.data ?? {};
     return {
-      ...breadcrumb,
+      ...crumb,
       data: {
         from: scrubUrl(data.from),
         to: scrubUrl(data.to),
@@ -101,10 +196,10 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
     };
   }
 
-  return breadcrumb;
+  return crumb;
 }
 
-/** Strips request bodies and identity from an outgoing event. */
+/** Strips request bodies and identity from an outgoing event, and redacts its messages. */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.request) {
     // A failed form submit would otherwise ship its body in request.data -- in this app that can
@@ -122,6 +217,29 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     event.breadcrumbs = event.breadcrumbs
       .map(scrubBreadcrumb)
       .filter((b): b is Breadcrumb => b !== null);
+  }
+
+
+  // The exception's message is the one field the app does not fully control. Its type is kept, and
+  // its stack frames keep file, function and line (scrubFrames).
+  for (const exception of event.exception?.values ?? []) {
+    if (typeof exception.value === 'string') exception.value = redactMessage(exception.value);
+    scrubFrames(exception.stacktrace);
+  }
+  for (const thread of event.threads?.values ?? []) scrubFrames(thread.stacktrace);
+
+  // Nothing in this app sets extras, so clearing them is lossless and keeps the channel closed.
+  delete event.extra;
+  if (typeof event.message === 'string') event.message = redactMessage(event.message);
+  if (event.logentry) {
+    if (typeof event.logentry.message === 'string') {
+      event.logentry.message = redactMessage(event.logentry.message);
+    }
+    if (Array.isArray(event.logentry.params)) {
+      event.logentry.params = event.logentry.params.map((p: unknown) =>
+        typeof p === 'string' ? redactMessage(p) : p
+      );
+    }
   }
 
   return event;
