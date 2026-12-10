@@ -61,7 +61,7 @@ The Privacy Policy quotes this register, so a change to a rule here must change 
 | Free converter: IP address | Rate limit | Up to 24 hours | code | Privacy Policy, converter section | | |
 | Webhook payloads (Razorpay, RevenueCat) | Billing | Not established | Not established | — | | **Yes** |
 | Application logs (Railway), error reports (Sentry) | Operations | Not established: depends on each provider's console settings | Provider | Sid to read from each console | | **Yes** |
-| Mobile performance timings and error reports (Expo Observe) | Operations | Not established: depends on Expo's plan and settings | Provider | Sid to read from the Expo dashboard | | **Yes** |
+| Mobile performance timings and error reports (Expo Observe) | Operations | 3 calendar months, then deleted (up to 93 days); per-app event counts kept for billing | Provider | Expo's store-privacy-declarations guide, read 2026-12-10 | | No |
 | Database backups | Disaster recovery | Point-in-time recovery is on; the window is not established | Provider | Railway console | | **Yes**: state a number in the policy |
 
 ## Proposed changes (for Sid and counsel)

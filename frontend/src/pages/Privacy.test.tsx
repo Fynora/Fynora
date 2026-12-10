@@ -131,6 +131,19 @@ describe('Privacy policy matches what the product does', () => {
     expect(t).toMatch(/three or more users but no shared\s+suggestion, currently have no scheduled deletion date/i);
   });
 
+  // Expo's store-privacy-declarations guide for Expo Observe (read 2026-12-10): every record carries
+  // the device language, Expo stores the IP address and the country derived from it, and records are
+  // deleted after 3 calendar months. The client ID is a random per-installation value; the app never
+  // attaches an account ID (mobile/src/lib/observe.ts).
+  it('says what Expo Observe receives, that it is not tied to the account, and how long Expo keeps it', () => {
+    const t = policyText().replace(/\s+/g, ' ');
+    const expo = t.slice(t.indexOf('Expo — '), t.indexOf('Razorpay'));
+    expect(expo).toMatch(/language/);
+    expect(expo).toMatch(/the country Expo works out from that address/);
+    expect(expo).toMatch(/not to your account/);
+    expect(expo).toMatch(/Expo deletes them after three months/);
+  });
+
   // SmsProperties / TwoFactorSmsProvider.sendTransactionAlert: 2Factor sends only the alert for a
   // hand-added transaction (TransactionService.doSendTransactionAlert, verified phone only), and
   // phone-verification codes go through Firebase Phone Authentication.
