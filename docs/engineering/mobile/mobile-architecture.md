@@ -171,7 +171,8 @@ It costs about 1.4MB of bundle (2.7MB → 4.1MB on Android).
 ## Performance monitoring
 
 Expo Observe, in `lib/observe.ts`, configured once at module scope in `App.tsx` before any screen
-mounts. The library throws if its React Navigation integration is switched on after the container
+mounts. It is switched off (no collection, nothing sent) until the checklist in
+docs/engineering/observability.md §18 is complete; the integration below stays wired. The library throws if its React Navigation integration is switched on after the container
 mounts. `ObserveRoot.wrap` times the first render. `ObserveNavigationProvider` in `RootNavigator`
 listens on the app's own navigation ref, so the deep-link hooks still navigate through the real
 container ref. Each screen the app can open on calls `useMarkInteractive(ready)` once its content is
