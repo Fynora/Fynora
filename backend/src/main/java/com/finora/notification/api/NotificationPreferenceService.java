@@ -58,6 +58,8 @@ public class NotificationPreferenceService {
     /** V305: "Offers and news". Push only, off unless the user turns it on (the resolver's default
      *  for MARKETING); PROMOTIONAL push campaigns reach only users who did. */
     static final List<NotificationChannel> MARKETING_CHANNELS = List.of(NotificationChannel.PUSH);
+    /** People Part 17: "Money with people". Push only in PR 1; the monthly email adds EMAIL. */
+    static final List<NotificationChannel> PEOPLE_CHANNELS = List.of(NotificationChannel.PUSH);
 
     public record PreferenceView(NotificationCategory category, NotificationChannel channel,
             boolean enabled) {
@@ -94,7 +96,7 @@ public class NotificationPreferenceService {
                         NotificationPreference::isEnabled, (a, b) -> a));
         List<PreferenceView> views = new ArrayList<>();
         for (NotificationCategory category : List.of(NotificationCategory.FINANCIAL, NotificationCategory.REMINDERS,
-                NotificationCategory.MARKETING)) {
+                NotificationCategory.PEOPLE, NotificationCategory.MARKETING)) {
             if (!categories.contains(category)) continue;
             for (NotificationChannel channel : channelsOf(category)) {
                 // Both are opt-out: no row means enabled, the same default the resolver applies --
@@ -102,7 +104,7 @@ public class NotificationPreferenceService {
                 // channel (Sid, 2026-10-25; DatabaseNotificationPreferenceResolver#unsetValue).
                 Boolean own = stored.get(category + ":" + channel);
                 boolean enabled = own != null ? own
-                        : category == NotificationCategory.REMINDERS
+                        : category == NotificationCategory.REMINDERS || category == NotificationCategory.PEOPLE
                                 ? stored.getOrDefault(NotificationCategory.FINANCIAL + ":" + channel, true)
                                 // Marketing is opt-in: no row means off.
                                 : category != NotificationCategory.MARKETING;
@@ -137,7 +139,7 @@ public class NotificationPreferenceService {
             Set<NotificationCategory> listed) {
         if (!channelsOf(category).contains(channel)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
-                    "Only FINANCIAL notifications on EMAIL or PUSH, and REMINDERS and MARKETING on PUSH, can be changed");
+                    "Only FINANCIAL notifications on EMAIL or PUSH, and REMINDERS, PEOPLE and MARKETING on PUSH, can be changed");
         }
         repository.upsert(UUID.randomUUID(), userId, category.name(), channel.name(), enabled);
         // Same transaction as the change itself: a switch that saved always has its record.
@@ -151,6 +153,7 @@ public class NotificationPreferenceService {
             case FINANCIAL -> FINANCIAL_CHANNELS;
             case REMINDERS -> REMINDERS_CHANNELS;
             case MARKETING -> MARKETING_CHANNELS;
+            case PEOPLE -> PEOPLE_CHANNELS;
             case SECURITY -> List.of();
         };
     }
