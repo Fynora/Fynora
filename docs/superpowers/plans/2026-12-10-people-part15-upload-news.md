@@ -24,9 +24,9 @@ shares or split parts that should have come inside the statement's dates but did
 - Commit scope `shared`; no AI trailer.
 
 ## What one upload is (my call)
-The user's newest live (not superseded) `StatementImport` by `importedAt`, plus every live import with
-the same `importJobId` (a multi-section file makes several). `uploadKey` = the job id, or the import id
-when the job id is null. Dates = earliest `statementPeriodStart` to latest `statementPeriodEnd`; where
+The user's newest live (not deleted, not superseded) `StatementImport` by `importedAt`, plus every other
+live import of the same file (same non-null `content_hash`). `uploadKey` = the newest import's id.
+(Grouping by `importJobId` was dropped: `import_job_id` is unique, so it never joins two imports.) Dates = earliest `statementPeriodStart` to latest `statementPeriodEnd`; where
 either is null, the earliest/latest `txnDate` of that import's rows.
 
 ## Response
