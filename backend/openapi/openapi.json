@@ -23417,6 +23417,9 @@
                     },
                     "appleIdToken": {
                         "type": "string"
+                    },
+                    "firebaseIdToken": {
+                        "type": "string"
                     }
                 }
             },

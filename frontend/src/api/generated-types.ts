@@ -9684,6 +9684,7 @@ export interface components {
             currentPassword?: string;
             googleIdToken?: string;
             appleIdToken?: string;
+            firebaseIdToken?: string;
         };
         ApiResponseEnrollResponse: {
             success?: boolean;

@@ -16,6 +16,7 @@ import com.finora.repository.UserRepository;
 import com.finora.security.crypto.EncryptionService;
 import com.finora.security.mfa.TotpGenerator;
 import com.finora.util.AfterCommit;
+import com.finora.util.PhoneNumbers;
 import com.finora.util.TokenHasher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -151,6 +152,7 @@ public class AdminMfaService {
     private final RequestMetadata requestMetadata;
     private final Executor authEmailExecutor;
     private final RefreshTokenService refreshTokenService;
+    private final PhoneVerificationProvider phoneVerificationProvider;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AdminMfaService(AdminTotpCredentialRepository credentialRepository,
@@ -163,7 +165,8 @@ public class AdminMfaService {
                             EmailProvider emailProvider,
                             RequestMetadata requestMetadata,
                             @Qualifier("authEmailExecutor") Executor authEmailExecutor,
-                            RefreshTokenService refreshTokenService) {
+                            RefreshTokenService refreshTokenService,
+                            PhoneVerificationProvider phoneVerificationProvider) {
         this.credentialRepository = credentialRepository;
         this.recoveryCodeRepository = recoveryCodeRepository;
         this.challengeRepository = challengeRepository;
@@ -175,6 +178,7 @@ public class AdminMfaService {
         this.requestMetadata = requestMetadata;
         this.authEmailExecutor = authEmailExecutor;
         this.refreshTokenService = refreshTokenService;
+        this.phoneVerificationProvider = phoneVerificationProvider;
     }
 
     /** Single source of truth for whether the feature is reachable at all -- {@code
@@ -556,10 +560,17 @@ public class AdminMfaService {
         return new CustomerStatus(enrolled, left, customerEnrollmentEnabled);
     }
 
-    /** Starts enrolment: a fresh secret, shown as a QR code and as a key to type. Needs a fresh
-     *  sign-in, so a stolen session cannot put an attacker's authenticator on the account. */
+    /**
+     * Starts enrolment: a fresh secret, shown as a QR code and as a key to type. Needs a fresh
+     * sign-in and a code sent to the account's phone (Sid, 2026-12-10): turning two-step on must be
+     * at least as hard as changing the password, which asks for both. Otherwise a stolen session
+     * plus the password could put an attacker's authenticator on the account and lock the owner out.
+     *
+     * @param firebaseIdToken Firebase's proof that the account's phone just received a code, the
+     *                        same proof the password change takes; used once
+     */
     @Transactional(noRollbackFor = ApiException.class)
-    public EnrollResponse beginCustomerEnrollment(UUID userId, StepUp proof) {
+    public EnrollResponse beginCustomerEnrollment(UUID userId, StepUp proof, String firebaseIdToken) {
         // The account row is locked first, so two starts at once (a double tap) take turns: the
         // second finds the first one's pending key and replaces it, rather than both inserting
         // one and the second failing on the one-key-per-account rule.
@@ -568,6 +579,7 @@ public class AdminMfaService {
             throw new ApiException(ErrorCode.AUTH_MFA_NOT_AVAILABLE);
         }
         requireFreshSignIn(user, proof, "enrol");
+        requirePhoneCode(user, firebaseIdToken);
         credentialRepository.findByUserIdForUpdate(userId).ifPresent(existing -> {
             if (existing.isEnabled()) {
                 throw new ApiException(HttpStatus.CONFLICT,
@@ -723,6 +735,33 @@ public class AdminMfaService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Use the admin portal's two-step settings.");
         }
         return user;
+    }
+
+    /** A code sent to the account's own phone, proved through Firebase and spent so it works once
+     *  (FYN-09). Every refusal is a 400: see {@link #wrongCodeOnASignedInRoute}. */
+    private void requirePhoneCode(User user, String firebaseIdToken) {
+        if (isBlank(firebaseIdToken)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Enter the code we sent to your phone to turn on two-step sign-in.");
+        }
+        PhoneVerificationProvider.VerifiedPhone phone;
+        try {
+            phone = phoneVerificationProvider.verifyPhone(firebaseIdToken);
+        } catch (ApiException e) {
+            auditService.recordEvenOnRollback(user.getId(), "MFA_STEP_UP_FAILED", "User", user.getId(),
+                    requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", "enrol", "reason", "phone_code"))));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That phone code didn't work. Ask for a new one and try again.");
+        }
+        if (!user.isPhoneVerified() || !PhoneNumbers.sameNumber(phone.phoneNumber(), user.getPhoneNumber())) {
+            auditService.recordEvenOnRollback(user.getId(), "MFA_STEP_UP_FAILED", "User", user.getId(),
+                    requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", "enrol", "reason", "phone_mismatch"))));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The verified phone number doesn't match the one on this account.");
+        }
+        try {
+            phoneVerificationProvider.spend(phone);
+        } catch (ApiException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "That phone code was already used. Ask for a new one and try again.");
+        }
     }
 
     private void requireFreshSignIn(User user, StepUp proof, String action) {

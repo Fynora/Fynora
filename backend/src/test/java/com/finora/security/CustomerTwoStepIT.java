@@ -7,10 +7,13 @@ import com.finora.repository.UserRepository;
 import com.finora.security.mfa.TotpGenerator;
 import com.finora.AbstractIntegrationTest;
 import com.finora.service.AdminMfaService;
+import com.finora.testsupport.FakePhoneVerificationProvider;
+import com.finora.testsupport.TestPhoneVerificationConfig;
 import com.finora.testsupport.TotpStepHeadroom;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -36,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * finish signing in, later checks use recovery codes (which account changes accept).
  */
 @TestPropertySource(properties = {"app.customer-mfa.enrollment-enabled=true"})
+@Import(TestPhoneVerificationConfig.class)
 class CustomerTwoStepIT extends AbstractIntegrationTest {
 
     private static final String PASSWORD = "Customer-Two-Step-Pass-41-Fixture";
@@ -90,6 +94,12 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
         return mapper.readTree(response.getBody()).at("/data/token").asText();
     }
 
+    /** The enrol request: the password again and a fresh code from the account's phone. */
+    private static String enrolBody(User user) {
+        return "{\"currentPassword\":\"" + PASSWORD + "\",\"firebaseIdToken\":\""
+                + FakePhoneVerificationProvider.tokenFor(user.getPhoneNumber(), UUID.randomUUID().toString()) + "\"}";
+    }
+
     private String errorCode(ResponseEntity<String> response) throws Exception {
         return mapper.readTree(response.getBody()).path("errorCode").asText();
     }
@@ -114,8 +124,11 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
         // Starting needs the password again.
         ResponseEntity<String> noProof = post(first, "/api/v1/mfa/enroll", "{}");
         assertThat(noProof.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        ResponseEntity<String> enroll = post(first, "/api/v1/mfa/enroll",
+        // The password alone is not enough: a code from the account's phone is needed too.
+        ResponseEntity<String> passwordOnly0 = post(first, "/api/v1/mfa/enroll",
                 "{\"currentPassword\":\"" + PASSWORD + "\"}");
+        assertThat(passwordOnly0.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        ResponseEntity<String> enroll = post(first, "/api/v1/mfa/enroll", enrolBody(user));
         assertThat(enroll.getStatusCode()).as(enroll.getBody()).isEqualTo(HttpStatus.OK);
         String secret = mapper.readTree(enroll.getBody()).at("/data/secret").asText();
         assertThat(mapper.readTree(enroll.getBody()).at("/data/provisioningUri").asText()).contains("issuer=Fynora");
@@ -184,13 +197,12 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
     void twoStartsAtOnce_bothAnswer_andLeaveOnePendingKey() throws Exception {
         User user = customer();
         HttpHeaders signedIn = session(token(login(user)));
-        String body = "{\"currentPassword\":\"" + PASSWORD + "\"}";
         java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
             java.util.concurrent.Callable<ResponseEntity<String>> start = () -> {
                 go.await();
-                return post(signedIn, "/api/v1/mfa/enroll", body);
+                return post(signedIn, "/api/v1/mfa/enroll", enrolBody(user));
             };
             var first = pool.submit(start);
             var second = pool.submit(start);

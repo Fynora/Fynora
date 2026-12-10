@@ -45,6 +45,9 @@ class AdminMfaServiceTest {
     private com.finora.config.RequestMetadata requestMetadata;
     private AdminMfaService service;
     private final RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
+    private final PhoneVerificationProvider phoneVerificationProvider = mock(PhoneVerificationProvider.class);
+    private static final String PHONE = "+910000000001";
+    private static final String PHONE_TOKEN = "phone-proof";
     private final UUID userId = UUID.randomUUID();
     private static final String SECRET = TotpGenerator.generateSecret();
     private static final EncryptedValue ENCRYPTED = new EncryptedValue("key-1", "ciphertext");
@@ -64,7 +67,7 @@ class AdminMfaServiceTest {
                 .thenReturn(EmailResult.success(ProviderType.RESEND, "msg-1"));
         service = new AdminMfaService(credentialRepository, recoveryCodeRepository, challengeRepository,
                 userRepository, encryptionService, googleReauthVerifier, auditService,
-                emailProvider, requestMetadata, Runnable::run, refreshTokenService);
+                emailProvider, requestMetadata, Runnable::run, refreshTokenService, phoneVerificationProvider);
         // FYN-17: code checks read through the locked lookups. Routed to the plain stubs each test
         // already sets, so a test states its credential and challenge once.
         when(credentialRepository.findByUserIdForUpdate(any()))
@@ -936,6 +939,10 @@ class AdminMfaServiceTest {
         ReflectionTestUtils.setField(user, "id", userId);
         user.setEmail("jane@example.com");
         user.setEmailVerified(true);
+        user.setPhoneNumber(PHONE);
+        user.setPhoneVerified(true);
+        when(phoneVerificationProvider.verifyPhone(PHONE_TOKEN))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone(PHONE, "proof-1"));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
         when(requestMetadata.addTo(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -953,7 +960,7 @@ class AdminMfaServiceTest {
     void customerEnrolment_whileTheRolloutFlagIsOff_isNotAvailable_andChecksNothing() {
         customer();
 
-        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD))
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD, PHONE_TOKEN))
                 .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_NOT_AVAILABLE));
         verify(googleReauthVerifier, never()).verifyFresh(any(), any(), any(), any(), any());
         verify(credentialRepository, never()).save(any());
@@ -964,7 +971,7 @@ class AdminMfaServiceTest {
         customer();
         enrolmentOpen();
 
-        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, BAD))
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, BAD, PHONE_TOKEN))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
         verify(auditService).recordEvenOnRollback(eq(userId), eq("MFA_STEP_UP_FAILED"), eq("User"), eq(userId), any());
@@ -982,7 +989,7 @@ class AdminMfaServiceTest {
         on.markEnabled();
         when(credentialRepository.findByUserIdForUpdate(userId)).thenReturn(Optional.of(on));
 
-        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD))
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD, PHONE_TOKEN))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT));
         verify(credentialRepository, never()).delete(any());
@@ -993,7 +1000,7 @@ class AdminMfaServiceTest {
         customer();
         enrolmentOpen();
 
-        var response = service.beginCustomerEnrollment(userId, GOOD);
+        var response = service.beginCustomerEnrollment(userId, GOOD, PHONE_TOKEN);
 
         assertThat(response.provisioningUri()).contains("issuer=Fynora").doesNotContain("Fynora%20Admin");
         assertThat(response.secret()).isNotBlank();
@@ -1007,7 +1014,7 @@ class AdminMfaServiceTest {
         admin.setAccountScope(User.SCOPE_ADMIN);
         enrolmentOpen();
 
-        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD))
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD, PHONE_TOKEN))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> service.customerStatus(userId)).isInstanceOf(ApiException.class);
@@ -1252,5 +1259,57 @@ class AdminMfaServiceTest {
         when(recoveryCodeRepository.consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any())).thenReturn(1);
         service.requireTwoStepForAccountChange(userId, GOOD, "ABCDE-12345", "email_change");
         verify(auditService, times(2)).record(eq(userId), eq("MFA_STEP_UP_PASSED"), eq("User"), eq(userId), any());
+    }
+
+    // --- FYN-17: turning two-step on also needs a code sent to the account's phone (Sid, 2026-12-10) ---
+
+    @Test
+    void customerEnrolment_withoutAPhoneCode_isRefused_andStartsNothing() {
+        customer();
+        enrolmentOpen();
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD, null))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
+        verify(credentialRepository, never()).save(any());
+    }
+
+    @Test
+    void customerEnrolment_withABadPhoneCode_isA400_notA401() {
+        customer();
+        enrolmentOpen();
+        when(phoneVerificationProvider.verifyPhone("bad"))
+                .thenThrow(new ApiException(org.springframework.http.HttpStatus.UNAUTHORIZED, "invalid"));
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD, "bad"))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
+        verify(credentialRepository, never()).save(any());
+    }
+
+    @Test
+    void customerEnrolment_withACodeForAnotherPhone_isRefused() {
+        customer();
+        enrolmentOpen();
+        when(phoneVerificationProvider.verifyPhone("other"))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone("+910000000002", "proof-2"));
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD, "other"))
+                .hasMessageContaining("doesn't match");
+        verify(phoneVerificationProvider, never()).spend(any());
+        verify(credentialRepository, never()).save(any());
+    }
+
+    @Test
+    void customerEnrolment_spendsThePhoneCode_soItWorksOnce() {
+        customer();
+        enrolmentOpen();
+        service.beginCustomerEnrollment(userId, GOOD, PHONE_TOKEN);
+        verify(phoneVerificationProvider).spend(new PhoneVerificationProvider.VerifiedPhone(PHONE, "proof-1"));
+    }
+
+    @Test
+    void customerEnrolment_checksThePasswordBeforeThePhoneCode() {
+        customer();
+        enrolmentOpen();
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, BAD, PHONE_TOKEN)).isInstanceOf(ApiException.class);
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 }

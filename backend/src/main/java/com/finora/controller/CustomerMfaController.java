@@ -50,7 +50,8 @@ public class CustomerMfaController {
     @PostMapping("/enroll")
     public ApiResponse<EnrollResponse> enroll(@RequestBody EnrollRequest request) {
         return ApiResponse.ok(mfaService.beginCustomerEnrollment(currentUser.id(),
-                new StepUp(request.currentPassword(), request.googleIdToken(), request.appleIdToken())));
+                new StepUp(request.currentPassword(), request.googleIdToken(), request.appleIdToken()),
+                request.firebaseIdToken()));
     }
 
     @PostMapping("/confirm")

@@ -15,7 +15,10 @@ public final class CustomerMfaDtos {
     }
 
     @Schema(name = "CustomerMfaEnrollRequest")
-    public record EnrollRequest(String currentPassword, String googleIdToken, String appleIdToken) {
+    /** {@code firebaseIdToken}: Firebase's proof that the account's phone just got a code, as in
+     *  the password change's verify step. */
+    public record EnrollRequest(String currentPassword, String googleIdToken, String appleIdToken,
+                                String firebaseIdToken) {
         /** Credentials and the code are left out, so a stray log line cannot carry them. */
         @Override
         public String toString() {
