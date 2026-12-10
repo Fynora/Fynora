@@ -201,6 +201,23 @@ ACCEPTED = [
     # ever starts using react-native-svg/css, check that it still loads on a device. Once
     # react-native-svg depends on a css-select that accepts css-what 8.1.0, delete the override.
 
+    # Surfaced 2026-12-10, fixed rather than accepted: GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 and
+    # GHSA-9j36-46c5-8qff (css-what: stack overflow on deeply nested selectors when parsing and
+    # serializing, and raw CSS delimiters accepted and re-emitted) in mobile, all fixed only in
+    # css-what 8.1.0. Reached as react-native-svg 15.16 -> css-select ^5.1.0 -> css-what ^6.1.0; the
+    # newest react-native-svg (15.16.2) still declares css-select ^5.1.0, and css-select 7 (the
+    # first to accept css-what 8) is not in its range, so mobile/package.json overrides css-what to
+    # ^8.1.0. css-what 8 is a major that ships ESM only; css-select 5 require()s it, which Node 22
+    # loads (require of an ES module), and Metro bundles it. Checked rather than assumed: css-what
+    # 6.2.2 and 8.1.0 export the same SelectorType, AttributeAction and IgnoreCaseMode values and
+    # parse 19 selectors to identical ASTs, and css-select 5.2.2 returned the same matches for those
+    # selectors on an SVG document under both. Only react-native-svg's separate `react-native-svg/css`
+    # entry imports css-select, and the app does not import it: the exported Android bundle holds no
+    # css-what code, while a probe build that does import it bundled css-what 8 without error. npm
+    # does not warn when an override breaks a declared range, so if the app starts using
+    # react-native-svg/css (SvgCss, SvgCssUri, inlineStyles), test that screen on a device. Once
+    # react-native-svg depends on css-select 7 or later itself, delete the override.
+
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to
     # move to on the Spring line Boot 3.5 uses.
