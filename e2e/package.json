@@ -19,7 +19,7 @@
     "test:workflow": "playwright test --project=workflow"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/pg": "^8.23.1",
     "axe-core": "^4.14.1",
     "pg": "^8.23.1",
