@@ -426,7 +426,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // top and stays in the notification centre after a swipe, so it can be read again. The
         // in-app banner is the fallback for when the system cannot show one (a build made before
         // the native piece existed, or notifications switched off) -- the message is never lost.
-        void showSystemNotification(title, body, message.messageId).then((shown) => {
+        // The push's type goes with it, so tapping this copy opens the screen it is about.
+        void showSystemNotification(title, body, message.messageId, { type: message.data.type as string }).then((shown) => {
           if (!shown && !sessionEnded) AppBanner.show(title, body);
         });
         return;

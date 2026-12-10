@@ -1,4 +1,4 @@
-import { registerSystemNotificationEvents, showSystemNotification } from './systemNotification';
+import { onSystemNotificationPress, registerSystemNotificationEvents, showSystemNotification } from './systemNotification';
 
 // An over-the-air update reaches builds made before react-native-notify-kit existed, and loading a
 // missing native module throws. That must read as "not shown" -- so the in-app banner takes over and
@@ -23,6 +23,12 @@ describe('in a build without the native module', () => {
 
   it('registers nothing and does not throw at start-up', async () => {
     await expect(registerSystemNotificationEvents()).resolves.toBeUndefined();
+  });
+
+  it('listens for nothing and does not throw when asked for taps', () => {
+    const onPress = jest.fn();
+    expect(() => onSystemNotificationPress(onPress)()).not.toThrow();
+    expect(onPress).not.toHaveBeenCalled();
   });
 
   it('logs the reason without the message text', async () => {

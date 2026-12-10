@@ -69,10 +69,14 @@ async function ensurePushChannel(kit: NotifyKit): Promise<string> {
  *
  * @param id optional stable id (the push's own message id): the same push shown twice replaces
  *     itself instead of stacking.
+ * @param data the push's own data (its `type`), so a tap on this copy can open the screen the push
+ *     is about ({@link onSystemNotificationPress}).
  * @returns true if the system accepted it; false if it could not be shown, in which case nothing
  *     was posted and the caller should show its own banner. Never throws.
  */
-export async function showSystemNotification(title: string, body: string, id?: string): Promise<boolean> {
+export async function showSystemNotification(
+  title: string, body: string, id?: string, data?: Record<string, string>,
+): Promise<boolean> {
   try {
     const kit = loadNotifyKit();
     if (!kit) return false;
@@ -91,6 +95,7 @@ export async function showSystemNotification(title: string, body: string, id?: s
       id,
       title,
       body,
+      data,
       android: channelId ? { channelId, pressAction: { id: 'default' } } : undefined,
       // Without these the system hides an iOS notification while the app is open. banner = the slide-in,
       // list = keep it in the notification centre, sound = play the default tone (both the
@@ -104,16 +109,78 @@ export async function showSystemNotification(title: string, body: string, id?: s
   }
 }
 
+type PressListener = (type: string) => void;
+const pressListeners = new Set<PressListener>();
+// A background tap that came before anything listened (the navigator mounts after start-up). Kept for
+// the first listener only, so it opens one screen once.
+let pendingPressType: string | null = null;
+
+/** The `type` a tap event carries, when it is a tap on a notification shown from inside the app. */
+function pressedType(kit: NotifyKit, event?: { type: number; detail?: { notification?: { data?: Record<string, unknown> } } }): string | null {
+  if (event?.type !== kit.EventType.PRESS) return null;
+  const type = event.detail?.notification?.data?.type;
+  return typeof type === 'string' && type.length > 0 ? type : null;
+}
+
+function reportPress(type: string): void {
+  if (pressListeners.size === 0) {
+    pendingPressType = type;
+    return;
+  }
+  pressListeners.forEach((listener) => listener(type));
+}
+
 /**
- * Registers the (empty) handler the library asks for at start-up. A notification can be tapped when
- * the app is not in front; the library warns and may drop the event if no handler exists. Tapping
- * just opens the app, which the system does by itself, so there is nothing to do in the handler.
+ * Calls `listener` with the push type of a notification {@link showSystemNotification} posted, when the
+ * person taps it: while the app is open, after it was in the background, or when the tap opened it from
+ * closed. Notifications the phone drew itself are FCM's (usePushNotificationNavigation listens to those).
+ * Safe in any build: where the native module is absent it listens for nothing.
+ *
+ * @returns a function that stops listening
+ */
+export function onSystemNotificationPress(listener: PressListener): () => void {
+  try {
+    const kit = loadNotifyKit();
+    if (!kit) return () => {};
+    pressListeners.add(listener);
+    const stopForeground = kit.default.onForegroundEvent((event) => {
+      const type = pressedType(kit, event);
+      if (type) listener(type);
+    });
+    if (pendingPressType) {
+      const type = pendingPressType;
+      pendingPressType = null;
+      listener(type);
+    }
+    void kit.default.getInitialNotification()
+      .then((initial) => {
+        const type = initial?.notification?.data?.type;
+        if (typeof type === 'string' && type.length > 0) listener(type);
+      })
+      .catch((error: unknown) => logPushFailure('getInitialNotification failed', error));
+    return () => {
+      pressListeners.delete(listener);
+      stopForeground();
+    };
+  } catch (error) {
+    logPushFailure('onSystemNotificationPress failed', error);
+    return () => {};
+  }
+}
+
+/**
+ * Registers the handler the library asks for at start-up. A notification can be tapped when the app is
+ * not in front; the library warns and may drop the event if no handler exists. The system opens the app
+ * by itself; a tap is passed on so the screen the push is about can open ({@link onSystemNotificationPress}).
  * Safe to call in any build: it does nothing where the native module is absent.
  */
 export async function registerSystemNotificationEvents(): Promise<void> {
   try {
     const kit = loadNotifyKit();
-    kit?.default.onBackgroundEvent(async () => {});
+    kit?.default.onBackgroundEvent(async (event) => {
+      const type = pressedType(kit, event);
+      if (type) reportPress(type);
+    });
     // Before any push can arrive, so a push drawn by the phone itself lands on a channel that
     // makes sound and vibrates. A failure here must not stop the handler registered above.
     if (kit && Platform.OS === 'android') await ensurePushChannel(kit);

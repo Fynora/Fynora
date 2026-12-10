@@ -1018,7 +1018,8 @@ describe('AuthContext foreground push wiring', () => {
       } as never);
     });
 
-    expect(mockedShowSystemNotification).toHaveBeenCalledWith('Welcome to Fynora', 'Welcome to Fynora body.', 'm-1');
+    expect(mockedShowSystemNotification).toHaveBeenCalledWith('Welcome to Fynora', 'Welcome to Fynora body.', 'm-1',
+      { type: 'CUSTOM_PUSH' });
     expect(alertSpy).not.toHaveBeenCalled();
     expect(getCurrentAppBanner()).toBeUndefined();
   });
@@ -1043,7 +1044,8 @@ describe('AuthContext foreground push wiring', () => {
     });
 
     expect(mockedShowSystemNotification).toHaveBeenCalledWith('Money with people',
-      'Your latest statement has news about money with people. Tap to see it.', 'm-p17');
+      'Your latest statement has news about money with people. Tap to see it.', 'm-p17',
+      { type: 'PEOPLE_UPLOAD_NEWS' });
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
