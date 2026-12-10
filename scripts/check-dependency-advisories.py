@@ -186,6 +186,20 @@ ACCEPTED = [
     # `grep -rn minimatch node_modules/@expo/fingerprint/build --include=*.js` in mobile/, and if it
     # uses more than those four members, compare the fingerprint under both versions again. Once
     # @expo/fingerprint declares minimatch ^11.0.8 or later itself, delete the override.
+    #
+    # Surfaced 2026-12-10 (published that day), fixed rather than accepted: GHSA-2xp8-p559-r942,
+    # GHSA-4x64-245j-54h4 and GHSA-9j36-46c5-8qff (css-what: stack exhaustion on deeply nested
+    # selectors, and raw CSS delimiters passed through) in mobile, reached as react-native-svg
+    # 15.16.0 -> css-select 5.2.2 -> css-what 6.2.2. Fixed only in css-what 8.1.0, outside
+    # css-select 5's ^6.1.0; even the newest react-native-svg (15.16.2) still wants css-select ^5.
+    # css-what is never in the app: only react-native-svg's `css` entry (SvgCss, SvgCssUri) imports
+    # css-select, the app imports only from 'react-native-svg', and the Android and iOS
+    # `expo export` source maps list no css-what or css-select file, before or after the change.
+    # An `"overrides": {"css-what": "^8.1.0"}` entry in mobile/package.json removes the advisories;
+    # with it, lint, typecheck, `expo install --check`, the full Jest suite and both exports pass,
+    # and the bundles hold the same source files as before. css-what 8 is ESM-only, so if the app
+    # ever starts using react-native-svg/css, check that it still loads on a device. Once
+    # react-native-svg depends on a css-select that accepts css-what 8.1.0, delete the override.
 
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to
