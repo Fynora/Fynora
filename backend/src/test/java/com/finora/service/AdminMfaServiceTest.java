@@ -1312,4 +1312,19 @@ class AdminMfaServiceTest {
         assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, BAD, PHONE_TOKEN)).isInstanceOf(ApiException.class);
         verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
+
+    @Test
+    void customerEnrolment_withAnUnverifiedEmail_isRefusedBeforeAnyProofIsChecked() {
+        User user = customer();
+        user.setEmailVerified(false);
+        enrolmentOpen();
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD, PHONE_TOKEN))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.AUTH_MFA_EMAIL_NOT_VERIFIED);
+                    assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST);
+                });
+        verify(googleReauthVerifier, never()).verifyFresh(any(), any(), any(), any(), any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
+        verify(credentialRepository, never()).save(any());
+    }
 }

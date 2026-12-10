@@ -596,6 +596,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-change/start"), emailChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-change/verify"), emailChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-change/complete"), emailChangeLimiter),
+                // FYN-17: sends an email, like email-change/start. AccountRequestThrottle adds a
+                // per-account ceiling on top, so many addresses cannot flood one inbox.
+                new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-verification/resend"), emailChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/data-export"), dataExportLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/mfa/verify"), mfaVerifyLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/otp/email/request"), emailOtpRequestLimiter),

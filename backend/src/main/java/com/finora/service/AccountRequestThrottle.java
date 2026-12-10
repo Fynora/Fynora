@@ -40,6 +40,7 @@ public class AccountRequestThrottle {
     private final RateLimiter resetRequests;
     private final RateLimiter codeRequests;
     private final RateLimiter phoneChangeProofs;
+    private final RateLimiter verificationResends;
     private final long resetWindowSeconds;
     private final long codeWindowSeconds;
 
@@ -50,11 +51,15 @@ public class AccountRequestThrottle {
             @Value("${app.rate-limit.code-request-per-account.max:5}") int codeMax,
             @Value("${app.rate-limit.code-request-per-account.window-seconds:600}") long codeWindowSeconds,
             @Value("${app.rate-limit.phone-change-proof-per-account.max:5}") int phoneChangeProofMax,
-            @Value("${app.rate-limit.phone-change-proof-per-account.window-seconds:900}") long phoneChangeProofWindowSeconds) {
+            @Value("${app.rate-limit.phone-change-proof-per-account.window-seconds:900}") long phoneChangeProofWindowSeconds,
+            @Value("${app.rate-limit.verification-resend-per-account.max:3}") int verificationResendMax,
+            @Value("${app.rate-limit.verification-resend-per-account.window-seconds:3600}") long verificationResendWindowSeconds) {
         this.resetRequests = new RateLimiter(resetMax, resetWindowSeconds, "reset-request-account", redisTemplate);
         this.codeRequests = new RateLimiter(codeMax, codeWindowSeconds, "code-request-account", redisTemplate);
         this.phoneChangeProofs = new RateLimiter(phoneChangeProofMax, phoneChangeProofWindowSeconds,
                 "phone-change-proof-account", redisTemplate);
+        this.verificationResends = new RateLimiter(verificationResendMax, verificationResendWindowSeconds,
+                "verification-resend-account", redisTemplate);
         this.resetWindowSeconds = resetWindowSeconds;
         this.codeWindowSeconds = codeWindowSeconds;
     }
@@ -90,6 +95,17 @@ public class AccountRequestThrottle {
      */
     public boolean phoneChangeProofsExceeded(UUID userId) {
         return !phoneChangeProofs.allow(TokenHasher.sha256(userId.toString()));
+    }
+
+    /**
+     * Counts one "send my verification email again" from a signed-in account and says whether it
+     * is now over its ceiling (3 an hour by default). The route's own limit is per network address;
+     * this one holds per account, so the inbox the email goes to cannot be flooded from many
+     * addresses. Only called for a request that would otherwise send, so asking while already
+     * verified does not use up the allowance.
+     */
+    public boolean verificationResendsExceeded(UUID userId) {
+        return !verificationResends.allow(TokenHasher.sha256(userId.toString()));
     }
 
     public long resetWindowSeconds() {

@@ -2333,6 +2333,26 @@
                 }
             }
         },
+        "/api/v1/users/me/email-verification/resend": {
+            "post": {
+                "tags": [
+                    "email-verification-controller"
+                ],
+                "operationId": "resend",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseResendEmailVerificationResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/users/me/email-change/verify": {
             "post": {
                 "tags": [
@@ -20534,6 +20554,45 @@
                     }
                 }
             },
+            "ApiResponseResendEmailVerificationResponse": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ResendEmailVerificationResponse"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ResendEmailVerificationResponse": {
+                "type": "object",
+                "properties": {
+                    "alreadyVerified": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                }
+            },
             "VerifyRequest": {
                 "type": "object",
                 "properties": {
@@ -32126,6 +32185,9 @@
                         "format": "int32"
                     },
                     "enrollmentAvailable": {
+                        "type": "boolean"
+                    },
+                    "emailVerified": {
                         "type": "boolean"
                     }
                 }

@@ -547,17 +547,19 @@ public class AdminMfaService {
     public record StepUp(String currentPassword, String googleIdToken, String appleIdToken) {}
 
     /** What Settings shows. {@code enrollmentAvailable} is the rollout flag, so the screen can
-     *  hide "Turn on" until the phone app in the stores can take the code. */
-    public record CustomerStatus(boolean enrolled, int recoveryCodesLeft, boolean enrollmentAvailable) {}
+     *  hide "Turn on" until the phone app in the stores can take the code. {@code emailVerified}
+     *  lets it offer "send the verification email again" before "Turn on", which needs it. */
+    public record CustomerStatus(boolean enrolled, int recoveryCodesLeft, boolean enrollmentAvailable,
+                                 boolean emailVerified) {}
 
     @Transactional(readOnly = true)
     public CustomerStatus customerStatus(UUID userId) {
-        requireCustomer(userId);
+        User user = requireCustomer(userId);
         boolean enrolled = credentialRepository.existsByUserIdAndEnabledTrue(userId);
         int left = enrolled
                 ? (int) recoveryCodeRepository.findByUserId(userId).stream().filter(c -> c.getUsedAt() == null).count()
                 : 0;
-        return new CustomerStatus(enrolled, left, customerEnrollmentEnabled);
+        return new CustomerStatus(enrolled, left, customerEnrollmentEnabled, user.isEmailVerified());
     }
 
     /**
@@ -577,6 +579,12 @@ public class AdminMfaService {
         User user = requireCustomer(userRepository.findByIdForUpdate(userId));
         if (!customerEnrollmentEnabled) {
             throw new ApiException(ErrorCode.AUTH_MFA_NOT_AVAILABLE);
+        }
+        // Checked before any proof, so a customer is told to verify their email before spending a
+        // phone code on a request that would be refused anyway. The emails that say two-step was
+        // turned on or off go only to a verified address (Sid, 2026-12-10).
+        if (!user.isEmailVerified()) {
+            throw new ApiException(ErrorCode.AUTH_MFA_EMAIL_NOT_VERIFIED);
         }
         requireFreshSignIn(user, proof, "enrol");
         requirePhoneCode(user, firebaseIdToken);

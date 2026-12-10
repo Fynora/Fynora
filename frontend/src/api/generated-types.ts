@@ -692,6 +692,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/email-verification/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/email-change/verify": {
         parameters: {
             query?: never;
@@ -8681,6 +8697,22 @@ export interface components {
             message?: string;
             otherDevicesSignedOut?: boolean;
         };
+        ApiResponseResendEmailVerificationResponse: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ResendEmailVerificationResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ResendEmailVerificationResponse: {
+            alreadyVerified?: boolean;
+            message?: string;
+        };
         VerifyRequest: {
             sessionId: string;
             token: string;
@@ -12937,6 +12969,7 @@ export interface components {
             /** Format: int32 */
             recoveryCodesLeft?: number;
             enrollmentAvailable?: boolean;
+            emailVerified?: boolean;
         };
         ApiResponseInvitePromptResponse: {
             success?: boolean;
@@ -18888,6 +18921,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePasswordChangeCompleteResponse"];
+                };
+            };
+        };
+    };
+    resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseResendEmailVerificationResponse"];
                 };
             };
         };

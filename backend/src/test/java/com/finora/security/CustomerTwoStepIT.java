@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import com.finora.service.EmailProvider;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -49,6 +52,7 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private AdminMfaService mfaService;
+    @MockitoSpyBean private EmailProvider emailProvider;
 
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -191,6 +195,75 @@ class CustomerTwoStepIT extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM admin_mfa_recovery_codes WHERE user_id = ?", Integer.class, user.getId()))
                 .isZero();
+    }
+
+    /** The token in the newest verification link emailed to {@code email}. */
+    private String newestVerificationToken(String email) {
+        ArgumentCaptor<String> links = ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(emailProvider, org.mockito.Mockito.timeout(5000).atLeastOnce())
+                .sendEmailVerificationEmail(org.mockito.ArgumentMatchers.eq(email), links.capture());
+        String link = links.getAllValues().get(links.getAllValues().size() - 1);
+        return link.substring(link.indexOf("token=") + "token=".length());
+    }
+
+    @Test
+    void anUnverifiedEmail_isAskedToVerify_getsTheEmailAgain_verifies_andThenTurnsTwoStepOn() throws Exception {
+        User user = customer();
+        user.setEmailVerified(false);
+        user = userRepository.save(user);
+        HttpHeaders signedIn = session(token(login(user)));
+
+        assertThat(mapper.readTree(get(signedIn, "/api/v1/mfa/status").getBody()).at("/data/emailVerified").asBoolean())
+                .isFalse();
+        ResponseEntity<String> refused = post(signedIn, "/api/v1/mfa/enroll", enrolBody(user));
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(errorCode(refused)).isEqualTo("AUTH_022");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM admin_totp_credentials WHERE user_id = ?", Integer.class, user.getId()))
+                .isZero();
+
+        ResponseEntity<String> resend = post(signedIn, "/api/v1/users/me/email-verification/resend", "");
+        assertThat(resend.getStatusCode()).as(resend.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(resend.getBody()).at("/data/alreadyVerified").asBoolean()).isFalse();
+        String linkToken = newestVerificationToken(user.getEmail());
+
+        // The new link is a sign-up link: opened without this account's session it does nothing.
+        ResponseEntity<String> signedOut = post(json(), "/api/v1/auth/verify-email",
+                "{\"token\":\"" + linkToken + "\"}");
+        assertThat(signedOut.getStatusCode().is2xxSuccessful()).as(signedOut.getBody()).isFalse();
+        assertThat(userRepository.findById(user.getId()).orElseThrow().isEmailVerified()).isFalse();
+
+        ResponseEntity<String> verified = post(signedIn, "/api/v1/auth/verify-email",
+                "{\"token\":\"" + linkToken + "\"}");
+        assertThat(verified.getStatusCode()).as(verified.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().isEmailVerified()).isTrue();
+
+        assertThat(mapper.readTree(get(signedIn, "/api/v1/mfa/status").getBody()).at("/data/emailVerified").asBoolean())
+                .isTrue();
+        ResponseEntity<String> enrol = post(signedIn, "/api/v1/mfa/enroll", enrolBody(user));
+        assertThat(enrol.getStatusCode()).as(enrol.getBody()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<String> again = post(signedIn, "/api/v1/users/me/email-verification/resend", "");
+        assertThat(mapper.readTree(again.getBody()).at("/data/alreadyVerified").asBoolean()).isTrue();
+    }
+
+    @Test
+    void resendingTheVerificationEmail_isCappedPerAccount() throws Exception {
+        User user = customer();
+        user.setEmailVerified(false);
+        user = userRepository.save(user);
+        HttpHeaders signedIn = session(token(login(user)));
+        for (int i = 0; i < 3; i++) {
+            ResponseEntity<String> ok = post(signedIn, "/api/v1/users/me/email-verification/resend", "");
+            assertThat(ok.getStatusCode()).as(ok.getBody()).isEqualTo(HttpStatus.OK);
+        }
+        ResponseEntity<String> fourth = post(signedIn, "/api/v1/users/me/email-verification/resend", "");
+        assertThat(fourth.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(errorCode(fourth)).isEqualTo("AUTH_023");
+        // Only the newest link is live: minting burns the earlier ones.
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM email_verification_tokens WHERE user_id = ? AND used_at IS NULL",
+                Integer.class, user.getId())).isEqualTo(1);
     }
 
     @Test

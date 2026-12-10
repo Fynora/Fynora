@@ -1520,6 +1520,45 @@ public class AuthService {
      * link for this user is burned first, so an abandoned earlier link can't be replayed after a
      * later one already verified the account).
      */
+    /**
+     * FYN-17 (Sid, 2026-12-10). Sends the verification email again, for a signed-in account whose
+     * email is not verified yet. Before this, the only link was the one sent at sign-up, so a
+     * customer who missed it could never verify, and so could never turn two-step sign-in on.
+     *
+     * <p>The new link is a sign-up link ({@link EmailVerificationToken#ORIGIN_SIGN_UP}), and that
+     * is deliberate: it works only when opened from a session of this account (see
+     * {@link #verifyEmail}). The email goes to the address on the account, which may belong to
+     * someone other than the person signed in (anyone can sign up with any address); a sign-up
+     * link lets that inbox owner do nothing to the account, while the person signed in can only
+     * verify by reading that inbox. Minting burns any earlier link, so one link is live at a time.
+     *
+     * <p>Limited per account ({@link AccountRequestThrottle#verificationResendsExceeded}) as well
+     * as per network address, so the inbox cannot be flooded.
+     */
+    @Transactional
+    public ResendEmailVerificationResponse resendEmailVerification(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        if (user.isEmailVerified()) {
+            return new ResendEmailVerificationResponse(true, "Your email is already verified.");
+        }
+        if (accountRequestThrottle.verificationResendsExceeded(userId)) {
+            auditService.recordEvenOnRollback(userId, "EMAIL_VERIFICATION_RESEND_LIMITED", "User", userId);
+            throw new ApiException(ErrorCode.AUTH_VERIFICATION_RESEND_LIMIT);
+        }
+        String email = user.getEmail();
+        String verifyLink = emailProperties.resolveBaseUrl(null) + "/verify-email?token="
+                + mintEmailVerificationToken(userId, EmailVerificationToken.ORIGIN_SIGN_UP);
+        AfterCommit.run("email verification email (resend)", () -> {
+            EmailResult result = emailProvider.sendEmailVerificationEmail(email, verifyLink);
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
+                    "type", "email_verification_resend", "provider", result.provider().name(),
+                    "success", result.success()));
+        });
+        return new ResendEmailVerificationResponse(false,
+                "We've sent a new verification email. Open the link on this device while signed in.");
+    }
+
     private String mintEmailVerificationToken(UUID userId, String origin) {
         Instant now = Instant.now();
         emailVerificationTokenRepository.markAllUnusedAsUsed(userId, now);

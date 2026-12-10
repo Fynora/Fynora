@@ -483,6 +483,19 @@ public enum ErrorCode {
     AUTH_MFA_CODE_NEEDED("AUTH_021", HttpStatus.FORBIDDEN,
             "Two-step sign-in is on for this account. Enter the code from your authenticator app."),
 
+    // FYN-17 (Sid, 2026-12-10). Turning two-step on needs a verified email: the emails that say
+    // two-step was turned on or off go only to a verified address. The client offers
+    // POST /api/v1/users/me/email-verification/resend on this code.
+    AUTH_MFA_EMAIL_NOT_VERIFIED("AUTH_022", HttpStatus.BAD_REQUEST,
+            "Verify your email first, so we can tell you about changes to two-step sign-in. "
+                    + "We can send the verification email again."),
+
+    // FYN-17. A signed-in account asked for its verification email again too many times. Per
+    // account, so it holds whichever address the requests come from.
+    AUTH_VERIFICATION_RESEND_LIMIT("AUTH_023", HttpStatus.TOO_MANY_REQUESTS,
+            "We've sent several verification emails already. Check your inbox and spam folder, "
+                    + "or try again in an hour."),
+
     // Uploads (com.finora.uploads.UploadScanGate, audit F-18). Every upload endpoint shares these,
     // so a client can tell "your file was refused" from "the platform could not check it" by code
     // rather than by parsing a message. The 503 is an intentional rejection like
