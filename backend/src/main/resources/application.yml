@@ -460,6 +460,17 @@ app:
     enforced: ${ADMIN_MFA_ENFORCED:false}
     # The one way to start the prod profile without both of the above. Only the word true does it.
     allow-not-enforced-in-prod: ${ALLOW_ADMIN_MFA_NOT_ENFORCED_IN_PROD:false}
+
+  customer-mfa:
+    # FYN-17. Whether customers may turn two-step sign-in on (Settings). Off until the website AND
+    # the phone app in the stores can both show the code step: a customer who enrolled on the
+    # website and then opened an older app would be asked for a code that app cannot take. Sign-in
+    # already asks any customer who did enrol for the code, whatever this says.
+    enrollment-enabled: ${CUSTOMER_MFA_ENROLLMENT_ENABLED:false}
+    # The emergency switch, for a production outage of the code step only. On by default. Off, a
+    # customer with two-step on signs in without the code, and every such sign-in is logged, audited
+    # (MFA_SKIPPED_BY_SWITCH) and emailed to the customer. Admins are never affected.
+    enforced: ${CUSTOMER_MFA_ENFORCED:true}
   phone-identity-sweep:
     # PhoneIdentitySweepService: once a day, deletes the Firebase phone users whose number is on no
     # account that has not been deleted (an old number after a phone change, a verification never

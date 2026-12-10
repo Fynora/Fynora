@@ -33,7 +33,10 @@ public record UserSettingsDto(
         boolean termsAcceptanceRequired,
         String currentTermsVersion,
         // The "AI features" answer; null = not asked yet, treated as no.
-        Boolean aiProcessingConsent
+        Boolean aiProcessingConsent,
+        // FYN-17. Whether the email on the account was proven. Profile offers "send the
+        // verification email again" while it is false; turning on two-step sign-in needs it.
+        boolean emailVerified
 ) {
     /**
      * <p>Bug fix: this record declared NO constraints at all, and UserController.update() applied

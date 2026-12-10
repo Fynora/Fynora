@@ -63,6 +63,25 @@ class GoogleIdTokenVerifierServiceTest {
     }
 
     @Test
+    @DisplayName("FYN-17: the token's issue time is carried, so a security action can ask for a recent one")
+    void issuedAtIsCarried() throws Exception {
+        GoogleIdTokenVerifier verifier = mock(GoogleIdTokenVerifier.class);
+        GoogleIdToken withIat = mock(GoogleIdToken.class);
+        var payload = payload("amy@example.test", true, null);
+        payload.setIssuedAtTimeSeconds(1_796_892_764L);
+        when(withIat.getPayload()).thenReturn(payload);
+        when(verifier.verify("with-iat")).thenReturn(withIat);
+        GoogleIdToken withoutIat = mock(GoogleIdToken.class);
+        when(withoutIat.getPayload()).thenReturn(payload("amy@example.test", true, null));
+        when(verifier.verify("without-iat")).thenReturn(withoutIat);
+
+        var service = new GoogleIdTokenVerifierService(verifier, configuredProperties());
+
+        assertThat(service.verify("with-iat").issuedAt()).isEqualTo(java.time.Instant.ofEpochSecond(1_796_892_764L));
+        assertThat(service.verify("without-iat").issuedAt()).isNull();
+    }
+
+    @Test
     @DisplayName("a missing name claim is tolerated -- name is best-effort, never required")
     void missingNameClaimIsTolerated() throws Exception {
         GoogleIdTokenVerifier verifier = mock(GoogleIdTokenVerifier.class);

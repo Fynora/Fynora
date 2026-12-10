@@ -10,6 +10,7 @@ import { DeviceSessionsSection } from './settings/DeviceSessionsSection';
 import { userApi } from '../api/endpoints';
 import { fmtRelativeTime } from '../lib/format';
 import { maskPhone } from '../lib/maskPhone';
+import { toUserMessage } from '../lib/apiError';
 import { spacing, useTheme } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
 import { LoadFailed } from '../components/LoadFailed';
@@ -25,6 +26,29 @@ export function SettingsSecurityScreen() {
 
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [changeEmailOpen, setChangeEmailOpen] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
+  const [resendNote, setResendNote] = useState<{ text: string; isError: boolean } | null>(null);
+
+  // FYN-17. The sign-up email was the only verification link; this sends a new one. The backend
+  // caps it per account and answers with the message to show.
+  async function resendVerification() {
+    setResending(true);
+    setResendNote(null);
+    try {
+      const result = await userApi.resendEmailVerification();
+      if (result.alreadyVerified) {
+        void queryClient.invalidateQueries({ queryKey: ['user-settings'] });
+      } else {
+        setResendSent(true);
+      }
+      setResendNote({ text: result.message, isError: false });
+    } catch (e) {
+      setResendNote({ text: toUserMessage(e, 'Could not send the email. Please try again.'), isError: true });
+    } finally {
+      setResending(false);
+    }
+  }
 
   if (userQ.isLoading) {
     return (
@@ -60,7 +84,31 @@ export function SettingsSecurityScreen() {
           <Text style={[styles.rowTitle, { color: c.ink }]}>Email</Text>
           <Text style={[styles.rowMeta, { color: c.mutedInk }]}>{user.email}</Text>
         </View>
+        {user.emailVerified === false ? (
+          <Text style={[styles.rowMeta, { color: c.mutedInk }]}>Not verified</Text>
+        ) : null}
       </View>
+      {user.emailVerified === false ? (
+        <View style={styles.verifyEmail}>
+          <Text style={[styles.rowMeta, { color: c.mutedInk }]}>
+            Verify your email to get security alerts and to turn on two-step sign-in.
+          </Text>
+          <Button
+            variant="link"
+            label={resendSent ? 'Send again' : 'Send verification email'}
+            loading={resending}
+            onPress={() => void resendVerification()}
+          />
+        </View>
+      ) : null}
+      {resendNote ? (
+        <Text
+          accessibilityRole={resendNote.isError ? 'alert' : 'text'}
+          style={[styles.rowMeta, { color: resendNote.isError ? c.dangerInk : c.mutedInk }]}
+        >
+          {resendNote.text}
+        </Text>
+      ) : null}
       <View style={styles.changePassword}>
         <Button label="Change Email" onPress={() => setChangeEmailOpen(true)} />
       </View>
@@ -128,5 +176,6 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 14, fontWeight: '600' },
   rowMeta: { fontSize: 12, marginTop: 2 },
   changePassword: { marginTop: spacing.sm, marginBottom: spacing.md },
+  verifyEmail: { marginTop: spacing.sm, alignItems: 'flex-start' },
   sessions: { marginTop: spacing.md },
 });

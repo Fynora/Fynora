@@ -29,6 +29,8 @@ import static org.mockito.Mockito.*;
  */
 class PhoneChangeServiceTest {
 
+    private final AdminMfaService twoStep = org.mockito.Mockito.mock(AdminMfaService.class);
+
     private UserRepository userRepository;
     private PhoneChangeSessionRepository sessionRepository;
     private PhoneVerificationProvider phoneVerificationProvider;
@@ -72,7 +74,7 @@ class PhoneChangeServiceTest {
 
         service = new PhoneChangeService(userRepository, sessionRepository, phoneVerificationProvider,
                 auditService, refreshTokenService, googleReauthVerifier, accountRequestThrottle,
-                contactChangeNotifier);
+                contactChangeNotifier, twoStep);
         ReflectionTestUtils.setField(service, "sessionTtlMinutes", 15L);
         ReflectionTestUtils.setField(service, "recentSignInMinutes", 30L);
     }
@@ -910,5 +912,44 @@ class PhoneChangeServiceTest {
         // FYN-20. A confirmed number is being replaced, so it is passed on as confirmed.
         verify(contactChangeNotifier).phoneChanged(eq(userId), any(), eq(VERIFIED_NUMBER), eq(true),
                 eq(NEW_NUMBER), any(Instant.class));
+    }
+
+    // --- FYN-17: two-step for an account change, on both the password and recent-sign-in paths ---
+
+    @Test
+    void start_withAWrongPassword_neverReachesTheTwoStepCheck() {
+        User user = userWithVerifiedNumber();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(googleReauthVerifier.verify(user, "WrongPassword", null, null)).thenReturn(false);
+
+        startRejected(new StartRequest(NEW_NUMBER, "WrongPassword", null, null, "123456"), thisDevicesSession);
+        org.mockito.Mockito.verifyNoInteractions(twoStep);
+    }
+
+    @Test
+    void start_withTheCorrectPassword_passesTheCodeToTheTwoStepCheck_andStopsWhenItRefuses() {
+        User user = userWithVerifiedNumber();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(googleReauthVerifier.verify(user, "CorrectPassword", null, null)).thenReturn(true);
+        org.mockito.Mockito.doThrow(new ApiException(com.finora.exception.ErrorCode.AUTH_MFA_CODE_NEEDED))
+                .when(twoStep).requireTwoStepForAccountChange(any(), any(), any(), any());
+
+        startRejected(new StartRequest(NEW_NUMBER, "CorrectPassword", null, null, null), thisDevicesSession);
+        verify(twoStep).requireTwoStepForAccountChange(eq(userId),
+                eq(new AdminMfaService.StepUp("CorrectPassword", null, null)), eq(null), eq("phone_change"));
+        assertNoSessionWasOpened();
+    }
+
+    @Test
+    void start_firstTimeSetUp_straightAfterSigningIn_stillGoesThroughTheTwoStepCheck() {
+        User user = existingUser();
+        user.setPhoneNumber(null);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        signedInAt(Instant.now().minusSeconds(5 * 60));
+        org.mockito.Mockito.doThrow(new ApiException(com.finora.exception.ErrorCode.AUTH_REAUTH_REQUIRED))
+                .when(twoStep).requireTwoStepForAccountChange(any(), any(), any(), any());
+
+        startRejected(new StartRequest(NEW_NUMBER), thisDevicesSession);
+        assertNoSessionWasOpened();
     }
 }

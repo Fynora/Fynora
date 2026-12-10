@@ -322,6 +322,9 @@ public class AuthDtos {
     public record VerifyEmailRequest(@NotBlank String token) {}
     public record VerifyEmailResponse(String message) {}
 
+    /** FYN-17. {@code alreadyVerified}: nothing was sent because the email is already verified. */
+    public record ResendEmailVerificationResponse(boolean alreadyVerified, String message) {}
+
     /** SEC-03 (docs/quality/bug-reports/2026-08-19-security-review-findings.md). challengeToken is
      *  the raw token AuthService.login() minted and returned in an AUTH_MFA_REQUIRED error's
      *  details map -- see AuthService.completeMfaLogin. code is either a live TOTP code from the

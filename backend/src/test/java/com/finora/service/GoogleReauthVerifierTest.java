@@ -232,4 +232,49 @@ class GoogleReauthVerifierTest {
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("status", HttpStatus.SERVICE_UNAVAILABLE);
     }
+
+    // --- FYN-17: verifyFresh, the step-up for two-step changes ---
+
+    private static final java.time.Duration FIVE_MINUTES = java.time.Duration.ofMinutes(5);
+
+    @Test
+    void verifyFresh_acceptsAGoogleTokenIssuedJustNow() {
+        when(googleIdTokenVerifierService.verify("tok")).thenReturn(
+                new GoogleIdentity("jane@example.com", null, java.time.Instant.now().minusSeconds(30)));
+        assertThat(verifier.verifyFresh(googleUser(), null, "tok", null, FIVE_MINUTES)).isTrue();
+    }
+
+    @Test
+    void verifyFresh_refusesAGoogleTokenIssuedSixMinutesAgo_whichPlainVerifyStillAccepts() {
+        when(googleIdTokenVerifierService.verify("tok")).thenReturn(
+                new GoogleIdentity("jane@example.com", null, java.time.Instant.now().minusSeconds(360)));
+        assertThat(verifier.verifyFresh(googleUser(), null, "tok", null, FIVE_MINUTES)).isFalse();
+        assertThat(verifier.verify(googleUser(), null, "tok", null)).isTrue();
+    }
+
+    @Test
+    void verifyFresh_refusesATokenWithNoIssueTime_orOneFromTheFuture() {
+        when(googleIdTokenVerifierService.verify("no-iat")).thenReturn(new GoogleIdentity("jane@example.com", null));
+        when(googleIdTokenVerifierService.verify("future")).thenReturn(
+                new GoogleIdentity("jane@example.com", null, java.time.Instant.now().plusSeconds(3600)));
+        assertThat(verifier.verifyFresh(googleUser(), null, "no-iat", null, FIVE_MINUTES)).isFalse();
+        assertThat(verifier.verifyFresh(googleUser(), null, "future", null, FIVE_MINUTES)).isFalse();
+    }
+
+    @Test
+    void verifyFresh_appliesTheSameAgeLimitToApple() {
+        when(appleIdTokenVerifierService.verify("fresh")).thenReturn(
+                new AppleIdentity("jane@example.com", "sub", java.time.Instant.now().minusSeconds(60)));
+        when(appleIdTokenVerifierService.verify("stale")).thenReturn(
+                new AppleIdentity("jane@example.com", "sub", java.time.Instant.now().minusSeconds(600)));
+        assertThat(verifier.verifyFresh(appleUser(), null, null, "fresh", FIVE_MINUTES)).isTrue();
+        assertThat(verifier.verifyFresh(appleUser(), null, null, "stale", FIVE_MINUTES)).isFalse();
+    }
+
+    @Test
+    void verifyFresh_takesAPasswordAsFresh() {
+        when(passwordEncoder.matches("right", "hashed")).thenReturn(true);
+        assertThat(verifier.verifyFresh(passwordUser(), "right", null, null, FIVE_MINUTES)).isTrue();
+        assertThat(verifier.verifyFresh(passwordUser(), "wrong", null, null, FIVE_MINUTES)).isFalse();
+    }
 }

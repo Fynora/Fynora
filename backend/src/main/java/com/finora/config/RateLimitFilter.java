@@ -572,6 +572,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/password-change/start"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/password-change/verify-otp"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/password-change/complete"), passwordChangeLimiter),
+                // FYN-17: the customer two-step changes each check the password or a Google/Apple
+                // token again, so a stolen session could otherwise try passwords here without
+                // limit. Same budget as changing the password, for the same reason.
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/enroll"), passwordChangeLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/confirm"), passwordChangeLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/disable"), passwordChangeLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/recovery-codes"), passwordChangeLimiter),
                 // Bug fix (review): this endpoint had no limiter at all. deactivate() does the
                 // same real per-call cost passwordChangeLimiter's own comment names -- a bcrypt
                 // comparison against the account's current password on every call -- and its
@@ -589,6 +596,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-change/start"), emailChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-change/verify"), emailChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-change/complete"), emailChangeLimiter),
+                // FYN-17: sends an email, like email-change/start. AccountRequestThrottle adds a
+                // per-account ceiling on top, so many addresses cannot flood one inbox.
+                new LimitedEndpoint(PARSER.parse("/api/v1/users/me/email-verification/resend"), emailChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/data-export"), dataExportLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/mfa/verify"), mfaVerifyLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/auth/otp/email/request"), emailOtpRequestLimiter),

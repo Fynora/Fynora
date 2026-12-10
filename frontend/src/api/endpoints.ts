@@ -1991,6 +1991,10 @@ export interface UserSettings {
   currentTermsVersion: string;
   // The "AI features" answer; null = not asked yet, which the backend treats as no.
   aiProcessingConsent: boolean | null;
+  // FYN-17. Whether the email on the account was proven. Optional because this page can be
+  // deployed before the backend that sends it: absent means "unknown", and Profile then offers
+  // nothing rather than asking an already-verified customer to verify again.
+  emailVerified?: boolean;
 }
 
 /** The two sign-up boxes. acceptedTerms is always true when sent: the form cannot be sent unticked. */
@@ -2008,6 +2012,12 @@ export const userApi = {
     api.post<UserSettings>('/users/me/consent', body).then((r) => r.data),
   update: (body: { lowBalanceThreshold?: number; theme?: string; timezone?: string; fullName?: string }) =>
     api.put<UserSettings>('/users/me', body).then((r) => r.data),
+  // FYN-17. Sends the verification email again. The new link works only when opened while signed
+  // in to this account. alreadyVerified: nothing was sent because the email is verified already.
+  // Capped per account (AUTH_023, a 429) on top of the per-address limit.
+  resendEmailVerification: () =>
+    api.post<{ alreadyVerified: boolean; message: string }>('/users/me/email-verification/resend')
+      .then((r) => r.data),
 };
 
 // The authenticated, OTP-gated Change Password flow -- see ChangePasswordModal's own doc comment

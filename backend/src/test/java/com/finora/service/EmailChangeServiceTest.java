@@ -35,6 +35,8 @@ import static org.mockito.Mockito.*;
  */
 class EmailChangeServiceTest {
 
+    private final AdminMfaService twoStep = org.mockito.Mockito.mock(AdminMfaService.class);
+
     private UserRepository userRepository;
     private EmailChangeSessionRepository sessionRepository;
     private PasswordEncoder passwordEncoder;
@@ -79,7 +81,7 @@ class EmailChangeServiceTest {
 
         service = new EmailChangeService(userRepository, sessionRepository,
                 new GoogleReauthVerifier(passwordEncoder, googleIdTokenVerifierService, appleIdTokenVerifierService),
-                refreshTokenService, auditService, emailProvider, emailProperties, contactChangeNotifier);
+                refreshTokenService, auditService, emailProvider, emailProperties, contactChangeNotifier, twoStep);
         // AfterCommit.run executes immediately when no Spring transaction synchronization is
         // active -- true for every test here, which calls the service directly with no real
         // @Transactional in play. See AfterCommit's own doc comment.
@@ -498,5 +500,34 @@ class EmailChangeServiceTest {
         assertThat(user.getEmail()).isEqualTo("jane@example.com");
         verify(userRepository, never()).save(any());
         verifyNoInteractions(contactChangeNotifier);
+    }
+
+    // --- FYN-17: two-step for an account change ---
+
+    @Test
+    void start_withAWrongPassword_neverReachesTheTwoStepCheck() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        when(passwordEncoder.matches("WrongPassword", "hashed-old-password")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.start(userId,
+                new StartRequest("WrongPassword", null, null, "jane.new@example.com", "123456")))
+                .isInstanceOf(ApiException.class);
+        org.mockito.Mockito.verifyNoInteractions(twoStep);
+    }
+
+    @Test
+    void start_passesTheCodeToTheTwoStepCheck_andStopsWhenItRefuses() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        when(passwordEncoder.matches("CorrectPassword", "hashed-old-password")).thenReturn(true);
+        org.mockito.Mockito.doThrow(new ApiException(com.finora.exception.ErrorCode.AUTH_MFA_INVALID_CODE))
+                .when(twoStep).requireTwoStepForAccountChange(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service.start(userId,
+                new StartRequest("CorrectPassword", null, null, "jane.new@example.com", "000000")))
+                .isInstanceOf(ApiException.class);
+        verify(twoStep).requireTwoStepForAccountChange(eq(userId),
+                eq(new AdminMfaService.StepUp("CorrectPassword", null, null)), eq("000000"), eq("email_change"));
+        verify(sessionRepository, never()).save(any());
+        verify(emailProvider, never()).sendEmailChangeVerificationEmail(any(), any());
     }
 }

@@ -51,6 +51,7 @@ public class PasswordChangeService {
     private final PasswordChangeSessionRepository sessionRepository;
     private final PasswordEncoder passwordEncoder;
     private final GoogleReauthVerifier googleReauthVerifier;
+    private final AdminMfaService twoStep;
     private final PhoneVerificationProvider phoneVerificationProvider;
     private final RefreshTokenService refreshTokenService;
     private final AuditService auditService;
@@ -62,11 +63,13 @@ public class PasswordChangeService {
                                   PasswordEncoder passwordEncoder, GoogleReauthVerifier googleReauthVerifier,
                                   PhoneVerificationProvider phoneVerificationProvider,
                                   RefreshTokenService refreshTokenService, AuditService auditService,
-                                  EmailProvider emailProvider, PasswordHistoryService passwordHistoryService) {
+                                  EmailProvider emailProvider, PasswordHistoryService passwordHistoryService,
+            AdminMfaService twoStep) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.passwordEncoder = passwordEncoder;
         this.googleReauthVerifier = googleReauthVerifier;
+        this.twoStep = twoStep;
         this.phoneVerificationProvider = phoneVerificationProvider;
         this.refreshTokenService = refreshTokenService;
         this.auditService = auditService;
@@ -95,6 +98,10 @@ public class PasswordChangeService {
                             ? "We couldn't verify your Apple account. Please try again."
                             : "Current password is incorrect.");
         }
+        // FYN-17: with two-step on, also a fresh first factor and a code. This start step is also
+        // the first step of deleting the account (consumeForAccountDeletion), so that is covered.
+        twoStep.requireTwoStepForAccountChange(userId, new AdminMfaService.StepUp(request.currentPassword(),
+                request.googleIdToken(), request.appleIdToken()), request.twoStepCode(), "password_change");
         if (user.getPhoneNumber() == null || user.getPhoneNumber().isBlank()) {
             // Reachable today only for a Google Sign-In account that verified above but has not
             // yet gone through VerifyPhone.tsx's own "Add your phone number" flow -- every other

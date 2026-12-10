@@ -11,5 +11,12 @@ package com.finora.integrations.google.login;
  *              itself
  * @param name  Google's {@code name} claim, best-effort — used as the new account's initial
  *              display name if one is present, never required (a Google account can omit it)
+ * @param issuedAt the token's {@code iat}, so a security action can ask for a recently issued
+ *              token (FYN-17 step-up); null when built without one
  */
-public record GoogleIdentity(String email, String name) {}
+public record GoogleIdentity(String email, String name, java.time.Instant issuedAt) {
+
+    public GoogleIdentity(String email, String name) {
+        this(email, name, null);
+    }
+}

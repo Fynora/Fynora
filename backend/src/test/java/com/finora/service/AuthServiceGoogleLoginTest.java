@@ -50,6 +50,7 @@ class AuthServiceGoogleLoginTest {
     private com.finora.service.ReferralService referralService;
     private SignupAttributionService signupAttributionService;
     private final UUID userId = UUID.randomUUID();
+    private final AdminMfaService adminMfaService = mock(AdminMfaService.class);
 
     @BeforeEach
     void setUp() {
@@ -103,9 +104,9 @@ class AuthServiceGoogleLoginTest {
                 // SEC-07: same-thread executor -- runs the dispatched email/audit work
                 // synchronously so assertions against it don't race a real background thread.
                 Runnable::run,
-                // SEC-03: no MFA gate interference for tests unrelated to it -- an
-                // unstubbed mock's isEnabled() returns false by default.
-                mock(AdminMfaService.class),
+                // FYN-17: an unstubbed secondStepFor() returns null, which sign-in reads as no
+                // second step; the tests that need one stub it.
+                adminMfaService,
                 mock(com.finora.repository.EmailLoginOtpRepository.class),
                 signupAttributionService,
                 mock(AccountRequestThrottle.class),
@@ -129,6 +130,38 @@ class AuthServiceGoogleLoginTest {
         u.setPhoneNumber("+919876500001");
         u.setEmailVerified(true);
         return u;
+    }
+
+    /** FYN-17. Google is not exempt from the code: a taken-over Google account is what it is for. */
+    @Test
+    void existingAccount_withTwoStepOn_isAskedForTheCode_andBeginsNoSession() {
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("amy@example.test", "USER"))
+                .thenReturn(Optional.of(existingUser("amy@example.test", "ACTIVE")));
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge");
+
+        assertThatThrownBy(() -> authService.loginWithGoogle(new GoogleIdentity("amy@example.test", "Amy Santiago")))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(com.finora.exception.ErrorCode.AUTH_MFA_REQUIRED);
+                    assertThat(e.getDetails()).containsEntry("mfaChallengeToken", "raw-challenge");
+                });
+        verify(refreshTokenService, never()).issue(any());
+        verify(refreshTokenService, never()).issue(any(), any());
+        verify(auditService, never()).record(any(), eq("USER_LOGIN_GOOGLE"), any(), any(), any());
+    }
+
+    /** FYN-17. The code comes before the status gate on Google too. */
+    @Test
+    void existingDeactivatedAccount_withTwoStepOn_isAskedForTheCodeBeforeAReactivationOffer() {
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("amy@example.test", "USER"))
+                .thenReturn(Optional.of(existingUser("amy@example.test", "DEACTIVATED")));
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge");
+
+        assertThatThrownBy(() -> authService.loginWithGoogle(new GoogleIdentity("amy@example.test", "Amy Santiago")))
+                .isInstanceOfSatisfying(ApiException.class, e ->
+                        assertThat(e.getCode()).isEqualTo(com.finora.exception.ErrorCode.AUTH_MFA_REQUIRED));
+        verify(reactivationTokenRepository, never()).save(any());
     }
 
     /** V286: a Google sign-up is a registration, so it records where the visit came from. */

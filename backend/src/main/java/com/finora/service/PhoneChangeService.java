@@ -78,6 +78,7 @@ public class PhoneChangeService {
     private final AuditService auditService;
     private final RefreshTokenService refreshTokenService;
     private final GoogleReauthVerifier googleReauthVerifier;
+    private final AdminMfaService twoStep;
     private final AccountRequestThrottle accountRequestThrottle;
     private final ContactChangeNotifier contactChangeNotifier;
 
@@ -85,13 +86,15 @@ public class PhoneChangeService {
                                PhoneVerificationProvider phoneVerificationProvider, AuditService auditService,
                                RefreshTokenService refreshTokenService, GoogleReauthVerifier googleReauthVerifier,
                                AccountRequestThrottle accountRequestThrottle,
-                               ContactChangeNotifier contactChangeNotifier) {
+                               ContactChangeNotifier contactChangeNotifier,
+            AdminMfaService twoStep) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.phoneVerificationProvider = phoneVerificationProvider;
         this.auditService = auditService;
         this.refreshTokenService = refreshTokenService;
         this.googleReauthVerifier = googleReauthVerifier;
+        this.twoStep = twoStep;
         this.accountRequestThrottle = accountRequestThrottle;
         this.contactChangeNotifier = contactChangeNotifier;
     }
@@ -207,6 +210,8 @@ public class PhoneChangeService {
                                 ? "We couldn't verify your Apple account. Please try again."
                                 : "Current password is incorrect.");
             }
+            // FYN-17: with two-step on, also a fresh first factor and a code.
+            requireTwoStep(userId, request);
             return user.isGoogleAccount() ? PhoneChangeSession.ReauthMethod.GOOGLE
                     : user.isAppleAccount() ? PhoneChangeSession.ReauthMethod.APPLE
                     : PhoneChangeSession.ReauthMethod.PASSWORD;
@@ -217,7 +222,15 @@ public class PhoneChangeService {
             auditService.record(userId, "PHONE_CHANGE_REAUTH_REQUIRED", "User", userId, Map.of("reason", "sign_in_not_recent"));
             throw new ApiException(ErrorCode.AUTH_REAUTH_REQUIRED, SIGN_IN_AGAIN_MESSAGE);
         }
+        // FYN-17: a recent sign-in alone is not enough with two-step on. With no credential sent,
+        // this refuses with AUTH_REAUTH_REQUIRED, which the apps already answer by asking for one.
+        requireTwoStep(userId, request);
         return PhoneChangeSession.ReauthMethod.FRESH_SIGN_IN;
+    }
+
+    private void requireTwoStep(UUID userId, StartRequest request) {
+        twoStep.requireTwoStepForAccountChange(userId, new AdminMfaService.StepUp(request.currentPassword(),
+                request.googleIdToken(), request.appleIdToken()), request.twoStepCode(), "phone_change");
     }
 
     private static final String SIGN_IN_AGAIN_MESSAGE =

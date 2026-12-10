@@ -68,6 +68,15 @@ public interface EmailProvider {
      *  Apple) to have succeeded, so this tells the owner that step is probably in someone else's
      *  hands. Same null-safe {@code device}/{@code ip} as {@link #sendAccountLockedEmail}. */
     EmailResult sendTwoStepPausedEmail(String toEmail, Instant pausedAt, Instant resumesAt, String device, String ip);
+    /** FYN-17. Sent for each sign-in that skipped the two-step code because the emergency switch
+     *  ({@code app.customer-mfa.enforced=false}) was off. Same null-safe {@code device}/{@code ip}
+     *  as {@link #sendAccountLockedEmail}. */
+    EmailResult sendTwoStepSkippedEmail(String toEmail, Instant signedInAt, String device, String ip);
+    /** FYN-17. The changes a customer makes to two-step sign-in, each emailed to them. */
+    enum TwoStepChange { TURNED_ON, TURNED_OFF, NEW_RECOVERY_CODES }
+    /** FYN-17. Sent when two-step sign-in is turned on or off, or the recovery codes are replaced.
+     *  Same null-safe {@code device}/{@code ip} as {@link #sendAccountLockedEmail}. */
+    EmailResult sendTwoStepChangedEmail(String toEmail, TwoStepChange change, Instant at, String device, String ip);
     EmailResult sendAccountReactivatedEmail(String toEmail);
     /** Privacy workstream 10. The suspension notice: the ground ({@code reasonText}, from
      *  {@code SuspensionReason.customerText}), the admin's message to the customer (null for none),

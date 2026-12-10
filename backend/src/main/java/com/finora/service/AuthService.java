@@ -195,6 +195,125 @@ public class AuthService {
         }
     }
 
+    /** FYN-17. The message an account with two-step on gets when a code is needed. A customer's
+     *  reaches apps released before FYN-17, which cannot take the code and show an unknown
+     *  refusal's message as it is, so it tells them to update. The website and newer apps read
+     *  {@code AUTH_008} and show the code step instead. */
+    static final String CUSTOMER_SECOND_STEP_MESSAGE =
+            "Two-step sign-in is on for this account. Update the Fynora app to sign in.";
+
+    /**
+     * FYN-17. What a sign-in method hands {@link #completeSignIn} once its first factor is proved.
+     *
+     * @param method           for the audit trail and logs: password, email_otp, phone_otp,
+     *                         google, apple, reactivation, register
+     * @param auditAction      recorded when the session begins; null when the caller has already
+     *                         recorded its own (a sign-up)
+     * @param auditDetails     extra metadata for that audit row
+     * @param newAccount       this call created the account: no sign-in alert, and the response says so
+     * @param secondStepProved only {@link #reactivate}, which says why
+     * @param accepted         runs once the first factor is accepted for good: right before a
+     *                         two-step challenge is issued, or once the account has passed the
+     *                         status gate. Never on a refusal, so a refused attempt can be retried.
+     */
+    private record SignIn(String method, String auditAction, Map<String, Object> auditDetails,
+                          boolean newAccount, boolean secondStepProved, Runnable accepted) {
+        SignIn {
+            auditDetails = auditDetails == null ? Map.of() : auditDetails;
+            accepted = accepted == null ? () -> { } : accepted;
+        }
+
+        static SignIn returning(String method, String auditAction, Map<String, Object> auditDetails) {
+            return new SignIn(method, auditAction, auditDetails, false, false, null);
+        }
+
+        static SignIn newAccount(String method) {
+            return new SignIn(method, null, null, true, false, null);
+        }
+
+        SignIn whenAccepted(Runnable runnable) {
+            return new SignIn(method, auditAction, auditDetails, newAccount, secondStepProved, runnable);
+        }
+    }
+
+    /**
+     * FYN-17. Where every sign-in ends once its first factor is proved: password, emailed code,
+     * phone code, Google, Apple, reactivation, and sign-up. In this order:
+     * <ol>
+     *   <li>the second step: if this account needs the code ({@link AdminMfaService#secondStepFor}),
+     *       a challenge is issued and refused with {@code AUTH_MFA_REQUIRED}. No session, and no
+     *       account-status answer either: whoever is here has proved one factor, not two.
+     *       {@link #completeMfaLogin} carries the sign-in on once the code is right;</li>
+     *   <li>the account-status gate ({@link #enforceAccountIsSignable}), so a suspended customer's
+     *       limited session and a deactivated account's reactivation offer also need the code;</li>
+     *   <li>the session.</li>
+     * </ol>
+     * {@code SignInBoundaryArchitectureTest} fails the build if anything else creates a session.
+     */
+    private AuthResponse completeSignIn(User user, SignIn signIn) {
+        AdminMfaService.SecondStep step = signIn.secondStepProved()
+                ? AdminMfaService.SecondStep.NONE
+                : adminMfaService.secondStepFor(user);
+        if (step == AdminMfaService.SecondStep.REQUIRED) {
+            signIn.accepted().run();
+            String challengeToken = adminMfaService.issueChallenge(user.getId());
+            String message = User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())
+                    ? ErrorCode.AUTH_MFA_REQUIRED.defaultMessage()
+                    : CUSTOMER_SECOND_STEP_MESSAGE;
+            logSignInOutcome(user, signIn.method(), "second_step_required");
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.AUTH_MFA_REQUIRED, message,
+                    Map.of("mfaChallengeToken", challengeToken));
+        }
+        enforceAccountIsSignable(user);
+        signIn.accepted().run();
+        if (step == AdminMfaService.SecondStep.SKIPPED_BY_SWITCH) {
+            adminMfaService.recordSecondStepSkipped(user, signIn.method());
+        }
+        if (signIn.auditAction() != null) {
+            auditService.record(user.getId(), signIn.auditAction(), "User", user.getId(),
+                    requestMetadata.addTo(new java.util.HashMap<>(signIn.auditDetails())));
+        }
+        logSignInOutcome(user, signIn.method(), step == AdminMfaService.SecondStep.SKIPPED_BY_SWITCH
+                ? "session_second_step_skipped" : "session");
+        return startSession(user, signIn.newAccount());
+    }
+
+    /**
+     * FYN-17. One line per sign-in that got this far, with the app build the client claims. It
+     * answers, from the server log, how many sign-ins still come from app builds that cannot enter
+     * a two-step code, before two-step is offered to customers (design section 9, step 5). Not
+     * written when the account-status gate refuses: that has its own audit record.
+     */
+    private void logSignInOutcome(User user, String method, String outcome) {
+        if (requestMetadata == null) return;
+        log.info("Sign-in {}: userId={} scope={} method={} client={}", outcome, user.getId(),
+                user.getAccountScope(), method, requestMetadata.clientBuild());
+    }
+
+    /** Refresh token first: it is what mints the session, and the access token has to carry that
+     *  session's id in its sid claim. Called only by {@link #completeSignIn} and
+     *  {@link #completeMfaLogin}. */
+    private AuthResponse startSession(User user, boolean newAccount) {
+        var issued = refreshTokenService.issue(user.getId(), user.getAccountScope());
+        // A returning user only. When this call created the account it is a sign-up.
+        if (!newAccount) {
+            tellOwnerOfSignIn(user, issued.sessionId());
+        }
+        String accessToken = jwtService.generateToken(user.getId(), user.getEmail(), issued.sessionId(),
+                user.getAccountScope());
+        return new AuthResponse(accessToken, issued.rawToken(), user.getEmail(), user.getFullName(),
+                user.isPhoneVerified(), PhoneMasking.mask(user.getPhoneNumber()), user.getId(),
+                user.getOnboardingCompletedAt() != null, newAccount);
+    }
+
+    /** The password was right: forget the wrong ones before it. Written to the row directly, not
+     *  only to the entity: see {@code UserRepository.clearWrongPasswordLock}. */
+    private void forgetWrongPasswords(User user) {
+        userRepository.clearWrongPasswordLock(user.getId());
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
+    }
+
     public AuthService(UserRepository userRepository, CategoryRepository categoryRepository,
                         PasswordResetTokenRepository resetTokenRepository,
                         AccountReactivationTokenRepository reactivationTokenRepository,
@@ -308,15 +427,9 @@ public class AuthService {
                     "success", verifyEmailResult.success()));
         });
 
-        // Refresh token first: it is what mints the session, and the access token has to carry
-        // that session's id in its sid claim.
-        var issued = refreshTokenService.issue(user.getId(), user.getAccountScope());
-        String accessToken = jwtService.generateToken(user.getId(), user.getEmail(), issued.sessionId(),
-                user.getAccountScope());
-        String refreshToken = issued.rawToken();
-        return new AuthResponse(accessToken, refreshToken, user.getEmail(), user.getFullName(),
-                user.isPhoneVerified(), PhoneMasking.mask(user.getPhoneNumber()), user.getId(),
-                user.getOnboardingCompletedAt() != null, true);
+        // A new account has no two-step yet, so this goes straight to a session; through
+        // completeSignIn all the same, so there is one place sessions begin (FYN-17).
+        return completeSignIn(user, SignIn.newAccount("register"));
     }
 
     /**
@@ -745,45 +858,26 @@ public class AuthService {
         // is what it SAYS: the same 401 as a wrong password, so its position no longer leaks. It
         // no longer returns faster than a real password check either -- it verifies against a
         // throwaway hash for timing parity. Both halves are measured in LoginExistenceOracleIT.
+        // FYN-17: the second step, then the status gate, then the session, all in completeSignIn.
+        // The second step is checked only after the password, for the same oracle reason as the
+        // gate: earlier, an unauthenticated caller could learn "this account has two-step on" for
+        // the cost of a guess.
+        //
+        // The wrong-password count is cleared once the password is accepted for good: right before
+        // a two-step challenge, or once the account has passed the gate. A refusal from the gate
+        // takes this attempt's count back without clearing the rest: the password was right, so it
+        // was not a wrong-password attempt, and an account under an administrator's sanction keeps
+        // the count it had and can still be locked. Any other exception rolls step 3 back and
+        // login() takes the count back on its own.
         try {
-            enforceAccountIsSignable(user);
+            return Outcome.of(completeSignIn(user, SignIn.returning("password", "USER_LOGIN", Map.of())
+                    .whenAccepted(() -> forgetWrongPasswords(user))));
         } catch (ApiException e) {
-            // The password was right, so this was not a wrong-password attempt: this attempt's
-            // count is taken back. It is not cleared, for the reason given above. Any other
-            // exception rolls step 3 back and login() takes the count back on its own.
-            undoCountedAttempt(user.getId(), counted);
+            if (e.getCode() != ErrorCode.AUTH_MFA_REQUIRED) {
+                undoCountedAttempt(user.getId(), counted);
+            }
             throw e;
         }
-
-        // Written to the row directly, not only to the entity: see clearWrongPasswordLock.
-        userRepository.clearWrongPasswordLock(user.getId());
-        user.setFailedLoginAttempts(0);
-        user.setLockedUntil(null);
-
-        // SEC-03 (docs/quality/bug-reports/2026-08-19-security-review-findings.md). Checked only
-        // AFTER the password has already verified, for the same oracle reason enforceAccountIsSignable
-        // is positioned where it is: checking earlier would let an unauthenticated caller learn
-        // "this admin account has MFA enabled" (or exists at all) for the cost of a guess. USER_LOGIN
-        // is deliberately NOT recorded here -- a session has not actually been established yet, only
-        // the first factor; see completeMfaLogin for where it lands once the second one succeeds.
-        //
-        // adminMfaService.isFeatureEnabled() is checked FIRST, short-circuiting isEnabled()
-        // entirely -- see that method's own doc comment. Sid: keep this flag off until the admin
-        // portal has an MFA UI (enrollment, verification, recovery); until then even a credential
-        // row that somehow exists (enrolled before this flag existed, or written directly to the
-        // database) must not gate login, since there would be no way for that admin to complete
-        // the second step and no self-service way back in.
-        if (adminMfaService.isFeatureEnabled()
-                && User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())
-                && adminMfaService.isEnabled(user.getId())) {
-            String challengeToken = adminMfaService.issueChallenge(user.getId());
-            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.AUTH_MFA_REQUIRED,
-                    ErrorCode.AUTH_MFA_REQUIRED.defaultMessage(), Map.of("mfaChallengeToken", challengeToken));
-        }
-
-        auditService.record(user.getId(), "USER_LOGIN", "User", user.getId(),
-                requestMetadata.addTo(new java.util.HashMap<>()));
-        return Outcome.of(issueSessionTokens(user));
     }
 
     /**
@@ -804,12 +898,16 @@ public class AuthService {
         // first place, so this only matters for a token issued before the flag was turned off, or
         // a direct call with a guessed/stale one. Either way, refuse rather than resolve it: there
         // is no admin-portal UI to have gotten a challenge token from.
-        if (!adminMfaService.isFeatureEnabled()) {
-            throw new ApiException(ErrorCode.AUTH_MFA_NOT_AVAILABLE);
-        }
         UUID userId = adminMfaService.verifyChallenge(challengeToken, code);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        // FYN-17. Customers' two-step does not depend on the admin flag, so the check moved here,
+        // where the challenge's owner is known. With the flag off, sign-in issues no admin
+        // challenges (AdminMfaService.secondStepFor), so an admin's challenge reaching this is from
+        // before the flag was turned off: refused, as it was before.
+        if (User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope()) && !adminMfaService.isFeatureEnabled()) {
+            throw new ApiException(ErrorCode.AUTH_MFA_NOT_AVAILABLE);
+        }
         // Bug fix: login() already ran this exact check before issuing the MFA challenge, but that
         // was a SEPARATE request -- an admin can take real wall-clock time between receiving a TOTP
         // challenge and entering the code (the whole point of an authenticator app), and
@@ -823,21 +921,8 @@ public class AuthService {
         enforceAccountIsSignable(user);
         auditService.record(user.getId(), "USER_LOGIN", "User", user.getId(),
                 requestMetadata.addTo(new java.util.HashMap<>(Map.of("mfa", true))));
-        return issueSessionTokens(user);
-    }
-
-    /** Refresh token first: it is what mints the session, and the access token has to carry that
-     *  session's id in its sid claim. Shared by {@link #login} (no MFA in the way) and
-     *  {@link #completeMfaLogin} (MFA just satisfied) -- both are "a session begins now," which is
-     *  exactly the one thing this method does. */
-    private AuthResponse issueSessionTokens(User user) {
-        var issued = refreshTokenService.issue(user.getId(), user.getAccountScope());
-        tellOwnerOfSignIn(user, issued.sessionId());
-        String accessToken = jwtService.generateToken(user.getId(), user.getEmail(), issued.sessionId(),
-                user.getAccountScope());
-        String refreshToken = issued.rawToken();
-        return new AuthResponse(accessToken, refreshToken, user.getEmail(), user.getFullName(), user.isPhoneVerified(),
-                PhoneMasking.mask(user.getPhoneNumber()), user.getId(), user.getOnboardingCompletedAt() != null, false);
+        logSignInOutcome(user, "second_step", "session");
+        return startSession(user, false);
     }
 
     /**
@@ -1123,34 +1208,28 @@ public class AuthService {
                                 + "We've sent a new verification link to your email -- check your inbox, "
                                 + "then try Sign in with " + provider.label + " again.");
             }
-            enforceAccountIsSignable(user);
         }
 
-        auditService.record(user.getId(), isNewAccount ? provider.registeredAuditAction : provider.loginAuditAction,
-                "User", user.getId(), requestMetadata.addTo(new java.util.HashMap<>()));
+        String method = provider.name().toLowerCase(java.util.Locale.ROOT);
+        if (!isNewAccount) {
+            // FYN-17: the second step, the status gate, then the session. Google and Apple are not
+            // exempt from the code: a taken-over Google account is exactly what it is for.
+            return completeSignIn(user, SignIn.returning(method, provider.loginAuditAction, Map.of()));
+        }
+
+        auditService.record(user.getId(), provider.registeredAuditAction, "User", user.getId(),
+                requestMetadata.addTo(new java.util.HashMap<>()));
 
         // A Google/Apple sign-up is a registration like register(), so it takes a referral code the
         // same way: a friend's link, or one typed on the sign-up screen before tapping the button.
         // Only when THIS call created the account -- a returning user's sign-in must never attach a
         // referral after the fact (that is ReferralService.applyCode's job, with its own guards).
         // Same silent-on-invalid redeemCode as register(), so a bad code never blocks signing in.
-        if (isNewAccount) {
-            referralService.redeemCode(user.getId(), referralCode);
-            // V286: same "only when THIS call created the account" rule as the referral code.
-            signupAttributionService.record(user.getId(), attribution);
-        }
+        referralService.redeemCode(user.getId(), referralCode);
+        // V286: same "only when THIS call created the account" rule as the referral code.
+        signupAttributionService.record(user.getId(), attribution);
 
-        var issued = refreshTokenService.issue(user.getId(), user.getAccountScope());
-        // A returning user only. When this call created the account it is a sign-up.
-        if (!isNewAccount) {
-            tellOwnerOfSignIn(user, issued.sessionId());
-        }
-        String accessToken = jwtService.generateToken(user.getId(), user.getEmail(), issued.sessionId(),
-                user.getAccountScope());
-        String refreshToken = issued.rawToken();
-        return new AuthResponse(accessToken, refreshToken, user.getEmail(), user.getFullName(),
-                user.isPhoneVerified(), PhoneMasking.mask(user.getPhoneNumber()), user.getId(),
-                user.getOnboardingCompletedAt() != null, isNewAccount);
+        return completeSignIn(user, SignIn.newAccount(method));
     }
 
     /** Provider-specific labels/audit-action names/signInMethod {@link #loginWithOAuthIdentity}
@@ -1428,15 +1507,11 @@ public class AuthService {
                     "success", result.success()));
         });
 
-        auditService.record(user.getId(), "USER_LOGIN", "User", user.getId(),
-                requestMetadata.addTo(new java.util.HashMap<>()));
-        var issued = refreshTokenService.issue(user.getId(), user.getAccountScope());
-        tellOwnerOfSignIn(user, issued.sessionId());
-        String accessToken = jwtService.generateToken(user.getId(), user.getEmail(), issued.sessionId(),
-                user.getAccountScope());
-        return new AuthResponse(accessToken, issued.rawToken(), user.getEmail(), user.getFullName(),
-                user.isPhoneVerified(), PhoneMasking.mask(user.getPhoneNumber()), user.getId(),
-                user.getOnboardingCompletedAt() != null, false);
+        // FYN-17. The second step is already proved: a reactivation token is minted only by the
+        // status gate, and completeSignIn and completeMfaLogin both run the gate after the second
+        // step. Asking again would make the owner wait out the 30-second step for a fresh code,
+        // since a code is accepted once.
+        return completeSignIn(user, new SignIn("reactivation", "USER_LOGIN", Map.of(), false, true, null));
     }
 
     /**
@@ -1445,6 +1520,45 @@ public class AuthService {
      * link for this user is burned first, so an abandoned earlier link can't be replayed after a
      * later one already verified the account).
      */
+    /**
+     * FYN-17 (Sid, 2026-12-10). Sends the verification email again, for a signed-in account whose
+     * email is not verified yet. Before this, the only link was the one sent at sign-up, so a
+     * customer who missed it could never verify, and so could never turn two-step sign-in on.
+     *
+     * <p>The new link is a sign-up link ({@link EmailVerificationToken#ORIGIN_SIGN_UP}), and that
+     * is deliberate: it works only when opened from a session of this account (see
+     * {@link #verifyEmail}). The email goes to the address on the account, which may belong to
+     * someone other than the person signed in (anyone can sign up with any address); a sign-up
+     * link lets that inbox owner do nothing to the account, while the person signed in can only
+     * verify by reading that inbox. Minting burns any earlier link, so one link is live at a time.
+     *
+     * <p>Limited per account ({@link AccountRequestThrottle#verificationResendsExceeded}) as well
+     * as per network address, so the inbox cannot be flooded.
+     */
+    @Transactional
+    public ResendEmailVerificationResponse resendEmailVerification(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        if (user.isEmailVerified()) {
+            return new ResendEmailVerificationResponse(true, "Your email is already verified.");
+        }
+        if (accountRequestThrottle.verificationResendsExceeded(userId)) {
+            auditService.recordEvenOnRollback(userId, "EMAIL_VERIFICATION_RESEND_LIMITED", "User", userId);
+            throw new ApiException(ErrorCode.AUTH_VERIFICATION_RESEND_LIMIT);
+        }
+        String email = user.getEmail();
+        String verifyLink = emailProperties.resolveBaseUrl(null) + "/verify-email?token="
+                + mintEmailVerificationToken(userId, EmailVerificationToken.ORIGIN_SIGN_UP);
+        AfterCommit.run("email verification email (resend)", () -> {
+            EmailResult result = emailProvider.sendEmailVerificationEmail(email, verifyLink);
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
+                    "type", "email_verification_resend", "provider", result.provider().name(),
+                    "success", result.success()));
+        });
+        return new ResendEmailVerificationResponse(false,
+                "We've sent a new verification email. Open the link on this device while signed in.");
+    }
+
     private String mintEmailVerificationToken(UUID userId, String origin) {
         Instant now = Instant.now();
         emailVerificationTokenRepository.markAllUnusedAsUsed(userId, now);
@@ -1641,6 +1755,9 @@ public class AuthService {
         reactivationTokenRepository.markAllUnusedAsUsed(user.getId(), now);
         refreshTokenService.revokeAllForUser(user.getId());
         int devicesRemoved = deviceTokenRepository.deleteByUserId(user.getId());
+        // FYN-17: the creator's authenticator, recovery codes and open code checks go too, or the
+        // owner would be asked for a code only the creator holds.
+        boolean twoStepRemoved = adminMfaService.removeForAccountHandover(user.getId());
 
         user.setPasswordHash(passwordEncoder.encode(randomUnguessablePassword()));
         user.setPasswordChangedAt(now);
@@ -1654,7 +1771,8 @@ public class AuthService {
         auditService.record(user.getId(), "ACCOUNT_HANDED_TO_PROVEN_EMAIL_OWNER", "User", user.getId(),
                 requestMetadata.addTo(new java.util.HashMap<>(Map.of(
                         "provider", provider.label, "sessionsRevoked", true, "passwordReplaced", true,
-                        "phoneRemoved", hadPhone, "pushDevicesRemoved", devicesRemoved))));
+                        "phoneRemoved", hadPhone, "pushDevicesRemoved", devicesRemoved,
+                        "twoStepRemoved", twoStepRemoved))));
     }
 
     /**
@@ -2039,9 +2157,8 @@ public class AuthService {
         return new EmailOtpRequestResponse("We've sent a code to your email.", code);
     }
 
-    /** OTP login, email channel, step 2 of 2. Reuses the exact same completion path login() does
-     *  once a factor has checked out: enforceAccountIsSignable, the SCOPE_ADMIN TOTP gate, then
-     *  issueSessionTokens -- so account-state handling (suspended/deactivated/admin-MFA) can never
+    /** OTP login, email channel, step 2 of 2. Ends in {@link #completeSignIn}, as every sign-in
+     *  does -- so the second step and account-state handling (suspended/deactivated) can never
      *  drift between the password and OTP entry points. */
     // noRollbackFor is load-bearing, exactly as on login(): this writes and then throws (attempt
     // counter, LOGIN_FAILED audit row, consuming the code, the reactivation token), and ApiException
@@ -2091,19 +2208,7 @@ public class AuthService {
         otp.setConsumedAt(Instant.now());
         emailLoginOtpRepository.save(otp);
 
-        enforceAccountIsSignable(user);
-
-        if (adminMfaService.isFeatureEnabled()
-                && User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())
-                && adminMfaService.isEnabled(user.getId())) {
-            String challengeToken = adminMfaService.issueChallenge(user.getId());
-            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.AUTH_MFA_REQUIRED,
-                    ErrorCode.AUTH_MFA_REQUIRED.defaultMessage(), Map.of("mfaChallengeToken", challengeToken));
-        }
-
-        auditService.record(user.getId(), "USER_LOGIN", "User", user.getId(),
-                requestMetadata.addTo(new java.util.HashMap<>(Map.of("method", "email_otp"))));
-        return issueSessionTokens(user);
+        return completeSignIn(user, SignIn.returning("email_otp", "USER_LOGIN", Map.of("method", "email_otp")));
     }
 
     /** Shared by loginWithEmailOtp and loginWithPhoneOtp (Task 3) -- same "LOGIN_FAILED" action
@@ -2144,26 +2249,13 @@ public class AuthService {
             throw new ApiException(ErrorCode.AUTH_OTP_CONTACT_NOT_VERIFIED);
         }
 
-        enforceAccountIsSignable(user);
-
-        // FYN-09: the phone proof signs in once. Spent here, after every refusal above, so a
-        // refused attempt can be retried with the same code; and before the admin second-factor
-        // challenge, which is as good as a sign-in for this purpose (the challenge carries the
-        // sign-in on from here). This method keeps its writes when it throws (noRollbackFor), so
-        // the spend stands on that path too.
-        phoneVerificationProvider.spend(proof);
-
-        if (adminMfaService.isFeatureEnabled()
-                && User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())
-                && adminMfaService.isEnabled(user.getId())) {
-            String challengeToken = adminMfaService.issueChallenge(user.getId());
-            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.AUTH_MFA_REQUIRED,
-                    ErrorCode.AUTH_MFA_REQUIRED.defaultMessage(), Map.of("mfaChallengeToken", challengeToken));
-        }
-
-        auditService.record(user.getId(), "USER_LOGIN", "User", user.getId(),
-                requestMetadata.addTo(new java.util.HashMap<>(Map.of("method", "phone_otp"))));
-        return issueSessionTokens(user);
+        // FYN-09: the phone proof signs in once. It is spent when the sign-in is accepted for good
+        // (SignIn.accepted): right before a two-step challenge, which carries the sign-in on from
+        // there, or once the account has passed the status gate. Never on a refusal, so a refused
+        // attempt can be retried with the same code. This method keeps its writes when it throws
+        // (noRollbackFor), so the spend stands on the challenge path too.
+        return completeSignIn(user, SignIn.returning("phone_otp", "USER_LOGIN", Map.of("method", "phone_otp"))
+                .whenAccepted(() -> phoneVerificationProvider.spend(proof)));
     }
 
     /**

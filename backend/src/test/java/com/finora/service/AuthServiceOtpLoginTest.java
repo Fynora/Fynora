@@ -42,6 +42,8 @@ class AuthServiceOtpLoginTest {
     private com.finora.config.RequestMetadata requestMetadata;
     private AccountRequestThrottle accountRequestThrottle;
     private AuthService authService;
+    private RefreshTokenService refreshTokenService;
+    private final AdminMfaService adminMfaService = mock(AdminMfaService.class);
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach
@@ -64,7 +66,7 @@ class AuthServiceOtpLoginTest {
             metadata.put("device", "Mac");
             return metadata;
         });
-        RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
+        refreshTokenService = mock(RefreshTokenService.class);
         when(refreshTokenService.issue(any()))
                 .thenReturn(new RefreshTokenService.IssuedToken("raw-refresh-token", Instant.now().plusSeconds(3600), UUID.randomUUID()));
         when(refreshTokenService.issue(any(), any()))
@@ -84,7 +86,7 @@ class AuthServiceOtpLoginTest {
                 mock(com.finora.service.ReferralService.class),
                 mock(com.finora.service.MerchantSeedService.class),
                 Runnable::run,
-                mock(AdminMfaService.class),
+                adminMfaService,
                 emailLoginOtpRepository,
                 mock(com.finora.service.SignupAttributionService.class),
                 accountRequestThrottle,
@@ -391,6 +393,125 @@ class AuthServiceOtpLoginTest {
                 .hasMessageContaining("Verify");
         verify(auditService).record(eq(userId), eq("LOGIN_FAILED"), eq("User"), eq(userId), any());
         verify(phoneVerificationProvider, never()).spend(any());
+    }
+
+    // --- FYN-17: the second step on the emailed-code and phone-code sign-ins ---
+
+    private void stubAWorkingEmailCode(User user) {
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", User.SCOPE_USER))
+                .thenReturn(Optional.of(user));
+        EmailLoginOtp otp = activeOtpFor("482913");
+        when(emailLoginOtpRepository.findLiveForVerification("jane@example.com", User.SCOPE_USER))
+                .thenReturn(Optional.of(otp));
+        when(passwordEncoder.matches("482913", otp.getCodeHash())).thenReturn(true);
+    }
+
+    private void assertNoSessionBegan() {
+        verify(refreshTokenService, never()).issue(any());
+        verify(refreshTokenService, never()).issue(any(), any());
+        verify(auditService, never()).record(any(), eq("USER_LOGIN"), any(), any(), any());
+    }
+
+    @Test
+    void loginWithEmailOtp_whenTwoStepIsOn_asksForTheCode_andBeginsNoSession() {
+        User user = verifiedUser();
+        stubAWorkingEmailCode(user);
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge");
+
+        assertThatThrownBy(() -> authService.loginWithEmailOtp(new EmailOtpLoginRequest("jane@example.com", "482913", null)))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(com.finora.exception.ErrorCode.AUTH_MFA_REQUIRED);
+                    assertThat(e.getDetails()).containsEntry("mfaChallengeToken", "raw-challenge");
+                    // What an app released before FYN-17 shows as it is.
+                    assertThat(e.getMessage()).isEqualTo(AuthService.CUSTOMER_SECOND_STEP_MESSAGE);
+                });
+        assertNoSessionBegan();
+    }
+
+    @Test
+    void loginWithEmailOtp_whenTwoStepIsOn_asksForTheCodeBeforeSayingTheAccountIsSuspended() {
+        User user = verifiedUser();
+        user.setStatus(User.STATUS_SUSPENDED);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        stubAWorkingEmailCode(user);
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge");
+
+        // One factor proves nothing about the account to say: not even the suspended screen's
+        // limited session.
+        assertThatThrownBy(() -> authService.loginWithEmailOtp(new EmailOtpLoginRequest("jane@example.com", "482913", null)))
+                .isInstanceOfSatisfying(ApiException.class, e ->
+                        assertThat(e.getCode()).isEqualTo(com.finora.exception.ErrorCode.AUTH_MFA_REQUIRED));
+        assertNoSessionBegan();
+        verify(auditService, never()).record(any(), eq("SUSPENDED_ACCOUNT_SIGN_IN"), any(), any(), any());
+    }
+
+    @Test
+    void loginWithEmailOtp_whenTheEmergencySwitchSkipsTheCode_signsInAndRecordsTheSkip() {
+        User user = verifiedUser();
+        stubAWorkingEmailCode(user);
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.SKIPPED_BY_SWITCH);
+
+        var response = authService.loginWithEmailOtp(new EmailOtpLoginRequest("jane@example.com", "482913", null));
+
+        assertThat(response.refreshToken()).isEqualTo("raw-refresh-token");
+        verify(adminMfaService).recordSecondStepSkipped(any(User.class), eq("email_otp"));
+        verify(adminMfaService, never()).issueChallenge(any());
+    }
+
+    @Test
+    void loginWithEmailOtp_whenTwoStepIsOff_recordsNoSkip() {
+        stubAWorkingEmailCode(verifiedUser());
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.NONE);
+
+        authService.loginWithEmailOtp(new EmailOtpLoginRequest("jane@example.com", "482913", null));
+
+        verify(adminMfaService, never()).recordSecondStepSkipped(any(), any());
+        verify(adminMfaService, never()).issueChallenge(any());
+    }
+
+    private User phoneUser() {
+        User user = verifiedUser();
+        user.setPhoneNumber("+919876500001");
+        user.setPhoneVerified(true);
+        when(userRepository.findByPhoneNumberAndAccountScope("+919876500001", User.SCOPE_USER))
+                .thenReturn(Optional.of(user));
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token"))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
+        return user;
+    }
+
+    @Test
+    void loginWithPhoneOtp_whenTwoStepIsOn_spendsTheProofThenAsksForTheCode() {
+        phoneUser();
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge");
+
+        assertThatThrownBy(() -> authService.loginWithPhoneOtp(
+                new com.finora.dto.AuthDtos.PhoneOtpLoginRequest("valid-firebase-token", null)))
+                .isInstanceOfSatisfying(ApiException.class, e ->
+                        assertThat(e.getCode()).isEqualTo(com.finora.exception.ErrorCode.AUTH_MFA_REQUIRED));
+        // FYN-09: the challenge carries the sign-in on, so the phone proof is spent before it.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(phoneVerificationProvider, adminMfaService);
+        order.verify(phoneVerificationProvider).spend(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
+        order.verify(adminMfaService).issueChallenge(userId);
+        assertNoSessionBegan();
+    }
+
+    @Test
+    void loginWithPhoneOtp_whenTheStatusGateRefuses_leavesTheProofUnspentForARetry() {
+        User user = phoneUser();
+        user.setStatus(User.STATUS_PENDING_DELETION);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.NONE);
+
+        assertThatThrownBy(() -> authService.loginWithPhoneOtp(
+                new com.finora.dto.AuthDtos.PhoneOtpLoginRequest("valid-firebase-token", null)))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("scheduled for deletion");
+        verify(phoneVerificationProvider, never()).spend(any());
+        assertNoSessionBegan();
     }
 
     private EmailLoginOtp activeOtpFor(String code) {

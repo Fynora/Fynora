@@ -231,6 +231,58 @@ class ResendEmailProviderTest {
     }
 
     @Test
+    void twoStepSkipped_saysTheCodeWasNotAsked_andThatTheSettingIsUnchanged() {
+        EmailMessage message = provider.buildTwoStepSkippedMessage("user@example.test",
+                Instant.parse("2026-12-10T07:30:00Z"), "Chrome on macOS", "203.0.113.4");
+
+        assertThat(message.subject()).isEqualTo("Your Fynora account was signed in to without your two-step code");
+        assertThat(message.html()).contains("10 Dec 2026, 07:30");
+        assertThat(message.html()).contains("Device: Chrome on macOS");
+        assertThat(message.html()).contains("IP address: 203.0.113.4");
+        assertThat(message.html()).contains("Your two-step setting is unchanged");
+        assertThat(message.html()).contains("change your password");
+    }
+
+    @Test
+    void twoStepSkipped_escapesTheDeviceAndIp_andLeavesOutMissingOnes() {
+        String escaped = provider.buildTwoStepSkippedMessage("user@example.test", Instant.now(),
+                "<script>alert(1)</script>", "1.2.3.4\"><img src=x>").html();
+        assertThat(escaped).doesNotContain("<script>alert(1)</script>").doesNotContain("<img src=x>")
+                .contains("&lt;script&gt;");
+
+        String missing = provider.buildTwoStepSkippedMessage("user@example.test", Instant.now(), null, " ").html();
+        assertThat(missing).doesNotContain("Device:").doesNotContain("IP address:").doesNotContain("shared networks");
+    }
+
+    @Test
+    void twoStepChanged_namesEachChange() {
+        Instant at = Instant.parse("2026-12-10T07:30:00Z");
+        EmailMessage on = provider.buildTwoStepChangedMessage("user@example.test",
+                EmailProvider.TwoStepChange.TURNED_ON, at, "Chrome on macOS", "203.0.113.4");
+        assertThat(on.subject()).isEqualTo("Two-step sign-in is now on for your Fynora account");
+        assertThat(on.html()).contains("turned on").contains("10 Dec 2026, 07:30")
+                .contains("every other device was signed out").contains("Device: Chrome on macOS");
+
+        EmailMessage off = provider.buildTwoStepChangedMessage("user@example.test",
+                EmailProvider.TwoStepChange.TURNED_OFF, at, null, null);
+        assertThat(off.subject()).isEqualTo("Two-step sign-in was turned off for your Fynora account");
+        assertThat(off.html()).contains("turned off").doesNotContain("Device:").contains("change your password");
+
+        EmailMessage codes = provider.buildTwoStepChangedMessage("user@example.test",
+                EmailProvider.TwoStepChange.NEW_RECOVERY_CODES, at, null, null);
+        assertThat(codes.subject()).isEqualTo("New two-step recovery codes for your Fynora account");
+        assertThat(codes.html()).contains("The old ones no longer work");
+    }
+
+    @Test
+    void twoStepChanged_escapesTheDeviceAndIp() {
+        String html = provider.buildTwoStepChangedMessage("user@example.test", EmailProvider.TwoStepChange.TURNED_OFF,
+                Instant.now(), "<script>alert(1)</script>", "1.2.3.4\"><img src=x>").html();
+        assertThat(html).doesNotContain("<script>alert(1)</script>").doesNotContain("<img src=x>")
+                .contains("&lt;script&gt;");
+    }
+
+    @Test
     void welcome_escapesTheName_soItShowsAsTyped_neverAsMarkup() {
         String html = provider.buildWelcomeMessage("user@example.test", "Asha <b>K</b> & Co").html();
 

@@ -26,8 +26,21 @@ public class AccountLifecycleDtos {
             String googleIdToken,
             String appleIdToken,
             @NotBlank String reason,
-            @Size(max = 500) String note
-    ) {}
+            @Size(max = 500) String note,
+            /* FYN-17: needed only when two-step sign-in is on. Never logged. */
+            String twoStepCode
+    ) {
+        public DeactivateRequest(String currentPassword, String googleIdToken, String appleIdToken,
+                                 String reason, String note) {
+            this(currentPassword, googleIdToken, appleIdToken, reason, note, null);
+        }
+
+        /** Credentials and the code are left out, so a stray log line cannot carry them. */
+        @Override
+        public String toString() {
+            return "DeactivateRequest[credentials=<redacted>]";
+        }
+    }
 
     public record DeactivateResponse(String message) {}
 
@@ -52,5 +65,16 @@ public class AccountLifecycleDtos {
      *  table in it is already individually readable through existing endpoints with just a JWT.
      *  See DataExportService's own doc comment. Exactly one of the three fields is required, same
      *  as DeactivateRequest above. */
-    public record ExportDataRequest(String currentPassword, String googleIdToken, String appleIdToken) {}
+    /** {@code twoStepCode}: needed only when two-step sign-in is on (FYN-17). Never logged. */
+    public record ExportDataRequest(String currentPassword, String googleIdToken, String appleIdToken, String twoStepCode) {
+        public ExportDataRequest(String currentPassword, String googleIdToken, String appleIdToken) {
+            this(currentPassword, googleIdToken, appleIdToken, null);
+        }
+
+        /** Credentials and the code are left out, so a stray log line cannot carry them. */
+        @Override
+        public String toString() {
+            return "ExportDataRequest[credentials=<redacted>]";
+        }
+    }
 }

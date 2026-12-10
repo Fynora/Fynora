@@ -25,7 +25,7 @@ class AccountRequestThrottleTest {
     }
 
     private AccountRequestThrottle throttle() {
-        return new AccountRequestThrottle(redisDown(), 3, 900, 5, 600, 5, 900);
+        return new AccountRequestThrottle(redisDown(), 3, 900, 5, 600, 5, 900, 3, 3600);
     }
 
     @Test

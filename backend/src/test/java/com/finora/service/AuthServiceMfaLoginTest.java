@@ -43,6 +43,7 @@ class AuthServiceMfaLoginTest {
     private AuditService auditService;
     private com.finora.config.RequestMetadata requestMetadata;
     private AdminMfaService adminMfaService;
+    private final JwtService jwtService = mock(JwtService.class);
     private AuthService authService;
     private final UUID userId = UUID.randomUUID();
 
@@ -66,12 +67,17 @@ class AuthServiceMfaLoginTest {
         // and behavior exactly as it worked before that flag existed. See the "feature flag"
         // section for flag-off behavior, which overrides this to false per test.
         when(adminMfaService.isFeatureEnabled()).thenReturn(true);
+        // FYN-17: the rule for who needs the code lives in AdminMfaService.secondStepFor (tested in
+        // AdminMfaServiceTest); this file is about what sign-in does with its answer. A mock's null
+        // would read as "no second step" by accident, so the default is said out loud.
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.NONE);
+        when(jwtService.generateToken(any(), any(), any(), any())).thenReturn("test-access-token");
 
         authService = new AuthService(
                 userRepository, mock(CategoryRepository.class), mock(PasswordResetTokenRepository.class),
                 mock(com.finora.repository.AccountReactivationTokenRepository.class),
                 mock(com.finora.repository.EmailVerificationTokenRepository.class),
-                mock(PasswordEncoder.class), mock(JwtService.class), authenticationManager,
+                mock(PasswordEncoder.class), jwtService, authenticationManager,
                 auditService, refreshTokenService, mock(EmailProvider.class),
                 new EmailProperties(), mock(PhoneVerificationProvider.class), platformSettingsService,
                 mock(PasswordHistoryService.class), new IdentityLookup(userRepository),
@@ -108,13 +114,15 @@ class AuthServiceMfaLoginTest {
         User admin = adminUser();
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("admin@example.com", "ADMIN")).thenReturn(Optional.of(admin));
         lenient().when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
-        when(adminMfaService.isEnabled(userId)).thenReturn(true);
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
         when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge-token");
 
         assertThatThrownBy(() -> authService.login(new LoginRequest("admin@example.com", "the-right-password", "ADMIN")))
                 .isInstanceOfSatisfying(ApiException.class, e -> {
                     assertThat(e.getCode()).isEqualTo(ErrorCode.AUTH_MFA_REQUIRED);
                     assertThat(e.getDetails()).containsEntry("mfaChallengeToken", "raw-challenge-token");
+                    // The admin portal's message, unchanged.
+                    assertThat(e.getMessage()).isEqualTo(ErrorCode.AUTH_MFA_REQUIRED.defaultMessage());
                 });
 
         // No session actually began -- this is only the first factor.
@@ -128,7 +136,7 @@ class AuthServiceMfaLoginTest {
         User admin = adminUser();
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("admin@example.com", "ADMIN")).thenReturn(Optional.of(admin));
         lenient().when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
-        when(adminMfaService.isEnabled(userId)).thenReturn(false);
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.NONE);
 
         AuthResponse response = authService.login(new LoginRequest("admin@example.com", "the-right-password", "ADMIN"));
 
@@ -138,18 +146,92 @@ class AuthServiceMfaLoginTest {
     }
 
     @Test
-    void login_forAConsumerAccount_neverChecksMfaAtAll_evenIfSomehowEnabled() {
+    void login_forACustomerWithTwoStepOn_isAskedForTheCode_withTheUpdateTheAppMessage() {
         User consumer = consumerUser();
         when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(consumer));
         lenient().when(userRepository.findById(consumer.getId())).thenReturn(Optional.of(consumer));
-        // Deliberately stubbed true, to prove login() doesn't even ask for a SCOPE_USER account --
-        // the check is gated on accountScope before it ever calls isEnabled().
-        when(adminMfaService.isEnabled(userId)).thenReturn(true);
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge-token");
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("jane@example.com", "the-right-password", "USER")))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.AUTH_MFA_REQUIRED);
+                    assertThat(e.getDetails()).containsEntry("mfaChallengeToken", "raw-challenge-token");
+                    // Apps released before FYN-17 show an unknown refusal's message as it is.
+                    assertThat(e.getMessage()).isEqualTo(AuthService.CUSTOMER_SECOND_STEP_MESSAGE);
+                });
+        verify(refreshTokenService, never()).issue(any());
+        verify(refreshTokenService, never()).issue(any(), any());
+        verify(auditService, never()).record(any(), eq("USER_LOGIN"), any(), any(), any());
+    }
+
+    /** The password was right, so the wrong-password count is cleared before the challenge, and
+     *  the attempt is not also taken back (that would push the count below zero). */
+    @Test
+    void login_withTwoStepOn_clearsTheWrongPasswordCountBeforeTheChallenge() {
+        User consumer = consumerUser();
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(consumer));
+        lenient().when(userRepository.findById(consumer.getId())).thenReturn(Optional.of(consumer));
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge-token");
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("jane@example.com", "the-right-password", "USER")))
+                .isInstanceOf(ApiException.class);
+
+        org.mockito.InOrder order = inOrder(userRepository, adminMfaService);
+        order.verify(userRepository).clearWrongPasswordLock(userId);
+        order.verify(adminMfaService).issueChallenge(userId);
+        verify(userRepository, never()).undoWrongPasswordAttempt(any());
+        verify(userRepository, never()).undoWrongPasswordAttemptAndItsLock(any(), any());
+    }
+
+    /** A suspended account with two-step on is asked for the code first: the password alone does
+     *  not earn the suspended screen's session, or the news that the account is suspended. */
+    @Test
+    void login_forASuspendedCustomerWithTwoStepOn_asksForTheCodeBeforeAnyStatusAnswer() {
+        User consumer = consumerUser();
+        consumer.setStatus(User.STATUS_SUSPENDED);
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(consumer));
+        lenient().when(userRepository.findById(consumer.getId())).thenReturn(Optional.of(consumer));
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.REQUIRED);
+        when(adminMfaService.issueChallenge(userId)).thenReturn("raw-challenge-token");
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("jane@example.com", "the-right-password", "USER")))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(ErrorCode.AUTH_MFA_REQUIRED));
+        verify(refreshTokenService, never()).issue(any());
+        verify(auditService, never()).record(any(), eq("SUSPENDED_ACCOUNT_SIGN_IN"), any(), any(), any());
+    }
+
+    /** With two-step off a suspended account's refusal takes this attempt's count back and leaves
+     *  the rest: unchanged from before FYN-17. */
+    @Test
+    void login_forASuspendedAdminWithTwoStepOff_isRefused_andKeepsItsWrongPasswordCount() {
+        User admin = adminUser();
+        admin.setStatus(User.STATUS_SUSPENDED);
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("admin@example.com", "ADMIN")).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("admin@example.com", "the-right-password", "ADMIN")))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(ErrorCode.AUTH_ACCOUNT_SUSPENDED));
+        verify(userRepository, never()).clearWrongPasswordLock(any());
+        verify(refreshTokenService, never()).issue(any());
+        verify(refreshTokenService, never()).issue(any(), any());
+    }
+
+    @Test
+    void login_whenTheEmergencySwitchSkipsTheCode_signsInAndRecordsTheSkip() {
+        User consumer = consumerUser();
+        when(userRepository.findByEmailIgnoreCaseAndAccountScope("jane@example.com", "USER")).thenReturn(Optional.of(consumer));
+        lenient().when(userRepository.findById(consumer.getId())).thenReturn(Optional.of(consumer));
+        when(adminMfaService.secondStepFor(any())).thenReturn(AdminMfaService.SecondStep.SKIPPED_BY_SWITCH);
 
         AuthResponse response = authService.login(new LoginRequest("jane@example.com", "the-right-password", "USER"));
 
         assertThat(response.refreshToken()).isEqualTo("test-refresh-token");
-        verify(adminMfaService, never()).isEnabled(any());
+        verify(adminMfaService).recordSecondStepSkipped(any(User.class), eq("password"));
+        verify(adminMfaService, never()).issueChallenge(any());
     }
 
     @Test
@@ -193,6 +275,21 @@ class AuthServiceMfaLoginTest {
     }
 
     @Test
+    void completeMfaLogin_forASuspendedCustomer_givesTheSuspendedScreensSessionOnlyAfterTheCode() {
+        User consumer = consumerUser();
+        consumer.setStatus(User.STATUS_SUSPENDED);
+        when(adminMfaService.verifyChallenge("raw-challenge-token", "123456")).thenReturn(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(consumer));
+
+        assertThatThrownBy(() -> authService.completeMfaLogin("raw-challenge-token", "123456"))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.AUTH_ACCOUNT_SUSPENDED);
+                    assertThat(e.getDetails()).containsEntry("suspendedAccessToken", "test-access-token");
+                });
+        verify(auditService, never()).record(any(), eq("USER_LOGIN"), any(), any(), any());
+    }
+
+    @Test
     void completeMfaLogin_propagatesAdminMfaServicesRejection_withoutIssuingAnyTokens() {
         when(adminMfaService.verifyChallenge("raw-challenge-token", "000000"))
                 .thenThrow(new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE));
@@ -206,41 +303,35 @@ class AuthServiceMfaLoginTest {
 
     // --- feature flag (app.admin-mfa.enabled) ---
     //
-    // Sid's decision: keep this off until the admin portal has an MFA UI. login() must not get
-    // stuck requiring an MFA step that has no UI -- even for an admin whose credential row
-    // somehow exists (enrolled before this flag existed, or written directly to the database) --
-    // so with the flag off, login() must skip the gate entirely rather than ask AdminMfaService
-    // whether that account has MFA enabled.
+    // Whether an admin is asked for the code with the flag off is AdminMfaService.secondStepFor's
+    // rule (AdminMfaServiceTest). What is left here: a challenge an admin got before the flag was
+    // turned off is refused, and customers' two-step does not depend on the admin flag at all.
 
     @Test
-    void login_forAnAdminWithMfaEnabled_butFeatureFlagOff_signsInNormally_neverConsultingMfaState() {
-        User admin = adminUser();
-        when(userRepository.findByEmailIgnoreCaseAndAccountScope("admin@example.com", "ADMIN")).thenReturn(Optional.of(admin));
-        lenient().when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+    void completeMfaLogin_forAnAdminsChallenge_whenTheAdminFlagIsOff_isRefusedAsNotAvailable() {
         when(adminMfaService.isFeatureEnabled()).thenReturn(false);
-        // Deliberately stubbed true, to prove login() doesn't even ask -- the flag check short-
-        // circuits isEnabled() the same way SCOPE_ADMIN itself does for a consumer account.
-        when(adminMfaService.isEnabled(userId)).thenReturn(true);
-
-        AuthResponse response = authService.login(new LoginRequest("admin@example.com", "the-right-password", "ADMIN"));
-
-        assertThat(response.refreshToken()).isEqualTo("test-refresh-token");
-        verify(adminMfaService, never()).isEnabled(any());
-        verify(adminMfaService, never()).issueChallenge(any());
-        verify(auditService).record(eq(userId), eq("USER_LOGIN"), eq("User"), eq(userId), any());
-    }
-
-    @Test
-    void completeMfaLogin_whenFeatureFlagOff_throwsNotAvailable_withoutConsultingAnyChallenge() {
-        when(adminMfaService.isFeatureEnabled()).thenReturn(false);
+        when(adminMfaService.verifyChallenge("raw-challenge-token", "123456")).thenReturn(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(adminUser()));
 
         assertThatThrownBy(() -> authService.completeMfaLogin("raw-challenge-token", "123456"))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getCode()).isEqualTo(ErrorCode.AUTH_MFA_NOT_AVAILABLE));
 
-        verify(adminMfaService, never()).verifyChallenge(any(), any());
         verify(refreshTokenService, never()).issue(any());
         verify(refreshTokenService, never()).issue(any(), any());
         verify(auditService, never()).record(any(), eq("USER_LOGIN"), any(), any(), any());
+    }
+
+    @Test
+    void completeMfaLogin_forACustomersChallenge_doesNotDependOnTheAdminFlag() {
+        when(adminMfaService.isFeatureEnabled()).thenReturn(false);
+        when(adminMfaService.verifyChallenge("raw-challenge-token", "123456")).thenReturn(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(consumerUser()));
+
+        AuthResponse response = authService.completeMfaLogin("raw-challenge-token", "123456");
+
+        assertThat(response.refreshToken()).isEqualTo("test-refresh-token");
+        verify(auditService).record(eq(userId), eq("USER_LOGIN"), eq("User"), eq(userId),
+                argThat(metadata -> Boolean.TRUE.equals(metadata.get("mfa"))));
     }
 }

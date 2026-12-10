@@ -68,6 +68,22 @@ public class GoogleReauthVerifier {
      *         an account that never had a password to check in the first place.
      */
     public boolean verify(User user, String currentPassword, String googleIdToken, String appleIdToken) {
+        return verify(user, currentPassword, googleIdToken, appleIdToken, null);
+    }
+
+    /**
+     * FYN-17 step-up. The same check, except that a Google or Apple token must also have been
+     * issued within {@code maxAge}: a token minted an hour ago and kept by a stolen session proves
+     * nothing about who is here now. A token without an issue time is refused. A password is fresh
+     * by being typed.
+     */
+    public boolean verifyFresh(User user, String currentPassword, String googleIdToken, String appleIdToken,
+                               java.time.Duration maxAge) {
+        return verify(user, currentPassword, googleIdToken, appleIdToken, maxAge);
+    }
+
+    private boolean verify(User user, String currentPassword, String googleIdToken, String appleIdToken,
+                           java.time.Duration maxAge) {
         if (user.isGoogleAccount()) {
             if (googleIdToken == null || googleIdToken.isBlank()) {
                 return false;
@@ -82,7 +98,8 @@ public class GoogleReauthVerifier {
                 log.warn("Google re-auth token verification failed for user {}", user.getId());
                 return false;
             }
-            return identity.email().trim().equalsIgnoreCase(user.getEmail());
+            return identity.email().trim().equalsIgnoreCase(user.getEmail())
+                    && issuedRecently(identity.issuedAt(), maxAge, user, "Google");
         }
         if (user.isAppleAccount()) {
             if (appleIdToken == null || appleIdToken.isBlank()) {
@@ -98,7 +115,8 @@ public class GoogleReauthVerifier {
                 log.warn("Apple re-auth token verification failed for user {}", user.getId());
                 return false;
             }
-            return identity.email().trim().equalsIgnoreCase(user.getEmail());
+            return identity.email().trim().equalsIgnoreCase(user.getEmail())
+                    && issuedRecently(identity.issuedAt(), maxAge, user, "Apple");
         }
         // Blank, not just null: currentPassword is no longer @NotBlank at the DTO layer (it's
         // conditionally required, depending on this same signInMethod check), so a blank string
@@ -108,5 +126,20 @@ public class GoogleReauthVerifier {
         // to be empty.
         return currentPassword != null && !currentPassword.isBlank()
                 && passwordEncoder.matches(currentPassword, user.getPasswordHash());
+    }
+
+    /** True when no age limit applies, or the token was issued within it. A little clock skew
+     *  between the provider and this server is allowed for an issue time slightly in the future. */
+    private static boolean issuedRecently(java.time.Instant issuedAt, java.time.Duration maxAge, User user,
+                                          String provider) {
+        if (maxAge == null) return true;
+        java.time.Instant now = java.time.Instant.now();
+        boolean fresh = issuedAt != null
+                && !issuedAt.isBefore(now.minus(maxAge))
+                && !issuedAt.isAfter(now.plusSeconds(300));
+        if (!fresh) {
+            log.info("{} re-auth token for user {} refused as not recently issued", provider, user.getId());
+        }
+        return fresh;
     }
 }

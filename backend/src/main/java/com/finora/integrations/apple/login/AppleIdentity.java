@@ -18,5 +18,12 @@ package com.finora.integrations.apple.login;
  * @param sub   Apple's stable, per-user-per-app identifier — not used for account matching today
  *              (email is, same as Google), kept here since it is the one piece of this token that
  *              never changes even if the user's email address does
+ * @param issuedAt the token's {@code iat}, so a security action can ask for a recently issued
+ *              token (FYN-17 step-up); null when built without one
  */
-public record AppleIdentity(String email, String sub) {}
+public record AppleIdentity(String email, String sub, java.time.Instant issuedAt) {
+
+    public AppleIdentity(String email, String sub) {
+        this(email, sub, null);
+    }
+}

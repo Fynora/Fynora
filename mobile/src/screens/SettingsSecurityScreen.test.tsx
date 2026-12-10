@@ -5,7 +5,7 @@ import { userApi } from '../api/endpoints';
 import { ThemeProvider } from '../theme';
 import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 
-jest.mock('../api/endpoints', () => ({ userApi: { get: jest.fn() } }));
+jest.mock('../api/endpoints', () => ({ userApi: { get: jest.fn(), resendEmailVerification: jest.fn() } }));
 jest.mock('./settings/AppLockSection', () => ({ AppLockSection: () => null }));
 jest.mock('./settings/DeviceSessionsSection', () => ({ DeviceSessionsSection: () => null }));
 // ChangeEmailSheet (rendered by this screen) now imports useAuth for its "Log in instead" nudge
@@ -81,4 +81,71 @@ test('a failed refetch keeps showing the security settings already loaded', asyn
   expect(queryClient.getQueryState(['user-settings'])?.status).toBe('error');
   expect(screen.getByText(MASKED_PHONE)).toBeTruthy();
   expect(screen.queryByText(/Couldn.t load your settings/)).toBeNull();
+});
+
+// FYN-17: the sign-up email was the only verification link; Security can send a new one.
+describe('email verification', () => {
+  const base = {
+    email: 'a@example.com', fullName: 'Amy', phoneNumber: PHONE, phoneVerified: true,
+    passwordChangedAt: null, signInMethod: 'PASSWORD', lowBalanceThreshold: 2000, theme: 'system',
+    timezone: 'Asia/Kolkata', createdAt: '2026-01-01T00:00:00Z',
+  };
+  beforeEach(() => {
+    jest.mocked(userApi.get).mockReset();
+    jest.mocked(userApi.resendEmailVerification).mockReset();
+  });
+
+  it('offers to send the verification email when the email is not verified', async () => {
+    jest.mocked(userApi.get).mockResolvedValue({ ...base, emailVerified: false } as never);
+    jest.mocked(userApi.resendEmailVerification).mockResolvedValue({
+      alreadyVerified: false, message: 'We have sent a new verification email.',
+    });
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Send verification email' }));
+    expect(await screen.findByText('We have sent a new verification email.')).toBeTruthy();
+    expect(userApi.resendEmailVerification).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Send again' })).toBeTruthy();
+  });
+
+  it('offers nothing when the email is verified', async () => {
+    jest.mocked(userApi.get).mockResolvedValue({ ...base, emailVerified: true } as never);
+    renderScreen();
+    await screen.findByText(MASKED_PHONE);
+    expect(screen.queryByRole('button', { name: 'Send verification email' })).toBeNull();
+    expect(screen.queryByText('Not verified')).toBeNull();
+  });
+
+  it('offers nothing when an older backend does not say whether the email is verified', async () => {
+    jest.mocked(userApi.get).mockResolvedValue(base as never);
+    renderScreen();
+    await screen.findByText(MASKED_PHONE);
+    expect(screen.queryByRole('button', { name: 'Send verification email' })).toBeNull();
+  });
+
+  it('shows the server message when the hourly limit is reached', async () => {
+    jest.mocked(userApi.get).mockResolvedValue({ ...base, emailVerified: false } as never);
+    const limited = Object.assign(new Error('429'), {
+      isAxiosError: true,
+      response: { status: 429, data: { errorCode: 'AUTH_023', message: 'We have sent several verification emails already.' } },
+    });
+    jest.mocked(userApi.resendEmailVerification).mockRejectedValue(limited);
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Send verification email' }));
+    expect(await screen.findByText('We have sent several verification emails already.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send verification email' })).toBeTruthy();
+  });
+
+  it('reloads the account when the server says the email is already verified', async () => {
+    jest.mocked(userApi.get)
+      .mockResolvedValueOnce({ ...base, emailVerified: false } as never)
+      .mockResolvedValue({ ...base, emailVerified: true } as never);
+    jest.mocked(userApi.resendEmailVerification).mockResolvedValue({
+      alreadyVerified: true, message: 'Your email is already verified.',
+    });
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Send verification email' }));
+    expect(await screen.findByText('Your email is already verified.')).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(screen.queryByRole('button', { name: 'Send verification email' })).toBeNull();
+  });
 });

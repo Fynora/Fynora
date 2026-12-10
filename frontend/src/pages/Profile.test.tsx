@@ -10,7 +10,7 @@ import type { UserSettings } from '../api/endpoints';
 // read-only security summary. Settings.test.tsx covers the settings-behavior half (preferences,
 // the real Change Password action, Active Sessions, AI, Data) -- not duplicated here.
 vi.mock('../api/endpoints', () => ({
-  userApi: { get: vi.fn(), update: vi.fn() },
+  userApi: { get: vi.fn(), update: vi.fn(), resendEmailVerification: vi.fn() },
 }));
 
 function userSettings(overrides: Partial<UserSettings> = {}): UserSettings {
@@ -42,6 +42,7 @@ describe('Profile', () => {
   beforeEach(() => {
     vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings());
     vi.mocked(userApi.update).mockReset().mockResolvedValue(userSettings());
+    vi.mocked(userApi.resendEmailVerification).mockReset();
   });
 
   it('renders the real identity facts once loaded, showing the phone number in full in Personal Information', async () => {
@@ -105,5 +106,65 @@ describe('Profile', () => {
     await screen.findByDisplayValue('Amy Santiago');
     expect(screen.queryByText(/^free$/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/plan/i)).not.toBeInTheDocument();
+  });
+
+  // FYN-17: the sign-up email was the only verification link; Profile can send a new one.
+  describe('email verification', () => {
+    const sendButton = () => screen.queryByRole('button', { name: /send verification email|send again/i });
+
+    it('offers to send the verification email when the email is not verified', async () => {
+      vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings({ emailVerified: false }));
+      vi.mocked(userApi.resendEmailVerification).mockResolvedValue({
+        alreadyVerified: false, message: 'We have sent a new verification email.',
+      });
+      const user = userEvent.setup();
+      renderProfile();
+
+      expect(await screen.findByText(/not verified\. verify it/i)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /send verification email/i }));
+
+      expect(userApi.resendEmailVerification).toHaveBeenCalledTimes(1);
+      expect(await screen.findByRole('status')).toHaveTextContent('We have sent a new verification email.');
+      expect(screen.getByRole('button', { name: /send again/i })).toBeEnabled();
+    });
+
+    it('offers nothing when the email is verified', async () => {
+      vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings({ emailVerified: true }));
+      renderProfile();
+      await screen.findByDisplayValue('amy@example.com');
+      expect(sendButton()).not.toBeInTheDocument();
+    });
+
+    it('offers nothing when an older backend does not say whether the email is verified', async () => {
+      renderProfile();
+      await screen.findByDisplayValue('amy@example.com');
+      expect(sendButton()).not.toBeInTheDocument();
+    });
+
+    it('shows the server message when the hourly limit is reached', async () => {
+      vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings({ emailVerified: false }));
+      vi.mocked(userApi.resendEmailVerification).mockRejectedValue({
+        response: { status: 429, data: { errorCode: 'AUTH_023', message: 'We have sent several verification emails already.' } },
+      });
+      const user = userEvent.setup();
+      renderProfile();
+      await user.click(await screen.findByRole('button', { name: /send verification email/i }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('We have sent several verification emails already.');
+      expect(screen.getByRole('button', { name: /send verification email/i })).toBeEnabled();
+    });
+
+    it('hides the offer when the server says the email is already verified', async () => {
+      vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings({ emailVerified: false }));
+      vi.mocked(userApi.resendEmailVerification).mockResolvedValue({
+        alreadyVerified: true, message: 'Your email is already verified.',
+      });
+      const user = userEvent.setup();
+      renderProfile();
+      await user.click(await screen.findByRole('button', { name: /send verification email/i }));
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Your email is already verified.');
+      expect(sendButton()).not.toBeInTheDocument();
+    });
   });
 });

@@ -35,6 +35,8 @@ import static org.mockito.Mockito.*;
  */
 class PasswordChangeServiceTest {
 
+    private final AdminMfaService twoStep = org.mockito.Mockito.mock(AdminMfaService.class);
+
     private UserRepository userRepository;
     private PasswordChangeSessionRepository sessionRepository;
     private PasswordEncoder passwordEncoder;
@@ -83,7 +85,7 @@ class PasswordChangeServiceTest {
         service = new PasswordChangeService(userRepository, sessionRepository, passwordEncoder,
                 new GoogleReauthVerifier(passwordEncoder, googleIdTokenVerifierService, appleIdTokenVerifierService),
                 phoneVerificationProvider, refreshTokenService, auditService, emailProvider,
-                mock(PasswordHistoryService.class));
+                mock(PasswordHistoryService.class), twoStep);
     }
 
     private User existingUser() {
@@ -804,6 +806,32 @@ class PasswordChangeServiceTest {
                 .hasMessageContaining("scheduled for deletion");
 
         verify(passwordEncoder, never()).matches(any(), any());
+        verify(sessionRepository, never()).save(any());
+    }
+
+    // --- FYN-17: two-step for an account change; this start step also begins account deletion ---
+
+    @Test
+    void start_withAWrongPassword_neverReachesTheTwoStepCheck() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        when(passwordEncoder.matches("WrongPassword", "hashed-old-password")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.start(userId, new StartRequest("WrongPassword", null, null, "123456")))
+                .isInstanceOf(ApiException.class);
+        org.mockito.Mockito.verifyNoInteractions(twoStep);
+    }
+
+    @Test
+    void start_passesTheCodeToTheTwoStepCheck_andStopsWhenItRefuses() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        when(passwordEncoder.matches("OldPass123!", "hashed-old-password")).thenReturn(true);
+        org.mockito.Mockito.doThrow(new ApiException(com.finora.exception.ErrorCode.AUTH_MFA_CODE_NEEDED))
+                .when(twoStep).requireTwoStepForAccountChange(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service.start(userId, new StartRequest("OldPass123!", null, null, "654321")))
+                .isInstanceOf(ApiException.class);
+        verify(twoStep).requireTwoStepForAccountChange(eq(userId),
+                eq(new AdminMfaService.StepUp("OldPass123!", null, null)), eq("654321"), eq("password_change"));
         verify(sessionRepository, never()).save(any());
     }
 }

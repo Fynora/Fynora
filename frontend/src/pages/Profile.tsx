@@ -21,6 +21,11 @@ export default function Profile() {
   const [savedFullName, setSavedFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [phoneVerified, setPhoneVerified] = useState(false);
+  // undefined = the backend did not say (an older one): offer nothing. See UserSettings.emailVerified.
+  const [emailVerified, setEmailVerified] = useState<boolean | undefined>(undefined);
+  const [resending, setResending] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
+  const [resendNote, setResendNote] = useState<{ text: string; isError: boolean } | null>(null);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [passwordChangedAt, setPasswordChangedAt] = useState<string | null>(null);
   const [signInMethod, setSignInMethod] = useState<SignInMethod>('PASSWORD');
@@ -45,6 +50,7 @@ export default function Profile() {
       // renders correctly below ("No phone number on file"), no separate null case needed.
       setPhoneNumber(u.phoneNumber ?? '');
       setPhoneVerified(u.phoneVerified);
+      setEmailVerified(u.emailVerified);
       setCreatedAt(u.createdAt);
       setPasswordChangedAt(u.passwordChangedAt);
       setSignInMethod(u.signInMethod);
@@ -68,6 +74,26 @@ export default function Profile() {
       setError(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  // FYN-17. The sign-up email was the only verification link; this sends a new one. The backend
+  // caps it per account and answers with the message to show.
+  async function resendVerification() {
+    setResending(true);
+    setResendNote(null);
+    try {
+      const result = await userApi.resendEmailVerification();
+      if (result.alreadyVerified) setEmailVerified(true);
+      else setResendSent(true);
+      setResendNote({ text: result.message, isError: false });
+    } catch (e: any) {
+      setResendNote({
+        text: e.response?.data?.message ?? 'Could not send the email. Please try again.',
+        isError: true,
+      });
+    } finally {
+      setResending(false);
     }
   }
 
@@ -125,6 +151,27 @@ export default function Profile() {
                 Change
               </button>
             </div>
+            {emailVerified === false && (
+              <div className="mt-2 text-xs">
+                <p className="text-muted">
+                  Not verified. Verify it to get security alerts and to turn on two-step sign-in.
+                </p>
+                <button
+                  type="button"
+                  onClick={resendVerification}
+                  disabled={resending}
+                  className="mt-1.5 font-medium text-primary hover:underline disabled:opacity-50"
+                >
+                  {resending ? 'Sending…' : resendSent ? 'Send again' : 'Send verification email'}
+                </button>
+              </div>
+            )}
+            {resendNote && (
+              <p role={resendNote.isError ? 'alert' : 'status'}
+                 className={`mt-1.5 text-xs ${resendNote.isError ? 'text-danger' : 'text-muted'}`}>
+                {resendNote.text}
+              </p>
+            )}
           </div>
           <div>
             <label htmlFor="profile-phone" className="block text-xs uppercase text-muted mb-1">Phone number</label>

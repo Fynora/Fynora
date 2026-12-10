@@ -692,6 +692,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/email-verification/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/email-change/verify": {
         parameters: {
             query?: never;
@@ -1508,6 +1524,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mfa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mfa/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enroll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mfa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disable_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mfa/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirm_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invite-prompt/events": {
         parameters: {
             query?: never;
@@ -1869,7 +1949,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["confirm_1"];
+        post: operations["confirm_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3709,7 +3789,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["enroll"];
+        post: operations["enroll_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3725,7 +3805,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["disable_1"];
+        post: operations["disable_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3741,7 +3821,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["confirm_2"];
+        post: operations["confirm_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4852,6 +4932,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mfa/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["status_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invite-prompt": {
         parameters: {
             query?: never;
@@ -4875,7 +4971,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["status_2"];
+        get: operations["status_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6923,7 +7019,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["status_3"];
+        get: operations["status_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7131,7 +7227,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["status_4"];
+        get: operations["status_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7441,6 +7537,7 @@ export interface components {
             termsAcceptanceRequired?: boolean;
             currentTermsVersion?: string;
             aiProcessingConsent?: boolean;
+            emailVerified?: boolean;
         };
         TransactionUpdateRequest: {
             /** Format: date */
@@ -8500,6 +8597,7 @@ export interface components {
             currentPassword?: string;
             googleIdToken?: string;
             appleIdToken?: string;
+            twoStepCode?: string;
         };
         ApiResponsePhoneChangeStartResponse: {
             success?: boolean;
@@ -8559,6 +8657,7 @@ export interface components {
             currentPassword?: string;
             googleIdToken?: string;
             appleIdToken?: string;
+            twoStepCode?: string;
         };
         ApiResponsePasswordChangeStartResponse: {
             success?: boolean;
@@ -8599,6 +8698,22 @@ export interface components {
             message?: string;
             otherDevicesSignedOut?: boolean;
         };
+        ApiResponseResendEmailVerificationResponse: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ResendEmailVerificationResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ResendEmailVerificationResponse: {
+            alreadyVerified?: boolean;
+            message?: string;
+        };
         VerifyRequest: {
             sessionId: string;
             token: string;
@@ -8624,6 +8739,7 @@ export interface components {
             appleIdToken?: string;
             /** Format: email */
             newEmail: string;
+            twoStepCode?: string;
         };
         ApiResponseEmailChangeStartResponse: {
             success?: boolean;
@@ -8664,6 +8780,7 @@ export interface components {
             currentPassword?: string;
             googleIdToken?: string;
             appleIdToken?: string;
+            twoStepCode?: string;
         };
         StreamingResponseBody: unknown;
         ConsentRequest: {
@@ -8696,6 +8813,7 @@ export interface components {
             appleIdToken?: string;
             reason: string;
             note?: string;
+            twoStepCode?: string;
         };
         ApiResponseDeactivateResponse: {
             success?: boolean;
@@ -9573,6 +9691,58 @@ export interface components {
             events?: components["schemas"]["Event"][];
             /** Format: int32 */
             searches?: number;
+        };
+        CustomerMfaRecoveryCodesRequest: {
+            currentPassword?: string;
+            googleIdToken?: string;
+            appleIdToken?: string;
+            code: string;
+        };
+        AdminMfaConfirmResponse: {
+            recoveryCodes?: string[];
+        };
+        ApiResponseAdminMfaConfirmResponse: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["AdminMfaConfirmResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        CustomerMfaEnrollRequest: {
+            currentPassword?: string;
+            googleIdToken?: string;
+            appleIdToken?: string;
+            firebaseIdToken?: string;
+        };
+        ApiResponseEnrollResponse: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["EnrollResponse"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        EnrollResponse: {
+            secret?: string;
+            provisioningUri?: string;
+        };
+        CustomerMfaDisableRequest: {
+            currentPassword?: string;
+            googleIdToken?: string;
+            appleIdToken?: string;
+            code: string;
+        };
+        CustomerMfaConfirmRequest: {
+            code: string;
         };
         InvitePromptEventRequest: {
             /** @enum {string} */
@@ -11347,22 +11517,6 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        ApiResponseEnrollResponse: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["EnrollResponse"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
-        };
-        EnrollResponse: {
-            secret?: string;
-            provisioningUri?: string;
-        };
         DisableRequest: {
             currentPassword?: string;
             googleIdToken?: string;
@@ -11371,21 +11525,6 @@ export interface components {
         };
         AdminMfaConfirmRequest: {
             code: string;
-        };
-        AdminMfaConfirmResponse: {
-            recoveryCodes?: string[];
-        };
-        ApiResponseAdminMfaConfirmResponse: {
-            success?: boolean;
-            message?: string;
-            data?: components["schemas"]["AdminMfaConfirmResponse"];
-            /** Format: date-time */
-            timestamp?: string;
-            errorCode?: string;
-            requestId?: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         FunnelEventRequest: {
             /** @enum {string} */
@@ -12813,6 +12952,25 @@ export interface components {
             completedCount?: number;
             /** Format: int32 */
             totalCount?: number;
+        };
+        ApiResponseCustomerStatus: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["CustomerStatus"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        CustomerStatus: {
+            enrolled?: boolean;
+            /** Format: int32 */
+            recoveryCodesLeft?: number;
+            enrollmentAvailable?: boolean;
+            emailVerified?: boolean;
         };
         ApiResponseInvitePromptResponse: {
             success?: boolean;
@@ -18768,6 +18926,26 @@ export interface operations {
             };
         };
     };
+    resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseResendEmailVerificationResponse"];
+                };
+            };
+        };
+    };
     verifyEmailChange: {
         parameters: {
             query?: never;
@@ -20108,6 +20286,102 @@ export interface operations {
             };
         };
     };
+    recoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerMfaRecoveryCodesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminMfaConfirmResponse"];
+                };
+            };
+        };
+    };
+    enroll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerMfaEnrollRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEnrollResponse"];
+                };
+            };
+        };
+    };
+    disable_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerMfaDisableRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    confirm_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerMfaConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseAdminMfaConfirmResponse"];
+                };
+            };
+        };
+    };
     event: {
         parameters: {
             query?: never;
@@ -20728,7 +21002,7 @@ export interface operations {
             };
         };
     };
-    confirm_1: {
+    confirm_2: {
         parameters: {
             query?: {
                 latestMonthOnly?: boolean;
@@ -24031,7 +24305,7 @@ export interface operations {
             };
         };
     };
-    enroll: {
+    enroll_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -24051,7 +24325,7 @@ export interface operations {
             };
         };
     };
-    disable_1: {
+    disable_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -24075,7 +24349,7 @@ export interface operations {
             };
         };
     };
-    confirm_2: {
+    confirm_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -25776,6 +26050,26 @@ export interface operations {
             };
         };
     };
+    status_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseCustomerStatus"];
+                };
+            };
+        };
+    };
     check: {
         parameters: {
             query?: {
@@ -25798,7 +26092,7 @@ export interface operations {
             };
         };
     };
-    status_2: {
+    status_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -28596,7 +28890,7 @@ export interface operations {
             };
         };
     };
-    status_3: {
+    status_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -28879,7 +29173,7 @@ export interface operations {
             };
         };
     };
-    status_4: {
+    status_5: {
         parameters: {
             query?: never;
             header?: never;

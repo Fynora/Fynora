@@ -30,6 +30,8 @@ import static org.mockito.Mockito.*;
  */
 class UserAccountLifecycleServiceTest {
 
+    private final AdminMfaService twoStep = org.mockito.Mockito.mock(AdminMfaService.class);
+
     private UserRepository userRepository;
     private PasswordEncoder passwordEncoder;
     private GoogleIdTokenVerifierService googleIdTokenVerifierService;
@@ -81,7 +83,7 @@ class UserAccountLifecycleServiceTest {
                 refreshTokenService, auditService, emailProvider, requestMetadata, passwordChangeService,
                 accountPurgeSweepService, transactionTemplate,
                 mock(com.finora.activation.AccountDeletionReasonRepository.class),
-                mock(com.finora.activation.ActivationFacts.class), mock(com.finora.activation.ReportingDay.class));
+                mock(com.finora.activation.ActivationFacts.class), mock(com.finora.activation.ReportingDay.class), twoStep);
     }
 
     private User user(String accountScope) {
@@ -381,5 +383,33 @@ class UserAccountLifecycleServiceTest {
             return;
         }
         throw new AssertionError("Expected requestDeletion() to throw for an admin-scope account");
+    }
+
+    // --- FYN-17: two-step for an account change ---
+
+    @Test
+    void deactivate_withTheWrongPassword_neverReachesTheTwoStepCheck() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user(User.SCOPE_USER)));
+        when(passwordEncoder.matches("wrong", "hashed")).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.deactivate(userId, "wrong", null, null, "OTHER", null, "123456"))
+                .isInstanceOf(ApiException.class);
+        org.mockito.Mockito.verifyNoInteractions(twoStep);
+    }
+
+    @Test
+    void deactivate_whenTheTwoStepCheckRefuses_changesNothing() {
+        User u = user(User.SCOPE_USER);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("correct", "hashed")).thenReturn(true);
+        org.mockito.Mockito.doThrow(new ApiException(com.finora.exception.ErrorCode.AUTH_MFA_INVALID_CODE))
+                .when(twoStep).requireTwoStepForAccountChange(any(), any(), any(), any());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.deactivate(userId, "correct", null, null, "OTHER", null, "000000"))
+                .isInstanceOf(ApiException.class);
+        verify(twoStep).requireTwoStepForAccountChange(eq(userId),
+                eq(new AdminMfaService.StepUp("correct", null, null)), eq("000000"), eq("deactivate"));
+        assertThat(u.getStatus()).isEqualTo(User.STATUS_ACTIVE);
+        verify(refreshTokenService, never()).revokeAllForUser(any());
     }
 }
