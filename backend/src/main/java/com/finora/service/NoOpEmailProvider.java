@@ -98,6 +98,12 @@ public class NoOpEmailProvider implements EmailProvider, SilentProductionFallbac
     }
 
     @Override
+    public EmailResult sendTwoStepPausedEmail(String toEmail, java.time.Instant pausedAt, java.time.Instant resumesAt, String device, String ip) {
+        log.info("No email provider configured — would have sent a two-step-paused notification to {}", LogSanitizer.sanitize(toEmail));
+        return EmailResult.failure(ProviderType.RESEND, "No email provider configured");
+    }
+
+    @Override
     public EmailResult sendAccountSuspendedEmail(String toEmail, String reasonText, String message, String storeName) {
         log.info("No email provider configured — would have sent an account-suspended notice to {}", LogSanitizer.sanitize(toEmail));
         return EmailResult.failure(ProviderType.RESEND, "No email provider configured");

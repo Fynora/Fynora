@@ -45,6 +45,9 @@ public class AdminTotpCredential {
     @Column(name = "enabled_at")
     private Instant enabledAt;
 
+    @Column(name = "paused_until")
+    private Instant pausedUntil;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
@@ -77,6 +80,13 @@ public class AdminTotpCredential {
         this.updatedAt = Instant.now();
     }
 
+    /** FYN-17 (V366). When set and in the future, every code for this account is refused, right
+     *  or wrong; see {@code AdminMfaService.verifyChallenge}. */
+    public Instant getPausedUntil() { return pausedUntil; }
+    public void pauseUntil(Instant until) {
+        this.pausedUntil = until;
+        this.updatedAt = Instant.now();
+    }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getEnabledAt() { return enabledAt; }
     public Instant getUpdatedAt() { return updatedAt; }

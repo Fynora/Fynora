@@ -63,6 +63,11 @@ public interface EmailProvider {
      *  where. {@code device}/{@code ip} are the best-effort labels of the attempt that tipped the
      *  account into the lock, null-safe like {@link #sendAccountDeactivatedEmail}. */
     EmailResult sendAccountLockedEmail(String toEmail, Instant lockedAt, Instant unlocksAt, String device, String ip);
+    /** FYN-17. Sent when too many wrong two-step codes pause two-step sign-in for the account.
+     *  Reaching the code step needs the first sign-in step (password, a sign-in code, Google or
+     *  Apple) to have succeeded, so this tells the owner that step is probably in someone else's
+     *  hands. Same null-safe {@code device}/{@code ip} as {@link #sendAccountLockedEmail}. */
+    EmailResult sendTwoStepPausedEmail(String toEmail, Instant pausedAt, Instant resumesAt, String device, String ip);
     EmailResult sendAccountReactivatedEmail(String toEmail);
     /** Privacy workstream 10. The suspension notice: the ground ({@code reasonText}, from
      *  {@code SuspensionReason.customerText}), the admin's message to the customer (null for none),

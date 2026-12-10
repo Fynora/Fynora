@@ -204,6 +204,33 @@ class ResendEmailProviderTest {
     }
 
     @Test
+    void twoStepPaused_saysWhenItResumes_andThatTheFirstStepIsProbablyKnown() {
+        EmailMessage message = provider.buildTwoStepPausedMessage("user@example.test",
+                Instant.parse("2026-12-10T07:30:00Z"), Instant.parse("2026-12-10T08:30:00Z"),
+                "Chrome on macOS", "203.0.113.4");
+
+        assertThat(message.subject()).isEqualTo("Two-step sign-in for your Fynora account was paused");
+        assertThat(message.html()).contains("10 Dec 2026, 07:30");
+        assertThat(message.html()).contains("10 Dec 2026, 08:30");
+        assertThat(message.html()).contains("Device: Chrome on macOS");
+        assertThat(message.html()).contains("IP address: 203.0.113.4");
+        assertThat(message.html()).contains("None of those codes got in");
+        assertThat(message.html()).contains("change your password");
+    }
+
+    @Test
+    void twoStepPaused_escapesTheDeviceAndIp_andLeavesOutMissingOnes() {
+        String escaped = provider.buildTwoStepPausedMessage("user@example.test", Instant.now(),
+                Instant.now().plusSeconds(3600), "<script>alert(1)</script>", "1.2.3.4\"><img src=x>").html();
+        assertThat(escaped).doesNotContain("<script>alert(1)</script>").doesNotContain("<img src=x>")
+                .contains("&lt;script&gt;");
+
+        String missing = provider.buildTwoStepPausedMessage("user@example.test", Instant.now(),
+                Instant.now().plusSeconds(3600), null, " ").html();
+        assertThat(missing).doesNotContain("Device:").doesNotContain("IP address:").doesNotContain("shared networks");
+    }
+
+    @Test
     void welcome_escapesTheName_soItShowsAsTyped_neverAsMarkup() {
         String html = provider.buildWelcomeMessage("user@example.test", "Asha <b>K</b> & Co").html();
 

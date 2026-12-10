@@ -1,5 +1,6 @@
 package com.finora.service;
 
+import com.finora.config.RequestMetadata;
 import com.finora.dto.AdminMfaDtos.ConfirmResponse;
 import com.finora.dto.AdminMfaDtos.EnrollResponse;
 import com.finora.entity.AdminMfaChallenge;
@@ -14,9 +15,11 @@ import com.finora.repository.AdminTotpCredentialRepository;
 import com.finora.repository.UserRepository;
 import com.finora.security.crypto.EncryptionService;
 import com.finora.security.mfa.TotpGenerator;
+import com.finora.util.AfterCommit;
 import com.finora.util.TokenHasher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 /**
  * SEC-03 (docs/quality/bug-reports/2026-08-19-security-review-findings.md). Opt-in TOTP MFA for
@@ -75,6 +79,14 @@ public class AdminMfaService {
      *  fresh challenge. */
     static final int CHALLENGE_MAX_ATTEMPTS = 5;
 
+    /** FYN-17. Wrong codes one account tolerates within {@link #ACCOUNT_FAILURE_WINDOW}, across
+     *  all of its challenges, before two-step sign-in is paused for {@link #PAUSE_FOR}. The
+     *  per-challenge cap alone did not bound guessing, because every fresh challenge (one correct
+     *  first step away) brought five more. */
+    static final int ACCOUNT_MAX_FAILURES = 10;
+    static final java.time.Duration ACCOUNT_FAILURE_WINDOW = java.time.Duration.ofHours(1);
+    static final java.time.Duration PAUSE_FOR = java.time.Duration.ofHours(1);
+
     /**
      * Off by default so a bare boot (tests, local dev) is unaffected; production sets
      * ADMIN_MFA_ENABLED=true. The admin portal has the enrolment, verification and recovery
@@ -100,6 +112,9 @@ public class AdminMfaService {
     private final EncryptionService encryptionService;
     private final GoogleReauthVerifier googleReauthVerifier;
     private final AuditService auditService;
+    private final EmailProvider emailProvider;
+    private final RequestMetadata requestMetadata;
+    private final Executor authEmailExecutor;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AdminMfaService(AdminTotpCredentialRepository credentialRepository,
@@ -108,7 +123,10 @@ public class AdminMfaService {
                             UserRepository userRepository,
                             EncryptionService encryptionService,
                             GoogleReauthVerifier googleReauthVerifier,
-                            AuditService auditService) {
+                            AuditService auditService,
+                            EmailProvider emailProvider,
+                            RequestMetadata requestMetadata,
+                            @Qualifier("authEmailExecutor") Executor authEmailExecutor) {
         this.credentialRepository = credentialRepository;
         this.recoveryCodeRepository = recoveryCodeRepository;
         this.challengeRepository = challengeRepository;
@@ -116,6 +134,9 @@ public class AdminMfaService {
         this.encryptionService = encryptionService;
         this.googleReauthVerifier = googleReauthVerifier;
         this.auditService = auditService;
+        this.emailProvider = emailProvider;
+        this.requestMetadata = requestMetadata;
+        this.authEmailExecutor = authEmailExecutor;
     }
 
     /** Single source of truth for whether the feature is reachable at all -- {@code
@@ -248,7 +269,7 @@ public class AdminMfaService {
      *
      *  @param actingAdminId see {@link #confirm}'s own doc comment -- same convention, same
      *         always-equal-to-userId guarantee, same reason. */
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public void disable(UUID userId, String currentPassword, String googleIdToken, String appleIdToken, String code, UUID actingAdminId) {
         requireFeatureEnabled();
         User user = userRepository.findById(userId)
@@ -257,10 +278,31 @@ public class AdminMfaService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Current credential could not be verified.");
         }
 
-        Optional<AdminTotpCredential> enabledCredential = credentialRepository.findByUserId(userId)
+        // FYN-17. This is a code check too, so it shares sign-in's per-account count and pause:
+        // otherwise someone holding a session and the password could guess codes here without
+        // limit (no rate limit covers this endpoint), and a right code would lift a pause. Locked
+        // like verifyChallenge, so the count stays exact.
+        Optional<AdminTotpCredential> enabledCredential = credentialRepository.findByUserIdForUpdate(userId)
                 .filter(AdminTotpCredential::isEnabled);
-        if (enabledCredential.isPresent() && !verifyMfaCode(userId, enabledCredential.get(), code, actingAdminId)) {
-            throw new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE);
+        if (enabledCredential.isPresent()) {
+            AdminTotpCredential credential = enabledCredential.get();
+            Instant now = Instant.now();
+            if (credential.getPausedUntil() != null && now.isBefore(credential.getPausedUntil())) {
+                throw new ApiException(ErrorCode.AUTH_MFA_PAUSED);
+            }
+            if (!verifyMfaCode(userId, credential, code, actingAdminId)) {
+                // Recorded as a spent challenge carrying one wrong attempt: the account's count is
+                // the sum of attempts over its challenges, so this joins it with no second counter
+                // to keep in step. Already used and expired, so it can never complete a sign-in.
+                AdminMfaChallenge failure = new AdminMfaChallenge();
+                failure.setUserId(userId);
+                failure.setTokenHash(TokenHasher.sha256(generateOpaqueToken()));
+                failure.setExpiresAt(now);
+                failure.recordFailedAttempt();
+                failure.markUsed();
+                challengeRepository.saveAndFlush(failure);
+                throw refusalAfterWrongCode(userId, credential, failure, now, actingAdminId);
+            }
         }
 
         credentialRepository.deleteByUserId(userId);
@@ -301,20 +343,41 @@ public class AdminMfaService {
      */
     @Transactional(noRollbackFor = ApiException.class)
     public UUID verifyChallenge(String rawChallengeToken, String code) {
-        AdminMfaChallenge challenge = challengeRepository.findByTokenHash(TokenHasher.sha256(rawChallengeToken))
-                .filter(c -> c.getUsedAt() == null)
-                .filter(c -> c.getExpiresAt().isAfter(Instant.now()))
+        String tokenHash = TokenHasher.sha256(rawChallengeToken);
+        // FYN-17. Locks in a fixed order, both held until this transaction ends: the account's
+        // credential, then the challenge. The credential lock makes every code check for one
+        // account run one at a time, which is what keeps the per-account count of wrong codes
+        // exact; the challenge lock makes a challenge give at most one session. Owner first, by a
+        // scalar query, because the credential has to be locked before the challenge is read.
+        UUID userId = challengeRepository.findUserIdByTokenHash(tokenHash)
                 .orElseThrow(() -> new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE));
-
-        UUID userId = challenge.getUserId();
-        AdminTotpCredential credential = credentialRepository.findByUserId(userId)
+        AdminTotpCredential credential = credentialRepository.findByUserIdForUpdate(userId)
                 .filter(AdminTotpCredential::isEnabled)
                 .orElseThrow(() -> new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE));
+        Instant now = Instant.now();
+        Instant pausedUntil = credential.getPausedUntil();
+        if (pausedUntil != null && now.isBefore(pausedUntil)) {
+            // Refused before the challenge or the code is even looked at, and not counted: a
+            // pause that every guess extended would let a guesser keep the owner out for as long
+            // as they liked. Every request during a pause gets this same answer.
+            throw new ApiException(ErrorCode.AUTH_MFA_PAUSED);
+        }
+
+        AdminMfaChallenge challenge = challengeRepository.findByTokenHashForUpdate(tokenHash)
+                .filter(c -> c.getUsedAt() == null)
+                .filter(c -> c.getExpiresAt().isAfter(now))
+                .orElseThrow(() -> new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE));
+        if (pausedUntil != null && challenge.getCreatedAt().isBefore(pausedUntil)) {
+            // A challenge from before (or during) the last pause is dead once it ends. Without
+            // this, challenges collected in the pause's last minutes would each bring five guesses
+            // that the count below, which starts at the pause's end, never sees.
+            throw new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE);
+        }
 
         if (!verifyMfaCode(userId, credential, code, userId)) {
             // Count the miss against the challenge and consume it at the cap: the challenge token
-            // is what a guesser holds, so it, not the account, is what runs out. The write has to
-            // survive the ApiException, hence noRollbackFor on this method and on
+            // is what a guesser holds, so it runs out first. The write has to survive the
+            // ApiException, hence noRollbackFor on this method and on
             // AuthService.completeMfaLogin, the same shape AuthService.login uses for
             // failed_login_attempts.
             challenge.recordFailedAttempt();
@@ -323,13 +386,76 @@ public class AdminMfaService {
                 auditService.record(userId, "ADMIN_MFA_CHALLENGE_EXHAUSTED", "User", userId,
                         java.util.Map.of("attempts", challenge.getAttemptCount()));
             }
-            challengeRepository.save(challenge);
-            throw new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE);
+            challengeRepository.saveAndFlush(challenge);
+
+            // Then against the account, across every challenge it has had in the window (FYN-17).
+            throw refusalAfterWrongCode(userId, credential, challenge, now, userId);
         }
 
         challenge.markUsed();
         challengeRepository.save(challenge);
         return userId;
+    }
+
+    /**
+     * Counts a wrong code against the account (FYN-17) and returns the exception to throw: the
+     * pause, if this was the {@link #ACCOUNT_MAX_FAILURES}th within the window, otherwise an
+     * ordinary wrong-code refusal. The window starts at the end of the last pause, if that is
+     * later, so the failures that caused one pause never count toward the next. The caller holds
+     * the credential's row lock and has already flushed this failure, so the count is exact.
+     */
+    private ApiException refusalAfterWrongCode(UUID userId, AdminTotpCredential credential,
+                                                AdminMfaChallenge challenge, Instant now, UUID actingAdminId) {
+        Instant countFrom = now.minus(ACCOUNT_FAILURE_WINDOW);
+        Instant pausedUntil = credential.getPausedUntil();
+        if (pausedUntil != null && pausedUntil.isAfter(countFrom)) countFrom = pausedUntil;
+        long failures = challengeRepository.countFailedAttemptsSince(userId, countFrom);
+        if (failures >= ACCOUNT_MAX_FAILURES) {
+            pause(userId, credential, challenge, now, failures, actingAdminId);
+            return new ApiException(ErrorCode.AUTH_MFA_PAUSED);
+        }
+        return new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE);
+    }
+
+    /**
+     * Pauses two-step sign-in for the account (FYN-17): every code is refused until
+     * {@link #PAUSE_FOR} from now, right or wrong, and every challenge issued before the pause ends
+     * stays dead after it. Records it and tells the owner, once per pause: no further failure is
+     * counted while paused, so this runs at most once per pause period.
+     */
+    /**  @param actingAdminId whose wrong code tipped the count: {@code userId} itself from a
+     *         sign-in, {@link #disable}'s own actor otherwise, same convention as {@link #confirm}. */
+    private void pause(UUID userId, AdminTotpCredential credential, AdminMfaChallenge challenge, Instant now,
+                       long failures, UUID actingAdminId) {
+        Instant resumesAt = now.plus(PAUSE_FOR);
+        credential.pauseUntil(resumesAt);
+        credentialRepository.save(credential);
+        if (challenge.getUsedAt() == null) {
+            challenge.markUsed();
+            challengeRepository.save(challenge);
+        }
+        log.warn("Two-step sign-in paused after {} wrong codes within the window (userId={})", failures, userId);
+        auditService.record(userId, "MFA_PAUSED", "User", userId,
+                Map.of("failures", failures, "resumesAt", resumesAt.toString(), "actorId", actingAdminId.toString()));
+        notifyOwnerOfPause(userId, now, resumesAt);
+    }
+
+    /**
+     * Emails the account owner that two-step sign-in was paused. Same rules as
+     * {@code AuthService.notifyOwnerOfLockout}: a verified address only, the device and IP read on
+     * the request thread, sent after commit on the auth email executor, the send itself audited.
+     */
+    private void notifyOwnerOfPause(UUID userId, Instant pausedAt, Instant resumesAt) {
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null || !user.isEmailVerified()) return;
+        String email = user.getEmail();
+        String device = requestMetadata.device();
+        String ip = requestMetadata.ip();
+        AfterCommit.run("two-step paused email", () -> authEmailExecutor.execute(() -> {
+            EmailResult result = emailProvider.sendTwoStepPausedEmail(email, pausedAt, resumesAt, device, ip);
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
+                    "type", "two_step_paused", "provider", result.provider().name(), "success", result.success()));
+        }));
     }
 
     /** Checked in that order, since a TOTP code is the expected path and a recovery code is the
@@ -389,15 +515,14 @@ public class AdminMfaService {
         // a human retyping a printed backup code is exactly where that forgiveness is worth it.
         String normalized = code.trim().toUpperCase(java.util.Locale.ROOT).replace("-", "").replace(" ", "");
         String formatted = normalized.length() == 10 ? normalized.substring(0, 5) + "-" + normalized.substring(5) : code;
-        Optional<AdminMfaRecoveryCode> match = recoveryCodeRepository
-                .findByUserIdAndCodeHashAndUsedAtIsNull(userId, TokenHasher.sha256(formatted));
-        match.ifPresent(rc -> {
-            rc.markUsed();
-            recoveryCodeRepository.save(rc);
+        // One conditional UPDATE, not a read then a save: the same code sent on several
+        // challenges at once must work once (FYN-17).
+        boolean used = recoveryCodeRepository.consumeUnused(userId, TokenHasher.sha256(formatted), Instant.now()) == 1;
+        if (used) {
             auditService.record(userId, "ADMIN_MFA_RECOVERY_CODE_USED", "User", userId,
                     Map.of("actorId", actingAdminId.toString()));
-        });
-        return match.isPresent();
+        }
+        return used;
     }
 
     /** 10 codes, each 10 uppercase hex characters formatted in two groups of 5 -- unambiguous to
