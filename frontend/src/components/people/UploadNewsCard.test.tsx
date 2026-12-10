@@ -80,7 +80,7 @@ describe('UploadNewsCard', () => {
   it('hides it at once on Got it, saved under the upload', async () => {
     show();
     const card = await screen.findByRole('region', { name: 'From your latest upload' });
-    await userEvent.click(within(card).getByRole('button', { name: 'Got it' }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Got it: From your latest upload' }));
     expect(insightsApi.acknowledge).toHaveBeenCalledWith('UPLOAD_NEWS', 'upload-1');
     await waitFor(() => expect(screen.queryByRole('region', { name: 'From your latest upload' })).toBeNull());
   });
@@ -89,7 +89,7 @@ describe('UploadNewsCard', () => {
     vi.mocked(insightsApi.acknowledge).mockRejectedValue(new Error('offline'));
     show();
     const card = await screen.findByRole('region', { name: 'From your latest upload' });
-    await userEvent.click(within(card).getByRole('button', { name: 'Got it' }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Got it: From your latest upload' }));
     expect(await within(card).findByText("Couldn't hide it. Try again.")).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'From your latest upload' })).toBeInTheDocument();
   });

@@ -43,7 +43,7 @@ export function UploadNewsCard() {
       <FinoraCard>
         <div className="flex items-center justify-between gap-3 mb-3">
           <h2 id="upload-news-title" className="font-semibold text-ink">{TITLE}</h2>
-          <Button size="sm" variant="secondary" onClick={() => void gotIt()}>Got it</Button>
+          <Button size="sm" variant="secondary" aria-label="Got it: From your latest upload" onClick={() => void gotIt()}>Got it</Button>
         </div>
         <ul>
           {news.linked.map((l) => (
