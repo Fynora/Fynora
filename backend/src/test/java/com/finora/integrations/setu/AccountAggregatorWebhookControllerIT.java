@@ -78,7 +78,10 @@ class AccountAggregatorWebhookControllerIT extends AbstractIntegrationTest {
                 .as("401 here would mean the security layer never let Setu in; the route must be permitAll")
                 .isEqualTo(HttpStatus.OK);
         verify(dispatcher).dispatch(eq("consent.revoked"), eq(consent));
-        WebhookEvent recorded = webhookEventRepository.findById(eventId).orElseThrow();
+        assertThat(webhookEventRepository.findById(eventId))
+                .as("the unsigned header must not be used as the replay key (FYN-22)")
+                .isEmpty();
+        WebhookEvent recorded = webhookEventRepository.findById(bodyKey(body)).orElseThrow();
         assertThat(recorded.getProvider()).isEqualTo("SETU");
         assertThat(recorded.getStatus()).isEqualTo(WebhookEvent.STATUS_PROCESSED);
     }
@@ -110,5 +113,46 @@ class AccountAggregatorWebhookControllerIT extends AbstractIntegrationTest {
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(dispatcher, times(1)).dispatch(eq("consent.revoked"), eq(consent));
+    }
+
+    @Test
+    void theSameSignedBodyUnderTwoDifferentEventIdHeadersIsProcessedOnce() throws Exception {
+        // FYN-22: the signature covers only the body. A captured delivery re-sent with a new
+        // X-Setu-Event-Id header still carries a valid signature, so the header cannot be what
+        // decides whether the event was already seen.
+        String consent = "consent-" + UUID.randomUUID();
+        String body = "{\"event\":\"consent.revoked\",\"consentHandleId\":\"" + consent + "\"}";
+        String signature = sign(body);
+
+        ResponseEntity<String> first = restTemplate.postForEntity("/api/v1/webhooks/setu",
+                new HttpEntity<>(body, headers(signature, "setu-evt-" + UUID.randomUUID())), String.class);
+        ResponseEntity<String> replay = restTemplate.postForEntity("/api/v1/webhooks/setu",
+                new HttpEntity<>(body, headers(signature, "setu-evt-" + UUID.randomUUID())), String.class);
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(dispatcher, times(1)).dispatch(eq("consent.revoked"), eq(consent));
+    }
+
+    @Test
+    void aSignedBodyThatDiffersIsANewEventAndIsProcessed() throws Exception {
+        String consent = "consent-" + UUID.randomUUID();
+        String first = "{\"event\":\"consent.revoked\",\"consentHandleId\":\"" + consent + "\",\"timestamp\":\"t1\"}";
+        String second = "{\"event\":\"consent.revoked\",\"consentHandleId\":\"" + consent + "\",\"timestamp\":\"t2\"}";
+        String sharedHeaderId = "setu-evt-" + UUID.randomUUID();
+
+        restTemplate.postForEntity("/api/v1/webhooks/setu",
+                new HttpEntity<>(first, headers(sign(first), sharedHeaderId)), String.class);
+        restTemplate.postForEntity("/api/v1/webhooks/setu",
+                new HttpEntity<>(second, headers(sign(second), sharedHeaderId)), String.class);
+
+        verify(dispatcher, times(2)).dispatch(eq("consent.revoked"), eq(consent));
+        assertThat(webhookEventRepository.findById(bodyKey(first))).isPresent();
+        assertThat(webhookEventRepository.findById(bodyKey(second))).isPresent();
+    }
+
+    private static String bodyKey(String body) throws Exception {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8));
+        return "setu:" + HexFormat.of().formatHex(digest).substring(0, 40);
     }
 }
