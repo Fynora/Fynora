@@ -6,11 +6,16 @@ import com.google.firebase.auth.AuthErrorCode;
 import com.google.firebase.auth.ExportedUserRecord;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
-import com.google.firebase.auth.FirebaseToken;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Verifies a Firebase ID token server-side via the Firebase Admin SDK -- the one thing the
@@ -27,10 +32,52 @@ import java.util.Optional;
 @Service
 public class FirebasePhoneVerificationProvider implements PhoneVerificationProvider {
 
-    private final Optional<FirebaseApp> firebaseApp;
+    /**
+     * How long after the code was entered a token is still accepted (FYN-09). Firebase's own ID
+     * token lives an hour, so without this a token copied from a phone's traffic or logs proved
+     * "this phone number" for a full hour, as often as it was sent. Every client asks for the token
+     * the moment the code is confirmed; the longest real wait is the phone app's reset-password
+     * screen, which verifies first and then waits while the new password is typed (it has a
+     * "Start over" button for when this runs out). Ten minutes covers that with room to spare.
+     */
+    static final Duration MAX_AGE = Duration.ofMinutes(10);
 
+    /** A token issued a little in the future is Firebase's clock running ahead of ours, not a forgery. */
+    static final Duration CLOCK_SKEW = Duration.ofMinutes(1);
+
+    /**
+     * Firebase answers that say the token itself is not good. Anything else (Google's keys or the
+     * user lookup not reachable) is Firebase being unavailable, so the customer is told to try
+     * again rather than that their code was wrong.
+     */
+    private static final Set<AuthErrorCode> TOKEN_REFUSED = Set.of(
+            AuthErrorCode.EXPIRED_ID_TOKEN, AuthErrorCode.INVALID_ID_TOKEN, AuthErrorCode.REVOKED_ID_TOKEN,
+            AuthErrorCode.USER_DISABLED, AuthErrorCode.USER_NOT_FOUND, AuthErrorCode.TENANT_ID_MISMATCH);
+
+    /** The one call to Firebase, returning the token's claims; replaced in tests. */
+    @FunctionalInterface
+    interface IdTokenVerifier {
+        Map<String, Object> verify(FirebaseApp app, String idToken) throws FirebaseAuthException;
+    }
+
+    // checkRevoked = true: also refuses a token whose Firebase user is disabled, or whose tokens
+    // were revoked after it was issued (FYN-09). It costs one user lookup at Firebase per check.
+    private static final IdTokenVerifier FIREBASE =
+            (app, idToken) -> FirebaseAuth.getInstance(app).verifyIdToken(idToken, true).getClaims();
+
+    private final Optional<FirebaseApp> firebaseApp;
+    private final IdTokenVerifier verifier;
+    private final Clock clock;
+
+    @Autowired
     public FirebasePhoneVerificationProvider(Optional<FirebaseApp> firebaseApp) {
+        this(firebaseApp, FIREBASE, Clock.systemUTC());
+    }
+
+    FirebasePhoneVerificationProvider(Optional<FirebaseApp> firebaseApp, IdTokenVerifier verifier, Clock clock) {
         this.firebaseApp = firebaseApp;
+        this.verifier = verifier;
+        this.clock = clock;
     }
 
     @Override
@@ -45,25 +92,47 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
      *         verified this specific phone number with Firebase," never "this is the right
      *         account's phone number." Throws ApiException (401) for an invalid/expired token, or
      *         a token that doesn't carry a phone number claim at all (e.g. an email/password
-     *         Firebase token from a different auth method); (503) if Firebase isn't configured on
-     *         this server at all.
+     *         Firebase token from a different auth method), a token revoked or belonging to a
+     *         disabled Firebase user, or one whose code was entered more than {@link #MAX_AGE} ago;
+     *         (503) if Firebase isn't configured on this server, or can't be reached to check.
      */
     @Override
     public String verifyAndGetPhoneNumber(String idToken) {
         if (firebaseApp.isEmpty()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Phone verification is not configured on this server.");
         }
-        FirebaseToken decoded;
+        Map<String, Object> claims;
         try {
-            decoded = FirebaseAuth.getInstance(firebaseApp.get()).verifyIdToken(idToken);
+            claims = verifier.verify(firebaseApp.get(), idToken);
         } catch (FirebaseAuthException e) {
+            if (e.getAuthErrorCode() == null || !TOKEN_REFUSED.contains(e.getAuthErrorCode())) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Could not check your phone verification right now. Please try again.");
+            }
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
         }
-        Object phoneNumber = decoded.getClaims().get("phone_number");
+        requireRecent(claims);
+        Object phoneNumber = claims.get("phone_number");
         if (!(phoneNumber instanceof String) || ((String) phoneNumber).isBlank()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "This verification token doesn't prove a phone number.");
         }
         return (String) phoneNumber;
+    }
+
+    /**
+     * {@code auth_time} is when the holder entered the code (seconds since the epoch). A token
+     * without it, or whose code was entered longer ago than {@link #MAX_AGE}, is refused: the
+     * phone must be verified again.
+     */
+    private void requireRecent(Map<String, Object> claims) {
+        if (!(claims.get("auth_time") instanceof Number authTime)) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
+        }
+        Instant enteredAt = Instant.ofEpochSecond(authTime.longValue());
+        Instant now = clock.instant();
+        if (enteredAt.isBefore(now.minus(MAX_AGE)) || enteredAt.isAfter(now.plus(CLOCK_SKEW))) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED,
+                    "Your phone verification has expired. Please verify your phone number again.");
+        }
     }
 
     /**
