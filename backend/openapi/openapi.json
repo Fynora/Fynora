@@ -17346,6 +17346,9 @@
                     },
                     "aiProcessingConsent": {
                         "type": "boolean"
+                    },
+                    "emailVerified": {
+                        "type": "boolean"
                     }
                 }
             },

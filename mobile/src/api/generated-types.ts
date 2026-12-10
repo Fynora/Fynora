@@ -7537,6 +7537,7 @@ export interface components {
             termsAcceptanceRequired?: boolean;
             currentTermsVersion?: string;
             aiProcessingConsent?: boolean;
+            emailVerified?: boolean;
         };
         TransactionUpdateRequest: {
             /** Format: date */
