@@ -47,8 +47,11 @@ class StatementImportCrossUserIT extends CrossUserRefusalSupport {
         account.setName("Statement account " + UUID.randomUUID());
         account.setAccountType(Account.Type.SAVINGS);
         account.setBalance(BigDecimal.ZERO);
-        UUID accountId = accounts.save(account).getId();
+        return statement(userId, accounts.save(account).getId(), fileName, narration);
+    }
 
+    /** A statement on an existing account: a replacement must be for the same account and period. */
+    private StatementImport statement(UUID userId, UUID accountId, String fileName, String narration) {
         StatementImport statement = new StatementImport();
         statement.setUserId(userId);
         statement.setAccountId(accountId);
@@ -114,6 +117,21 @@ class StatementImportCrossUserIT extends CrossUserRefusalSupport {
                 Map.of("supersededByStatementId", intrudersOwn.getId())), ownersFileName);
 
         assertThat(statements.findById(ownersStatement.getId()).orElseThrow().getSupersededBy()).isNull();
+        assertOwnerCanSupersede();
+    }
+
+    /**
+     * Control for both supersede tests: the owner replaces their statement with their own second copy
+     * of the same account and period, and that succeeds. Without it, a renamed or removed endpoint
+     * would answer 404 to the intruder too, and both tests would pass without testing anything.
+     */
+    private void assertOwnerCanSupersede() {
+        StatementImport ownersReplacement = statement(owner.getId(), ownersStatement.getAccountId(),
+                "owner-replacement.csv", "OWNER REPLACEMENT ROW");
+        assertReached(call(owner, HttpMethod.POST, path("/supersede"),
+                Map.of("supersededByStatementId", ownersReplacement.getId())));
+        assertThat(statements.findById(ownersStatement.getId()).orElseThrow().getSupersededBy())
+                .as("control: the owner's own supersede is recorded").isEqualTo(ownersReplacement.getId());
     }
 
     /** The second id, in the body: the intruder supersedes their own statement with the owner's. */
@@ -125,6 +143,7 @@ class StatementImportCrossUserIT extends CrossUserRefusalSupport {
                 Map.of("supersededByStatementId", ownersStatement.getId())), ownersFileName);
 
         assertThat(statements.findById(intrudersOwn.getId()).orElseThrow().getSupersededBy()).isNull();
+        assertOwnerCanSupersede();
     }
 
     @Test
