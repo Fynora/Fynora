@@ -5,7 +5,7 @@ import { peopleApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { Button, useDialogA11y } from '../../design-system';
 import { UPI_ID, rupees, serverMessage } from '../../lib/people';
-import { paiseLabel, parseAmount, payeeOf, reminderText, showsGalleryNotice, upiPayUrl } from '../../lib/upiPay';
+import { UPI_PAYMENT_LIMIT_PAISE, fullAskPaise, paiseLabel, parseAmount, payeeOf, reminderText, showsGalleryNotice, upiPayUrl } from '../../lib/upiPay';
 import { PaymentCard, type CardContent } from './PaymentCard';
 
 interface Ask {
@@ -88,7 +88,9 @@ function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
   const [created] = useState(() => new Date());
 
   const parsed = mode === 'other' ? (other.trim() ? parseAmount(other, owedPaise) : null) : null;
-  const amountPaise: number | null | undefined = mode === 'full' ? owedPaise
+  // Above what one UPI payment can be, "full" asks for that much now and the rest later.
+  const overLimit = owedPaise > UPI_PAYMENT_LIMIT_PAISE;
+  const amountPaise: number | null | undefined = mode === 'full' ? fullAskPaise(owedPaise)
     : mode === 'choose' ? null
     : parsed && 'paise' in parsed ? parsed.paise : undefined;
   const ready = amountPaise !== undefined;
@@ -159,7 +161,7 @@ function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
           <p className="text-xs text-muted">{`Owes you ${paiseLabel(owedPaise)}`}</p>
           <fieldset className="flex gap-2">
             <legend className="sr-only">Amount to ask for</legend>
-            {([['full', `Full ${paiseLabel(owedPaise)}`], ['other', 'Other amount'], ['choose', 'Let them choose']] as const).map(([value, label]) => (
+            {([['full', overLimit ? `${paiseLabel(UPI_PAYMENT_LIMIT_PAISE)} now` : `Full ${paiseLabel(owedPaise)}`], ['other', 'Other amount'], ['choose', 'Let them choose']] as const).map(([value, label]) => (
               <label key={value} className={optionClass(mode === value)}>
                 <input
                   type="radio"
@@ -190,6 +192,11 @@ function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
             </div>
           )}
           {card && <PaymentCard card={card} onBlob={onBlob} />}
+          {overLimit && (
+            <p className="text-xs text-muted">
+              One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.
+            </p>
+          )}
           {ready && showsGalleryNotice(amountPaise ?? null) && (
             <p className="text-xs text-muted">
               Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.

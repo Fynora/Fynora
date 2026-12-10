@@ -10,7 +10,7 @@ import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { fmtCurrency } from '../../lib/format';
 import { hapticError } from '../../lib/haptics';
-import { paiseLabel, parseAmount, payeeOf, reminderText, showsGalleryNotice, upiPayUrl, type CardContent } from '../../lib/upiPay';
+import { UPI_PAYMENT_LIMIT_PAISE, fullAskPaise, paiseLabel, parseAmount, payeeOf, reminderText, showsGalleryNotice, upiPayUrl, type CardContent } from '../../lib/upiPay';
 import { shareCard } from '../../lib/shareCard';
 import { PaymentCard, type CardRef } from './PaymentCard';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -100,7 +100,9 @@ function AskSheet({ who, upiId, fullName, onClose, onChangeUpiId }: {
   const cardRef = useRef<CardRef>(null);
 
   const parsed = mode === 'other' && other.trim() ? parseAmount(other, owedPaise) : null;
-  const amountPaise: number | null | undefined = mode === 'full' ? owedPaise
+  // Above what one UPI payment can be, "full" asks for that much now and the rest later.
+  const overLimit = owedPaise > UPI_PAYMENT_LIMIT_PAISE;
+  const amountPaise: number | null | undefined = mode === 'full' ? fullAskPaise(owedPaise)
     : mode === 'choose' ? null
     : parsed && 'paise' in parsed ? parsed.paise : undefined;
   const ready = amountPaise !== undefined;
@@ -129,7 +131,7 @@ function AskSheet({ who, upiId, fullName, onClose, onChangeUpiId }: {
     }
   }
 
-  const options: [AmountMode, string][] = [['full', `Full ${paiseLabel(owedPaise)}`], ['other', 'Other amount'], ['choose', 'Let them choose']];
+  const options: [AmountMode, string][] = [['full', overLimit ? `${paiseLabel(UPI_PAYMENT_LIMIT_PAISE)} now` : `Full ${paiseLabel(owedPaise)}`], ['other', 'Other amount'], ['choose', 'Let them choose']];
 
   return (
     <AppModal visible animationType="slide" transparent onRequestClose={onClose}>
@@ -180,6 +182,11 @@ function AskSheet({ who, upiId, fullName, onClose, onChangeUpiId }: {
               </>
             ) : null}
             {card ? <View style={styles.cardWrap}><PaymentCard ref={cardRef} card={card} /></View> : null}
+            {overLimit ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+                One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.
+              </Text>
+            ) : null}
             {ready && showsGalleryNotice(amountPaise ?? null) ? (
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>
                 Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.

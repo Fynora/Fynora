@@ -488,6 +488,16 @@ describe('Person: share a summary (people spec Part 10)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('leaves the amount out of the pay link above ₹1,00,000, as one UPI payment can be no more', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 150000, openItems: [{ date: '2026-11-09', left: 150000, original: 150000, kind: 'LENT', note: null }] }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await openAndShare();
+    await waitFor(() => expect(share).toHaveBeenCalledWith({
+      text: expect.stringMatching(/\nPay here: upi:\/\/pay\?pa=user\.sample%40okbank&pn=Sample%20User&cu=INR$/),
+    }));
+  });
+
   it('shares what they owe, written to them, with the pay link to the saved UPI id', async () => {
     person.mockResolvedValue(detail({ owedToUser: 1200, openItems: OPEN }));
     preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });

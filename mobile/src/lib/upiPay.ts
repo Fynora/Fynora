@@ -12,6 +12,15 @@ import { create } from 'qrcode';
 /** Google Pay's help says a QR scanned from the photo gallery pays at most ₹2,000. */
 export const GALLERY_LIMIT_PAISE = 200000;
 
+/** NPCI's UPI FAQ: a normal UPI payment is at most ₹1 lakh (banks may allow less). A request for
+ *  more is one no UPI app can pay, so Ask never puts more than this in a QR. */
+export const UPI_PAYMENT_LIMIT_PAISE = 10000000;
+
+/** What "full" asks for: all that is owed, or ₹1,00,000 when more is owed. */
+export function fullAskPaise(owedPaise: number): number {
+  return Math.min(owedPaise, UPI_PAYMENT_LIMIT_PAISE);
+}
+
 /** "₹1,23,456.78": Indian grouping, always with paise, as the card shows it. */
 export function paiseLabel(paise: number): string {
   return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -42,8 +51,9 @@ export function upiPayUrl(a: { upiId: string; payeeName: string | null; amountPa
 
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
-/** A typed amount, in paise: rupees, optionally paise, commas allowed; above zero and no more than
- *  what is owed. Read from the text, never through a float, so 125.75 is 12575 exactly. */
+/** A typed amount, in paise: rupees, optionally paise, commas allowed; above zero, no more than
+ *  what is owed, and no more than one UPI payment can be. Read from the text, never through a
+ *  float, so 125.75 is 12575 exactly. */
 export function parseAmount(text: string, maxPaise: number): { paise: number } | { error: string } {
   const plain = text.trim().replace(/,/g, '');
   if (!AMOUNT.test(plain)) return { error: 'Enter an amount, such as 500.' };
@@ -51,6 +61,9 @@ export function parseAmount(text: string, maxPaise: number): { paise: number } |
   const paise = Number(rupees) * 100 + Number(fraction.padEnd(2, '0'));
   if (paise <= 0) return { error: 'Enter an amount, such as 500.' };
   if (paise > maxPaise) return { error: `That is more than ${paiseLabel(maxPaise)} owed.` };
+  if (paise > UPI_PAYMENT_LIMIT_PAISE) {
+    return { error: `One UPI payment can be at most ${paiseLabel(UPI_PAYMENT_LIMIT_PAISE)}. Ask for the rest once this is paid.` };
+  }
   return { paise };
 }
 
