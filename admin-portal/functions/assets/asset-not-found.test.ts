@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { isSpaFallback, onRequest } from './[[path]]';
+import { isSpaFallback, onRequest, STRICT_TRANSPORT_SECURITY } from './[[path]]';
 
 /**
  * This file is deployed straight to Cloudflare's edge and is not part of the app's Vite build, so
@@ -116,5 +119,22 @@ describe('onRequest', () => {
     await onRequest({ next });
 
     expect(next).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('HSTS on the 404 this Function builds (FYN-14)', () => {
+  it('sends the same Strict-Transport-Security value as public/_headers', async () => {
+    const headersFile = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../public/_headers'), 'utf-8');
+    const fromHeadersFile = headersFile
+      .split('\n')
+      .map((l) => /^\s+Strict-Transport-Security:\s*(.+)$/i.exec(l)?.[1]?.trim())
+      .filter((v): v is string => Boolean(v));
+    expect(fromHeadersFile).toEqual([STRICT_TRANSPORT_SECURITY]);
+
+    const fallback = new Response('<!doctype html>', { status: 200, headers: { 'content-type': 'text/html' } });
+    const response = await onRequest({ next: vi.fn().mockResolvedValue(fallback) });
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('strict-transport-security')).toBe('max-age=63072000; includeSubDomains');
   });
 });

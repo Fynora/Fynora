@@ -4,6 +4,7 @@ import com.finora.security.JwtAuthFilter;
 import com.finora.security.AdminMfaEnrollmentFilter;
 import com.finora.security.PhoneVerificationFilter;
 import com.finora.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -68,6 +69,25 @@ public class SecurityConfig {
      *  {@code ProductionConfigValidator.looksLikePlaceholderSecret}. */
     static boolean apiDocsPubliclyReachable(Environment environment) {
         return !environment.matchesProfiles("prod");
+    }
+
+    /** Whether the browser reached us over HTTPS, so HSTS is worth sending (FYN-14).
+     *
+     *  <p>True when the connector itself saw TLS, or when the proxy in front says the original
+     *  request was HTTPS ({@code X-Forwarded-Proto}; with a chain such as {@code "https, http"} the
+     *  first entry is the client-facing hop). Trusting that header here, without the proxy
+     *  allow-list rate limiting needs, is safe: browsers ignore HSTS received over plain HTTP
+     *  (RFC 6797 section 8.1), so a forged header can at worst add a header nobody acts on. */
+    static boolean arrivedOverHttps(HttpServletRequest request) {
+        if (request.isSecure()) {
+            return true;
+        }
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        if (forwardedProto == null) {
+            return false;
+        }
+        String firstHop = forwardedProto.split(",", 2)[0].trim();
+        return "https".equalsIgnoreCase(firstHop);
     }
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter, PhoneVerificationFilter phoneVerificationFilter,
@@ -230,9 +250,16 @@ public class SecurityConfig {
             .headers(headers -> headers
                 .contentSecurityPolicy(csp -> csp.policyDirectives(
                         "default-src 'self'; frame-ancestors 'none'; base-uri 'self'"))
+                // FYN-14: two years, includeSubDomains, no preload (preload is the owner's call).
+                // requestMatcher: Spring's default only writes HSTS when request.isSecure(), which
+                // is never true here -- Railway ends TLS and forwards plain HTTP to this port, and
+                // no forward-headers strategy is set (deliberately: it would also rewrite the
+                // client address that RateLimitFilter gates behind TRUST_PROXY_HEADERS). Measured
+                // over the real connector: no HSTS at all, even with X-Forwarded-Proto: https.
                 .httpStrictTransportSecurity(hsts -> hsts
+                        .requestMatcher(SecurityConfig::arrivedOverHttps)
                         .includeSubDomains(true)
-                        .maxAgeInSeconds(31536000))
+                        .maxAgeInSeconds(63072000))
                 .frameOptions(frame -> frame.deny())
                 .referrerPolicy(referrer -> referrer
                         .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
