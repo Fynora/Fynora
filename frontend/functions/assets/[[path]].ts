@@ -61,6 +61,9 @@
  * `Response` come from the DOM lib the app already compiles against and are structurally identical
  * to the Workers runtime's.
  */
+/** Same value as the `/*` block of public/_headers (FYN-14). */
+export const STRICT_TRANSPORT_SECURITY = 'max-age=63072000; includeSubDomains';
+
 interface AssetRequestContext {
   /** Runs the rest of the Pages pipeline: the next Function if there is one, otherwise the static
    *  asset lookup -- which answers with a document when nothing matches. */
@@ -104,6 +107,10 @@ export async function onRequest(context: AssetRequestContext): Promise<Response>
     headers: {
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'no-store',
+      // Pages does not apply public/_headers to a response a Function builds, so this one would
+      // otherwise go out with no HSTS (measured on a preview: FYN-14). Keep it equal to the value
+      // in public/_headers -- asset-not-found.test.ts compares the two.
+      'strict-transport-security': STRICT_TRANSPORT_SECURITY,
     },
   });
 }
