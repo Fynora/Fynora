@@ -4,7 +4,8 @@ import { X } from 'lucide-react';
 import { peopleApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { Button, useDialogA11y } from '../../design-system';
-import { UPI_ID, rupees, serverMessage, upiRequestUrl } from '../../lib/people';
+import { UPI_ID, rupees, serverMessage } from '../../lib/people';
+import { upiPayUrl } from '../../lib/upiPay';
 import { askMessage } from '../../lib/personSummary';
 
 interface Ask {
@@ -28,7 +29,7 @@ export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode }
   const opening = useRef(false);
 
   async function hand(ownUpiId: string, who: Ask) {
-    setNotice(await handOver(askMessage(upiRequestUrl(ownUpiId, fullName, who.owed), who.owed), 'UPI request', who.label));
+    setNotice(await handOver(askMessage(upiPayUrl({ upiId: ownUpiId, payeeName: fullName, amountPaise: Math.round(who.owed * 100) }), who.owed), 'UPI request', who.label));
   }
 
   async function ask(who: Ask) {

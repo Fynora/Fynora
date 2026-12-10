@@ -12,7 +12,7 @@ vi.mock('../../api/endpoints', () => ({
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 const preferences = vi.mocked(peopleApi.preferences);
 const setOwnUpiId = vi.mocked(peopleApi.setOwnUpiId);
-const URL = 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=500.00&cu=INR';
+const URL = 'Hi, a reminder that ₹500 is still open between us. Pay here: upi://pay?pa=user.sample%40okbank&pn=Sample%20User&am=500.00&cu=INR';
 
 function Host() {
   const { ask, prompt } = useAskForMoney();

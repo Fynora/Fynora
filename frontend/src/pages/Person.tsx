@@ -6,7 +6,8 @@ import { peopleApi, type PersonDetail, type PersonTimelineItem, type PersonRef, 
 import { Button, FinoraCard, SectionHeader, Skeleton, useDialogA11y } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import type { SeeAllState } from '../lib/payeePattern';
-import { dayMonth, dueLine, rupees, serverMessage, upiRequestUrl } from '../lib/people';
+import { dayMonth, dueLine, rupees, serverMessage } from '../lib/people';
+import { upiPayUrl } from '../lib/upiPay';
 import { toLocalDateString } from '../utils/date';
 import { summaryText } from '../lib/personSummary';
 import { handOver } from '../components/people/AskForMoney';
@@ -114,7 +115,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         const saved = await queryClient.fetchQuery({
           queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
         }).catch(() => null);
-        if (saved?.ownUpiId) payUrl = upiRequestUrl(saved.ownUpiId, fullName, p.owedToUser);
+        if (saved?.ownUpiId) payUrl = upiPayUrl({ upiId: saved.ownUpiId, payeeName: fullName, amountPaise: Math.round(p.owedToUser * 100) });
       }
       setPreview(summaryText(p, payUrl));
     } finally {
