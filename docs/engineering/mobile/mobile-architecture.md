@@ -168,6 +168,21 @@ Widening what's captured means changing those tests deliberately.
 
 It costs about 1.4MB of bundle (2.7MB → 4.1MB on Android).
 
+## Performance monitoring
+
+Expo Observe, in `lib/observe.ts`, configured once at module scope in `App.tsx` before any screen
+mounts. The library throws if its React Navigation integration is switched on after the container
+mounts. `ObserveRoot.wrap` times the first render. `ObserveNavigationProvider` in `RootNavigator`
+listens on the app's own navigation ref, so the deep-link hooks still navigate through the real
+container ref. Each screen the app can open on calls `useMarkInteractive(ready)` once its content is
+usable. The call waits for the launch animation, because the app under it cannot be used yet.
+`OnboardingNavigator` is not a navigator screen and `AppLockGate`'s launch lock mounts nothing
+behind it, so both mark only the app-wide time with `useMarkAppInteractive`.
+
+Every route param key is removed on the device, and handled errors go to it through
+`reportHandledError`. What it sends, and the two places it departs from the Sentry rules, is in
+docs/engineering/observability.md §18.
+
 ## Testing
 
 `npm test` runs Jest with `jest-expo`. Native modules are mocked in `src/test/setup.ts`;

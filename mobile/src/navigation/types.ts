@@ -42,6 +42,16 @@ export type AuthStackParamList = {
  * The "More" tab is a stack, not a single screen: it's the catch-all menu that everything outside
  * the four tabs gets pushed onto.
  */
+/** RootNavigator's single-screen stacks for a signed-in account that is not into the app yet. None
+ *  takes params; typed so Expo Observe's route-param guard (lib/observe.test.ts) covers it too. */
+export type AppStackParamList = {
+  VerifyPhone: undefined;
+  ConsentLoading: undefined;
+  Consent: undefined;
+  SpendingTrackingQuestion: undefined;
+  SpendingQuestionLoading: undefined;
+};
+
 export type MoreStackParamList = {
   MoreHome: undefined;
   Accounts: undefined;

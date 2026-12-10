@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { AppState, BackHandler, Keyboard, Text, type AppStateStatus } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { Observe } from 'expo-observe';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as appLock from '../lib/appLock';
 import * as pinLock from '../lib/pinLock';
@@ -327,6 +328,37 @@ describe('AppLockGate', () => {
 
       await act(async () => answer?.());
       await waitFor(() => expect(mockedAuthenticateAsync).toHaveBeenCalledTimes(1));
+    });
+  });
+
+  // Expo Observe's app-wide time to interactive (src/lib/observe.ts): a session locked at launch has
+  // nothing mounted behind the lock, so the lock screen is what marks it, once the launch animation
+  // has gone -- otherwise the time spent typing the PIN would count as start-up time.
+  describe('Expo Observe time to interactive', () => {
+    const appMark = Observe.markInteractive as jest.Mock;
+    beforeEach(() => appMark.mockClear());
+
+    it('is marked by the lock screen at launch, after the launch animation', async () => {
+      await signInWithPin();
+      const { setLaunching } = renderGate(undefined, { launching: true });
+      await screen.findByText(LOCK_TEXT, { includeHiddenElements: true });
+      expect(appMark).not.toHaveBeenCalled();
+
+      setLaunching(false);
+      await waitFor(() => expect(appMark).toHaveBeenCalledTimes(1));
+    });
+
+    it('is marked by the PIN setup screen at launch', async () => {
+      await signIn();
+      renderGate();
+      await screen.findByText('Set a 4-digit PIN');
+      await waitFor(() => expect(appMark).toHaveBeenCalledTimes(1));
+    });
+
+    it('is left to the app screens when nothing is locked', async () => {
+      renderGate();
+      await screen.findByText('protected content');
+      expect(appMark).not.toHaveBeenCalled();
     });
   });
 

@@ -55,7 +55,7 @@ describe('Expo Observe route-param filter', () => {
   it('finds the param lists it is meant to guard', () => {
     // If a refactor moved or renamed these, the test below would pass on nothing.
     expect([...declaredParamKeys().keys()]).toEqual(
-      expect.arrayContaining(['AuthStackParamList', 'MoreStackParamList', 'AppTabParamList']),
+      expect.arrayContaining(['AuthStackParamList', 'AppStackParamList', 'MoreStackParamList', 'AppTabParamList']),
     );
   });
 
@@ -65,6 +65,16 @@ describe('Expo Observe route-param filter', () => {
       keys.filter((key) => !filtered.has(key)).map((key) => `${list}.${key}`),
     );
     expect(missing).toEqual([]);
+  });
+
+  it('finds a param list type on every navigator the app creates', () => {
+    // An untyped navigator's params would slip past the check above.
+    const untyped = sourceFiles(SRC).flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/create\w+Navigator\s*([<(])/g)]
+        .filter((m) => m[1] === '(')
+        .map(() => file.slice(SRC.length + 1)),
+    );
+    expect(untyped).toEqual([]);
   });
 
   it('reads nested params, not just the route names', () => {
@@ -108,6 +118,25 @@ describe('useMarkInteractive', () => {
     rerender({ ready: true });
     expect(screenMark).toHaveBeenCalledTimes(1);
     expect(appMark).not.toHaveBeenCalled();
+  });
+
+  it('turns a failed mark into one note, not an unhandled rejection', async () => {
+    const monitoring = jest.requireActual<typeof import('./monitoring')>('./monitoring');
+    const note = jest.spyOn(monitoring, 'reportHandledEvent').mockImplementation(() => {});
+    screenMark.mockRejectedValue(new Error('native write failed'));
+
+    const first = renderHook(() => useMarkInteractive(true));
+    const second = renderHook(() => useMarkInteractive(true));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screenMark).toHaveBeenCalledTimes(2);
+    expect(note).toHaveBeenCalledTimes(1);
+    expect(note).toHaveBeenCalledWith('Expo Observe could not record time to interactive', 'observe-mark-interactive');
+    first.unmount();
+    second.unmount();
+    screenMark.mockReset();
+    note.mockRestore();
   });
 
   it('waits for the launch animation to finish', () => {

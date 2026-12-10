@@ -1361,3 +1361,38 @@ other users' data. The first three have their counters here already (`OTHER_SESS
 `DATA_EXPORT_REQUESTED`, `ACCOUNT_DELETION_REQUESTED`, `ADMIN_USER_DATA_VIEWED`,
 `ADMIN_USER_DATA_LISTED`) and need a baseline before a threshold means anything; the last needs a
 counter in the ownership checks.
+
+---
+
+## 18. Mobile performance and errors in Expo Observe
+
+The mobile app also sends to [Expo Observe](https://docs.expo.dev/eas/observe/introduction/), next to
+Sentry, from `mobile/src/lib/observe.ts` (added 2026-12-10). Sentry keeps the scrubbed error pipeline
+and its performance tracing stays off. Observe covers what Sentry is not collecting: start-up time,
+per-screen render and interactive times. With the time to interactive it sends slow and frozen frame
+counts, battery and network-type state, and a summary of the requests made during start-up: counts,
+bytes, durations, and the host name (no path or query) of the slowest one. It also takes JavaScript
+errors and native crashes.
+
+It departs from §2 and §3 in two places. Both are deliberate and written down here so they are not
+mistaken for oversights:
+
+- **Route parameters use a deny-list.** The React Navigation integration attaches the focused
+  screen's params to every timing. The library only supports `filteredParams`, a list of keys to
+  drop, so this cannot be an allow-list. `OBSERVE_FILTERED_PARAMS` holds every key any
+  `*ParamList` type declares, plus the finora:// link query keys and React Navigation's own
+  nested-navigation keys. `observe.test.ts` parses the types with the TypeScript compiler. It fails
+  when a declared key is missing from the list or when a navigator is created without a param-list
+  type. A param set at runtime under an undeclared key would still be sent.
+- **Error messages are not sanitized.** The library sends an error's name, message and stack as they
+  are. That covers its global handler for unhandled errors, `Observe.reportError` (called from
+  `reportHandledError`) and native crash reports, and the library has no hook to rewrite them. Sid
+  chose to include errors knowing this (2026-12-10). The privacy policy says so. When this PR was
+  written, no `reportHandledError` call site passed an error whose message is built from user data.
+  Keep it that way: a new `throw new Error(...)` that interpolates customer data now reaches a third
+  party unscrubbed.
+
+Release builds send by default. Debug builds send nothing unless `dispatchInDebug` is set in
+`configureObserve`. Network request tracing (`networkTraces`) is off and must stay off: it would
+record API URLs, which §3 rules out. Ingestion can be paused without an app release, from the Expo
+dashboard (project settings, "Observe data ingestion").

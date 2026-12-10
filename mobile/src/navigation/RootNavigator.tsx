@@ -29,7 +29,7 @@ import { useReferralDeepLink } from './useReferralDeepLink';
 import { usePushNotificationNavigation } from './usePushNotificationNavigation';
 import { useChangePolling } from '../lib/useChangePolling';
 import { useShareIntentDeepLink } from './useShareIntentDeepLink';
-import type { AuthStackParamList, RootParamList } from './types';
+import type { AppStackParamList, AuthStackParamList, RootParamList } from './types';
 import { useSpendingQuestion } from '../onboarding/useSpendingQuestion';
 import { useConsent } from '../onboarding/useConsent';
 import { ConsentScreen } from '../onboarding/ConsentScreen';
@@ -37,7 +37,7 @@ import { SpendingTrackingQuestionScreen } from '../onboarding/SpendingTrackingQu
 import { GlassScreen } from '../components/GlassScreen';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
-const AppStack = createNativeStackNavigator();
+const AppStack = createNativeStackNavigator<AppStackParamList>();
 
 /**
  * Phase 4's first deep-link consumer: EmailChangeService emails a confirmation link to the new

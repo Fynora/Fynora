@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Observe, useObserve } from 'expo-observe';
 import { useLaunchCovering } from '../components/AppModal';
+import { reportHandledEvent } from './monitoring';
 
 /**
  * Expo Observe: startup and per-screen performance timings, plus JavaScript errors and native
@@ -53,6 +54,9 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
   'reimport',
   'sharedFile',
   'sharedFileError',
+  // Query keys of finora:// links (lib/appLinks.ts). React Navigation's own `linking` turns a
+  // link's query into route params when its path names a screen; `token` and `sessionId` are above.
+  'ref',
   // React Navigation's nested-navigation keys
   'screen',
   'params',
@@ -89,8 +93,19 @@ export function useMarkInteractive(ready: boolean): void {
   const { markInteractive } = useObserve();
   const launching = useLaunchCovering();
   useEffect(() => {
-    if (ready && !launching) void markInteractive();
+    if (!ready || launching) return;
+    // Typed as returning nothing, but the React Navigation integration's version is async and
+    // awaits a native write, so a failure would surface as an unhandled rejection. A lost timing
+    // is not worth more than one note per launch.
+    Promise.resolve(markInteractive()).catch(reportMarkFailureOnce);
   }, [ready, launching, markInteractive]);
+}
+
+let markFailureReported = false;
+function reportMarkFailureOnce(): void {
+  if (markFailureReported) return;
+  markFailureReported = true;
+  reportHandledEvent('Expo Observe could not record time to interactive', 'observe-mark-interactive');
 }
 
 /**

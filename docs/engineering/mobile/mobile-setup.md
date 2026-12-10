@@ -764,6 +764,23 @@ hand will not help — download the file per [Track B](#track-b--ios-gated-on-ap
 An iOS build genuinely cannot succeed without it: the native Firebase SDK reads it at launch.
 Android behaves the same way with `google-services.json`.
 
+## Performance monitoring (Expo Observe)
+
+`expo-observe` is a native module, so an installed development build made before it was added
+crashes at start-up on the new JavaScript. Rebuild the dev client. It does not run in Expo Go.
+
+- Debug builds record but send nothing. To see your own data in the dashboard while testing, add
+  `dispatchInDebug: true` to the one `Observe.configure` call in `src/lib/observe.ts`, and remove it
+  before merging, because debug timings distort the dashboard.
+- The `production` build profile uploads source maps (`uploadSourceMaps`) and iOS debug symbols
+  (`ios.uploadDebugSymbols`), which need EAS CLI 28.1.0 or later. `eas.json`'s `cli.version` enforces
+  that. The `simulator` profile skips the debug symbols, since Observe records no crashes on the
+  simulator.
+- To look at data from the terminal: `eas observe:metrics-summary`, `eas observe:routes`,
+  `eas observe:metrics`.
+
+What it sends and what is filtered: `src/lib/observe.ts` and docs/engineering/observability.md §18.
+
 ## App links — emailed links open the app
 
 Every link the backend emails is a plain `https://app.fynora.net/...` URL (`APP_BASE_URL`). With the
