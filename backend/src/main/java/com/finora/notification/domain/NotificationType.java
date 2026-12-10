@@ -105,5 +105,7 @@ public enum NotificationType {
     // one key per user per month, "STATEMENT_MONTH_START_" + user id + "_" + YearMonth, so a user
     // gets at most one of either in a month. Never a bank, account or amount: it shows on lock screens.
     STATEMENT_MONTH_START_FIRST,
-    STATEMENT_MONTH_START_NEXT
+    STATEMENT_MONTH_START_NEXT,
+    /** People Part 17: about 3 hours after an upload whose Part 15 card is still showing. */
+    PEOPLE_UPLOAD_NEWS
 }
