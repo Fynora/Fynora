@@ -28,6 +28,8 @@ jest.mock('../lib/invalidateFinancialData', () => ({
   ...jest.requireActual('../lib/invalidateFinancialData'),
   invalidateFinancialData: jest.fn(),
 }));
+// Capturing a view and the share sheet are native; shareCard.test.ts covers them.
+jest.mock('../lib/shareCard', () => ({ shareCard: jest.fn() }));
 jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
 
 const person = peopleApi.person as jest.Mock;
@@ -708,5 +710,23 @@ describe('PersonScreen: due dates (People Part 13)', () => {
     show();
     expect(await screen.findByText('You lent ₹2,000')).toBeTruthy();
     expect(screen.queryByLabelText(/^Due date for/)).toBeNull();
+  });
+});
+
+describe('PersonScreen: ask for what they owe with a QR', () => {
+  it('offers Ask when they owe you, and opens it for them', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200 }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Ask' }));
+    expect(await screen.findByText('Ask Friend K')).toBeOnTheScreen();
+    expect(screen.getByText('Owes you ₹1,200.00')).toBeOnTheScreen();
+  });
+
+  it('offers no Ask when they owe you nothing', async () => {
+    person.mockResolvedValue(detail({ owedToUser: -300 }));
+    show();
+    await screen.findByText('Friend K');
+    expect(screen.queryByRole('button', { name: 'Ask' })).not.toBeOnTheScreen();
   });
 });
