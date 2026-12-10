@@ -3,6 +3,7 @@ package com.finora.people;
 import com.finora.entity.SplitRule;
 import com.finora.entity.Transaction;
 import com.finora.util.CounterpartyIdentity;
+import com.finora.util.PayeeJoins;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -91,6 +92,8 @@ public final class UploadNews {
      *  money in from that person that month. */
     private static List<MissingLine> missingShares(Input in, Map<UUID, Transaction> byId) {
         Upload up = in.upload();
+        // A person's payments under any spelling joined to theirs count as theirs.
+        PayeeJoins joins = in.ledger().joins();
         List<MissingLine> out = new ArrayList<>();
         for (SplitRule r : in.rules()) {
             if (!r.isActive() || !CounterpartyIdentity.identifiesOnePayee(r.getSenderKey()) || family(in, r.getSenderKey())) continue;
@@ -99,7 +102,7 @@ public final class UploadNews {
             Transaction ruleBill = null;
             for (PeopleLedger.Share s : in.ledger().allShares()) {
                 Transaction c = byId.get(s.creditId());
-                if (c == null || !in.ledger().joins().same(r.getSenderKey(), c.getCounterpartyKey())) continue;
+                if (c == null || !joins.same(r.getSenderKey(), c.getCounterpartyKey())) continue;
                 if (!amountByCredit.containsKey(c.getId())) shareCredits.add(c);
                 amountByCredit.merge(c.getId(), s.amount(), BigDecimal::add);
                 if (s.fromRule() && (ruleBill == null || byId.get(s.billId()) != null
@@ -122,7 +125,7 @@ public final class UploadNews {
                 // share has not come when their money did.
                 boolean came = in.rows().stream().anyMatch(t -> PeopleLedger.isCredit(t)
                         && t.getCounterpartyKey() != null && YearMonth.from(t.getTxnDate()).equals(month)
-                        && in.ledger().joins().same(r.getSenderKey(), t.getCounterpartyKey()));
+                        && joins.same(r.getSenderKey(), t.getCounterpartyKey()));
                 if (!came) out.add(new MissingLine("SHARE", r.getSenderKey(), label, forLabel, due, amountByCredit.get(usual.getId())));
             }
         }

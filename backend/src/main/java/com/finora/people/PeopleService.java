@@ -219,10 +219,19 @@ public class PeopleService {
     public UploadNews.UploadNewsDto uploadNews(UUID userId) {
         // The newest live import, with any other live import of the same file (a file with several
         // sections makes one per section). Metadata only: file_content is never read.
-        List<Map<String, Object>> imports = jdbc.queryForList(
+        List<Map<String, Object>> imports = jdbc.query(
                 "SELECT id, content_hash, imported_at, statement_period_start, statement_period_end FROM statement_imports"
                         + " WHERE user_id = ? AND deleted_at IS NULL AND superseded_by IS NULL ORDER BY imported_at DESC, id LIMIT 50",
-                userId);
+                (rs, n) -> {
+                    Map<String, Object> row = new HashMap<>();
+                    row.put("id", rs.getObject("id", UUID.class));
+                    row.put("content_hash", rs.getString("content_hash"));
+                    java.time.OffsetDateTime at = rs.getObject("imported_at", java.time.OffsetDateTime.class);
+                    row.put("imported_at", at == null ? null : at.toInstant());
+                    row.put("statement_period_start", rs.getObject("statement_period_start", LocalDate.class));
+                    row.put("statement_period_end", rs.getObject("statement_period_end", LocalDate.class));
+                    return row;
+                }, userId);
         if (imports.isEmpty()) return null;
         Map<String, Object> newest = imports.get(0);
         String key = newest.get("id").toString();
@@ -242,8 +251,8 @@ public class PeopleService {
         LocalDate to = null;
         for (Map<String, Object> i : upload) {
             UUID id = (UUID) i.get("id");
-            LocalDate start = toDate(i.get("statement_period_start"));
-            LocalDate end = toDate(i.get("statement_period_end"));
+            LocalDate start = (LocalDate) i.get("statement_period_start");
+            LocalDate end = (LocalDate) i.get("statement_period_end");
             if (start == null || end == null) {
                 List<LocalDate> days = rows.stream().filter(t -> id.equals(t.getStatementImportId()))
                         .map(Transaction::getTxnDate).sorted().toList();
@@ -254,7 +263,7 @@ public class PeopleService {
             if (from == null || start.isBefore(from)) from = start;
             if (to == null || end.isAfter(to)) to = end;
         }
-        Instant uploadedAt = toInstant(newest.get("imported_at"));
+        Instant uploadedAt = (Instant) newest.get("imported_at");
 
         Map<UUID, String> categoryNames = new HashMap<>();
         for (Category c : categories.findByUserId(userId)) categoryNames.put(c.getId(), c.getName());
@@ -267,21 +276,6 @@ public class PeopleService {
         return UploadNews.build(new UploadNews.Input(new UploadNews.Upload(key, uploadedAt, importIds, from, to),
                 ledger, rows, splitRules.findByUserId(userId), categoryNames, personNames.namesFor(userId),
                 labels(userId, partPeople), familyKeys(userId), questions));
-    }
-
-    private static LocalDate toDate(Object v) {
-        if (v == null) return null;
-        if (v instanceof java.sql.Date d) return d.toLocalDate();
-        if (v instanceof LocalDate d) return d;
-        return LocalDate.parse(v.toString());
-    }
-
-    private static Instant toInstant(Object v) {
-        if (v == null) return null;
-        if (v instanceof java.sql.Timestamp t) return t.toInstant();
-        if (v instanceof java.time.OffsetDateTime o) return o.toInstant();
-        if (v instanceof Instant i) return i;
-        return Instant.parse(v.toString());
     }
 
     /** Coming up's office reimbursements (Part 12): each still waiting, with who pays and the bill's label. */

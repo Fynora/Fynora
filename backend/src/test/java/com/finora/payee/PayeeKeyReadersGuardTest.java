@@ -46,6 +46,8 @@ class PayeeKeyReadersGuardTest {
             Map.entry("people/PersonServiceTags.java", Side.MAPS),
             // People Part 14: a "whose payment" answer's person, named in With people through the joins.
             Map.entry("people/ReportRows.java", Side.MAPS),
+            // People Part 15: money in from a rule's person, under any joined spelling (PayeeJoins.same).
+            Map.entry("people/UploadNews.java", Side.MAPS),
             Map.entry("transactions/TransactionExplanationService.java", Side.MAPS),
             Map.entry("service/RecurringService.java", Side.MAPS),
             // Read a name through PersonNames.namesFor, which gives every spelling the joined name.

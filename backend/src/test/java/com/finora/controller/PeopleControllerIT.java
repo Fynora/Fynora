@@ -603,6 +603,27 @@ class PeopleControllerIT extends AbstractIntegrationTest {
                 .isEqualTo(HttpStatus.OK);
     }
 
+    /** People Part 15: someone with no upload hears nothing; the card's "Got it" kind is accepted. */
+    @Test
+    void uploadNewsIsEmptyWithNoUploadAndItsGotItIsAccepted() throws Exception {
+        User user = createUser();
+        ResponseEntity<String> news = restTemplate.exchange("/api/v1/people/upload-news", HttpMethod.GET,
+                new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(news.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode data = mapper.readTree(news.getBody()).get("data");
+        assertThat(data == null || data.isNull()).isTrue();
+        HttpEntity<String> ack = new HttpEntity<>("{\"kind\":\"UPLOAD_NEWS\",\"itemKey\":\"" + UUID.randomUUID() + "\"}", bearerFor(user));
+        assertThat(restTemplate.exchange("/api/v1/insights/acknowledgements", HttpMethod.POST, ack, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void uploadNewsNeedsSignIn() {
+        ResponseEntity<String> response = restTemplate.exchange("/api/v1/people/upload-news", HttpMethod.GET,
+                new HttpEntity<>(new HttpHeaders()), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
     @Test
     void unauthenticatedIs401() {
         HttpHeaders headers = new HttpHeaders();
