@@ -125,6 +125,8 @@ import static org.mockito.Mockito.when;
  * {@link AccountPurgeSweepServiceIT}'s split from its own unit test, this class needed no IT.
  */
 class DataExportServiceTest {
+
+    private final AdminMfaService twoStep = org.mockito.Mockito.mock(AdminMfaService.class);
     private com.finora.repository.InflowKindRepository inflowKindRepository;
     private com.finora.repository.SenderInflowRuleRepository senderInflowRuleRepository;
     private final com.finora.repository.UserActivityDayRepository userActivityDayRepository =
@@ -335,7 +337,7 @@ class DataExportServiceTest {
                 inflowKindRepository, senderInflowRuleRepository, objectMapper,
                 mock(com.finora.repository.StatementPasswordRepository.class), featureViewCountRepository,
 paymentRepository, subscriptionOrderRepository, referralRepository, referralCodeRepository, referralGrantRepository, walletLedgerRepository, notificationRepository, notificationPreferenceRepository, timelineEventRepository, transactionRelationshipRepository, statementImportExcludedRowRepository, counterpartyCategoryObservationRepository, statementRefreshRunRepository, userActivityDayRepository, importFunnelDayRepository, activationAnswerRepository, insightAcknowledgementRepository, signupAttributionRepository, invitePromptRepository, aiInsightTextRepository, peopleData,
-                statementContentService, termsAcceptanceRepository, notificationPreferenceChangeRepository);
+                statementContentService, termsAcceptanceRepository, notificationPreferenceChangeRepository, twoStep);
     }
 
     private User user() {
@@ -2065,6 +2067,9 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("accountReactivationTokenRepository.deleteByUserId", "account_reactivation_tokens"),
                 Map.entry("emailVerificationTokenRepository.deleteByUserId", "email_verification_tokens"),
                 Map.entry("emailLoginOtpRepository.deleteByUserId", "email_login_otps"),
+                Map.entry("totpCredentialRepository.deleteByUserId", "admin_totp_credentials"),
+                Map.entry("mfaRecoveryCodeRepository.deleteByUserId", "admin_mfa_recovery_codes"),
+                Map.entry("mfaChallengeRepository.deleteByUserId", "admin_mfa_challenges"),
                 Map.entry("refreshTokenRepository.deleteByUserId", "refresh_tokens"),
                 Map.entry("userSettingsRepository.deleteByUserId", "account_settings.json"),
                 Map.entry("notificationRepository.deleteByUserId", "notifications.json"),
@@ -2320,5 +2325,29 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
             }
         }
         return entries;
+    }
+
+    // --- FYN-17: two-step for an account change ---
+
+    @Test
+    void buildBundle_wrongPassword_neverReachesTheTwoStepCheck() {
+        when(passwordEncoder.matches(any(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.buildBundle(userId, "wrong-password", null, null, "123456"))
+                .isInstanceOf(ApiException.class);
+        verifyNoInteractions(twoStep);
+    }
+
+    @Test
+    void buildBundle_whenTheTwoStepCheckRefuses_readsNoData() {
+        when(passwordEncoder.matches(any(), any())).thenReturn(true);
+        org.mockito.Mockito.doThrow(new ApiException(com.finora.exception.ErrorCode.AUTH_MFA_CODE_NEEDED))
+                .when(twoStep).requireTwoStepForAccountChange(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service.buildBundle(userId, "right-password", null, null, null))
+                .isInstanceOf(ApiException.class);
+        verify(twoStep).requireTwoStepForAccountChange(eq(userId),
+                eq(new AdminMfaService.StepUp("right-password", null, null)), eq(null), eq("data_export"));
+        verifyNoInteractions(accountRepository, transactionRepository);
     }
 }

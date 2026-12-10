@@ -199,6 +199,9 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private AccountReactivationTokenRepository accountReactivationTokenRepository;
     @Autowired private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Autowired private com.finora.repository.EmailLoginOtpRepository emailLoginOtpRepository;
+    @Autowired private com.finora.repository.AdminTotpCredentialRepository totpCredentialRepository;
+    @Autowired private com.finora.repository.AdminMfaRecoveryCodeRepository mfaRecoveryCodeRepository;
+    @Autowired private com.finora.repository.AdminMfaChallengeRepository mfaChallengeRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private UserSettingsRepository userSettingsRepository;
     @Autowired private AccountRepository accountRepository;
@@ -302,6 +305,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 importJobRepository, importSessionRepository, passwordHistoryRepository,
                 passwordChangeSessionRepository, passwordResetTokenRepository, accountReactivationTokenRepository,
                 emailVerificationTokenRepository, emailLoginOtpRepository,
+                totpCredentialRepository, mfaRecoveryCodeRepository, mfaChallengeRepository,
                 refreshTokenRepository, userSettingsRepository, accountRepository, statementImportRepository,
                 statementImportService, statementStorageSweepService, statementAnalysisSessionRepository, notificationRepository,
                 supportTicketRepository, feedbackEntryRepository,
@@ -484,6 +488,32 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         sweepAndAssertOwnUserPurged();
         entityManager.clear();
         assertThat(statementSendCodeRepository.findFirstByUserIdOrderByCreatedAtDesc(userId)).isEmpty();
+    }
+
+    /** FYN-17: a customer's two-step secret, recovery codes and challenges, same
+     *  anonymize-not-delete trap -- each table's cascade on users never fires. */
+    @Test
+    @Transactional
+    void purgeDeletesTwoStepRows() {
+        entityManager.flush();
+        jdbcTemplate.update("INSERT INTO admin_totp_credentials (user_id, encrypted_secret, encryption_key_id, enabled) "
+                + "VALUES (?, 'not-a-real-ciphertext', 'test-key', true)", userId);
+        jdbcTemplate.update("INSERT INTO admin_mfa_recovery_codes (user_id, code_hash) VALUES (?, ?)",
+                userId, "1".repeat(64));
+        jdbcTemplate.update("INSERT INTO admin_mfa_challenges (user_id, token_hash, expires_at) "
+                + "VALUES (?, ?, now() + interval '5 minutes')", userId, "2".repeat(64));
+        assertThat(countTwoStepRows()).isEqualTo(3);
+
+        sweepAndAssertOwnUserPurged();
+        entityManager.clear();
+        assertThat(countTwoStepRows()).isZero();
+    }
+
+    private int countTwoStepRows() {
+        return jdbcTemplate.queryForObject("SELECT (SELECT count(*) FROM admin_totp_credentials WHERE user_id = ?)"
+                + " + (SELECT count(*) FROM admin_mfa_recovery_codes WHERE user_id = ?)"
+                + " + (SELECT count(*) FROM admin_mfa_challenges WHERE user_id = ?)",
+                Integer.class, userId, userId, userId);
     }
 
     /** Categories remembered for rows that name nobody (V295), same anonymize-not-delete trap. */

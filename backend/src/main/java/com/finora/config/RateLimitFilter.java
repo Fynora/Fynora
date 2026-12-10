@@ -572,6 +572,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/password-change/start"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/password-change/verify-otp"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/users/me/password-change/complete"), passwordChangeLimiter),
+                // FYN-17: the customer two-step changes each check the password or a Google/Apple
+                // token again, so a stolen session could otherwise try passwords here without
+                // limit. Same budget as changing the password, for the same reason.
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/enroll"), passwordChangeLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/confirm"), passwordChangeLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/disable"), passwordChangeLimiter),
+                new LimitedEndpoint(PARSER.parse("/api/v1/mfa/recovery-codes"), passwordChangeLimiter),
                 // Bug fix (review): this endpoint had no limiter at all. deactivate() does the
                 // same real per-call cost passwordChangeLimiter's own comment names -- a bcrypt
                 // comparison against the account's current password on every call -- and its

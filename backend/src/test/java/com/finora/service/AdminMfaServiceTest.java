@@ -3,6 +3,7 @@ package com.finora.service;
 import com.finora.dto.AdminMfaDtos.ConfirmResponse;
 import com.finora.dto.AdminMfaDtos.EnrollResponse;
 import com.finora.entity.AdminMfaChallenge;
+import com.finora.entity.AdminMfaRecoveryCode;
 import com.finora.entity.AdminTotpCredential;
 import com.finora.entity.User;
 import com.finora.exception.ApiException;
@@ -43,6 +44,7 @@ class AdminMfaServiceTest {
     private EmailProvider emailProvider;
     private com.finora.config.RequestMetadata requestMetadata;
     private AdminMfaService service;
+    private final RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
     private final UUID userId = UUID.randomUUID();
     private static final String SECRET = TotpGenerator.generateSecret();
     private static final EncryptedValue ENCRYPTED = new EncryptedValue("key-1", "ciphertext");
@@ -62,7 +64,7 @@ class AdminMfaServiceTest {
                 .thenReturn(EmailResult.success(ProviderType.RESEND, "msg-1"));
         service = new AdminMfaService(credentialRepository, recoveryCodeRepository, challengeRepository,
                 userRepository, encryptionService, googleReauthVerifier, auditService,
-                emailProvider, requestMetadata, Runnable::run);
+                emailProvider, requestMetadata, Runnable::run, refreshTokenService);
         // FYN-17: code checks read through the locked lookups. Routed to the plain stubs each test
         // already sets, so a test states its credential and challenge once.
         when(credentialRepository.findByUserIdForUpdate(any()))
@@ -921,5 +923,328 @@ class AdminMfaServiceTest {
 
         verify(auditService).record(eq(userId), eq("MFA_SKIPPED_BY_SWITCH"), eq("User"), eq(userId), any());
         verify(emailProvider, never()).sendTwoStepSkippedEmail(any(), any(), any(), any());
+    }
+
+    // --- FYN-17: a customer's own two-step settings ---
+
+    private static final AdminMfaService.StepUp GOOD = new AdminMfaService.StepUp("right-password", null, null);
+    private static final AdminMfaService.StepUp BAD = new AdminMfaService.StepUp("wrong-password", null, null);
+    private final UUID sessionId = UUID.randomUUID();
+
+    private User customer() {
+        User user = new User();
+        ReflectionTestUtils.setField(user, "id", userId);
+        user.setEmail("jane@example.com");
+        user.setEmailVerified(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(requestMetadata.addTo(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(googleReauthVerifier.verifyFresh(any(), eq("right-password"), any(), any(), any())).thenReturn(true);
+        when(emailProvider.sendTwoStepChangedEmail(any(), any(), any(), any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "msg-3"));
+        return user;
+    }
+
+    private void enrolmentOpen() {
+        ReflectionTestUtils.setField(service, "customerEnrollmentEnabled", true);
+    }
+
+    @Test
+    void customerEnrolment_whileTheRolloutFlagIsOff_isNotAvailable_andChecksNothing() {
+        customer();
+
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_NOT_AVAILABLE));
+        verify(googleReauthVerifier, never()).verifyFresh(any(), any(), any(), any(), any());
+        verify(credentialRepository, never()).save(any());
+    }
+
+    @Test
+    void customerEnrolment_needsAFreshSignIn_andRecordsAFailedOne() {
+        customer();
+        enrolmentOpen();
+
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, BAD))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED));
+        verify(auditService).recordEvenOnRollback(eq(userId), eq("MFA_STEP_UP_FAILED"), eq("User"), eq(userId), any());
+        verify(credentialRepository, never()).save(any());
+        // A Google or Apple token counts only if issued within five minutes.
+        verify(googleReauthVerifier).verifyFresh(any(), eq("wrong-password"), any(), any(),
+                eq(AdminMfaService.STEP_UP_MAX_AGE));
+    }
+
+    @Test
+    void customerEnrolment_whenAlreadyOn_isRefused() {
+        customer();
+        enrolmentOpen();
+        AdminTotpCredential on = new AdminTotpCredential();
+        on.markEnabled();
+        when(credentialRepository.findByUserIdForUpdate(userId)).thenReturn(Optional.of(on));
+
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT));
+        verify(credentialRepository, never()).delete(any());
+    }
+
+    @Test
+    void customerEnrolment_startsWithAFreshSecret_underTheCustomerName() {
+        customer();
+        enrolmentOpen();
+
+        var response = service.beginCustomerEnrollment(userId, GOOD);
+
+        assertThat(response.provisioningUri()).contains("issuer=Fynora").doesNotContain("Fynora%20Admin");
+        assertThat(response.secret()).isNotBlank();
+        verify(credentialRepository).save(argThat(c -> !c.isEnabled() && userId.equals(c.getUserId())));
+        verify(auditService).record(eq(userId), eq("MFA_ENROLMENT_STARTED"), eq("User"), eq(userId), any());
+    }
+
+    @Test
+    void customerEnrolment_refusesAnAdminAccount() {
+        User admin = customer();
+        admin.setAccountScope(User.SCOPE_ADMIN);
+        enrolmentOpen();
+
+        assertThatThrownBy(() -> service.beginCustomerEnrollment(userId, GOOD))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> service.customerStatus(userId)).isInstanceOf(ApiException.class);
+    }
+
+    private AdminTotpCredential pendingCredentialStartedAgo(java.time.Duration ago) {
+        AdminTotpCredential pending = new AdminTotpCredential();
+        pending.setUserId(userId);
+        pending.storeSecret(ENCRYPTED);
+        ReflectionTestUtils.setField(pending, "createdAt", Instant.now().minus(ago));
+        when(credentialRepository.findByUserIdForUpdate(userId)).thenReturn(Optional.of(pending));
+        return pending;
+    }
+
+    @Test
+    void customerConfirm_afterFifteenMinutes_isRefused() {
+        customer();
+        enrolmentOpen();
+        pendingCredentialStartedAgo(java.time.Duration.ofMinutes(16));
+
+        assertThatThrownBy(() -> service.confirmCustomerEnrollment(userId, TotpGenerator.currentCode(SECRET), sessionId))
+                .hasMessageContaining("expired");
+        verify(recoveryCodeRepository, never()).save(any());
+    }
+
+    @Test
+    void customerConfirm_turnsItOn_givesTenCodes_signsOutOtherSessions_andEmails() {
+        customer();
+        enrolmentOpen();
+        AdminTotpCredential pending = pendingCredentialStartedAgo(java.time.Duration.ofMinutes(2));
+
+        var response = service.confirmCustomerEnrollment(userId, TotpGenerator.currentCode(SECRET), sessionId);
+
+        assertThat(pending.isEnabled()).isTrue();
+        assertThat(response.recoveryCodes()).hasSize(10).doesNotHaveDuplicates();
+        verify(recoveryCodeRepository, times(10)).save(any());
+        verify(refreshTokenService).revokeAllOtherSessionsForUser(userId, sessionId);
+        verify(auditService).record(eq(userId), eq("MFA_ENABLED"), eq("User"), eq(userId), any());
+        verify(emailProvider).sendTwoStepChangedEmail(eq("jane@example.com"),
+                eq(EmailProvider.TwoStepChange.TURNED_ON), any(), any(), any());
+    }
+
+    @Test
+    void customerConfirm_withAWrongCode_turnsNothingOn() {
+        customer();
+        enrolmentOpen();
+        AdminTotpCredential pending = pendingCredentialStartedAgo(java.time.Duration.ofMinutes(2));
+
+        assertThatThrownBy(() -> service.confirmCustomerEnrollment(userId, "000000", sessionId))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+        assertThat(pending.isEnabled()).isFalse();
+        verify(refreshTokenService, never()).revokeAllOtherSessionsForUser(any(), any());
+    }
+
+    private AdminTotpCredential customerCredentialOn() {
+        AdminTotpCredential on = new AdminTotpCredential();
+        on.setUserId(userId);
+        on.storeSecret(ENCRYPTED);
+        on.markEnabled();
+        when(credentialRepository.findByUserIdForUpdate(userId)).thenReturn(Optional.of(on));
+        return on;
+    }
+
+    @Test
+    void customerDisable_withoutAFreshSignIn_changesNothing() {
+        customer();
+        customerCredentialOn();
+
+        assertThatThrownBy(() -> service.disableForCustomer(userId, BAD, TotpGenerator.currentCode(SECRET), sessionId))
+                .isInstanceOf(ApiException.class);
+        verify(credentialRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    void customerDisable_withAWrongCode_countsItTowardThePause_andChangesNothing() {
+        customer();
+        customerCredentialOn();
+
+        assertThatThrownBy(() -> service.disableForCustomer(userId, GOOD, "000000", sessionId))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+        verify(challengeRepository).saveAndFlush(argThat(c -> c.getAttemptCount() == 1 && c.getUsedAt() != null));
+        verify(credentialRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    void customerDisable_whilePaused_isRefused_withoutLookingAtTheCode() {
+        customer();
+        customerCredentialOn().pauseUntil(Instant.now().plusSeconds(600));
+
+        assertThatThrownBy(() -> service.disableForCustomer(userId, GOOD, TotpGenerator.currentCode(SECRET), sessionId))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_PAUSED));
+        verify(credentialRepository, never()).claimStep(any(), anyLong());
+        verify(credentialRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    void customerDisable_turnsItOff_signsOutOtherSessions_andEmails() {
+        customer();
+        customerCredentialOn();
+
+        service.disableForCustomer(userId, GOOD, TotpGenerator.currentCode(SECRET), sessionId);
+
+        verify(credentialRepository).deleteByUserId(userId);
+        verify(recoveryCodeRepository).deleteByUserId(userId);
+        verify(challengeRepository).deleteByUserId(userId);
+        verify(refreshTokenService).revokeAllOtherSessionsForUser(userId, sessionId);
+        verify(auditService).record(eq(userId), eq("MFA_DISABLED"), eq("User"), eq(userId), any());
+        verify(emailProvider).sendTwoStepChangedEmail(eq("jane@example.com"),
+                eq(EmailProvider.TwoStepChange.TURNED_OFF), any(), any(), any());
+    }
+
+    @Test
+    void customerDisable_acceptsARecoveryCode() {
+        customer();
+        customerCredentialOn();
+        when(recoveryCodeRepository.consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any())).thenReturn(1);
+
+        service.disableForCustomer(userId, GOOD, "ABCDE-12345", sessionId);
+
+        verify(credentialRepository).deleteByUserId(userId);
+    }
+
+    @Test
+    void customerRecoveryCodes_refuseARecoveryCode_andCountIt() {
+        customer();
+        customerCredentialOn();
+        when(recoveryCodeRepository.consumeUnused(any(), any(), any())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.replaceCustomerRecoveryCodes(userId, GOOD, "ABCDE-12345"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+        verify(recoveryCodeRepository, never()).consumeUnused(any(), any(), any());
+        verify(challengeRepository).saveAndFlush(any());
+        verify(recoveryCodeRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    void customerRecoveryCodes_withACurrentCode_replaceTheOldOnes_andEmail() {
+        customer();
+        customerCredentialOn();
+
+        var response = service.replaceCustomerRecoveryCodes(userId, GOOD, TotpGenerator.currentCode(SECRET));
+
+        assertThat(response.recoveryCodes()).hasSize(10);
+        org.mockito.InOrder order = inOrder(recoveryCodeRepository);
+        order.verify(recoveryCodeRepository).deleteByUserId(userId);
+        order.verify(recoveryCodeRepository, times(10)).save(any());
+        verify(auditService).record(eq(userId), eq("MFA_RECOVERY_CODES_REPLACED"), eq("User"), eq(userId), any());
+        verify(emailProvider).sendTwoStepChangedEmail(eq("jane@example.com"),
+                eq(EmailProvider.TwoStepChange.NEW_RECOVERY_CODES), any(), any(), any());
+        verify(refreshTokenService, never()).revokeAllOtherSessionsForUser(any(), any());
+    }
+
+    @Test
+    void customerStatus_countsOnlyUnusedRecoveryCodes_andShowsTheRolloutFlag() {
+        customer();
+        when(credentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(true);
+        AdminMfaRecoveryCode used = new AdminMfaRecoveryCode();
+        ReflectionTestUtils.setField(used, "usedAt", Instant.now());
+        when(recoveryCodeRepository.findByUserId(userId))
+                .thenReturn(List.of(new AdminMfaRecoveryCode(), new AdminMfaRecoveryCode(), used));
+
+        var status = service.customerStatus(userId);
+
+        assertThat(status.enrolled()).isTrue();
+        assertThat(status.recoveryCodesLeft()).isEqualTo(2);
+        assertThat(status.enrollmentAvailable()).isFalse();
+    }
+
+    // --- FYN-17: two-step for account changes (password, email, phone, deactivate, delete, export) ---
+
+    @Test
+    void accountChange_withoutTwoStep_checksNothing() {
+        customer();
+        service.requireTwoStepForAccountChange(userId, null, null, "email_change");
+        verify(googleReauthVerifier, never()).verifyFresh(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void accountChange_forAnAdmin_isLeftAsItWas() {
+        User admin = customer();
+        admin.setAccountScope(User.SCOPE_ADMIN);
+        customerCredentialOn();
+        service.requireTwoStepForAccountChange(userId, null, null, "email_change");
+        verify(googleReauthVerifier, never()).verifyFresh(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void accountChange_withTwoStepOn_andNoCredential_asksToConfirmWhoItIs() {
+        customer();
+        customerCredentialOn();
+        assertThatThrownBy(() -> service.requireTwoStepForAccountChange(userId, null, "123456", "phone_change"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_REAUTH_REQUIRED));
+        verify(credentialRepository, never()).claimStep(any(), anyLong());
+    }
+
+    @Test
+    void accountChange_withTwoStepOn_andAStaleOrWrongFirstFactor_isRefused() {
+        customer();
+        customerCredentialOn();
+        assertThatThrownBy(() -> service.requireTwoStepForAccountChange(userId, BAD, TotpGenerator.currentCode(SECRET), "data_export"))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED));
+        verify(credentialRepository, never()).claimStep(any(), anyLong());
+    }
+
+    @Test
+    void accountChange_withTwoStepOn_andNoCode_asksForOne_withoutCountingIt() {
+        customer();
+        customerCredentialOn();
+        assertThatThrownBy(() -> service.requireTwoStepForAccountChange(userId, GOOD, " ", "password_change"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_CODE_NEEDED));
+        verify(challengeRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void accountChange_withTwoStepOn_andAWrongCode_countsIt() {
+        customer();
+        customerCredentialOn();
+        assertThatThrownBy(() -> service.requireTwoStepForAccountChange(userId, GOOD, "000000", "deactivate"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+        verify(challengeRepository).saveAndFlush(argThat(c -> c.getAttemptCount() == 1));
+    }
+
+    @Test
+    void accountChange_withTwoStepOn_whilePaused_isRefused() {
+        customer();
+        customerCredentialOn().pauseUntil(Instant.now().plusSeconds(600));
+        assertThatThrownBy(() -> service.requireTwoStepForAccountChange(userId, GOOD, TotpGenerator.currentCode(SECRET), "deactivate"))
+                .satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.AUTH_MFA_PAUSED));
+    }
+
+    @Test
+    void accountChange_withTwoStepOn_passesWithAFreshFirstFactorAndACode_orARecoveryCode() {
+        customer();
+        customerCredentialOn();
+        service.requireTwoStepForAccountChange(userId, GOOD, TotpGenerator.currentCode(SECRET), "email_change");
+        when(recoveryCodeRepository.consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any())).thenReturn(1);
+        service.requireTwoStepForAccountChange(userId, GOOD, "ABCDE-12345", "email_change");
+        verify(auditService, times(2)).record(eq(userId), eq("MFA_STEP_UP_PASSED"), eq("User"), eq(userId), any());
     }
 }

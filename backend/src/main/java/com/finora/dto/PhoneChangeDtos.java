@@ -30,11 +30,17 @@ public class PhoneChangeDtos {
     public record StartRequest(
             @NotBlank @Pattern(regexp = AuthDtos.PHONE_REGEXP, message = AuthDtos.PHONE_MESSAGE)
             String newPhoneNumber,
-            String currentPassword, String googleIdToken, String appleIdToken
+            String currentPassword, String googleIdToken, String appleIdToken,
+            /* FYN-17: needed only when two-step sign-in is on. Never logged. */
+            String twoStepCode
     ) {
         /** A request with no credential: only ever enough for first-time set-up. */
         public StartRequest(String newPhoneNumber) {
-            this(newPhoneNumber, null, null, null);
+            this(newPhoneNumber, null, null, null, null);
+        }
+
+        public StartRequest(String newPhoneNumber, String currentPassword, String googleIdToken, String appleIdToken) {
+            this(newPhoneNumber, currentPassword, googleIdToken, appleIdToken, null);
         }
 
         /** The credentials are left out on purpose, so a stray log line cannot carry them. */

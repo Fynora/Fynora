@@ -477,6 +477,12 @@ public enum ErrorCode {
             "Too many wrong codes. Two-step sign-in for this account is paused for an hour. "
                     + "We've emailed the account owner."),
 
+    // FYN-17. Two-step sign-in is on and an account change (password, email, phone, deactivate,
+    // delete, data export) arrived without a code from the authenticator app. Not counted as a
+    // wrong code: the client asks for one and sends the request again with it.
+    AUTH_MFA_CODE_NEEDED("AUTH_021", HttpStatus.FORBIDDEN,
+            "Two-step sign-in is on for this account. Enter the code from your authenticator app."),
+
     // Uploads (com.finora.uploads.UploadScanGate, audit F-18). Every upload endpoint shares these,
     // so a client can tell "your file was refused" from "the platform could not check it" by code
     // rather than by parsing a message. The 503 is an intentional rejection like

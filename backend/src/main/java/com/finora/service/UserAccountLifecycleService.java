@@ -33,6 +33,7 @@ public class UserAccountLifecycleService {
 
     private final UserRepository userRepository;
     private final GoogleReauthVerifier googleReauthVerifier;
+    private final AdminMfaService twoStep;
     private final RefreshTokenService refreshTokenService;
     private final AuditService auditService;
     private final EmailProvider emailProvider;
@@ -51,9 +52,11 @@ public class UserAccountLifecycleService {
                                         AccountPurgeSweepService accountPurgeSweepService,
                                         TransactionTemplate transactionTemplate,
                                         AccountDeletionReasonRepository deletionReasons,
-                                        ActivationFacts activationFacts, ReportingDay reportingDay) {
+                                        ActivationFacts activationFacts, ReportingDay reportingDay,
+            AdminMfaService twoStep) {
         this.userRepository = userRepository;
         this.googleReauthVerifier = googleReauthVerifier;
+        this.twoStep = twoStep;
         this.refreshTokenService = refreshTokenService;
         this.auditService = auditService;
         this.emailProvider = emailProvider;
@@ -80,6 +83,13 @@ public class UserAccountLifecycleService {
      */
     @Transactional
     public void deactivate(UUID userId, String currentPassword, String googleIdToken, String appleIdToken, String reason, String note) {
+        deactivate(userId, currentPassword, googleIdToken, appleIdToken, reason, note, null);
+    }
+
+    /** As above, with the two-step code an account with two-step sign-in on also needs (FYN-17). */
+    @Transactional
+    public void deactivate(UUID userId, String currentPassword, String googleIdToken, String appleIdToken,
+                           String reason, String note, String twoStepCode) {
         User user = requireUser(userId);
         requireUserScope(user);
 
@@ -110,6 +120,10 @@ public class UserAccountLifecycleService {
                             ? "We couldn't verify your Apple account. Please try again."
                             : "Current password is incorrect.");
         }
+
+        // FYN-17: with two-step on, also a fresh first factor and a code.
+        twoStep.requireTwoStepForAccountChange(userId,
+                new AdminMfaService.StepUp(currentPassword, googleIdToken, appleIdToken), twoStepCode, "deactivate");
 
         Instant now = Instant.now();
         user.setStatus(User.STATUS_DEACTIVATED);

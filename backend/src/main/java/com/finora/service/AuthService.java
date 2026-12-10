@@ -260,6 +260,7 @@ public class AuthService {
             String message = User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())
                     ? ErrorCode.AUTH_MFA_REQUIRED.defaultMessage()
                     : CUSTOMER_SECOND_STEP_MESSAGE;
+            logSignInOutcome(user, signIn.method(), "second_step_required");
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.AUTH_MFA_REQUIRED, message,
                     Map.of("mfaChallengeToken", challengeToken));
         }
@@ -272,7 +273,21 @@ public class AuthService {
             auditService.record(user.getId(), signIn.auditAction(), "User", user.getId(),
                     requestMetadata.addTo(new java.util.HashMap<>(signIn.auditDetails())));
         }
+        logSignInOutcome(user, signIn.method(), step == AdminMfaService.SecondStep.SKIPPED_BY_SWITCH
+                ? "session_second_step_skipped" : "session");
         return startSession(user, signIn.newAccount());
+    }
+
+    /**
+     * FYN-17. One line per sign-in that got this far, with the app build the client claims. It
+     * answers, from the server log, how many sign-ins still come from app builds that cannot enter
+     * a two-step code, before two-step is offered to customers (design section 9, step 5). Not
+     * written when the account-status gate refuses: that has its own audit record.
+     */
+    private void logSignInOutcome(User user, String method, String outcome) {
+        if (requestMetadata == null) return;
+        log.info("Sign-in {}: userId={} scope={} method={} client={}", outcome, user.getId(),
+                user.getAccountScope(), method, requestMetadata.clientBuild());
     }
 
     /** Refresh token first: it is what mints the session, and the access token has to carry that
@@ -906,6 +921,7 @@ public class AuthService {
         enforceAccountIsSignable(user);
         auditService.record(user.getId(), "USER_LOGIN", "User", user.getId(),
                 requestMetadata.addTo(new java.util.HashMap<>(Map.of("mfa", true))));
+        logSignInOutcome(user, "second_step", "session");
         return startSession(user, false);
     }
 

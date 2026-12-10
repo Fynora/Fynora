@@ -27,7 +27,19 @@ public class PasswordChangeDtos {
      *  one created via Sign in with Google; appleIdToken is the same idea for Sign in with
      *  Apple. */
     @Schema(name = "PasswordChangeStartRequest")
-    public record StartRequest(String currentPassword, String googleIdToken, String appleIdToken) {}
+    /** {@code twoStepCode}: needed only when two-step sign-in is on (FYN-17); a current code
+     *  from the authenticator or a recovery code. Never logged. */
+    public record StartRequest(String currentPassword, String googleIdToken, String appleIdToken, String twoStepCode) {
+        public StartRequest(String currentPassword, String googleIdToken, String appleIdToken) {
+            this(currentPassword, googleIdToken, appleIdToken, null);
+        }
+
+        /** Credentials and the code are left out, so a stray log line cannot carry them. */
+        @Override
+        public String toString() {
+            return "StartRequest[credentials=<redacted>]";
+        }
+    }
 
     /** sessionId is what the frontend carries forward to the next two steps -- deliberately
      *  opaque (a random UUID), not something a client could compute or guess. phoneNumber (the

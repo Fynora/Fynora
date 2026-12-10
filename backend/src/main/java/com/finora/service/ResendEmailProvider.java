@@ -422,6 +422,49 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendTwoStepChangedEmail(String toEmail, TwoStepChange change, Instant at, String device, String ip) {
+        return send(buildTwoStepChangedMessage(toEmail, change, at, device, ip));
+    }
+
+    EmailMessage buildTwoStepChangedMessage(String toEmail, TwoStepChange change, Instant at, String device, String ip) {
+        String when = DEACTIVATED_AT_FORMAT.format(at.atZone(ZoneOffset.UTC));
+        // Escaped and omitted when missing, exactly as in the account-locked email above.
+        String deviceLine = (device != null && !device.isBlank())
+                ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
+        String ipLine = (ip != null && !ip.isBlank())
+                ? "<p>IP address: %s (shared networks and VPNs can make an address look unfamiliar)</p>"
+                        .formatted(HtmlUtils.htmlEscape(ip)) : "";
+        String heading;
+        String subject;
+        String what;
+        switch (change) {
+            case TURNED_ON -> {
+                heading = "Two-step sign-in is on";
+                subject = "Two-step sign-in is now on for your Fynora account";
+                what = "Two-step sign-in was turned on for your Fynora account on %s (UTC). Signing in now also needs a code from your authenticator app, and every other device was signed out.";
+            }
+            case TURNED_OFF -> {
+                heading = "Two-step sign-in is off";
+                subject = "Two-step sign-in was turned off for your Fynora account";
+                what = "Two-step sign-in was turned off for your Fynora account on %s (UTC). Signing in no longer needs a code from your authenticator app, and every other device was signed out.";
+            }
+            default -> {
+                heading = "New recovery codes";
+                subject = "New two-step recovery codes for your Fynora account";
+                what = "New recovery codes were made for your Fynora account on %s (UTC). The old ones no longer work.";
+            }
+        }
+        String bodyHtml = """
+                <p>%s</p>
+                %s%s
+                <p>If this wasn't you, change your password and secure your email and Google or Apple account as soon as you can, then contact us.</p>
+                """.formatted(what.formatted(when), deviceLine, ipLine);
+        String html = EmailLayout.wrap(heading, bodyHtml, null,
+                EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
+        return EmailMessage.html(toEmail, subject, html);
+    }
+
+    @Override
     public EmailResult sendTwoStepSkippedEmail(String toEmail, Instant signedInAt, String device, String ip) {
         return send(buildTwoStepSkippedMessage(toEmail, signedInAt, device, ip));
     }

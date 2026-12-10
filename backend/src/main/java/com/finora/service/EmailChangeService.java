@@ -46,6 +46,7 @@ public class EmailChangeService {
     private final UserRepository userRepository;
     private final EmailChangeSessionRepository sessionRepository;
     private final GoogleReauthVerifier googleReauthVerifier;
+    private final AdminMfaService twoStep;
     private final RefreshTokenService refreshTokenService;
     private final AuditService auditService;
     private final EmailProvider emailProvider;
@@ -56,10 +57,12 @@ public class EmailChangeService {
     public EmailChangeService(UserRepository userRepository, EmailChangeSessionRepository sessionRepository,
                                GoogleReauthVerifier googleReauthVerifier, RefreshTokenService refreshTokenService,
                                AuditService auditService, EmailProvider emailProvider, EmailProperties emailProperties,
-                               ContactChangeNotifier contactChangeNotifier) {
+                               ContactChangeNotifier contactChangeNotifier,
+            AdminMfaService twoStep) {
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
         this.googleReauthVerifier = googleReauthVerifier;
+        this.twoStep = twoStep;
         this.refreshTokenService = refreshTokenService;
         this.auditService = auditService;
         this.emailProvider = emailProvider;
@@ -89,6 +92,9 @@ public class EmailChangeService {
                             ? "We couldn't verify your Apple account. Please try again."
                             : "Current password is incorrect.");
         }
+        // FYN-17: with two-step on, also a fresh first factor and a code.
+        twoStep.requireTwoStepForAccountChange(userId, new AdminMfaService.StepUp(request.currentPassword(),
+                request.googleIdToken(), request.appleIdToken()), request.twoStepCode(), "email_change");
 
         // Bug fix (self-review): matches AuthService.register()'s own normalization
         // (request.email().trim().toLowerCase()) -- storing the case the caller happened to type

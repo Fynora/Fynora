@@ -75,6 +75,16 @@ class AppleIdTokenVerifierServiceTest {
     }
 
     @Test
+    @DisplayName("FYN-17: the token's issue time is read, so a security action can ask for a recent one")
+    void issuedAt_isReadFromTheToken() {
+        long issuedAtSeconds = System.currentTimeMillis() / 1000 - 120;
+        AppleIdentity identity = service.verify(validToken(b -> b.issuedAt(new Date(issuedAtSeconds * 1000))));
+        assertThat(identity.issuedAt()).isEqualTo(java.time.Instant.ofEpochSecond(issuedAtSeconds));
+
+        assertThat(service.verify(validToken(b -> b)).issuedAt()).as("absent iat").isNull();
+    }
+
+    @Test
     @DisplayName("a genuinely valid token verifies, returning the email and Apple's stable subject id")
     void validToken_verifiesAndReturnsIdentity() {
         AppleIdentity identity = service.verify(validToken(b -> b));

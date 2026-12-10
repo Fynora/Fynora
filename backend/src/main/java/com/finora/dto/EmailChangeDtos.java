@@ -22,8 +22,20 @@ public class EmailChangeDtos {
     @Schema(name = "EmailChangeStartRequest")
     public record StartRequest(
             String currentPassword, String googleIdToken, String appleIdToken,
-            @NotBlank @Email String newEmail
-    ) {}
+            @NotBlank @Email String newEmail,
+            /* FYN-17: needed only when two-step sign-in is on. Never logged. */
+            String twoStepCode
+    ) {
+        public StartRequest(String currentPassword, String googleIdToken, String appleIdToken, String newEmail) {
+            this(currentPassword, googleIdToken, appleIdToken, newEmail, null);
+        }
+
+        /** Credentials and the code are left out, so a stray log line cannot carry them. */
+        @Override
+        public String toString() {
+            return "StartRequest[credentials=<redacted>]";
+        }
+    }
 
     /** sessionId is what the frontend carries forward to the next two steps -- deliberately
      *  opaque (a random UUID), not something a client could compute or guess. No masked-echo

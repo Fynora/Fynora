@@ -52,6 +52,33 @@ public class RequestMetadata {
         }
     }
 
+    private static final java.util.regex.Pattern SAFE_BUILD = java.util.regex.Pattern.compile("[A-Za-z0-9._+-]{1,32}");
+
+    /**
+     * FYN-17. "PLATFORM VERSION" as the client claims them in {@code X-Client-Platform} and
+     * {@code X-App-Version} (see {@code ClientIdentity}), for a log line, never for a decision.
+     * Each part is "unknown" when missing, and also when it holds anything outside a short
+     * letters-digits-dots set, so a client cannot write into the log through it. Never null.
+     */
+    public String clientBuild() {
+        return safeBuildPart(header(com.finora.support.ClientIdentity.PLATFORM_HEADER))
+                + " " + safeBuildPart(header(com.finora.support.ClientIdentity.VERSION_HEADER));
+    }
+
+    private String header(String name) {
+        try {
+            return request.getHeader(name);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String safeBuildPart(String raw) {
+        if (raw == null) return "unknown";
+        String trimmed = raw.trim();
+        return SAFE_BUILD.matcher(trimmed).matches() ? trimmed : "unknown";
+    }
+
     /** Adds "ip"/"device" to an audit-metadata map, each omitted (not a placeholder value) when
      *  unavailable -- the same null-guarded put every caller building an audit entry from this
      *  class's fields would otherwise repeat individually. Mutates and returns {@code metadata} so

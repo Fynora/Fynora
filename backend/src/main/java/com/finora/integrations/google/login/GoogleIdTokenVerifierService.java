@@ -77,7 +77,9 @@ public class GoogleIdTokenVerifierService {
             throw invalidToken();
         }
         Object name = payload.get("name");
-        return new GoogleIdentity(email, name == null ? null : name.toString());
+        Long issuedAtSeconds = payload.getIssuedAtTimeSeconds();
+        return new GoogleIdentity(email, name == null ? null : name.toString(),
+                issuedAtSeconds == null ? null : java.time.Instant.ofEpochSecond(issuedAtSeconds));
     }
 
     private static ApiException invalidToken() {

@@ -100,7 +100,17 @@ public class AppleIdTokenVerifierService {
         if (email == null || email.isBlank()) {
             throw invalidToken();
         }
-        return new AppleIdentity(email, claims.getSubject());
+        return new AppleIdentity(email, claims.getSubject(), issuedAt(claims));
+    }
+
+    /** The token's {@code iat} as an Instant, read without java.util.Date (FG-030); null when
+     *  absent or unreadable, which a step-up treats as not fresh. */
+    private static java.time.Instant issuedAt(Claims claims) {
+        // The parser keeps iat as the JSON number it was: epoch seconds, a Long (measured with a
+        // probe in AppleIdTokenVerifierServiceTest.issuedAt_isReadFromTheToken, 2026-12-10).
+        return claims.get("iat") instanceof Number seconds
+                ? java.time.Instant.ofEpochSecond(seconds.longValue())
+                : null;
     }
 
     private Key resolveSigningKey(Header header) {

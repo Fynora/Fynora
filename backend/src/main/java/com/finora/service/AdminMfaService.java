@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
@@ -69,6 +70,13 @@ public class AdminMfaService {
     private static final Logger log = LoggerFactory.getLogger(AdminMfaService.class);
 
     private static final String ISSUER = "Fynora Admin";
+    /** FYN-17. What a customer's authenticator app shows the account as. */
+    private static final String CUSTOMER_ISSUER = "Fynora";
+    /** FYN-17. How recently a Google or Apple token must have been issued to count as a fresh
+     *  sign-in for a two-step change. A password is fresh by being typed. */
+    public static final java.time.Duration STEP_UP_MAX_AGE = java.time.Duration.ofMinutes(5);
+    /** FYN-17. A customer's started-but-unconfirmed enrolment stops being confirmable after this. */
+    static final java.time.Duration PENDING_ENROLMENT_TTL = java.time.Duration.ofMinutes(15);
     private static final int RECOVERY_CODE_COUNT = 10;
     private static final int CHALLENGE_TTL_MINUTES = 5;
 
@@ -142,6 +150,7 @@ public class AdminMfaService {
     private final EmailProvider emailProvider;
     private final RequestMetadata requestMetadata;
     private final Executor authEmailExecutor;
+    private final RefreshTokenService refreshTokenService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AdminMfaService(AdminTotpCredentialRepository credentialRepository,
@@ -153,7 +162,8 @@ public class AdminMfaService {
                             AuditService auditService,
                             EmailProvider emailProvider,
                             RequestMetadata requestMetadata,
-                            @Qualifier("authEmailExecutor") Executor authEmailExecutor) {
+                            @Qualifier("authEmailExecutor") Executor authEmailExecutor,
+                            RefreshTokenService refreshTokenService) {
         this.credentialRepository = credentialRepository;
         this.recoveryCodeRepository = recoveryCodeRepository;
         this.challengeRepository = challengeRepository;
@@ -164,6 +174,7 @@ public class AdminMfaService {
         this.emailProvider = emailProvider;
         this.requestMetadata = requestMetadata;
         this.authEmailExecutor = authEmailExecutor;
+        this.refreshTokenService = refreshTokenService;
     }
 
     /** Single source of truth for whether the feature is reachable at all -- {@code
@@ -338,24 +349,7 @@ public class AdminMfaService {
         Optional<AdminTotpCredential> enabledCredential = credentialRepository.findByUserIdForUpdate(userId)
                 .filter(AdminTotpCredential::isEnabled);
         if (enabledCredential.isPresent()) {
-            AdminTotpCredential credential = enabledCredential.get();
-            Instant now = Instant.now();
-            if (credential.getPausedUntil() != null && now.isBefore(credential.getPausedUntil())) {
-                throw new ApiException(ErrorCode.AUTH_MFA_PAUSED);
-            }
-            if (!verifyMfaCode(userId, credential, code, actingAdminId)) {
-                // Recorded as a spent challenge carrying one wrong attempt: the account's count is
-                // the sum of attempts over its challenges, so this joins it with no second counter
-                // to keep in step. Already used and expired, so it can never complete a sign-in.
-                AdminMfaChallenge failure = new AdminMfaChallenge();
-                failure.setUserId(userId);
-                failure.setTokenHash(TokenHasher.sha256(generateOpaqueToken()));
-                failure.setExpiresAt(now);
-                failure.recordFailedAttempt();
-                failure.markUsed();
-                challengeRepository.saveAndFlush(failure);
-                throw refusalAfterWrongCode(userId, credential, failure, now, actingAdminId);
-            }
+            requireSecondFactor(userId, enabledCredential.get(), code, actingAdminId, true);
         }
 
         credentialRepository.deleteByUserId(userId);
@@ -532,6 +526,261 @@ public class AdminMfaService {
             EmailResult result = emailProvider.sendTwoStepSkippedEmail(email, signedInAt, device, ip);
             auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "two_step_skipped", "provider", result.provider().name(), "success", result.success()));
+        }));
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // FYN-17: customers. Admins keep /api/v1/admin-mfa and the methods above; these serve
+    // /api/v1/mfa. Every change needs a fresh sign-in (STEP_UP_MAX_AGE), and turning two-step off
+    // or replacing the recovery codes also needs the second factor. Each change is audited without
+    // the secret or a code, emailed to the account, and turning two-step on or off signs out every
+    // other session.
+    // ---------------------------------------------------------------------------------------
+
+    /** The first sign-in step, proved again for a two-step change. Which field counts depends on
+     *  how the account signs in; see {@link GoogleReauthVerifier}. */
+    public record StepUp(String currentPassword, String googleIdToken, String appleIdToken) {}
+
+    /** What Settings shows. {@code enrollmentAvailable} is the rollout flag, so the screen can
+     *  hide "Turn on" until the phone app in the stores can take the code. */
+    public record CustomerStatus(boolean enrolled, int recoveryCodesLeft, boolean enrollmentAvailable) {}
+
+    @Transactional(readOnly = true)
+    public CustomerStatus customerStatus(UUID userId) {
+        requireCustomer(userId);
+        boolean enrolled = credentialRepository.existsByUserIdAndEnabledTrue(userId);
+        int left = enrolled
+                ? (int) recoveryCodeRepository.findByUserId(userId).stream().filter(c -> c.getUsedAt() == null).count()
+                : 0;
+        return new CustomerStatus(enrolled, left, customerEnrollmentEnabled);
+    }
+
+    /** Starts enrolment: a fresh secret, shown as a QR code and as a key to type. Needs a fresh
+     *  sign-in, so a stolen session cannot put an attacker's authenticator on the account. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public EnrollResponse beginCustomerEnrollment(UUID userId, StepUp proof) {
+        User user = requireCustomer(userId);
+        if (!customerEnrollmentEnabled) {
+            throw new ApiException(ErrorCode.AUTH_MFA_NOT_AVAILABLE);
+        }
+        requireFreshSignIn(user, proof, "enrol");
+        credentialRepository.findByUserIdForUpdate(userId).ifPresent(existing -> {
+            if (existing.isEnabled()) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Two-step sign-in is already on. Turn it off before setting it up again.");
+            }
+            credentialRepository.delete(existing);
+            credentialRepository.flush();
+        });
+
+        String secret = TotpGenerator.generateSecret();
+        AdminTotpCredential credential = new AdminTotpCredential();
+        credential.setUserId(userId);
+        credential.storeSecret(encryptionService.encrypt(secret));
+        credentialRepository.save(credential);
+        auditService.record(userId, "MFA_ENROLMENT_STARTED", "User", userId,
+                requestMetadata.addTo(new java.util.HashMap<>(Map.of("actorId", userId.toString()))));
+        return new EnrollResponse(secret, TotpGenerator.provisioningUri(secret, CUSTOMER_ISSUER, user.getEmail()));
+    }
+
+    /** Finishes enrolment with a code from the new authenticator, within
+     *  {@link #PENDING_ENROLMENT_TTL} of starting it. Returns the recovery codes, shown once. */
+    @Transactional
+    public ConfirmResponse confirmCustomerEnrollment(UUID userId, String code, UUID currentSessionId) {
+        User user = requireCustomer(userId);
+        if (!customerEnrollmentEnabled) {
+            throw new ApiException(ErrorCode.AUTH_MFA_NOT_AVAILABLE);
+        }
+        AdminTotpCredential credential = credentialRepository.findByUserIdForUpdate(userId)
+                .filter(c -> !c.isEnabled())
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
+                        "There is no two-step setup in progress. Start again."));
+        if (credential.getCreatedAt().plus(PENDING_ENROLMENT_TTL).isBefore(Instant.now())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "This two-step setup has expired. Start again.");
+        }
+        String secret = encryptionService.decrypt(credential.secret());
+        if (!acceptTotp(userId, credential, secret, code)) {
+            throw new ApiException(ErrorCode.AUTH_MFA_INVALID_CODE);
+        }
+        credential.markEnabled();
+        credentialRepository.save(credential);
+        List<String> rawCodes = replaceRecoveryCodes(userId);
+        auditService.record(userId, "MFA_ENABLED", "User", userId,
+                requestMetadata.addTo(new java.util.HashMap<>(Map.of("actorId", userId.toString()))));
+        signOutOtherSessions(userId, currentSessionId);
+        notifyOwnerOfChange(user, EmailProvider.TwoStepChange.TURNED_ON);
+        return new ConfirmResponse(rawCodes);
+    }
+
+    /** Turns two-step off: a fresh sign-in, then a current code or a recovery code. Always
+     *  possible, whatever the rollout flag says. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public void disableForCustomer(UUID userId, StepUp proof, String code, UUID currentSessionId) {
+        User user = requireCustomer(userId);
+        requireFreshSignIn(user, proof, "disable");
+        AdminTotpCredential credential = credentialRepository.findByUserIdForUpdate(userId)
+                .filter(AdminTotpCredential::isEnabled)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Two-step sign-in is not on."));
+        requireSecondFactor(userId, credential, code, userId, true);
+
+        credentialRepository.deleteByUserId(userId);
+        recoveryCodeRepository.deleteByUserId(userId);
+        challengeRepository.deleteByUserId(userId);
+        auditService.record(userId, "MFA_DISABLED", "User", userId,
+                requestMetadata.addTo(new java.util.HashMap<>(Map.of("actorId", userId.toString()))));
+        signOutOtherSessions(userId, currentSessionId);
+        notifyOwnerOfChange(user, EmailProvider.TwoStepChange.TURNED_OFF);
+    }
+
+    /** New recovery codes, voiding the old ones: a fresh sign-in, then a current code from the
+     *  authenticator. Not a recovery code: whoever holds only the old codes must not be able to
+     *  mint a set that outlives them. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public ConfirmResponse replaceCustomerRecoveryCodes(UUID userId, StepUp proof, String code) {
+        User user = requireCustomer(userId);
+        requireFreshSignIn(user, proof, "recovery_codes");
+        AdminTotpCredential credential = credentialRepository.findByUserIdForUpdate(userId)
+                .filter(AdminTotpCredential::isEnabled)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Two-step sign-in is not on."));
+        requireSecondFactor(userId, credential, code, userId, false);
+
+        List<String> rawCodes = replaceRecoveryCodes(userId);
+        auditService.record(userId, "MFA_RECOVERY_CODES_REPLACED", "User", userId,
+                requestMetadata.addTo(new java.util.HashMap<>(Map.of("actorId", userId.toString()))));
+        notifyOwnerOfChange(user, EmailProvider.TwoStepChange.NEW_RECOVERY_CODES);
+        return new ConfirmResponse(rawCodes);
+    }
+
+    /**
+     * FYN-17. For a customer with two-step sign-in on, an account change (password, email, phone,
+     * deactivate, delete, data export) also needs a fresh first factor and a code: otherwise a
+     * stolen session plus the password, or an old Google token, could take the account over
+     * without the authenticator. Does nothing for an account without two-step, or for an admin
+     * (whose settings and flows are unchanged), so today's behaviour holds for everyone else.
+     *
+     * <p>Its own transaction, kept even when it refuses: a wrong code must count toward the pause
+     * whatever the caller's transaction does next, and data export calls this from a read-only one.
+     *
+     * @param code a current code from the authenticator, or a recovery code
+     * @param action what is being changed, for the audit record only
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = ApiException.class)
+    public void requireTwoStepForAccountChange(UUID userId, StepUp proof, String code, String action) {
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null || !User.SCOPE_USER.equalsIgnoreCase(user.getAccountScope())) return;
+        Optional<AdminTotpCredential> credential = credentialRepository.findByUserIdForUpdate(userId)
+                .filter(AdminTotpCredential::isEnabled);
+        if (credential.isEmpty()) return;
+
+        StepUp given = proof == null ? new StepUp(null, null, null) : proof;
+        if (isBlank(given.currentPassword()) && isBlank(given.googleIdToken()) && isBlank(given.appleIdToken())) {
+            throw new ApiException(ErrorCode.AUTH_REAUTH_REQUIRED, user.isGoogleAccount()
+                    ? "Two-step sign-in is on. Confirm your Google account and enter your code to make this change."
+                    : user.isAppleAccount()
+                            ? "Two-step sign-in is on. Confirm your Apple account and enter your code to make this change."
+                            : "Two-step sign-in is on. Enter your current password and your code to make this change.");
+        }
+        requireFreshSignIn(user, given, action);
+        if (isBlank(code)) {
+            throw new ApiException(ErrorCode.AUTH_MFA_CODE_NEEDED);
+        }
+        requireSecondFactor(userId, credential.get(), code, userId, true);
+        auditService.record(userId, "MFA_STEP_UP_PASSED", "User", userId,
+                requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", action))));
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    /** The account, refused unless it is a customer's: admins use /api/v1/admin-mfa. */
+    private User requireCustomer(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        if (!User.SCOPE_USER.equalsIgnoreCase(user.getAccountScope())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Use the admin portal's two-step settings.");
+        }
+        return user;
+    }
+
+    private void requireFreshSignIn(User user, StepUp proof, String action) {
+        StepUp given = proof == null ? new StepUp(null, null, null) : proof;
+        if (!googleReauthVerifier.verifyFresh(user, given.currentPassword(), given.googleIdToken(),
+                given.appleIdToken(), STEP_UP_MAX_AGE)) {
+            // Kept although this throws: a run of these is someone with a session trying passwords.
+            auditService.recordEvenOnRollback(user.getId(), "MFA_STEP_UP_FAILED", "User", user.getId(),
+                    requestMetadata.addTo(new java.util.HashMap<>(Map.of("action", action))));
+            throw new ApiException(HttpStatus.UNAUTHORIZED,
+                    "We couldn't confirm it's you. Sign in again on this screen and try once more.");
+        }
+    }
+
+    /**
+     * A code check outside sign-in (turning two-step off, new recovery codes), sharing sign-in's
+     * per-account count and pause: otherwise someone holding a session and the first factor could
+     * guess codes here without limit, and a right code would lift a pause. The caller holds the
+     * credential's row lock, so the count stays exact.
+     *
+     * @param allowRecoveryCode whether a recovery code stands in for a code from the authenticator
+     */
+    private void requireSecondFactor(UUID userId, AdminTotpCredential credential, String code,
+                                     UUID actingAdminId, boolean allowRecoveryCode) {
+        Instant now = Instant.now();
+        if (credential.getPausedUntil() != null && now.isBefore(credential.getPausedUntil())) {
+            throw new ApiException(ErrorCode.AUTH_MFA_PAUSED);
+        }
+        boolean proved = allowRecoveryCode
+                ? verifyMfaCode(userId, credential, code, actingAdminId)
+                : acceptTotp(userId, credential, encryptionService.decrypt(credential.secret()), code);
+        if (proved) return;
+        // Recorded as a spent challenge carrying one wrong attempt: the account's count is the sum
+        // of attempts over its challenges, so this joins it with no second counter to keep in
+        // step. Already used and expired, so it can never complete a sign-in.
+        AdminMfaChallenge failure = new AdminMfaChallenge();
+        failure.setUserId(userId);
+        failure.setTokenHash(TokenHasher.sha256(generateOpaqueToken()));
+        failure.setExpiresAt(now);
+        failure.recordFailedAttempt();
+        failure.markUsed();
+        challengeRepository.saveAndFlush(failure);
+        throw refusalAfterWrongCode(userId, credential, failure, now, actingAdminId);
+    }
+
+    private List<String> replaceRecoveryCodes(UUID userId) {
+        List<String> rawCodes = generateRecoveryCodes();
+        recoveryCodeRepository.deleteByUserId(userId);
+        for (String raw : rawCodes) {
+            AdminMfaRecoveryCode entity = new AdminMfaRecoveryCode();
+            entity.setUserId(userId);
+            entity.setCodeHash(TokenHasher.sha256(raw));
+            recoveryCodeRepository.save(entity);
+        }
+        return rawCodes;
+    }
+
+    /** Every other session ends; the one making the change stays signed in. With no session id
+     *  (never expected from the controller), all of them end: the safe side. */
+    private void signOutOtherSessions(UUID userId, UUID currentSessionId) {
+        if (currentSessionId == null) {
+            refreshTokenService.revokeAllForUser(userId);
+        } else {
+            refreshTokenService.revokeAllOtherSessionsForUser(userId, currentSessionId);
+        }
+    }
+
+    private void notifyOwnerOfChange(User user, EmailProvider.TwoStepChange change) {
+        if (!user.isEmailVerified()) return;
+        UUID userId = user.getId();
+        String email = user.getEmail();
+        Instant at = Instant.now();
+        String device = requestMetadata.device();
+        String ip = requestMetadata.ip();
+        AfterCommit.run("two-step changed email", () -> authEmailExecutor.execute(() -> {
+            EmailResult result = emailProvider.sendTwoStepChangedEmail(email, change, at, device, ip);
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
+                    "type", "two_step_" + change.name().toLowerCase(java.util.Locale.ROOT),
+                    "provider", result.provider().name(), "success", result.success()));
         }));
     }
 

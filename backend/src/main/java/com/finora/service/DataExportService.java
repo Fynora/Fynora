@@ -225,6 +225,7 @@ public class DataExportService {
 
     private final UserRepository userRepository;
     private final GoogleReauthVerifier googleReauthVerifier;
+    private final AdminMfaService twoStep;
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
     private final BudgetService budgetService;
@@ -350,7 +351,8 @@ public class DataExportService {
                               com.finora.people.PeopleData peopleData,
                               StatementContentService statementContentService,
                               com.finora.repository.UserTermsAcceptanceRepository termsAcceptanceRepository,
-                              com.finora.notification.repository.NotificationPreferenceChangeRepository notificationPreferenceChangeRepository) {
+                              com.finora.notification.repository.NotificationPreferenceChangeRepository notificationPreferenceChangeRepository,
+            AdminMfaService twoStep) {
         this.statementPasswordRepository = statementPasswordRepository;
         this.featureViewCountRepository = featureViewCountRepository;
         this.paymentRepository = paymentRepository;
@@ -379,6 +381,7 @@ public class DataExportService {
         this.statementContentService = statementContentService;
         this.userRepository = userRepository;
         this.googleReauthVerifier = googleReauthVerifier;
+        this.twoStep = twoStep;
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.budgetService = budgetService;
@@ -434,6 +437,13 @@ public class DataExportService {
      */
     @Transactional(readOnly = true)
     public ExportBundle buildBundle(UUID userId, String currentPassword, String googleIdToken, String appleIdToken) {
+        return buildBundle(userId, currentPassword, googleIdToken, appleIdToken, null);
+    }
+
+    /** As above, with the two-step code an account with two-step sign-in on also needs (FYN-17). */
+    @Transactional(readOnly = true)
+    public ExportBundle buildBundle(UUID userId, String currentPassword, String googleIdToken, String appleIdToken,
+                                    String twoStepCode) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
         if (!googleReauthVerifier.verify(user, currentPassword, googleIdToken, appleIdToken)) {
@@ -448,6 +458,11 @@ public class DataExportService {
                             ? "We couldn't verify your Apple account. Please try again."
                             : "Current password is incorrect.");
         }
+
+        // FYN-17: with two-step on, also a fresh first factor and a code. The check runs in its own
+        // transaction, so its writes are kept although this one is read-only.
+        twoStep.requireTwoStepForAccountChange(userId,
+                new AdminMfaService.StepUp(currentPassword, googleIdToken, appleIdToken), twoStepCode, "data_export");
 
         // Mirrors AccountPurgeSweepService.purgeOne()'s own table order.
 
@@ -1156,6 +1171,8 @@ public class DataExportService {
                         "Internal Setu-correlation, request-deduplication, and concurrency-claim bookkeeping, not data you provided -- your link's own status/consent/sync history is in account_aggregator_links.json.", null),
                 new ManifestEntry("password_change_sessions, password_reset_tokens, account_reactivation_tokens, email_verification_tokens, email_login_otps, email_change_sessions, phone_change_sessions, statement_send_codes",
                         "Short-lived codes and confirmation steps for signing in, changing your details or sending a statement from a computer -- security bookkeeping that expires, not your data.", null),
+                new ManifestEntry("admin_totp_credentials, admin_mfa_recovery_codes, admin_mfa_challenges",
+                        "Your two-step sign-in set-up: the authenticator key (encrypted), one-way hashes of your recovery codes, and short-lived sign-in checks -- security keys that would weaken your account if copied, not your data.", null),
                 new ManifestEntry("device_tokens", "The push-notification address of each device you signed in on -- delivery plumbing, not your data.", null),
                 new ManifestEntry("known_sign_in_browsers", "A hash of a random token each browser you signed in on holds, so a sign-in from one of them does not send a new-sign-in alert -- security plumbing, not your data.", null),
                 new ManifestEntry("reimport_confirmation_claims", "A guard that stops one statement re-import from running twice -- request bookkeeping, not your data.", null),
