@@ -1366,6 +1366,45 @@ counter in the ownership checks.
 
 ## 18. Mobile performance and errors in Expo Observe
 
+**Status: switched off (2026-12-10).** Nothing is collected or sent. Expo has not yet answered our
+questions about its processor terms (its Terms of Service section 3.2 is written for the GDPR and does
+not mention India's DPDP Act), and the notice is with counsel. Three switches in the app hold it off,
+all pinned by `observe.test.ts`:
+
+1. `consent: 'not-granted'` on the `expo-observe` config plugin (`mobile/app.config.ts`). The plugin
+   writes it to the Android manifest (`expo.modules.observe.CONSENT`) and the iOS Info.plist
+   (`ExpoObserve.consent`). Both platforms' native dispatch code returns before sending when consent
+   is not granted, so nothing leaves the device, including errors thrown before JavaScript configures
+   the library. Nothing in the app calls `Observe.setConsent`, which would override this per device.
+2. `dispatchingEnabled: false` in `configureObserve`.
+3. `ignoredEvents: ['js.exception', 'native.exception']` in `configureObserve`. This one stays when
+   the timings are switched back on: Observe has no hook to scrub error text, so error reports stay
+   with Sentry.
+
+A fourth, server-side hold is the "Observe data ingestion" switch in the Expo organisation settings.
+
+The integration code (route filtering, time-to-interactive marks) stays in place, so switching the
+timings on is a configuration change.
+
+### Activation checklist
+
+Observe stays off until every item is done and recorded here:
+
+1. Expo confirms its processor obligations in writing (request sent 2026-12-10 via expo.dev/contact).
+2. Counsel confirms the processing basis.
+3. The privacy notice and any consent it needs are settled.
+4. Error and crash events are still excluded (switch 3 above).
+5. A release build's outgoing Observe traffic is inspected and matches this section.
+6. Retention and hosting region are recorded in `docs/security/privacy/vendor-register.md`.
+7. Sid approves switching it on in production.
+
+Switching on then means reversing switches 1 and 2 in one PR, and the ingestion switch in the Expo
+dashboard. Check first how the library treats a device whose first launch recorded `not-granted`.
+Its documentation says only that `setConsent` overrides the plugin; what a later build's `granted`
+does on such a device is not established.
+
+The rest of this section describes what Observe sends when it is on.
+
 The mobile app also sends to [Expo Observe](https://docs.expo.dev/eas/observe/introduction/), next to
 Sentry, from `mobile/src/lib/observe.ts` (added 2026-12-10). Sentry keeps the scrubbed error pipeline
 and its performance tracing stays off. Observe covers what Sentry is not collecting: start-up time,
@@ -1387,12 +1426,10 @@ mistaken for oversights:
 - **Error messages are not sanitized.** The library sends an error's name, message and stack as they
   are. That covers its global handler for unhandled errors, `Observe.reportError` (called from
   `reportHandledError`) and native crash reports, and the library has no hook to rewrite them. Sid
-  chose to include errors knowing this (2026-12-10). The privacy policy says so. When this PR was
-  written, no `reportHandledError` call site passed an error whose message is built from user data.
-  Keep it that way: a new `throw new Error(...)` that interpolates customer data now reaches a third
-  party unscrubbed.
+  first chose to include errors knowing this (2026-12-10). After a privacy review the same day,
+  `ignoredEvents` now drops them (switch 3 above), so error reports go only to Sentry.
 
-Release builds send by default. Debug builds send nothing unless `dispatchInDebug` is set in
-`configureObserve`. Network request tracing (`networkTraces`) is off and must stay off: it would
+When switched on, release builds send by default. Debug builds send nothing unless
+`dispatchInDebug` is set in `configureObserve`. Network request tracing (`networkTraces`) is off and must stay off: it would
 record API URLs, which §3 rules out. Ingestion can be paused without an app release, from the Expo
-dashboard (project settings, "Observe data ingestion").
+dashboard (organisation settings, "Observe data ingestion").

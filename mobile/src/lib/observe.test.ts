@@ -84,12 +84,32 @@ describe('Expo Observe route-param filter', () => {
     );
   });
 
-  it('passes the filter to the React Navigation integration in one configure call', () => {
+  it('configures everything in one call: nothing dispatched, errors ignored, params filtered', () => {
     configureObserve();
     expect(Observe.configure).toHaveBeenCalledTimes(1);
     expect(Observe.configure).toHaveBeenCalledWith({
+      dispatchingEnabled: false,
+      ignoredEvents: ['js.exception', 'native.exception'],
       integrations: { 'react-navigation': { filteredParams: [...OBSERVE_FILTERED_PARAMS] } },
     });
+  });
+});
+
+describe('Observe stays switched off', () => {
+  // Each switch is one line someone could remove while "just testing" a build. These pin all of
+  // them, so turning Observe back on is a deliberate change to this file as well.
+  const appConfig = readFileSync(join(SRC, '..', 'app.config.ts'), 'utf8');
+
+  it('registers the config plugin with consent not granted', () => {
+    expect(appConfig).toContain("['expo-observe', { consent: 'not-granted' }]");
+    // A second, bare registration would bring back the default ('granted').
+    expect(appConfig.match(/'expo-observe'/g)).toHaveLength(1);
+  });
+
+  it('never calls setConsent, which would override the plugin on a device', () => {
+    const callers = [...sourceFiles(SRC), join(SRC, '..', 'App.tsx')]
+      .filter((path) => /\bsetConsent\s*\(/.test(readFileSync(path, 'utf8')));
+    expect(callers).toEqual([]);
   });
 });
 

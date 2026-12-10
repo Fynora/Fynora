@@ -766,6 +766,9 @@ Android behaves the same way with `google-services.json`.
 
 ## Performance monitoring (Expo Observe)
 
+Switched off since 2026-12-10: nothing is collected or sent. The switches and the checklist for
+turning it back on are in docs/engineering/observability.md §18.
+
 `expo-observe` is a native module, so an installed development build made before it was added
 crashes at start-up on the new JavaScript. Rebuild the dev client. It does not run in Expo Go.
 

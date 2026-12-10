@@ -10,8 +10,23 @@ import { reportHandledEvent } from './monitoring';
  * Runs alongside Sentry (lib/monitoring.ts), not in place of it. Sentry stays the scrubbed error
  * pipeline; Observe adds the timings Sentry is deliberately not collecting (tracesSampleRate: 0).
  *
- * Release builds send by default. Debug builds do not, unless `dispatchInDebug` is set below.
+ * **Switched off.** Nothing is collected or sent until Expo answers our processor questions and
+ * counsel reviews the notice (docs/engineering/observability.md §18). Three switches hold it off:
+ *
+ * 1. `consent: 'not-granted'` on the config plugin in app.config.ts. The native side collects
+ *    nothing from the first launch, including errors thrown before `configureObserve` runs.
+ * 2. `dispatchingEnabled: false` below. Anything recorded anyway is marked sent without leaving the
+ *    device.
+ * 3. `ignoredEvents` below drops JavaScript errors and native crashes. Observe cannot scrub error
+ *    text, so error reports stay with Sentry even once the timings are switched back on.
+ *
+ * Switching the timings on later takes a new build with switches 1 and 2 reversed, and the
+ * activation checklist in observability.md §18 complete. The "Observe data ingestion" switch in the
+ * Expo organisation settings is a fourth, server-side hold.
  */
+
+/** Event names never sent to Observe: error and crash reports, whose text it cannot scrub. */
+export const OBSERVE_IGNORED_EVENTS = ['js.exception', 'native.exception'] as const;
 
 /**
  * Route-parameter keys removed from every navigation metric before it leaves the device.
@@ -74,6 +89,8 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
  */
 export function configureObserve(): void {
   Observe.configure({
+    dispatchingEnabled: false,
+    ignoredEvents: [...OBSERVE_IGNORED_EVENTS],
     integrations: {
       'react-navigation': { filteredParams: [...OBSERVE_FILTERED_PARAMS] },
     },

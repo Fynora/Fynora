@@ -310,9 +310,12 @@ const config: ExpoConfig = {
     './plugins/withStatementOpenWithFilter',
     'expo-secure-store',
     'expo-sharing',
-    // Expo Observe (src/lib/observe.ts). Its only option is `consent`, left at the default
-    // ('granted'): collection starts on first launch, as Sentry's does.
-    'expo-observe',
+    // Expo Observe (src/lib/observe.ts) is switched off until Expo answers our processor questions
+    // and counsel reviews it (docs/engineering/observability.md §18). `consent: 'not-granted'`
+    // stops the native side collecting anything from the first launch, before any JavaScript runs,
+    // and is the first of the three switches listed in observe.ts. Nothing in the app calls
+    // Observe.setConsent, which would override this per device.
+    ['expo-observe', { consent: 'not-granted' }],
     // Mobile Phase 3 (Gmail Sync). No build-time options -- lib/gmailAuth.ts calls
     // openAuthSessionAsync() at runtime and Expo's installer requires the plugin registered for
     // that, same reasoning as expo-splash-screen/expo-font just below.
