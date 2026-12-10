@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { qrPixels } from '../../lib/qrPixels';
 import { paiseLabel, qrModules } from '../../lib/upiPay';
+import { withSep } from '../../utils/date';
 
 /** What one card shows. `url` is the UPI request the QR carries; the rest is printed around it, so
  *  the image still says what it is for once it is saved or forwarded without any message. */
@@ -25,7 +26,7 @@ const DISPLAY = "'Manrope', 'Inter', system-ui, sans-serif";
 const TEXT = "'Inter', system-ui, sans-serif";
 
 function cardDate(d: Date): string {
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return withSep(d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
 }
 
 /** A line shrunk until it fits `width`, down to `min` px, then cut with an ellipsis. */

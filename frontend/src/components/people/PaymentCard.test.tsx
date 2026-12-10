@@ -45,6 +45,13 @@ describe('PaymentCard', () => {
     expect(texts).not.toContain('₹1,250.00');
   });
 
+  it('writes September as Sep, as everywhere else in the app', async () => {
+    const onBlob = vi.fn();
+    render(<PaymentCard card={{ ...CARD, created: new Date(2026, 8, 3) }} onBlob={onBlob} />);
+    await waitFor(() => expect(onBlob).toHaveBeenCalled());
+    expect(texts).toContain('3 Sep 2026');
+  });
+
   it('is described for a screen reader', () => {
     const { getByRole } = render(<PaymentCard card={CARD} onBlob={() => {}} />);
     expect(getByRole('img', { name: 'Payment QR: ₹1,250.00 to Meera Test, meera.test@okbank' })).toBeInTheDocument();
