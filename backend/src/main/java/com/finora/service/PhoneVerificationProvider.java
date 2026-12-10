@@ -14,21 +14,39 @@ public interface PhoneVerificationProvider {
     boolean isConfigured();
 
     /**
-     * @return the E.164 phone number (e.g. {@code "+919876543210"}) the provider attests this
-     *         token's holder proved control of, just now. Callers MUST still compare this against
-     *         the account's own stored phone number themselves -- a valid token only proves
-     *         "someone verified this specific phone number," never "this is the right account's
-     *         phone number." Throws for an invalid/expired token, or one that doesn't carry a
-     *         verifiable phone number at all.
+     * What a verified token proves: the phone number, and a key naming this one verification (one
+     * code entry), so that it can be spent once with {@link #spend}.
+     *
+     * @param phoneNumber the E.164 number (e.g. {@code "+910000000000"}) the holder proved control of
+     * @param proofKey    the same for every token from one code entry, different for the next one;
+     *                    at most 64 characters, and never the token or the number itself
      */
-    String verifyAndGetPhoneNumber(String idToken);
+    record VerifiedPhone(String phoneNumber, String proofKey) {}
+
+    /**
+     * Checks the token. Callers MUST still compare {@link VerifiedPhone#phoneNumber()} against the
+     * account's own stored phone number themselves -- a valid token only proves "someone verified
+     * this specific phone number," never "this is the right account's phone number." Throws for an
+     * invalid/expired token, or one that doesn't carry a verifiable phone number at all.
+     *
+     * <p>Then, at the point the flow succeeds and inside its transaction, the caller calls
+     * {@link #spend}. Not before: a flow that refuses after this check (a wrong account, a weak new
+     * password) must leave the verification usable, because the clients send the same token again.
+     */
+    VerifiedPhone verifyPhone(String idToken);
+
+    /**
+     * Marks this verification used (FYN-09). Must run inside the caller's transaction, so a flow
+     * that fails later leaves it unspent. Throws ApiException (401) if it was already used.
+     */
+    void spend(VerifiedPhone proof);
 
     /**
      * Deletes the provider's own record of a phone number. Verifying a number through the provider
      * leaves that record on the provider's side (Firebase keeps one user per verified number), and
      * it outlives the Fynora account unless something removes it.
      *
-     * @param e164PhoneNumber the number in E.164 form, as {@code verifyAndGetPhoneNumber} returns it
+     * @param e164PhoneNumber the number in E.164 form, as {@code verifyPhone} returns it
      * @return {@code true} if a record was found and deleted, {@code false} if the provider held none
      * @throws RuntimeException if the provider could not be asked or refused; nothing is deleted then
      */

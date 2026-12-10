@@ -10,11 +10,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.HexFormat;
 import java.util.Set;
 
 /**
@@ -66,16 +70,19 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
             (app, idToken) -> FirebaseAuth.getInstance(app).verifyIdToken(idToken, true).getClaims();
 
     private final Optional<FirebaseApp> firebaseApp;
+    private final UsedPhoneProofs usedPhoneProofs;
     private final IdTokenVerifier verifier;
     private final Clock clock;
 
     @Autowired
-    public FirebasePhoneVerificationProvider(Optional<FirebaseApp> firebaseApp) {
-        this(firebaseApp, FIREBASE, Clock.systemUTC());
+    public FirebasePhoneVerificationProvider(Optional<FirebaseApp> firebaseApp, UsedPhoneProofs usedPhoneProofs) {
+        this(firebaseApp, usedPhoneProofs, FIREBASE, Clock.systemUTC());
     }
 
-    FirebasePhoneVerificationProvider(Optional<FirebaseApp> firebaseApp, IdTokenVerifier verifier, Clock clock) {
+    FirebasePhoneVerificationProvider(Optional<FirebaseApp> firebaseApp, UsedPhoneProofs usedPhoneProofs,
+            IdTokenVerifier verifier, Clock clock) {
         this.firebaseApp = firebaseApp;
+        this.usedPhoneProofs = usedPhoneProofs;
         this.verifier = verifier;
         this.clock = clock;
     }
@@ -87,17 +94,18 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
 
     /**
      * @return the E.164 phone number (e.g. {@code "+919876543210"}) Firebase attests this token's
-     *         holder proved control of, just now. Callers MUST still compare this against the
-     *         account's own stored phone number themselves -- a valid token only proves "someone
-     *         verified this specific phone number with Firebase," never "this is the right
-     *         account's phone number." Throws ApiException (401) for an invalid/expired token, or
-     *         a token that doesn't carry a phone number claim at all (e.g. an email/password
-     *         Firebase token from a different auth method), a token revoked or belonging to a
-     *         disabled Firebase user, or one whose code was entered more than {@link #MAX_AGE} ago;
-     *         (503) if Firebase isn't configured on this server, or can't be reached to check.
+     *         holder proved control of, just now, with the key that names this code entry. Callers
+     *         MUST still compare the number against the account's own stored phone number
+     *         themselves -- a valid token only proves "someone verified this specific phone number
+     *         with Firebase," never "this is the right account's phone number." Throws ApiException
+     *         (401) for an invalid/expired token, or a token that doesn't carry a phone number
+     *         claim at all (e.g. an email/password Firebase token from a different auth method), a
+     *         token revoked or belonging to a disabled Firebase user, or one whose code was entered
+     *         more than {@link #MAX_AGE} ago; (503) if Firebase isn't configured on this server, or
+     *         can't be reached to check.
      */
     @Override
-    public String verifyAndGetPhoneNumber(String idToken) {
+    public VerifiedPhone verifyPhone(String idToken) {
         if (firebaseApp.isEmpty()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Phone verification is not configured on this server.");
         }
@@ -110,20 +118,44 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
             }
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
         }
-        requireRecent(claims);
+        long enteredAt = requireRecent(claims);
         Object phoneNumber = claims.get("phone_number");
         if (!(phoneNumber instanceof String) || ((String) phoneNumber).isBlank()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "This verification token doesn't prove a phone number.");
         }
-        return (String) phoneNumber;
+        if (!(claims.get("sub") instanceof String uid) || uid.isBlank()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
+        }
+        return new VerifiedPhone((String) phoneNumber, proofKey(uid, enteredAt));
+    }
+
+    @Override
+    public void spend(VerifiedPhone proof) {
+        usedPhoneProofs.spend(proof.proofKey());
+    }
+
+    /**
+     * The Firebase user and the second the code was entered: every token Firebase issues from one
+     * code entry (a refreshed one included) carries the same pair, and the next code entry has a
+     * new auth_time. Hashed so the table holds neither the user id nor anything readable.
+     */
+    static String proofKey(String uid, long authTimeSeconds) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest((uid + ":" + authTimeSeconds).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 
     /**
      * {@code auth_time} is when the holder entered the code (seconds since the epoch). A token
      * without it, or whose code was entered longer ago than {@link #MAX_AGE}, is refused: the
-     * phone must be verified again.
+     * phone must be verified again. Returns that moment, which also names the verification in
+     * {@link #proofKey}.
      */
-    private void requireRecent(Map<String, Object> claims) {
+    private long requireRecent(Map<String, Object> claims) {
         if (!(claims.get("auth_time") instanceof Number authTime)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
         }
@@ -133,6 +165,7 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
             throw new ApiException(HttpStatus.UNAUTHORIZED,
                     "Your phone verification has expired. Please verify your phone number again.");
         }
+        return authTime.longValue();
     }
 
     /**

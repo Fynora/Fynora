@@ -354,24 +354,26 @@ class AuthServiceOtpLoginTest {
         user.setPhoneVerified(true);
         when(userRepository.findByPhoneNumberAndAccountScope("+919876500001", User.SCOPE_USER))
                 .thenReturn(Optional.of(user));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token"))
-                .thenReturn("+919876500001");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token"))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
 
         var response = authService.loginWithPhoneOtp(new com.finora.dto.AuthDtos.PhoneOtpLoginRequest("valid-firebase-token", null));
 
         assertThat(response.phoneVerified()).isTrue();
+        verify(phoneVerificationProvider).spend(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
     }
 
     @Test
     void loginWithPhoneOtp_whenTheVerifiedNumberHasNoAccount_refusesGenericallyAndAuditsWithoutAUserId() {
         when(userRepository.findByPhoneNumberAndAccountScope("+919876500001", User.SCOPE_USER))
                 .thenReturn(Optional.empty());
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token"))
-                .thenReturn("+919876500001");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token"))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
 
         assertThatThrownBy(() -> authService.loginWithPhoneOtp(new com.finora.dto.AuthDtos.PhoneOtpLoginRequest("valid-firebase-token", null)))
                 .isInstanceOf(ApiException.class);
         verify(auditService).record(eq((UUID) null), eq("LOGIN_FAILED"), eq("User"), eq((UUID) null), any());
+        verify(phoneVerificationProvider, never()).spend(any());
     }
 
     @Test
@@ -381,13 +383,14 @@ class AuthServiceOtpLoginTest {
         user.setPhoneVerified(false);
         when(userRepository.findByPhoneNumberAndAccountScope("+919876500001", User.SCOPE_USER))
                 .thenReturn(Optional.of(user));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token"))
-                .thenReturn("+919876500001");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token"))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
 
         assertThatThrownBy(() -> authService.loginWithPhoneOtp(new com.finora.dto.AuthDtos.PhoneOtpLoginRequest("valid-firebase-token", null)))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Verify");
         verify(auditService).record(eq(userId), eq("LOGIN_FAILED"), eq("User"), eq(userId), any());
+        verify(phoneVerificationProvider, never()).spend(any());
     }
 
     private EmailLoginOtp activeOtpFor(String code) {

@@ -243,7 +243,7 @@ class PhoneChangeServiceTest {
         PhoneChangeSession session = sessionWith(PhoneChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token")).thenReturn("+919999999999");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919999999999", "test-proof"));
 
         var response = service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "valid-firebase-token"), thisDevicesSession);
 
@@ -263,7 +263,7 @@ class PhoneChangeServiceTest {
         PhoneChangeSession session = sessionWith(PhoneChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("old-number-token")).thenReturn("+919888888888");
+        when(phoneVerificationProvider.verifyPhone("old-number-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919888888888", "test-proof"));
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "old-number-token"), thisDevicesSession))
                 .isInstanceOf(ApiException.class)
@@ -281,7 +281,7 @@ class PhoneChangeServiceTest {
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "some-token"), thisDevicesSession))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("already been completed");
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 
     @Test
@@ -325,7 +325,7 @@ class PhoneChangeServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("suspended");
 
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
         assertThat(session.getStatus()).isEqualTo(PhoneChangeSession.Status.STARTED);
     }
 

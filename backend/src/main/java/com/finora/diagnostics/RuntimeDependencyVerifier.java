@@ -56,7 +56,7 @@ import java.util.UUID;
  * rather than two. A check that quietly stops reaching its library would otherwise keep passing
  * while testing nothing — precisely the failure this codebase has been bitten by before, where a
  * suite stayed green over a component it had stopped covering. {@code NOT_EXECUTED} is therefore a
- * FAILURE, not a skip: if Firebase is unconfigured, {@code verifyAndGetPhoneNumber} short-circuits
+ * FAILURE, not a skip: if Firebase is unconfigured, {@code verifyPhone} short-circuits
  * before the SDK is touched, and a guard that reported "fine" there would be lying. A check must be
  * able to say it has become meaningless, and that must break the build.
  *

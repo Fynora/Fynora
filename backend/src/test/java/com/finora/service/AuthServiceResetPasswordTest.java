@@ -111,8 +111,8 @@ class AuthServiceResetPasswordTest {
         User user = existingUser();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(passwordEncoder.encode("NewSecurePass123")).thenReturn("new-encoded-hash");
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token"))
-                .thenReturn("+919999999999");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token"))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919999999999", "test-proof"));
 
         var response = authService.resetPassword(new ResetPasswordRequest(rawToken, "valid-firebase-token", "NewSecurePass123"));
 
@@ -123,6 +123,7 @@ class AuthServiceResetPasswordTest {
         assertThat(prt.getUsedAt()).isNotNull();
         verify(resetTokenRepository).save(prt);
         verify(userRepository).save(user);
+        verify(phoneVerificationProvider).spend(new PhoneVerificationProvider.VerifiedPhone("+919999999999", "test-proof"));
         verify(auditService).recordEvenOnRollback(eq(userId), eq("EMAIL_SENT"), eq("User"), eq(userId),
                 argThat(metadata -> "password_changed".equals(metadata.get("type")) && Boolean.TRUE.equals(metadata.get("success"))));
     }
@@ -143,7 +144,7 @@ class AuthServiceResetPasswordTest {
         when(resetTokenRepository.findByTokenHash(TokenHasher.sha256(rawToken))).thenReturn(Optional.of(prt));
         User user = existingUser();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token")).thenReturn("+919999999999");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919999999999", "test-proof"));
         when(passwordEncoder.matches("SamePassword123", "old-hash")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.resetPassword(new ResetPasswordRequest(rawToken, "valid-firebase-token", "SamePassword123")))
@@ -153,6 +154,8 @@ class AuthServiceResetPasswordTest {
         assertThat(user.getPasswordHash()).isEqualTo("old-hash");
         assertThat(prt.getUsedAt()).isNull();
         verify(userRepository, never()).save(any());
+        // FYN-09: the reset screens send the same phone token with the next password they try.
+        verify(phoneVerificationProvider, never()).spend(any());
     }
 
     @Test
@@ -161,8 +164,8 @@ class AuthServiceResetPasswordTest {
         PasswordResetToken prt = tokenRecord(rawToken, Instant.now().plusSeconds(900), null);
         when(resetTokenRepository.findByTokenHash(TokenHasher.sha256(rawToken))).thenReturn(Optional.of(prt));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("someone-elses-token"))
-                .thenReturn("+911111111111");
+        when(phoneVerificationProvider.verifyPhone("someone-elses-token"))
+                .thenReturn(new PhoneVerificationProvider.VerifiedPhone("+911111111111", "test-proof"));
 
         assertThatThrownBy(() -> authService.resetPassword(new ResetPasswordRequest(rawToken, "someone-elses-token", "NewSecurePass123")))
                 .isInstanceOf(ApiException.class)
@@ -173,6 +176,7 @@ class AuthServiceResetPasswordTest {
         assertThat(prt.getUsedAt()).isNull();
         verify(userRepository, never()).save(any());
         verify(resetTokenRepository, never()).save(any());
+        verify(phoneVerificationProvider, never()).spend(any());
     }
 
     /**
@@ -197,7 +201,7 @@ class AuthServiceResetPasswordTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("scheduled for deletion");
 
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
         verify(userRepository, never()).save(any());
         verify(resetTokenRepository, never()).save(any());
         assertThat(prt.getUsedAt()).isNull();
@@ -214,7 +218,7 @@ class AuthServiceResetPasswordTest {
                 .hasMessageContaining("already been used");
 
         verify(userRepository, never()).save(any());
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 
     @Test

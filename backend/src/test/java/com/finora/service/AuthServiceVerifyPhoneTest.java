@@ -75,7 +75,7 @@ class AuthServiceVerifyPhoneTest {
     @Test
     void verifyPhoneWithFirebase_withAMatchingPhoneNumber_marksThePhoneVerified() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(userWith("+919876500001")));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token")).thenReturn("+919876500001");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
 
         var response = authService.verifyPhoneWithFirebase(userId, "valid-firebase-token");
 
@@ -88,7 +88,7 @@ class AuthServiceVerifyPhoneTest {
         // registration (RegisterRequest's own pattern accepts either); Firebase's claim is always
         // E.164 with one. A difference of just that character must not read as a mismatch.
         when(userRepository.findById(userId)).thenReturn(Optional.of(userWith("919876500001")));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token")).thenReturn("+919876500001");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876500001", "test-proof"));
 
         var response = authService.verifyPhoneWithFirebase(userId, "valid-firebase-token");
 
@@ -98,7 +98,7 @@ class AuthServiceVerifyPhoneTest {
     @Test
     void verifyPhoneWithFirebase_withATokenForADifferentPhoneNumber_throws() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(userWith("+919876500001")));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("someone-elses-token")).thenReturn("+911111111111");
+        when(phoneVerificationProvider.verifyPhone("someone-elses-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+911111111111", "test-proof"));
 
         assertThatThrownBy(() -> authService.verifyPhoneWithFirebase(userId, "someone-elses-token"))
                 .isInstanceOf(ApiException.class)

@@ -161,17 +161,17 @@ public class PasswordChangeService {
         // hand keeps working for up to 15 minutes past the status change.
         requireActiveAccount(user);
 
-        String verifiedPhone;
+        PhoneVerificationProvider.VerifiedPhone proof;
         try {
-            verifiedPhone = phoneVerificationProvider.verifyAndGetPhoneNumber(request.firebaseIdToken());
+            proof = phoneVerificationProvider.verifyPhone(request.firebaseIdToken());
         } catch (ApiException e) {
             // Counts toward the cap unless the provider was never configured on this server at all
             // (local/dev only -- ProductionConfigValidator hard-fails boot in production if it
             // isn't, so this is not a live path there). Gated on isConfigured(), the same predicate
             // FirebasePhoneVerificationProvider itself uses to decide whether to even attempt a
             // call, rather than on the exception's HTTP status: a real outage (Firebase down, or a
-            // failure fetching Google's signing keys) still throws a 401 here, same as a genuinely
-            // wrong token, and 401 is squarely an "this attempt failed" case. Deliberately NOT
+            // failure fetching Google's signing keys) now answers 503 rather than 401 (FYN-09), but
+            // still counts here, the same as a genuinely wrong token. Deliberately NOT
             // keyed on SERVICE_UNAVAILABLE -- that status is shared with whatever a future provider
             // implementation might map an upstream 429/503 to, and that condition IS attacker-
             // influenceable in a way "never configured" never is; keying the carve-out to a status
@@ -182,10 +182,20 @@ public class PasswordChangeService {
             }
             throw e;
         }
+        String verifiedPhone = proof.phoneNumber();
         if (!phoneNumbersMatch(verifiedPhone, user.getPhoneNumber())) {
             registerFailedOtpAttempt(userId, session);
             auditService.record(userId, "INVALID_OTP", "User", userId);
             throw new ApiException(HttpStatus.BAD_REQUEST, "The verified phone number doesn't match the one on this account.");
+        }
+        // FYN-09: a proof already used elsewhere counts as a failed attempt, like any other token
+        // that does not prove the phone now. The count is kept: this method keeps its writes when
+        // it throws (noRollbackFor), and so does spend() itself.
+        try {
+            phoneVerificationProvider.spend(proof);
+        } catch (ApiException e) {
+            registerFailedOtpAttempt(userId, session);
+            throw e;
         }
 
         session.setOtpVerifiedAt(Instant.now());
