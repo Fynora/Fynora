@@ -3,7 +3,8 @@ package com.finora.people;
 import com.finora.entity.User;
 import com.finora.observability.jobs.BackgroundJobReport;
 import com.finora.util.UserZone;
-import java.sql.Timestamp;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -138,6 +139,6 @@ public class PeopleUploadNewsPush {
                  ORDER BY u.id LIMIT ?
                 """, (rs, n) -> new Candidate(rs.getObject("user_id", UUID.class), rs.getObject("import_id", UUID.class)),
                 User.STATUS_ACTIVE, User.SCOPE_USER, after,
-                Timestamp.from(now.minus(GIVE_UP)), Timestamp.from(now.minus(WAIT)), today, PAGE);
+                OffsetDateTime.ofInstant(now.minus(GIVE_UP), ZoneOffset.UTC), OffsetDateTime.ofInstant(now.minus(WAIT), ZoneOffset.UTC), today, PAGE);
     }
 }
