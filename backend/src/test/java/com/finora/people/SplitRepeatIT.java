@@ -589,7 +589,11 @@ class SplitRepeatIT extends AbstractIntegrationTest {
 
     @Test
     void aPartIsNotLateWithinTwoWeeksOfTheBill() {
-        Transaction may = txn(Transaction.Type.EXPENSE, 3000, OWNER, rent.getId(), LocalDate.now().minusDays(14));
+        // "Today" as the app reads it: in the customer's zone (this user has none, so UserZone.DEFAULT),
+        // not the JVM's. CI runs in UTC; from 18:30 UTC India is already on the next day, so a bill
+        // 14 UTC days old was 15 days old to the app and read late.
+        LocalDate today = LocalDate.now(com.finora.util.UserZone.DEFAULT);
+        Transaction may = txn(Transaction.Type.EXPENSE, 3000, OWNER, rent.getId(), today.minusDays(14));
         repeatEqually(may);
 
         assertThat(people.suggestions(userId, java.util.Set.of()).expectedParts()).hasSize(2).noneMatch(PeopleSuggestions.ExpectedPart::late);
