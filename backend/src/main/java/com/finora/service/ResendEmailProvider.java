@@ -422,6 +422,30 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendTwoStepSkippedEmail(String toEmail, Instant signedInAt, String device, String ip) {
+        return send(buildTwoStepSkippedMessage(toEmail, signedInAt, device, ip));
+    }
+
+    EmailMessage buildTwoStepSkippedMessage(String toEmail, Instant signedInAt, String device, String ip) {
+        String at = DEACTIVATED_AT_FORMAT.format(signedInAt.atZone(ZoneOffset.UTC));
+        // Escaped and omitted when missing, exactly as in the account-locked email above.
+        String deviceLine = (device != null && !device.isBlank())
+                ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
+        String ipLine = (ip != null && !ip.isBlank())
+                ? "<p>IP address: %s (shared networks and VPNs can make an address look unfamiliar)</p>"
+                        .formatted(HtmlUtils.htmlEscape(ip)) : "";
+        String bodyHtml = """
+                <p>Your Fynora account was signed in to on %s (UTC) without the code from your authenticator app.</p>
+                %s%s
+                <p>We turned the code step off for a short time while we fix a problem with it. Your two-step setting is unchanged, and the code step will come back on its own.</p>
+                <p>If this sign-in wasn't you, change your password and secure your email and Google or Apple account as soon as you can, then contact us.</p>
+                """.formatted(at, deviceLine, ipLine);
+        String html = EmailLayout.wrap("Signed in without your two-step code", bodyHtml, null,
+                EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
+        return EmailMessage.html(toEmail, "Your Fynora account was signed in to without your two-step code", html);
+    }
+
+    @Override
     public EmailResult sendAccountSuspendedEmail(String toEmail, String reasonText, String message, String storeName) {
         return send(buildAccountSuspendedMessage(toEmail, reasonText, message, storeName));
     }

@@ -38,6 +38,7 @@ class AuthServiceReactivateTest {
     private RequestMetadata requestMetadata;
     private AuthService authService;
     private final UUID userId = UUID.randomUUID();
+    private final AdminMfaService adminMfaService = mock(AdminMfaService.class);
 
     @BeforeEach
     void setUp() {
@@ -76,7 +77,7 @@ class AuthServiceReactivateTest {
                 Runnable::run,
                 // SEC-03: no MFA gate interference for tests unrelated to it -- an
                 // unstubbed mock's isEnabled() returns false by default.
-                mock(AdminMfaService.class),
+                adminMfaService,
                 mock(com.finora.repository.EmailLoginOtpRepository.class),
                 mock(com.finora.service.SignupAttributionService.class),
                 mock(com.finora.service.AccountRequestThrottle.class),
@@ -99,6 +100,20 @@ class AuthServiceReactivateTest {
         t.setExpiresAt(expiresAt);
         t.setUsedAt(usedAt);
         return t;
+    }
+
+    /** FYN-17. A reactivation token is minted only by the status gate, which runs after the
+     *  second step, so the code is not asked for again here. */
+    @Test
+    void reactivate_doesNotAskForTheSecondStepAgain() {
+        when(reactivationTokenRepository.findByTokenHash(TokenHasher.sha256("raw-token")))
+                .thenReturn(Optional.of(token(Instant.now().plusSeconds(600), null)));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(deactivatedUser()));
+
+        authService.reactivate(new ReactivateRequest("raw-token"));
+
+        verify(adminMfaService, never()).secondStepFor(any());
+        verify(adminMfaService, never()).issueChallenge(any());
     }
 
     @Test

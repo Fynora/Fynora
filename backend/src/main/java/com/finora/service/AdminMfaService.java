@@ -105,6 +105,33 @@ public class AdminMfaService {
     @Value("${app.admin-mfa.enforced:false}")
     private boolean enforced;
 
+    /**
+     * FYN-17. Whether customers may turn two-step sign-in on. Off until the website and phone app
+     * can both show the code step: a customer who enrolled on the website and then opened an older
+     * phone app would otherwise be asked for a code that app cannot take.
+     */
+    @Value("${app.customer-mfa.enrollment-enabled:false}")
+    private boolean customerEnrollmentEnabled;
+
+    /**
+     * FYN-17. The emergency switch, for a production outage of the code step only. On (the
+     * default) a customer who turned two-step on is asked for the code at every sign-in. Off,
+     * their sign-ins go through without it, and every one is logged, audited and emailed to the
+     * customer ({@link SecondStep#SKIPPED_BY_SWITCH}). Never affects admins.
+     */
+    @Value("${app.customer-mfa.enforced:true}")
+    private boolean customerEnforced = true; // safe side even where @Value never runs
+
+    /** What a sign-in must do about the second step for one account (FYN-17). */
+    public enum SecondStep {
+        /** Two-step is off for this account (or, for an admin, the admin feature is off). */
+        NONE,
+        /** Ask for the code before any session or account-status answer. */
+        REQUIRED,
+        /** A customer with two-step on, while the emergency switch is off: sign in, and tell them. */
+        SKIPPED_BY_SWITCH
+    }
+
     private final AdminTotpCredentialRepository credentialRepository;
     private final AdminMfaRecoveryCodeRepository recoveryCodeRepository;
     private final AdminMfaChallengeRepository challengeRepository;
@@ -152,6 +179,32 @@ public class AdminMfaService {
      *  endpoints answer "not available" would lock every admin out with no way to comply. */
     public boolean isEnforced() {
         return featureEnabled && enforced;
+    }
+
+    /** FYN-17. Whether customers may start enrolment; see {@link #customerEnrollmentEnabled}. */
+    public boolean isCustomerEnrollmentEnabled() {
+        return customerEnrollmentEnabled;
+    }
+
+    /**
+     * FYN-17. The one rule every sign-in method follows, through {@code AuthService.completeSignIn}.
+     * An admin needs the code when the admin feature is on and they finished enrolment (the rule
+     * sign-in already had). A customer needs it when they finished enrolment, unless the emergency
+     * switch is off. Only a finished enrolment counts: a scanned but unconfirmed secret protects
+     * nothing.
+     *
+     * <p>Deliberately not {@code @Transactional(readOnly = true)}: callers are sign-in methods with
+     * writes of their own in flight, and a read-only method joining their transaction can switch
+     * its flush mode off. The repository call carries its own transaction when there is none.
+     */
+    public SecondStep secondStepFor(User user) {
+        if (!credentialRepository.existsByUserIdAndEnabledTrue(user.getId())) {
+            return SecondStep.NONE;
+        }
+        if (User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())) {
+            return featureEnabled ? SecondStep.REQUIRED : SecondStep.NONE;
+        }
+        return customerEnforced ? SecondStep.REQUIRED : SecondStep.SKIPPED_BY_SWITCH;
     }
 
     /** Whether this account has a FINISHED enrolment. Unlike {@link #isEnabled} this does not go
@@ -455,6 +508,30 @@ public class AdminMfaService {
             EmailResult result = emailProvider.sendTwoStepPausedEmail(email, pausedAt, resumesAt, device, ip);
             auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
                     "type", "two_step_paused", "provider", result.provider().name(), "success", result.success()));
+        }));
+    }
+
+    /**
+     * FYN-17. A customer with two-step on has just signed in without the code because the emergency
+     * switch ({@code app.customer-mfa.enforced=false}) is off. Every such sign-in is logged at WARN,
+     * audited, and emailed to the customer (verified address only, after commit), so a switch left
+     * off by mistake cannot go unnoticed and the customer learns their account was opened without
+     * the second step.
+     */
+    public void recordSecondStepSkipped(User user, String method) {
+        log.warn("Two-step sign-in skipped for account {} by the emergency switch (method {})", user.getId(), method);
+        auditService.record(user.getId(), "MFA_SKIPPED_BY_SWITCH", "User", user.getId(),
+                requestMetadata.addTo(new java.util.HashMap<>(Map.of("method", method))));
+        if (!user.isEmailVerified()) return;
+        UUID userId = user.getId();
+        String email = user.getEmail();
+        Instant signedInAt = Instant.now();
+        String device = requestMetadata.device();
+        String ip = requestMetadata.ip();
+        AfterCommit.run("two-step skipped email", () -> authEmailExecutor.execute(() -> {
+            EmailResult result = emailProvider.sendTwoStepSkippedEmail(email, signedInAt, device, ip);
+            auditService.recordEvenOnRollback(userId, "EMAIL_SENT", "User", userId, Map.of(
+                    "type", "two_step_skipped", "provider", result.provider().name(), "success", result.success()));
         }));
     }
 

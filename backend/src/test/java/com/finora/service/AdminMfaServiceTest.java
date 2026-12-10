@@ -849,4 +849,77 @@ class AdminMfaServiceTest {
         verify(credentialRepository, never()).deleteByUserId(any());
         verify(challengeRepository, never()).saveAndFlush(any());
     }
+    // --- FYN-17: who needs the second step at sign-in ---
+
+    private User account(String scope) {
+        User user = new User();
+        ReflectionTestUtils.setField(user, "id", userId);
+        user.setEmail("someone@example.com");
+        user.setAccountScope(scope);
+        user.setEmailVerified(true);
+        return user;
+    }
+
+    @Test
+    void secondStepFor_anyoneWithoutAFinishedEnrolment_isNone() {
+        when(credentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(false);
+        assertThat(service.secondStepFor(account(User.SCOPE_USER))).isEqualTo(AdminMfaService.SecondStep.NONE);
+        assertThat(service.secondStepFor(account(User.SCOPE_ADMIN))).isEqualTo(AdminMfaService.SecondStep.NONE);
+    }
+
+    @Test
+    void secondStepFor_anEnrolledCustomer_isRequired_byDefault() {
+        when(credentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(true);
+        assertThat(service.secondStepFor(account(User.SCOPE_USER))).isEqualTo(AdminMfaService.SecondStep.REQUIRED);
+    }
+
+    @Test
+    void secondStepFor_anEnrolledCustomer_doesNotDependOnTheAdminFlag() {
+        ReflectionTestUtils.setField(service, "featureEnabled", false);
+        when(credentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(true);
+        assertThat(service.secondStepFor(account(User.SCOPE_USER))).isEqualTo(AdminMfaService.SecondStep.REQUIRED);
+    }
+
+    @Test
+    void secondStepFor_anEnrolledCustomer_whileTheEmergencySwitchIsOff_isSkipped() {
+        ReflectionTestUtils.setField(service, "customerEnforced", false);
+        when(credentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(true);
+        assertThat(service.secondStepFor(account(User.SCOPE_USER)))
+                .isEqualTo(AdminMfaService.SecondStep.SKIPPED_BY_SWITCH);
+    }
+
+    @Test
+    void secondStepFor_anEnrolledAdmin_followsTheAdminFlag_andNeverTheEmergencySwitch() {
+        ReflectionTestUtils.setField(service, "customerEnforced", false);
+        when(credentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(true);
+        assertThat(service.secondStepFor(account(User.SCOPE_ADMIN))).isEqualTo(AdminMfaService.SecondStep.REQUIRED);
+
+        ReflectionTestUtils.setField(service, "featureEnabled", false);
+        assertThat(service.secondStepFor(account(User.SCOPE_ADMIN))).isEqualTo(AdminMfaService.SecondStep.NONE);
+    }
+
+    @Test
+    void recordSecondStepSkipped_auditsAndEmailsAVerifiedAddress() {
+        when(emailProvider.sendTwoStepSkippedEmail(any(), any(), any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "msg-2"));
+        when(requestMetadata.addTo(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordSecondStepSkipped(account(User.SCOPE_USER), "google");
+
+        verify(auditService).record(eq(userId), eq("MFA_SKIPPED_BY_SWITCH"), eq("User"), eq(userId),
+                argThat(metadata -> "google".equals(metadata.get("method"))));
+        verify(emailProvider).sendTwoStepSkippedEmail(eq("someone@example.com"), any(), any(), any());
+    }
+
+    @Test
+    void recordSecondStepSkipped_sendsNothingToAnUnverifiedAddress() {
+        when(requestMetadata.addTo(any())).thenAnswer(inv -> inv.getArgument(0));
+        User user = account(User.SCOPE_USER);
+        user.setEmailVerified(false);
+
+        service.recordSecondStepSkipped(user, "password");
+
+        verify(auditService).record(eq(userId), eq("MFA_SKIPPED_BY_SWITCH"), eq("User"), eq(userId), any());
+        verify(emailProvider, never()).sendTwoStepSkippedEmail(any(), any(), any(), any());
+    }
 }

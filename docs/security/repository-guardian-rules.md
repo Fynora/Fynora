@@ -17,7 +17,7 @@ disagree with a rule — the Guardian enforces standards, it does not author the
 
 ## Summary
 
-**34 enforced rules**, all currently passing.
+**35 enforced rules**, all currently passing.
 
 | Category | Rules |
 |---|---|
@@ -27,7 +27,7 @@ disagree with a rule — the Guardian enforces standards, it does not author the
 | HYGIENE | 5 |
 | MIGRATION | 3 |
 | NAMING | 5 |
-| SECURITY | 7 |
+| SECURITY | 8 |
 
 Rule ids are permanent. They are never reused and never renumbered — `FG-007` means the same thing
 in a two-year-old commit message as it does in today's CI log. Ids run contiguously from `FG-001`;
@@ -128,6 +128,7 @@ Authorization, actor attribution, tenant scoping and input validation. Every one
 | `FG-028` | SECURITY | A @RequestBody whose type carries constraints is annotated @Valid. | CODING_STANDARDS.md > Backend > Validation | 2026-08-05 | architecture | SELF_TEST | None |
 | `FG-031` | SECURITY | A *ConfigValidator runs as a SmartInitializingSingleton, never as an ApplicationRunner, so it refuses startup before the web server binds. | Audit: ProductionConfigValidator served traffic before validating JWT_SECRET | 2026-08-08 | architecture | MANUAL_FALSIFICATION | None |
 | `FG-034` | SECURITY | Every @RestController method that accepts a MultipartFile calls UploadScanGate.requireClean. | Audit F-18 (2026-09-24): uploads reached PDFBox, OpenCSV and Tesseract unscanned | 2026-09-25 | architecture | MANUAL_FALSIFICATION | None |
+| `FG-035` | SECURITY | Sessions are created only at the end of AuthService.completeSignIn or completeMfaLogin. | FYN-17 (2026-12-10): five sign-in paths each created their own session; only two asked admins for the two-step code | 2026-12-10 | architecture | SELF_TEST | MAY_CREATE, MAY_SIGN_ANYWHERE_IN |
 
 ### Correctness rules
 
