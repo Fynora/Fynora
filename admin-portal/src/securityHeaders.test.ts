@@ -35,8 +35,11 @@ describe('public/_headers Strict-Transport-Security', () => {
     expect(hsts).toEqual(['  Strict-Transport-Security: max-age=63072000; includeSubDomains']);
   });
 
-  it('sets HSTS nowhere else in the file', () => {
-    expect(lines.filter((l) => /^\s+Strict-Transport-Security:/i.test(l))).toHaveLength(1);
-    expect(headersFile).not.toMatch(/preload/i);
+  it('sets HSTS nowhere else in the file, and never with preload', () => {
+    const hsts = lines.filter((l) => /^\s+Strict-Transport-Security:/i.test(l));
+    expect(hsts).toHaveLength(1);
+    // Scoped to the HSTS line: a later `Link: <...>; rel=preload` header or a comment mentioning
+    // preload is legitimate and must not fail this test.
+    expect(hsts.filter((l) => /preload/i.test(l))).toEqual([]);
   });
 });
