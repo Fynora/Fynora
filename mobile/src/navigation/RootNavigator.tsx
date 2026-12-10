@@ -1,5 +1,7 @@
 import { ActivityIndicator, StyleSheet } from 'react-native';
+import type { ComponentProps } from 'react';
 import { NavigationContainer, DefaultTheme, DarkTheme, useNavigationContainerRef } from '@react-navigation/native';
+import { ObserveNavigationProvider } from 'expo-observe/integrations/react-navigation';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthEntryScreen } from '../screens/AuthEntryScreen';
 import { LoginScreen } from '../screens/LoginScreen';
@@ -180,7 +182,12 @@ export function RootNavigator() {
     },
   };
 
+  // ObserveNavigationProvider records Expo Observe's per-screen timings by listening on the same ref
+  // the container gets (see src/lib/observe.ts). Chosen over the library's ObserveNavigationContainer,
+  // which forwards a ref to its own internal one: this keeps `navigationRef` the container's real
+  // ref, which every deep-link hook above navigates through.
   return (
+    <ObserveNavigationProvider navigationRef={navigationRef as unknown as ObserveNavigationRef}>
     <NavigationContainer
       ref={navigationRef}
       theme={navTheme}
@@ -301,8 +308,18 @@ export function RootNavigator() {
       )}
       </TourTargetProvider>
     </NavigationContainer>
+    </ObserveNavigationProvider>
   );
 }
+
+/**
+ * `navigationRef` as ObserveNavigationProvider types it. Its `NavigationContainerRefLike`
+ * (expo-observe 58.1.1) declares the `__unsafe_action__` listener's event `data` as always present,
+ * where @react-navigation/native 7 types it as possibly undefined, so a real container ref does not
+ * type-check against it. The provider checks at runtime that the ref has addListener, getRootState
+ * and isReady, and throws if not.
+ */
+type ObserveNavigationRef = ComponentProps<typeof ObserveNavigationProvider>['navigationRef'];
 
 const styles = StyleSheet.create({
   splash: {

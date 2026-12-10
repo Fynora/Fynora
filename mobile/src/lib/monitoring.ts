@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/react-native';
+import { Observe } from 'expo-observe';
 import type { Breadcrumb, ErrorEvent } from '@sentry/react-native';
 import { isCanceled, isTransportFailure, networkErrorCode } from './apiError';
 
@@ -144,6 +145,10 @@ export function reportHandledError(
   context: string,
   details?: Record<string, string | number | boolean | null>
 ): void {
+  // Also recorded in Expo Observe (src/lib/observe.ts), whatever the Sentry DSN. Unlike the Sentry
+  // event below, Observe gets the error as it is -- name, message and stack, unscrubbed -- and
+  // neither `context` nor `details`, which its reportError has no place for.
+  Observe.reportError(error);
   if (!process.env.EXPO_PUBLIC_SENTRY_DSN) return;
   Sentry.captureException(error, {
     tags: { context },

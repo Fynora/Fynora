@@ -19,6 +19,7 @@ import { suspendedTokenFrom } from '../lib/suspension';
 import { sendPhoneVerificationCode, confirmPhoneVerificationCode } from '../lib/phoneAuth';
 import { spacing, useTheme } from '../theme';
 import type { AuthStackParamList } from '../navigation/types';
+import { useMarkInteractive } from '../lib/observe';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -28,6 +29,8 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 const OTP_RESEND_COOLDOWN_SECONDS = 30;
 
 export function LoginScreen({ navigation, route }: Props) {
+  // Expo Observe time to interactive: an entry screen the app can open on (see src/lib/observe.ts).
+  useMarkInteractive(true);
   const c = useTheme();
   const {
     login, reactivate, loginWithGoogle, loginWithApple, loginWithEmailOtpRequest, loginWithEmailOtpVerify, loginWithPhoneOtp,

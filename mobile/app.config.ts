@@ -310,6 +310,9 @@ const config: ExpoConfig = {
     './plugins/withStatementOpenWithFilter',
     'expo-secure-store',
     'expo-sharing',
+    // Expo Observe (src/lib/observe.ts). Its only option is `consent`, left at the default
+    // ('granted'): collection starts on first launch, as Sentry's does.
+    'expo-observe',
     // Mobile Phase 3 (Gmail Sync). No build-time options -- lib/gmailAuth.ts calls
     // openAuthSessionAsync() at runtime and Expo's installer requires the plugin registered for
     // that, same reasoning as expo-splash-screen/expo-font just below.

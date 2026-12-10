@@ -6,7 +6,7 @@ export default function Privacy() {
   return (
     <PublicLayout
       title="Privacy Policy"
-      subtitle="Last updated: November 2026. This explains what Fynora collects, why, and the rights you have over it under India's Digital Personal Data Protection Act, 2023 (DPDP Act)."
+      subtitle="Last updated: December 2026. This explains what Fynora collects, why, and the rights you have over it under India's Digital Personal Data Protection Act, 2023 (DPDP Act)."
     >
       <PublicSection title="Who We Are & Your Consent">
         <p>
@@ -443,6 +443,7 @@ export default function Privacy() {
           <li><strong className="text-ink">Anthropic</strong> — the AI service behind Ask Fyn, AI insights and category suggestions for transactions you add by hand or ask it to sort after an import, as described above. Used only if you turn AI features on.</li>
           <li><strong className="text-ink">Firebase Cloud Messaging</strong> (Google) — delivery of push notifications to the mobile app, using a device token for your phone.</li>
           <li><strong className="text-ink">Sentry</strong> — crash and error reporting for our apps and servers. Reports carry technical details of the error; the web and mobile apps remove form contents, your account identity and the identifying parts of page addresses before a report is sent. Session replay and performance tracing are switched off.</li>
+          <li><strong className="text-ink">Expo</strong> — performance and crash monitoring for the mobile app (Expo Observe). It receives how long the app and each screen take to open, with the screen&apos;s name but not what is shown on it; error and crash reports from the app; and device details such as model, operating system, app version and IP address. These are linked to a random identifier for the app installation, not to your account. Error reports reach Expo as the error describes itself, without the removal applied before a report goes to Sentry.</li>
           <li><strong className="text-ink">Razorpay</strong> — payment processing for subscriptions bought on the web. Your card, UPI or bank details are entered into Razorpay's checkout, not into Fynora. Fynora keeps only what Razorpay reports back to show on your Billing page — for a card, its network and last four digits — never the full number.</li>
           <li><strong className="text-ink">RevenueCat</strong> — manages subscriptions bought through the App Store or Google Play, identified by your Fynora account ID. Apple or Google processes the payment itself.</li>
           <li><strong className="text-ink">Setu</strong> — Account Aggregator connectivity, used only if you choose to link a bank account through India's Account Aggregator framework, and only with the consent you give in that flow.</li>

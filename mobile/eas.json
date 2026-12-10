@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 5.9.0",
+    "version": ">= 28.1.0",
     "appVersionSource": "remote"
   },
   "build": {
@@ -42,13 +42,18 @@
       "channel": "production",
       "env": {
         "APP_VARIANT": "production"
+      },
+      "uploadSourceMaps": true,
+      "ios": {
+        "uploadDebugSymbols": true
       }
     },
     "simulator": {
       "extends": "production",
       "distribution": "internal",
       "ios": {
-        "simulator": true
+        "simulator": true,
+        "uploadDebugSymbols": false
       }
     }
   },

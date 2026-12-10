@@ -9,6 +9,7 @@ import { WelcomeScreen } from './WelcomeScreen';
 import { FinancialFocusScreen } from './FinancialFocusScreen';
 import { SuccessScreen } from './SuccessScreen';
 import { GlassScreen } from '../components/GlassScreen';
+import { useMarkAppInteractive } from '../lib/observe';
 
 const ERROR_MESSAGE = "Something went wrong. Check your connection and try again.";
 
@@ -18,6 +19,9 @@ const ERROR_MESSAGE = "Something went wrong. Check your connection and try again
 // see that file's own comment). This component only ever sees 'welcome' | 'focus' | 'tourIntro' |
 // 'success' in practice.
 export function OnboardingNavigator() {
+  // Expo Observe time to interactive, app-wide only: these steps are not navigator screens, so
+  // there is no route to attach (see useMarkAppInteractive in src/lib/observe.ts).
+  useMarkAppInteractive(true);
   const { step, setStep } = useOnboardingStep();
   const { setOnboardingCompleted } = useAuth();
   const c = useTheme();
