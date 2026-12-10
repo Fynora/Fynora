@@ -72,6 +72,11 @@ const MAX_MESSAGE_LENGTH = 2000;
  * it could not parse. Over-redaction is the accepted cost: "Cannot read property 'balance' of
  * undefined" loses the property name, because the rule that removes it is the same one that
  * removes a quoted narration. Mirrors SentryScrubber.redactMessage on the backend.
+ *
+ * This is defence in depth, not a privacy boundary. Patterns cannot recognise an unquoted name or
+ * narration: "Failed to categorise payment to Example Merchant" passes through unchanged, and so do
+ * amounts under 1,000 written without separators. So write error messages as fixed text, and put
+ * context in `details` (fixed labels and numbers) rather than in the message.
  */
 export function redactMessage(message: string): string {
   // Capped first: the patterns rescan from every position, which is slow on a message the size of
@@ -88,6 +93,43 @@ export function redactMessage(message: string): string {
     .replace(BACKTICK_QUOTED, '`{redacted}`')
     .replace(GROUPED_AMOUNT, '{n}')
     .replace(LONG_DIGITS, '{n}');
+}
+
+/** Page URLs can carry a search term or a reset token after `?` or `#`; a script path does not need them. */
+function withoutQuery(value: unknown): unknown {
+  return typeof value === 'string' ? value.split(/[?#]/)[0] : value;
+}
+
+/**
+ * Keeps what identifies a stack frame (file, function, line, column) and drops what can carry data:
+ * local variables and the lines of source around the frame. Sentry resolves source context on its
+ * side from the uploaded source maps, so dropping the copy sent from the device loses nothing.
+ */
+function scrubFrames(stacktrace: { frames?: unknown[] } | undefined): void {
+  if (!stacktrace || !Array.isArray(stacktrace.frames)) return;
+  for (const raw of stacktrace.frames) {
+    if (!raw || typeof raw !== 'object') continue;
+    const frame = raw as Record<string, unknown>;
+    delete frame.vars;
+    delete frame.pre_context;
+    delete frame.context_line;
+    delete frame.post_context;
+    frame.filename = withoutQuery(frame.filename);
+    frame.abs_path = withoutQuery(frame.abs_path);
+  }
+}
+
+/**
+ * Sentry's click breadcrumbs describe the element as a selector, and always include its aria-label,
+ * title and alt, whatever `serializeAttribute` says (@sentry/browser-utils htmlTreeAsString). This
+ * app builds many labels from data ("Edit the <category> limit, now <amount>"), so the values are
+ * dropped and the attribute names kept. The second pattern catches a value cut off by Sentry's
+ * selector length limit, which has no closing quote. Accessibility labels themselves are untouched.
+ */
+export function withoutLabelValues(selector: string): string {
+  return selector
+    .replace(/\[(aria-label|title|alt)="[^"]*"\]/g, '[$1]')
+    .replace(/\[(aria-label|title|alt)="[^"]*$/, '[$1]');
 }
 
 /** Replaces UUIDs and long digit runs in a path, so error grouping still works but the specific
@@ -118,10 +160,12 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   if (breadcrumb.category === 'console') return null;
 
   // A breadcrumb's message can quote an earlier error (Sentry records one for each event it sends).
+  const message =
+    typeof breadcrumb.message === 'string' && breadcrumb.category?.startsWith('ui.')
+      ? withoutLabelValues(breadcrumb.message)
+      : breadcrumb.message;
   const crumb =
-    typeof breadcrumb.message === 'string'
-      ? { ...breadcrumb, message: redactMessage(breadcrumb.message) }
-      : breadcrumb;
+    typeof message === 'string' ? { ...breadcrumb, message: redactMessage(message) } : breadcrumb;
 
   if (crumb.category === 'xhr' || crumb.category === 'fetch') {
     const data = crumb.data ?? {};
@@ -176,11 +220,16 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   }
 
 
-  // The exception's message is the one field the app does not fully control. Its type and stack
-  // frames are kept: they name files, functions and lines, not data.
+  // The exception's message is the one field the app does not fully control. Its type is kept, and
+  // its stack frames keep file, function and line (scrubFrames).
   for (const exception of event.exception?.values ?? []) {
     if (typeof exception.value === 'string') exception.value = redactMessage(exception.value);
+    scrubFrames(exception.stacktrace);
   }
+  for (const thread of event.threads?.values ?? []) scrubFrames(thread.stacktrace);
+
+  // Nothing in this app sets extras, so clearing them is lossless and keeps the channel closed.
+  delete event.extra;
   if (typeof event.message === 'string') event.message = redactMessage(event.message);
   if (event.logentry) {
     if (typeof event.logentry.message === 'string') {

@@ -130,7 +130,7 @@ describe('scrubBreadcrumb', () => {
   // and amounts ("Edit the Groceries limit, now ..."). Quoted attribute values are redacted.
   it('redacts quoted attribute values in a click selector', () => {
     const crumb: Breadcrumb = { category: 'ui.click', message: 'button[aria-label="Delete ACME STORES"]' };
-    expect(scrubBreadcrumb(crumb)).toEqual({ category: 'ui.click', message: 'button[aria-label="{redacted}"]' });
+    expect(scrubBreadcrumb(crumb)).toEqual({ category: 'ui.click', message: 'button[aria-label]' });
   });
 });
 
@@ -235,6 +235,79 @@ describe('scrubEvent: messages', () => {
     expect(scrubEvent({ exception: { values: [] } } as unknown as ErrorEvent)).toEqual({
       exception: { values: [] },
     });
+  });
+});
+
+describe('scrubEvent: other fields', () => {
+  it('keeps file, function and line on stack frames but drops variables and source lines', () => {
+    const event = {
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value: 'x',
+            stacktrace: {
+              frames: [
+                {
+                  filename: 'https://app.example.com/ledger?q=ACME',
+                  abs_path: 'https://app.example.com/ledger#token=abc',
+                  function: 'parseRow',
+                  lineno: 12,
+                  colno: 4,
+                  vars: { narration: 'ACME STORES' },
+                  pre_context: ['const narration = row.narration;'],
+                  context_line: 'throw new Error(narration);',
+                  post_context: ['}'],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    } as unknown as ErrorEvent;
+
+    const frame = scrubEvent(event).exception?.values?.[0].stacktrace?.frames?.[0];
+
+    expect(frame).toEqual({
+      filename: 'https://app.example.com/ledger',
+      abs_path: 'https://app.example.com/ledger',
+      function: 'parseRow',
+      lineno: 12,
+      colno: 4,
+    });
+  });
+
+  it('scrubs frames on thread stack traces too', () => {
+    const event = {
+      threads: { values: [{ stacktrace: { frames: [{ function: 'f', vars: { a: 'ACME' } }] } }] },
+    } as unknown as ErrorEvent;
+
+    expect(scrubEvent(event).threads?.values?.[0].stacktrace?.frames).toEqual([{ function: 'f' }]);
+  });
+
+  it('clears extras, which nothing in the app sets', () => {
+    const event = { extra: { row: 'ACME STORES 100000000001' } } as unknown as ErrorEvent; // synthetic-ok: invented
+    expect(scrubEvent(event).extra).toBeUndefined();
+  });
+});
+
+describe('scrubBreadcrumb: click selectors', () => {
+  // Sentry always puts aria-label, title and alt into a click selector, and this app's labels are
+  // built from merchant names, category names and amounts. Every value below is invented.
+  it.each([
+    ['a merchant name', 'button[aria-label="Delete ACME STORES"]', 'button[aria-label]'],
+    ['a category and amount', 'div.row > button[aria-label="Edit the Groceries limit, now ₹15,000"]', 'div.row > button[aria-label]'],
+    ['a title', 'span[title="Paid to ACME STORES"]', 'span[title]'],
+    ['an alt', 'img[alt="ACME STORES logo"]', 'img[alt]'],
+    ['a value cut off by the length limit', 'button[type="button"][aria-label="Show the 12 transactions for ACME ST', 'button[type="{redacted}"][aria-label]'],
+  ])('drops the value of %s and keeps the attribute name', (_, message, expected) => {
+    expect(scrubBreadcrumb({ category: 'ui.click', message })?.message).toBe(expected);
+  });
+
+  it('applies to key presses as well as clicks', () => {
+    expect(scrubBreadcrumb({ category: 'ui.input', message: 'input[aria-label="Search ACME"]' })?.message).toBe(
+      'input[aria-label]'
+    );
   });
 });
 

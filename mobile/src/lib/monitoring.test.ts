@@ -223,6 +223,115 @@ describe('scrubEvent: messages', () => {
   });
 });
 
+describe('scrubEvent: other fields', () => {
+  it('keeps file, function and line on stack frames but drops variables and source lines', () => {
+    const event = {
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value: 'x',
+            stacktrace: {
+              frames: [
+                {
+                  filename: 'https://app.example.com/ledger?q=ACME',
+                  abs_path: 'https://app.example.com/ledger#token=abc',
+                  function: 'parseRow',
+                  lineno: 12,
+                  colno: 4,
+                  vars: { narration: 'ACME STORES' },
+                  pre_context: ['const narration = row.narration;'],
+                  context_line: 'throw new Error(narration);',
+                  post_context: ['}'],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    } as unknown as ErrorEvent;
+
+    const frame = scrubEvent(event).exception?.values?.[0].stacktrace?.frames?.[0];
+
+    expect(frame).toEqual({
+      filename: 'https://app.example.com/ledger',
+      abs_path: 'https://app.example.com/ledger',
+      function: 'parseRow',
+      lineno: 12,
+      colno: 4,
+    });
+  });
+
+  it('scrubs frames on thread stack traces too', () => {
+    const event = {
+      threads: { values: [{ stacktrace: { frames: [{ function: 'f', vars: { a: 'ACME' } }] } }] },
+    } as unknown as ErrorEvent;
+
+    expect(scrubEvent(event).threads?.values?.[0].stacktrace?.frames).toEqual([{ function: 'f' }]);
+  });
+
+  it('clears extras, which nothing in the app sets', () => {
+    const event = { extra: { row: 'ACME STORES 100000000001' } } as unknown as ErrorEvent; // synthetic-ok: invented
+    expect(scrubEvent(event).extra).toBeUndefined();
+  });
+});
+
+describe('scrubBreadcrumb: touches', () => {
+  // The SDK names a touched element by its accessibilityLabel, and this app builds labels from data.
+  const path = [
+    { name: 'PaymentRow', element: 'View', file: 'PaymentRow.tsx', label: 'Invoice for payment 100000000001' }, // synthetic-ok: invented
+    { name: 'PaymentList', file: 'PaymentList.tsx', label: 'Payments to ACME STORES' },
+  ];
+
+  it('rebuilds a touch breadcrumb from the component path, without labels', () => {
+    const crumb = {
+      category: 'touch',
+      level: 'info',
+      message: 'Touch event within element: Invoice for payment 100000000001', // synthetic-ok: invented
+      data: { path },
+    } as Breadcrumb;
+
+    expect(scrubBreadcrumb(crumb)).toEqual({
+      category: 'touch',
+      level: 'info',
+      message: 'Touch event within element: PaymentRow (PaymentRow.tsx)',
+      data: {
+        path: [
+          { name: 'PaymentRow', element: 'View', file: 'PaymentRow.tsx' },
+          { name: 'PaymentList', file: 'PaymentList.tsx' },
+        ],
+      },
+    });
+  });
+
+  it('rebuilds a rage-tap breadcrumb the same way and keeps the tap count', () => {
+    const crumb = {
+      category: 'ui.multiClick',
+      message: 'Payments to ACME STORES',
+      data: { clickCount: 4, metric: true, route: 'Payments', node: { attributes: { 'sentry-label': 'ACME' } }, path },
+    } as Breadcrumb;
+
+    const out = scrubBreadcrumb(crumb);
+
+    expect(out?.message).toBe('PaymentRow (PaymentRow.tsx)');
+    expect(out?.data).toEqual({ clickCount: 4, metric: true, path: expect.any(Array) });
+    expect(JSON.stringify(out)).not.toMatch(/ACME|100000000001/); // synthetic-ok: invented
+  });
+
+  it('says unknown when the path is missing', () => {
+    expect(scrubBreadcrumb({ category: 'touch', message: 'Touch event within element: ACME' })?.message).toBe(
+      'Touch event within element: unknown'
+    );
+  });
+});
+
+describe('scrubEvent: details context', () => {
+  it('redacts string values in the details context and keeps numbers', () => {
+    const event = { contexts: { details: { stage: 'send to test.payee@okexample', count: 2 } } } as unknown as ErrorEvent;
+    expect(scrubEvent(event).contexts?.details).toEqual({ stage: 'send to {upi}', count: 2 });
+  });
+});
+
 describe('scrubEvent', () => {
   // The worst case: registration sends email, phone, and a plaintext password, and a crash there
   // is both likely and maximally sensitive.
