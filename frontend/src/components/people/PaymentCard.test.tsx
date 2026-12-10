@@ -69,6 +69,21 @@ describe('PaymentCard', () => {
     delete document.fonts;
   });
 
+  it('drops the old image as soon as the card changes, so a stale QR cannot be shared', async () => {
+    const pending: (() => void)[] = [];
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { load: vi.fn(() => new Promise<FontFace[]>((r) => { pending.push(() => r([])); })), ready: Promise.resolve() } });
+    const onBlob = vi.fn();
+    const { rerender } = render(<PaymentCard card={CARD} onBlob={onBlob} />);
+    pending.splice(0).forEach((r) => r());
+    await waitFor(() => expect(onBlob).toHaveBeenLastCalledWith(expect.any(Blob)));
+    rerender(<PaymentCard card={{ ...CARD, amountPaise: 50000, url: URL.replace('1250.00', '500.00') }} onBlob={onBlob} />);
+    await waitFor(() => expect(onBlob).toHaveBeenLastCalledWith(null));
+    pending.splice(0).forEach((r) => r());
+    await waitFor(() => expect(onBlob).toHaveBeenLastCalledWith(expect.any(Blob)));
+    // @ts-expect-error -- removing the test's own stand-in
+    delete document.fonts;
+  });
+
   it('still draws if a face cannot be loaded', async () => {
     Object.defineProperty(document, 'fonts', { configurable: true, value: { load: vi.fn().mockRejectedValue(new Error('offline')), ready: Promise.resolve() } });
     const onBlob = vi.fn();

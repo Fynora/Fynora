@@ -106,6 +106,9 @@ export function PaymentCard({ card, onBlob }: { card: CardContent; onBlob: (b: B
 
   useEffect(() => {
     let live = true;
+    // The image of the previous card goes at once: until this one is drawn there is nothing to
+    // share, rather than a QR for the amount the user just changed away from.
+    onBlobRef.current(null);
     void (async () => {
       // Each face the card draws with is loaded first, or the canvas draws its text in a fallback.
       // fonts.ready is not enough: it only waits for faces the page has already asked for, and on a
