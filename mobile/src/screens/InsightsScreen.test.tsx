@@ -22,7 +22,10 @@ jest.mock('../api/endpoints', () => ({
   accountsApi: { list: jest.fn() },
   categoriesApi: { list: jest.fn() },
   usageApi: { recordView: jest.fn().mockResolvedValue(undefined) },
-  peopleApi: { suggestions: jest.fn(), list: jest.fn(), link: jest.fn(), addEntry: jest.fn(), settle: jest.fn(), preferences: jest.fn(), billSplit: jest.fn() },
+  peopleApi: {
+    suggestions: jest.fn(), list: jest.fn(), link: jest.fn(), addEntry: jest.fn(), settle: jest.fn(), preferences: jest.fn(), billSplit: jest.fn(),
+    uploadNews: jest.fn(),
+  },
   inflowApi: { kinds: jest.fn(), setChoice: jest.fn() },
   transactionsApi: { search: jest.fn(), updateCategory: jest.fn() },
   onboardingApi: {
@@ -112,10 +115,24 @@ beforeEach(() => {
   (categoriesApi.list as jest.Mock).mockReset().mockResolvedValue([]);
   people.suggestions.mockReset().mockResolvedValue({ items: [], expected: [] });
   people.list.mockReset().mockResolvedValue([]);
+  people.uploadNews.mockReset().mockResolvedValue(null);
   (inflowApi.kinds as jest.Mock).mockReset().mockResolvedValue([{ id: 'k-paid-back', name: 'Paid back', countsAsIncome: false, builtIn: 'PAID_BACK' }]);
 });
 
 describe('InsightsScreen', () => {
+  it('shows what the latest upload brought, above To look at (People Part 15)', async () => {
+    people.uploadNews.mockResolvedValue({
+      uploadKey: 'upload-1', uploadedAt: '2026-10-02T10:00:00Z', from: '2026-09-01', to: '2026-09-30',
+      linked: [{ billId: 'b1', billLabel: 'Rent', billDate: '2026-09-01', shares: 1, amount: 7500 }], toAnswer: 0, missing: [],
+    });
+    renderScreen();
+    await screen.findByText('1 share for Rent (Sep) linked');
+    expect(screen.getByText('From your latest upload')).toBeOnTheScreen();
+    const texts = screen.UNSAFE_root.findAll((n) => typeof n.props.children === 'string' && n.type === 'Text' as never)
+      .map((n) => n.props.children as string);
+    expect(texts.indexOf('From your latest upload')).toBeLessThan(texts.indexOf('To look at'));
+  });
+
   it('is one screen of what is worth knowing, with no tabs', async () => {
     renderScreen();
     expect(await screen.findByText('Food is ₹3,100 above your usual month')).toBeTruthy();

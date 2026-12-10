@@ -61,9 +61,9 @@ export function cardPhrase(row: Pick<UnlinkedCardBills, 'cardName' | 'cardLast4'
 }
 
 /** The key an acknowledgement is stored under for each kind, exactly as V277 documents it. The
- *  people kinds (V281) carry their key from the server instead. */
+ *  people kinds (V281) and the after-upload card (UPLOAD_NEWS, V367) carry their key from the server instead. */
 export function ackKey(
-  kind: Exclude<AckKind, PeopleSuggestionKind>,
+  kind: Exclude<AckKind, PeopleSuggestionKind | 'UPLOAD_NEWS'>,
   parts: { category?: string; month?: string; merchant?: string; date?: string },
 ): string {
   switch (kind) {
