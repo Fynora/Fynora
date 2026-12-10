@@ -9,6 +9,7 @@ import { PinSetup } from './PinSetup';
 import { verifySession } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { ROOT_ALERT_CONTAINER } from '../lib/appAlert';
+import { useMarkAppInteractive } from '../lib/observe';
 import * as appLock from '../lib/appLock';
 import * as pinLock from '../lib/pinLock';
 import { spacing, useTheme } from '../theme';
@@ -309,6 +310,13 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       />
     </View>
   );
+
+  // Expo Observe's app-wide time to interactive. A session that locks (or asks for a PIN) before the
+  // app was ever shown mounts nothing behind this screen, so the screens that would otherwise mark
+  // it (src/lib/observe.ts) mount only after the PIN, and the time it took to type would count as
+  // start-up time. The lock or setup screen is what the person can use first, so it marks instead;
+  // the library keeps only the first mark per launch.
+  useMarkAppInteractive(sessionActive && checked && (phase === 'setup' || (phase === 'locked' && !opened)));
 
   if (sessionActive) {
     // The decision for THIS session is not in yet: render nothing rather than `children`, so the

@@ -395,6 +395,28 @@ jest.mock('@sentry/react-native', () => ({
   captureMessage: jest.fn(),
 }));
 
+// Expo Observe's native module isn't present under the runner, and its React Navigation integration
+// reads a real navigation container this suite never mounts (@react-navigation/native is mocked
+// above). Every call is a jest.fn so a test can assert on it; nothing is recorded or sent.
+// ObserveNavigationProvider renders its children and nothing else.
+jest.mock('expo-observe', () => {
+  const markInteractive = jest.fn();
+  return {
+    Observe: {
+      configure: jest.fn(),
+      markInteractive: jest.fn(),
+      reportError: jest.fn(),
+    },
+    ObserveRoot: { wrap: jest.fn((component: unknown) => component) },
+    // One stable function, as the real hook returns per screen: a fresh one each render would
+    // re-run every effect that depends on it.
+    useObserve: () => ({ markInteractive }),
+  };
+});
+jest.mock('expo-observe/integrations/react-navigation', () => ({
+  ObserveNavigationProvider: ({ children }: { children: unknown }) => children,
+}));
+
 // SEC-08. Has no native module under the runner; without a mock, `isRootedExperimentalAsync`
 // falls through to a real (non-native) code path that still resolves asynchronously, producing
 // act()-wrapping warnings in any test that mounts RootWarningBoundary without awaiting it.

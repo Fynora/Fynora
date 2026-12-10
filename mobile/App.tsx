@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { ShareIntentProvider } from 'expo-share-intent';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ObserveRoot } from 'expo-observe';
 import { queryClient, startForegroundRefetch, startNetworkMonitoring, startQueryPersistence } from './src/api/queryClient';
 import { AppLockGate } from './src/components/AppLockGate';
 import { LaunchCoveredProvider } from './src/components/AppModal';
@@ -20,6 +21,7 @@ import { startFestivalIcon } from './src/lib/festivalIcon';
 import { primeHapticsSetting } from './src/lib/haptics';
 import { sweepSharedContainers } from './src/lib/sharedContainerSweep';
 import { initMonitoring, withMonitoring } from './src/lib/monitoring';
+import { configureObserve } from './src/lib/observe';
 import { primeReduceTransparency } from './src/lib/useReduceTransparency';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { FontsReadyProvider, setCustomFontsUnavailable, ThemeProvider, useAppFonts } from './src/theme';
@@ -28,6 +30,9 @@ import { FontsReadyProvider, setCustomFontsUnavailable, ThemeProvider, useAppFon
 // the kind worth capturing, and by the time an effect runs it would already be too late. No-ops
 // when EXPO_PUBLIC_SENTRY_DSN is unset -- see src/lib/monitoring.ts.
 initMonitoring();
+// Also before the component, and before any screen mounts: Expo Observe's navigation integration
+// throws if it is switched on after the NavigationContainer has mounted. See src/lib/observe.ts.
+configureObserve();
 
 // Also before the component: the native splash screen otherwise auto-hides itself as soon as the
 // first frame is handed to the native renderer, which can land before this module has even
@@ -178,4 +183,6 @@ function App() {
 }
 
 // Catches native crashes and unhandled JS errors that never reach a component's own error handling.
-export default withMonitoring(App);
+// ObserveRoot.wrap times the first render for Expo Observe; it mounts no error boundary (render
+// errors below RootNavigator are caught by RootErrorBoundary, which reports them to both).
+export default withMonitoring(ObserveRoot.wrap(App));

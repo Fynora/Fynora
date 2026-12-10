@@ -16,7 +16,7 @@ Privacy workstream 9. What to do when personal data may have been exposed, lost 
 
 1. **Open the log** (template below), in a private document. Write down the time you learned of it, how, and from whom. Every later step gets a line with its time.
 2. **Contain without destroying evidence.** Rotate the exposed credential, revoke the session or token, block the IP, take the bad deploy down. Do not delete logs, rows or objects: copy what you need first.
-3. **Freeze evidence.** Export the relevant `audit_logs` rows (admin reads are `ADMIN_USER_DATA_VIEWED` and `ADMIN_USER_DATA_LISTED`), the Railway, Cloudflare and Sentry logs for the window, and the provider's own notice if there is one. Note each provider's log retention, since some expire within days.
+3. **Freeze evidence.** Export the relevant `audit_logs` rows (admin reads are `ADMIN_USER_DATA_VIEWED` and `ADMIN_USER_DATA_LISTED`), the Railway, Cloudflare and Sentry logs and the Expo Observe error reports for the window, and the provider's own notice if there is one. Note each provider's log retention, since some expire within days.
 4. **Tell counsel**, with what is known and what is not.
 
 ## Assess (same day)

@@ -18,6 +18,7 @@ import { EMAIL_PATTERN, looksLikeValidIdentifier } from '../lib/validation';
 import { suspendedTokenFrom } from '../lib/suspension';
 import { spacing, useTheme } from '../theme';
 import type { AuthStackParamList } from '../navigation/types';
+import { useMarkInteractive } from '../lib/observe';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'AuthEntry'>;
 
@@ -45,6 +46,8 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'AuthEntry'>;
  * signInMethod refusal at actual login time is unaffected.
  */
 export function AuthEntryScreen({ navigation }: Props) {
+  // Expo Observe time to interactive: an entry screen the app can open on (see src/lib/observe.ts).
+  useMarkInteractive(true);
   const c = useTheme();
   const { loginWithGoogle, loginWithApple, reactivate } = useAuth();
   const [identifier, setIdentifier] = useState('');

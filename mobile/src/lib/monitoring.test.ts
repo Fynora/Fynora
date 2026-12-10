@@ -1,5 +1,6 @@
 import type { Breadcrumb, ErrorEvent } from '@sentry/react-native';
 import * as Sentry from '@sentry/react-native';
+import { Observe } from 'expo-observe';
 import {
   redactPath,
   reportHandledError,
@@ -170,10 +171,12 @@ describe('scrubEvent', () => {
 
 describe('reportHandledError', () => {
   const capture = Sentry.captureException as jest.Mock;
+  const observeReport = Observe.reportError as jest.Mock;
   const original = process.env.EXPO_PUBLIC_SENTRY_DSN;
 
   beforeEach(() => {
     capture.mockClear();
+    observeReport.mockClear();
     process.env.EXPO_PUBLIC_SENTRY_DSN = 'https://example.invalid/1';
   });
 
@@ -201,12 +204,23 @@ describe('reportHandledError', () => {
     expect(capture).toHaveBeenCalledWith(err, { tags: { context: 'some-context' } });
   });
 
-  it('does nothing when Sentry has no DSN', () => {
+  it('sends nothing to Sentry when it has no DSN, but still reports to Expo Observe', () => {
     delete process.env.EXPO_PUBLIC_SENTRY_DSN;
+    const err = new Error('x');
 
-    reportHandledError(new Error('x'), 'some-context', { a: 1 });
+    reportHandledError(err, 'some-context', { a: 1 });
 
     expect(capture).not.toHaveBeenCalled();
+    expect(observeReport).toHaveBeenCalledWith(err);
+  });
+
+  it('reports the error to Expo Observe once, without the context or details', () => {
+    const err = new Error('x');
+
+    reportHandledError(err, 'some-context', { a: 1 });
+
+    expect(observeReport).toHaveBeenCalledTimes(1);
+    expect(observeReport).toHaveBeenCalledWith(err);
   });
 });
 

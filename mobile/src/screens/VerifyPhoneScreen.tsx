@@ -17,6 +17,7 @@ import { reportHandledError, reportTransportFailure, requestStartedAt } from '..
 import { PHONE_PATTERN, sanitizeOtp, sanitizePhoneNumber } from '../lib/validation';
 import { AUTH_PHONE_ALREADY_REGISTERED } from '../api/errorCodes';
 import { spacing, useTheme } from '../theme';
+import { useMarkInteractive } from '../lib/observe';
 
 // Purely a client-side courtesy against accidental double-clicks -- Firebase's own
 // auth/too-many-requests is the real rate limit, this just avoids racking those up needlessly.
@@ -29,6 +30,8 @@ const RESEND_COOLDOWN_SECONDS = 30;
  * -- @react-native-firebase/auth verifies the app natively instead (see src/lib/phoneAuth.ts).
  */
 export function VerifyPhoneScreen() {
+  // Expo Observe time to interactive: an entry screen the app can open on (see src/lib/observe.ts).
+  useMarkInteractive(true);
   const c = useTheme();
   const { setPhoneVerified, logout } = useAuth();
   const [otp, setOtp] = useState('');

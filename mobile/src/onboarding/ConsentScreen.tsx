@@ -8,6 +8,7 @@ import { ConsentNotice } from '../components/consent/ConsentNotice';
 import { GlassScreen } from '../components/GlassScreen';
 import { DeleteAccountSheet } from '../screens/settings/DeleteAccountSheet';
 import { useTheme } from '../theme';
+import { useMarkInteractive } from '../lib/observe';
 
 interface Props {
   profile: UserSettings;
@@ -24,6 +25,8 @@ interface Props {
  * open the website), sign out, or delete the account. Same flow as the web app's ConsentStep.
  */
 export function ConsentScreen({ profile, onSubmit, onOutdated, onSignOut }: Props) {
+  // Expo Observe time to interactive: an entry screen the app can open on (see src/lib/observe.ts).
+  useMarkInteractive(true);
   const c = useTheme();
   const needsTerms = profile.termsAcceptanceRequired;
   const [termsAccepted, setTermsAccepted] = useState(false);

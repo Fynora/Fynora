@@ -66,6 +66,7 @@ import { seeAllFilters } from '../lib/payeePattern';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
 import { RecurringQuestion } from '../components/RecurringQuestion';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { useMarkInteractive } from '../lib/observe';
 
 type CashFlowRange = '3M' | '6M' | '12M';
 const RANGE_MONTHS: Record<CashFlowRange, number> = { '3M': 3, '6M': 6, '12M': 12 };
@@ -326,6 +327,9 @@ export function DashboardScreen() {
   // later. deriveRefreshing's per-query isLoading gate (not just this initialLoad flag) is what
   // keeps that later-mounted query from flipping the spinner back on with no pull gesture.
   const initialLoad = summaryQ.isLoading || recentTxnsQ.isLoading;
+  // Expo Observe time to interactive: Home is where a signed-in launch opens, and it is usable once
+  // the summary and recent transactions are in (see src/lib/observe.ts).
+  useMarkInteractive(!initialLoad);
   const refreshing = deriveRefreshing(
     [summaryQ, recentTxnsQ, goalsQ, insightsQ, availableMonthsQ, ...monthlyReportsQ,
      reviewSinglesQ, reviewGroupsQ, budgetsQ, recurringQ],

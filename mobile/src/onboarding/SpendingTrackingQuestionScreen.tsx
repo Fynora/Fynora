@@ -4,6 +4,7 @@ import { Button } from '../components/Button';
 import { hapticSelectionIfChanged } from '../lib/haptics';
 import { useTheme } from '../theme';
 import { GlassScreen } from '../components/GlassScreen';
+import { useMarkInteractive } from '../lib/observe';
 
 /** The answers, in the order shown -- the same as the web app's. Keys are the backend's
  *  SpendingTrackingMethod names. */
@@ -30,6 +31,8 @@ interface Props {
  * useSpendingQuestion says it is unanswered.
  */
 export function SpendingTrackingQuestionScreen({ onSubmit, onSignOut }: Props) {
+  // Expo Observe time to interactive: an entry screen the app can open on (see src/lib/observe.ts).
+  useMarkInteractive(true);
   const c = useTheme();
   const [selected, setSelected] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

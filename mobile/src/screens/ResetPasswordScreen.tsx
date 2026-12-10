@@ -15,6 +15,7 @@ import { useSingleFlight } from '../lib/useSingleFlight';
 import { PASSWORD_HINT, PHONE_PATTERN, sanitizeOtp, sanitizePhoneNumber } from '../lib/validation';
 import { spacing, useTheme } from '../theme';
 import type { AuthStackParamList } from '../navigation/types';
+import { useMarkInteractive } from '../lib/observe';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ResetPassword'>;
 
@@ -36,6 +37,8 @@ const SUCCESS_MESSAGE = 'Password reset successfully. Please sign in using your 
  * route params and is never stored or logged.
  */
 export function ResetPasswordScreen({ navigation, route }: Props) {
+  // Expo Observe time to interactive: an entry screen the app can open on (see src/lib/observe.ts).
+  useMarkInteractive(true);
   const { token } = route.params;
   const c = useTheme();
   const singleFlight = useSingleFlight();
