@@ -16,6 +16,8 @@ vi.mock('../api/endpoints', () => ({
   // Payee joins (2026-12-01): not offered here; PayeeJoin.test.tsx covers it.
   payeeJoinsApi: { view: vi.fn().mockResolvedValue({ joinsOffered: false, canJoin: false, joined: [] }) },
 }));
+// The QR card draws on a canvas, which jsdom has not got; PaymentCard.test.tsx covers it.
+vi.mock('../components/people/PaymentCard', () => ({ PaymentCard: () => <div data-testid="card" /> }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ fullName: 'Sample User' }) }));
 const refreshed = vi.fn();
 vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
@@ -493,7 +495,7 @@ describe('Person: share a summary (people spec Part 10)', () => {
     await openAndShare();
     await waitFor(() => expect(share).toHaveBeenCalledWith({
       text: "Hi Friend, here's what's open between us: ₹700 left of ₹1,000 dinner on 2 Nov, ₹500 on 9 Nov. ₹1,200 in all.\n"
-        + 'Pay here: upi://pay?pa=user.sample@okbank&pn=Sample%20User&am=1200.00&cu=INR',
+        + 'Pay here: upi://pay?pa=user.sample%40okbank&pn=Sample%20User&am=1200.00&cu=INR',
     }));
   });
 
@@ -708,5 +710,23 @@ describe('Person: the way back', () => {
   it('goes back to Insights otherwise', async () => {
     showFrom(null);
     expect(await screen.findByRole('link', { name: 'Insights' })).toHaveAttribute('href', '/app/insights');
+  });
+});
+
+describe('Person: ask for what they owe with a QR', () => {
+  it('offers Ask beside Share summary when they owe you, and opens it for them', async () => {
+    person.mockResolvedValue(detail({ owedToUser: 1200 }));
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ask Friend K' });
+    expect(within(dialog).getByText('Owes you ₹1,200.00')).toBeInTheDocument();
+  });
+
+  it('offers no Ask when they owe you nothing', async () => {
+    person.mockResolvedValue(detail({ owedToUser: -300 }));
+    show();
+    await screen.findByText('Friend K');
+    expect(screen.queryByRole('button', { name: 'Ask' })).not.toBeInTheDocument();
   });
 });

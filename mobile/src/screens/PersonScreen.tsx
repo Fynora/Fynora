@@ -12,11 +12,12 @@ import { toUserMessage } from '../lib/apiError';
 import { withBypass } from '../lib/changeSync';
 import { fmtCurrency } from '../lib/format';
 import { dayMonth, summaryText } from '../lib/personSummary';
-import { upiRequestUrl } from '../components/people/AskForMoney';
+import { upiPayUrl } from '../lib/upiPay';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
 import { DueDateForm } from '../components/people/DueDateForm';
+import { useAskForMoney } from '../components/people/AskForMoney';
 import { dueLine, todayLocal } from '../lib/dueDate';
 import { OptionPickerModal } from '../components/OptionPickerModal';
 import { AppAlert } from '../lib/appAlert';
@@ -231,6 +232,7 @@ function PersonPage({ personKey }: { personKey: string }) {
   const { fullName } = useAuth();
   const [preview, setPreview] = useState<string | null>(null);
   const opening = useRef(false);
+  const { ask, prompt: askPrompt } = useAskForMoney();
   async function openSummary() {
     if (!p || opening.current) return;
     opening.current = true;
@@ -240,7 +242,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         const saved = await queryClient.fetchQuery({
           queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
         }).catch(() => null);
-        if (saved?.ownUpiId) payUrl = upiRequestUrl(saved.ownUpiId, fullName, p.owedToUser);
+        if (saved?.ownUpiId) payUrl = upiPayUrl({ upiId: saved.ownUpiId, payeeName: fullName, amountPaise: Math.round(p.owedToUser * 100) });
       }
       setPreview(summaryText(p, payUrl));
     } finally {
@@ -255,6 +257,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       {dueFor ? (
         <DueDateSheet item={dueFor} today={today} onClose={() => setDueFor(null)} onSave={(d) => saveDue(dueFor, d)} />
       ) : null}
+      {askPrompt}
       {preview && p ? (
         <SummaryPreview
           to={p.label}
@@ -369,6 +372,17 @@ function PersonPage({ personKey }: { personKey: string }) {
                 style={styles.showAll}
               >
                 <Text style={[typography.labelM, { color: c.primary }]}>Show all payments</Text>
+              </Pressable>
+            ) : null}
+            {p.owedToUser > 0 ? (
+              // Ask with a QR card (Sid 2026-12-10): only when they owe the user.
+              <Pressable
+                onPress={() => ask({ label: p.label, owed: p.owedToUser })}
+                accessibilityRole="button"
+                accessibilityLabel="Ask"
+                style={styles.showAll}
+              >
+                <Text style={[typography.labelM, { color: c.primary }]}>Ask</Text>
               </Pressable>
             ) : null}
             {summaryText(p, null) ? (

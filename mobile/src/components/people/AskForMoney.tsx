@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, Share, StyleSheet, Text, TextInput } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { peopleApi } from '../../api/endpoints';
@@ -8,77 +9,198 @@ import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { fmtCurrency } from '../../lib/format';
-import { summaryRupees } from '../../lib/personSummary';
 import { hapticError } from '../../lib/haptics';
+import { paiseLabel, parseAmount, payeeOf, reminderText, showsGalleryNotice, upiPayUrl, type CardContent } from '../../lib/upiPay';
+import { shareCard } from '../../lib/shareCard';
+import { PaymentCard, type CardRef } from './PaymentCard';
 import { radius, spacing, typography, useTheme } from '../../theme';
 
 /** name@bank: a handle, then the bank's short name. The same rule the server applies. */
 export const UPI_ID = /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/;
-
-/** A UPI request for what is owed, paid to the user's own UPI id. The NPCI UPI Linking
- *  Specification (1.6) makes the payee's name (pn) mandatory beside their address (pa): the user's
- *  own name, or the handle of their UPI id when the account has none. */
-export function upiRequestUrl(ownUpiId: string, name: string | null, owed: number): string {
-  const payee = name?.trim() || ownUpiId.split('@')[0];
-  return `upi://pay?pa=${ownUpiId}&pn=${encodeURIComponent(payee)}&am=${owed.toFixed(2)}&cu=INR`;
-}
-
-/** The message "Ask <person>" shares: what is open, then the pay link. It greets nobody by name: the
- *  label may be the bank's line ("UPI vpa:...") or a name with a role in it ("Flatmate Priya"), and
- *  the user sends it straight to that person anyway. A bare upi:// link reads as spam in a chat. */
-export function askMessage(payUrl: string, owed: number): string {
-  return `Hi, a reminder that ${summaryRupees(owed)} is still open between us. Pay here: ${payUrl}`;
-}
 
 interface Ask {
   label: string;
   owed: number;
 }
 
+// One pop-up at a time: a native modal opened over another, with the one under it then closed,
+// can freeze iOS. Changing the UPI id closes Ask, opens the prompt, then opens Ask again.
+type Step = { kind: 'prompt'; who: Ask; change: boolean } | { kind: 'sheet'; who: Ask; upiId: string };
+
 /**
- * "Ask <person>" (spec §6 E): a UPI request built from the user's own UPI id, which is asked for
- * once and saved. The user shares it themselves through the system share sheet; Fynora sends
- * nothing. Returns the call and the one-time prompt, which the host renders.
+ * "Ask <person>": a UPI QR card for what they owe, paid to the user's own UPI id (asked for once and
+ * saved). The card is drawn on the phone and shared as an image by the user; Fynora sends nothing
+ * and asks nothing of the server beyond the saved UPI id. Returns the call and what the host renders.
  */
 export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode } {
   const queryClient = useQueryClient();
   // The payee's name the request carries: the user's own.
   const { fullName } = useAuth();
-  const [asking, setAsking] = useState<Ask | null>(null);
+  const [step, setStep] = useState<Step | null>(null);
   const opening = useRef(false);
 
   async function ask(who: Ask) {
     if (opening.current) return;
     opening.current = true;
     try {
+      // A failed re-read (offline, server down) falls back to the UPI id already in the cache, so
+      // someone who saved one is not asked for it again just because they are offline.
       const saved = await queryClient.fetchQuery({
         queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
-      }).catch(() => null);
-      if (saved?.ownUpiId) await Share.share({ message: askMessage(upiRequestUrl(saved.ownUpiId, fullName, who.owed), who.owed) });
-      else setAsking(who);
+      }).catch(() => queryClient.getQueryData<{ ownUpiId: string | null }>(['people', 'preferences']) ?? null);
+      setStep(saved?.ownUpiId ? { kind: 'sheet', who, upiId: saved.ownUpiId } : { kind: 'prompt', who, change: false });
     } finally {
       opening.current = false;
     }
   }
 
-  return {
-    ask: (who) => void ask(who),
-    prompt: asking ? (
+  let shown: ReactNode = null;
+  if (step?.kind === 'prompt') {
+    shown = (
       <UpiIdPrompt
-        who={asking}
-        onClose={() => setAsking(null)}
-        onSaved={async (ownUpiId) => {
+        who={step.who}
+        change={step.change}
+        onClose={() => setStep(null)}
+        onSaved={(ownUpiId) => {
           queryClient.setQueryData(['people', 'preferences'], { ownUpiId });
-          const who = asking;
-          setAsking(null);
-          await Share.share({ message: askMessage(upiRequestUrl(ownUpiId, fullName, who.owed), who.owed) });
+          setStep({ kind: 'sheet', who: step.who, upiId: ownUpiId });
         }}
       />
-    ) : null,
-  };
+    );
+  } else if (step?.kind === 'sheet') {
+    shown = (
+      <AskSheet
+        key={step.upiId}
+        who={step.who}
+        upiId={step.upiId}
+        fullName={fullName}
+        onClose={() => setStep(null)}
+        onChangeUpiId={() => setStep({ kind: 'prompt', who: step.who, change: true })}
+      />
+    );
+  }
+  return { ask: (who) => void ask(who), prompt: shown };
 }
 
-function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void; onSaved: (ownUpiId: string) => Promise<void> }) {
+type AmountMode = 'full' | 'other' | 'choose';
+
+/** The Ask sheet: which amount, the card for it (also what a friend standing there scans), and
+ *  ways to send it. */
+function AskSheet({ who, upiId, fullName, onClose, onChangeUpiId }: {
+  who: Ask; upiId: string; fullName: string | null; onClose: () => void; onChangeUpiId: () => void;
+}) {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const owedPaise = Math.round(who.owed * 100);
+  const [mode, setMode] = useState<AmountMode>('full');
+  const [other, setOther] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [created] = useState(() => new Date());
+  const cardRef = useRef<CardRef>(null);
+
+  const parsed = mode === 'other' && other.trim() ? parseAmount(other, owedPaise) : null;
+  const amountPaise: number | null | undefined = mode === 'full' ? owedPaise
+    : mode === 'choose' ? null
+    : parsed && 'paise' in parsed ? parsed.paise : undefined;
+  const ready = amountPaise !== undefined;
+  const url = ready ? upiPayUrl({ upiId, payeeName: fullName, amountPaise }) : null;
+  const card: CardContent | null = url
+    ? { amountPaise: amountPaise ?? null, payeeName: payeeOf(upiId, fullName), upiId, url, created }
+    : null;
+
+  async function shareQr() {
+    setSharing(true);
+    setMessage(null);
+    const result = await shareCard(cardRef);
+    setSharing(false);
+    if (result === 'failed') {
+      hapticError();
+      setMessage("Couldn't make the QR image. Try again.");
+    }
+  }
+
+  async function copy(text: string) {
+    try {
+      await Clipboard.setStringAsync(text);
+      setMessage('Copied.');
+    } catch {
+      setMessage("Couldn't copy it.");
+    }
+  }
+
+  const options: [AmountMode, string][] = [['full', `Full ${paiseLabel(owedPaise)}`], ['other', 'Other amount'], ['choose', 'Let them choose']];
+
+  return (
+    <AppModal visible animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <Pressable
+          style={styles.backdrop}
+          onPress={onClose}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+        <GlassSurface style={[styles.sheet, styles.tall, { paddingBottom: insets.bottom + spacing.md }]} accessibilityViewIsModal>
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            <Text style={[typography.cardTitle, { color: c.ink }]} accessibilityRole="header">{`Ask ${who.label}`}</Text>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`Owes you ${paiseLabel(owedPaise)}`}</Text>
+            <View style={styles.options} accessibilityRole="radiogroup">
+              {options.map(([value, label]) => {
+                const on = mode === value;
+                return (
+                  <Pressable
+                    key={value}
+                    accessibilityRole="radio"
+                    accessibilityLabel={label}
+                    accessibilityState={{ checked: on }}
+                    onPress={() => { setMode(value); setMessage(null); }}
+                    style={[styles.option, { borderColor: on ? c.primary : c.border, backgroundColor: on ? c.inputBg : 'transparent' }]}
+                  >
+                    <Text style={[typography.labelS, { color: on ? c.ink : c.mutedInk, textAlign: 'center' }]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {mode === 'other' ? (
+              <>
+                <TextInput
+                  value={other}
+                  onChangeText={setOther}
+                  placeholder="500"
+                  placeholderTextColor={c.mutedInk}
+                  keyboardType="decimal-pad"
+                  autoFocus
+                  accessibilityLabel="Amount in rupees"
+                  style={[styles.input, { backgroundColor: c.inputBg, borderColor: parsed && 'error' in parsed ? c.danger : c.border, color: c.ink }]}
+                />
+                {parsed && 'error' in parsed ? (
+                  <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{parsed.error}</Text>
+                ) : null}
+              </>
+            ) : null}
+            {card ? <View style={styles.cardWrap}><PaymentCard ref={cardRef} card={card} /></View> : null}
+            {ready && showsGalleryNotice(amountPaise ?? null) ? (
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+                Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.
+              </Text>
+            ) : null}
+            <Button label="Share QR" onPress={() => void shareQr()} loading={sharing} disabled={!card} />
+            <View style={styles.links}>
+              <Button label="Copy UPI ID" variant="link" onPress={() => void copy(upiId)} />
+              <Button label="Copy reminder" variant="link" disabled={!ready} onPress={() => void copy(reminderText({ upiId, amountPaise: amountPaise ?? null }))} />
+              <Button label="Copy UPI link" variant="link" disabled={!url} onPress={() => { if (url) void copy(url); }} />
+            </View>
+            {message ? <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.mutedInk }]}>{message}</Text> : null}
+            <Button label="Change UPI ID" variant="link" onPress={onChangeUpiId} />
+          </ScrollView>
+        </GlassSurface>
+      </KeyboardAvoidingView>
+    </AppModal>
+  );
+}
+
+function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: boolean; onClose: () => void; onSaved: (ownUpiId: string) => void }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const [value, setValue] = useState('');
@@ -95,7 +217,7 @@ function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void;
     setError(null);
     try {
       await peopleApi.setOwnUpiId(upi);
-      await onSaved(upi);
+      onSaved(upi);
     } catch {
       hapticError();
       setError("Couldn't save it. Try again.");
@@ -114,9 +236,11 @@ function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void;
           importantForAccessibility="no-hide-descendants"
         />
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]} accessibilityViewIsModal>
-          <Text style={[typography.cardTitle, { color: c.ink }]} accessibilityRole="header">{`Ask ${who.label} for ${fmtCurrency(who.owed)}`}</Text>
+          <Text style={[typography.cardTitle, { color: c.ink }]} accessibilityRole="header">{change ? 'Change your UPI id' : `Ask ${who.label} for ${fmtCurrency(who.owed)}`}</Text>
           <Text style={[typography.bodyS, styles.line, { color: c.mutedInk }]}>
-            Your UPI id goes in the request, so the money comes to you. You share it yourself; Fynora sends nothing. Asked once.
+            {change
+              ? 'The new UPI id goes in the QR from now on, so the money comes to it.'
+              : 'Your UPI id goes in the QR, so the money comes to you. You share it yourself; Fynora sends nothing. Asked once.'}
           </Text>
           <TextInput
             value={value}
@@ -132,7 +256,7 @@ function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void;
             returnKeyType="done"
           />
           {error ? <Text accessibilityRole="alert" style={[typography.bodyS, styles.line, { color: c.dangerInk }]}>{error}</Text> : null}
-          <Button label="Save and share" onPress={() => void save()} loading={saving} />
+          <Button label="Save" onPress={() => void save()} loading={saving} />
           <Button label="Cancel" variant="link" onPress={onClose} disabled={saving} />
         </GlassSurface>
       </KeyboardAvoidingView>
@@ -149,4 +273,11 @@ const styles = StyleSheet.create({
   },
   line: { marginTop: 2 },
   input: { minHeight: 44, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.sm },
+  tall: { maxHeight: '92%', paddingHorizontal: 0, paddingTop: 0 },
+  body: { paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: spacing.sm },
+  options: { flexDirection: 'row', gap: spacing.xs },
+  option: { flex: 1, borderWidth: 1, borderRadius: radius.md, paddingVertical: spacing.sm, paddingHorizontal: 4, justifyContent: 'center' },
+  cardWrap: { alignItems: 'center' },
+  // Gaps wider than twice the link hitSlop (8), so neighbouring links' tap areas do not overlap.
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.lg, rowGap: spacing.sm },
 });

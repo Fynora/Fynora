@@ -6,10 +6,11 @@ import { peopleApi, type PersonDetail, type PersonTimelineItem, type PersonRef, 
 import { Button, FinoraCard, SectionHeader, Skeleton, useDialogA11y } from '../design-system';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import type { SeeAllState } from '../lib/payeePattern';
-import { dayMonth, dueLine, rupees, serverMessage, upiRequestUrl } from '../lib/people';
+import { dayMonth, dueLine, rupees, serverMessage } from '../lib/people';
+import { upiPayUrl } from '../lib/upiPay';
 import { toLocalDateString } from '../utils/date';
 import { summaryText } from '../lib/personSummary';
-import { handOver } from '../components/people/AskForMoney';
+import { handOver, useAskForMoney } from '../components/people/AskForMoney';
 import PayeeJoin from '../components/people/PayeeJoin';
 import DueDateForm from '../components/people/DueDateForm';
 import { useAuth } from '../context/AuthContext';
@@ -104,6 +105,8 @@ function PersonPage({ personKey }: { personKey: string }) {
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const opening = useRef(false);
+  // Ask with a QR card (Sid 2026-12-10): beside Share summary, only when they owe the user.
+  const { ask, prompt: askPrompt } = useAskForMoney();
   async function openSummary() {
     if (!p || opening.current) return;
     opening.current = true;
@@ -114,7 +117,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         const saved = await queryClient.fetchQuery({
           queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
         }).catch(() => null);
-        if (saved?.ownUpiId) payUrl = upiRequestUrl(saved.ownUpiId, fullName, p.owedToUser);
+        if (saved?.ownUpiId) payUrl = upiPayUrl({ upiId: saved.ownUpiId, payeeName: fullName, amountPaise: Math.round(p.owedToUser * 100) });
       }
       setPreview(summaryText(p, payUrl));
     } finally {
@@ -298,10 +301,18 @@ function PersonPage({ personKey }: { personKey: string }) {
                 Show all payments
               </Link>
             )}
-            {summaryText(p, null) && (
+            {(summaryText(p, null) || p.owedToUser > 0) && (
               <div className="mt-2">
-                <Button size="sm" variant="secondary" onClick={() => void openSummary()}>Share summary</Button>
+                <div className="flex flex-wrap gap-2">
+                  {p.owedToUser > 0 && (
+                    <Button size="sm" onClick={() => ask({ label: p.label, owed: p.owedToUser })}>Ask</Button>
+                  )}
+                  {summaryText(p, null) && (
+                    <Button size="sm" variant="secondary" onClick={() => void openSummary()}>Share summary</Button>
+                  )}
+                </div>
                 {shareNotice && <p role="status" className="text-xs text-success break-all mt-1">{shareNotice}</p>}
+                {askPrompt}
               </div>
             )}
             {p.owedToUser !== 0 && (

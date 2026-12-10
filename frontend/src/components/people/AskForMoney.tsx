@@ -1,71 +1,222 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { peopleApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { Button, useDialogA11y } from '../../design-system';
-import { UPI_ID, rupees, serverMessage, upiRequestUrl } from '../../lib/people';
-import { askMessage } from '../../lib/personSummary';
+import { UPI_ID, rupees, serverMessage } from '../../lib/people';
+import { paiseLabel, parseAmount, payeeOf, reminderText, showsGalleryNotice, upiPayUrl } from '../../lib/upiPay';
+import { PaymentCard, type CardContent } from './PaymentCard';
 
 interface Ask {
   label: string;
   owed: number;
 }
 
+type Step = { kind: 'prompt'; who: Ask; change: boolean } | { kind: 'sheet'; who: Ask; upiId: string };
+
 /**
- * "Ask <person>" (spec §6 E): a UPI request built from the user's own UPI id, asked for once and
- * saved. The browser's share sheet opens where it has one; elsewhere the request is copied for the
- * user to send. Fynora sends nothing. Returns the call and what the page renders for it.
+ * "Ask <person>": a UPI QR card for what they owe, paid to the user's own UPI id (asked for once and
+ * saved). The card is drawn here in the browser and shared or downloaded by the user; Fynora sends
+ * nothing and asks nothing of the server beyond the saved UPI id. Returns the call and what the
+ * page renders for it.
  */
 export function useAskForMoney(): { ask: (who: Ask) => void; prompt: ReactNode } {
   const queryClient = useQueryClient();
   // The payee's name the request carries: the user's own.
   const { fullName } = useAuth();
-  const [asking, setAsking] = useState<Ask | null>(null);
-  // What the page says once the request is handed over: copied, or (no clipboard either) the
-  // request itself to copy by hand. Null after the share sheet, which says it all.
-  const [notice, setNotice] = useState<string | null>(null);
+  const [step, setStep] = useState<Step | null>(null);
   const opening = useRef(false);
-
-  async function hand(ownUpiId: string, who: Ask) {
-    setNotice(await handOver(askMessage(upiRequestUrl(ownUpiId, fullName, who.owed), who.owed), 'UPI request', who.label));
-  }
 
   async function ask(who: Ask) {
     if (opening.current) return;
     opening.current = true;
-    setNotice(null);
     try {
+      // A failed re-read (offline, server down) falls back to the UPI id already in the cache, so
+      // someone who saved one is not asked for it again just because the request failed.
       const saved = await queryClient.fetchQuery({
         queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
-      }).catch(() => null);
-      if (saved?.ownUpiId) await hand(saved.ownUpiId, who);
-      else setAsking(who);
+      }).catch(() => queryClient.getQueryData<{ ownUpiId: string | null }>(['people', 'preferences']) ?? null);
+      setStep(saved?.ownUpiId ? { kind: 'sheet', who, upiId: saved.ownUpiId } : { kind: 'prompt', who, change: false });
     } finally {
       opening.current = false;
     }
   }
 
-  return {
-    ask: (who) => void ask(who),
-    prompt: (
-      <>
-        {notice && <p role="status" className="text-xs text-success break-all">{notice}</p>}
-        {asking && (
-          <UpiIdPrompt
-            who={asking}
-            onClose={() => setAsking(null)}
-            onSaved={async (ownUpiId) => {
-              queryClient.setQueryData(['people', 'preferences'], { ownUpiId });
-              const who = asking;
-              setAsking(null);
-              await hand(ownUpiId, who);
-            }}
-          />
-        )}
-      </>
-    ),
-  };
+  let shown: ReactNode = null;
+  if (step?.kind === 'prompt') {
+    shown = (
+      <UpiIdPrompt
+        who={step.who}
+        change={step.change}
+        onClose={() => setStep(null)}
+        onSaved={(ownUpiId) => {
+          queryClient.setQueryData(['people', 'preferences'], { ownUpiId });
+          setStep({ kind: 'sheet', who: step.who, upiId: ownUpiId });
+        }}
+      />
+    );
+  } else if (step?.kind === 'sheet') {
+    shown = (
+      <AskDialog
+        key={step.upiId}
+        who={step.who}
+        upiId={step.upiId}
+        fullName={fullName}
+        onClose={() => setStep(null)}
+        onChangeUpiId={() => setStep({ kind: 'prompt', who: step.who, change: true })}
+      />
+    );
+  }
+  return { ask: (who) => void ask(who), prompt: shown };
+}
+
+type AmountMode = 'full' | 'other' | 'choose';
+const FILE_NAME = 'fynora-payment-request.png';
+
+/** The Ask dialog: which amount, the card for it, and ways to send it. */
+function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
+  who: Ask; upiId: string; fullName: string | null; onClose: () => void; onChangeUpiId: () => void;
+}) {
+  const panelRef = useDialogA11y({ onClose });
+  const owedPaise = Math.round(who.owed * 100);
+  const [mode, setMode] = useState<AmountMode>('full');
+  const [other, setOther] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [shareFailed, setShareFailed] = useState(false);
+  const [created] = useState(() => new Date());
+
+  const parsed = mode === 'other' ? (other.trim() ? parseAmount(other, owedPaise) : null) : null;
+  const amountPaise: number | null | undefined = mode === 'full' ? owedPaise
+    : mode === 'choose' ? null
+    : parsed && 'paise' in parsed ? parsed.paise : undefined;
+  const ready = amountPaise !== undefined;
+  const payeeName = payeeOf(upiId, fullName);
+  const url = ready ? upiPayUrl({ upiId, payeeName: fullName, amountPaise }) : null;
+  const card = useMemo<CardContent | null>(
+    () => (url ? { amountPaise: amountPaise ?? null, payeeName, upiId, url, created } : null),
+    [url, amountPaise, payeeName, upiId, created],
+  );
+
+  const onBlob = useCallback((b: Blob | null) => setBlob(b), []);
+  const file = useMemo(() => (blob && card ? new File([blob], FILE_NAME, { type: 'image/png' }) : null), [blob, card]);
+  const [href, setHref] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) { setHref(null); return; }
+    const u = URL.createObjectURL(file);
+    setHref(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+
+  const canShareFiles = typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
+    && (!file || navigator.canShare({ files: [file] }));
+
+  async function shareQr() {
+    if (!file) return;
+    setMessage(null);
+    try {
+      await navigator.share({ files: [file] });
+    } catch (err) {
+      // A closed share sheet is the user's choice. Anything else gets the download instead; the
+      // error itself is not shown or logged, as nothing in it helps and the card holds a UPI id.
+      if ((err as { name?: string } | null)?.name === 'AbortError') return;
+      setShareFailed(true);
+      setMessage("Couldn't share the QR. Download it instead.");
+    }
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage('Copied.');
+    } catch {
+      setMessage("Couldn't copy it. Your browser didn't allow it.");
+    }
+  }
+
+  const optionClass = (on: boolean) =>
+    `flex-1 text-center text-xs font-semibold rounded-lg border px-2 py-2 cursor-pointer ${on ? 'border-primary bg-primary/10 text-ink' : 'border-border text-muted hover:text-ink'}`;
+
+  return (
+    <>
+      <div className="fixed inset-0 bg-black/40 z-30" onClick={onClose} />
+      <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ask-title"
+          tabIndex={-1}
+          className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-sm max-h-[92vh] overflow-y-auto p-5 pointer-events-auto space-y-3"
+        >
+          <div className="flex items-center justify-between">
+            <h3 id="ask-title" className="font-semibold text-ink text-sm">{`Ask ${who.label}`}</h3>
+            <button type="button" onClick={onClose} aria-label="Close" className="text-muted hover:text-ink">
+              <X size={18} />
+            </button>
+          </div>
+          <p className="text-xs text-muted">{`Owes you ${paiseLabel(owedPaise)}`}</p>
+          <fieldset className="flex gap-2">
+            <legend className="sr-only">Amount to ask for</legend>
+            {([['full', `Full ${paiseLabel(owedPaise)}`], ['other', 'Other amount'], ['choose', 'Let them choose']] as const).map(([value, label]) => (
+              <label key={value} className={optionClass(mode === value)}>
+                <input
+                  type="radio"
+                  name="ask-amount"
+                  value={value}
+                  checked={mode === value}
+                  onChange={() => { setMode(value); setMessage(null); setShareFailed(false); }}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          {mode === 'other' && (
+            <div className="space-y-1">
+              <input
+                type="text"
+                inputMode="decimal"
+                value={other}
+                onChange={(e) => setOther(e.target.value)}
+                placeholder="500"
+                aria-label="Amount in rupees"
+                autoComplete="off"
+                autoFocus
+                className="w-full border border-border rounded-lg px-3 py-2 text-sm"
+              />
+              {parsed && 'error' in parsed && <p role="alert" className="text-danger text-xs">{parsed.error}</p>}
+            </div>
+          )}
+          {card && <PaymentCard card={card} onBlob={onBlob} />}
+          {ready && showsGalleryNotice(amountPaise ?? null) && (
+            <p className="text-xs text-muted">
+              Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.
+            </p>
+          )}
+          {canShareFiles && !shareFailed ? (
+            <Button type="button" className="w-full" disabled={!file} onClick={() => void shareQr()}>Share QR</Button>
+          ) : (
+            href ? (
+              <a href={href} download={FILE_NAME} className="inline-flex w-full items-center justify-center rounded-lg font-semibold bg-primary text-on-primary hover:bg-primary-dark px-4 py-2 text-sm">
+                Download QR
+              </a>
+            ) : (
+              <Button type="button" className="w-full" disabled>Download QR</Button>
+            )
+          )}
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            <button type="button" className="text-primary font-semibold" onClick={() => void copy(upiId)}>Copy UPI ID</button>
+            <button type="button" className="text-primary font-semibold disabled:opacity-50" disabled={!ready} onClick={() => void copy(reminderText({ upiId, amountPaise: amountPaise ?? null }))}>Copy reminder</button>
+            <button type="button" className="text-primary font-semibold disabled:opacity-50" disabled={!url} onClick={() => url && void copy(url)}>Copy UPI link</button>
+          </div>
+          {message && <p role="status" className="text-xs text-muted">{message}</p>}
+          <button type="button" className="text-xs text-muted underline" onClick={onChangeUpiId}>Change UPI ID</button>
+        </div>
+      </div>
+    </>
+  );
 }
 
 /**
@@ -93,7 +244,7 @@ export async function handOver(text: string, what: string, to: string): Promise<
   }
 }
 
-function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void; onSaved: (ownUpiId: string) => Promise<void> }) {
+function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: boolean; onClose: () => void; onSaved: (ownUpiId: string) => void }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -109,7 +260,7 @@ function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void;
     setError(null);
     try {
       await peopleApi.setOwnUpiId(upi);
-      await onSaved(upi);
+      onSaved(upi);
     } catch (err) {
       setError(serverMessage(err, "Couldn't save it. Try again."));
       setSaving(false);
@@ -129,13 +280,15 @@ function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void;
           className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-sm p-5 pointer-events-auto space-y-3"
         >
           <div className="flex items-center justify-between">
-            <h3 id="upi-id-title" className="font-semibold text-ink text-sm">{`Ask ${who.label} for ${rupees(who.owed)}`}</h3>
+            <h3 id="upi-id-title" className="font-semibold text-ink text-sm">{change ? 'Change your UPI id' : `Ask ${who.label} for ${rupees(who.owed)}`}</h3>
             <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="text-muted hover:text-ink">
               <X size={18} />
             </button>
           </div>
           <p className="text-xs text-muted">
-            Your UPI id goes in the request, so the money comes to you. You send it yourself; Fynora sends nothing. Asked once.
+            {change
+              ? 'The new UPI id goes in the QR from now on, so the money comes to it.'
+              : 'Your UPI id goes in the QR, so the money comes to you. You send it yourself; Fynora sends nothing. Asked once.'}
           </p>
           <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-3">
             <input
@@ -150,7 +303,7 @@ function UpiIdPrompt({ who, onClose, onSaved }: { who: Ask; onClose: () => void;
             />
             {error && <p role="alert" className="text-danger text-xs">{error}</p>}
             <div className="flex gap-2">
-              <Button type="submit" loading={saving}>Save and share</Button>
+              <Button type="submit" loading={saving}>Save</Button>
               <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
             </div>
           </form>
