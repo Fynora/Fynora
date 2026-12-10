@@ -2,7 +2,10 @@ package com.finora.testsupport;
 
 import com.finora.exception.ApiException;
 import com.finora.service.PhoneVerificationProvider;
+import com.finora.service.UsedPhoneProofs;
 import org.springframework.http.HttpStatus;
+
+import java.util.UUID;
 
 /**
  * Deterministic PhoneVerificationProvider double for integration tests -- @Import'ed (via
@@ -21,9 +24,26 @@ public class FakePhoneVerificationProvider implements PhoneVerificationProvider 
      *  readability at call sites rather than because it needs special-case handling below. */
     public static final String INVALID_TOKEN = "invalid-firebase-token";
 
-    /** Builds a fake token that verifyAndGetPhoneNumber() resolves back to phoneNumber. */
+    private static final String PROOF_SEPARATOR = "#";
+
+    /** Spends proofs in the real table, so ITs exercise the single-use rule end to end. */
+    private final UsedPhoneProofs usedPhoneProofs;
+
+    public FakePhoneVerificationProvider(UsedPhoneProofs usedPhoneProofs) {
+        this.usedPhoneProofs = usedPhoneProofs;
+    }
+
+    /** Builds a fake token that verifyPhone() resolves back to phoneNumber. Each verification of it
+     *  counts as a fresh code entry (a new proof every time), so tests that reuse it are unaffected
+     *  by the single-use rule; use {@link #tokenFor(String, String)} to test that rule. */
     public static String tokenFor(String phoneNumber) {
         return PREFIX + phoneNumber;
+    }
+
+    /** A fake token from one particular code entry: every verification of it carries proofId, the
+     *  way every real token from one code entry carries the same Firebase user and auth_time. */
+    public static String tokenFor(String phoneNumber, String proofId) {
+        return PREFIX + phoneNumber + PROOF_SEPARATOR + proofId;
     }
 
     @Override
@@ -32,11 +52,21 @@ public class FakePhoneVerificationProvider implements PhoneVerificationProvider 
     }
 
     @Override
-    public String verifyAndGetPhoneNumber(String idToken) {
+    public VerifiedPhone verifyPhone(String idToken) {
         if (idToken == null || !idToken.startsWith(PREFIX)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
         }
-        return idToken.substring(PREFIX.length());
+        String rest = idToken.substring(PREFIX.length());
+        int separator = rest.indexOf(PROOF_SEPARATOR);
+        if (separator < 0) {
+            return new VerifiedPhone(rest, "fake-" + UUID.randomUUID());
+        }
+        return new VerifiedPhone(rest.substring(0, separator), "fake-" + rest.substring(separator + 1));
+    }
+
+    @Override
+    public void spend(VerifiedPhone proof) {
+        usedPhoneProofs.spend(proof.proofKey());
     }
 
     private final java.util.List<String> deletedIdentities = new java.util.concurrent.CopyOnWriteArrayList<>();

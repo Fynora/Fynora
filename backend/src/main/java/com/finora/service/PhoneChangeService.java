@@ -266,11 +266,13 @@ public class PhoneChangeService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
         requireActiveAccount(user);
 
-        String verifiedPhone = phoneVerificationProvider.verifyAndGetPhoneNumber(request.firebaseIdToken());
+        PhoneVerificationProvider.VerifiedPhone proof = phoneVerificationProvider.verifyPhone(request.firebaseIdToken());
+        String verifiedPhone = proof.phoneNumber();
         if (!PhoneNumbers.sameNumber(verifiedPhone, session.getRequestedPhoneNumber())) {
             auditService.record(userId, "INVALID_OTP", "User", userId);
             throw new ApiException(HttpStatus.BAD_REQUEST, "The verified phone number doesn't match the number you're trying to change to.");
         }
+        phoneVerificationProvider.spend(proof); // FYN-09: once only
 
         session.setOtpVerifiedAt(Instant.now());
         session.setStatus(PhoneChangeSession.Status.OTP_VERIFIED);

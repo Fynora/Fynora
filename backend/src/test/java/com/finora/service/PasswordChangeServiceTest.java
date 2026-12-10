@@ -248,7 +248,7 @@ class PasswordChangeServiceTest {
         PasswordChangeSession session = sessionWith(PasswordChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token")).thenReturn("+919876543210");
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876543210", "test-proof")); // synthetic-ok
 
         var response = service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "valid-firebase-token"));
 
@@ -265,7 +265,7 @@ class PasswordChangeServiceTest {
         PasswordChangeSession session = sessionWith(PasswordChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("someone-elses-token")).thenReturn("+911111111111");
+        when(phoneVerificationProvider.verifyPhone("someone-elses-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+911111111111", "test-proof"));
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "someone-elses-token")))
                 .isInstanceOf(ApiException.class)
@@ -273,6 +273,44 @@ class PasswordChangeServiceTest {
 
         assertThat(session.getStatus()).isEqualTo(PasswordChangeSession.Status.STARTED);
         verify(auditService).record(userId, "INVALID_OTP", "User", userId);
+    }
+
+    // --- FYN-09: each phone verification is spent once ---
+
+    @Test
+    void verifyOtp_spendsTheProofOnlyWhenItMatches() {
+        PasswordChangeSession session = sessionWith(PasswordChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        PhoneVerificationProvider.VerifiedPhone wrong = new PhoneVerificationProvider.VerifiedPhone("+911111111111", "proof-a");
+        when(phoneVerificationProvider.verifyPhone("someone-elses-token")).thenReturn(wrong);
+
+        assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "someone-elses-token")))
+                .isInstanceOf(ApiException.class);
+        verify(phoneVerificationProvider, never()).spend(any());
+
+        PhoneVerificationProvider.VerifiedPhone right = new PhoneVerificationProvider.VerifiedPhone("+919876543210", "proof-b"); // synthetic-ok
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(right);
+        service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "valid-firebase-token"));
+        verify(phoneVerificationProvider).spend(right);
+    }
+
+    @Test
+    void verifyOtp_withAProofAlreadyUsed_isRefusedAndCountsAsAFailedAttempt() {
+        PasswordChangeSession session = sessionWith(PasswordChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
+        when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
+        PhoneVerificationProvider.VerifiedPhone used = new PhoneVerificationProvider.VerifiedPhone("+919876543210", "proof-used"); // synthetic-ok
+        when(phoneVerificationProvider.verifyPhone("replayed-token")).thenReturn(used);
+        doThrow(new ApiException(HttpStatus.UNAUTHORIZED, "This phone verification has already been used."))
+                .when(phoneVerificationProvider).spend(used);
+
+        assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "replayed-token")))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("already been used");
+
+        assertThat(session.getOtpAttemptCount()).isEqualTo(1);
+        assertThat(session.getStatus()).isEqualTo(PasswordChangeSession.Status.STARTED);
     }
 
     // --- verifyOtp() attempt cap (Task 13) ---
@@ -288,7 +326,7 @@ class PasswordChangeServiceTest {
         PasswordChangeSession session = sessionWith(PasswordChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("someone-elses-token")).thenReturn("+911111111111");
+        when(phoneVerificationProvider.verifyPhone("someone-elses-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+911111111111", "test-proof"));
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "someone-elses-token")))
                 .isInstanceOf(ApiException.class);
@@ -310,7 +348,7 @@ class PasswordChangeServiceTest {
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
         when(phoneVerificationProvider.isConfigured()).thenReturn(true);
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("garbage-token"))
+        when(phoneVerificationProvider.verifyPhone("garbage-token"))
                 .thenThrow(new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired."));
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "garbage-token")))
@@ -330,7 +368,7 @@ class PasswordChangeServiceTest {
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
         when(phoneVerificationProvider.isConfigured()).thenReturn(false);
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("some-token"))
+        when(phoneVerificationProvider.verifyPhone("some-token"))
                 .thenThrow(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Phone verification is not configured on this server."));
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "some-token")))
@@ -347,7 +385,7 @@ class PasswordChangeServiceTest {
         session.setOtpAttemptCount(PasswordChangeService.MAX_OTP_ATTEMPTS - 1);
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("someone-elses-token")).thenReturn("+911111111111");
+        when(phoneVerificationProvider.verifyPhone("someone-elses-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+911111111111", "test-proof"));
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "someone-elses-token")))
                 .isInstanceOf(ApiException.class);
@@ -362,7 +400,7 @@ class PasswordChangeServiceTest {
         session.setOtpAttemptCount(2);
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
         when(userRepository.findById(userId)).thenReturn(Optional.of(existingUser()));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("valid-firebase-token")).thenReturn("+919876543210"); // synthetic-ok
+        when(phoneVerificationProvider.verifyPhone("valid-firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876543210", "test-proof")); // synthetic-ok
 
         service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "valid-firebase-token"));
 
@@ -378,13 +416,13 @@ class PasswordChangeServiceTest {
         PasswordChangeSession session = sessionWith(PasswordChangeSession.Status.STARTED, Instant.now().plusSeconds(600));
         session.setOtpAttemptCount(PasswordChangeService.MAX_OTP_ATTEMPTS);
         when(sessionRepository.findByIdAndUserId(session.getId(), userId)).thenReturn(Optional.of(session));
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber(anyString())).thenReturn("+919876543210"); // synthetic-ok
+        when(phoneVerificationProvider.verifyPhone(anyString())).thenReturn(new PhoneVerificationProvider.VerifiedPhone("+919876543210", "test-proof")); // synthetic-ok
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "valid-firebase-token")))
                 .isInstanceOf(ApiException.class);
 
         assertThat(session.getStatus()).isEqualTo(PasswordChangeSession.Status.STARTED);
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
         verify(userRepository, never()).findById(any());
     }
 
@@ -396,7 +434,7 @@ class PasswordChangeServiceTest {
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "some-token")))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("already been completed");
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 
     @Test
@@ -445,7 +483,7 @@ class PasswordChangeServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("suspended");
 
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
         assertThat(session.getStatus()).isEqualTo(PasswordChangeSession.Status.STARTED);
     }
 
@@ -461,7 +499,7 @@ class PasswordChangeServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("deactivated");
 
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 
     // --- complete() ---
@@ -752,7 +790,7 @@ class PasswordChangeServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("already been completed");
 
-        verify(phoneVerificationProvider, never()).verifyAndGetPhoneNumber(any());
+        verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 
     @Test

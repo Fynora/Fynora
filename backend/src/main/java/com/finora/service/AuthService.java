@@ -1681,10 +1681,11 @@ public class AuthService {
         // below so a doomed verification doesn't burn that external call.
         requireActiveAccountForSelfService(user);
 
-        String verifiedPhone = phoneVerificationProvider.verifyAndGetPhoneNumber(firebaseIdToken);
-        if (!phoneNumbersMatch(verifiedPhone, user.getPhoneNumber())) {
+        PhoneVerificationProvider.VerifiedPhone proof = phoneVerificationProvider.verifyPhone(firebaseIdToken);
+        if (!phoneNumbersMatch(proof.phoneNumber(), user.getPhoneNumber())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "The verified phone number doesn't match the one on this account.");
         }
+        phoneVerificationProvider.spend(proof);
 
         user.setPhoneVerified(true);
         user.setUpdatedAt(Instant.now());
@@ -2125,9 +2126,9 @@ public class AuthService {
     @Transactional(noRollbackFor = ApiException.class)
     public AuthResponse loginWithPhoneOtp(PhoneOtpLoginRequest request) {
         String scope = User.SCOPE_ADMIN.equalsIgnoreCase(request.scope()) ? User.SCOPE_ADMIN : User.SCOPE_USER;
-        String verifiedPhoneNumber = phoneVerificationProvider.verifyAndGetPhoneNumber(request.firebaseIdToken());
+        PhoneVerificationProvider.VerifiedPhone proof = phoneVerificationProvider.verifyPhone(request.firebaseIdToken());
 
-        User user = identityLookup.byPhoneNumber(verifiedPhoneNumber, scope).orElse(null);
+        User user = identityLookup.byPhoneNumber(proof.phoneNumber(), scope).orElse(null);
         if (user == null) {
             // No userId to attach a LOGIN_FAILED entry to -- same "nothing to attach a lockout
             // counter to" reasoning countAttempt() already documents for an unknown
@@ -2144,6 +2145,13 @@ public class AuthService {
         }
 
         enforceAccountIsSignable(user);
+
+        // FYN-09: the phone proof signs in once. Spent here, after every refusal above, so a
+        // refused attempt can be retried with the same code; and before the admin second-factor
+        // challenge, which is as good as a sign-in for this purpose (the challenge carries the
+        // sign-in on from here). This method keeps its writes when it throws (noRollbackFor), so
+        // the spend stands on that path too.
+        phoneVerificationProvider.spend(proof);
 
         if (adminMfaService.isFeatureEnabled()
                 && User.SCOPE_ADMIN.equalsIgnoreCase(user.getAccountScope())
@@ -2264,8 +2272,8 @@ public class AuthService {
         // see ResetPasswordRequest's own doc comment for why. Same defensive check as
         // verifyPhoneWithFirebase(): a valid token for the WRONG phone number is rejected just as
         // firmly as an invalid one.
-        String verifiedPhone = phoneVerificationProvider.verifyAndGetPhoneNumber(request.firebaseIdToken());
-        if (!phoneNumbersMatch(verifiedPhone, user.getPhoneNumber())) {
+        PhoneVerificationProvider.VerifiedPhone proof = phoneVerificationProvider.verifyPhone(request.firebaseIdToken());
+        if (!phoneNumbersMatch(proof.phoneNumber(), user.getPhoneNumber())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "The verified phone number doesn't match the one on this account.");
         }
 
@@ -2286,6 +2294,10 @@ public class AuthService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "New password must be different from your current password.");
         }
         passwordHistoryService.rejectIfRecentlyUsed(user.getId(), request.newPassword());
+
+        // FYN-09: spent only now, after every check that can refuse the new password, because the
+        // reset screens send the same phone token again with the next password they try.
+        phoneVerificationProvider.spend(proof);
 
         Instant now = Instant.now();
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));

@@ -159,7 +159,7 @@ class EmailLoginOtpAttemptPersistenceIT extends AbstractIntegrationTest {
     }
 
     private ApiException failedPhoneLogin(User user) {
-        when(phoneVerificationProvider.verifyAndGetPhoneNumber("firebase-token")).thenReturn(user.getPhoneNumber());
+        when(phoneVerificationProvider.verifyPhone("firebase-token")).thenReturn(new PhoneVerificationProvider.VerifiedPhone(user.getPhoneNumber(), "test-proof"));
         ApiException thrown = catchThrowableOfType(
                 () -> authService.loginWithPhoneOtp(new PhoneOtpLoginRequest("firebase-token", null)),
                 ApiException.class);
