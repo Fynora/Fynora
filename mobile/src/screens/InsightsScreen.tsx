@@ -16,6 +16,7 @@ import { InsightsQuestions, type InsightsSection } from '../components/insights/
 import { LookAtSection } from '../components/insights/LookAtSection';
 import { PaidRegularlySection } from '../components/insights/PaidRegularlySection';
 import { WithPeopleSection } from '../components/insights/WithPeopleSection';
+import { UploadNewsCard } from '../components/insights/UploadNewsCard';
 import { useAskForMoney } from '../components/people/AskForMoney';
 import { BillPickerSheet } from '../components/people/BillPickerSheet';
 import { SplitBillSheet } from '../components/people/SplitBillSheet';
@@ -512,6 +513,8 @@ export function InsightsScreen() {
                   onOpenReports={openReports}
                 />
               </View>
+              {/* People Part 15: what the latest upload brought; its questions are in To look at below. */}
+              <UploadNewsCard style={styles.section} />
               {section('lookAt', insightsFailed ? (
                 <Card>
                   <Text style={[typography.bodyM, { color: c.mutedInk }]}>Couldn't load what needs a look. Pull down to try again.</Text>

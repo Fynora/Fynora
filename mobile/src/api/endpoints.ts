@@ -1213,7 +1213,9 @@ export interface UnlinkedCardBills {
   cardLast4: string | null;
 }
 /** What an Insights "Got it" names (#2257, V277); see the migration for each kind's key. */
-export type AckKind = 'CATEGORY_HIGH' | 'AMOUNT_CHANGED' | 'CARD_STATEMENT_MISSING' | PeopleSuggestionKind;
+export type AckKind = 'CATEGORY_HIGH' | 'AMOUNT_CHANGED' | 'CARD_STATEMENT_MISSING' | PeopleSuggestionKind
+  // People Part 15: the after-upload card, keyed by the upload.
+  | 'UPLOAD_NEWS';
 export interface InsightAcknowledgement {
   kind: AckKind;
   itemKey: string;
@@ -1460,6 +1462,36 @@ export interface PeopleSuggestions {
   expectedParts?: ExpectedPart[];
   /** People Part 12. An older server omits it. */
   waitingReimbursements?: WaitingReimbursement[];
+}
+/** People Part 15: shares an every-month rule linked to one bill, from the latest upload's money. */
+export interface UploadLinkedLine {
+  billId: string;
+  billLabel: string;
+  billDate: string;
+  shares: number;
+  amount: number;
+}
+/** People Part 15: SHARE, an every-month share that did not come inside the upload's dates; PART, an
+ *  unpaid part of a repeated split due inside them. forLabel: the bill's name; due: when it
+ *  usually comes (a part's own due date, else its bill's day); billDate: the bill's day. */
+export interface UploadMissingLine {
+  kind: 'SHARE' | 'PART';
+  personKey: string;
+  label: string;
+  forLabel: string | null;
+  due: string;
+  billDate: string;
+  amount: number;
+}
+/** People Part 15: what the latest upload brought. uploadKey is the "Got it" key (UPLOAD_NEWS). */
+export interface UploadNews {
+  uploadKey: string;
+  uploadedAt: string;
+  from: string | null;
+  to: string | null;
+  linked: UploadLinkedLine[];
+  toAnswer: number;
+  missing: UploadMissingLine[];
 }
 /** Positive owedToUser: they owe the user; negative: the user owes them. */
 export interface PersonBalance {
@@ -1739,8 +1771,11 @@ const _peopleShapesMatchTheServer: [
   FieldsOf<PartOffer, GeneratedSchemas['PartOffer']>,
   FieldsOf<Payer, GeneratedSchemas['PayerDto']>,
   FieldsOf<WaitingReimbursement, GeneratedSchemas['WaitingReimbursement']>,
+  FieldsOf<UploadLinkedLine, GeneratedSchemas['LinkedLine']>,
+  FieldsOf<UploadMissingLine, GeneratedSchemas['MissingLine']>,
+  FieldsOf<UploadNews, GeneratedSchemas['UploadNewsDto']>,
 ] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-  true, true, true];
+  true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
@@ -1804,6 +1839,9 @@ export const peopleApi = {
   /** The To look at rows about people, and the shares expected in for Coming up. */
   // Asks for the kinds this build has a screen for (REPAY_CHECK, SETTLE_OWED, PART_CHECK, REPEAT_CHECK); the server holds them back
   // from an app that does not ask. Every caller shares the ['people', 'suggestions'] cache, so all ask alike.
+  /** People Part 15: what the latest upload brought about money with people; null with nothing to say.
+   *  An older server has no such endpoint (404): the card then shows nothing. */
+  uploadNews: () => api.get<UploadNews | null>('/people/upload-news').then((r) => r.data ?? null),
   suggestions: () =>
     api.get<PeopleSuggestions>('/people/suggestions', { params: { also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK,REPEAT_CHECK' } }).then((r) => r.data),
   /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older

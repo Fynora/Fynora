@@ -217,6 +217,8 @@ function invalidateImportRelatedQueries(queryClient: QueryClient) {
   // ImportJob existence -- without this, ChecklistWidget would keep showing it incomplete until
   // its own cache happened to age out on its own.
   void queryClient.invalidateQueries({ queryKey: ['onboarding'] });
+  // Money with people (balances, questions, and People Part 15's after-upload card) reads the new payments.
+  void queryClient.invalidateQueries({ queryKey: ['people'] });
 }
 
 export default function Import() {

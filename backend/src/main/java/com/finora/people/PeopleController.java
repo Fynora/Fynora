@@ -72,6 +72,12 @@ public class PeopleController {
         return ApiResponse.ok(people.suggestions(currentUser.id(), asked));
     }
 
+    /** What the latest upload brought about money with people (Part 15); empty data when nothing. */
+    @GetMapping("/upload-news")
+    public ApiResponse<UploadNews.UploadNewsDto> peopleUploadNews() {
+        return ApiResponse.ok(people.uploadNews(currentUser.id()));
+    }
+
     @GetMapping("/person")
     public ApiResponse<PeopleDtos.PersonDetailDto> peoplePerson(@RequestParam @NotBlank String key) {
         return ApiResponse.ok(people.person(currentUser.id(), key));

@@ -178,7 +178,7 @@ export default function StatementHistory() {
     // Same set Import.tsx refreshes after a confirm — deleting or replaying a statement changes
     // exactly the same downstream data a fresh import would, including the Dashboard's Cash Flow
     // Overview chart ('report'/'report-months').
-    ['statement-imports', 'dashboard-summary', 'accounts', 'transactions', 'recent-transactions', 'goals', 'insights', 'budgets', 'report-months', 'report']
+    ['statement-imports', 'dashboard-summary', 'accounts', 'transactions', 'recent-transactions', 'goals', 'insights', 'budgets', 'report-months', 'report', 'people']
       .forEach((key) => { void queryClient.invalidateQueries({ queryKey: [key] }); });
   }
 

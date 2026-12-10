@@ -84,8 +84,7 @@ function rejectWith(errorCode: string) {
   return { response: { data: { errorCode, message: 'server copy' } } };
 }
 
-function renderPage() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
@@ -539,6 +538,19 @@ describe('StatementHistory — delete confirmation', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(statementImportsApi.remove).toHaveBeenCalledWith('stmt-1'));
+  });
+
+  it('reads money with people again after a delete, so the after-upload card follows (People Part 15)', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    renderPage(queryClient);
+
+    await openAccount(user);
+    await user.click(await screen.findByTitle('Delete Statement Import'));
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] }));
   });
 
   it('does not delete when the confirmation is cancelled', async () => {

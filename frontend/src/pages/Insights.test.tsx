@@ -29,6 +29,7 @@ vi.mock('../api/endpoints', () => ({
   peopleApi: {
     suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), list: vi.fn().mockResolvedValue([]),
     addEntry: vi.fn(), settle: vi.fn(), addSplitRule: vi.fn(), link: vi.fn(), preferences: vi.fn(), setOwnUpiId: vi.fn(),
+    uploadNews: vi.fn().mockResolvedValue(null),
   },
   inflowApi: { kinds: vi.fn().mockResolvedValue([]), setChoice: vi.fn() },
   transactionsApi: { search: vi.fn(), updateCategory: vi.fn() },
@@ -721,6 +722,18 @@ describe('Insights: money with people', () => {
     } }));
     vi.mocked(peopleApi.addEntry).mockResolvedValue({} as never);
   }
+
+  it('shows what the latest upload brought above To look at (People Part 15)', async () => {
+    vi.mocked(peopleApi.uploadNews).mockResolvedValueOnce({
+      uploadKey: 'upload-1', uploadedAt: '2026-09-02T10:00:00Z', from: '2026-08-01', to: '2026-08-31',
+      linked: [{ billId: 'b1', billLabel: 'Rent', billDate: '2026-08-01', shares: 1, amount: 7500 }], toAnswer: 0, missing: [],
+    });
+    renderInsights();
+    const card = await screen.findByRole('region', { name: 'From your latest upload' });
+    expect(within(card).getByText('1 share for Rent (Aug) linked')).toBeInTheDocument();
+    const lookAt = await screen.findByRole('heading', { name: 'To look at' });
+    expect(card.compareDocumentPosition(lookAt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 
   it('asks about money with people in To look at, and re-reads its figures once an answer is saved', async () => {
     lentQuestion();
