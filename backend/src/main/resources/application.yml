@@ -1179,6 +1179,15 @@ app:
       enabled: ${REMINDERS_MONTH_START_ENABLED:true}
       interval-ms: ${REMINDERS_MONTH_START_INTERVAL_MS:3600000}
 
+  # People Part 17 PR 1 (PeopleUploadNewsPush): about 3 hours after an upload, a push if its Part 15
+  # card is still showing. Every 15 minutes; sends only 09:00-21:00 India time, once per upload (the
+  # outbox key) and at most one People push per user per day, so a rerun or a second instance sends
+  # nothing twice.
+  people:
+    upload-news-push:
+      enabled: ${PEOPLE_UPLOAD_NEWS_PUSH_ENABLED:true}
+      interval-ms: ${PEOPLE_UPLOAD_NEWS_PUSH_INTERVAL_MS:900000}
+
   # NotificationDispatcher's poller/nudge -- same enabled-flag shape as learning/import above.
   notification:
     queue:
