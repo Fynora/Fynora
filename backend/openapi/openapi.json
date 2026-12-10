@@ -11523,6 +11523,26 @@
                 }
             }
         },
+        "/api/v1/people/upload-news": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleUploadNews",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseUploadNewsDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/transactions/{txnId}": {
             "get": {
                 "tags": [
@@ -23506,7 +23526,7 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK"
+                        "pattern": "CATEGORY_HIGH|AMOUNT_CHANGED|CARD_STATEMENT_MISSING|SHARE_CHECK|LENT_CHECK|PAYBACK_CHECK|SETTLE|EVERY_MONTH|ALWAYS_PERSON|LEFTOVER_CHECK|REPAY_CHECK|SETTLE_OWED|PART_CHECK|REPEAT_CHECK|UPLOAD_NEWS"
                     },
                     "itemKey": {
                         "type": "string",
@@ -30918,6 +30938,117 @@
                             "DHOBI",
                             "OTHER"
                         ]
+                    }
+                }
+            },
+            "ApiResponseUploadNewsDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/UploadNewsDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "LinkedLine": {
+                "type": "object",
+                "properties": {
+                    "billId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "billLabel": {
+                        "type": "string"
+                    },
+                    "billDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "shares": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "amount": {
+                        "type": "number"
+                    }
+                }
+            },
+            "MissingLine": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "forLabel": {
+                        "type": "string"
+                    },
+                    "due": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount": {
+                        "type": "number"
+                    }
+                }
+            },
+            "UploadNewsDto": {
+                "type": "object",
+                "properties": {
+                    "uploadKey": {
+                        "type": "string"
+                    },
+                    "uploadedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "linked": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LinkedLine"
+                        }
+                    },
+                    "toAnswer": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MissingLine"
+                        }
                     }
                 }
             },

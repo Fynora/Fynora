@@ -4580,6 +4580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/upload-news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleUploadNews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/transactions/{txnId}": {
         parameters: {
             query?: never;
@@ -12461,6 +12477,50 @@ export interface components {
             family?: boolean;
             /** @enum {string} */
             relationship?: "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "RELATIVE" | "FRIEND" | "FLATMATE" | "COLLEAGUE" | "LANDLORD" | "TUTOR" | "DOCTOR" | "COOK" | "MAID" | "DRIVER" | "GARDENER" | "WATCHMAN" | "DHOBI" | "OTHER";
+        };
+        ApiResponseUploadNewsDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["UploadNewsDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        LinkedLine: {
+            /** Format: uuid */
+            billId?: string;
+            billLabel?: string;
+            /** Format: date */
+            billDate?: string;
+            /** Format: int32 */
+            shares?: number;
+            amount?: number;
+        };
+        MissingLine: {
+            kind?: string;
+            personKey?: string;
+            label?: string;
+            forLabel?: string;
+            /** Format: date */
+            due?: string;
+            amount?: number;
+        };
+        UploadNewsDto: {
+            uploadKey?: string;
+            /** Format: date-time */
+            uploadedAt?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            linked?: components["schemas"]["LinkedLine"][];
+            /** Format: int32 */
+            toAnswer?: number;
+            missing?: components["schemas"]["MissingLine"][];
         };
         ApiResponseListWhoseCandidate: {
             success?: boolean;
@@ -25406,6 +25466,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseListPersonDto"];
+                };
+            };
+        };
+    };
+    peopleUploadNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseUploadNewsDto"];
                 };
             };
         };
