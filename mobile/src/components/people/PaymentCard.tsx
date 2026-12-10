@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import type { ComponentRef, Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { withSep } from '../../lib/format';
@@ -35,7 +35,9 @@ function cardDate(d: Date): string {
  * is always the same shape; `collapsable={false}` keeps Android from flattening the view the
  * capture needs.
  */
-export const PaymentCard = forwardRef<View, { card: CardContent }>(function PaymentCard({ card }, ref) {
+export type CardRef = ComponentRef<typeof View>;
+
+export function PaymentCard({ card, ref }: { card: CardContent; ref?: Ref<CardRef> }) {
   const modules = qrModules(card.url);
   const cell = Math.floor(QR_AREA / (modules.length + QUIET * 2));
   const size = cell * (modules.length + QUIET * 2);
@@ -69,7 +71,7 @@ export const PaymentCard = forwardRef<View, { card: CardContent }>(function Paym
       <Text style={styles.date}>{cardDate(card.created)}</Text>
     </View>
   );
-});
+}
 
 const styles = StyleSheet.create({
   card: { width: W, height: H, backgroundColor: PAPER, borderRadius: 16, paddingHorizontal: 24, paddingTop: 20, alignItems: 'center' },

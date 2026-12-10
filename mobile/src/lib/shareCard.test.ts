@@ -1,4 +1,4 @@
-import { createRef } from 'react';
+import { createRef, type ComponentRef } from 'react';
 import type { View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { shareFileAndCleanUp } from './shareFile';
@@ -24,7 +24,7 @@ beforeEach(() => {
 
 describe('shareCard', () => {
   it('captures only the card as a 1080 by 1440 PNG and shares that file', async () => {
-    const ref = createRef<View>();
+    const ref = createRef<ComponentRef<typeof View>>();
     await expect(shareCard(ref)).resolves.toBe('shared');
     expect(capture).toHaveBeenCalledWith(ref, { format: 'png', result: 'tmpfile', width: 1080, height: 1440 });
     expect(share).toHaveBeenCalledWith(expect.objectContaining({ uri: URI }), { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'Share QR' });
@@ -34,7 +34,7 @@ describe('shareCard', () => {
     const log = jest.spyOn(console, 'error').mockImplementation(() => {});
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     capture.mockRejectedValue(new Error(`could not write ${URI}`));
-    await expect(shareCard(createRef<View>())).resolves.toBe('failed');
+    await expect(shareCard(createRef<ComponentRef<typeof View>>())).resolves.toBe('failed');
     expect(share).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
@@ -44,6 +44,6 @@ describe('shareCard', () => {
 
   it('says it failed when the share sheet cannot open', async () => {
     share.mockRejectedValue(new Error('Sharing is not available on this device.'));
-    await expect(shareCard(createRef<View>())).resolves.toBe('failed');
+    await expect(shareCard(createRef<ComponentRef<typeof View>>())).resolves.toBe('failed');
   });
 });
