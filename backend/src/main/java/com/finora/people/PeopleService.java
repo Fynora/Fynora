@@ -214,6 +214,76 @@ public class PeopleService {
                 repeats.expectedParts(userId, today, categoryNames), waiting);
     }
 
+    /** What the latest upload brought about money with people (Part 15), or null. */
+    @Transactional(readOnly = true)
+    public UploadNews.UploadNewsDto uploadNews(UUID userId) {
+        // The newest live import, with any other live import of the same file (a file with several
+        // sections makes one per section). Metadata only: file_content is never read.
+        List<Map<String, Object>> imports = jdbc.queryForList(
+                "SELECT id, content_hash, imported_at, statement_period_start, statement_period_end FROM statement_imports"
+                        + " WHERE user_id = ? AND deleted_at IS NULL AND superseded_by IS NULL ORDER BY imported_at DESC, id LIMIT 50",
+                userId);
+        if (imports.isEmpty()) return null;
+        Map<String, Object> newest = imports.get(0);
+        String key = newest.get("id").toString();
+        if (acknowledgements.findByUserId(userId).stream()
+                .anyMatch(a -> "UPLOAD_NEWS".equals(a.getKind()) && key.equals(a.getItemKey()))) return null;
+        Object hash = newest.get("content_hash");
+        List<Map<String, Object>> upload = imports.stream()
+                .filter(i -> i == newest || hash != null && hash.equals(i.get("content_hash"))).toList();
+        Set<UUID> importIds = new HashSet<>();
+        upload.forEach(i -> importIds.add((UUID) i.get("id")));
+
+        List<UUID> liveAccounts = accounts.findByUserId(userId).stream().map(com.finora.entity.Account::getId).toList();
+        if (liveAccounts.isEmpty()) return null;
+        List<Transaction> rows = transactions.findByUserIdAndAccountIdIn(userId, liveAccounts);
+        // The dates the statements cover; a statement without them, its own payments' first and last day.
+        LocalDate from = null;
+        LocalDate to = null;
+        for (Map<String, Object> i : upload) {
+            UUID id = (UUID) i.get("id");
+            LocalDate start = toDate(i.get("statement_period_start"));
+            LocalDate end = toDate(i.get("statement_period_end"));
+            if (start == null || end == null) {
+                List<LocalDate> days = rows.stream().filter(t -> id.equals(t.getStatementImportId()))
+                        .map(Transaction::getTxnDate).sorted().toList();
+                if (days.isEmpty()) continue;
+                if (start == null) start = days.get(0);
+                if (end == null) end = days.get(days.size() - 1);
+            }
+            if (from == null || start.isBefore(from)) from = start;
+            if (to == null || end.isAfter(to)) to = end;
+        }
+        Instant uploadedAt = toInstant(newest.get("imported_at"));
+
+        Map<UUID, String> categoryNames = new HashMap<>();
+        for (Category c : categories.findByUserId(userId)) categoryNames.put(c.getId(), c.getName());
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        Set<String> partPeople = new HashSet<>();
+        ledger.openParts().forEach(op -> partPeople.add(op.personKey()));
+        List<UUID> questions = suggestions(userId, PeopleSuggestions.ASKED_FOR).items().stream()
+                .map(PeopleSuggestions.Suggestion::txnId).filter(java.util.Objects::nonNull).toList();
+        return UploadNews.build(new UploadNews.Input(new UploadNews.Upload(key, uploadedAt, importIds, from, to),
+                ledger, rows, splitRules.findByUserId(userId), categoryNames, personNames.namesFor(userId),
+                labels(userId, partPeople), familyKeys(userId), questions));
+    }
+
+    private static LocalDate toDate(Object v) {
+        if (v == null) return null;
+        if (v instanceof java.sql.Date d) return d.toLocalDate();
+        if (v instanceof LocalDate d) return d;
+        return LocalDate.parse(v.toString());
+    }
+
+    private static Instant toInstant(Object v) {
+        if (v == null) return null;
+        if (v instanceof java.sql.Timestamp t) return t.toInstant();
+        if (v instanceof java.time.OffsetDateTime o) return o.toInstant();
+        if (v instanceof Instant i) return i;
+        return Instant.parse(v.toString());
+    }
+
     /** Coming up's office reimbursements (Part 12): each still waiting, with who pays and the bill's label. */
     private List<PeopleSuggestions.WaitingReimbursement> waitingReimbursements(UUID userId, PeopleLedger ledger,
                                                                                List<Transaction> rows, Map<UUID, String> categoryNames) {
