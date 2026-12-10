@@ -397,6 +397,31 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     @Override
+    public EmailResult sendTwoStepPausedEmail(String toEmail, Instant pausedAt, Instant resumesAt, String device, String ip) {
+        return send(buildTwoStepPausedMessage(toEmail, pausedAt, resumesAt, device, ip));
+    }
+
+    EmailMessage buildTwoStepPausedMessage(String toEmail, Instant pausedAt, Instant resumesAt, String device, String ip) {
+        String paused = DEACTIVATED_AT_FORMAT.format(pausedAt.atZone(ZoneOffset.UTC));
+        String resumes = DEACTIVATED_AT_FORMAT.format(resumesAt.atZone(ZoneOffset.UTC));
+        // Escaped and omitted when missing, exactly as in the account-locked email above.
+        String deviceLine = (device != null && !device.isBlank())
+                ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
+        String ipLine = (ip != null && !ip.isBlank())
+                ? "<p>IP address: %s (shared networks and VPNs can make an address look unfamiliar)</p>"
+                        .formatted(HtmlUtils.htmlEscape(ip)) : "";
+        String bodyHtml = """
+                <p>Someone signed in to your Fynora account and then entered too many wrong codes from your authenticator app, so we paused two-step sign-in on %s (UTC).</p>
+                %s%s
+                <p>None of those codes got in. You can sign in again from %s (UTC).</p>
+                <p>To reach the code step, they first got past your password, a sign-in code, or your Google or Apple sign-in. If this wasn't you, change your password and secure your email and Google or Apple account as soon as you can.</p>
+                """.formatted(paused, deviceLine, ipLine, resumes);
+        String html = EmailLayout.wrap("Two-step sign-in paused", bodyHtml, null,
+                EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
+        return EmailMessage.html(toEmail, "Two-step sign-in for your Fynora account was paused", html);
+    }
+
+    @Override
     public EmailResult sendAccountSuspendedEmail(String toEmail, String reasonText, String message, String storeName) {
         return send(buildAccountSuspendedMessage(toEmail, reasonText, message, storeName));
     }

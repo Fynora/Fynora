@@ -469,6 +469,14 @@ public enum ErrorCode {
     AUTH_REAUTH_REQUIRED("AUTH_019", HttpStatus.FORBIDDEN,
             "For your security, sign out and sign in again, then add your phone number."),
 
+    // FYN-17. Too many wrong two-step codes for one account within an hour, across however many
+    // sign-ins they came from: further codes, right or wrong, are refused until the pause ends.
+    // Only reachable after the first sign-in step succeeded, so saying the account is paused tells
+    // a guesser nothing the AUTH_MFA_REQUIRED challenge had not already told them.
+    AUTH_MFA_PAUSED("AUTH_020", HttpStatus.TOO_MANY_REQUESTS,
+            "Too many wrong codes. Two-step sign-in for this account is paused for an hour. "
+                    + "We've emailed the account owner."),
+
     // Uploads (com.finora.uploads.UploadScanGate, audit F-18). Every upload endpoint shares these,
     // so a client can tell "your file was refused" from "the platform could not check it" by code
     // rather than by parsing a message. The 503 is an intentional rejection like

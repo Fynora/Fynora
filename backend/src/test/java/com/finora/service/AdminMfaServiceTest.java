@@ -3,7 +3,6 @@ package com.finora.service;
 import com.finora.dto.AdminMfaDtos.ConfirmResponse;
 import com.finora.dto.AdminMfaDtos.EnrollResponse;
 import com.finora.entity.AdminMfaChallenge;
-import com.finora.entity.AdminMfaRecoveryCode;
 import com.finora.entity.AdminTotpCredential;
 import com.finora.entity.User;
 import com.finora.exception.ApiException;
@@ -41,6 +40,8 @@ class AdminMfaServiceTest {
     private EncryptionService encryptionService;
     private GoogleReauthVerifier googleReauthVerifier;
     private AuditService auditService;
+    private EmailProvider emailProvider;
+    private com.finora.config.RequestMetadata requestMetadata;
     private AdminMfaService service;
     private final UUID userId = UUID.randomUUID();
     private static final String SECRET = TotpGenerator.generateSecret();
@@ -55,8 +56,21 @@ class AdminMfaServiceTest {
         encryptionService = mock(EncryptionService.class);
         googleReauthVerifier = mock(GoogleReauthVerifier.class);
         auditService = mock(AuditService.class);
+        emailProvider = mock(EmailProvider.class);
+        requestMetadata = mock(com.finora.config.RequestMetadata.class);
+        when(emailProvider.sendTwoStepPausedEmail(any(), any(), any(), any(), any()))
+                .thenReturn(EmailResult.success(ProviderType.RESEND, "msg-1"));
         service = new AdminMfaService(credentialRepository, recoveryCodeRepository, challengeRepository,
-                userRepository, encryptionService, googleReauthVerifier, auditService);
+                userRepository, encryptionService, googleReauthVerifier, auditService,
+                emailProvider, requestMetadata, Runnable::run);
+        // FYN-17: code checks read through the locked lookups. Routed to the plain stubs each test
+        // already sets, so a test states its credential and challenge once.
+        when(credentialRepository.findByUserIdForUpdate(any()))
+                .thenAnswer(inv -> credentialRepository.findByUserId(inv.getArgument(0)));
+        when(challengeRepository.findUserIdByTokenHash(any()))
+                .thenAnswer(inv -> challengeRepository.findByTokenHashForUpdate(inv.getArgument(0))
+                        .map(c -> c.getUserId()));
+        when(challengeRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         // @Value never runs outside a Spring context -- every test in this file exercises the
         // underlying MFA logic itself, so the feature flag is on here. See the "feature flag"
         // section below for flag-off behavior, which sets this back to false per test.
@@ -230,16 +244,13 @@ class AdminMfaServiceTest {
         enabled.storeSecret(ENCRYPTED);
         enabled.markEnabled();
         when(credentialRepository.findByUserId(userId)).thenReturn(Optional.of(enabled));
-        AdminMfaRecoveryCode recoveryCode = new AdminMfaRecoveryCode();
-        recoveryCode.setUserId(userId);
-        recoveryCode.setCodeHash(TokenHasher.sha256("ABCDE-12345"));
-        when(recoveryCodeRepository.findByUserIdAndCodeHashAndUsedAtIsNull(userId, TokenHasher.sha256("ABCDE-12345")))
-                .thenReturn(Optional.of(recoveryCode));
+        when(recoveryCodeRepository.consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any()))
+                .thenReturn(1);
 
         service.disable(userId, "correct-password", null, null, "ABCDE-12345", userId);
 
         verify(credentialRepository).deleteByUserId(userId);
-        assertThat(recoveryCode.getUsedAt()).isNotNull();
+        verify(recoveryCodeRepository).consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any());
     }
 
     @Test
@@ -251,7 +262,7 @@ class AdminMfaServiceTest {
         enabled.storeSecret(ENCRYPTED);
         enabled.markEnabled();
         when(credentialRepository.findByUserId(userId)).thenReturn(Optional.of(enabled));
-        when(recoveryCodeRepository.findByUserIdAndCodeHashAndUsedAtIsNull(any(), any())).thenReturn(Optional.empty());
+        when(recoveryCodeRepository.consumeUnused(any(), any(), any())).thenReturn(0);
 
         assertThatThrownBy(() -> service.disable(userId, "correct-password", null, null, "000000", userId))
                 .isInstanceOfSatisfying(ApiException.class,
@@ -284,7 +295,7 @@ class AdminMfaServiceTest {
     @Test
     void verifyChallenge_withACorrectTotpCode_succeedsAndConsumesTheChallenge() {
         AdminMfaChallenge challenge = liveChallenge("raw-challenge-token");
-        when(challengeRepository.findByTokenHash(TokenHasher.sha256("raw-challenge-token")))
+        when(challengeRepository.findByTokenHashForUpdate(TokenHasher.sha256("raw-challenge-token")))
                 .thenReturn(Optional.of(challenge));
         AdminTotpCredential enabled = new AdminTotpCredential();
         enabled.storeSecret(ENCRYPTED);
@@ -301,24 +312,21 @@ class AdminMfaServiceTest {
     @Test
     void verifyChallenge_withAValidUnusedRecoveryCode_succeeds() {
         AdminMfaChallenge challenge = liveChallenge("raw-challenge-token");
-        when(challengeRepository.findByTokenHash(TokenHasher.sha256("raw-challenge-token")))
+        when(challengeRepository.findByTokenHashForUpdate(TokenHasher.sha256("raw-challenge-token")))
                 .thenReturn(Optional.of(challenge));
         AdminTotpCredential enabled = new AdminTotpCredential();
         enabled.storeSecret(ENCRYPTED);
         enabled.markEnabled();
         when(credentialRepository.findByUserId(userId)).thenReturn(Optional.of(enabled));
 
-        AdminMfaRecoveryCode recoveryCode = new AdminMfaRecoveryCode();
-        recoveryCode.setUserId(userId);
-        recoveryCode.setCodeHash(TokenHasher.sha256("ABCDE-12345"));
-        when(recoveryCodeRepository.findByUserIdAndCodeHashAndUsedAtIsNull(userId, TokenHasher.sha256("ABCDE-12345")))
-                .thenReturn(Optional.of(recoveryCode));
+        when(recoveryCodeRepository.consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any()))
+                .thenReturn(1);
 
         // Wrong TOTP guess first (proves the fallback actually runs, not just the happy path).
         UUID resolved = service.verifyChallenge("raw-challenge-token", "abcde-12345"); // lowercase, as a user might type it
 
         assertThat(resolved).isEqualTo(userId);
-        assertThat(recoveryCode.getUsedAt()).isNotNull();
+        verify(recoveryCodeRepository).consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any());
         verify(auditService).record(eq(userId), eq("ADMIN_MFA_RECOVERY_CODE_USED"), eq("User"), eq(userId), any());
     }
 
@@ -326,7 +334,7 @@ class AdminMfaServiceTest {
     void verifyChallenge_withAnExpiredChallenge_throws() {
         AdminMfaChallenge challenge = liveChallenge("raw-challenge-token");
         challenge.setExpiresAt(Instant.now().minusSeconds(1));
-        when(challengeRepository.findByTokenHash(TokenHasher.sha256("raw-challenge-token")))
+        when(challengeRepository.findByTokenHashForUpdate(TokenHasher.sha256("raw-challenge-token")))
                 .thenReturn(Optional.of(challenge));
 
         assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "123456"))
@@ -337,7 +345,7 @@ class AdminMfaServiceTest {
     void verifyChallenge_withAnAlreadyUsedChallenge_throws() {
         AdminMfaChallenge challenge = liveChallenge("raw-challenge-token");
         challenge.markUsed();
-        when(challengeRepository.findByTokenHash(TokenHasher.sha256("raw-challenge-token")))
+        when(challengeRepository.findByTokenHashForUpdate(TokenHasher.sha256("raw-challenge-token")))
                 .thenReturn(Optional.of(challenge));
 
         assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "123456"))
@@ -346,7 +354,7 @@ class AdminMfaServiceTest {
 
     @Test
     void verifyChallenge_withAnUnknownToken_throws() {
-        when(challengeRepository.findByTokenHash(any())).thenReturn(Optional.empty());
+        when(challengeRepository.findByTokenHashForUpdate(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.verifyChallenge("never-issued", "123456"))
                 .isInstanceOf(ApiException.class);
@@ -355,13 +363,13 @@ class AdminMfaServiceTest {
     @Test
     void verifyChallenge_withAWrongCodeAndNoMatchingRecoveryCode_throwsWithoutConsumingTheChallenge() {
         AdminMfaChallenge challenge = liveChallenge("raw-challenge-token");
-        when(challengeRepository.findByTokenHash(TokenHasher.sha256("raw-challenge-token")))
+        when(challengeRepository.findByTokenHashForUpdate(TokenHasher.sha256("raw-challenge-token")))
                 .thenReturn(Optional.of(challenge));
         AdminTotpCredential enabled = new AdminTotpCredential();
         enabled.storeSecret(ENCRYPTED);
         enabled.markEnabled();
         when(credentialRepository.findByUserId(userId)).thenReturn(Optional.of(enabled));
-        when(recoveryCodeRepository.findByUserIdAndCodeHashAndUsedAtIsNull(any(), any())).thenReturn(Optional.empty());
+        when(recoveryCodeRepository.consumeUnused(any(), any(), any())).thenReturn(0);
 
         assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "000000"))
                 .isInstanceOf(ApiException.class);
@@ -381,7 +389,7 @@ class AdminMfaServiceTest {
 
     private AdminMfaChallenge stubLiveChallenge() {
         AdminMfaChallenge challenge = liveChallenge("raw-challenge-token");
-        when(challengeRepository.findByTokenHash(TokenHasher.sha256("raw-challenge-token")))
+        when(challengeRepository.findByTokenHashForUpdate(TokenHasher.sha256("raw-challenge-token")))
                 .thenReturn(Optional.of(challenge));
         return challenge;
     }
@@ -464,11 +472,8 @@ class AdminMfaServiceTest {
     void verifyChallenge_aRecoveryCodeDoesNotUseUpATotpStep() {
         stubLiveChallenge();
         enabledCredentialThatLastAccepted(null);
-        AdminMfaRecoveryCode recoveryCode = new AdminMfaRecoveryCode();
-        recoveryCode.setUserId(userId);
-        recoveryCode.setCodeHash(TokenHasher.sha256("ABCDE-12345"));
-        when(recoveryCodeRepository.findByUserIdAndCodeHashAndUsedAtIsNull(userId, TokenHasher.sha256("ABCDE-12345")))
-                .thenReturn(Optional.of(recoveryCode));
+        when(recoveryCodeRepository.consumeUnused(eq(userId), eq(TokenHasher.sha256("ABCDE-12345")), any()))
+                .thenReturn(1);
 
         service.verifyChallenge("raw-challenge-token", "ABCDE-12345");
 
@@ -612,7 +617,7 @@ class AdminMfaServiceTest {
 
     private AdminMfaChallenge liveChallengeWithEnabledCredential() {
         AdminMfaChallenge challenge = liveChallenge("raw-challenge-token");
-        when(challengeRepository.findByTokenHash(TokenHasher.sha256("raw-challenge-token")))
+        when(challengeRepository.findByTokenHashForUpdate(TokenHasher.sha256("raw-challenge-token")))
                 .thenReturn(Optional.of(challenge));
         AdminTotpCredential enabled = new AdminTotpCredential();
         enabled.storeSecret(ENCRYPTED);
@@ -630,7 +635,7 @@ class AdminMfaServiceTest {
 
         assertThat(challenge.getAttemptCount()).isEqualTo(1);
         assertThat(challenge.getUsedAt()).as("one miss must not burn the challenge").isNull();
-        verify(challengeRepository).save(challenge);
+        verify(challengeRepository).saveAndFlush(challenge);
     }
 
     @Test
@@ -666,5 +671,182 @@ class AdminMfaServiceTest {
 
         assertThat(resolved).isEqualTo(userId);
         assertThat(challenge.getUsedAt()).isNotNull();
+    }
+
+    // --- per-account pause (FYN-17) ---
+
+    private AdminTotpCredential enabledCredentialForChallenge() {
+        AdminTotpCredential enabled = new AdminTotpCredential();
+        enabled.storeSecret(ENCRYPTED);
+        enabled.markEnabled();
+        when(credentialRepository.findByUserId(userId)).thenReturn(Optional.of(enabled));
+        return enabled;
+    }
+
+    private static ErrorCode codeOf(Throwable t) {
+        return ((ApiException) t).getCode();
+    }
+
+    @Test
+    void verifyChallenge_theTenthWrongCodeOnTheAccount_pausesTwoStep_andEmailsTheOwnerOnce() {
+        AdminMfaChallenge challenge = stubLiveChallenge();
+        userRepository.findById(userId).orElseThrow().setEmailVerified(true);
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        // Nine earlier misses on this account's other challenges, plus the one this call records.
+        when(challengeRepository.countFailedAttemptsSince(eq(userId), any()))
+                .thenReturn((long) AdminMfaService.ACCOUNT_MAX_FAILURES);
+        when(requestMetadata.device()).thenReturn("Chrome on Mac");
+        when(requestMetadata.ip()).thenReturn("203.0.113.9");
+        Instant before = Instant.now();
+
+        assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "000000"))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_PAUSED));
+
+        assertThat(credential.getPausedUntil())
+                .isAfterOrEqualTo(before.plus(AdminMfaService.PAUSE_FOR))
+                .isBeforeOrEqualTo(Instant.now().plus(AdminMfaService.PAUSE_FOR));
+        assertThat(challenge.getUsedAt()).as("the challenge that tipped it is spent").isNotNull();
+        verify(credentialRepository).save(credential);
+        verify(auditService).record(eq(userId), eq("MFA_PAUSED"), eq("User"), eq(userId), any());
+        verify(emailProvider, times(1)).sendTwoStepPausedEmail(eq("admin@example.com"), any(),
+                eq(credential.getPausedUntil()), eq("Chrome on Mac"), eq("203.0.113.9"));
+    }
+
+    @Test
+    void verifyChallenge_ninthWrongCode_isAnOrdinaryMiss() {
+        stubLiveChallenge();
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        when(challengeRepository.countFailedAttemptsSince(eq(userId), any()))
+                .thenReturn((long) AdminMfaService.ACCOUNT_MAX_FAILURES - 1);
+
+        assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "000000"))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+
+        assertThat(credential.getPausedUntil()).isNull();
+        verify(emailProvider, never()).sendTwoStepPausedEmail(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void verifyChallenge_whilePaused_refusesEvenTheRightCode_withoutCountingIt() {
+        AdminMfaChallenge challenge = stubLiveChallenge();
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        credential.pauseUntil(Instant.now().plusSeconds(600));
+        ReflectionTestUtils.setField(challenge, "createdAt", Instant.now());
+
+        assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", TotpGenerator.currentCode(SECRET)))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_PAUSED));
+
+        assertThat(challenge.getAttemptCount()).isZero();
+        assertThat(challenge.getUsedAt()).isNull();
+        verify(credentialRepository, never()).claimStep(any(), anyLong());
+        verify(recoveryCodeRepository, never()).consumeUnused(any(), any(), any());
+        verify(emailProvider, never()).sendTwoStepPausedEmail(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void verifyChallenge_aChallengeIssuedBeforeThePauseEnded_staysDeadAfterIt() {
+        AdminMfaChallenge challenge = stubLiveChallenge();
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        credential.pauseUntil(Instant.now().minusSeconds(5));
+        ReflectionTestUtils.setField(challenge, "createdAt", Instant.now().minusSeconds(60));
+
+        assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", TotpGenerator.currentCode(SECRET)))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+        verify(credentialRepository, never()).claimStep(any(), anyLong());
+    }
+
+    @Test
+    void verifyChallenge_afterThePause_countsOnlyFailuresSinceItEnded_andAcceptsTheRightCode() {
+        AdminMfaChallenge challenge = stubLiveChallenge();
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        Instant pauseEnded = Instant.now().minusSeconds(120);
+        credential.pauseUntil(pauseEnded);
+        ReflectionTestUtils.setField(challenge, "createdAt", Instant.now().minusSeconds(30));
+
+        assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "000000"))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+        verify(challengeRepository).countFailedAttemptsSince(userId, pauseEnded);
+
+        assertThat(service.verifyChallenge("raw-challenge-token", TotpGenerator.currentCode(SECRET))).isEqualTo(userId);
+    }
+
+    @Test
+    void verifyChallenge_withNoPauseEver_countsTheLastHour() {
+        stubLiveChallenge();
+        enabledCredentialForChallenge();
+        Instant before = Instant.now();
+
+        assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "000000"))
+                .isInstanceOf(ApiException.class);
+
+        org.mockito.ArgumentCaptor<Instant> from = org.mockito.ArgumentCaptor.forClass(Instant.class);
+        verify(challengeRepository).countFailedAttemptsSince(eq(userId), from.capture());
+        assertThat(from.getValue())
+                .isAfterOrEqualTo(before.minus(AdminMfaService.ACCOUNT_FAILURE_WINDOW))
+                .isBeforeOrEqualTo(Instant.now().minus(AdminMfaService.ACCOUNT_FAILURE_WINDOW));
+    }
+
+    @Test
+    void verifyChallenge_pause_sendsNoEmailToAnUnverifiedAddress_butStillPauses() {
+        stubLiveChallenge();
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        when(challengeRepository.countFailedAttemptsSince(eq(userId), any()))
+                .thenReturn((long) AdminMfaService.ACCOUNT_MAX_FAILURES);
+
+        assertThatThrownBy(() -> service.verifyChallenge("raw-challenge-token", "000000"))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_PAUSED));
+
+        assertThat(credential.getPausedUntil()).isNotNull();
+        verify(emailProvider, never()).sendTwoStepPausedEmail(any(), any(), any(), any(), any());
+    }
+
+    // --- disable shares the per-account count (FYN-17) ---
+
+    @Test
+    void disable_withAWrongCode_recordsASpentChallengeCarryingOneAttempt() {
+        when(googleReauthVerifier.verify(any(), any(), any(), any())).thenReturn(true);
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        when(challengeRepository.countFailedAttemptsSince(eq(userId), any())).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.disable(userId, "correct-password", null, null, "000000", userId))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_INVALID_CODE));
+
+        ArgumentCaptor<AdminMfaChallenge> saved = ArgumentCaptor.forClass(AdminMfaChallenge.class);
+        verify(challengeRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getUserId()).isEqualTo(userId);
+        assertThat(saved.getValue().getAttemptCount()).isEqualTo(1);
+        assertThat(saved.getValue().getUsedAt()).as("can never complete a sign-in").isNotNull();
+        assertThat(credential.getPausedUntil()).isNull();
+        verify(credentialRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    void disable_theTenthWrongCodeOnTheAccount_pauses() {
+        when(googleReauthVerifier.verify(any(), any(), any(), any())).thenReturn(true);
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        when(challengeRepository.countFailedAttemptsSince(eq(userId), any()))
+                .thenReturn((long) AdminMfaService.ACCOUNT_MAX_FAILURES);
+
+        assertThatThrownBy(() -> service.disable(userId, "correct-password", null, null, "000000", userId))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_PAUSED));
+
+        assertThat(credential.getPausedUntil()).isNotNull();
+        verify(auditService).record(eq(userId), eq("MFA_PAUSED"), eq("User"), eq(userId), any());
+        verify(credentialRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    void disable_whilePaused_refusesEvenTheRightCode_andKeepsTwoStepOn() {
+        when(googleReauthVerifier.verify(any(), any(), any(), any())).thenReturn(true);
+        AdminTotpCredential credential = enabledCredentialForChallenge();
+        credential.pauseUntil(Instant.now().plusSeconds(600));
+
+        assertThatThrownBy(() -> service.disable(userId, "correct-password", null, null,
+                TotpGenerator.currentCode(SECRET), userId))
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.AUTH_MFA_PAUSED));
+
+        verify(credentialRepository, never()).claimStep(any(), anyLong());
+        verify(credentialRepository, never()).deleteByUserId(any());
+        verify(challengeRepository, never()).saveAndFlush(any());
     }
 }
