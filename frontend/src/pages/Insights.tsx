@@ -15,6 +15,7 @@ import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { useMemoryReinforcement } from '../hooks/useMemoryReinforcement';
 import { MemoryReinforcementToast } from '../components/MemoryReinforcementToast';
 import { WithPeopleCard } from '../components/people/WithPeopleCard';
+import { UploadNewsCard } from '../components/people/UploadNewsCard';
 import { COLOR_HEX } from '../lib/categoryIcons';
 import {
   LOOK_AT_KEY, ackEntry, comingUp, isAcked, lookAtRowsFromServer, monthLine, paidRegularly, rowAck, type LookAtRow,
@@ -385,6 +386,9 @@ export default function Insights() {
               </nav>
             )}
           </FinoraCard>
+
+          {/* People Part 15: what the latest upload brought; its questions are in To look at below. */}
+          <UploadNewsCard />
 
           <LookAtCard
             status={queryStatus(lookAtQ)}

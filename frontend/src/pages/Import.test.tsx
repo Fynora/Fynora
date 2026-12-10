@@ -1963,6 +1963,26 @@ describe('Import — duplicate review gates the import', () => {
     expect(await screen.findByText(/import complete/i)).toBeInTheDocument();
   });
 
+  it('reads money with people again once the import lands, so Insights shows what it brought (People Part 15)', async () => {
+    stageRows([stagedRow('BLINKIT GROCERIES 9982', false)]);
+    vi.mocked(importApi.confirm).mockReset().mockResolvedValue({
+      imported: 1, skipped: 0, duplicatesDetected: 0, transfersIdentified: 0, newMerchantsLearned: 0,
+      accountsCreated: [], productsCreated: {}, categoriesAssigned: {}, warnings: [], account: null,
+      totalCredits: 0, totalDebits: 486, statementOpeningBalance: null, statementClosingBalance: null,
+      statementPeriodStart: null, statementPeriodEnd: null, importDurationMs: 12, source: 'PDF',
+    } as never);
+    const user = userEvent.setup();
+    const { queryClient } = renderImport();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+    await pickAndUploadPdf(user);
+    await waitFor(() => expect(confirmButton()).toBeEnabled());
+    await user.click(confirmButton());
+
+    expect(await screen.findByText(/import complete/i)).toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] });
+  });
+
   /**
    * Phase 4b regression test. Collapsing the summary step's two early `return`s into one
    * AnimatePresence tree removed the structural guarantee that the discard-confirmation dialog
