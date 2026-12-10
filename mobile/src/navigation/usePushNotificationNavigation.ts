@@ -113,8 +113,7 @@ export function usePushNotificationNavigation(
     pendingRef.current = null;
     // A literal on each branch, not `{ screen: route }` -- see PushRoute's own doc comment.
     // Not reported to navigation analytics: a notification tap enters from outside the app, so
-    // no in-app affordance carried the user here and no NavEntryPointId describes it. The baseline
-    // exists to compare navigation affordances against each other; a push arrival is not one.
+    // no in-app affordance carried the user here and no NavEntryPointId describes it.
     if (route === 'Settings') navigationRef.navigate('More', { screen: 'Settings', initial: false });
     else if (route === 'Subscription') navigationRef.navigate('More', { screen: 'Subscription', initial: false });
     else if (route === 'Import') navigationRef.navigate('Import');
