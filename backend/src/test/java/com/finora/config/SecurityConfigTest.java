@@ -3,6 +3,7 @@ package com.finora.config;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -70,5 +71,39 @@ class SecurityConfigTest {
         Environment none = new MockEnvironment();
 
         assertThat(SecurityConfig.apiDocsPubliclyReachable(none)).isTrue();
+    }
+
+    // FYN-14: which requests get HSTS. The real-connector behaviour is in StrictTransportSecurityHeaderIT.
+
+    private static MockHttpServletRequest forwarded(String proto) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        if (proto != null) {
+            request.addHeader("X-Forwarded-Proto", proto);
+        }
+        return request;
+    }
+
+    @Test
+    void hstsIsSentWhenTheConnectorItselfIsSecure() {
+        MockHttpServletRequest request = forwarded(null);
+        request.setSecure(true);
+        assertThat(SecurityConfig.arrivedOverHttps(request)).isTrue();
+    }
+
+    @Test
+    void hstsIsSentWhenTheProxySaysTheClientUsedHttps() {
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded("https"))).isTrue();
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded("HTTPS"))).isTrue();
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded(" https "))).isTrue();
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded("https,http"))).isTrue();
+    }
+
+    @Test
+    void hstsIsNotSentOverPlainHttp() {
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded(null))).isFalse();
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded(""))).isFalse();
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded("http"))).isFalse();
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded("http, https"))).isFalse();
+        assertThat(SecurityConfig.arrivedOverHttps(forwarded("httpsx"))).isFalse();
     }
 }
