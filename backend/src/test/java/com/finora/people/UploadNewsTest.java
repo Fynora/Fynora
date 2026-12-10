@@ -1,5 +1,6 @@
 package com.finora.people;
 
+import com.finora.entity.LoanEntry;
 import com.finora.entity.SplitRule;
 import com.finora.entity.Transaction;
 import com.finora.util.CounterpartyType;
@@ -32,6 +33,7 @@ class UploadNewsTest {
     private final List<Transaction> rows = new ArrayList<>();
     private final List<SplitRule> rules = new ArrayList<>();
     private final List<PeopleLedger.SplitView> splits = new ArrayList<>();
+    private final List<LoanEntry> entries = new ArrayList<>();
     private final Set<String> family = new HashSet<>();
     private final List<UUID> questions = new ArrayList<>();
     private final Map<String, String> partLabels = new HashMap<>();
@@ -65,7 +67,7 @@ class UploadNewsTest {
     }
 
     private UploadNews.UploadNewsDto build() {
-        PeopleLedger ledger = PeopleLedger.build(rows, List.of(), rules, List.of(), splits, Set.of(),
+        PeopleLedger ledger = PeopleLedger.build(rows, List.of(), rules, entries, splits, Set.of(),
                 com.finora.util.UserZone.DEFAULT, com.finora.util.PayeeJoins.NONE);
         UploadNews.Upload upload = new UploadNews.Upload("job-1", Instant.parse("2026-11-02T10:00:00Z"),
                 Set.of(THIS_UPLOAD), from, to);
@@ -121,6 +123,23 @@ class UploadNewsTest {
             assertThat(m.due()).isEqualTo(LocalDate.of(2026, 10, 4));
             assertThat(m.amount()).isEqualByComparingTo("7500");
         });
+    }
+
+    @Test
+    void moneyFromThemThatMonthFiledAnotherWayIsNotCalledMissing() {
+        rules.add(new SplitRule(USER, FLATMATE, RENT, OWNER, null));
+        rentBill(LocalDate.of(2026, 9, 1), EARLIER_UPLOAD);
+        share(LocalDate.of(2026, 9, 4), EARLIER_UPLOAD);
+        rentBill(LocalDate.of(2026, 10, 1), THIS_UPLOAD);
+        // October's money from them came, but the user answered it as paid back: no rule reads it as a share.
+        Transaction back = row(Transaction.Type.INCOME, 7500, LocalDate.of(2026, 10, 6), FLATMATE, RENT, THIS_UPLOAD);
+        LoanEntry e = new LoanEntry(USER, FLATMATE, back.getId(), LoanEntry.Direction.PAID_BACK, back.getAmount());
+        ReflectionTestUtils.setField(e, "id", UUID.randomUUID());
+        entries.add(e);
+
+        UploadNews.UploadNewsDto news = build();
+        assertThat(news == null ? List.of() : news.missing()).isEmpty();
+        assertThat(news == null ? List.of() : news.linked()).isEmpty();
     }
 
     @Test

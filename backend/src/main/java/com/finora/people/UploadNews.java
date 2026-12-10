@@ -88,7 +88,7 @@ public final class UploadNews {
     }
 
     /** Each month the statement covers on the rule's usual day, from the month its shares began, with no
-     *  share from that person that month. */
+     *  money in from that person that month. */
     private static List<MissingLine> missingShares(Input in, Map<UUID, Transaction> byId) {
         Upload up = in.upload();
         List<MissingLine> out = new ArrayList<>();
@@ -118,7 +118,11 @@ public final class UploadNews {
                 LocalDate due = m.atDay(Math.min(usual.getTxnDate().getDayOfMonth(), m.lengthOfMonth()));
                 if (due.isBefore(up.from()) || due.isAfter(up.to())) continue;
                 YearMonth month = m;
-                boolean came = shareCredits.stream().anyMatch(c -> YearMonth.from(c.getTxnDate()).equals(month));
+                // Any money in from them that month, however it was filed: the card never says someone's
+                // share has not come when their money did.
+                boolean came = in.rows().stream().anyMatch(t -> PeopleLedger.isCredit(t)
+                        && t.getCounterpartyKey() != null && YearMonth.from(t.getTxnDate()).equals(month)
+                        && in.ledger().joins().same(r.getSenderKey(), t.getCounterpartyKey()));
                 if (!came) out.add(new MissingLine("SHARE", r.getSenderKey(), label, forLabel, due, amountByCredit.get(usual.getId())));
             }
         }
