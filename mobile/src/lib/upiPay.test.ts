@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { parseAmount, paiseLabel, qrModules, reminderText, showsGalleryNotice, upiPayUrl } from './upiPay';
+import { fullAskPaise, parseAmount, paiseLabel, qrModules, reminderText, showsGalleryNotice, upiPayUrl } from './upiPay';
 
 // The same cases, word for word, are in frontend/src/lib/upiPay.test.ts: both apps must build the
 // same request from the same answer.
@@ -47,6 +47,19 @@ describe('parseAmount', () => {
   });
   it('refuses more than is owed', () => {
     expect(parseAmount('1300', 125000)).toEqual({ error: 'That is more than ₹1,250.00 owed.' });
+  });
+  it('allows ₹1,00,000, the most one UPI payment can be, and refuses a paisa more', () => {
+    expect(parseAmount('100000', 25000000)).toEqual({ paise: 10000000 });
+    expect(parseAmount('100000.01', 25000000)).toEqual({ error: 'One UPI payment can be at most ₹1,00,000.00. Ask for the rest once this is paid.' });
+  });
+});
+
+describe('fullAskPaise', () => {
+  it('asks for all that is owed up to ₹1,00,000, and ₹1,00,000 above it', () => {
+    expect(fullAskPaise(125000)).toBe(125000);
+    expect(fullAskPaise(10000000)).toBe(10000000);
+    expect(fullAskPaise(10000001)).toBe(10000000);
+    expect(fullAskPaise(12345678)).toBe(10000000);
   });
 });
 

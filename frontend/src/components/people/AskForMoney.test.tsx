@@ -50,6 +50,7 @@ async function openSheet(owed?: number) {
   return screen.findByRole('dialog', { name: 'Ask Friend K' });
 }
 
+const LIMIT_NOTE = 'One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.';
 const NOTICE = 'Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.';
 
 let share: ReturnType<typeof vi.fn>;
@@ -85,6 +86,32 @@ describe('useAskForMoney', () => {
     expect(within(dialog).getByRole('radio', { name: 'Other amount' })).not.toBeChecked();
     expect(within(dialog).getByRole('radio', { name: 'Let them choose' })).not.toBeChecked();
     expect(screen.getByTestId('card')).toHaveAttribute('data-url', FULL);
+  });
+
+  it('asks for ₹1,00,000 now when more is owed, as one UPI payment can be no more, and says so', async () => {
+    const dialog = await openSheet(150000);
+    expect(within(dialog).getByText('Owes you ₹1,50,000.00')).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: '₹1,00,000.00 now' })).toBeChecked();
+    expect(within(dialog).queryByRole('radio', { name: /^Full/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId('card')).toHaveAttribute('data-amount', '10000000');
+    expect(within(dialog).getByText(LIMIT_NOTE)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Let them choose' }));
+    expect(within(dialog).getByText(LIMIT_NOTE)).toBeInTheDocument();
+  });
+
+  it('asks for all of exactly ₹1,00,000, with no note', async () => {
+    const dialog = await openSheet(100000);
+    expect(within(dialog).getByRole('radio', { name: 'Full ₹1,00,000.00' })).toBeChecked();
+    expect(screen.getByTestId('card')).toHaveAttribute('data-amount', '10000000');
+    expect(within(dialog).queryByText(LIMIT_NOTE)).not.toBeInTheDocument();
+  });
+
+  it('refuses another amount above ₹1,00,000 even when more is owed', async () => {
+    const dialog = await openSheet(150000);
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Other amount' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Amount in rupees' }), '120000');
+    expect(await within(dialog).findByText('One UPI payment can be at most ₹1,00,000.00. Ask for the rest once this is paid.')).toBeInTheDocument();
+    expect(screen.queryByTestId('card')).not.toBeInTheDocument();
   });
 
   it('shares the card as a PNG file where the browser can share files', async () => {

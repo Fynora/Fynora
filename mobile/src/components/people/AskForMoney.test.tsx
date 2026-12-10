@@ -23,6 +23,7 @@ const share = shareCard as jest.Mock;
 const copy = Clipboard.setStringAsync as jest.Mock;
 const ID = 'user.sample@okbank';
 const FULL = 'upi://pay?pa=user.sample%40okbank&pn=Sample%20User&am=1250.00&cu=INR';
+const LIMIT_NOTE = 'One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.';
 const NOTICE = 'Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.';
 
 function Host({ owed }: { owed: number }) {
@@ -68,6 +69,32 @@ describe('useAskForMoney', () => {
     expect(screen.getByRole('radio', { name: 'Let them choose' })).not.toBeChecked();
     expect(screen.getByLabelText('Payment QR: ₹1,250.00 to Sample User, user.sample@okbank')).toBeOnTheScreen();
     expect(screen.queryByText(NOTICE)).not.toBeOnTheScreen();
+  });
+
+  it('asks for ₹1,00,000 now when more is owed, as one UPI payment can be no more, and says so', async () => {
+    await openSheet(150000);
+    expect(screen.getByText('Owes you ₹1,50,000.00')).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: '₹1,00,000.00 now' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: /^Full/ })).not.toBeOnTheScreen();
+    expect(screen.getByLabelText('Payment QR: ₹1,00,000.00 to Sample User, user.sample@okbank')).toBeOnTheScreen();
+    expect(screen.getByText(LIMIT_NOTE)).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('radio', { name: 'Let them choose' }));
+    expect(screen.getByText(LIMIT_NOTE)).toBeOnTheScreen();
+  });
+
+  it('asks for all of exactly ₹1,00,000, with no note', async () => {
+    await openSheet(100000);
+    expect(screen.getByRole('radio', { name: 'Full ₹1,00,000.00' })).toBeChecked();
+    expect(screen.getByLabelText('Payment QR: ₹1,00,000.00 to Sample User, user.sample@okbank')).toBeOnTheScreen();
+    expect(screen.queryByText(LIMIT_NOTE)).not.toBeOnTheScreen();
+  });
+
+  it('refuses another amount above ₹1,00,000 even when more is owed', async () => {
+    await openSheet(150000);
+    fireEvent.press(screen.getByRole('radio', { name: 'Other amount' }));
+    fireEvent.changeText(screen.getByLabelText('Amount in rupees'), '120000');
+    expect(screen.getByText('One UPI payment can be at most ₹1,00,000.00. Ask for the rest once this is paid.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^Payment QR/)).not.toBeOnTheScreen();
   });
 
   it('shares the card', async () => {

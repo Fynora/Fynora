@@ -12,7 +12,7 @@ import { toUserMessage } from '../lib/apiError';
 import { withBypass } from '../lib/changeSync';
 import { fmtCurrency } from '../lib/format';
 import { dayMonth, summaryText } from '../lib/personSummary';
-import { upiPayUrl } from '../lib/upiPay';
+import { upiPayUrl, UPI_PAYMENT_LIMIT_PAISE } from '../lib/upiPay';
 import { PayeeJoinPicker } from '../components/people/PayeeJoinPicker';
 import { useAuth } from '../context/AuthContext';
 import { AppModal } from '../components/AppModal';
@@ -242,7 +242,12 @@ function PersonPage({ personKey }: { personKey: string }) {
         const saved = await queryClient.fetchQuery({
           queryKey: ['people', 'preferences'], queryFn: () => peopleApi.preferences(), staleTime: 60_000,
         }).catch(() => null);
-        if (saved?.ownUpiId) payUrl = upiPayUrl({ upiId: saved.ownUpiId, payeeName: fullName, amountPaise: Math.round(p.owedToUser * 100) });
+        if (saved?.ownUpiId) {
+          // Above what one UPI payment can be, the link carries no amount: the friend types what
+          // they pay now, rather than a request no UPI app can pay.
+          const owedPaise = Math.round(p.owedToUser * 100);
+          payUrl = upiPayUrl({ upiId: saved.ownUpiId, payeeName: fullName, amountPaise: owedPaise > UPI_PAYMENT_LIMIT_PAISE ? null : owedPaise });
+        }
       }
       setPreview(summaryText(p, payUrl));
     } finally {
