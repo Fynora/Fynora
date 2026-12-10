@@ -52,7 +52,6 @@ public class AccountAggregatorWebhookController {
 
     @PostMapping
     public ResponseEntity<Void> receive(@RequestHeader("X-Setu-Signature") String signature,
-                                         @RequestHeader(value = "X-Setu-Event-Id", required = false) String eventId,
                                          @RequestBody String rawBody) {
         if (!properties.isConfigured()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
@@ -67,13 +66,17 @@ public class AccountAggregatorWebhookController {
         String consentHandleId = json.optString("consentHandleId", null);
         Map<String, Object> fullBody = json.toMap();
 
-        // No provider event id means no idempotency key, and the signature carries no timestamp,
-        // so a captured delivery could be replayed indefinitely. Derive the key from the body
-        // instead: identical signed bytes claim the identical row. Prefixed and truncated to fit
-        // the 50-character webhook_events.event_id column (V154).
-        if (eventId == null) {
-            eventId = "setu:" + HexFormat.of().formatHex(sha256(rawBody)).substring(0, 40);
-        }
+        // The replay key comes only from what the signature covers: the raw body. The HMAC above
+        // is computed over the body alone, so any header (an "X-Setu-Event-Id" included) can be
+        // changed by whoever replays a captured delivery without breaking the signature. Keying on
+        // such a header let one signed body be processed again under each new header value
+        // (security audit finding FYN-22). Setu's Account Aggregator documentation describes no
+        // signed event-id header, so the header is not read at all. Identical signed bytes claim
+        // the identical row; a body that differs in any byte gets its own row (Setu's documented
+        // notification payloads carry a timestamp, so two real events should not share bytes,
+        // though that is not yet checked against real Setu deliveries). Prefixed and truncated to fit the 50-character
+        // webhook_events.event_id column (V154).
+        String eventId = bodyEventId(rawBody);
 
         if (!webhookEventService.claim(eventId, "SETU", eventType, fullBody)) {
             log.info("Duplicate Setu webhook event {} ({}), ignoring.",
@@ -93,6 +96,19 @@ public class AccountAggregatorWebhookController {
         return ResponseEntity.ok().build();
     }
 
+    /** Replay key for a verified body: "setu:" plus the first 40 hex characters of its SHA-256. */
+    static String bodyEventId(String rawBody) {
+        return "setu:" + HexFormat.of().formatHex(sha256(rawBody)).substring(0, 40);
+    }
+
+    private static byte[] sha256(String body) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is mandatory in every JVM", e);
+        }
+    }
+
     /**
      * Bug fix (found during post-implementation review): this used to compare hex strings with
      * plain {@code String.equalsIgnoreCase}, which short-circuits on the first differing
@@ -104,14 +120,6 @@ public class AccountAggregatorWebhookController {
      * characters) is treated as "does not match" rather than allowed to throw a 500 that would
      * otherwise leak information about why verification failed.
      */
-    private static byte[] sha256(String body) {
-        try {
-            return java.security.MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is mandatory in every JVM", e);
-        }
-    }
-
     private boolean verifySignature(String rawBody, String signature) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

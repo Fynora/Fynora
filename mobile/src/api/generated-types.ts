@@ -18532,7 +18532,6 @@ export interface operations {
             query?: never;
             header: {
                 "X-Setu-Signature": string;
-                "X-Setu-Event-Id"?: string;
             };
             path?: never;
             cookie?: never;

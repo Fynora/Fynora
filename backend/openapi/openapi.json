@@ -2030,14 +2030,6 @@
                         "schema": {
                             "type": "string"
                         }
-                    },
-                    {
-                        "name": "X-Setu-Event-Id",
-                        "in": "header",
-                        "required": false,
-                        "schema": {
-                            "type": "string"
-                        }
                     }
                 ],
                 "requestBody": {
