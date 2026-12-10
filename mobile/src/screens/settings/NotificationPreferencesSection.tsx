@@ -27,6 +27,12 @@ const PREF_COPY: Partial<Record<PrefKey, { label: string; description: string; n
     label: 'Statement reminders',
     description: 'A push at the start of the month when a new statement has probably arrived.',
   },
+  // People Part 17 (Sid, 2026-12-10): its own switch, on for everyone, so someone tired of these keeps
+  // statement news and statement reminders. Lock-screen wording never names anyone or shows an amount.
+  'PEOPLE:PUSH': {
+    label: 'Money with people',
+    description: 'Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.',
+  },
   // V305: off until the user turns it on. Promotional campaigns reach only people who did.
   // V306: noticeVersion is stored with every change as the record of the wording the user agreed
   // to, and notification_notice_versions holds each version's exact words. Change the label or

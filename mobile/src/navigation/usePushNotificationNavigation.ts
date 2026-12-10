@@ -54,7 +54,7 @@ export interface PushNotificationNavigationDeps {
  *  inside NavigatorScreenParams' discriminated union instead of a widened, unnavigable one.
  *  'Import' is the Import tab itself, whose unfinished-imports list is where a statement waiting to
  *  be confirmed is reopened. */
-type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription';
+type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription' | 'Insights';
 
 const TYPE_ROUTE: Record<string, PushRoute> = {
   PASSWORD_CHANGED: 'Settings',
@@ -84,6 +84,8 @@ const TYPE_ROUTE: Record<string, PushRoute> = {
   // "You have Fynora Plus": an admin's gift. The Subscription screen says it is free and until when.
   // A build from before this opens the app without routing; the gift works either way.
   PLUS_GIFT_GRANTED: 'Subscription',
+  // People Part 17: the after-upload push; Insights shows the "What came in" card.
+  PEOPLE_UPLOAD_NEWS: 'Insights',
 };
 
 function routeFor(message: RemoteMessage): PushRoute | null {
@@ -116,6 +118,7 @@ export function usePushNotificationNavigation(
     if (route === 'Settings') navigationRef.navigate('More', { screen: 'Settings', initial: false });
     else if (route === 'Subscription') navigationRef.navigate('More', { screen: 'Subscription', initial: false });
     else if (route === 'Import') navigationRef.navigate('Import');
+    else if (route === 'Insights') navigationRef.navigate('Insights');
     else navigationRef.navigate('More', { screen: 'Statements', initial: false });
   }, [navigationRef]);
 

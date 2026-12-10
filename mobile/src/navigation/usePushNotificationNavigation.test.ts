@@ -81,6 +81,19 @@ describe('usePushNotificationNavigation', () => {
     expect(navigationRef.navigate).not.toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
+  // People Part 17: the after-upload push opens Insights, where the "What came in" card is.
+  it('navigates to the Insights tab for PEOPLE_UPLOAD_NEWS', async () => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(readyMessage('PEOPLE_UPLOAD_NEWS'));
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('Insights');
+    expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
+  });
+
   it('navigates to Statements for IMPORT_STATEMENT_HELD', async () => {
     const navigationRef = fakeNavigationRef();
     const messaging = fakeMessaging();
