@@ -52,6 +52,32 @@ describe('PaymentCard', () => {
     expect(texts).toContain('3 Sep 2026');
   });
 
+  it('loads every face it draws with before drawing, as fonts.ready does not load unused ones', async () => {
+    const pending: (() => void)[] = [];
+    const load = vi.fn((_face: string) => new Promise<FontFace[]>((r) => { pending.push(() => r([])); }));
+    const release = () => pending.forEach((r) => r());
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { load, ready: Promise.resolve() } });
+    const onBlob = vi.fn();
+    render(<PaymentCard card={CARD} onBlob={onBlob} />);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(load.mock.calls.map((c) => c[0]).sort()).toEqual(['500 16px Inter', '600 16px Inter', '700 16px Manrope']);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(texts).toEqual([]);
+    release();
+    await waitFor(() => expect(onBlob).toHaveBeenCalled());
+    // @ts-expect-error -- removing the test's own stand-in
+    delete document.fonts;
+  });
+
+  it('still draws if a face cannot be loaded', async () => {
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { load: vi.fn().mockRejectedValue(new Error('offline')), ready: Promise.resolve() } });
+    const onBlob = vi.fn();
+    render(<PaymentCard card={CARD} onBlob={onBlob} />);
+    await waitFor(() => expect(onBlob).toHaveBeenCalledWith(expect.any(Blob)));
+    // @ts-expect-error -- removing the test's own stand-in
+    delete document.fonts;
+  });
+
   it('is described for a screen reader', () => {
     const { getByRole } = render(<PaymentCard card={CARD} onBlob={() => {}} />);
     expect(getByRole('img', { name: 'Payment QR: ₹1,250.00 to Meera Test, meera.test@okbank' })).toBeInTheDocument();

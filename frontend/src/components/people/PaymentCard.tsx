@@ -24,6 +24,8 @@ const PAPER = '#F4F1EC';
 const MUTED = '#5C5F66';
 const DISPLAY = "'Manrope', 'Inter', system-ui, sans-serif";
 const TEXT = "'Inter', system-ui, sans-serif";
+// Every face draw() uses; PaymentCard loads them before drawing.
+const FACES = ['700 16px Manrope', '600 16px Inter', '500 16px Inter'];
 
 function cardDate(d: Date): string {
   return withSep(d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
@@ -105,8 +107,11 @@ export function PaymentCard({ card, onBlob }: { card: CardContent; onBlob: (b: B
   useEffect(() => {
     let live = true;
     void (async () => {
-      // The card's fonts must be loaded first, or the canvas draws its text in a fallback face.
-      await document.fonts?.ready;
+      // Each face the card draws with is loaded first, or the canvas draws its text in a fallback.
+      // fonts.ready is not enough: it only waits for faces the page has already asked for, and on a
+      // fresh load Manrope 700 and Inter 500/600 were all still unloaded when it resolved (Chrome,
+      // 2026-12-10). A face that cannot load is drawn in the fallback rather than not at all.
+      await Promise.all(FACES.map((f) => document.fonts?.load(f).catch(() => [])));
       const canvas = ref.current;
       const ctx = canvas?.getContext('2d');
       if (!live || !canvas || !ctx) return;
