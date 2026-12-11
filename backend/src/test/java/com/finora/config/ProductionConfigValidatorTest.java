@@ -821,6 +821,23 @@ class ProductionConfigValidatorTest {
                 .hasMessageContaining("FINORA_ENCRYPTION_KEY");
     }
 
+    /** FYN-06 on production's real shape: v2 active and wrapped, its clear variable deleted, v1 retired. */
+    @Test
+    void run_inProdProfile_afterTheRotation_withV2HeldInTheKeyService_doesNotComplain() {
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        when(environment.getProperty("app.statement-storage.provider")).thenReturn("r2");
+        CryptoProperties kms = cryptoWith("Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=");
+        kms.setActiveKeyId("v2");
+        kms.setRetiredKeyIds(java.util.List.of("v1"));
+        kms.getKms().setEnabled(true);
+        kms.getKms().setWrappedKeys(new java.util.LinkedHashMap<>(java.util.Map.of("v1", "", "v2", "d3JhcHBlZA==")));
+
+        var validator = new ProductionConfigValidator(environment, realJwt(), realEmail(),
+                configuredFirebase(), mock(SmsProvider.class), kms);
+
+        assertThat(catchNoThrow(validator)).isTrue();
+    }
+
     @Test
     void run_inProdProfile_withEveryKeyReal_duringARotation_doesNotComplain() {
         // The negative: a correct rotation, with two real keys, must not be blocked -- otherwise the

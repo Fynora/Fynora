@@ -86,8 +86,23 @@ public class EnvironmentKeyProvider implements KeyProvider {
 
         Map<String, String> wrapped = properties.usableWrappedKeys();
         if (properties.getKms() != null && properties.getKms().isEnabled() && wrapped.isEmpty()) {
+            // Name the variable for the ACTIVE id: after a rotation that is not v1 (production has run
+            // on v2 since 2026-12-09), and a wrapped v1 under a retired id is skipped on purpose.
+            String active = activeKeyId.trim().toUpperCase(java.util.Locale.ROOT);
+            String variable = "V1".equals(active) ? "FINORA_ENCRYPTION_KEY_WRAPPED"
+                    : "FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_" + active;
+            String retiredNote = properties.getKms().getWrappedKeys() == null ? ""
+                    : properties.getKms().getWrappedKeys().entrySet().stream()
+                            .filter(e -> e.getValue() != null && !e.getValue().isBlank())
+                            .map(Map.Entry::getKey)
+                            .sorted()
+                            .reduce((x, y) -> x + ", " + y)
+                            .map(ids -> " A wrapped value is set for [" + ids + "], but that id is retired "
+                                    + "(FINORA_ENCRYPTION_RETIRED_KEY_IDS), so it is not used.")
+                            .orElse("");
             throw new IllegalStateException("The key service is switched on (FINORA_KMS_ENABLED) but no wrapped key "
-                    + "is configured. Set FINORA_ENCRYPTION_KEY_WRAPPED, or switch the key service off.");
+                    + "is configured for a key in use. The active key is '" + activeKeyId + "': set " + variable
+                    + ", or switch the key service off." + retiredNote);
         }
         Map<String, String> clearCrossCheck = properties.usableKeys();
         wrapped.forEach((id, base64) -> {
@@ -155,8 +170,10 @@ public class EnvironmentKeyProvider implements KeyProvider {
                     + "key service returned a DIFFERENT key. Data stored under '" + keyId + "' would be unreadable. "
                     + "Re-wrap the key that is in use; see docs/security/encryption-key-management.md.");
         }
+        String upper = keyId.trim().toUpperCase(java.util.Locale.ROOT);
+        String clearVariable = "V1".equals(upper) ? "FINORA_ENCRYPTION_KEY" : "FINORA_SECURITY_ENCRYPTION_KEYS_" + upper;
         log.warn("Encryption key '{}' matches its wrapped copy in the key service. Delete the clear variable "
-                + "(FINORA_ENCRYPTION_KEY for v1) and redeploy.", keyId);
+                + "({}) and redeploy.", keyId, clearVariable);
     }
 
     @Override

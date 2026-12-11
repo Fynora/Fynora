@@ -1255,9 +1255,11 @@ finora:
         # every developer -- it protects nothing and is not meant to.
         v1: ${FINORA_ENCRYPTION_KEY:Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=}
       # FYN-06: hold the key in Google Cloud KMS instead of in clear. Off by default; see
-      # docs/security/encryption-key-management.md, "Holding the key in Cloud KMS". When on, v1 is
-      # read from FINORA_ENCRYPTION_KEY_WRAPPED (base64 of what `gcloud kms encrypt` wrote) and
-      # unwrapped once at startup; FINORA_ENCRYPTION_KEY can then be deleted.
+      # docs/security/encryption-key-management.md section 8. When on, each id listed here is read as
+      # base64 of what `gcloud kms encrypt` wrote and unwrapped once at startup, and its clear
+      # variable can then be deleted. v1 has a named variable below; any other id is set as
+      # FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_<ID> (production's active key is v2 since the
+      # 2026-12-09 rotation, so it uses FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_V2).
       kms:
         enabled: ${FINORA_KMS_ENABLED:false}
         key-name: ${FINORA_KMS_KEY_NAME:}

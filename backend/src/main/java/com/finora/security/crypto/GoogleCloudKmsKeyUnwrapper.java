@@ -55,16 +55,23 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
 
     static final int MAX_ATTEMPTS = 3;
 
+    /** No retry starts after this long. backend/railway.json gives a deploy 100 s to answer /health and
+     *  the rest of startup needs some of that, so retrying stops early. An attempt already under way is
+     *  not cut short: its KMS call is bounded by the connect and request timeouts. */
+    static final Duration DEFAULT_TOTAL_BUDGET = Duration.ofSeconds(45);
+
     private final String decryptUrl;
     private final Supplier<String> accessToken;
     private final HttpClient http;
     private final Duration requestTimeout;
     private final Duration retryDelay;
+    private final Duration totalBudget;
     private final ObjectMapper json = new ObjectMapper();
 
     /** Production wiring: credentials from the base64 service-account JSON in configuration. */
     public static GoogleCloudKmsKeyUnwrapper fromProperties(CryptoProperties.Kms kms) {
         String keyName = requireKeyName(kms.getKeyName());
+        requireSafeEndpoint(kms.getEndpoint());
         GoogleCredentials credentials = loadCredentials(kms.getCredentialsBase64());
         return new GoogleCloudKmsKeyUnwrapper(kms.getEndpoint(), keyName, () -> tokenFrom(credentials),
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(),
@@ -73,6 +80,11 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
 
     GoogleCloudKmsKeyUnwrapper(String endpoint, String keyName, Supplier<String> accessToken, HttpClient http,
                                Duration requestTimeout, Duration retryDelay) {
+        this(endpoint, keyName, accessToken, http, requestTimeout, retryDelay, DEFAULT_TOTAL_BUDGET);
+    }
+
+    GoogleCloudKmsKeyUnwrapper(String endpoint, String keyName, Supplier<String> accessToken, HttpClient http,
+                               Duration requestTimeout, Duration retryDelay, Duration totalBudget) {
         String base = endpoint == null || endpoint.isBlank() ? "https://cloudkms.googleapis.com" : endpoint.trim();
         if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         this.decryptUrl = base + "/v1/" + requireKeyName(keyName) + ":decrypt";
@@ -80,6 +92,24 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
         this.http = http;
         this.requestTimeout = requestTimeout;
         this.retryDelay = retryDelay;
+        this.totalBudget = totalBudget;
+    }
+
+    /** The access token travels in the request: never over plain HTTP, except to this machine (tests). */
+    static void requireSafeEndpoint(String endpoint) {
+        if (endpoint == null || endpoint.isBlank()) return; // the default, https://cloudkms.googleapis.com
+        URI uri;
+        try {
+            uri = URI.create(endpoint.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("finora.security.encryption.kms.endpoint is not a valid URL.", null);
+        }
+        String host = uri.getHost() == null ? "" : uri.getHost();
+        boolean loopback = host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]");
+        if (!"https".equalsIgnoreCase(uri.getScheme()) && !("http".equalsIgnoreCase(uri.getScheme()) && loopback)) {
+            throw new IllegalStateException("finora.security.encryption.kms.endpoint must be an https URL; leave it "
+                    + "unset for Google's own endpoint.");
+        }
     }
 
     static String requireKeyName(String keyName) {
@@ -122,7 +152,7 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
     private static String tokenFrom(GoogleCredentials credentials) {
         try {
             return credentials.refreshAccessToken().getTokenValue();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             throw new IllegalStateException("Could not get an access token for Cloud KMS with the configured "
                     + "service account (" + e.getClass().getSimpleName() + ").", null);
         }
@@ -152,7 +182,8 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
             } catch (IllegalStateException e) {
                 // Getting a token is itself a network call to Google; treated like one.
                 failure = e.getMessage();
-                if (attempt < MAX_ATTEMPTS) pause(attempt);
+                if (!mayRetry(attempt, started)) break;
+                pause(attempt);
                 continue;
             }
             try {
@@ -165,7 +196,8 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
                 response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             } catch (IOException e) {
                 failure = e.getClass().getSimpleName();
-                if (attempt < MAX_ATTEMPTS) pause(attempt);
+                if (!mayRetry(attempt, started)) break;
+                pause(attempt);
                 continue;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -183,7 +215,8 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
             // 429 and 5xx are Google's to recover from; anything else (bad key name, no permission,
             // ciphertext from another key) will not change on a retry.
             if (status != 429 && status < 500) break;
-            if (attempt < MAX_ATTEMPTS) pause(attempt);
+            if (!mayRetry(attempt, started)) break;
+            pause(attempt);
         }
         throw new IllegalStateException("Cloud KMS could not unwrap key '" + keyId + "': " + failure + ". Check "
                 + "FINORA_KMS_KEY_NAME, that the service account may decrypt with that key, and that the wrapped "
@@ -234,6 +267,13 @@ public class GoogleCloudKmsKeyUnwrapper implements KeyUnwrapper {
         } catch (IOException | RuntimeException e) {
             return "";
         }
+    }
+
+    /** Another attempt only if one is left and its wait still fits in the total budget. */
+    private boolean mayRetry(int attempt, long startedNanos) {
+        if (attempt >= MAX_ATTEMPTS) return false;
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - startedNanos);
+        return elapsed.plus(retryDelay.multipliedBy(attempt)).compareTo(totalBudget) < 0;
     }
 
     private void pause(int attempt) {

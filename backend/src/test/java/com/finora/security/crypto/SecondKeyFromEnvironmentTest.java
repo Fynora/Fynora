@@ -189,6 +189,20 @@ class SecondKeyFromEnvironmentTest {
         assertThat(misspelt.usableWrappedKeys()).containsOnlyKeys("v1");
     }
 
+    /** FYN-06 with production's variables after the 2026-12-09 rotation and runbook section 8 done. */
+    @Test
+    void realYml_keyService_productionAfterTheRotation() throws Exception {
+        CryptoProperties properties = bindRealYml(Map.of(
+                "FINORA_ENCRYPTION_ACTIVE_KEY_ID", "v2",
+                "FINORA_ENCRYPTION_RETIRED_KEY_IDS", "v1",
+                "FINORA_KMS_ENABLED", "true",
+                "FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_V2", "c2Vjb25k"));
+
+        assertThat(properties.getActiveKeyId()).isEqualTo("v2");
+        assertThat(properties.usableWrappedKeys()).containsOnly(Map.entry("v2", "c2Vjb25k"));
+        assertThat(properties.clearKeys()).isEmpty();
+    }
+
     private static CryptoProperties bindRealYml(Map<String, Object> railwayVariables) throws Exception {
         MutablePropertySources sources = new MutablePropertySources();
         sources.addLast(new SystemEnvironmentPropertySource("systemEnvironment", railwayVariables));

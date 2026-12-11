@@ -140,7 +140,52 @@ class KeyServiceKeyProviderTest {
         p.setRetiredKeyIds(List.of("v1"));
         // v2 is clear, v1 retired: nothing is wrapped and in use, which is a configuration error.
         assertThatThrownBy(() -> new EnvironmentKeyProvider(p, fake))
-                .hasMessageContaining("no wrapped key");
+                .hasMessageContaining("no wrapped key")
+                .hasMessageContaining("FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_V2")
+                .hasMessageContaining("[v1]")
+                .hasMessageContaining("retired");
+        assertThat(unwrapped).isEmpty();
+    }
+
+    /** Production since the 2026-12-09 rotation: v2 active, v1 retired and its variable deleted.
+     *  Runbook section 8 wraps v2; after deploy 2 its clear variable is gone too. */
+    @Test
+    void productionAfterTheRotation_v2WrappedAndItsClearCopyDeleted_v1Retired() {
+        // v1 falls back to the yml placeholder (FINORA_ENCRYPTION_KEY deleted) and is retired.
+        CryptoProperties p = props("v2", Map.of("v1", CryptoProperties.LOCAL_DEV_PLACEHOLDER), true,
+                Map.of("v1", "", "v2", WRAPPED_V1));
+        p.setRetiredKeyIds(List.of("v1"));
+
+        var provider = new EnvironmentKeyProvider(p, fake);
+
+        assertThat(provider.activeKey().getEncoded()).isEqualTo(KEY);
+        assertThat(unwrapped).containsExactly("v2");
+        assertThatThrownBy(() -> provider.keyById("v1")).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void productionAfterTheRotation_deploy1_theClearV2IsCrossChecked() {
+        CryptoProperties wrong = props("v2", Map.of("v1", CryptoProperties.LOCAL_DEV_PLACEHOLDER, "v2", b64(OTHER_KEY)),
+                true, Map.of("v2", WRAPPED_V1));
+        wrong.setRetiredKeyIds(List.of("v1"));
+        assertThatThrownBy(() -> new EnvironmentKeyProvider(wrong, fake)).hasMessageContaining("DIFFERENT key");
+
+        CryptoProperties right = props("v2", Map.of("v1", CryptoProperties.LOCAL_DEV_PLACEHOLDER, "v2", b64(KEY)),
+                true, Map.of("v2", WRAPPED_V1));
+        right.setRetiredKeyIds(List.of("v1"));
+        assertThat(new EnvironmentKeyProvider(right, fake).activeKey().getEncoded()).isEqualTo(KEY);
+    }
+
+    /** The mistake the first runbook draft invited: wrapping today's key into v1's slot. */
+    @Test
+    void productionAfterTheRotation_wrappingIntoTheRetiredV1Slot_namesTheRightVariable() {
+        CryptoProperties p = props("v2", Map.of("v1", CryptoProperties.LOCAL_DEV_PLACEHOLDER), true,
+                Map.of("v1", WRAPPED_V1));
+        p.setRetiredKeyIds(List.of("v1"));
+
+        assertThatThrownBy(() -> new EnvironmentKeyProvider(p, fake))
+                .hasMessageContaining("active key is 'v2'")
+                .hasMessageContaining("FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_V2");
         assertThat(unwrapped).isEmpty();
     }
 

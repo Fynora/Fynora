@@ -25,7 +25,7 @@ Answer each question with evidence: a query result, a log line or a provider sta
 
 - Which data? Use the retention register (`docs/security/privacy/retention-register.md`) to list what the affected system holds.
 - Whose? A count of affected accounts, and whether real customers are among them (prod has had real customers since 2026-10-11).
-- Was it encrypted? Statement files and saved passwords are encrypted by Fynora (`FINORA_ENCRYPTION_KEY`); everything else depends on the provider. If the key itself may be exposed, encryption does not count.
+- Was it encrypted? Statement files and saved passwords are encrypted by Fynora (`FINORA_ENCRYPTION_KEY`); everything else depends on the provider. If the key itself may be exposed, encryption does not count. If the key is held in Cloud KMS (`encryption-key-management.md` §8), a leak of Railway's variables includes the credential that unwraps it, so it counts as exposed until that credential is deleted in Google Cloud.
 - Was it read, or only reachable? Say which one the evidence shows, or that it is not established.
 - Is it still happening?
 

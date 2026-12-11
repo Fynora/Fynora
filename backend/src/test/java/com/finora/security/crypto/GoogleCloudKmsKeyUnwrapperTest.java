@@ -170,6 +170,29 @@ class GoogleCloudKmsKeyUnwrapperTest {
     }
 
     @Test
+    void noRetryStartsOnceTheTotalBudgetIsSpent() {
+        replies.add(new Reply(503, "{}"));
+        replies.add(new Reply(200, ok(KEY, GoogleCloudKmsKeyUnwrapper.crc32c(KEY))));
+        var withNoBudget = new GoogleCloudKmsKeyUnwrapper("http://127.0.0.1:" + server.getAddress().getPort(),
+                KEY_NAME, () -> TOKEN, HttpClient.newHttpClient(), Duration.ofSeconds(5), Duration.ofMillis(1),
+                Duration.ZERO);
+
+        assertThatThrownBy(() -> withNoBudget.unwrap("v1", WRAPPED)).hasMessageContaining("HTTP 503");
+        assertThat(seen).hasSize(1);
+    }
+
+    @Test
+    void theAccessTokenIsNeverSentOverPlainHttpExceptToThisMachine() {
+        assertThatThrownBy(() -> GoogleCloudKmsKeyUnwrapper.requireSafeEndpoint("http://cloudkms.googleapis.com"))
+                .hasMessageContaining("https");
+        assertThatThrownBy(() -> GoogleCloudKmsKeyUnwrapper.requireSafeEndpoint("ftp://example.test"))
+                .hasMessageContaining("https");
+        GoogleCloudKmsKeyUnwrapper.requireSafeEndpoint("https://cloudkms.googleapis.com");
+        GoogleCloudKmsKeyUnwrapper.requireSafeEndpoint("http://127.0.0.1:8080");
+        GoogleCloudKmsKeyUnwrapper.requireSafeEndpoint(null);
+    }
+
+    @Test
     void anUnreachableKeyServiceStopsStartupAfterTheRetries() {
         server.stop(0);
 
