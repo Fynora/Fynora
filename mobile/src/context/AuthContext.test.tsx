@@ -1018,9 +1018,35 @@ describe('AuthContext foreground push wiring', () => {
       } as never);
     });
 
-    expect(mockedShowSystemNotification).toHaveBeenCalledWith('Welcome to Fynora', 'Welcome to Fynora body.', 'm-1');
+    expect(mockedShowSystemNotification).toHaveBeenCalledWith('Welcome to Fynora', 'Welcome to Fynora body.', 'm-1',
+      { type: 'CUSTOM_PUSH' });
     expect(alertSpy).not.toHaveBeenCalled();
     expect(getCurrentAppBanner()).toBeUndefined();
+  });
+
+  // People Part 17: the after-upload push is news, not something to act on this second, so an open
+  // app treats it like a campaign message: a system notification, never a blocking pop-up.
+  it('posts the after-upload people push as a system notification, with no pop-up', async () => {
+    mockedShowSystemNotification.mockResolvedValue(true);
+    mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);
+    const view = renderAuth();
+    await settle(view);
+    await act(async () => {
+      await auth.login('someone@example.com', 'pw');
+    });
+
+    await act(async () => {
+      latestHandler()({
+        messageId: 'm-p17',
+        notification: { title: 'Money with people', body: 'Your latest statement has news about money with people. Tap to see it.' },
+        data: { type: 'PEOPLE_UPLOAD_NEWS' },
+      } as never);
+    });
+
+    expect(mockedShowSystemNotification).toHaveBeenCalledWith('Money with people',
+      'Your latest statement has news about money with people. Tap to see it.', 'm-p17',
+      { type: 'PEOPLE_UPLOAD_NEWS' });
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it('falls back to the in-app banner when the system cannot show the notification', async () => {

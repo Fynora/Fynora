@@ -14,5 +14,11 @@ public enum NotificationCategory {
      * reminder. Opt-out like FINANCIAL, with its own switch, so someone tired of reminders does not
      * also lose "your statement is ready". Push only.
      */
-    REMINDERS
+    REMINDERS,
+    /**
+     * People Part 17 (Sid, 2026-12-10): "Money with people" -- shares that came in, payments still to
+     * come, and reminders about money with people. Its own switch, on for everyone (an unset one
+     * follows the user's FINANCIAL push choice, like REMINDERS). Push only until the monthly email.
+     */
+    PEOPLE
 }

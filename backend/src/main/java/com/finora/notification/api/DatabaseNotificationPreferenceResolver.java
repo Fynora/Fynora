@@ -102,9 +102,14 @@ public class DatabaseNotificationPreferenceResolver implements NotificationPrefe
      * FINANCIAL choice on the same channel until they set REMINDERS themselves -- "Push
      * notifications" is the one switch the 1.0.0 app shows, and people who turned it off before
      * reminders existed said "no push". NotificationPreferenceService lists the same value.
+     *
+     * <p>People Part 17 (Sid, 2026-12-10): "Money with people" push is on for everyone, and follows the
+     * same FINANCIAL push choice for the same reason. Its email (the monthly summary) is off until the
+     * user turns it on (D11).
      */
     private boolean unsetValue(UUID userId, NotificationCategory category, NotificationChannel channel) {
-        if (category == NotificationCategory.REMINDERS) {
+        if (category == NotificationCategory.PEOPLE && channel != NotificationChannel.PUSH) return false;
+        if (category == NotificationCategory.REMINDERS || category == NotificationCategory.PEOPLE) {
             return repository.findByUserIdAndCategoryAndChannel(userId, NotificationCategory.FINANCIAL, channel)
                     .map(NotificationPreference::isEnabled)
                     .orElseGet(() -> defaultFor(category));

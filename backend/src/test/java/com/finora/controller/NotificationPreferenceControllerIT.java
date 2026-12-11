@@ -329,4 +329,58 @@ class NotificationPreferenceControllerIT extends AbstractIntegrationTest {
         assertThat(put(user, WITH_MARKETING, "MARKETING", "EMAIL", true).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(preferenceRepository.findByUserId(user.getId())).isEmpty();
     }
+
+    // ---- People Part 17 (Sid, 2026-12-10): a "Money with people" push switch, on for everyone ----
+
+    private static final String WITH_PEOPLE = "/api/v1/notification-preferences?categories=FINANCIAL,REMINDERS,PEOPLE,MARKETING";
+
+    @Test
+    void peoplePushIsListedOnByDefault_andOnlyWhenAskedFor() throws Exception {
+        User user = createUser();
+
+        JsonNode asked = mapper.readTree(get(user, WITH_PEOPLE).getBody()).get("data");
+        JsonNode notAsked = mapper.readTree(get(user, WITH_MARKETING).getBody()).get("data");
+
+        assertThat(enabledIn(asked, "PEOPLE", "PUSH")).isTrue();
+        assertThat(enabledIn(asked, "PEOPLE", "EMAIL")).isNull();
+        assertThat(enabledIn(notAsked, "PEOPLE", "PUSH")).isNull();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isTrue();
+        // Listed after the reminders switch, before offers.
+        java.util.List<String> order = new java.util.ArrayList<>();
+        asked.forEach(p -> order.add(p.get("category").asText() + ":" + p.get("channel").asText()));
+        assertThat(order).containsSubsequence("REMINDERS:PUSH", "PEOPLE:PUSH", "MARKETING:PUSH");
+    }
+
+    @Test
+    void peoplePushFollowsPushNotificationsUntilTheUserSetsIt() throws Exception {
+        User user = createUser();
+
+        JsonNode afterPushOff = mapper.readTree(put(user, WITH_PEOPLE, "FINANCIAL", "PUSH", false).getBody()).get("data");
+        assertThat(enabledIn(afterPushOff, "PEOPLE", "PUSH")).isFalse();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isFalse();
+
+        put(user, WITH_PEOPLE, "PEOPLE", "PUSH", true);
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isTrue();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.FINANCIAL, NotificationChannel.PUSH)).isFalse();
+    }
+
+    @Test
+    void peoplePushCanBeTurnedOff_andTouchesNothingElse() throws Exception {
+        User user = createUser();
+
+        JsonNode off = mapper.readTree(put(user, WITH_PEOPLE, "PEOPLE", "PUSH", false).getBody()).get("data");
+
+        assertThat(enabledIn(off, "PEOPLE", "PUSH")).isFalse();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isFalse();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.FINANCIAL, NotificationChannel.PUSH)).isTrue();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.REMINDERS, NotificationChannel.PUSH)).isTrue();
+    }
+
+    @Test
+    void peopleEmailIsRefusedForNow() {
+        User user = createUser();
+
+        assertThat(put(user, WITH_PEOPLE, "PEOPLE", "EMAIL", true).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(preferenceRepository.findByUserId(user.getId())).isEmpty();
+    }
 }

@@ -7877,7 +7877,7 @@ export interface components {
         };
         UpdatePreferenceRequest: {
             /** @enum {string} */
-            category: "SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS";
+            category: "SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS" | "PEOPLE";
             /** @enum {string} */
             channel: "EMAIL" | "SMS" | "PUSH";
             enabled: boolean;
@@ -7897,7 +7897,7 @@ export interface components {
         };
         PreferenceView: {
             /** @enum {string} */
-            category?: "SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS";
+            category?: "SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS" | "PEOPLE";
             /** @enum {string} */
             channel?: "EMAIL" | "SMS" | "PUSH";
             enabled?: boolean;
@@ -17834,7 +17834,7 @@ export interface operations {
     list: {
         parameters: {
             query?: {
-                categories?: ("SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS")[];
+                categories?: ("SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS" | "PEOPLE")[];
             };
             header?: never;
             path?: never;
@@ -17856,7 +17856,7 @@ export interface operations {
     update_2: {
         parameters: {
             query?: {
-                categories?: ("SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS")[];
+                categories?: ("SECURITY" | "FINANCIAL" | "MARKETING" | "REMINDERS" | "PEOPLE")[];
             };
             header?: never;
             path?: never;

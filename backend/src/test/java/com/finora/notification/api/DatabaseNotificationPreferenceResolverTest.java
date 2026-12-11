@@ -130,6 +130,25 @@ class DatabaseNotificationPreferenceResolverTest {
                 NotificationChannel.EMAIL)).isTrue();
     }
 
+    @Test
+    void peopleNotificationsAreSuppressedForASuspendedUser() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(userWithStatus(User.STATUS_SUSPENDED)));
+
+        assertThat(resolver.isEnabled(userId, NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isFalse();
+    }
+
+    @Test
+    void anUnsetPeoplePushFollowsTheUsersPushChoice() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(userWithStatus(User.STATUS_ACTIVE)));
+        when(repository.findByUserIdAndCategoryAndChannel(userId, NotificationCategory.PEOPLE, NotificationChannel.PUSH))
+                .thenReturn(Optional.empty());
+        when(repository.findByUserIdAndCategoryAndChannel(userId, NotificationCategory.FINANCIAL, NotificationChannel.PUSH))
+                .thenReturn(Optional.of(NotificationPreference.of(userId, NotificationCategory.FINANCIAL,
+                        NotificationChannel.PUSH, false)));
+
+        assertThat(resolver.isEnabled(userId, NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isFalse();
+    }
+
     // --- MARKETING: opt-in preference, subject to the same account-status suppression ---
 
     @Test

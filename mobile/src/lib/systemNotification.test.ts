@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
-import { PUSH_CHANNEL_ID, registerSystemNotificationEvents, showSystemNotification } from './systemNotification';
+import {
+  PUSH_CHANNEL_ID, onSystemNotificationPress, registerSystemNotificationEvents, showSystemNotification,
+} from './systemNotification';
 
 // The native library is replaced with a fake that records what it was asked, so these tests pin what
 // systemNotification.ts sends to it and what it reports back -- including the old-build case where
@@ -9,6 +11,8 @@ const mockNotifee = {
   createChannel: jest.fn(),
   displayNotification: jest.fn(),
   onBackgroundEvent: jest.fn(),
+  onForegroundEvent: jest.fn(() => jest.fn()),
+  getInitialNotification: jest.fn(async () => null),
 };
 
 jest.mock('react-native-notify-kit', () => ({
@@ -16,6 +20,7 @@ jest.mock('react-native-notify-kit', () => ({
   default: mockNotifee,
   AuthorizationStatus: { NOT_DETERMINED: -1, DENIED: 0, AUTHORIZED: 1, PROVISIONAL: 2 },
   AndroidImportance: { HIGH: 4 },
+  EventType: { DISMISSED: 0, PRESS: 1, DELIVERED: 3 },
 }));
 
 
@@ -145,5 +150,80 @@ describe('registerSystemNotificationEvents', () => {
     expect(mockNotifee.onBackgroundEvent).toHaveBeenCalledTimes(1);
     const handler = mockNotifee.onBackgroundEvent.mock.calls[0][0] as () => Promise<void>;
     await expect(handler()).resolves.toBeUndefined();
+  });
+});
+
+// People Part 17: with the app open, a push is shown again as a local notification. That copy carries
+// the push's type, and tapping it goes through the same routing as tapping a push the phone drew.
+describe('a tap on a notification shown from inside the app', () => {
+  it('carries the push type on the notification it posts', async () => {
+    await showSystemNotification('Money with people', 'News.', 'm-1', { type: 'PEOPLE_UPLOAD_NEWS' });
+
+    expect(mockNotifee.displayNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { type: 'PEOPLE_UPLOAD_NEWS' } }),
+    );
+  });
+
+  it('reports the type of a notification tapped while the app is open', async () => {
+    const onPress = jest.fn();
+    const unsubscribe = onSystemNotificationPress(onPress);
+    const observer = (mockNotifee.onForegroundEvent.mock.calls[0] as unknown as [(e: unknown) => void])[0];
+
+    observer({ type: 1, detail: { notification: { data: { type: 'PEOPLE_UPLOAD_NEWS' } } } });
+    observer({ type: 0, detail: { notification: { data: { type: 'PEOPLE_UPLOAD_NEWS' } } } });
+    observer({ type: 1, detail: { notification: { data: {} } } });
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onPress).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    unsubscribe();
+  });
+
+  it('reports a tap that came while the app was in the background', async () => {
+    await registerSystemNotificationEvents();
+    const background = (mockNotifee.onBackgroundEvent.mock.calls[0] as unknown as [(e: unknown) => Promise<void>])[0];
+    const onPress = jest.fn();
+    const unsubscribe = onSystemNotificationPress(onPress);
+
+    await background({ type: 1, detail: { notification: { data: { type: 'PEOPLE_UPLOAD_NEWS' } } } });
+
+    expect(onPress).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    unsubscribe();
+  });
+
+  it('keeps a background tap that came before anyone listened, for the first listener only', async () => {
+    await registerSystemNotificationEvents();
+    const background = (mockNotifee.onBackgroundEvent.mock.calls[0] as unknown as [(e: unknown) => Promise<void>])[0];
+    await background({ type: 1, detail: { notification: { data: { type: 'PEOPLE_UPLOAD_NEWS' } } } });
+
+    const first = jest.fn();
+    const unsubscribe = onSystemNotificationPress(first);
+    unsubscribe();
+    const second = jest.fn();
+    onSystemNotificationPress(second)();
+
+    expect(first).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('reports the notification that opened the app from closed', async () => {
+    mockNotifee.getInitialNotification.mockResolvedValueOnce(
+      { notification: { data: { type: 'PEOPLE_UPLOAD_NEWS' } }, pressAction: { id: 'default' } } as never);
+    const onPress = jest.fn();
+
+    const unsubscribe = onSystemNotificationPress(onPress);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onPress).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    unsubscribe();
+  });
+
+  it('stops reporting after unsubscribing', () => {
+    const stop = jest.fn();
+    mockNotifee.onForegroundEvent.mockReturnValueOnce(stop);
+
+    onSystemNotificationPress(jest.fn())();
+
+    expect(stop).toHaveBeenCalled();
   });
 });

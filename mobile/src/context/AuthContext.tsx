@@ -419,14 +419,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // pop-up in the middle of someone's work is the wrong way to deliver it, so while the app is
       // open it is a small banner that clears itself, like any other app's in-app notification; with
       // the app closed the OS shows it as a normal notification. Every other push type keeps the
-      // alert below.
-      if (message.data?.type === 'CUSTOM_PUSH') {
+      // alert below. People Part 17's after-upload push is news of the same kind.
+      if (message.data?.type === 'CUSTOM_PUSH' || message.data?.type === 'PEOPLE_UPLOAD_NEWS') {
         const title = message.notification?.title ?? 'Fynora';
         // First choice: a real system notification, the kind other apps show. It slides in at the
         // top and stays in the notification centre after a swipe, so it can be read again. The
         // in-app banner is the fallback for when the system cannot show one (a build made before
         // the native piece existed, or notifications switched off) -- the message is never lost.
-        void showSystemNotification(title, body, message.messageId).then((shown) => {
+        // The push's type goes with it, so tapping this copy opens the screen it is about.
+        void showSystemNotification(title, body, message.messageId, { type: message.data.type as string }).then((shown) => {
           if (!shown && !sessionEnded) AppBanner.show(title, body);
         });
         return;

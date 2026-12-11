@@ -66,6 +66,24 @@ describe('NotificationPreferencesSection', () => {
     expect(screen.getByLabelText('Push notifications')).toHaveProp('value', true);
   });
 
+  // People Part 17 (Sid, 2026-12-10): "Money with people", its own push switch, on by default.
+  it('togglesMoneyWithPeople', async () => {
+    const withPeople = (on: boolean) => [
+      ...both(true, true), { category: 'PEOPLE' as const, channel: 'PUSH' as const, enabled: on },
+    ];
+    api.list.mockResolvedValue(withPeople(true));
+    api.set.mockResolvedValue(withPeople(false));
+    renderSection();
+
+    expect(await screen.findByLabelText('Money with people')).toHaveProp('value', true);
+    expect(screen.getByText('Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.')).toBeTruthy();
+    fireEvent(screen.getByLabelText('Money with people'), 'valueChange', false);
+
+    await waitFor(() => expect(screen.getByLabelText('Money with people')).toHaveProp('value', false));
+    expect(api.set).toHaveBeenCalledWith('PEOPLE', 'PUSH', false, undefined);
+    expect(screen.getByLabelText('Push notifications')).toHaveProp('value', true);
+  });
+
   // V305: "Offers and news" is opt-in. Promotional push campaigns reach only people who turned it on.
   // V306: the save carries the wording's version, the record of what the user agreed to.
   it('shows offers and news off until turned on, and turning it on saves MARKETING push with its wording version', async () => {

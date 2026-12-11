@@ -62,6 +62,26 @@ describe('NotificationsPane', () => {
     expect(screen.getByRole('switch', { name: 'Push notifications' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  // People Part 17 (Sid, 2026-12-10): "Money with people", its own push switch, on by default.
+  it('togglesMoneyWithPeople', async () => {
+    const user = userEvent.setup();
+    const withPeople = (on: boolean) => [
+      ...both(true, true), { category: 'PEOPLE' as const, channel: 'PUSH' as const, enabled: on },
+    ];
+    vi.mocked(notificationPreferencesApi.list).mockResolvedValue(withPeople(true));
+    vi.mocked(notificationPreferencesApi.set).mockResolvedValue(withPeople(false));
+    render(<NotificationsPane />);
+
+    const people = await screen.findByRole('switch', { name: 'Money with people' });
+    expect(people).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.')).toBeInTheDocument();
+    await user.click(people);
+
+    expect(notificationPreferencesApi.set).toHaveBeenCalledWith('PEOPLE', 'PUSH', false, undefined);
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Money with people' })).toHaveAttribute('aria-checked', 'false'));
+    expect(screen.getByRole('switch', { name: 'Push notifications' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   // V305: "Offers and news" is opt-in. Promotional push campaigns reach only people who turned it on.
   // V306: the save carries the wording's version, the record of what the user agreed to.
   it('shows offers and news off until turned on, and turning it on saves MARKETING push with its wording version', async () => {

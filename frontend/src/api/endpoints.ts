@@ -2943,9 +2943,9 @@ export const accountAggregatorApi = {
 /** GET/PUT /notification-preferences -- FINANCIAL on EMAIL/PUSH and REMINDERS on PUSH are exposed (see the backend's
  *  NotificationPreferenceService for why SECURITY and MARKETING are not). */
 export interface NotificationPreferenceDto {
-  // REMINDERS (Gate 2b): the month-start statement reminder, PUSH only.
+  // REMINDERS (Gate 2b): the month-start statement reminder, PUSH only. PEOPLE (Part 17): "Money with people", PUSH only.
   // MARKETING (V305): "Offers and news", PUSH only, off until the user turns it on.
-  category: 'FINANCIAL' | 'REMINDERS' | 'MARKETING';
+  category: 'FINANCIAL' | 'REMINDERS' | 'PEOPLE' | 'MARKETING';
   channel: 'EMAIL' | 'PUSH';
   enabled: boolean;
 }
@@ -2953,7 +2953,7 @@ export interface NotificationPreferenceDto {
 // The server lists REMINDERS only when asked (the 1.0.0 app draws one switch per channel, so it must
 // never see a second PUSH row). This build draws the reminders and the offers switches, so it always
 // asks for both.
-const PREFERENCE_CATEGORIES = { params: { categories: 'FINANCIAL,REMINDERS,MARKETING' } };
+const PREFERENCE_CATEGORIES = { params: { categories: 'FINANCIAL,REMINDERS,PEOPLE,MARKETING' } };
 
 export const notificationPreferencesApi = {
   list: () => api.get<NotificationPreferenceDto[]>('/notification-preferences', PREFERENCE_CATEGORIES).then((r) => r.data),

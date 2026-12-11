@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import { reportHandledError } from '../lib/monitoring';
 import { defaultMessaging, type PushMessaging, type RemoteMessage } from '../lib/pushRegistration';
+import { onSystemNotificationPress } from '../lib/systemNotification';
 import type { RootParamList } from './types';
 
 /**
@@ -39,7 +40,7 @@ import type { RootParamList } from './types';
  * in user legitimately dips through): a system notification tapped while genuinely signed out --
  * most plausibly one that was delivered and sat in the tray before sign-out, since sign-out
  * revokes this device's token but cannot retract an already-shown notification -- is dropped
- * outright rather than stashed. Every one of this hook's destinations (Settings, Statements, Import, Subscription) is
+ * outright rather than stashed. Every one of this hook's destinations (Settings, Statements, Import, Subscription, Insights) is
  * generic, backend-scoped-to-whoever's-signed-in screens with no equivalent of the email link's
  * own findByIdAndUserId rejection, so nothing else would stop a stale tap from opening the wrong
  * screen for whoever signs in next on the device -- unlike the confirmed-harmless replay
@@ -47,6 +48,8 @@ import type { RootParamList } from './types';
  */
 export interface PushNotificationNavigationDeps {
   messaging?: PushMessaging;
+  /** Taps on a push the app showed again while it was open (systemNotification.ts). */
+  onSystemPress?: (listener: (type: string) => void) => () => void;
 }
 
 /** The destinations a notification `type` can resolve to -- kept as literals (not
@@ -54,7 +57,7 @@ export interface PushNotificationNavigationDeps {
  *  inside NavigatorScreenParams' discriminated union instead of a widened, unnavigable one.
  *  'Import' is the Import tab itself, whose unfinished-imports list is where a statement waiting to
  *  be confirmed is reopened. */
-type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription';
+type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription' | 'Insights';
 
 const TYPE_ROUTE: Record<string, PushRoute> = {
   PASSWORD_CHANGED: 'Settings',
@@ -84,10 +87,15 @@ const TYPE_ROUTE: Record<string, PushRoute> = {
   // "You have Fynora Plus": an admin's gift. The Subscription screen says it is free and until when.
   // A build from before this opens the app without routing; the gift works either way.
   PLUS_GIFT_GRANTED: 'Subscription',
+  // People Part 17: the after-upload push; Insights shows the "What came in" card.
+  PEOPLE_UPLOAD_NEWS: 'Insights',
 };
 
 function routeFor(message: RemoteMessage): PushRoute | null {
-  const type = message.data?.type;
+  return routeForType(message.data?.type);
+}
+
+function routeForType(type: unknown): PushRoute | null {
   if (typeof type !== 'string') return null;
   return TYPE_ROUTE[type] ?? null;
 }
@@ -111,17 +119,20 @@ export function usePushNotificationNavigation(
     pendingRef.current = null;
     // A literal on each branch, not `{ screen: route }` -- see PushRoute's own doc comment.
     // Not reported to navigation analytics: a notification tap enters from outside the app, so
-    // no in-app affordance carried the user here and no NavEntryPointId describes it. The baseline
-    // exists to compare navigation affordances against each other; a push arrival is not one.
+    // no in-app affordance carried the user here and no NavEntryPointId describes it.
     if (route === 'Settings') navigationRef.navigate('More', { screen: 'Settings', initial: false });
     else if (route === 'Subscription') navigationRef.navigate('More', { screen: 'Subscription', initial: false });
     else if (route === 'Import') navigationRef.navigate('Import');
+    else if (route === 'Insights') navigationRef.navigate('Insights');
     else navigationRef.navigate('More', { screen: 'Statements', initial: false });
   }, [navigationRef]);
 
   useEffect(() => {
     function handleMessage(message: RemoteMessage) {
-      const route = routeFor(message);
+      handleRoute(routeFor(message));
+    }
+
+    function handleRoute(route: PushRoute | null) {
       if (!route) return;
       // Bug fix: this used to stash unconditionally, relying only on the sign-out effect below to
       // clear a stale route. That effect only fires on a TRUE -> false transition, so a tap on an
@@ -138,6 +149,9 @@ export function usePushNotificationNavigation(
     }
 
     let unsubscribeOpened = () => {};
+    // With the app open a push is shown again from inside the app (AuthContext); a tap on that copy
+    // carries the same type and goes through the same gate.
+    const unsubscribeSystem = (deps.onSystemPress ?? onSystemNotificationPress)((type) => handleRoute(routeForType(type)));
     try {
       const messaging = deps.messaging ?? defaultMessaging();
       unsubscribeOpened = messaging.onNotificationOpenedApp(handleMessage);
@@ -148,7 +162,10 @@ export function usePushNotificationNavigation(
       // Same "push is an enhancement, not a requirement" posture as pushRegistration.ts's own
       // functions -- a broken/absent native messaging module must never break navigation.
     }
-    return () => unsubscribeOpened();
+    return () => {
+      unsubscribeOpened();
+      unsubscribeSystem();
+    };
     // deps.messaging is intentionally not a dependency: production callers pass no override at
     // all (a fresh {} every render would otherwise resubscribe the native listener every render).
     // eslint-disable-next-line react-hooks/exhaustive-deps

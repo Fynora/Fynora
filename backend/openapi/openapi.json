@@ -678,7 +678,8 @@
                                     "SECURITY",
                                     "FINANCIAL",
                                     "MARKETING",
-                                    "REMINDERS"
+                                    "REMINDERS",
+                                    "PEOPLE"
                                 ]
                             }
                         }
@@ -715,7 +716,8 @@
                                     "SECURITY",
                                     "FINANCIAL",
                                     "MARKETING",
-                                    "REMINDERS"
+                                    "REMINDERS",
+                                    "PEOPLE"
                                 ]
                             }
                         }
@@ -18310,7 +18312,8 @@
                             "SECURITY",
                             "FINANCIAL",
                             "MARKETING",
-                            "REMINDERS"
+                            "REMINDERS",
+                            "PEOPLE"
                         ]
                     },
                     "channel": {
@@ -18377,7 +18380,8 @@
                             "SECURITY",
                             "FINANCIAL",
                             "MARKETING",
-                            "REMINDERS"
+                            "REMINDERS",
+                            "PEOPLE"
                         ]
                     },
                     "channel": {

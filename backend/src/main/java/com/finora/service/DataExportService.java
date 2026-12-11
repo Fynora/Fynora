@@ -1185,6 +1185,7 @@ public class DataExportService {
                 new ManifestEntry("held_statements, held_statement_events", "Fynora's own review record for a statement it held back to check -- like support_ticket_internal_notes. The import itself is in import_jobs.json.", null),
                 new ManifestEntry("notification_logs, notifications (notification_key, attempt_count, next_attempt_at, last_error)",
                         "Delivery attempts and provider responses for each notification -- delivery plumbing. What you were sent, and when, is in notifications.json.", null),
+                new ManifestEntry("people_push_days", "Which day a money-with-people push went out, kept so you get at most one a day -- delivery plumbing. The pushes themselves are in notifications.json.", null),
                 new ManifestEntry("subscription_orders (razorpay_subscription_id)", "The payment provider's internal id for a checkout -- correlation bookkeeping, the same id subscriptions.json leaves out.", null)
         );
         return new Manifest(Instant.now(), bundle.userId(), bundle.email(), included, excluded);

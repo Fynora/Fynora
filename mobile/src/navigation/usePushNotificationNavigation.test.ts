@@ -81,6 +81,45 @@ describe('usePushNotificationNavigation', () => {
     expect(navigationRef.navigate).not.toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
+  // People Part 17: the after-upload push opens Insights, where the "What came in" card is.
+  it('navigates to the Insights tab for PEOPLE_UPLOAD_NEWS', async () => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(readyMessage('PEOPLE_UPLOAD_NEWS'));
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('Insights');
+    expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  // With the app open the push is shown again from inside the app; tapping that copy must go to the
+  // same screen as tapping one the phone drew.
+  it('navigates to Insights when the in-app copy of a PEOPLE_UPLOAD_NEWS push is tapped', async () => {
+    const navigationRef = fakeNavigationRef();
+    let pressed: ((type: string) => void) | null = null;
+    const onSystemPress = jest.fn((listener: (type: string) => void) => { pressed = listener; return jest.fn(); });
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging: fakeMessaging(), onSystemPress }));
+    await Promise.resolve();
+
+    pressed!('PEOPLE_UPLOAD_NEWS');
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('Insights');
+  });
+
+  it('ignores a tap on an in-app copy while signed out', async () => {
+    const navigationRef = fakeNavigationRef();
+    let pressed: ((type: string) => void) | null = null;
+    const onSystemPress = jest.fn((listener: (type: string) => void) => { pressed = listener; return jest.fn(); });
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, false, { messaging: fakeMessaging(), onSystemPress }));
+    await Promise.resolve();
+
+    pressed!('PEOPLE_UPLOAD_NEWS');
+
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+  });
+
   it('navigates to Statements for IMPORT_STATEMENT_HELD', async () => {
     const navigationRef = fakeNavigationRef();
     const messaging = fakeMessaging();
