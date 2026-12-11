@@ -90,21 +90,30 @@ public final class ReaderServer {
     /** Exit status when the watchdog ends the process, so the restart is recognisable in logs. */
     static final int HALT_STATUS = 70;
 
-    record Settings(int port, String token, long maxBytes, int maxConcurrent, Duration deadline, Duration grace) {
+    record Settings(int port, String token, long maxBytes, int maxConcurrent, Duration deadline, Duration grace,
+                    int converterMaxConcurrent, Duration converterDeadline) {
         Settings {
             if (token == null || token.length() < MIN_TOKEN_LENGTH) {
                 throw new IllegalStateException("READER_TOKEN must be set, at least " + MIN_TOKEN_LENGTH
                         + " characters");
             }
             if (maxBytes <= 0 || maxConcurrent <= 0 || deadline.isNegative() || deadline.isZero()
-                    || grace.isNegative()) {
+                    || grace.isNegative() || converterMaxConcurrent <= 0 || converterDeadline.isNegative()
+                    || converterDeadline.isZero()) {
                 throw new IllegalStateException("Reader limits must be positive");
             }
         }
 
+        /** The import lane's limits with the converter lane's defaults: two at a time, 60 s (the
+         *  converter's own deadline, app.converter.deadline-seconds). */
+        Settings(int port, String token, long maxBytes, int maxConcurrent, Duration deadline, Duration grace) {
+            this(port, token, maxBytes, maxConcurrent, deadline, grace, 2, Duration.ofSeconds(60));
+        }
+
         /**
-         * From the environment. Defaults: 11 MB (the API's 10 MB upload cap plus room), two reads
-         * at a time, a 300 s deadline (above OCR's 240 s document budget) and 30 s grace.
+         * From the environment. Defaults: 11 MB (the API's 10 MB upload cap plus room), two import
+         * reads at a time, a 300 s deadline (above OCR's 240 s document budget) and 30 s grace; and
+         * for the converter lane two at a time with a 60 s deadline.
          */
         static Settings fromEnvironment(Map<String, String> env) {
             return new Settings(
@@ -113,7 +122,9 @@ public final class ReaderServer {
                     longOr(env, "READER_MAX_BYTES", 11L * 1024 * 1024),
                     intOr(env, "READER_MAX_CONCURRENT", 2),
                     Duration.ofSeconds(longOr(env, "READER_DEADLINE_SECONDS", 300)),
-                    Duration.ofSeconds(longOr(env, "READER_GRACE_SECONDS", 30)));
+                    Duration.ofSeconds(longOr(env, "READER_GRACE_SECONDS", 30)),
+                    intOr(env, "READER_CONVERTER_MAX_CONCURRENT", 2),
+                    Duration.ofSeconds(longOr(env, "READER_CONVERTER_DEADLINE_SECONDS", 60)));
         }
 
         private static int intOr(Map<String, String> env, String name, int fallback) {
@@ -149,6 +160,7 @@ public final class ReaderServer {
     private final ObjectMapper mapper = ReaderProtocol.mapper();
     private final byte[] expectedAuthorization;
     private final Semaphore permits;
+    private final Semaphore converterPermits;
     private final AtomicInteger threadNumber = new AtomicInteger();
     private final ExecutorService work = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "reader-work-" + threadNumber.incrementAndGet());
@@ -168,6 +180,7 @@ public final class ReaderServer {
         this.halt = halt;
         this.expectedAuthorization = ("Bearer " + settings.token()).getBytes(StandardCharsets.UTF_8);
         this.permits = new Semaphore(settings.maxConcurrent());
+        this.converterPermits = new Semaphore(settings.converterMaxConcurrent());
     }
 
     public static void main(String[] args) throws IOException {
@@ -185,8 +198,10 @@ public final class ReaderServer {
             Runtime.getRuntime().halt(HALT_STATUS);
         });
         int port = reader.start();
-        log.info("Statement reader listening on port {} (max {} at a time, deadline {}, grace {})", port,
-                reader.settings.maxConcurrent(), reader.settings.deadline(), reader.settings.grace());
+        log.info("Statement reader listening on port {} (imports: {} at a time, deadline {}; converter: {} at "
+                        + "a time, deadline {}; grace {})", port, reader.settings.maxConcurrent(),
+                reader.settings.deadline(), reader.settings.converterMaxConcurrent(),
+                reader.settings.converterDeadline(), reader.settings.grace());
     }
 
     static List<String> forbiddenVariablesPresent(Map<String, String> env) {
@@ -216,7 +231,7 @@ public final class ReaderServer {
         // network (IPv6) needs.
         server = HttpServer.create(new InetSocketAddress(settings.port()), 0);
         // Room beyond the read slots so /health and "busy" still answer while every slot is taken.
-        server.setExecutor(Executors.newFixedThreadPool(settings.maxConcurrent() + 4, runnable -> {
+        server.setExecutor(Executors.newFixedThreadPool(settings.maxConcurrent() + settings.converterMaxConcurrent() + 4, runnable -> {
             Thread thread = new Thread(runnable, "reader-http-" + threadNumber.incrementAndGet());
             thread.setDaemon(true);
             return thread;
@@ -268,7 +283,10 @@ public final class ReaderServer {
                 status = respond(exchange, 404, new byte[0], "text/plain");
                 return;
             }
-            status = run(exchange, read);
+            boolean converter = ReaderProtocol.LANE_CONVERTER.equals(
+                    exchange.getRequestHeaders().getFirst(ReaderProtocol.LANE_HEADER));
+            status = run(exchange, read, converter ? converterPermits : permits,
+                    converter ? settings.converterDeadline() : settings.deadline());
         } catch (RuntimeException | IOException e) {
             log.warn("Reader request failed outside the read: {}", e.getClass().getName());
             status = respondQuietly(exchange, 500);
@@ -297,7 +315,8 @@ public final class ReaderServer {
         };
     }
 
-    private int run(HttpExchange exchange, Callable<Object> read) throws IOException {
+    private int run(HttpExchange exchange, Callable<Object> read, Semaphore permits, Duration deadline)
+            throws IOException {
         if (!permits.tryAcquire()) {
             return respond(exchange, 503, new byte[0], "text/plain");
         }
@@ -321,8 +340,8 @@ public final class ReaderServer {
             throw e;
         }
         try {
-            Object result = running.get(settings.deadline().toMillis(), TimeUnit.MILLISECONDS);
-            return respond(exchange, 200, mapper.writeValueAsBytes(result), "application/json");
+            Object result = running.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
+            return respondJson(exchange, result);
         } catch (TimeoutException e) {
             running.cancel(true);
             watchdog.schedule(() -> {
@@ -336,6 +355,7 @@ public final class ReaderServer {
             Throwable cause = e.getCause();
             if (cause instanceof ApiException refused && refused.getCode() != null) {
                 ReaderProtocol.ErrorBody body = new ReaderProtocol.ErrorBody(refused.getCode().name(),
+                        refused.getStatus() == null ? null : refused.getStatus().value(),
                         refused.getMessage(), plainDetails(refused.getDetails()));
                 return respond(exchange, 422, mapper.writeValueAsBytes(body), "application/json");
             }
@@ -409,6 +429,21 @@ public final class ReaderServer {
         return status;
     }
 
+    /**
+     * Streamed, not built in memory first: a 500-page document can be tens of megabytes of JSON,
+     * and holding a second copy of it as bytes would double the reader's peak for no reason.
+     * Chunked, so the length need not be known up front.
+     */
+    private int respondJson(HttpExchange exchange, Object result) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(200, 0);
+        try (java.io.OutputStream out = exchange.getResponseBody()) {
+            mapper.writeValue(out, result);
+        }
+        return 200;
+    }
+
     private static int respondQuietly(HttpExchange exchange, int status) {
         try {
             return respond(exchange, status, new byte[0], "text/plain");
@@ -417,9 +452,14 @@ public final class ReaderServer {
         }
     }
 
-    /** For tests: whether a read slot is free. */
+    /** For tests: free import-lane slots. */
     int freeSlots() {
         return permits.availablePermits();
+    }
+
+    /** For tests: free converter-lane slots. */
+    int freeConverterSlots() {
+        return converterPermits.availablePermits();
     }
 
 }

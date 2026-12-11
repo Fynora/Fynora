@@ -19,7 +19,9 @@ set -e
 # to start if it can see any of the API's secret variables, so this branch runs before anything that
 # would decode one.
 if [ "$FINORA_ROLE" = "reader" ]; then
-  exec java -Xmx"${READER_HEAP:-1024m}" -Dloader.main=com.finora.reader.ReaderServer \
+  # ExitOnOutOfMemoryError: a PDF that exhausts the heap leaves the JVM in an unknown state; exit
+  # and let Railway start a clean one, the same as a read stuck past its deadline.
+  exec java -Xmx"${READER_HEAP:-1024m}" -XX:+ExitOnOutOfMemoryError -Dloader.main=com.finora.reader.ReaderServer \
     -cp app.jar org.springframework.boot.loader.launch.PropertiesLauncher
 fi
 

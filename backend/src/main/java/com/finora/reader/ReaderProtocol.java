@@ -20,6 +20,11 @@ import java.util.Map;
  * raw request body. A password, when there is one, travels base64-encoded (UTF-8) in
  * {@link #PASSWORD_HEADER} so a password with any characters survives a header.
  *
+ * <p>{@link #LANE_HEADER} says who is asking. The anonymous converter sends {@link #LANE_CONVERTER}
+ * and gets its own read slots and its own, shorter deadline; everything else is the import lane.
+ * Without that split, a visitor with no account holding both slots with slow files would leave
+ * every customer's import waiting.
+ *
  * <h2>Responses</h2>
  *
  * <ul>
@@ -49,6 +54,10 @@ public final class ReaderProtocol {
 
     public static final String PASSWORD_HEADER = "X-Statement-Password-B64";
 
+    public static final String LANE_HEADER = "X-Reader-Lane";
+    /** The anonymous converter's lane. Absent or anything else: the import lane. */
+    public static final String LANE_CONVERTER = "converter";
+
     /**
      * What {@link #INSPECT} reports. {@code opensWithPassword} is null when no password was given
      * or none is needed; {@code pageCount} is null when the document could not be opened (locked
@@ -57,9 +66,10 @@ public final class ReaderProtocol {
     public record Inspection(boolean needsPassword, Boolean opensWithPassword, Integer pageCount,
                              boolean corrupt) {}
 
-    /** A 422 body. {@code code} is an {@code ErrorCode} name; {@code details} only ever holds what
-     *  the refusal itself carried (counts and flags). */
-    public record ErrorBody(String code, String message, Map<String, Object> details) {}
+    /** A 422 body. {@code code} is an {@code ErrorCode} name; {@code status} the HTTP status the
+     *  refusal carried in-process, which is not always the code's default; {@code details} only ever
+     *  holds what the refusal itself carried (counts and flags). */
+    public record ErrorBody(String code, Integer status, String message, Map<String, Object> details) {}
 
     /** One configuration for both sides. Unknown fields are ignored so the two can be deployed a
      *  few minutes apart without a field added on one side breaking the other. */

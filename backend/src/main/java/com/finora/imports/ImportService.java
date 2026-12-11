@@ -561,6 +561,13 @@ public class ImportService {
                     filledSections.bankConflict());
             return new PdfStagingSessionResponse(session.getId(), true, null, filledSections.value(),
                     previousImportOf(userId, session.getContentHash()));
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            // FYN-04: the reader service was down, busy or restarting, so nothing about this document
+            // is known. Recording it would put a "could not read your statement" in the customer's
+            // failure list, count towards the stuck-customer alert, and offer a review for a file
+            // nobody looked at. The worker retries it (ExceptionClassifier: RETRY); the synchronous
+            // path answers "busy, try again" (GlobalExceptionHandler).
+            throw e;
         } catch (RuntimeException e) {
             // The whole point of the evidence table. A password failure carries no fingerprint --
             // the document was never opened -- but IMPORT_001 and IMPORT_007 do, and those are the

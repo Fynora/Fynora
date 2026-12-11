@@ -151,7 +151,8 @@ public class StatementConversionService {
         // No rule engine: a statement read with no account never asks for anyone's rules.
         // Text layer only, as before: the converter has never run OCR.
         this.parser = new PdfPreviewGenerator(reader == null ? new NativePdfAcquirer(textExtractor)
-                        : new RemoteTextAcquirer(reader, ReaderProtocol.MODE_NATIVE), tableLocator, metadataExtractor,
+                        : new RemoteTextAcquirer(reader, ReaderProtocol.MODE_NATIVE, ReaderClient.Lane.CONVERTER),
+                tableLocator, metadataExtractor,
                 TransactionNormalizer.withoutAccount(), productDiscovery, attributeExtractor, importVerifier, null);
         this.permits = new Semaphore(Math.max(1, maxConcurrent));
         AtomicInteger threadNumber = new AtomicInteger();
@@ -384,9 +385,17 @@ public class StatementConversionService {
         ReaderProtocol.Inspection inspection;
         try {
             inspection = reader.inspect(pdf, typed);
-        } catch (StatementReaderUnavailableException | StatementReaderTimeoutException e) {
+        } catch (StatementReaderUnavailableException e) {
+            // Not the visitor's doing: "busy", and convert() gives the allowance back.
             logWithoutMessage("Statement reader unavailable for a conversion", e);
             throw new ApiException(ErrorCode.CONVERT_BUSY);
+        } catch (StatementReaderTimeoutException e) {
+            // The document's doing: it kept the reader past its deadline, and one that is still
+            // running a grace period later restarts the reader, ending every read in flight -- the
+            // customers' imports included. So the allowance stays used: answering "busy" would hand
+            // the allowance back and let a visitor do that again and again for free.
+            logWithoutMessage("Statement reader stopped a conversion's inspection at its deadline", e);
+            throw new ApiException(ErrorCode.CONVERT_FAILED);
         }
         String password = null;
         if (inspection.needsPassword()) {

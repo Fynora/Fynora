@@ -216,4 +216,24 @@ class ReaderClientTest {
             @Override public boolean supports(byte[] bytes) { return true; }
         };
     }
+
+    /**
+     * An answer bigger than the cap is the document's problem, refused like a PDF past the page cap,
+     * before it can fill this process's memory. Exactly at the cap is fine; one byte over is not.
+     */
+    @Test
+    void anAnswerPastTheCapIsRefusedAsTooLarge_oneAtTheCapIsNot() throws Exception {
+        byte[] pdf = PdfFixtureBuilder.buildChainedOldestFirstRunningBalanceSample();
+        AcquiredDocument local = LOCAL_NATIVE.acquire(pdf, null);
+        long exact = ReaderProtocol.mapper().writeValueAsBytes(local).length;
+        String url = "http://127.0.0.1:" + reader.port;
+
+        ReaderClient atCap = new ReaderClient(url, LocalReader.TOKEN, 3, 60, exact);
+        assertThat(atCap.read(pdf, null, ReaderProtocol.MODE_NATIVE)).isEqualTo(local);
+
+        ReaderClient underCap = new ReaderClient(url, LocalReader.TOKEN, 3, 60, exact - 1);
+        ApiException refused = catchThrowableOfType(ApiException.class,
+                () -> underCap.read(pdf, null, ReaderProtocol.MODE_NATIVE));
+        assertThat(refused.getCode()).isEqualTo(ErrorCode.IMPORT_PDF_TOO_LARGE);
+    }
 }

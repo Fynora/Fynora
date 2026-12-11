@@ -25,10 +25,15 @@ public final class LocalReader implements AutoCloseable {
 
     static LocalReader start(ReaderServer.Readers readers, int maxConcurrent, Duration deadline, Duration grace,
                              Runnable halt) throws IOException {
-        ReaderServer server = new ReaderServer(
-                new ReaderServer.Settings(0, TOKEN, 11L * 1024 * 1024, maxConcurrent, deadline, grace), readers, halt);
+        return start(new ReaderServer.Settings(0, TOKEN, 11L * 1024 * 1024, maxConcurrent, deadline, grace),
+                readers, halt);
+    }
+
+    static LocalReader start(ReaderServer.Settings settings, ReaderServer.Readers readers, Runnable halt)
+            throws IOException {
+        ReaderServer server = new ReaderServer(settings, readers, halt);
         int port = server.start();
-        return new LocalReader(server, port, deadline.toSeconds() + grace.toSeconds() + 30);
+        return new LocalReader(server, port, settings.deadline().toSeconds() + settings.grace().toSeconds() + 30);
     }
 
     ReaderServer server() {

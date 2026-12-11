@@ -19,15 +19,21 @@ public final class RemoteTextAcquirer implements DocumentTextAcquirer {
 
     private final ReaderClient client;
     private final String mode;
+    private final ReaderClient.Lane lane;
 
     public RemoteTextAcquirer(ReaderClient client, String mode) {
+        this(client, mode, ReaderClient.Lane.IMPORT);
+    }
+
+    public RemoteTextAcquirer(ReaderClient client, String mode, ReaderClient.Lane lane) {
         this.client = client;
         this.mode = mode;
+        this.lane = lane;
     }
 
     @Override
     public AcquiredDocument acquire(byte[] fileBytes, String password) {
-        return client.read(fileBytes, password, mode);
+        return client.read(fileBytes, password, mode, lane);
     }
 
     /** Only a routed reader has OCR, so only it can take a second look. */

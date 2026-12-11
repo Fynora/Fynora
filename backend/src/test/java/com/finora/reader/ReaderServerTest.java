@@ -129,7 +129,8 @@ class ReaderServerTest {
         details.put("recoveredLines", 3);
         details.put("looksLikeAStatement", true);
         details.put("quoted", "text from the statement");
-        ApiException refusal = new ApiException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+        // BAD_REQUEST, not the code's default: the status a refusal carried in-process survives too.
+        ApiException refusal = new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
                 ErrorCode.IMPORT_NO_HEADER_DETECTED, "No header", details);
         try (LocalReader reader = start(refusing(refusal))) {
             HttpResponse<String> response = post(reader, ReaderProtocol.READ + "?mode=routed", new byte[] {1},
@@ -141,6 +142,8 @@ class ReaderServerTest {
             ApiException rethrown = org.assertj.core.api.Assertions.catchThrowableOfType(ApiException.class,
                     () -> reader.client.read(new byte[] {1}, null, ReaderProtocol.MODE_ROUTED));
             assertThat(rethrown.getCode()).isEqualTo(ErrorCode.IMPORT_NO_HEADER_DETECTED);
+            assertThat(rethrown.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST);
+            assertThat(rethrown.getMessage()).isEqualTo("No header");
             assertThat(rethrown.getDetails()).containsEntry("recoveredLines", 3)
                     .containsEntry("looksLikeAStatement", true).doesNotContainKey("quoted");
         }
@@ -232,5 +235,88 @@ class ReaderServerTest {
         assertThat(ReaderServer.readCapped(new ByteArrayInputStream(new byte[10]), 10)).hasSize(10);
         assertThat(ReaderServer.readCapped(new ByteArrayInputStream(new byte[11]), 10)).isNull();
         assertThat(ReaderServer.readCapped(new ByteArrayInputStream(new byte[0]), 10)).isEmpty();
+    }
+
+    /**
+     * The anonymous converter cannot take the slots customers' imports need: with the import lane
+     * full, the converter lane still reads, and with the converter lane full, imports still read.
+     */
+    @Test
+    void theConverterAndImportsHaveSeparateSlots() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch inside = new CountDownLatch(1);
+        AtomicInteger quickReads = new AtomicInteger();
+        DocumentTextAcquirer stuckUnlessQuick = new DocumentTextAcquirer() {
+            @Override public AcquiredDocument acquire(byte[] b, String p) throws java.io.IOException {
+                if (b.length == 1 && b[0] == 9) {
+                    quickReads.incrementAndGet();
+                    return AcquiredDocument.of(List.of());
+                }
+                return ReaderClientTest.blocking(inside, release).acquire(b, p);
+            }
+            @Override public boolean supports(byte[] b) { return true; }
+        };
+        ReaderServer.Settings settings = new ReaderServer.Settings(0, LocalReader.TOKEN, 1000, 1,
+                Duration.ofSeconds(30), Duration.ofSeconds(5), 1, Duration.ofSeconds(30));
+        try (LocalReader reader = LocalReader.start(settings,
+                new ReaderServer.Readers(stuckUnlessQuick, stuckUnlessQuick), () -> {})) {
+            Thread importHog = new Thread(() -> {
+                try { post(reader, ReaderProtocol.READ + "?mode=routed", new byte[] {1}, LocalReader.TOKEN, Map.of()); }
+                catch (Exception ignored) { }
+            });
+            importHog.start();
+            assertThat(inside.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(reader.server().freeSlots()).isZero();
+
+            assertThat(post(reader, ReaderProtocol.READ + "?mode=routed", new byte[] {9}, LocalReader.TOKEN,
+                    Map.of()).statusCode()).as("imports full").isEqualTo(503);
+            assertThat(post(reader, ReaderProtocol.READ + "?mode=native", new byte[] {9}, LocalReader.TOKEN,
+                    Map.of(ReaderProtocol.LANE_HEADER, ReaderProtocol.LANE_CONVERTER)).statusCode())
+                    .as("the converter still reads").isEqualTo(200);
+            assertThat(reader.server().freeConverterSlots()).isEqualTo(1);
+            assertThat(quickReads.get()).isEqualTo(1);
+            release.countDown();
+            importHog.join(10_000);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    /** The converter's deadline is its own (60 s by default), not the import lane's five minutes. */
+    @Test
+    void theConverterLaneHasItsOwnShorterDeadline() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch inside = new CountDownLatch(1);
+        DocumentTextAcquirer stuck = ReaderClientTest.blocking(inside, release);
+        AtomicInteger halts = new AtomicInteger();
+        ReaderServer.Settings settings = new ReaderServer.Settings(0, LocalReader.TOKEN, 1000, 1,
+                Duration.ofSeconds(60), Duration.ofSeconds(30), 1, Duration.ofSeconds(1));
+        try (LocalReader reader = LocalReader.start(settings, new ReaderServer.Readers(stuck, stuck),
+                halts::incrementAndGet)) {
+            long start = System.nanoTime();
+            assertThat(post(reader, ReaderProtocol.READ + "?mode=native", new byte[] {1}, LocalReader.TOKEN,
+                    Map.of(ReaderProtocol.LANE_HEADER, ReaderProtocol.LANE_CONVERTER)).statusCode()).isEqualTo(504);
+            assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isBetween(900L, 5_000L);
+            assertThat(reader.server().freeConverterSlots()).as("held until the read really ends").isZero();
+            assertThat(reader.server().freeSlots()).as("the import lane is untouched").isEqualTo(1);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void converterLaneSettingsComeFromTheEnvironment() {
+        Map<String, String> env = new HashMap<>();
+        env.put("READER_TOKEN", "x".repeat(ReaderServer.MIN_TOKEN_LENGTH));
+        ReaderServer.Settings defaults = ReaderServer.Settings.fromEnvironment(env);
+        assertThat(defaults.converterMaxConcurrent()).isEqualTo(2);
+        assertThat(defaults.converterDeadline()).isEqualTo(Duration.ofSeconds(60));
+        env.put("READER_CONVERTER_MAX_CONCURRENT", "3");
+        env.put("READER_CONVERTER_DEADLINE_SECONDS", "45");
+        ReaderServer.Settings set = ReaderServer.Settings.fromEnvironment(env);
+        assertThat(set.converterMaxConcurrent()).isEqualTo(3);
+        assertThat(set.converterDeadline()).isEqualTo(Duration.ofSeconds(45));
+        env.put("READER_CONVERTER_MAX_CONCURRENT", "0");
+        assertThatThrownBy(() -> ReaderServer.Settings.fromEnvironment(env)).isInstanceOf(IllegalStateException.class);
     }
 }

@@ -145,6 +145,10 @@ public class StatementRefreshDryRunService {
             try {
                 check(statementId, version);
                 checked++;
+            } catch (com.finora.reader.StatementReaderUnavailableException e) {
+                // Nothing recorded, so every statement left stays waiting; the next pass tries again.
+                log.warn("Statement refresh dry run paused: the statement reader is unavailable");
+                break;
             } catch (DataIntegrityViolationException e) {
                 // Another worker wrote this statement's preview first: the unique index is the guard.
             } catch (RuntimeException e) {
@@ -191,6 +195,12 @@ public class StatementRefreshDryRunService {
                     statement.getFileName(), content, statement.getSourceSectionIndex(),
                     // A password the user agreed to save (step 4) lets the check run unattended.
                     statementPasswordService.forStatement(statement.getUserId(), statementId).orElse(null));
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            // FYN-04: the reader service was down or restarting -- after a deploy it restarts at the
+            // same time as this service, which is exactly when this job runs. Saving a FAILED
+            // preview would mark the statement checked under this build when it never was; leaving
+            // it unsaved keeps it waiting for the next pass. runBatch stops the batch on this.
+            throw e;
         } catch (ApiException e) {
             if (e.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED || e.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_INVALID) {
                 save(new StatementRefreshPreview(statementId, statement.getUserId(), parserVersion,

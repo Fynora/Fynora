@@ -45,6 +45,7 @@ class ImportServiceSessionTest {
     private final UUID accountId = UUID.randomUUID();
     private AccountRepository accountRepository;
     private com.finora.imports.pdf.PdfPreviewGenerator pdfPreviewGenerator;
+    private com.finora.imports.analysis.StatementAnalysisRecorder analysisRecorder;
 
     private com.finora.service.MerchantLearningEventPublisher learningEventPublisher;
 
@@ -88,7 +89,7 @@ class ImportServiceSessionTest {
                 pdfPreviewGenerator, productIdentityResolver,
                 mock(com.finora.imports.ownership.OwnershipMatchService.class),
                 new com.finora.imports.storage.StatementContentService(java.util.Optional.empty(), mock(com.finora.security.crypto.EncryptionService.class), "", ""),
-                mock(com.finora.imports.analysis.StatementAnalysisRecorder.class),
+                analysisRecorder = mock(com.finora.imports.analysis.StatementAnalysisRecorder.class),
                 mock(com.finora.imports.analysis.ImportVerificationRecorder.class),
                 learningEventPublisher, mock(LayoutRegistryService.class),
                 mock(com.finora.imports.evidence.ClosingBalanceEvidenceShadowObserver.class),
@@ -497,5 +498,38 @@ class ImportServiceSessionTest {
 
     private StatementImportRepository getStatementImportRepository() {
         return (StatementImportRepository) ReflectionTestUtils.getField(importService, "statementImportRepository");
+    }
+
+    /**
+     * FYN-04: the reader service being down says nothing about the file. Recording it as a failed
+     * read would show the customer a "could not read your statement", count towards the
+     * stuck-customer alert and offer a review of a file nobody looked at.
+     */
+    @org.junit.jupiter.api.Test
+    void aReaderOutageIsNotRecordedAsAFailedRead_andReachesTheCallerUnchanged() throws Exception {
+        com.finora.reader.StatementReaderUnavailableException down =
+                new com.finora.reader.StatementReaderUnavailableException("down");
+        when(pdfPreviewGenerator.generateSectionsWithContext(any(), any(), any(), any())).thenThrow(down);
+        when(importSessionService.findLiveSessionByContentHash(any(), any())).thenReturn(Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> importService.parseAndStagePdfWithSession(
+                        userId, "statement.pdf", "%PDF-1.4 synthetic".getBytes(), null))
+                .isSameAs(down);
+        org.mockito.Mockito.verifyNoInteractions(analysisRecorder);
+    }
+
+    /** The contrast: a failure that IS about the document is still recorded. */
+    @org.junit.jupiter.api.Test
+    void aParserFailureIsStillRecorded() throws Exception {
+        when(pdfPreviewGenerator.generateSectionsWithContext(any(), any(), any(), any()))
+                .thenThrow(new com.finora.exception.ApiException(com.finora.exception.ErrorCode.IMPORT_CORRUPT_PDF));
+        when(importSessionService.findLiveSessionByContentHash(any(), any())).thenReturn(Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> importService.parseAndStagePdfWithSession(
+                        userId, "statement.pdf", "%PDF-1.4 synthetic".getBytes(), null))
+                .isInstanceOf(com.finora.exception.ApiException.class);
+        org.mockito.Mockito.verify(analysisRecorder).recordFailed(any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.anyLong(),
+                any(), any());
     }
 }
