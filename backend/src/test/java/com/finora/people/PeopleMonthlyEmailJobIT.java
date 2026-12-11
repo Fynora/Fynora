@@ -43,6 +43,7 @@ class PeopleMonthlyEmailJobIT extends AbstractIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
 
     private UUID userId;
+    private UUID accountId;
 
     private static Instant ist(int day, int hour, int minute) {
         return LocalDateTime.of(2031, 5, day, hour, minute).atZone(IST).toInstant();
@@ -64,20 +65,24 @@ class PeopleMonthlyEmailJobIT extends AbstractIntegrationTest {
         a.setName("Monthly Savings");
         a.setAccountType(Account.Type.SAVINGS);
         a.setBalance(BigDecimal.valueOf(100000));
-        UUID accountId = accountRepository.save(a).getId();
+        accountId = accountRepository.save(a).getId();
+        lend(ASHA);
+        turnOn(true);
+    }
+
+    private void lend(String key) {
         Transaction t = new Transaction();
         t.setUserId(userId);
         t.setAccountId(accountId);
         t.setTxnType(Transaction.Type.EXPENSE);
         t.setAmount(BigDecimal.valueOf(1000));
         t.setTxnDate(today.minusDays(5));
-        t.setDescription("UPI " + ASHA);
-        t.setCounterpartyKey(ASHA);
+        t.setDescription("UPI " + key);
+        t.setCounterpartyKey(key);
         t.setCounterpartyType(CounterpartyType.PERSON);
         t.setSource(Transaction.Source.MANUAL);
         t = transactionRepository.save(t);
         people.addEntry(userId, new PeopleDtos.EntryRequest(t.getId(), LoanEntry.Direction.LENT));
-        turnOn(true);
     }
 
     private void turnOn(boolean on) {
@@ -188,5 +193,20 @@ class PeopleMonthlyEmailJobIT extends AbstractIntegrationTest {
         CompletableFuture.allOf(a, b).join();
 
         assertThat(keys()).hasSize(1);
+    }
+
+    @Test
+    void nothingToSendIsCheckedOnceADay() {
+        people.settle(userId, new PeopleDtos.SettleRequest(ASHA, PeopleDtos.SettleHow.CASH));
+        job.runDue(ist(1, 10, 0));
+        // Something new after the day's check waits for the next day's check, not the next hour's.
+        lend("vpa:ravi.menon.p17m");
+
+        job.runDue(ist(1, 11, 0));
+        job.runDue(ist(1, 19, 0));
+        assertThat(keys()).isEmpty();
+
+        job.runDue(ist(2, 10, 0));
+        assertThat(keys()).containsExactly("PEOPLE_MONTHLY_" + userId + "_2031-04:EMAIL");
     }
 }

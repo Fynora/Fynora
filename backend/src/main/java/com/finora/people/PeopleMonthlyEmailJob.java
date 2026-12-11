@@ -44,6 +44,13 @@ public class PeopleMonthlyEmailJob {
     @Value("${app.people.monthly-email.enabled:true}")
     private boolean enabled = true;
 
+    /**
+     * Users whose month had nothing to say, and the day that was found. Building a summary reads all of a
+     * user's People data, so one with nothing is checked once a day (days 1-3), not every hour. In memory
+     * only: a restart checks once more, and nothing about the user is stored.
+     */
+    private final Map<UUID, LocalDate> nothingOn = new java.util.concurrent.ConcurrentHashMap<>();
+
     private final JdbcTemplate jdbc;
     private final PeopleService people;
     private final NotificationService notifications;
@@ -82,6 +89,7 @@ public class PeopleMonthlyEmailJob {
         if (local.getDayOfMonth() > LAST_DAY || time.isBefore(SEND_FROM) || !time.isBefore(SEND_UNTIL)) return 0;
         LocalDate today = local.toLocalDate();
         YearMonth month = YearMonth.from(today).minusMonths(1);
+        nothingOn.values().removeIf(day -> !day.equals(today));
         int queued = 0;
         // Postgres orders uuids as unsigned bytes: the all-zero uuid is the first.
         UUID after = new UUID(0L, 0L);
@@ -97,7 +105,11 @@ public class PeopleMonthlyEmailJob {
 
     private boolean queue(UUID userId, YearMonth month, LocalDate today) {
         try {
-            if (people.monthlySummary(userId, month, today).isEmpty()) return false;
+            if (today.equals(nothingOn.get(userId))) return false;
+            if (people.monthlySummary(userId, month, today).isEmpty()) {
+                nothingOn.put(userId, today);
+                return false;
+            }
             return !notifications.request(NotificationRequest.of(userId, NotificationType.PEOPLE_MONTHLY,
                     NotificationCategory.PEOPLE, NotificationPriority.NORMAL, key(userId, month),
                     Set.of(NotificationChannel.EMAIL), Map.of("month", month.toString()))).isEmpty();
