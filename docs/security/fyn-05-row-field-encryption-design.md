@@ -367,7 +367,7 @@ database itself is already in the US.
 GCP Cloud KMS with software keys, region near the backend, local user-key wrapping. Reasons: lowest
 cost, the Google Cloud relationship already exists, and cost and latency are the same order on both.
 AWS KMS is an equal technical choice if the owner prefers to keep keys away from the Google account
-that also holds the sign-in configuration. This is the owner's decision (§9 D1).
+that also holds the sign-in configuration. **Owner decided GCP Cloud KMS on 2026-12-11** (§9 D1).
 
 ---
 
@@ -388,7 +388,8 @@ That is the intended cost.
 
 ## 9. Decisions needed from the owner
 
-- **D1. Key service.** GCP Cloud KMS (recommended) or AWS KMS; key region near the backend or in India.
+- **D1. Key service.** **Decided 2026-12-11 by the owner: GCP Cloud KMS.** Still open: key region near
+  the backend (US West) or in India.
 - **D2. Which columns.** Recommended: all of §2.1 except the keep-clear ones, the people and payee
   key columns in §2.2 as blind indexes, and §2.4–2.5 text as whole-value encryption. Choose:
   (a) shared business corpus (S12) stays clear (recommended) or global blind index;
