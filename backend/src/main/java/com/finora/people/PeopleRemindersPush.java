@@ -70,7 +70,7 @@ public class PeopleRemindersPush {
         if (time.isBefore(SEND_FROM) || !time.isBefore(SEND_UNTIL)) return 0;
         LocalDate today = local.toLocalDate();
         LocalDate launchDay = jdbc.queryForObject("SELECT started_at FROM people_push_start WHERE id = 1",
-                java.sql.Timestamp.class).toInstant().atZone(UserZone.DEFAULT).toLocalDate();
+                java.time.OffsetDateTime.class).atZoneSameInstant(UserZone.DEFAULT).toLocalDate();
         int sent = 0;
         // Postgres orders uuids as unsigned bytes: the all-zero uuid is the first.
         UUID after = new UUID(0L, 0L);

@@ -235,7 +235,9 @@ public class PeopleService {
         List<PeopleReminder> out = new ArrayList<>();
         for (PeopleSuggestions.Suggestion q : PeopleSuggestions.unansweredSettle(in)) {
             boolean userOwes = "SETTLE_OWED".equals(q.kind());
-            String hash = shortHash(q.kind() + "|" + q.ackKey());
+            // The user is part of it: outbox keys are unique across all users (V125), and two users
+            // splitting with the same friend can have the same question key.
+            String hash = shortHash(userId + "|" + q.kind() + "|" + q.ackKey());
             if (q.dueDate() != null) {
                 PeopleReminder.Kind kind = userOwes ? PeopleReminder.Kind.REPAY_DUE_PASSED : PeopleReminder.Kind.DUE_PASSED;
                 out.add(new PeopleReminder(kind, "PEOPLE_" + kind.name() + "_" + hash, q.personKey(), q.dueDate().plusDays(1)));

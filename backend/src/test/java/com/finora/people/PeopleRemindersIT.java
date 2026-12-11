@@ -50,6 +50,10 @@ class PeopleRemindersIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        newUser();
+    }
+
+    private void newUser() {
         User u = new User();
         u.setEmail("reminders-" + UUID.randomUUID() + "@example.com");
         u.setPasswordHash("not-used");
@@ -235,5 +239,51 @@ class PeopleRemindersIT extends AbstractIntegrationTest {
         jdbc.update("UPDATE accounts SET deleted_at = now() WHERE id = ?", accountId);
 
         assertThat(on(today)).isEmpty();
+    }
+
+    /** Outbox keys are unique across every user (V125): two users who split with the same friend, with no
+     *  loan entry to tell them apart, must still each get their own reminder. */
+    @Test
+    void twoUsersSplittingWithTheSameFriendGetDifferentKeys() {
+        String first = splitWithAshaDue(today.plusDays(1));
+        UUID firstUser = userId;
+        newUser();
+        String second = splitWithAshaDue(today.plusDays(1));
+
+        assertThat(first).isNotEqualTo(second);
+        assertThat(userId).isNotEqualTo(firstUser);
+    }
+
+    private String splitWithAshaDue(LocalDate due) {
+        txn(Transaction.Type.EXPENSE, 10, ASHA, today.minusDays(40));
+        Transaction bill = txn(Transaction.Type.EXPENSE, 1200, "vpa:cafe.test", today.minusDays(3));
+        bill.setCounterpartyType(CounterpartyType.BUSINESS);
+        bill.setCategoryId(travel.getId());
+        transactionRepository.save(bill);
+        splits.save(userId, bill.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.EQUAL, null,
+                List.of(new PeopleDtos.PartRequest(null, ASHA, null, null, null)), null, null, due, true));
+        List<PeopleReminder> due2 = on(due.plusDays(1));
+        assertThat(due2).singleElement().satisfies(r -> assertThat(r.kind()).isEqualTo(PeopleReminder.Kind.DUE_PASSED));
+        return due2.get(0).outboxKey();
+    }
+
+    /** Like Insights: a reimbursement whose bill is no longer in a live account is not reminded about. */
+    @Test
+    void reimbursementWhoseBillAccountWasDeletedIsNotReminded() {
+        UUID keep = accountId;
+        Account other = new Account();
+        other.setUserId(userId);
+        other.setName("Reminder Card");
+        other.setAccountType(Account.Type.SAVINGS);
+        other.setBalance(BigDecimal.valueOf(1000));
+        accountId = accountRepository.save(other).getId();
+        reimbursable(today.minusDays(40));
+        assertThat(people.suggestions(userId, PeopleSuggestions.ASKED_FOR).waitingReimbursements()).hasSize(1);
+
+        jdbc.update("UPDATE accounts SET deleted_at = now() WHERE id = ?", accountId);
+        accountId = keep;
+
+        assertThat(people.suggestions(userId, PeopleSuggestions.ASKED_FOR).waitingReimbursements()).isEmpty();
+        assertThat(people.reminders(userId, today, longAgo)).isEmpty();
     }
 }
