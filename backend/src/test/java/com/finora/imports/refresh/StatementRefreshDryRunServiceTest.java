@@ -123,4 +123,29 @@ class StatementRefreshDryRunServiceTest {
         assertThat(service().runBatch(20).checked()).isZero();
         verifyNoInteractions(previews);
     }
+
+    /**
+     * FYN-04: after a deploy the reader restarts alongside this service, exactly when this job runs.
+     * The reader being down must not mark statements checked under this build: nothing is saved, the
+     * batch stops at the first one, and every statement stays waiting for the next pass.
+     */
+    @Test
+    void aReaderOutageSavesNothingAndStopsTheBatch() throws Exception {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        when(build.currentCommit()).thenReturn("build1");
+        when(statements.findIdsAwaitingRefreshCheck(eq("build1"), anyInt())).thenReturn(List.of(first, second));
+        when(statements.findById(first)).thenReturn(Optional.of(statement(first)));
+        when(statements.findById(second)).thenReturn(Optional.of(statement(second)));
+        when(content.read(any())).thenReturn(new byte[]{1});
+        when(importService.parseAndStageAnyFormat(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new com.finora.reader.StatementReaderUnavailableException("down"));
+
+        var result = service().runBatch(20);
+
+        assertThat(result.checked()).isZero();
+        verify(previews, never()).save(any());
+        verify(importService, org.mockito.Mockito.times(1))
+                .parseAndStageAnyFormat(any(), any(), any(), any(), any(), any());
+    }
 }

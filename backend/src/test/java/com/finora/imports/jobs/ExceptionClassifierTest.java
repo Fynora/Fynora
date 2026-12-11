@@ -18,6 +18,15 @@ class ExceptionClassifierTest {
 
     private final ExceptionClassifier classifier = new ExceptionClassifier();
 
+    /** FYN-04: the reader service being down says nothing about the document, so it is retried. */
+    @Test
+    void theReaderBeingDownIsRetried_butTheReaderGivingUpOnTheDocumentIsNot() {
+        assertThat(classifier.classify(new com.finora.reader.StatementReaderUnavailableException("down")))
+                .isEqualTo(ErrorCode.RetryPolicy.RETRY);
+        assertThat(classifier.classify(new com.finora.reader.StatementReaderTimeoutException("deadline")))
+                .isEqualTo(ErrorCode.RetryPolicy.RETRY_ONCE_THEN_ALERT);
+    }
+
     @Test
     void aKnownImportFailure_isFailFast() {
         // Every current ErrorCode defaults to FAIL_FAST (previous commit) -- this is the

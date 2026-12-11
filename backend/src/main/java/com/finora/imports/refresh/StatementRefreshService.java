@@ -237,6 +237,10 @@ public class StatementRefreshService {
         try {
             staging = importService.parseAndStageAnyFormat(userId, statement.getSourceFormat(),
                     statement.getFileName(), content, statement.getSourceSectionIndex(), opener, true);
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            // FYN-04: the reader service was down or restarting. Nothing was read, so nothing is
+            // recorded as a failed run; the person is told to try again in a moment.
+            throw new ApiException(ErrorCode.IMPORT_SYSTEM_BUSY);
         } catch (ApiException e) {
             if (e.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED || e.getCode() == ErrorCode.IMPORT_PDF_PASSWORD_INVALID) {
                 // Not recorded as a run: nothing was attempted yet, and the user is about to be

@@ -66,6 +66,10 @@ public class ExceptionClassifier {
             return api.getCode() != null ? api.getCode().retryPolicy() : ErrorCode.RetryPolicy.RETRY_ONCE_THEN_ALERT;
         }
         if (e instanceof StatementStorageException) return ErrorCode.RetryPolicy.RETRY;
+        // FYN-04: the reader service was down, busy or restarting. Nothing is known about the
+        // document, so it gets the same backoff as storage being down. Its timeout sibling,
+        // StatementReaderTimeoutException, is about the document and stays unrecognised.
+        if (e instanceof com.finora.reader.StatementReaderUnavailableException) return ErrorCode.RetryPolicy.RETRY;
         if (e instanceof DataAccessException) return ErrorCode.RetryPolicy.RETRY;
         return ErrorCode.RetryPolicy.RETRY_ONCE_THEN_ALERT;
     }

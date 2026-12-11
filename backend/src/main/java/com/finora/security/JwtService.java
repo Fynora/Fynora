@@ -2,6 +2,7 @@ package com.finora.security;
 
 import com.finora.config.JwtProperties;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
@@ -10,7 +11,9 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -21,11 +24,28 @@ public class JwtService {
 
     private final JwtProperties jwtProperties;
     private final SecretKey signingKey;
+    private final String issuer;
+    private final String audience;
+    /**
+     * When this server started. A token that names neither issuer nor audience is accepted only if
+     * it was issued before this moment -- see {@link #checked}.
+     */
+    private final Instant startedAt;
 
     public JwtService(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
         // HS256 requires a key >= 256 bits; application.yml enforces a 32+ char secret.
         this.signingKey = Keys.hmacShaKeyFor(jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8));
+        this.issuer = required(jwtProperties.getIssuer(), "app.jwt.issuer");
+        this.audience = required(jwtProperties.getAudience(), "app.jwt.audience");
+        this.startedAt = Instant.now();
+    }
+
+    private static String required(String value, String property) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(property + " must be set: access tokens are minted and checked against it");
+        }
+        return value.trim();
     }
 
     /**
@@ -39,6 +59,11 @@ public class JwtService {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + jwtProperties.getExpirationMs());
         return Jwts.builder()
+                // FYN-13: which deployment minted this token, and what it is for. Checked on every
+                // read (see checked()), so a token minted by another deployment -- Dev, say -- is
+                // refused here even if both were ever configured with the same signing secret.
+                .issuer(issuer)
+                .audience().add(audience).and()
                 .subject(userId.toString())
                 .claim("email", email)
                 // Standard claim name for a session identifier. It lets the server answer
@@ -128,6 +153,7 @@ public class JwtService {
             return java.util.Optional.empty();
         }
         try {
+            checked(claims);
             String sessionId = claims.get("sid", String.class);
             if (claims.getSubject() == null || sessionId == null) return java.util.Optional.empty();
             return java.util.Optional.of(new SignedSession(
@@ -143,6 +169,40 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-        return resolver.apply(claims);
+        return resolver.apply(checked(claims));
+    }
+
+    /**
+     * FYN-13. Refuses a correctly signed token that was not minted by this deployment for this API:
+     * its issuer has to be {@code app.jwt.issuer} and its audience has to include
+     * {@code app.jwt.audience}.
+     *
+     * <p>One exception, so that a deploy signs nobody out: a token naming NEITHER issuer nor
+     * audience is the shape every token had before this check existed, and it is accepted if it was
+     * issued before this server started. Such a token can only have come from an earlier version of
+     * the server. Access tokens live 15 minutes, so within 15 minutes of a deploy no such token is
+     * still valid for a request; the only remaining reader is {@link #sessionOfSignedToken}, which
+     * reads expired tokens on purpose and checks that the session is still open. A token without
+     * the two claims issued AFTER this server started is refused: this version always writes them.
+     * A token carrying only one of the two is refused too -- no version ever minted that shape.
+     *
+     * <p>A refusal is reported as a {@link JwtException}, so every caller handles it exactly as it
+     * already handles a bad signature.
+     */
+    private Claims checked(Claims claims) {
+        String tokenIssuer = claims.getIssuer();
+        Set<String> tokenAudience = claims.getAudience();
+        boolean namesAudience = tokenAudience != null && !tokenAudience.isEmpty();
+        if (tokenIssuer == null && !namesAudience) {
+            Date issuedAt = claims.getIssuedAt();
+            if (issuedAt != null && issuedAt.toInstant().isBefore(startedAt)) {
+                return claims;
+            }
+            throw new JwtException("Token names no issuer or audience");
+        }
+        if (!issuer.equals(tokenIssuer) || !namesAudience || !tokenAudience.contains(audience)) {
+            throw new JwtException("Token was issued by another deployment or for another audience");
+        }
+        return claims;
     }
 }

@@ -13,6 +13,11 @@ import com.finora.imports.pdf.PdfPreviewGenerator;
 import com.finora.imports.pdf.PdfTableLocator;
 import com.finora.imports.pdf.PdfTextExtractor;
 import com.finora.imports.pdf.acquisition.NativePdfAcquirer;
+import com.finora.reader.ReaderClient;
+import com.finora.reader.ReaderProtocol;
+import com.finora.reader.RemoteTextAcquirer;
+import com.finora.reader.StatementReaderTimeoutException;
+import com.finora.reader.StatementReaderUnavailableException;
 import com.finora.imports.product.ProductAttributeExtractor;
 import com.finora.imports.product.ProductDiscovery;
 import com.finora.uploads.UploadScanGate;
@@ -86,6 +91,9 @@ public class StatementConversionService {
     private final UploadScanGate scanGate;
     private final PdfPreviewGenerator parser;
     private final Semaphore permits;
+    /** FYN-04: when set, every PDF step (password check, page count, text) happens in the reader
+     *  service and this process opens no visitor's PDF. Null: in-process, as before. */
+    private final ReaderClient reader;
     private final ExecutorService workers;
     /** The parse step. A seam only so tests can hold a place in the pool or overrun the deadline;
      *  production never replaces it. */
@@ -96,6 +104,19 @@ public class StatementConversionService {
         ConvertDto.Result run(byte[] pdf, String password, Outcome outcome) throws Exception;
     }
 
+    /** In-process reading, no reader service: what tests construct by hand. */
+    public StatementConversionService(boolean enabled, long maxBytes, int maxPages, int maxConcurrent,
+                                      long deadlineSeconds, TurnstileVerifier turnstile, ConverterLimits limits,
+                                      ConverterStats stats, UploadScanGate scanGate, PdfTextExtractor textExtractor,
+                                      PdfTableLocator tableLocator, PdfMetadataExtractor metadataExtractor,
+                                      ProductDiscovery productDiscovery, ProductAttributeExtractor attributeExtractor,
+                                      ImportVerifier importVerifier) {
+        this(enabled, maxBytes, maxPages, maxConcurrent, deadlineSeconds, turnstile, limits, stats, scanGate,
+                textExtractor, tableLocator, metadataExtractor, productDiscovery, attributeExtractor, importVerifier,
+                (ReaderClient) null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public StatementConversionService(@Value("${app.converter.enabled:false}") boolean enabled,
                                       @Value("${app.converter.max-bytes:5242880}") long maxBytes,
                                       @Value("${app.converter.max-pages:20}") int maxPages,
@@ -105,7 +126,20 @@ public class StatementConversionService {
                                       UploadScanGate scanGate, PdfTextExtractor textExtractor,
                                       PdfTableLocator tableLocator, PdfMetadataExtractor metadataExtractor,
                                       ProductDiscovery productDiscovery, ProductAttributeExtractor attributeExtractor,
-                                      ImportVerifier importVerifier) {
+                                      ImportVerifier importVerifier,
+                                      org.springframework.beans.factory.ObjectProvider<ReaderClient> reader) {
+        this(enabled, maxBytes, maxPages, maxConcurrent, deadlineSeconds, turnstile, limits, stats, scanGate,
+                textExtractor, tableLocator, metadataExtractor, productDiscovery, attributeExtractor, importVerifier,
+                reader.getIfAvailable());
+    }
+
+    StatementConversionService(boolean enabled, long maxBytes, int maxPages, int maxConcurrent, long deadlineSeconds,
+                               TurnstileVerifier turnstile, ConverterLimits limits, ConverterStats stats,
+                               UploadScanGate scanGate, PdfTextExtractor textExtractor,
+                               PdfTableLocator tableLocator, PdfMetadataExtractor metadataExtractor,
+                               ProductDiscovery productDiscovery, ProductAttributeExtractor attributeExtractor,
+                               ImportVerifier importVerifier, ReaderClient reader) {
+        this.reader = reader;
         this.enabled = enabled;
         this.maxBytes = maxBytes;
         this.maxPages = maxPages;
@@ -115,7 +149,10 @@ public class StatementConversionService {
         this.stats = stats;
         this.scanGate = scanGate;
         // No rule engine: a statement read with no account never asks for anyone's rules.
-        this.parser = new PdfPreviewGenerator(new NativePdfAcquirer(textExtractor), tableLocator, metadataExtractor,
+        // Text layer only, as before: the converter has never run OCR.
+        this.parser = new PdfPreviewGenerator(reader == null ? new NativePdfAcquirer(textExtractor)
+                        : new RemoteTextAcquirer(reader, ReaderProtocol.MODE_NATIVE, ReaderClient.Lane.CONVERTER),
+                tableLocator, metadataExtractor,
                 TransactionNormalizer.withoutAccount(), productDiscovery, attributeExtractor, importVerifier, null);
         this.permits = new Semaphore(Math.max(1, maxConcurrent));
         AtomicInteger threadNumber = new AtomicInteger();
@@ -202,8 +239,13 @@ public class StatementConversionService {
 
         scanGate.requireCleanAnonymous(pdf, SCAN_CONTEXT);
 
-        String password = passwordFor(pdf, request.password());
-        outcome.pages = pageCount(pdf, password);
+        String password;
+        if (reader == null) {
+            password = passwordFor(pdf, request.password());
+            outcome.pages = pageCount(pdf, password);
+        } else {
+            password = passwordAndPagesFromReader(pdf, request.password(), outcome);
+        }
         if (outcome.pages > maxPages) throw new ApiException(ErrorCode.CONVERT_TOO_MANY_PAGES);
 
         if (!permits.tryAcquire()) throw new ApiException(ErrorCode.CONVERT_BUSY);
@@ -235,6 +277,8 @@ public class StatementConversionService {
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof ApiException refused) throw refused;
+            // The reader service being down is not the visitor's doing: "busy", allowance returned.
+            if (cause instanceof StatementReaderUnavailableException) throw new ApiException(ErrorCode.CONVERT_BUSY);
             logWithoutMessage("Statement conversion failed in the parser", cause);
             throw new ApiException(ErrorCode.CONVERT_FAILED);
         }
@@ -331,6 +375,39 @@ public class StatementConversionService {
             throw new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_INVALID);
         }
         return typed;
+    }
+
+    /**
+     * {@link #passwordFor} and {@link #pageCount}, answered by the reader service instead of by
+     * opening the PDF here (FYN-04). Same refusals in the same order.
+     */
+    private String passwordAndPagesFromReader(byte[] pdf, String typed, Outcome outcome) {
+        ReaderProtocol.Inspection inspection;
+        try {
+            inspection = reader.inspect(pdf, typed);
+        } catch (StatementReaderUnavailableException e) {
+            // Not the visitor's doing: "busy", and convert() gives the allowance back.
+            logWithoutMessage("Statement reader unavailable for a conversion", e);
+            throw new ApiException(ErrorCode.CONVERT_BUSY);
+        } catch (StatementReaderTimeoutException e) {
+            // The document's doing: it kept the reader past its deadline, and one that is still
+            // running a grace period later restarts the reader, ending every read in flight -- the
+            // customers' imports included. So the allowance stays used: answering "busy" would hand
+            // the allowance back and let a visitor do that again and again for free.
+            logWithoutMessage("Statement reader stopped a conversion's inspection at its deadline", e);
+            throw new ApiException(ErrorCode.CONVERT_FAILED);
+        }
+        String password = null;
+        if (inspection.needsPassword()) {
+            if (typed == null || typed.isEmpty()) throw new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED);
+            if (!Boolean.TRUE.equals(inspection.opensWithPassword())) {
+                throw new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_INVALID);
+            }
+            password = typed;
+        }
+        if (inspection.pageCount() == null) throw new ApiException(ErrorCode.IMPORT_CORRUPT_PDF);
+        outcome.pages = inspection.pageCount();
+        return password;
     }
 
     private static int pageCount(byte[] pdf, String password) {

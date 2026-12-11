@@ -210,4 +210,31 @@ class RoutingTextAcquirerTest {
 
         assertThat(routing.secondLook(ScannedPdfFixture.scan(PdfFixtureBuilder.buildReferenceNumberAndBalanceSample()), null)).isEmpty();
     }
+
+    /** FYN-04: a recogniser that ran out of the import's time did not fail; the timeout goes up as
+     *  itself rather than becoming "this PDF has no text in it", and the next recogniser is not
+     *  given a turn the import no longer has. */
+    @Test
+    void aRecogniserThatRanOutOfTimeIsNotTreatedAsOneThatFailed() throws Exception {
+        RecognisingTextAcquirer outOfTime = new RecognisingTextAcquirer() {
+            @Override public AcquiredDocument acquire(byte[] b, String p) {
+                throw com.finora.imports.ParseDeadline.timedOut(java.time.Duration.ofSeconds(600));
+            }
+            @Override public java.util.Optional<AcquiredDocument> secondLook(byte[] b, String p) {
+                throw com.finora.imports.ParseDeadline.timedOut(java.time.Duration.ofSeconds(600));
+            }
+            @Override public boolean supports(byte[] b) { return true; }
+        };
+        var next = new CountingRecogniser();
+        byte[] scanned = ScannedPdfFixture.scan(PdfFixtureBuilder.buildReferenceNumberAndBalanceSample());
+        var routing = new RoutingTextAcquirer(nativeAcquirer(), List.of(outOfTime, next));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> routing.acquire(scanned, null))
+                .isInstanceOfSatisfying(com.finora.exception.ApiException.class, e -> assertThat(e.getCode())
+                        .isEqualTo(com.finora.exception.ErrorCode.IMPORT_PARSE_TIMED_OUT));
+        assertThat(next.calls.get()).isZero();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> routing.secondLook(scanned, null))
+                .isInstanceOfSatisfying(com.finora.exception.ApiException.class, e -> assertThat(e.getCode())
+                        .isEqualTo(com.finora.exception.ErrorCode.IMPORT_PARSE_TIMED_OUT));
+    }
 }

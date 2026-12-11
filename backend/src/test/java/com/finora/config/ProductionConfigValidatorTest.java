@@ -19,7 +19,60 @@ class ProductionConfigValidatorTest {
     private JwtProperties jwtWith(String secret) {
         JwtProperties props = new JwtProperties();
         props.setSecret(secret);
+        props.setIssuer("https://app.example.test");
+        props.setAudience("fynora-api");
         return props;
+    }
+
+    @Test
+    void run_inProdProfile_withTheLocalDevIssuer_throws() {
+        // FYN-13: application.yml falls back to http://localhost:5173 when neither JWT_ISSUER nor
+        // APP_BASE_URL is set -- the same issuer every developer machine has.
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        when(environment.getProperty("app.statement-storage.provider")).thenReturn("r2");
+        JwtProperties jwt = realJwt();
+        jwt.setIssuer("http://localhost:5173");
+        var validator = new ProductionConfigValidator(environment, jwt, realEmail(), configuredFirebase(), mock(SmsProvider.class), realCrypto());
+
+        assertThatThrownBy(validator::validate).hasMessageContaining("app.jwt.issuer");
+    }
+
+    @Test
+    void run_inProdProfile_withAnHttpsLocalhostIssuer_throws() {
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        when(environment.getProperty("app.statement-storage.provider")).thenReturn("r2");
+        JwtProperties jwt = realJwt();
+        jwt.setIssuer("https://localhost:5173");
+        var validator = new ProductionConfigValidator(environment, jwt, realEmail(), configuredFirebase(), mock(SmsProvider.class), realCrypto());
+
+        assertThatThrownBy(validator::validate).hasMessageContaining("app.jwt.issuer");
+    }
+
+    @Test
+    void run_inProdProfile_withNoIssuer_throws() {
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        when(environment.getProperty("app.statement-storage.provider")).thenReturn("r2");
+        JwtProperties jwt = realJwt();
+        jwt.setIssuer(null);
+        var validator = new ProductionConfigValidator(environment, jwt, realEmail(), configuredFirebase(), mock(SmsProvider.class), realCrypto());
+
+        assertThatThrownBy(validator::validate).hasMessageContaining("app.jwt.issuer");
+    }
+
+    @Test
+    void run_inProdProfile_withARealIssuer_doesNotComplainAboutIt() {
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        when(environment.getProperty("app.statement-storage.provider")).thenReturn("r2");
+        var validator = new ProductionConfigValidator(environment, realJwt(), realEmail(), configuredFirebase(), mock(SmsProvider.class), realCrypto());
+
+        String message;
+        try {
+            validator.validate();
+            message = "";
+        } catch (IllegalStateException e) {
+            message = e.getMessage();
+        }
+        assertThat(message).doesNotContain("app.jwt.issuer");
     }
 
     private JwtProperties realJwt() {

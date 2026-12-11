@@ -93,7 +93,9 @@ variables in the Railway console and credential handling is deliberately outside
 Reopen only on concrete evidence — a credential found in the repository, or an exposure identified in
 a live environment. The rest of this section is kept as the original reasoning, and the caveat below
 is worth keeping in mind if the project is ever revisited: if two projects share a `JWT_SECRET`,
-deleting one does not retire the key, so a comparison must precede a deletion.
+deleting one does not retire the key, so a comparison must precede a deletion. (Since FYN-13, every
+access token also names its issuer, the deployment's own `APP_BASE_URL`, and a token naming another
+issuer is refused. That blunts a shared key for access tokens, but it is no reason to share one.)
 
 **Original question:** open Railway, and for `enchanting-caring` establish (a) whether any service is still
 running, (b) whether a Postgres volume still exists and what is in it, and (c) which variables are

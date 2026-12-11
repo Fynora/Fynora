@@ -151,6 +151,10 @@ public class AdminAnalysisService {
                     StatementAnalysisSession.Source.ADMIN_ANALYSIS, fileName, format, content.length,
                     fingerprint, 1, elapsed(startedAtMs), diagnostics), fileName);
 
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            // FYN-04: the reader service was down or restarting. Not an engine crash and not a finding
+            // about this document, so nothing is recorded; the admin gets "busy, try again" (503).
+            throw e;
         } catch (ApiException e) {
             // Recorded and returned, not rethrown -- see this method's doc comment.
             return required(analysisRecorder.recordFailed(adminUserId,

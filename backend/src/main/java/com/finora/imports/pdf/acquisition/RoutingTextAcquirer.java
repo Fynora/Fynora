@@ -2,7 +2,6 @@ package com.finora.imports.pdf.acquisition;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -47,7 +46,6 @@ import java.util.List;
  * deterministic validators remain the things that decide whether a figure is trustworthy.
  */
 @Component
-@Primary
 public class RoutingTextAcquirer implements DocumentTextAcquirer {
 
     private static final Logger log = LoggerFactory.getLogger(RoutingTextAcquirer.class);
@@ -83,6 +81,7 @@ public class RoutingTextAcquirer implements DocumentTextAcquirer {
                     return recognised;
                 }
             } catch (IOException | RuntimeException e) {
+                rethrowIfOutOfTime(e);
                 // A recogniser that fails must not fail the import differently from one that is
                 // absent. Falling through leaves the empty native result, so the user gets the
                 // existing "this PDF has no text in it" message rather than a stack trace about an
@@ -110,11 +109,24 @@ public class RoutingTextAcquirer implements DocumentTextAcquirer {
                 java.util.Optional<AcquiredDocument> second = recogniser.secondLook(fileBytes, password);
                 if (second.isPresent() && !second.get().runs().isEmpty()) return second;
             } catch (IOException | RuntimeException e) {
+                rethrowIfOutOfTime(e);
                 log.warn("recogniser {} could not take a second look at this document; keeping the first reading",
                         recogniser.getClass().getSimpleName(), e);
             }
         }
         return java.util.Optional.empty();
+    }
+
+    /**
+     * FYN-04. The import's deadline ran out while a recogniser was working. That is not the
+     * recogniser failing, and falling through would turn it into the wrong answer: "this PDF has no
+     * text in it" for a scan that was simply taking too long. So it goes up as what it is.
+     */
+    private static void rethrowIfOutOfTime(Exception e) {
+        if (e instanceof com.finora.exception.ApiException api
+                && api.getCode() == com.finora.exception.ErrorCode.IMPORT_PARSE_TIMED_OUT) {
+            throw api;
+        }
     }
 
     /** Whatever native extraction can attempt, since it is always the first thing tried. */

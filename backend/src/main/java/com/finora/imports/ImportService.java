@@ -328,6 +328,9 @@ public class ImportService {
             // the file or groups its layout keeps the unfilled `staged`.
             ProfileBankFiller.Filled<StagingResponse> filled = fillBank(fingerprint, staged);
             StagingResponse shown = filled.value();
+            // FYN-04: the last point a job past its deadline can stop without leaving a session
+            // behind. A no-op outside an import job. See ParseDeadline.enterPersistence.
+            ParseDeadline.enterPersistence();
             var session = importSessionService.createSession(userId, fileName, fileContent, shown.rows(), shown.detectedAccount(),
                     result.documentContext(), null, null, null, shown.verification());
             String reference = analysisRecorder.recordParsed(userId, StatementAnalysisSession.Source.CUSTOMER_IMPORT, fileName,
@@ -526,6 +529,10 @@ public class ImportService {
             // filter above rather than newly rejected here.
             ExtractionCheck.rejectIfNothingWasExtracted(sections, result.documentContext());
 
+            // FYN-04: parsing is over; both branches below write. A job past its deadline stops
+            // here, before either does. A no-op outside an import job. See ParseDeadline.
+            ParseDeadline.enterPersistence();
+
             if (sections.size() <= 1) {
                 // The common case (and the only case a CSV upload can ever produce): behaves exactly
                 // as this method always has, just wrapped in the new response envelope.
@@ -561,6 +568,13 @@ public class ImportService {
                     filledSections.bankConflict());
             return new PdfStagingSessionResponse(session.getId(), true, null, filledSections.value(),
                     previousImportOf(userId, session.getContentHash()));
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            // FYN-04: the reader service was down, busy or restarting, so nothing about this document
+            // is known. Recording it would put a "could not read your statement" in the customer's
+            // failure list, count towards the stuck-customer alert, and offer a review for a file
+            // nobody looked at. The worker retries it (ExceptionClassifier: RETRY); the synchronous
+            // path answers "busy, try again" (GlobalExceptionHandler).
+            throw e;
         } catch (RuntimeException e) {
             // The whole point of the evidence table. A password failure carries no fingerprint --
             // the document was never opened -- but IMPORT_001 and IMPORT_007 do, and those are the

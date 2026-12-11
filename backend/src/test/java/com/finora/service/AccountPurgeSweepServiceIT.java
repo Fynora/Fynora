@@ -560,6 +560,31 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     }
 
     /**
+     * V368: the day a People push went out. Its ON DELETE CASCADE never fires because the purge
+     * anonymizes the users row, so it needs its own delete -- and only the deleted account's rows go.
+     */
+    @Test
+    @Transactional
+    void purgeDeletesPeoplePushDays_andLeavesOtherAccountsAlone() {
+        User otherUser = new User();
+        otherUser.setEmail("purge-push-days-other-" + UUID.randomUUID() + "@example.com");
+        otherUser.setPasswordHash("irrelevant-for-this-test");
+        otherUser.setFullName("Other Test User");
+        UUID otherUserId = userRepository.saveAndFlush(otherUser).getId();
+        String insert = "INSERT INTO people_push_days (user_id, day, notification_key) VALUES (?, ?, ?)";
+        jdbcTemplate.update(insert, userId, java.time.LocalDate.of(2031, 5, 5), "PEOPLE_UPLOAD_NEWS_a");
+        jdbcTemplate.update(insert, userId, java.time.LocalDate.of(2031, 5, 6), "PEOPLE_UPLOAD_NEWS_b");
+        jdbcTemplate.update(insert, otherUserId, java.time.LocalDate.of(2031, 5, 5), "PEOPLE_UPLOAD_NEWS_c");
+
+        sweepAndAssertOwnUserPurged();
+        entityManager.clear();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM people_push_days WHERE user_id = ?",
+                Long.class, userId)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM people_push_days WHERE user_id = ?",
+                Long.class, otherUserId)).isEqualTo(1L);
+    }
+
+    /**
      * Gate 2a (V275): the import-funnel record. Like user_activity_days, its ON DELETE CASCADE never
      * fires here, since the purge anonymizes the users row; it needs its own explicit delete.
      */

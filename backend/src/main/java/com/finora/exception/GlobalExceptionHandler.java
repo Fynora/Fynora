@@ -154,6 +154,16 @@ public class GlobalExceptionHandler {
         return merged;
     }
 
+    /**
+     * FYN-04: the statement reader service was down, busy or restarting. The same answer as an import
+     * turned away under load -- 503, "try again in a moment" -- because to the person uploading it
+     * is the same situation. Not a 500: nothing failed about their file.
+     */
+    @ExceptionHandler(com.finora.reader.StatementReaderUnavailableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleStatementReaderUnavailable(HttpServletRequest request) {
+        return handleApiException(new ApiException(ErrorCode.IMPORT_SYSTEM_BUSY), request);
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadCredentials() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

@@ -101,6 +101,9 @@ public class PdfTextExtractor {
             // Before the text is read: PDFBox will decode a damaged stream as far as it can and say
             // nothing, so the only way to know a page lost content is to ask the compression layer.
             for (int i = 0; i < document.getNumberOfPages(); i++) {
+                // FYN-04: PDFBox ignores interrupts, so the only way a long read stops is by looking
+                // at the clock itself, once per page. A no-op outside an import job's deadline.
+                com.finora.imports.ParseDeadline.check();
                 if (declaredContentsCannotBeFound(document.getPage(i))) {
                     corruptStreams[0]++;
                     damagedPages.add(i + 1);
@@ -115,6 +118,13 @@ public class PdfTextExtractor {
                 }
             }
             PDFTextStripper stripper = new PDFTextStripper() {
+                /** FYN-04: the deadline, before each page's text is read. See ParseDeadline. */
+                @Override
+                protected void startPage(org.apache.pdfbox.pdmodel.PDPage page) throws IOException {
+                    com.finora.imports.ParseDeadline.check();
+                    super.startPage(page);
+                }
+
                 /**
                  * PDFBox reports an operator it could not process here and then carries on with the
                  * rest of the page, so extraction "succeeds" with less than the page held. Recorded,

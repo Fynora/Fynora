@@ -222,6 +222,14 @@ app:
     # 32+ char secret required for HS256. Override via env var in every real deployment --
     # never commit a real secret; this default is only safe because it's obviously a placeholder.
     secret: ${JWT_SECRET:change-this-to-a-long-random-secret-in-your-env-file-min-32-chars}
+    # FYN-13. Every access token names who issued it ("iss") and what it is for ("aud"), and a
+    # token naming anything else is refused. The issuer has to differ between deployments for
+    # this to mean anything, so it defaults to the same APP_BASE_URL the reset and verification
+    # emails link to: https://app.fynora.net in production, https://dev-app.fynora.net in Dev.
+    # A token minted by Dev is then refused by production even if the two were ever given the
+    # same JWT_SECRET. JWT_ISSUER overrides it if a deployment ever needs a different value.
+    issuer: ${JWT_ISSUER:${APP_BASE_URL:http://localhost:5173}}
+    audience: ${JWT_AUDIENCE:fynora-api}
     # Access tokens are short-lived by design -- 15 minutes, not 24 hours -- because a leaked
     # access token that expires quickly limits the damage window. Long-lived sessions are handled
     # by the refresh token instead, which can be individually revoked (the access token can't).
@@ -834,6 +842,16 @@ app:
   # a visitor with no account converts one statement PDF to a spreadsheet, and nothing is kept.
   # OFF by default: Sid switches it on with CONVERTER_ENABLED=true once TURNSTILE_SECRET is set (with
   # no secret every conversion is refused). The limits are Sid's, from the design.
+  # FYN-04: the statement reader service. Off by default: the API reads PDFs itself, as before.
+  # On, every import and converter PDF is read by the separate reader service (com.finora.reader),
+  # which holds none of this service's secrets. READER_TOKEN must match the reader's own.
+  reader:
+    enabled: ${READER_ENABLED:false}
+    url: ${READER_URL:}
+    token: ${READER_TOKEN:}
+    connect-timeout-seconds: ${READER_CONNECT_TIMEOUT_SECONDS:3}
+    # Above the reader's deadline (300 s) plus its grace (30 s): past that it has halted itself.
+    request-timeout-seconds: ${READER_REQUEST_TIMEOUT_SECONDS:360}
   converter:
     enabled: ${CONVERTER_ENABLED:false}
     turnstile-secret: ${TURNSTILE_SECRET:}
@@ -858,6 +876,12 @@ app:
     # block waiting for a processing slot. ImportConcurrencyLimiter now rejects immediately
     # instead of waiting (see its own doc comment), so that wait no longer exists and the
     # property was removed rather than left configuring nothing.
+    # FYN-04: wall-clock limit on one import job's parse (ImportJobWorker, ParseDeadline). The parse
+    # checks it before every page; the worker stops waiting after deadline + grace. Must stay above
+    # the OCR document budget (240 s) and, with the grace, below ImportJobStore.IN_FLIGHT_TIMEOUT
+    # (30 min) -- the worker refuses to start otherwise.
+    parse-deadline-seconds: ${IMPORT_PARSE_DEADLINE_SECONDS:600}
+    parse-deadline-grace-seconds: ${IMPORT_PARSE_DEADLINE_GRACE_SECONDS:60}
     pdf:
       # SEC-02 (docs/quality/bug-reports/2026-08-19-security-review-findings.md). Read by
       # PdfTextExtractor, checked right after PDFBox loads the document and before the full-text
