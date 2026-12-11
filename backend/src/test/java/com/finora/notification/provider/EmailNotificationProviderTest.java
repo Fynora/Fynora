@@ -3,6 +3,7 @@ package com.finora.notification.provider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -476,5 +477,82 @@ class EmailNotificationProviderTest {
         verify(emailProvider).send(captor.capture());
         assertThat(captor.getValue().html()).doesNotContain("notification settings");
         assertThat(captor.getValue().text()).isEqualTo("Your password was changed.");
+    }
+
+    // --- People Part 17 PR 3: the monthly email, built when it is sent ---
+
+    private Notification monthly() {
+        return Notification.create(UUID.randomUUID(), NotificationType.PEOPLE_MONTHLY,
+                NotificationCategory.PEOPLE, NotificationChannel.EMAIL,
+                NotificationPriority.NORMAL, "PEOPLE_MONTHLY_x_2031-04:EMAIL", "Your month with people",
+                "Your monthly summary of money with people is ready.", Map.of("month", "2031-04"), Instant.now());
+    }
+
+    private com.finora.people.PeopleMonthlyEmail monthlyEmail(User user) {
+        com.finora.people.PeopleMonthlyEmail built = mock(com.finora.people.PeopleMonthlyEmail.class);
+        provider.setPeopleMonthlyEmail(built);
+        when(userRepository.findById(any())).thenReturn(Optional.of(user));
+        return built;
+    }
+
+    @Test
+    void peopleMonthlySendsTheBuiltEmail() {
+        User user = activeUser();
+        user.setEmailVerified(true);
+        com.finora.people.PeopleMonthlyEmail built = monthlyEmail(user);
+        EmailMessage message = EmailMessage.html("user@example.com", "Your month with people: April 2031", "<p>x</p>");
+        when(built.build(any(), eq("user@example.com"), eq(java.time.YearMonth.of(2031, 4)))).thenReturn(Optional.of(message));
+        when(emailProvider.send(message)).thenReturn(EmailResult.success(ProviderType.RESEND, "m-1"));
+
+        ChannelSendResult result = provider.send(monthly());
+
+        assertThat(result.success()).isTrue();
+        verify(emailProvider).send(message);
+    }
+
+    @Test
+    void unverifiedAtSendTimeIsRefused() {
+        User user = activeUser();
+        user.setEmailVerified(false);
+        com.finora.people.PeopleMonthlyEmail built = monthlyEmail(user);
+
+        ChannelSendResult result = provider.send(monthly());
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.permanent()).isTrue();
+        assertThat(result.detail()).doesNotContain("@");
+        verify(built, never()).build(any(), any(), any());
+        verify(emailProvider, never()).send(any(EmailMessage.class));
+    }
+
+    @Test
+    void emptyAtSendTimeSendsNothing() {
+        User user = activeUser();
+        user.setEmailVerified(true);
+        com.finora.people.PeopleMonthlyEmail built = monthlyEmail(user);
+        when(built.build(any(), any(), any())).thenReturn(Optional.empty());
+
+        ChannelSendResult result = provider.send(monthly());
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.permanent()).isTrue();
+        assertThat(result.detail()).isEqualTo("nothing to send");
+        verify(emailProvider, never()).send(any(EmailMessage.class));
+    }
+
+    @Test
+    void monthlyWithoutAReadableMonthIsPermanent() {
+        User user = activeUser();
+        user.setEmailVerified(true);
+        com.finora.people.PeopleMonthlyEmail built = monthlyEmail(user);
+        Notification broken = Notification.create(UUID.randomUUID(), NotificationType.PEOPLE_MONTHLY,
+                NotificationCategory.PEOPLE, NotificationChannel.EMAIL, NotificationPriority.NORMAL,
+                "PEOPLE_MONTHLY_y:EMAIL", "Your month with people", "Ready.", Map.of("month", "April"), Instant.now());
+
+        ChannelSendResult result = provider.send(broken);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.permanent()).isTrue();
+        verify(built, never()).build(any(), any(), any());
     }
 }

@@ -115,5 +115,8 @@ public enum NotificationType {
     /** People Part 17 PR 2: someone has owed the user for 60 days, with no due date. */
     PEOPLE_OWED_A_WHILE,
     /** People Part 17 PR 2: an office reimbursement still waiting 30 days after its bill. */
-    PEOPLE_REIMBURSEMENT_WAITING
+    PEOPLE_REIMBURSEMENT_WAITING,
+    /** People Part 17 PR 3: the monthly "With people" email (EMAIL only, opt-in). Params: {@code month}
+     *  (yyyy-MM) only; names and amounts are built at send time, never stored. */
+    PEOPLE_MONTHLY
 }

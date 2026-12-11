@@ -67,6 +67,15 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
         this.emailProperties = emailProperties;
     }
 
+    /** People Part 17 PR 3: builds the monthly email at send time. Setter-injected and lazy: People sits on
+     *  top of the notification platform, and tests that build this class by hand need no change. */
+    private com.finora.people.PeopleMonthlyEmail peopleMonthlyEmail;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPeopleMonthlyEmail(@org.springframework.context.annotation.Lazy com.finora.people.PeopleMonthlyEmail peopleMonthlyEmail) {
+        this.peopleMonthlyEmail = peopleMonthlyEmail;
+    }
+
     @Override
     public NotificationChannel channel() {
         return NotificationChannel.EMAIL;
@@ -101,7 +110,23 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
                 // this user's email address.
                 return ChannelSendResult.permanentFailure(PROVIDER_NAME, "no email address on file");
             }
-            EmailResult result = sendFor(u.getEmail(), notification);
+            EmailResult result;
+            if (notification.getType() == NotificationType.PEOPLE_MONTHLY) {
+                // People Part 17 PR 3: names and amounts go only to an address the user proved is theirs.
+                if (!u.isEmailVerified()) {
+                    return ChannelSendResult.permanentFailure(PROVIDER_NAME, "email address not verified");
+                }
+                java.time.YearMonth month = monthOf(notification.getParams());
+                // Only the job writes these, always with a month; one without can never be sent.
+                if (month == null) return ChannelSendResult.permanentFailure(PROVIDER_NAME, "no month");
+                Optional<EmailMessage> monthly = peopleMonthlyEmail == null ? Optional.empty()
+                        : peopleMonthlyEmail.build(notification.getUserId(), u.getEmail(), month);
+                // Everything settled since it was queued: no email, and no retry would change that.
+                if (monthly.isEmpty()) return ChannelSendResult.permanentFailure(PROVIDER_NAME, "nothing to send");
+                result = emailProvider.send(monthly.get());
+            } else {
+                result = sendFor(u.getEmail(), notification);
+            }
             return result.success()
                     ? ChannelSendResult.success(PROVIDER_NAME, result.provider().name())
                     : ChannelSendResult.failure(PROVIDER_NAME, "provider reported failure");
@@ -141,6 +166,16 @@ public class EmailNotificationProvider implements NotificationChannelProvider {
             default -> emailProvider.send(buildMessage(to, notification.getType(),
                     notification.getCategory(), notification.getTitle(), notification.getMessage()));
         };
+    }
+
+    /** People Part 17 PR 3: the monthly email's month (yyyy-MM), or null when missing or unreadable. */
+    static java.time.YearMonth monthOf(Map<String, String> params) {
+        if (params == null || params.get("month") == null) return null;
+        try {
+            return java.time.YearMonth.parse(params.get("month"));
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 
     /** The reminder's statement count, read back from its params. A missing or unreadable value
