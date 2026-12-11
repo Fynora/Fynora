@@ -186,6 +186,9 @@ const config: ExpoConfig = {
     // phone auth (no registered certificate). Re-registering under the `.dev`-suffixed package
     // produced both immediately. See mobile-setup.md, "Dev and production variants".
     package: isDev ? 'com.fynora.android.dev' : 'com.fynora.android',
+    // FYN-18: no Google Drive backup or phone-to-phone copy of app data. The rules files that make
+    // this hold on Android 12+ come from plugins/withNoAndroidBackup.js.
+    allowBackup: false,
     ...(existsSync(here(androidGoogleServices)) ? { googleServicesFile: androidGoogleServices } : {}),
     // Android App Links. autoVerify makes Android fetch https://<host>/.well-known/assetlinks.json
     // at install time; only if it lists this package AND the cert the APK is signed with does the
@@ -308,7 +311,10 @@ const config: ExpoConfig = {
   plugins: [
     // First on purpose: its manifest mod must run after expo-dev-client's (see the file).
     './plugins/withStatementOpenWithFilter',
-    'expo-secure-store',
+    // FYN-18: plugins/withNoAndroidBackup.js keeps all app data out of Android backups, SecureStore
+    // included, so expo-secure-store's own backup rules (which leave out SecureStore alone) are off.
+    ['expo-secure-store', { configureAndroidBackup: false }],
+    './plugins/withNoAndroidBackup',
     'expo-sharing',
     // Expo Observe (src/lib/observe.ts) is switched off until Expo answers our processor questions
     // and counsel reviews it (docs/engineering/observability.md §18). `consent: 'not-granted'`
