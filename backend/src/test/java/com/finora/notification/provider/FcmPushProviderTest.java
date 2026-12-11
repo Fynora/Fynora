@@ -102,7 +102,7 @@ class FcmPushProviderTest {
         when(deviceTokenService.activeTokensFor(any())).thenReturn(List.of(
                 new ActiveDeviceToken("tokenA", "ANDROID"),
                 new ActiveDeviceToken("tokenB", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any()))
+        when(messageSender.send(any(), any(), any(), any(), any()))
                 .thenReturn(FcmSendOutcome.TRANSIENT_FAILURE)
                 .thenReturn(FcmSendOutcome.ACCEPTED);
 
@@ -113,7 +113,7 @@ class FcmPushProviderTest {
     void send_failsWhenEveryDeviceRejects() {
         when(deviceTokenService.activeTokensFor(any())).thenReturn(
                 List.of(new ActiveDeviceToken("tokenA", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
 
         ChannelSendResult result = provider.send(notification());
 
@@ -128,7 +128,7 @@ class FcmPushProviderTest {
     void send_neverLeaksARawTokenIntoTheResultDetail() {
         when(deviceTokenService.activeTokensFor(any())).thenReturn(
                 List.of(new ActiveDeviceToken("secret-token-value", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
 
         // The detail is persisted to notification_logs, which admins read.
         assertThat(provider.send(notification()).detail()).doesNotContain("secret-token-value");
@@ -144,7 +144,7 @@ class FcmPushProviderTest {
                 new ActiveDeviceToken("tokenA", "ANDROID"),
                 new ActiveDeviceToken("tokenB", "ANDROID"),
                 new ActiveDeviceToken("tokenC", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any()))
+        when(messageSender.send(any(), any(), any(), any(), any()))
                 .thenReturn(FcmSendOutcome.TRANSIENT_FAILURE)
                 .thenThrow(new RuntimeException("unexpected"))
                 .thenReturn(FcmSendOutcome.ACCEPTED);
@@ -171,12 +171,27 @@ class FcmPushProviderTest {
     void send_passesTheNotificationTypeThroughToTheMessageSender() {
         when(deviceTokenService.activeTokensFor(any())).thenReturn(
                 List.of(new ActiveDeviceToken("tokenA", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
 
         provider.send(notification());
 
         // notification() above builds an IMPORT_STATEMENT_READY notification.
-        verify(messageSender).send(eq("tokenA"), any(), any(), eq("IMPORT_STATEMENT_READY"));
+        verify(messageSender).send(eq("tokenA"), any(), any(), eq("IMPORT_STATEMENT_READY"), any());
+    }
+
+    // People Part 17 PR 2: the phone asks which person a reminder is about with this id.
+    @Test
+    void send_passesTheNotificationIdAsRef() {
+        when(deviceTokenService.activeTokensFor(any())).thenReturn(
+                List.of(new ActiveDeviceToken("tokenA", "ANDROID")));
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        Notification n = notification();
+        UUID id = UUID.fromString("3f1c2b7e-0000-4000-8000-000000000002");
+        org.springframework.test.util.ReflectionTestUtils.setField(n, "id", id);
+
+        provider.send(n);
+
+        verify(messageSender).send(eq("tokenA"), any(), any(), any(), eq(id.toString()));
     }
 
     @Test
@@ -187,13 +202,13 @@ class FcmPushProviderTest {
         // routed anywhere else.
         when(deviceTokenService.activeTokensFor(any())).thenReturn(
                 List.of(new ActiveDeviceToken("iosToken", "IOS")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
 
         ChannelSendResult result = provider.send(notification());
 
         assertThat(result.success()).isTrue();
         assertThat(result.detail()).isEqualTo("1 of 1 devices accepted");
-        verify(messageSender).send(eq("iosToken"), any(), any(), any());
+        verify(messageSender).send(eq("iosToken"), any(), any(), any(), any());
     }
 
     @Test
@@ -203,14 +218,14 @@ class FcmPushProviderTest {
         when(deviceTokenService.activeTokensFor(any())).thenReturn(List.of(
                 new ActiveDeviceToken("androidToken", "ANDROID"),
                 new ActiveDeviceToken("iosToken", "IOS")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
 
         ChannelSendResult result = provider.send(notification());
 
         assertThat(result.success()).isTrue();
         assertThat(result.detail()).isEqualTo("2 of 2 devices accepted");
-        verify(messageSender).send(eq("androidToken"), any(), any(), any());
-        verify(messageSender).send(eq("iosToken"), any(), any(), any());
+        verify(messageSender).send(eq("androidToken"), any(), any(), any(), any());
+        verify(messageSender).send(eq("iosToken"), any(), any(), any(), any());
     }
 
     @Test
@@ -220,7 +235,7 @@ class FcmPushProviderTest {
         UUID userId = UUID.randomUUID();
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(
                 List.of(new ActiveDeviceToken("deadIosToken", "IOS")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
 
         provider.send(notification(userId));
 
@@ -232,7 +247,7 @@ class FcmPushProviderTest {
         UUID userId = UUID.randomUUID();
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(
                 List.of(new ActiveDeviceToken("deadToken", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
 
         provider.send(notification(userId));
 
@@ -246,7 +261,7 @@ class FcmPushProviderTest {
         UUID userId = UUID.randomUUID();
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(List.of(
                 new ActiveDeviceToken("deadA", "ANDROID"), new ActiveDeviceToken("deadB", "IOS")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
 
         ChannelSendResult result = provider.send(notification(userId));
 
@@ -261,8 +276,8 @@ class FcmPushProviderTest {
         UUID userId = UUID.randomUUID();
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(List.of(
                 new ActiveDeviceToken("deadA", "ANDROID"), new ActiveDeviceToken("flaky", "ANDROID")));
-        when(messageSender.send(eq("deadA"), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
-        when(messageSender.send(eq("flaky"), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
+        when(messageSender.send(eq("deadA"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
+        when(messageSender.send(eq("flaky"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
 
         ChannelSendResult result = provider.send(notification(userId));
 
@@ -278,7 +293,7 @@ class FcmPushProviderTest {
         UUID userId = UUID.randomUUID();
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(
                 List.of(new ActiveDeviceToken("liveToken", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
 
         provider.send(notification(userId));
 
@@ -292,9 +307,9 @@ class FcmPushProviderTest {
                 new ActiveDeviceToken("tokenA", "ANDROID"),
                 new ActiveDeviceToken("tokenB", "ANDROID"),
                 new ActiveDeviceToken("tokenC", "ANDROID")));
-        when(messageSender.send(eq("tokenA"), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
-        when(messageSender.send(eq("tokenB"), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
-        when(messageSender.send(eq("tokenC"), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(eq("tokenA"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(eq("tokenB"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
+        when(messageSender.send(eq("tokenC"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
 
         ChannelSendResult result = provider.send(notification(userId));
 
@@ -313,8 +328,8 @@ class FcmPushProviderTest {
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(List.of(
                 new ActiveDeviceToken("deadToken", "ANDROID"),
                 new ActiveDeviceToken("liveToken", "ANDROID")));
-        when(messageSender.send(eq("deadToken"), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
-        when(messageSender.send(eq("liveToken"), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(eq("deadToken"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
+        when(messageSender.send(eq("liveToken"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
         doThrow(new RuntimeException("db down")).when(deviceTokenService).revoke(any(), any());
 
         ChannelSendResult result = provider.send(notification(userId));
@@ -331,7 +346,7 @@ class FcmPushProviderTest {
         UUID userId = UUID.randomUUID();
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(
                 List.of(new ActiveDeviceToken("goneToken", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_DEAD);
 
         provider.send(notification(userId));
 
@@ -346,7 +361,7 @@ class FcmPushProviderTest {
         Notification push = notification(userId);
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(
                 List.of(new ActiveDeviceToken("rejectedToken", "IOS")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_INVALID);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_INVALID);
 
         ChannelSendResult result = provider.send(push);
 
@@ -362,8 +377,8 @@ class FcmPushProviderTest {
         UUID userId = UUID.randomUUID();
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(List.of(
                 new ActiveDeviceToken("flaky", "ANDROID"), new ActiveDeviceToken("live", "ANDROID")));
-        when(messageSender.send(eq("flaky"), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
-        when(messageSender.send(eq("live"), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(eq("flaky"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TRANSIENT_FAILURE);
+        when(messageSender.send(eq("live"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
 
         provider.send(notification(userId));
 
@@ -378,7 +393,7 @@ class FcmPushProviderTest {
         Notification push = notification(userId);
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(
                 List.of(new ActiveDeviceToken("rejectedToken", "ANDROID")));
-        when(messageSender.send(any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_INVALID);
+        when(messageSender.send(any(), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_INVALID);
         doThrow(new RuntimeException("db down")).when(deviceTokenService).revoke(any(), any());
 
         provider.send(push);
@@ -392,8 +407,8 @@ class FcmPushProviderTest {
         when(deviceTokenService.activeTokensFor(userId)).thenReturn(List.of(
                 new ActiveDeviceToken("rejectedToken", "ANDROID"),
                 new ActiveDeviceToken("liveToken", "ANDROID")));
-        when(messageSender.send(eq("rejectedToken"), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_INVALID);
-        when(messageSender.send(eq("liveToken"), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
+        when(messageSender.send(eq("rejectedToken"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.TOKEN_INVALID);
+        when(messageSender.send(eq("liveToken"), any(), any(), any(), any())).thenReturn(FcmSendOutcome.ACCEPTED);
         doThrow(new IllegalStateException("registry closed")).when(revocations).invalidArgument(any());
 
         ChannelSendResult result = provider.send(notification(userId));

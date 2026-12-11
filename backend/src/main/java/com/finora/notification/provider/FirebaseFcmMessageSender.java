@@ -106,12 +106,12 @@ public class FirebaseFcmMessageSender implements FcmMessageSender {
     }
 
     @Override
-    public FcmSendOutcome send(String deviceToken, String title, String body, String type) {
+    public FcmSendOutcome send(String deviceToken, String title, String body, String type, String ref) {
         try {
             // Message.builder()...build() is inside the try, not just messaging.send() -- an
             // unexpected IllegalArgumentException from a malformed token/title/body must be caught
             // by the same "must not throw" guarantee as a send failure, not escape from above it.
-            messaging.send(buildMessage(deviceToken, title, body, type));
+            messaging.send(buildMessage(deviceToken, title, body, type, ref));
             return FcmSendOutcome.ACCEPTED;
         } catch (FirebaseMessagingException e) {
             MessagingErrorCode code = e.getMessagingErrorCode();
@@ -129,8 +129,8 @@ public class FirebaseFcmMessageSender implements FcmMessageSender {
     }
 
     /** Package-private so the payload can be asserted without a live FCM client. */
-    static Message buildMessage(String deviceToken, String title, String body, String type) {
-        return Message.builder()
+    static Message buildMessage(String deviceToken, String title, String body, String type, String ref) {
+        Message.Builder builder = Message.builder()
                 .setToken(deviceToken)
                 .setNotification(Notification.builder().setTitle(title).setBody(body).build())
                 // Phase 5 (Low-Priority Polish). Data only, never in the displayed
@@ -151,8 +151,11 @@ public class FirebaseFcmMessageSender implements FcmMessageSender {
                                 .setSound("default")
                                 .setChannelId(ANDROID_CHANNEL_ID)
                                 .build())
-                        .build())
-                .build();
+                        .build());
+        // People Part 17 PR 2: the notification's own id, so the phone can ask which person a reminder
+        // is about. An opaque id; never the person key itself.
+        if (ref != null) builder.putData("ref", ref);
+        return builder.build();
     }
 
     /**
