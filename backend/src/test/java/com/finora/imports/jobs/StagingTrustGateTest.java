@@ -41,7 +41,8 @@ class StagingTrustGateTest {
     private final ParserVersionProvider parserVersionProvider = mock(ParserVersionProvider.class);
     private final ImportVerificationRecorder verificationRecorder = mock(ImportVerificationRecorder.class);
     private final StagingTrustGate gate = new StagingTrustGate(heldStatementService, importJobService,
-            importSessionService, parserVersionProvider, verificationRecorder);
+            importSessionService, parserVersionProvider, verificationRecorder,
+            new com.finora.imports.pdf.LocalStatementPdfChecks());
 
     private static final UUID USER = UUID.randomUUID();
     private static final UUID SESSION = UUID.randomUUID();
@@ -114,6 +115,29 @@ class StagingTrustGateTest {
         StagingSessionResponse result = gate.check(USER, "statement.csv", CONTENT, distrusted());
 
         assertThat(result.heldForReviewJobId()).isNull();
+        verify(importJobService, never()).storeForHold(any());
+    }
+
+    /**
+     * FYN-04 phase 2: with the reader service on, the PDF's password check runs in the reader and
+     * can fail. A distrusted statement must then fail closed -- rows discarded, upload refused with
+     * a retryable 503 -- never come back confirmable because the check could not run.
+     */
+    @Test
+    void aPasswordCheckThatCannotRunDiscardsTheStagedRowsAndRefuses() throws Exception {
+        com.finora.imports.pdf.StatementPdfChecks down = mock(com.finora.imports.pdf.StatementPdfChecks.class);
+        when(down.needsPassword(any())).thenThrow(
+                new com.finora.reader.StatementReaderUnavailableException("reader down"));
+        StagingTrustGate pdfGate = new StagingTrustGate(heldStatementService, importJobService,
+                importSessionService, parserVersionProvider, verificationRecorder, down);
+        when(importSessionService.discardUnlessUnderReview(SESSION)).thenReturn(true);
+        ImportDto.PdfStagingSessionResponse response =
+                new ImportDto.PdfStagingSessionResponse(SESSION, false, distrusted().staging(), List.of());
+
+        assertThatThrownBy(() -> pdfGate.check(USER, "statement.pdf", CONTENT, response))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        verify(importSessionService).discardUnlessUnderReview(SESSION);
         verify(importJobService, never()).storeForHold(any());
     }
 

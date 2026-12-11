@@ -6,7 +6,7 @@ import com.finora.exception.ApiException;
 import com.finora.imports.ImportSessionService;
 import com.finora.imports.StatementUpload;
 import com.finora.imports.analysis.ImportVerificationRecorder;
-import com.finora.imports.pdf.PdfTextExtractor;
+import com.finora.imports.pdf.StatementPdfChecks;
 import com.finora.imports.trust.HoldDecision;
 import com.finora.imports.trust.TrustPredicate;
 import com.finora.service.HeldStatementService;
@@ -15,7 +15,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -61,10 +60,12 @@ public class StagingTrustGate {
     private final ImportSessionService importSessionService;
     private final ParserVersionProvider parserVersionProvider;
     private final ImportVerificationRecorder verificationRecorder;
+    private final StatementPdfChecks pdf;
 
     public StagingTrustGate(HeldStatementService heldStatementService, ImportJobService importJobService,
                             ImportSessionService importSessionService, ParserVersionProvider parserVersionProvider,
-                            ImportVerificationRecorder verificationRecorder) {
+                            ImportVerificationRecorder verificationRecorder, StatementPdfChecks pdf) {
+        this.pdf = pdf;
         this.heldStatementService = heldStatementService;
         this.importJobService = importJobService;
         this.importSessionService = importSessionService;
@@ -111,8 +112,14 @@ public class StagingTrustGate {
 
         // A locked PDF reached this endpoint with a password that was used once and not kept, so
         // the stored copy stays locked: the reviewer works from the rows (V258).
-        boolean lockedWithoutPassword = format == StatementUpload.Format.PDF
-                && PdfTextExtractor.needsPassword(new ByteArrayInputStream(content));
+        // Inside fail-closed: with the reader service on (FYN-04 phase 2) this check can fail, and a
+        // session that must be held cannot be left confirmable because a check could not run.
+        boolean lockedWithoutPassword;
+        try {
+            lockedWithoutPassword = format == StatementUpload.Format.PDF && pdf.needsPassword(content);
+        } catch (RuntimeException e) {
+            throw failClosed(staged.sessionId(), e);
+        }
 
         ImportJobService.StoredUpload stored;
         try {

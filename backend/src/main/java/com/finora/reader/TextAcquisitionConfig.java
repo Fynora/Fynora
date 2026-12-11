@@ -33,4 +33,12 @@ public class TextAcquisitionConfig {
         log.info("Statement PDFs are read by the reader service, not in this process");
         return new RemoteTextAcquirer(client, ReaderProtocol.MODE_ROUTED);
     }
+
+    /** Phase 2: the short "open and check" questions, from the same switch as the text above. */
+    @Bean
+    public com.finora.imports.pdf.StatementPdfChecks statementPdfChecks(ObjectProvider<ReaderClient> reader) {
+        ReaderClient client = reader.getIfAvailable();
+        return client == null ? new com.finora.imports.pdf.LocalStatementPdfChecks()
+                : new RemoteStatementPdfChecks(client);
+    }
 }

@@ -55,8 +55,14 @@ class StatementRefreshReaderOutageTest {
     private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
     private final UUID userId = UUID.randomUUID();
     private final UUID statementId = UUID.randomUUID();
+    private final StatementPasswordService passwords = mock(StatementPasswordService.class);
 
     private StatementRefreshService refreshService() throws Exception {
+        return refreshService(new com.finora.imports.pdf.LocalStatementPdfChecks(), true);
+    }
+
+    private StatementRefreshService refreshService(com.finora.imports.pdf.StatementPdfChecks pdf,
+                                                   boolean parseFindsReaderDown) throws Exception {
         when(txManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         StatementImport statement = new StatementImport();
         ReflectionTestUtils.setField(statement, "id", statementId);
@@ -67,8 +73,10 @@ class StatementRefreshReaderOutageTest {
         when(statements.findById(statementId)).thenReturn(Optional.of(statement));
         when(accounts.findById(any())).thenReturn(Optional.of(new Account()));
         when(content.read(any())).thenReturn(new byte[] {1});
-        when(importService.parseAndStageAnyFormat(any(), any(), any(), any(), any(), any(), anyBoolean()))
-                .thenThrow(new StatementReaderUnavailableException("down"));
+        if (parseFindsReaderDown) {
+            when(importService.parseAndStageAnyFormat(any(), any(), any(), any(), any(), any(), anyBoolean()))
+                    .thenThrow(new StatementReaderUnavailableException("down"));
+        }
         BuildVersionResolver build = mock(BuildVersionResolver.class);
         when(build.currentCommit()).thenReturn("build1");
         StatementRefreshService service = new StatementRefreshService(statements, accounts,
@@ -77,7 +85,7 @@ class StatementRefreshReaderOutageTest {
                         mock(StatementImportExcludedRowRepository.class), accounts),
                 content, importService, mock(TransactionService.class), mock(CategorizationService.class),
                 mock(ReconciliationService.class), mock(RecurringService.class), mock(AuditService.class), build,
-                txManager, mock(StatementPasswordService.class));
+                txManager, passwords, pdf);
         ReflectionTestUtils.setField(service, "enabled", true);
         return service;
     }
@@ -91,6 +99,25 @@ class StatementRefreshReaderOutageTest {
 
         assertThat(busy.getCode()).isEqualTo(ErrorCode.IMPORT_SYSTEM_BUSY);
         verify(runs, never()).save(any());
+    }
+
+    /**
+     * FYN-04 phase 2: the re-read worked, then the reader went down before the password check that
+     * decides whether to keep the password. Busy, nothing applied, no run recorded, nothing saved.
+     */
+    @Test
+    void aPasswordCheckThatCannotReachTheReaderIsBusy_andSavesNothing() throws Exception {
+        com.finora.imports.pdf.StatementPdfChecks down = mock(com.finora.imports.pdf.StatementPdfChecks.class);
+        when(down.needsPassword(any())).thenThrow(new StatementReaderUnavailableException("down"));
+        when(passwords.enabled()).thenReturn(true);
+        StatementRefreshService service = refreshService(down, false);
+
+        ApiException busy = catchThrowableOfType(ApiException.class,
+                () -> service.refresh(userId, statementId, "synthetic-pw", true));
+
+        assertThat(busy.getCode()).isEqualTo(ErrorCode.IMPORT_SYSTEM_BUSY);
+        verify(runs, never()).save(any());
+        verify(passwords, never()).saveForStatement(any(), any(), any());
     }
 
     @Test

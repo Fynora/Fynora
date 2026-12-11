@@ -2,6 +2,8 @@ package com.finora.reader;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
+import com.finora.imports.pdf.PdfPageRenderer;
 import com.finora.imports.pdf.PdfTextExtractor;
 import com.finora.imports.pdf.acquisition.DocumentTextAcquirer;
 import com.finora.imports.pdf.acquisition.NativePdfAcquirer;
@@ -91,7 +93,8 @@ public final class ReaderServer {
     static final int HALT_STATUS = 70;
 
     record Settings(int port, String token, long maxBytes, int maxConcurrent, Duration deadline, Duration grace,
-                    int converterMaxConcurrent, Duration converterDeadline) {
+                    int converterMaxConcurrent, Duration converterDeadline,
+                    int checksMaxConcurrent, Duration checksDeadline) {
         Settings {
             if (token == null || token.length() < MIN_TOKEN_LENGTH) {
                 throw new IllegalStateException("READER_TOKEN must be set, at least " + MIN_TOKEN_LENGTH
@@ -99,7 +102,8 @@ public final class ReaderServer {
             }
             if (maxBytes <= 0 || maxConcurrent <= 0 || deadline.isNegative() || deadline.isZero()
                     || grace.isNegative() || converterMaxConcurrent <= 0 || converterDeadline.isNegative()
-                    || converterDeadline.isZero()) {
+                    || converterDeadline.isZero() || checksMaxConcurrent <= 0 || checksDeadline.isNegative()
+                    || checksDeadline.isZero()) {
                 throw new IllegalStateException("Reader limits must be positive");
             }
         }
@@ -110,10 +114,18 @@ public final class ReaderServer {
             this(port, token, maxBytes, maxConcurrent, deadline, grace, 2, Duration.ofSeconds(60));
         }
 
+        /** With the checks lane's defaults: four at a time, 60 s. */
+        Settings(int port, String token, long maxBytes, int maxConcurrent, Duration deadline, Duration grace,
+                 int converterMaxConcurrent, Duration converterDeadline) {
+            this(port, token, maxBytes, maxConcurrent, deadline, grace, converterMaxConcurrent, converterDeadline,
+                    4, Duration.ofSeconds(60));
+        }
+
         /**
          * From the environment. Defaults: 11 MB (the API's 10 MB upload cap plus room), two import
          * reads at a time, a 300 s deadline (above OCR's 240 s document budget) and 30 s grace; and
-         * for the converter lane two at a time with a 60 s deadline.
+         * for the converter lane two at a time with a 60 s deadline; for the checks lane (phase 2: the
+         * API's "needs a password?", unlocked copies and original-view pages) four at a time, 60 s.
          */
         static Settings fromEnvironment(Map<String, String> env) {
             return new Settings(
@@ -124,7 +136,9 @@ public final class ReaderServer {
                     Duration.ofSeconds(longOr(env, "READER_DEADLINE_SECONDS", 300)),
                     Duration.ofSeconds(longOr(env, "READER_GRACE_SECONDS", 30)),
                     intOr(env, "READER_CONVERTER_MAX_CONCURRENT", 2),
-                    Duration.ofSeconds(longOr(env, "READER_CONVERTER_DEADLINE_SECONDS", 60)));
+                    Duration.ofSeconds(longOr(env, "READER_CONVERTER_DEADLINE_SECONDS", 60)),
+                    intOr(env, "READER_CHECKS_MAX_CONCURRENT", 4),
+                    Duration.ofSeconds(longOr(env, "READER_CHECKS_DEADLINE_SECONDS", 60)));
         }
 
         private static int intOr(Map<String, String> env, String name, int fallback) {
@@ -161,6 +175,9 @@ public final class ReaderServer {
     private final byte[] expectedAuthorization;
     private final Semaphore permits;
     private final Semaphore converterPermits;
+    /** Phase 2's short checks: their own slots, so an upload's password check never waits behind
+     *  two long imports and is never refused "busy" because of them. */
+    private final Semaphore checksPermits;
     private final AtomicInteger threadNumber = new AtomicInteger();
     private final ExecutorService work = Executors.newCachedThreadPool(runnable -> {
         Thread thread = new Thread(runnable, "reader-work-" + threadNumber.incrementAndGet());
@@ -188,6 +205,7 @@ public final class ReaderServer {
         this.expectedAuthorization = ("Bearer " + settings.token()).getBytes(StandardCharsets.UTF_8);
         this.permits = new Semaphore(settings.maxConcurrent());
         this.converterPermits = new Semaphore(settings.converterMaxConcurrent());
+        this.checksPermits = new Semaphore(settings.checksMaxConcurrent());
     }
 
     public static void main(String[] args) throws IOException {
@@ -206,9 +224,10 @@ public final class ReaderServer {
         });
         int port = reader.start();
         log.info("Statement reader listening on port {} (imports: {} at a time, deadline {}; converter: {} at "
-                        + "a time, deadline {}; grace {})", port, reader.settings.maxConcurrent(),
-                reader.settings.deadline(), reader.settings.converterMaxConcurrent(),
-                reader.settings.converterDeadline(), reader.settings.grace());
+                        + "a time, deadline {}; checks: {} at a time, deadline {}; grace {})", port,
+                reader.settings.maxConcurrent(), reader.settings.deadline(),
+                reader.settings.converterMaxConcurrent(), reader.settings.converterDeadline(),
+                reader.settings.checksMaxConcurrent(), reader.settings.checksDeadline(), reader.settings.grace());
     }
 
     static List<String> forbiddenVariablesPresent(Map<String, String> env) {
@@ -241,7 +260,8 @@ public final class ReaderServer {
         server = HttpServer.create(bindAddress == null ? new InetSocketAddress(settings.port())
                 : new InetSocketAddress(bindAddress, settings.port()), 0);
         // Room beyond the read slots so /health and "busy" still answer while every slot is taken.
-        server.setExecutor(Executors.newFixedThreadPool(settings.maxConcurrent() + settings.converterMaxConcurrent() + 4, runnable -> {
+        server.setExecutor(Executors.newFixedThreadPool(settings.maxConcurrent() + settings.converterMaxConcurrent()
+                + settings.checksMaxConcurrent() + 4, runnable -> {
             Thread thread = new Thread(runnable, "reader-http-" + threadNumber.incrementAndGet());
             thread.setDaemon(true);
             return thread;
@@ -293,10 +313,14 @@ public final class ReaderServer {
                 status = respond(exchange, 404, new byte[0], "text/plain");
                 return;
             }
-            boolean converter = ReaderProtocol.LANE_CONVERTER.equals(
-                    exchange.getRequestHeaders().getFirst(ReaderProtocol.LANE_HEADER));
-            status = run(exchange, read, converter ? converterPermits : permits,
-                    converter ? settings.converterDeadline() : settings.deadline());
+            String lane = exchange.getRequestHeaders().getFirst(ReaderProtocol.LANE_HEADER);
+            if (ReaderProtocol.LANE_CONVERTER.equals(lane)) {
+                status = run(exchange, read, converterPermits, settings.converterDeadline());
+            } else if (ReaderProtocol.LANE_CHECKS.equals(lane)) {
+                status = run(exchange, read, checksPermits, settings.checksDeadline());
+            } else {
+                status = run(exchange, read, permits, settings.deadline());
+            }
         } catch (RuntimeException | IOException e) {
             log.warn("Reader request failed outside the read: {}", e.getClass().getName());
             status = respondQuietly(exchange, 500);
@@ -321,6 +345,13 @@ public final class ReaderServer {
             }
             case ReaderProtocol.SECOND_LOOK -> () -> readers.routed().secondLook(pdf, password).orElse(null);
             case ReaderProtocol.INSPECT -> () -> inspect(pdf, password);
+            // No password header is the empty password, as PDFTextExtractor.unlockedCopy would be given.
+            case ReaderProtocol.UNLOCK -> () -> unlock(pdf, password == null ? "" : password);
+            case ReaderProtocol.PAGES -> () -> forViewing(() -> PdfPageRenderer.pageCount(pdf));
+            case ReaderProtocol.RENDER -> {
+                Integer page = pageOf(query);
+                yield page == null ? null : () -> forViewing(() -> PdfPageRenderer.renderPage(pdf, page));
+            }
             default -> null;
         };
     }
@@ -351,6 +382,7 @@ public final class ReaderServer {
         }
         try {
             Object result = running.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
+            if (result instanceof byte[] bytes) return respond(exchange, 200, bytes, "application/octet-stream");
             return respondJson(exchange, result);
         } catch (TimeoutException e) {
             running.cancel(true);
@@ -401,6 +433,43 @@ public final class ReaderServer {
             return new ReaderProtocol.Inspection(needsPassword, opens, document.getNumberOfPages(), false);
         } catch (IOException | RuntimeException e) {
             return new ReaderProtocol.Inspection(needsPassword, opens, null, true);
+        }
+    }
+
+    /** An unlocked copy (phase 2). A wrong password is a coded refusal; so is a file that will not open. */
+    static byte[] unlock(byte[] pdf, String password) {
+        try {
+            return PdfTextExtractor.unlockedCopy(pdf, password);
+        } catch (IOException e) {
+            throw new ApiException(ErrorCode.IMPORT_CORRUPT_PDF);
+        }
+    }
+
+    /** {@code page=N}, N a whole number, and nothing else; anything else is not served. A number not
+     *  in the document (0 included) is the renderer's own 404 refusal, as in-process. */
+    static Integer pageOf(String query) {
+        if (query == null || !query.startsWith("page=")) return null;
+        String digits = query.substring("page=".length());
+        if (digits.isEmpty() || digits.length() > 6 || !digits.chars().allMatch(Character::isDigit)) return null;
+        return Integer.parseInt(digits);
+    }
+
+    /**
+     * The original view's refusals, which carry a status and a message but no code in-process, given
+     * codes so they cross as 422 bodies; the API turns them back into the same status and message.
+     */
+    static <T> T forViewing(Callable<T> view) throws Exception {
+        try {
+            return view.call();
+        } catch (ApiException refused) {
+            if (refused.getCode() != null || refused.getStatus() == null) throw refused;
+            ErrorCode code = switch (refused.getStatus()) {
+                case NOT_FOUND -> ErrorCode.NOT_FOUND;
+                case CONFLICT -> PdfPageRenderer.LOCKED.equals(refused.getMessage())
+                        ? ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED : ErrorCode.IMPORT_CORRUPT_PDF;
+                default -> ErrorCode.IMPORT_CORRUPT_PDF;
+            };
+            throw new ApiException(refused.getStatus(), code, refused.getMessage());
         }
     }
 
@@ -465,6 +534,11 @@ public final class ReaderServer {
     /** For tests: free import-lane slots. */
     int freeSlots() {
         return permits.availablePermits();
+    }
+
+    /** For tests: free converter-lane slots. */
+    int freeChecksSlots() {
+        return checksPermits.availablePermits();
     }
 
     /** For tests: free converter-lane slots. */

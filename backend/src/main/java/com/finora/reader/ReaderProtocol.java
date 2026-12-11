@@ -48,6 +48,12 @@ public final class ReaderProtocol {
     public static final String SECOND_LOOK = "/v1/second-look";
     /** Whether the PDF needs a password, whether the given one opens it, and its page count. */
     public static final String INSPECT = "/v1/inspect";
+    /** Phase 2. The PDF with its protection removed (password header required), as raw bytes. */
+    public static final String UNLOCK = "/v1/unlock";
+    /** Phase 2. The original view's page count, as a JSON number. */
+    public static final String PAGES = "/v1/pages";
+    /** Phase 2. One page of the original view as a PNG, raw bytes: {@code ?page=N}, 1-based. */
+    public static final String RENDER = "/v1/render";
 
     public static final String MODE_ROUTED = "routed";
     public static final String MODE_NATIVE = "native";
@@ -57,6 +63,8 @@ public final class ReaderProtocol {
     public static final String LANE_HEADER = "X-Reader-Lane";
     /** The anonymous converter's lane. Absent or anything else: the import lane. */
     public static final String LANE_CONVERTER = "converter";
+    /** Phase 2: the API's short "open and check" requests (inspect, unlock, pages, render). */
+    public static final String LANE_CHECKS = "checks";
 
     /**
      * What {@link #INSPECT} reports. {@code opensWithPassword} is null when no password was given

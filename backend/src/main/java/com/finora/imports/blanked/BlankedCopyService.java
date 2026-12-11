@@ -3,7 +3,7 @@ package com.finora.imports.blanked;
 import com.finora.dto.ImportDto.StagedAccountSection;
 import com.finora.exception.ApiException;
 import com.finora.imports.pdf.PdfPreviewGenerator;
-import com.finora.imports.pdf.PdfTextExtractor;
+import com.finora.imports.pdf.StatementPdfChecks;
 import com.finora.imports.pdf.PositionedText;
 import com.finora.imports.pdf.RowLines;
 import com.finora.imports.pdf.acquisition.AcquiredDocument;
@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -55,15 +54,18 @@ public class BlankedCopyService {
     private final PdfPreviewGenerator generator;
     private final BlankedCopyMetrics metrics;
     private final Clock clock;
+    private final StatementPdfChecks pdf;
 
     /** The application has no {@link Clock} bean, and adding a global one could change which
      *  constructor Spring picks for other classes that take a Clock, so this one supplies its own. */
     @Autowired
-    public BlankedCopyService(PdfPreviewGenerator generator, BlankedCopyMetrics metrics) {
-        this(generator, metrics, Clock.systemUTC());
+    public BlankedCopyService(PdfPreviewGenerator generator, BlankedCopyMetrics metrics, StatementPdfChecks pdf) {
+        this(generator, metrics, pdf, Clock.systemUTC());
     }
 
-    public BlankedCopyService(PdfPreviewGenerator generator, BlankedCopyMetrics metrics, Clock clock) {
+    public BlankedCopyService(PdfPreviewGenerator generator, BlankedCopyMetrics metrics, StatementPdfChecks pdf,
+                              Clock clock) {
+        this.pdf = pdf;
         this.generator = generator;
         this.metrics = metrics;
         this.clock = clock;
@@ -73,7 +75,7 @@ public class BlankedCopyService {
         if (!"PDF".equalsIgnoreCase(content.sourceFormat())) {
             throw new ApiException(HttpStatus.CONFLICT, "Blanked copy not available for CSV yet.");
         }
-        if (PdfTextExtractor.needsPassword(new ByteArrayInputStream(content.content()))) {
+        if (pdf.needsPassword(content.content())) {
             throw new ApiException(HttpStatus.CONFLICT, "This statement is password-protected and no password is saved.");
         }
         AcquiredDocument real;

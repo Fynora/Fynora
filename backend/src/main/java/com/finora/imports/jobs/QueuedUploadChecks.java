@@ -4,12 +4,11 @@ import com.finora.exception.ApiException;
 import com.finora.exception.ErrorCode;
 import com.finora.imports.StatementUpload;
 import com.finora.imports.passwords.StatementPasswordService;
-import com.finora.imports.pdf.PdfTextExtractor;
+import com.finora.imports.pdf.StatementPdfChecks;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.InputStream;
 
 /**
  * The checks an upload passes before it may be queued, shared by the signed-in upload
@@ -24,9 +23,11 @@ import java.io.InputStream;
 public class QueuedUploadChecks {
 
     private final StatementPasswordService statementPasswordService;
+    private final StatementPdfChecks pdf;
 
-    public QueuedUploadChecks(StatementPasswordService statementPasswordService) {
+    public QueuedUploadChecks(StatementPasswordService statementPasswordService, StatementPdfChecks pdf) {
         this.statementPasswordService = statementPasswordService;
+        this.pdf = pdf;
     }
 
     /** Empty files and files whose contents don't match their name, refused before anything else. */
@@ -52,21 +53,29 @@ public class QueuedUploadChecks {
     public String passwordToSave(MultipartFile file, StatementUpload.Format format, Boolean savePassword,
                                  String password) throws IOException {
         if (format != StatementUpload.Format.PDF) return null;
-        boolean locked;
-        try (InputStream in = file.getInputStream()) {
-            locked = PdfTextExtractor.needsPassword(in);
-        }
-        if (!locked) return null;
+        byte[] content = file.getBytes();
+        if (!busyIfReaderDown(() -> pdf.needsPassword(content))) return null;
         boolean consented = Boolean.TRUE.equals(savePassword) && password != null && !password.isEmpty()
                 && statementPasswordService.enabled();
         if (!consented) {
             throw new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_REQUIRED);
         }
-        try (InputStream in = file.getInputStream()) {
-            if (!PdfTextExtractor.opensWith(in, password)) {
-                throw new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_INVALID);
-            }
+        if (!busyIfReaderDown(() -> pdf.opensWith(content, password))) {
+            throw new ApiException(ErrorCode.IMPORT_PDF_PASSWORD_INVALID);
         }
         return password;
+    }
+
+    /**
+     * With the reader service on (FYN-04 phase 2) a reader that is down is "busy, try again"
+     * (IMPORT_SYSTEM_BUSY, 503) -- never a locked file let through unchecked -- and the refusal log
+     * records it under that code rather than as unclassified.
+     */
+    private static boolean busyIfReaderDown(java.util.function.BooleanSupplier check) {
+        try {
+            return check.getAsBoolean();
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            throw new ApiException(ErrorCode.IMPORT_SYSTEM_BUSY);
+        }
     }
 }

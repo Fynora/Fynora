@@ -28,7 +28,6 @@ import com.finora.imports.original.OriginalViewHistory;
 import com.finora.imports.original.OriginalViewOpened;
 import com.finora.imports.original.StatementOriginalView;
 import com.finora.imports.original.StatementOriginalViewRepository;
-import com.finora.imports.pdf.PdfTextExtractor;
 import com.finora.imports.storage.StatementContentService;
 import com.finora.imports.trust.HeldStatementIdGenerator;
 import com.finora.imports.trust.HoldDecision;
@@ -99,6 +98,7 @@ public class HeldStatementService {
     private final StatementOriginalViewRepository originalViews;
     private final ApplicationEventPublisher events;
     private final com.finora.imports.passwords.StatementPasswordService statementPasswordService;
+    private final com.finora.imports.pdf.StatementPdfChecks pdf;
 
     public HeldStatementService(HeldStatementRepository repository,
                                 HeldStatementEventRepository eventRepository,
@@ -118,7 +118,9 @@ public class HeldStatementService {
                                 StatementOriginalViewRepository originalViews,
                                 ApplicationEventPublisher events,
                                 com.finora.imports.fix.FixJobStarter fixJobStarter,
-                                com.finora.imports.fix.ClaudeFixStatusLookup claudeFix) {
+                                com.finora.imports.fix.ClaudeFixStatusLookup claudeFix,
+                                com.finora.imports.pdf.StatementPdfChecks pdf) {
+        this.pdf = pdf;
         this.fixJobStarter = fixJobStarter;
         this.claudeFix = claudeFix;
         this.originalViewHistory = originalViewHistory;
@@ -1028,7 +1030,7 @@ public class HeldStatementService {
         // way nothing can read the file again, so reopening would only strand the hold.
         if (StatementUpload.Format.PDF.name().equals(job.getSourceFormat())
                 && !statementPasswordService.hasJobPassword(job.getId())
-                && PdfTextExtractor.needsPassword(new java.io.ByteArrayInputStream(readStatement(held, job)))) {
+                && pdf.needsPassword(readStatement(held, job))) {
             throw new ApiException(HttpStatus.CONFLICT, held.getHeldId() + " cannot be reopened: the statement "
                     + "is password-protected and " + (held.isLockedWithoutPassword()
                             ? "its password was never kept"

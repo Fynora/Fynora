@@ -36,6 +36,8 @@ class TextAcquisitionConfigTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed().doesNotHaveBean(ReaderClient.class);
             assertThat(context.getBean(DocumentTextAcquirer.class)).isInstanceOf(RoutingTextAcquirer.class);
+            assertThat(context.getBean(com.finora.imports.pdf.StatementPdfChecks.class))
+                    .isInstanceOf(com.finora.imports.pdf.LocalStatementPdfChecks.class);
         });
     }
 
@@ -45,6 +47,9 @@ class TextAcquisitionConfigTest {
                 "app.reader.token=" + LocalReader.TOKEN).run(context -> {
             assertThat(context).hasNotFailed().hasSingleBean(ReaderClient.class);
             assertThat(context.getBean(DocumentTextAcquirer.class)).isInstanceOf(RemoteTextAcquirer.class);
+            // Phase 2: the "open and check" questions follow the same switch.
+            assertThat(context.getBean(com.finora.imports.pdf.StatementPdfChecks.class))
+                    .isInstanceOf(RemoteStatementPdfChecks.class);
         });
     }
 
