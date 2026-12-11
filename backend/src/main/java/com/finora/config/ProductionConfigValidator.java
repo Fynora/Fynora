@@ -112,7 +112,7 @@ public class ProductionConfigValidator implements SmartInitializingSingleton {
 
     /** The local-dev placeholder from application.yml. Matching this in prod means the real key was
      *  never supplied -- see the check in {@link #validate()}. */
-    private static final String LOCAL_DEV_ENCRYPTION_KEY = "Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=";
+    private static final String LOCAL_DEV_ENCRYPTION_KEY = CryptoProperties.LOCAL_DEV_PLACEHOLDER;
 
     private final Environment environment;
     private final JwtProperties jwtProperties;
@@ -374,9 +374,11 @@ public class ProductionConfigValidator implements SmartInitializingSingleton {
         // Blank/null is included for completeness rather than reachability -- EnvironmentKeyProvider
         // is constructed before this runs (SmartInitializingSingleton) and already refuses an empty
         // key -- so that this check does not silently depend on that bean ordering.
-        // usableKeys: an id retired after a completed rotation is not held by this deployment at
+        // clearKeys: an id retired after a completed rotation is not held by this deployment at
         // all, so what its leftover yml default says is not a key anything can be decrypted with.
-        List<String> unsafeKeyIds = cryptoProperties.usableKeys().entrySet().stream()
+        // Nor is an id the key service supplies (FYN-06): once FINORA_ENCRYPTION_KEY is deleted its
+        // yml default is the placeholder again, and EnvironmentKeyProvider never uses it.
+        List<String> unsafeKeyIds = cryptoProperties.clearKeys().entrySet().stream()
                 .filter(entry -> entry.getValue() == null
                         || entry.getValue().isBlank()
                         || LOCAL_DEV_ENCRYPTION_KEY.equals(entry.getValue().trim()))

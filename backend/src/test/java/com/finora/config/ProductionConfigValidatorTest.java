@@ -782,6 +782,45 @@ class ProductionConfigValidatorTest {
         assertThat(catchNoThrow(validator)).isTrue();
     }
 
+    /** FYN-06: with v1 held in Cloud KMS, FINORA_ENCRYPTION_KEY is deleted and v1's yml default is
+     *  the placeholder again. That value is never used as a key, so it must not block the boot. */
+    @Test
+    void run_inProdProfile_withV1HeldInTheKeyService_andTheClearVariableDeleted_doesNotComplain() {
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        when(environment.getProperty("app.statement-storage.provider")).thenReturn("r2");
+        CryptoProperties kms = cryptoWith("Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=");
+        kms.getKms().setEnabled(true);
+        kms.getKms().setWrappedKeys(new java.util.LinkedHashMap<>(java.util.Map.of("v1", "d3JhcHBlZA==")));
+
+        var validator = new ProductionConfigValidator(environment, realJwt(), realEmail(),
+                configuredFirebase(), mock(SmsProvider.class), kms);
+
+        assertThat(catchNoThrow(validator)).isTrue();
+    }
+
+    /** ...but only for the id the key service supplies: a second id still in clear on the
+     *  placeholder is exactly as unsafe as before. And a wrapped value with the key service off is
+     *  not used, so it does not excuse the placeholder either. */
+    @Test
+    void run_inProdProfile_keyServiceDoesNotExcuseAPlaceholderItDoesNotSupply() {
+        Environment environment = envWithProfilesAndDbPassword(new String[]{"prod"}, "a-real-password");
+        CryptoProperties mixed = cryptoWith("Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=");
+        mixed.getKeys().put("v2", "Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=");
+        mixed.getKms().setEnabled(true);
+        mixed.getKms().setWrappedKeys(new java.util.LinkedHashMap<>(java.util.Map.of("v1", "d3JhcHBlZA==")));
+
+        assertThatThrownBy(new ProductionConfigValidator(environment, realJwt(), realEmail(),
+                configuredFirebase(), mock(SmsProvider.class), mixed)::validate)
+                .hasMessageContaining("[v2]");
+
+        CryptoProperties switchedOff = cryptoWith("Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=");
+        switchedOff.getKms().setWrappedKeys(new java.util.LinkedHashMap<>(java.util.Map.of("v1", "d3JhcHBlZA==")));
+
+        assertThatThrownBy(new ProductionConfigValidator(environment, realJwt(), realEmail(),
+                configuredFirebase(), mock(SmsProvider.class), switchedOff)::validate)
+                .hasMessageContaining("FINORA_ENCRYPTION_KEY");
+    }
+
     @Test
     void run_inProdProfile_withEveryKeyReal_duringARotation_doesNotComplain() {
         // The negative: a correct rotation, with two real keys, must not be blocked -- otherwise the

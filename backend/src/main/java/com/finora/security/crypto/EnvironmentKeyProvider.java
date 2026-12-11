@@ -1,9 +1,13 @@
 package com.finora.security.crypto;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -32,6 +36,19 @@ import java.util.Map;
  * to connect an integration and gets a 500. This mirrors {@code ProductionConfigValidator}'s stance
  * that a misconfigured production deployment should refuse to start rather than serve requests it
  * will fail.
+ *
+ * <h2>Keys held in a key service (FYN-06)</h2>
+ *
+ * With {@code finora.security.encryption.kms.enabled}, an id listed under
+ * {@code kms.wrapped-keys} is read as ciphertext and unwrapped once, here, by a {@link KeyUnwrapper}
+ * (Google Cloud KMS). It is the same key as before -- only where it is held changes -- so nothing
+ * stored needs re-encrypting.
+ *
+ * <p>During the switch both forms may be set for one deploy. If the clear value for an id is still
+ * present, is not application.yml's public placeholder, and differs from what the key service
+ * returned, startup is refused: someone wrapped a different key, and carrying on would make every
+ * stored value under that id unreadable. If they match, a warning says the clear variable can now be
+ * deleted.
  */
 @Component
 public class EnvironmentKeyProvider implements KeyProvider {
@@ -41,10 +58,18 @@ public class EnvironmentKeyProvider implements KeyProvider {
      *  nobody notices. */
     private static final int REQUIRED_KEY_LENGTH_BYTES = 32;
 
+    private static final Logger log = LoggerFactory.getLogger(EnvironmentKeyProvider.class);
+
     private final String activeKeyId;
     private final Map<String, SecretKey> keys;
 
+    /** Keys from configuration only; a wrapped key is a startup error. */
     public EnvironmentKeyProvider(CryptoProperties properties) {
+        this(properties, KeyUnwrapper.DISABLED);
+    }
+
+    @Autowired
+    public EnvironmentKeyProvider(CryptoProperties properties, KeyUnwrapper unwrapper) {
         this.activeKeyId = properties.getActiveKeyId();
 
         if (activeKeyId == null || activeKeyId.isBlank()) {
@@ -54,9 +79,23 @@ public class EnvironmentKeyProvider implements KeyProvider {
         }
 
         Map<String, SecretKey> decoded = new HashMap<>();
-        // usableKeys, not getKeys: a retired id is not decoded, not validated and not resolvable.
-        // See CryptoProperties#getRetiredKeyIds for why its value may by then be a placeholder.
-        properties.usableKeys().forEach((id, base64) -> decoded.put(id, decodeKey(id, base64)));
+        // clearKeys, not getKeys: a retired id is not decoded, not validated and not resolvable
+        // (see CryptoProperties#getRetiredKeyIds for why its value may by then be a placeholder),
+        // and an id the key service supplies is taken from there instead, below.
+        properties.clearKeys().forEach((id, base64) -> decoded.put(id, decodeKey(id, base64)));
+
+        Map<String, String> wrapped = properties.usableWrappedKeys();
+        if (properties.getKms() != null && properties.getKms().isEnabled() && wrapped.isEmpty()) {
+            throw new IllegalStateException("The key service is switched on (FINORA_KMS_ENABLED) but no wrapped key "
+                    + "is configured. Set FINORA_ENCRYPTION_KEY_WRAPPED, or switch the key service off.");
+        }
+        Map<String, String> clearCrossCheck = properties.usableKeys();
+        wrapped.forEach((id, base64) -> {
+            byte[] raw = unwrapper.unwrap(id, decodeWrapped(id, base64));
+            checkLength(id, raw);
+            crossCheck(id, raw, clearCrossCheck.get(id));
+            decoded.put(id, new SecretKeySpec(raw, "AES"));
+        });
         this.keys = Map.copyOf(decoded);
 
         if (!keys.containsKey(activeKeyId)) {
@@ -77,12 +116,47 @@ public class EnvironmentKeyProvider implements KeyProvider {
             // The value itself is never echoed -- it is a key.
             throw new IllegalStateException("Encryption key '" + keyId + "' is not valid base64.", e);
         }
+        checkLength(keyId, raw);
+        return new SecretKeySpec(raw, "AES");
+    }
+
+    private static void checkLength(String keyId, byte[] raw) {
         if (raw.length != REQUIRED_KEY_LENGTH_BYTES) {
             throw new IllegalStateException("Encryption key '" + keyId + "' must decode to "
                     + REQUIRED_KEY_LENGTH_BYTES + " bytes for AES-256, but was " + raw.length
                     + ". Generate one with: openssl rand -base64 32");
         }
-        return new SecretKeySpec(raw, "AES");
+    }
+
+    private static byte[] decodeWrapped(String keyId, String base64) {
+        try {
+            return Base64.getDecoder().decode(base64.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Wrapped encryption key '" + keyId + "' is not valid base64. It should be "
+                    + "the base64 of the file `gcloud kms encrypt` wrote.", e);
+        }
+    }
+
+    /** See the class comment, "Keys held in a key service". Compares without logging either value. */
+    private static void crossCheck(String keyId, byte[] unwrapped, String clearBase64) {
+        if (clearBase64 == null || clearBase64.isBlank()
+                || CryptoProperties.LOCAL_DEV_PLACEHOLDER.equals(clearBase64.trim())) {
+            return;
+        }
+        byte[] clear;
+        try {
+            clear = Base64.getDecoder().decode(clearBase64.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Encryption key '" + keyId + "' is set both wrapped and in clear, and the "
+                    + "clear value is not valid base64.", e);
+        }
+        if (!MessageDigest.isEqual(clear, unwrapped)) {
+            throw new IllegalStateException("Encryption key '" + keyId + "' is set both wrapped and in clear, and the "
+                    + "key service returned a DIFFERENT key. Data stored under '" + keyId + "' would be unreadable. "
+                    + "Re-wrap the key that is in use; see docs/security/encryption-key-management.md.");
+        }
+        log.warn("Encryption key '{}' matches its wrapped copy in the key service. Delete the clear variable "
+                + "(FINORA_ENCRYPTION_KEY for v1) and redeploy.", keyId);
     }
 
     @Override

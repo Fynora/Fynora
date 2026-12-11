@@ -1254,6 +1254,16 @@ finora:
         # prod profile while it is still in place. This value is public, in git, and identical for
         # every developer -- it protects nothing and is not meant to.
         v1: ${FINORA_ENCRYPTION_KEY:Zmlub3JhLWxvY2FsLWRldi1rZXktRE8tTk9ULVVTRSE=}
+      # FYN-06: hold the key in Google Cloud KMS instead of in clear. Off by default; see
+      # docs/security/encryption-key-management.md, "Holding the key in Cloud KMS". When on, v1 is
+      # read from FINORA_ENCRYPTION_KEY_WRAPPED (base64 of what `gcloud kms encrypt` wrote) and
+      # unwrapped once at startup; FINORA_ENCRYPTION_KEY can then be deleted.
+      kms:
+        enabled: ${FINORA_KMS_ENABLED:false}
+        key-name: ${FINORA_KMS_KEY_NAME:}
+        credentials-base64: ${FINORA_KMS_CREDENTIALS_BASE64:}
+        wrapped-keys:
+          v1: ${FINORA_ENCRYPTION_KEY_WRAPPED:}
 
 # Backend error monitoring. Off unless SENTRY_DSN is set -- the same posture as every other
 # external integration here (RESEND_API_KEY, GOOGLE_APPLICATION_CREDENTIALS). See

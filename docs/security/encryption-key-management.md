@@ -151,12 +151,118 @@ a token already extracted.
 
 Stated rather than implied, because both affect how much this document is worth:
 
-- **The key lives in an environment variable.** A process-memory dump or a leaked Railway
-  environment exposes it. Strictly better than plaintext-in-database; strictly worse than a KMS that
-  never hands the key to the application. `KeyProvider` is the seam for that migration — see
-  ADR-009.
+- **The key lives in an environment variable** until §8 is done. A process-memory dump or a leaked
+  Railway environment exposes it. After §8 the clear key is gone from Railway, but the Cloud KMS
+  credential is itself a Railway variable, so a leak of *every* variable still needs §8.5 at once.
+  The key is still in the backend's memory while it runs, as with any design where the application
+  decrypts.
 - **Rotation is untested against real data** (§5). The first credential-storing integration should
   fix that.
+
+---
+
+## 8. Holding the key in Cloud KMS (FYN-06)
+
+**What changes:** where the key is kept. Today `FINORA_ENCRYPTION_KEY` holds it in clear. After this,
+Railway holds only a *wrapped* copy (ciphertext from Google Cloud KMS) plus a credential that may
+only unwrap it. The backend asks Cloud KMS to unwrap it once at startup and keeps it in memory.
+
+**What does not change:** the key itself. Nothing stored is re-encrypted, and a rollback is setting
+two variables back.
+
+**What it buys:** the key can be cut off in one action without touching data (§8.5); every unwrap is
+an audited call; and a database copy plus an old leaked copy of the variables no longer contains the
+key once the clear variable is deleted.
+
+Decided 2026-12-11: Google Cloud KMS, region in the US West near the backend (design:
+`docs/security/fyn-05-row-field-encryption-design.md` §7, §9). `us-west1` and `us-west2` are both
+listed as Cloud KMS endpoints in Google's API reference. The commands below use `us-west2`; change
+`LOCATION` if you choose the other.
+
+### 8.1 Create the key (once, on a trusted machine with `gcloud` signed in as an owner)
+
+```bash
+PROJECT=<your Google Cloud project id>
+LOCATION=us-west2
+gcloud services enable cloudkms.googleapis.com --project="$PROJECT"
+gcloud kms keyrings create finora --location="$LOCATION" --project="$PROJECT"
+gcloud kms keys create master --keyring=finora --location="$LOCATION" --purpose=encryption --project="$PROJECT"
+```
+
+Do **not** turn on automatic rotation of this KMS key for now: the backend unwraps whatever version
+wrapped the value, so rotation is safe, but it adds a monthly key-version charge and nothing yet
+re-wraps under the new version.
+
+### 8.2 A service account that can only decrypt with that key
+
+```bash
+gcloud iam service-accounts create finora-kms-decrypt --project="$PROJECT"
+gcloud kms keys add-iam-policy-binding master --keyring=finora --location="$LOCATION" --project="$PROJECT" \
+  --member="serviceAccount:finora-kms-decrypt@$PROJECT.iam.gserviceaccount.com" \
+  --role="roles/cloudkms.cryptoKeyDecrypter"
+gcloud iam service-accounts keys create kms-decrypt.json \
+  --iam-account="finora-kms-decrypt@$PROJECT.iam.gserviceaccount.com"
+base64 < kms-decrypt.json | tr -d '\n'     # this is FINORA_KMS_CREDENTIALS_BASE64
+rm kms-decrypt.json
+```
+
+A separate account from the Firebase one (`GOOGLE_APPLICATION_CREDENTIALS`), with only the
+decrypter role on only this key: a leak of the Firebase credential must not unwrap the master key.
+
+### 8.3 Wrap the key that is in use now
+
+```bash
+read -rs FINORA_KEY      # paste the current FINORA_ENCRYPTION_KEY value; it is not shown or saved
+printf '%s' "$FINORA_KEY" | base64 --decode \
+  | gcloud kms encrypt --key=master --keyring=finora --location="$LOCATION" --project="$PROJECT" \
+      --plaintext-file=- --ciphertext-file=- \
+  | base64 | tr -d '\n'  # this is FINORA_ENCRYPTION_KEY_WRAPPED
+unset FINORA_KEY
+```
+
+Wrap the key **currently in Railway**, copied from Railway or the password manager. Wrapping any
+other key would make stored values unreadable; §8.4's first deploy catches that before it matters.
+
+### 8.4 Switch on, in two deploys
+
+**Deploy 1: both forms set.** Add, keeping `FINORA_ENCRYPTION_KEY` as it is:
+
+```
+FINORA_KMS_ENABLED            = true
+FINORA_KMS_KEY_NAME           = projects/<project>/locations/us-west2/keyRings/finora/cryptoKeys/master
+FINORA_KMS_CREDENTIALS_BASE64 = <from 8.2>
+FINORA_ENCRYPTION_KEY_WRAPPED = <from 8.3>
+```
+
+| Startup result | Meaning |
+|---|---|
+| `Unwrapped encryption key 'v1' with Cloud KMS in N ms` then `Encryption key 'v1' matches its wrapped copy… Delete the clear variable` | Correct. Note N: it is the measured key-service latency from Railway |
+| `…set both wrapped and in clear, and the key service returned a DIFFERENT key` | 8.3 wrapped the wrong key. Nothing was read or written; redo 8.3 |
+| `Cloud KMS could not unwrap key 'v1': HTTP 403 PERMISSION_DENIED` | 8.2's role binding is missing, or the key name names another key |
+| `Cloud KMS could not unwrap key 'v1': HTTP 400 …` | The wrapped value was not made with this key, or was mangled when pasted |
+| `FINORA_KMS_KEY_NAME must have the form …` / `FINORA_KMS_CREDENTIALS_BASE64 …` | That variable is missing or malformed |
+
+**Deploy 2: clear key removed.** Copy `FINORA_ENCRYPTION_KEY` into the password manager if it is not
+there already (§6), then delete it from Railway and redeploy. Startup shows the "Unwrapped" line and
+no "matches" warning. The production boot check does not object to `v1` falling back to the yml
+placeholder, because that value is not used while `v1` is wrapped.
+
+### 8.5 Cutting the key off (suspected leak)
+
+Disable the key version in Cloud KMS, or disable or delete the service-account key: the next startup
+cannot unwrap and refuses to boot. A backend already running keeps the key in memory until it
+restarts, so restart it too. Then follow §6: rotate.
+
+### 8.6 Rollback
+
+Set `FINORA_KMS_ENABLED=false`, restore `FINORA_ENCRYPTION_KEY` from the password manager, redeploy.
+The data never changed.
+
+### 8.7 Rotation with Cloud KMS on
+
+§5 still applies. A new id can be added in clear (`FINORA_SECURITY_ENCRYPTION_KEYS_V2`) or wrapped
+(`FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_V2`, made as in 8.3; no underscore inside `WRAPPEDKEYS`,
+which `SecondKeyFromEnvironmentTest` pins); one id wrapped and the other in clear is supported.
 
 ---
 
