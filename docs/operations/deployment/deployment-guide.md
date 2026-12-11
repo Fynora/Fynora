@@ -44,6 +44,8 @@ to leave at its default: local dev defaults, or must be explicitly set.
 | `DB_POOL_MAX_SIZE` | No | `10` | HikariCP max connections | Check against your Postgres plan's own connection ceiling before relying on the default |
 | `DB_POOL_MIN_IDLE` | No | `2` | HikariCP min idle connections | Yes |
 | `JWT_SECRET` | Yes | placeholder string | Signs/verifies access + refresh tokens (HS256, needs 32+ chars) | **No — never leave this default in prod.** `ProductionConfigValidator` refuses to start if this is unset, still the placeholder, or under 32 characters. |
+| `JWT_ISSUER` | No | the value of `APP_BASE_URL` | The issuer (`iss`) written into every access token and required on every one read (FYN-13). It must differ between deployments: that is what makes a Dev token useless against production even if both had the same `JWT_SECRET`. Tokens without it that were issued before the server started are still accepted, so a deploy signs nobody out. | No — leave unset so it follows `APP_BASE_URL`. `ProductionConfigValidator` refuses to start if it ends up empty, not `https://`, or `localhost`. |
+| `JWT_AUDIENCE` | No | `fynora-api` | The audience (`aud`) written into and required on every access token (FYN-13). | Yes |
 | `JWT_EXPIRATION_MS` | No | `900000` (15 min) | Access token lifetime | Yes |
 | `JWT_REFRESH_EXPIRATION_MS` | No | `2592000000` (30 days) | Refresh token lifetime | Yes |
 | `JWT_REFRESH_REUSE_GRACE_MS` | No | `30000` (30 s) | How long after a refresh token was rotated the same token may be presented again and still get a fresh pair for the same session (a retried request, two app instances) instead of being read as theft. `0` restores the strict rule. See `application.yml` for the trade-off. | Yes |

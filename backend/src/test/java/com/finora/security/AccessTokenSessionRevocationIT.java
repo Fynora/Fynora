@@ -274,7 +274,11 @@ class AccessTokenSessionRevocationIT extends AbstractIntegrationTest {
         // bypassed by omitting the claim, and it is also the shape of a token minted before the
         // claim existed. Both have to fail closed: a token that names no session has no revocation
         // status that can be checked.
+        // Issuer and audience are this deployment's own (FYN-13), so the missing sid is the only thing
+        // that can make it fail.
         String noSid = Jwts.builder()
+                .issuer(jwtProperties.getIssuer())
+                .audience().add(jwtProperties.getAudience()).and()
                 .subject(user.getId().toString())
                 .claim("email", user.getEmail())
                 .issuedAt(new Date())
