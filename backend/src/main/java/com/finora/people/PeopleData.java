@@ -144,6 +144,11 @@ public class PeopleData {
             repeatParts.deleteByUserId(userId);
             repeats.deleteByUserId(userId);
         }
+        // V368: which day a People push went out. Deleting an account anonymizes the user row instead
+        // of deleting it, so the ON DELETE CASCADE on this table never fires; it has to be cleared here.
+        if (jdbc != null) {
+            jdbc.update("DELETE FROM people_push_days WHERE user_id = ?", userId);
+        }
     }
 
     public PeopleExport exportFor(UUID userId) {
