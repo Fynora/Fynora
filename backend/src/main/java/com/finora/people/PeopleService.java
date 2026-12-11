@@ -214,6 +214,68 @@ public class PeopleService {
                 repeats.expectedParts(userId, today, categoryNames), waiting);
     }
 
+    /** People Part 17 PR 2: the reminders this user could be sent on {@code today}, in send order. */
+    @Transactional(readOnly = true)
+    public List<PeopleReminder> reminders(UUID userId, LocalDate today, LocalDate launchDay) {
+        List<UUID> liveAccounts = accounts.findByUserId(userId).stream().map(com.finora.entity.Account::getId).toList();
+        if (liveAccounts.isEmpty()) return List.of();
+        List<Transaction> rows = transactions.findByUserIdAndAccountIdIn(userId, liveAccounts);
+        Map<UUID, String> categoryNames = new HashMap<>();
+        for (Category c : categories.findByUserId(userId)) categoryNames.put(c.getId(), c.getName());
+        Set<String> acked = new HashSet<>();
+        acknowledgements.findByUserId(userId).forEach(a -> acked.add(a.getKind() + "|" + a.getItemKey()));
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        // The same questions Insights asks (both directions), answered ones left out, with no display cap.
+        PeopleSuggestions.Input in = new PeopleSuggestions.Input(ledger, rows, categoryNames, acked,
+                familyKeys(userId), splitRules.findByUserId(userId), loanEntries.findByUserId(userId),
+                withJoined(ledgers.repaymentSenderKeys(userId), joins), today,
+                withJoined(ledgers.senderKeysWithAKind(userId), joins), Set.of("SETTLE_OWED"),
+                personNames.namesFor(userId), personKeys(userId, joins));
+        List<PeopleReminder> out = new ArrayList<>();
+        for (PeopleSuggestions.Suggestion q : PeopleSuggestions.unansweredSettle(in)) {
+            boolean userOwes = "SETTLE_OWED".equals(q.kind());
+            String hash = shortHash(q.kind() + "|" + q.ackKey());
+            if (q.dueDate() != null) {
+                PeopleReminder.Kind kind = userOwes ? PeopleReminder.Kind.REPAY_DUE_PASSED : PeopleReminder.Kind.DUE_PASSED;
+                out.add(new PeopleReminder(kind, "PEOPLE_" + kind.name() + "_" + hash, q.personKey(), q.dueDate().plusDays(1)));
+            } else if (!userOwes) {
+                // The day the question first came: the earliest open item's own day, as Insights works it out.
+                LocalDate day = null;
+                for (PeopleLedger.OpenItem o : ledger.openItems(q.personKey())) {
+                    LocalDate from = o.dueDate() != null ? o.dueDate().plusDays(1) : o.date().plusDays(PeopleSuggestions.SETTLE_AFTER_DAYS);
+                    if (day == null || from.isBefore(day)) day = from;
+                }
+                if (day == null) day = q.date().plusDays(PeopleSuggestions.SETTLE_AFTER_DAYS);
+                out.add(new PeopleReminder(PeopleReminder.Kind.OWED_A_WHILE, "PEOPLE_OWED_A_WHILE_" + hash, q.personKey(), day));
+            }
+        }
+        for (PeopleLedger.Waiting w : ledger.waitingReimbursements()) {
+            LocalDate day = w.billDate().plusDays(REIMBURSEMENT_REMIND_DAYS);
+            if (day.isAfter(today)) continue;
+            out.add(new PeopleReminder(PeopleReminder.Kind.REIMBURSEMENT_WAITING,
+                    "PEOPLE_REIMBURSEMENT_WAITING_" + w.partId(), w.employerKey(), day));
+        }
+        return out.stream()
+                .filter(r -> !r.day().isBefore(launchDay))
+                .sorted(Comparator.comparingInt((PeopleReminder r) -> r.kind().rank()).thenComparing(PeopleReminder::day))
+                .toList();
+    }
+
+    /** People Part 17 PR 2: a reimbursement still waiting this many days after its bill gets a reminder. */
+    static final int REIMBURSEMENT_REMIND_DAYS = 30;
+
+    /** The first 32 hex characters of SHA-256: an outbox key that never holds the person key it is about. */
+    private static String shortHash(String value) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest).substring(0, 32);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is always available", e);
+        }
+    }
+
     /** What the latest upload brought about money with people (Part 15), or null. */
     @Transactional(readOnly = true)
     public UploadNews.UploadNewsDto uploadNews(UUID userId) {

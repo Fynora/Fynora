@@ -160,11 +160,7 @@ public final class PeopleSuggestions {
     private PeopleSuggestions() {}
 
     public static PeopleSuggestionsResult build(Input in) {
-        List<Transaction> live = in.rows().stream()
-                .filter(t -> t.getId() != null && t.getTxnDate() != null && t.getAmount() != null
-                        && t.getIsDuplicateOf() == null
-                        && t.getReconciliationStatus() != Transaction.ReconciliationStatus.SUPERSEDED)
-                .toList();
+        List<Transaction> live = liveRows(in);
         Set<UUID> entryTxns = new HashSet<>();
         for (LoanEntry e : in.entries()) if (e.getTxnId() != null) entryTxns.add(e.getTxnId());
         Set<UUID> sharedCredits = new HashSet<>();
@@ -261,39 +257,7 @@ public final class PeopleSuggestions {
                     d.getAmount(), d.getTxnDate(), category, List.of(), null));
         }
 
-        // E. settle it?
-        Map<String, LoanEntry> newestEntry = new HashMap<>();
-        for (LoanEntry e : in.entries()) {
-            LoanEntry seen = newestEntry.get(joins.mainOf(e.getPersonKey()));
-            if (seen == null || createdAt(e).isAfter(createdAt(seen))) newestEntry.put(joins.mainOf(e.getPersonKey()), e);
-        }
-        for (PeopleLedger.Balance b : in.ledger().balances().values()) {
-            if (b.owedToUser().signum() == 0 || b.since() == null || in.familyKeys().contains(b.personKey())) continue;
-            // E'. the user owes them: paid in cash? Only for an app that can show it.
-            boolean userOwes = b.owedToUser().signum() < 0;
-            if (userOwes && !in.also().contains("SETTLE_OWED")) continue;
-            // Part 13: each open item is asked about the day after its due date, or SETTLE_AFTER_DAYS after
-            // it opened when it has none; the question comes once the first of those days has come.
-            LocalDate askFrom = null;
-            LocalDate passedDue = null;
-            for (PeopleLedger.OpenItem o : in.ledger().openItems(b.personKey())) {
-                LocalDate from = o.dueDate() != null ? o.dueDate().plusDays(1) : o.date().plusDays(SETTLE_AFTER_DAYS);
-                if (askFrom == null || from.isBefore(askFrom)) askFrom = from;
-                if (o.dueDate() != null && o.dueDate().isBefore(in.today())
-                        && (passedDue == null || o.dueDate().isBefore(passedDue))) passedDue = o.dueDate();
-            }
-            if (askFrom == null) askFrom = b.since().plusDays(SETTLE_AFTER_DAYS);
-            if (in.today().isBefore(askFrom)) continue;
-            LoanEntry newest = newestEntry.get(b.personKey());
-            // A passed due date is part of the key: "Keep waiting" holds until a date that has since passed
-            // changes; with none, the key is as it always was, so earlier answers stay answered.
-            String ack = b.personKey() + "|" + (newest == null ? "" : newest.getId())
-                    + (passedDue == null ? "" : "|due:" + passedDue);
-            BigDecimal open = b.owedToUser().abs();
-            items.add(new Suggestion(userOwes ? "SETTLE_OWED" : "SETTLE", ack, null, null, b.personKey(),
-                    labelOfKey(in, live, b.personKey()), open, b.since(), null, List.of(), open,
-                    CounterpartyIdentity.identifiesOnePayee(b.personKey()), null, passedDue));
-        }
+        items.addAll(settle(in, live));
 
         // F. every month?
         Map<String, Suggestion> everyMonth = new LinkedHashMap<>();
@@ -502,6 +466,60 @@ public final class PeopleSuggestions {
 
     /** Through {@link PersonNames}: the name the user gave them, else the bank's. */
     private static String label(Input in, Transaction t) { return PersonNames.label(t, in.names()); }
+
+    /** E. settle it? One question per person with an open balance, from the day it is due (Part 13) or
+     *  {@link #SETTLE_AFTER_DAYS} after it opened. Answered or not; callers filter. */
+    private static List<Suggestion> settle(Input in, List<Transaction> live) {
+        com.finora.util.PayeeJoins joins = in.ledger().joins();
+        List<Suggestion> out = new ArrayList<>();
+        Map<String, LoanEntry> newestEntry = new HashMap<>();
+        for (LoanEntry e : in.entries()) {
+            LoanEntry seen = newestEntry.get(joins.mainOf(e.getPersonKey()));
+            if (seen == null || createdAt(e).isAfter(createdAt(seen))) newestEntry.put(joins.mainOf(e.getPersonKey()), e);
+        }
+        for (PeopleLedger.Balance b : in.ledger().balances().values()) {
+            if (b.owedToUser().signum() == 0 || b.since() == null || in.familyKeys().contains(b.personKey())) continue;
+            // E'. the user owes them: paid in cash? Only for an app that can show it.
+            boolean userOwes = b.owedToUser().signum() < 0;
+            if (userOwes && !in.also().contains("SETTLE_OWED")) continue;
+            // Part 13: each open item is asked about the day after its due date, or SETTLE_AFTER_DAYS after
+            // it opened when it has none; the question comes once the first of those days has come.
+            LocalDate askFrom = null;
+            LocalDate passedDue = null;
+            for (PeopleLedger.OpenItem o : in.ledger().openItems(b.personKey())) {
+                LocalDate from = o.dueDate() != null ? o.dueDate().plusDays(1) : o.date().plusDays(SETTLE_AFTER_DAYS);
+                if (askFrom == null || from.isBefore(askFrom)) askFrom = from;
+                if (o.dueDate() != null && o.dueDate().isBefore(in.today())
+                        && (passedDue == null || o.dueDate().isBefore(passedDue))) passedDue = o.dueDate();
+            }
+            if (askFrom == null) askFrom = b.since().plusDays(SETTLE_AFTER_DAYS);
+            if (in.today().isBefore(askFrom)) continue;
+            LoanEntry newest = newestEntry.get(b.personKey());
+            // A passed due date is part of the key: "Keep waiting" holds until a date that has since passed
+            // changes; with none, the key is as it always was, so earlier answers stay answered.
+            String ack = b.personKey() + "|" + (newest == null ? "" : newest.getId())
+                    + (passedDue == null ? "" : "|due:" + passedDue);
+            BigDecimal open = b.owedToUser().abs();
+            out.add(new Suggestion(userOwes ? "SETTLE_OWED" : "SETTLE", ack, null, null, b.personKey(),
+                    labelOfKey(in, live, b.personKey()), open, b.since(), null, List.of(), open,
+                    CounterpartyIdentity.identifiesOnePayee(b.personKey()), null, passedDue));
+        }
+        return out;
+    }
+
+    /** People Part 17 PR 2: every settle question (SETTLE, and SETTLE_OWED) the user has not answered, with
+     *  no display cap -- what a reminder may be about. */
+    public static List<Suggestion> unansweredSettle(Input in) {
+        return settle(in, liveRows(in)).stream().filter(s -> !acknowledged(in, s, in.ledger().joins())).toList();
+    }
+
+    private static List<Transaction> liveRows(Input in) {
+        return in.rows().stream()
+                .filter(t -> t.getId() != null && t.getTxnDate() != null && t.getAmount() != null
+                        && t.getIsDuplicateOf() == null
+                        && t.getReconciliationStatus() != Transaction.ReconciliationStatus.SUPERSEDED)
+                .toList();
+    }
 
     private static String labelOfKey(Input in, List<Transaction> live, String key) {
         if (in.names().containsKey(key)) return in.names().get(key);
