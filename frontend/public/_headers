@@ -80,10 +80,10 @@
   #     Fynora domain migration; finoratech.info was sold and is no longer under this project's
   #     control, so it is removed rather than kept as a "just in case" allowance -- there is no
   #     redirect to fall back to, and a CSP entry for a domain someone else now owns is a real
-  #     exfiltration path, not a compatibility nicety. Also https://dev-api.fynora.net -- the
-  #     dev-tier Railway backend Cloudflare Pages' branch-preview deployments point
-  #     VITE_API_BASE_URL at, so sign-in/identify/refresh/register work when manually QA'ing a PR
-  #     preview instead of hitting a CSP block. Also identitytoolkit.googleapis.com and
+  #     exfiltration path, not a compatibility nicety. Only the production API is named here:
+  #     scripts/cspApiOrigin.mjs swaps it at build time for the API the build actually talks to
+  #     (dev-api.fynora.net on dev and PR-preview builds). Listing both hosts on every build let
+  #     production pages send data to the dev backend (security finding FYN-11). Also identitytoolkit.googleapis.com and
   #     securetoken.googleapis.com (Firebase Auth's own REST endpoints, used by the Firebase Web
   #     SDK the phone-verification flow calls), and Sentry's ingest hosts (src/lib/monitoring.ts,
   #     no-ops unless VITE_SENTRY_DSN is set, but the connect-src entry costs nothing when unused).
@@ -139,7 +139,7 @@
   #     Not confirmed against Razorpay's own runtime behavior or the user's exact navigation
   #     sequence, neither of which this repo's code can show; flagging that plainly rather than
   #     asserting it.
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com https://accounts.google.com/gsi/client https://appleid.cdn-apple.com https://static.cloudflareinsights.com https://checkout.razorpay.com https://cdn.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https://img.logo.dev; connect-src 'self' https://api.fynora.net https://dev-api.fynora.net https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com/gsi/ https://www.google.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://challenges.cloudflare.com https://www.google.com https://accounts.google.com/gsi/ https://checkout.razorpay.com https://api.razorpay.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.gstatic.com https://www.google.com https://accounts.google.com/gsi/client https://appleid.cdn-apple.com https://static.cloudflareinsights.com https://checkout.razorpay.com https://cdn.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https://img.logo.dev; connect-src 'self' https://api.fynora.net https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://accounts.google.com/gsi/ https://www.google.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://challenges.cloudflare.com https://www.google.com https://accounts.google.com/gsi/ https://checkout.razorpay.com https://api.razorpay.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   Strict-Transport-Security: max-age=63072000; includeSubDomains
   Referrer-Policy: strict-origin-when-cross-origin
 
