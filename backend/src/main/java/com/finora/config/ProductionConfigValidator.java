@@ -251,6 +251,15 @@ public class ProductionConfigValidator implements SmartInitializingSingleton {
             problems.append("- JWT_SECRET is set but shorter than the 32 characters HS256 requires.\n");
         }
 
+        // FYN-13. The issuer is what tells one deployment's tokens from another's, so production
+        // must not run on the local-dev default every developer machine also has.
+        String issuer = jwtProperties.getIssuer();
+        if (issuer == null || !issuer.trim().startsWith("https://") || issuer.contains("localhost")) {
+            problems.append("- app.jwt.issuer is unset or still the local-dev default. It comes from ")
+                    .append("JWT_ISSUER, or from APP_BASE_URL when JWT_ISSUER is unset; production needs ")
+                    .append("this deployment's own https address.\n");
+        }
+
         // BH-046. Object storage is REQUIRED in production, not merely required by the async
         // queue. This check used to be gated on app.import.queue.enabled, which defaults to OFF --
         // so a production deployment with the queue off and no provider configured booted happily,

@@ -222,6 +222,14 @@ app:
     # 32+ char secret required for HS256. Override via env var in every real deployment --
     # never commit a real secret; this default is only safe because it's obviously a placeholder.
     secret: ${JWT_SECRET:change-this-to-a-long-random-secret-in-your-env-file-min-32-chars}
+    # FYN-13. Every access token names who issued it ("iss") and what it is for ("aud"), and a
+    # token naming anything else is refused. The issuer has to differ between deployments for
+    # this to mean anything, so it defaults to the same APP_BASE_URL the reset and verification
+    # emails link to: https://app.fynora.net in production, https://dev-app.fynora.net in Dev.
+    # A token minted by Dev is then refused by production even if the two were ever given the
+    # same JWT_SECRET. JWT_ISSUER overrides it if a deployment ever needs a different value.
+    issuer: ${JWT_ISSUER:${APP_BASE_URL:http://localhost:5173}}
+    audience: ${JWT_AUDIENCE:fynora-api}
     # Access tokens are short-lived by design -- 15 minutes, not 24 hours -- because a leaked
     # access token that expires quickly limits the damage window. Long-lived sessions are handled
     # by the refresh token instead, which can be individually revoked (the access token can't).

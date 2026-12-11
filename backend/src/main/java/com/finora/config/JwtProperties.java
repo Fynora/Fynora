@@ -8,6 +8,10 @@ import org.springframework.context.annotation.Configuration;
 public class JwtProperties {
 
     private String secret;
+    /** See {@code app.jwt.issuer} in application.yml. */
+    private String issuer;
+    /** See {@code app.jwt.audience} in application.yml. */
+    private String audience;
     private long expirationMs;
     private long refreshExpirationMs;
     private long idleTimeoutMs;
@@ -18,6 +22,12 @@ public class JwtProperties {
 
     public String getSecret() { return secret; }
     public void setSecret(String secret) { this.secret = secret; }
+
+    public String getIssuer() { return issuer; }
+    public void setIssuer(String issuer) { this.issuer = issuer; }
+
+    public String getAudience() { return audience; }
+    public void setAudience(String audience) { this.audience = audience; }
 
     public long getExpirationMs() { return expirationMs; }
     public void setExpirationMs(long expirationMs) { this.expirationMs = expirationMs; }
