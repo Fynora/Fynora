@@ -77,11 +77,18 @@ export function withApiOrigin(headersText, origin) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const distDir = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist');
   const headersPath = path.join(distDir, '_headers');
-  if (!fs.existsSync(headersPath)) {
-    throw new Error('cspApiOrigin: dist/_headers not found -- run `vite build` first.');
-  }
   const origin = apiOriginFor(process.env);
-  const before = fs.readFileSync(headersPath, 'utf-8');
+  // Read and handle ENOENT rather than check existence first, so the file cannot change between
+  // the check and the read.
+  let before;
+  try {
+    before = fs.readFileSync(headersPath, 'utf-8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      throw new Error('cspApiOrigin: dist/_headers not found -- run `vite build` first.');
+    }
+    throw err;
+  }
   const after = withApiOrigin(before, origin);
   if (after !== before) fs.writeFileSync(headersPath, after);
   console.log(`cspApiOrigin: connect-src API host -> ${origin ?? 'none (same origin)'}`);
