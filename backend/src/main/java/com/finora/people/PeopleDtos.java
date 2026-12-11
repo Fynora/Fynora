@@ -298,4 +298,7 @@ public final class PeopleDtos {
     public record SpendingAdjustmentsDto(Set<UUID> notSpending, Map<UUID, BigDecimal> sharedByBill) {}
 
     public record LinkableDto(UUID id, BigDecimal remaining) {}
+
+    /** People Part 17 PR 2: the person a tapped reminder is about. */
+    public record PushTargetDto(String personKey) {}
 }

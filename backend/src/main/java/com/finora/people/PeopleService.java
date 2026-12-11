@@ -262,6 +262,18 @@ public class PeopleService {
                 .toList();
     }
 
+    /**
+     * People Part 17 PR 2: the person a tapped reminder is about, for the phone to open their page. Only
+     * the user's own reminder pushes; anything else is empty, so a guessed id learns nothing.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<String> pushTarget(UUID userId, UUID notificationId) {
+        List<String> keys = jdbc.queryForList("SELECT params->>'personKey' FROM notifications WHERE id = ? AND user_id = ?"
+                + " AND type IN ('PEOPLE_DUE_PASSED', 'PEOPLE_REPAY_DUE_PASSED', 'PEOPLE_OWED_A_WHILE',"
+                + " 'PEOPLE_REIMBURSEMENT_WAITING')", String.class, notificationId, userId);
+        return keys.stream().filter(k -> k != null && !k.isBlank()).findFirst();
+    }
+
     /** People Part 17 PR 2: a reimbursement still waiting this many days after its bill gets a reminder. */
     static final int REIMBURSEMENT_REMIND_DAYS = 30;
 

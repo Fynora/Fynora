@@ -33,6 +33,7 @@ class PeopleControllerIT extends AbstractIntegrationTest {
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private JwtService jwtService;
     @Autowired private RefreshTokenRepository refreshTokens;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
 
     private User createUser() {
@@ -629,5 +630,60 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         HttpHeaders headers = new HttpHeaders();
         ResponseEntity<String> response = restTemplate.exchange("/api/v1/people", HttpMethod.GET, new HttpEntity<>(headers), String.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    // People Part 17 PR 2: a tapped reminder asks which person it is about.
+
+    private UUID pushFor(User user, String type, String personKey) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO notifications (id, user_id, notification_key, type, category, channel, priority, title,"
+                + " message, params, next_attempt_at, created_at) VALUES (?, ?, ?, ?, 'PEOPLE', 'PUSH', 'NORMAL', 't', 'm',"
+                + " CAST(? AS jsonb), now(), now())", id, user.getId(), "K_" + id + ":PUSH", type,
+                "{\"personKey\":\"" + personKey + "\"}");
+        return id;
+    }
+
+    @Test
+    void theOwnerOfAReminderGetsItsPerson() throws Exception {
+        User user = createUser();
+        UUID id = pushFor(user, "PEOPLE_DUE_PASSED", "vpa:asha.verma.test");
+
+        ResponseEntity<String> response = get(user, "/push-target/" + id);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(response.getBody()).get("data").get("personKey").asText()).isEqualTo("vpa:asha.verma.test");
+    }
+
+    @Test
+    void someoneElsesReminderAnUploadPushAndAnUnknownIdAreAllTheSame404() {
+        User user = createUser();
+        UUID theirs = pushFor(createUser(), "PEOPLE_OWED_A_WHILE", "vpa:ravi.menon.test");
+        UUID upload = pushFor(user, "PEOPLE_UPLOAD_NEWS", "vpa:ravi.menon.test");
+
+        ResponseEntity<String> a = get(user, "/push-target/" + theirs);
+        ResponseEntity<String> b = get(user, "/push-target/" + upload);
+        ResponseEntity<String> c = get(user, "/push-target/" + UUID.randomUUID());
+
+        assertThat(a.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(b.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(c.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(a.getBody()).doesNotContain("ravi");
+        assertThat(errorCode(a)).isEqualTo(errorCode(c));
+        assertThat(errorCode(b)).isEqualTo(errorCode(c));
+    }
+
+    @Test
+    void aPushTargetNeedsSigningIn() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/api/v1/people/push-target/" + UUID.randomUUID(), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    private String errorCode(ResponseEntity<String> r) {
+        try {
+            return mapper.readTree(r.getBody()).at("/error/code").asText() + mapper.readTree(r.getBody()).at("/code").asText();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

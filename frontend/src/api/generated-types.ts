@@ -4772,6 +4772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/push-target/{notificationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peoplePushTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/person": {
         parameters: {
             query?: never;
@@ -12813,6 +12829,21 @@ export interface components {
             sharedByBill?: {
                 [key: string]: number;
             };
+        };
+        ApiResponsePushTargetDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PushTargetDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        PushTargetDto: {
+            personKey?: string;
         };
         ApiResponsePersonDetailDto: {
             success?: boolean;
@@ -25894,6 +25925,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSpendingAdjustmentsDto"];
+                };
+            };
+        };
+    };
+    peoplePushTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePushTargetDto"];
                 };
             };
         };
