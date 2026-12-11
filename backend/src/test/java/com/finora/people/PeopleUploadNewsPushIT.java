@@ -26,6 +26,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,6 +64,17 @@ class PeopleUploadNewsPushIT extends AbstractIntegrationTest {
 
     /** Confirmed at 10:00 IST on 5 May 2031; the push is due from 13:00. */
     private static final Instant CONFIRMED = ist(5, 5, 10, 0);
+
+    /**
+     * The imports here are dated 2031, later than any other test's, and every IT shares one database.
+     * Left behind, they fill the top of any newest-first list: AdminSystemControllerIT's recent
+     * imports (the 20 newest, all users) lost its own rows to them. Remove this test's rows.
+     */
+    @AfterEach
+    void removeFutureDatedImports() {
+        jdbc.update("DELETE FROM transactions WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM statement_imports WHERE user_id = ?", userId);
+    }
 
     @BeforeEach
     void setUp() {
