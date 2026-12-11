@@ -254,6 +254,13 @@ public enum ErrorCode {
     IMPORT_PDF_TOO_LARGE("IMPORT_013", HttpStatus.UNPROCESSABLE_ENTITY,
             "This PDF has too many pages to process. Split it into smaller files (e.g. by date range) "
                     + "and import each one separately.", true),
+    // FYN-04. An import job's parse ran past its wall-clock deadline (ParseDeadline,
+    // app.import.parse-deadline-seconds) and was stopped. FAIL_FAST: the same bytes on the same
+    // build take the same time, and a retry would hold a worker for another full deadline. Not
+    // userActionRequired: a statement that takes this long is our parser's problem, not the user's,
+    // so ImportJobWorker holds it for an operator rather than handing the user a dead end.
+    IMPORT_PARSE_TIMED_OUT("IMPORT_026", HttpStatus.UNPROCESSABLE_ENTITY,
+            "This statement took too long to read and was stopped."),
     // Deliberately separate from IMPORT_007 even though both are thrown from the exact same
     // zero-staged-rows call site (ExtractionCheck.rejectIfNothingWasExtracted) -- they are not the
     // same event. 007 means the table WAS found and every row inside it was rejected: a real

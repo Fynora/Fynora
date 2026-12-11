@@ -876,6 +876,12 @@ app:
     # block waiting for a processing slot. ImportConcurrencyLimiter now rejects immediately
     # instead of waiting (see its own doc comment), so that wait no longer exists and the
     # property was removed rather than left configuring nothing.
+    # FYN-04: wall-clock limit on one import job's parse (ImportJobWorker, ParseDeadline). The parse
+    # checks it before every page; the worker stops waiting after deadline + grace. Must stay above
+    # the OCR document budget (240 s) and, with the grace, below ImportJobStore.IN_FLIGHT_TIMEOUT
+    # (30 min) -- the worker refuses to start otherwise.
+    parse-deadline-seconds: ${IMPORT_PARSE_DEADLINE_SECONDS:600}
+    parse-deadline-grace-seconds: ${IMPORT_PARSE_DEADLINE_GRACE_SECONDS:60}
     pdf:
       # SEC-02 (docs/quality/bug-reports/2026-08-19-security-review-findings.md). Read by
       # PdfTextExtractor, checked right after PDFBox loads the document and before the full-text

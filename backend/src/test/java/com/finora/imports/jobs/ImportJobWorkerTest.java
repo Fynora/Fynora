@@ -1099,4 +1099,230 @@ class ImportJobWorkerTest {
 
         verifyNoInteractions(statementStatusNotifier);
     }
+
+    // ---- FYN-04: the parse deadline ------------------------------------------------------------
+
+    private void parseDeadline(long seconds, long graceSeconds) {
+        ReflectionTestUtils.setField(worker, "parseDeadlineSeconds", seconds);
+        ReflectionTestUtils.setField(worker, "parseGraceSeconds", graceSeconds);
+    }
+
+    private static long millisSince(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000;
+    }
+
+    /** The normal way a slow parse ends: it looks at the clock at its next page and stops. */
+    @Test
+    void aParseThatChecksItsDeadlineStopsThereAndIsHeldForAnOperator() throws Exception {
+        parseDeadline(1, 30);
+        java.util.concurrent.CountDownLatch parseEnded = new java.util.concurrent.CountDownLatch(1);
+        when(importService.parseAndStageWithSession(any(), any(), any())).thenAnswer(inv -> {
+            try {
+                while (true) {
+                    com.finora.imports.ParseDeadline.check();
+                    Thread.sleep(10);
+                }
+            } finally {
+                parseEnded.countDown();
+            }
+        });
+
+        long start = System.nanoTime();
+        worker.drainOnce();
+
+        assertThat(millisSince(start))
+                .as("stopped at the 1 s deadline, not after the 30 s grace")
+                .isBetween(900L, 10_000L);
+        assertThat(parseEnded.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                .as("the parse thread itself ended, so nothing is left running")
+                .isTrue();
+        assertThat(job.getStatus()).isEqualTo(ImportJob.Status.HELD_FOR_REVIEW);
+        assertThat(job.getFailureCode()).isEqualTo("IMPORT_PARSE_TIMED_OUT");
+        assertThat(job.getAttemptCount()).as("never retried: the same bytes take the same time").isEqualTo(1);
+        verify(heldItemAdminAlertService).alertImportHeld(job.getId());
+    }
+
+    /**
+     * The case measured on 2026-12-11 before this fix: a parse that never reaches a check (stuck
+     * inside one page) held the worker for as long as it ran. Now the worker stops waiting after
+     * the deadline plus grace, and the parse, when it does end, is refused at the write gate.
+     */
+    @Test
+    void aParseStuckInsideOnePageNoLongerHoldsTheWorkerAndWritesNothingWhenItEnds() throws Exception {
+        parseDeadline(1, 1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch parseEnded = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Object> atGate = new java.util.concurrent.atomic.AtomicReference<>();
+        when(importService.parseAndStageWithSession(any(), any(), any())).thenAnswer(inv -> {
+            try {
+                release.await();
+                try {
+                    com.finora.imports.ParseDeadline.enterPersistence();
+                    atGate.set("passed the gate");
+                } catch (ApiException refused) {
+                    atGate.set(refused);
+                    throw refused;
+                }
+                return staged();
+            } finally {
+                parseEnded.countDown();
+            }
+        });
+
+        long start = System.nanoTime();
+        worker.drainOnce();
+
+        assertThat(millisSince(start)).as("deadline 1 s + grace 1 s").isBetween(1_900L, 10_000L);
+        assertThat(job.getStatus()).isEqualTo(ImportJob.Status.HELD_FOR_REVIEW);
+        assertThat(job.getFailureCode()).isEqualTo("IMPORT_PARSE_TIMED_OUT");
+
+        release.countDown();
+        assertThat(parseEnded.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(atGate.get())
+                .as("the abandoned parse must not get past the gate to create a session")
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getCode()).isEqualTo(ErrorCode.IMPORT_PARSE_TIMED_OUT));
+    }
+
+    /** A parse already writing its session when the wait runs out is waited for, not failed:
+     *  failing it would leave a session with no job pointing at it. */
+    @Test
+    void aParseAlreadyWritingWhenTheWaitRunsOutIsWaitedForAndCompletes() throws Exception {
+        parseDeadline(1, 0);
+        when(importService.parseAndStageWithSession(any(), any(), any())).thenAnswer(inv -> {
+            com.finora.imports.ParseDeadline.enterPersistence();
+            Thread.sleep(2_500);
+            return staged();
+        });
+
+        long start = System.nanoTime();
+        worker.drainOnce();
+
+        assertThat(millisSince(start)).isGreaterThanOrEqualTo(2_400L);
+        assertThat(job.getStatus()).isEqualTo(ImportJob.Status.COMPLETED);
+    }
+
+    /** A fast parse is untouched by the deadline: same result, nothing held. */
+    @Test
+    void aParseInsideItsDeadlineCompletesAsBefore() throws Exception {
+        parseDeadline(1, 0);
+        when(importService.parseAndStageWithSession(any(), any(), any())).thenAnswer(inv -> {
+            com.finora.imports.ParseDeadline.check();
+            com.finora.imports.ParseDeadline.enterPersistence();
+            return staged();
+        });
+
+        worker.drainOnce();
+
+        assertThat(job.getStatus()).isEqualTo(ImportJob.Status.COMPLETED);
+        assertThat(job.getFailureCode()).isNull();
+    }
+
+    /**
+     * Overrun parses cannot be killed, so they are capped. Once every parse thread is held by
+     * one, the next job is refused with a retryable failure rather than starting another parse.
+     * When the overruns end, parsing resumes.
+     */
+    @Test
+    void onceEveryParseThreadIsHeldByAnOverrunTheNextJobIsRetriedNotStarted() throws Exception {
+        parseDeadline(1, 0);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        when(importService.parseAndStageWithSession(any(), any(), any())).thenAnswer(inv -> {
+            release.await();
+            throw new IllegalStateException("released");
+        });
+        byte[] content = {1, 2, 3};
+        java.util.concurrent.ExecutorService callers =
+                java.util.concurrent.Executors.newFixedThreadPool(ImportJobWorker.MAX_PARSE_THREADS);
+        try {
+            List<java.util.concurrent.Future<Throwable>> waits = new java.util.ArrayList<>();
+            for (int i = 0; i < ImportJobWorker.MAX_PARSE_THREADS; i++) {
+                waits.add(callers.submit(() -> {
+                    try {
+                        worker.stageWithinDeadline(job, content);
+                        return null;
+                    } catch (Throwable t) {
+                        return t;
+                    }
+                }));
+            }
+            for (java.util.concurrent.Future<Throwable> wait : waits) {
+                assertThat(wait.get(10, java.util.concurrent.TimeUnit.SECONDS))
+                        .isInstanceOfSatisfying(ApiException.class,
+                                e -> assertThat(e.getCode()).isEqualTo(ErrorCode.IMPORT_PARSE_TIMED_OUT));
+            }
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> worker.stageWithinDeadline(job, content))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("No parse thread is free");
+            assertThat(new ExceptionClassifier().classify(new IllegalStateException("No parse thread is free")))
+                    .as("retried, not dead-lettered on the spot")
+                    .isNotEqualTo(ErrorCode.RetryPolicy.FAIL_FAST);
+
+            // doReturn, not when(...): when() would call the old answer, which now throws.
+            org.mockito.Mockito.doReturn(staged()).when(importService).parseAndStageWithSession(any(), any(), any());
+            release.countDown();
+            StagedForJob staged = null;
+            long until = System.nanoTime() + 5_000_000_000L;
+            while (staged == null && System.nanoTime() < until) {
+                try {
+                    staged = worker.stageWithinDeadline(job, content);
+                } catch (IllegalStateException stillFull) {
+                    Thread.sleep(20);
+                }
+            }
+            assertThat(staged).as("parsing resumes once the overruns end").isNotNull();
+        } finally {
+            release.countDown();
+            callers.shutdownNow();
+        }
+    }
+
+    /** The worker's own thread being interrupted while it waits: the job goes back for a retry. */
+    @Test
+    void anInterruptedWaitPutsTheJobBackForARetry() throws Exception {
+        parseDeadline(30, 0);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        when(importService.parseAndStageWithSession(any(), any(), any())).thenAnswer(inv -> {
+            release.await();
+            com.finora.imports.ParseDeadline.enterPersistence();
+            return staged();
+        });
+        try {
+            Thread caller = new Thread(worker::drainOnce);
+            caller.start();
+            Thread.sleep(300);
+            caller.interrupt();
+            caller.join(5_000);
+
+            assertThat(caller.isAlive()).as("the worker thread is free at once").isFalse();
+            assertThat(job.getStatus()).isEqualTo(ImportJob.Status.QUEUED);
+            assertThat(job.getLastError()).contains("Interrupted while waiting");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void aDeadlineThatWouldOutlastAbandonedJobRecoveryRefusesToStart() {
+        long recovery = ImportJobStore.IN_FLIGHT_TIMEOUT.toSeconds();
+
+        parseDeadline(recovery - 60, 60);
+        org.assertj.core.api.Assertions.assertThatThrownBy(worker::checkDeadlineFitsRecovery)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("IN_FLIGHT_TIMEOUT");
+
+        parseDeadline(recovery - 61, 60);
+        worker.checkDeadlineFitsRecovery();
+
+        parseDeadline(0, 60);
+        org.assertj.core.api.Assertions.assertThatThrownBy(worker::checkDeadlineFitsRecovery)
+                .isInstanceOf(IllegalStateException.class);
+        parseDeadline(600, -1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(worker::checkDeadlineFitsRecovery)
+                .isInstanceOf(IllegalStateException.class);
+
+        parseDeadline(600, 60);
+        worker.checkDeadlineFitsRecovery();
+    }
 }
