@@ -173,8 +173,15 @@ public final class ReaderServer {
         return thread;
     });
     private HttpServer server;
+    /** Null: the wildcard address (production). Tests pass loopback -- see {@link #start()}. */
+    private final java.net.InetAddress bindAddress;
 
     ReaderServer(Settings settings, Readers readers, Runnable halt) {
+        this(settings, readers, halt, null);
+    }
+
+    ReaderServer(Settings settings, Readers readers, Runnable halt, java.net.InetAddress bindAddress) {
+        this.bindAddress = bindAddress;
         this.settings = settings;
         this.readers = readers;
         this.halt = halt;
@@ -228,8 +235,11 @@ public final class ReaderServer {
     /** Starts listening; returns the bound port (useful when {@code port} is 0). */
     int start() throws IOException {
         // The wildcard address: on Linux that is the dual-stack "::", which Railway's private
-        // network (IPv6) needs.
-        server = HttpServer.create(new InetSocketAddress(settings.port()), 0);
+        // network (IPv6) needs. Tests bind loopback instead: measured on macOS, a second server can
+        // bind 127.0.0.1 on the same port as a wildcard one and then receives every loopback request,
+        // which made a parallel test run reach some other test's server.
+        server = HttpServer.create(bindAddress == null ? new InetSocketAddress(settings.port())
+                : new InetSocketAddress(bindAddress, settings.port()), 0);
         // Room beyond the read slots so /health and "busy" still answer while every slot is taken.
         server.setExecutor(Executors.newFixedThreadPool(settings.maxConcurrent() + settings.converterMaxConcurrent() + 4, runnable -> {
             Thread thread = new Thread(runnable, "reader-http-" + threadNumber.incrementAndGet());

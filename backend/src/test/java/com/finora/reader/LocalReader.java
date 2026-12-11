@@ -31,7 +31,7 @@ public final class LocalReader implements AutoCloseable {
 
     static LocalReader start(ReaderServer.Settings settings, ReaderServer.Readers readers, Runnable halt)
             throws IOException {
-        ReaderServer server = new ReaderServer(settings, readers, halt);
+        ReaderServer server = new ReaderServer(settings, readers, halt, java.net.InetAddress.getLoopbackAddress());
         int port = server.start();
         return new LocalReader(server, port, settings.deadline().toSeconds() + settings.grace().toSeconds() + 30);
     }

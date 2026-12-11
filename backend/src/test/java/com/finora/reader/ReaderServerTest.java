@@ -99,7 +99,7 @@ class ReaderServerTest {
             @Override public boolean supports(byte[] b) { return true; }
         };
         ReaderServer server = new ReaderServer(new ReaderServer.Settings(0, LocalReader.TOKEN, 1000, 1,
-                Duration.ofSeconds(10), Duration.ofSeconds(1)), new ReaderServer.Readers(counting, counting), () -> {});
+                Duration.ofSeconds(10), Duration.ofSeconds(1)), new ReaderServer.Readers(counting, counting), () -> {}, java.net.InetAddress.getLoopbackAddress());
         int port = server.start();
         try {
             HttpRequest.Builder base = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
