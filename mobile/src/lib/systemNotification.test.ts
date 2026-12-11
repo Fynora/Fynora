@@ -174,7 +174,27 @@ describe('a tap on a notification shown from inside the app', () => {
     observer({ type: 1, detail: { notification: { data: {} } } });
 
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(onPress).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    expect(onPress).toHaveBeenCalledWith({ type: 'PEOPLE_UPLOAD_NEWS' });
+    unsubscribe();
+  });
+
+  it('reports the ref of a reminder with its type, in every way a tap arrives', async () => {
+    await registerSystemNotificationEvents();
+    const background = (mockNotifee.onBackgroundEvent.mock.calls[0] as unknown as [(e: unknown) => Promise<void>])[0];
+    mockNotifee.getInitialNotification.mockResolvedValueOnce(
+      { notification: { data: { type: 'PEOPLE_OWED_A_WHILE', ref: 'ref-c' } }, pressAction: { id: 'default' } } as never);
+    const onPress = jest.fn();
+    const unsubscribe = onSystemNotificationPress(onPress);
+    const observer = (mockNotifee.onForegroundEvent.mock.calls[0] as unknown as [(e: unknown) => void])[0];
+
+    observer({ type: 1, detail: { notification: { data: { type: 'PEOPLE_DUE_PASSED', ref: 'ref-a' } } } });
+    await background({ type: 1, detail: { notification: { data: { type: 'PEOPLE_REPAY_DUE_PASSED', ref: 'ref-b' } } } });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onPress).toHaveBeenCalledWith({ type: 'PEOPLE_DUE_PASSED', ref: 'ref-a' });
+    expect(onPress).toHaveBeenCalledWith({ type: 'PEOPLE_REPAY_DUE_PASSED', ref: 'ref-b' });
+    expect(onPress).toHaveBeenCalledWith({ type: 'PEOPLE_OWED_A_WHILE', ref: 'ref-c' });
     unsubscribe();
   });
 
@@ -186,7 +206,7 @@ describe('a tap on a notification shown from inside the app', () => {
 
     await background({ type: 1, detail: { notification: { data: { type: 'PEOPLE_UPLOAD_NEWS' } } } });
 
-    expect(onPress).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    expect(onPress).toHaveBeenCalledWith({ type: 'PEOPLE_UPLOAD_NEWS' });
     unsubscribe();
   });
 
@@ -201,7 +221,7 @@ describe('a tap on a notification shown from inside the app', () => {
     const second = jest.fn();
     onSystemNotificationPress(second)();
 
-    expect(first).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    expect(first).toHaveBeenCalledWith({ type: 'PEOPLE_UPLOAD_NEWS' });
     expect(second).not.toHaveBeenCalled();
   });
 
@@ -214,7 +234,7 @@ describe('a tap on a notification shown from inside the app', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(onPress).toHaveBeenCalledWith('PEOPLE_UPLOAD_NEWS');
+    expect(onPress).toHaveBeenCalledWith({ type: 'PEOPLE_UPLOAD_NEWS' });
     unsubscribe();
   });
 

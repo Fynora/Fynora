@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import { reportHandledError } from '../lib/monitoring';
 import { defaultMessaging, type PushMessaging, type RemoteMessage } from '../lib/pushRegistration';
-import { onSystemNotificationPress } from '../lib/systemNotification';
+import { peopleApi } from '../api/endpoints';
+import { onSystemNotificationPress, type PressData } from '../lib/systemNotification';
 import type { RootParamList } from './types';
 
 /**
@@ -40,7 +41,8 @@ import type { RootParamList } from './types';
  * in user legitimately dips through): a system notification tapped while genuinely signed out --
  * most plausibly one that was delivered and sat in the tray before sign-out, since sign-out
  * revokes this device's token but cannot retract an already-shown notification -- is dropped
- * outright rather than stashed. Every one of this hook's destinations (Settings, Statements, Import, Subscription, Insights) is
+ * outright rather than stashed. Every one of this hook's destinations (Settings, Statements, Import, Subscription, Insights,
+ * and a People reminder's person, looked up by the signed-in user's own token) is
  * generic, backend-scoped-to-whoever's-signed-in screens with no equivalent of the email link's
  * own findByIdAndUserId rejection, so nothing else would stop a stale tap from opening the wrong
  * screen for whoever signs in next on the device -- unlike the confirmed-harmless replay
@@ -49,7 +51,9 @@ import type { RootParamList } from './types';
 export interface PushNotificationNavigationDeps {
   messaging?: PushMessaging;
   /** Taps on a push the app showed again while it was open (systemNotification.ts). */
-  onSystemPress?: (listener: (type: string) => void) => () => void;
+  onSystemPress?: (listener: (data: PressData) => void) => () => void;
+  /** Which person a reminder is about, from its ref (peopleApi.pushTarget). */
+  pushTarget?: (ref: string) => Promise<string | null>;
 }
 
 /** The destinations a notification `type` can resolve to -- kept as literals (not
@@ -57,7 +61,13 @@ export interface PushNotificationNavigationDeps {
  *  inside NavigatorScreenParams' discriminated union instead of a widened, unnavigable one.
  *  'Import' is the Import tab itself, whose unfinished-imports list is where a statement waiting to
  *  be confirmed is reopened. */
-type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription' | 'Insights';
+type PushRoute = 'Settings' | 'Statements' | 'Import' | 'Subscription' | 'Insights' | 'Person';
+
+/** A tap waiting to be acted on: where it goes, and a reminder's ref when it has one. */
+interface PendingTap {
+  route: PushRoute;
+  ref?: string;
+}
 
 const TYPE_ROUTE: Record<string, PushRoute> = {
   PASSWORD_CHANGED: 'Settings',
@@ -89,10 +99,19 @@ const TYPE_ROUTE: Record<string, PushRoute> = {
   PLUS_GIFT_GRANTED: 'Subscription',
   // People Part 17: the after-upload push; Insights shows the "What came in" card.
   PEOPLE_UPLOAD_NEWS: 'Insights',
+  // People Part 17 PR 2: reminders open the person they are about, asked for by the push's ref; the
+  // People list when that cannot be found. A build from before this opens the app without routing.
+  PEOPLE_DUE_PASSED: 'Person',
+  PEOPLE_REPAY_DUE_PASSED: 'Person',
+  PEOPLE_OWED_A_WHILE: 'Person',
+  PEOPLE_REIMBURSEMENT_WAITING: 'Person',
 };
 
-function routeFor(message: RemoteMessage): PushRoute | null {
-  return routeForType(message.data?.type);
+function tapFor(data: { type?: unknown; ref?: unknown } | undefined): PendingTap | null {
+  const route = routeForType(data?.type);
+  if (!route) return null;
+  const ref = data?.ref;
+  return typeof ref === 'string' && ref.length > 0 ? { route, ref } : { route };
 }
 
 function routeForType(type: unknown): PushRoute | null {
@@ -106,17 +125,44 @@ export function usePushNotificationNavigation(
   signedIn: boolean,
   deps: PushNotificationNavigationDeps = {},
 ) {
-  const pendingRef = useRef<PushRoute | null>(null);
+  const pendingRef = useRef<PendingTap | null>(null);
+  const pushTargetRef = useRef(deps.pushTarget ?? peopleApi.pushTarget);
   const readyRef = useRef(ready);
   const signedInRef = useRef(signedIn);
   const wasSignedInRef = useRef(signedIn);
 
+  // Untracked, like every destination here: a reminder tap enters from outside the app (person or People list).
+  const openPerson = useCallback((ref: string | undefined) => {
+    const openList = () => navigationRef.navigate('More', { screen: 'People', initial: false });
+    if (!ref) {
+      openList();
+      return;
+    }
+    void pushTargetRef.current(ref)
+      .then((personKey) => {
+        // Signed out while the server answered: the person page is not this device's to open now.
+        if (!signedInRef.current) return;
+        if (personKey) navigationRef.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
+        else openList();
+      })
+      .catch((error: unknown) => {
+        if (!signedInRef.current) return;
+        reportHandledError(error, 'push-navigation:people-push-target');
+        openList();
+      });
+  }, [navigationRef]);
+
   const tryConsume = useCallback(() => {
     if (!readyRef.current) return;
     if (!navigationRef.current || !navigationRef.isReady()) return;
-    const route = pendingRef.current;
-    if (!route) return;
+    const tap = pendingRef.current;
+    if (!tap) return;
     pendingRef.current = null;
+    const route = tap.route;
+    if (route === 'Person') {
+      openPerson(tap.ref);
+      return;
+    }
     // A literal on each branch, not `{ screen: route }` -- see PushRoute's own doc comment.
     // Not reported to navigation analytics: a notification tap enters from outside the app, so
     // no in-app affordance carried the user here and no NavEntryPointId describes it.
@@ -125,15 +171,15 @@ export function usePushNotificationNavigation(
     else if (route === 'Import') navigationRef.navigate('Import');
     else if (route === 'Insights') navigationRef.navigate('Insights');
     else navigationRef.navigate('More', { screen: 'Statements', initial: false });
-  }, [navigationRef]);
+  }, [navigationRef, openPerson]);
 
   useEffect(() => {
     function handleMessage(message: RemoteMessage) {
-      handleRoute(routeFor(message));
+      handleTap(tapFor(message.data));
     }
 
-    function handleRoute(route: PushRoute | null) {
-      if (!route) return;
+    function handleTap(tap: PendingTap | null) {
+      if (!tap) return;
       // Bug fix: this used to stash unconditionally, relying only on the sign-out effect below to
       // clear a stale route. That effect only fires on a TRUE -> false transition, so a tap on an
       // already-delivered system notification, opened while ALREADY fully signed out (the
@@ -144,14 +190,14 @@ export function usePushNotificationNavigation(
       // ready dip for a still-signed-in user must still stash and later replay, same as
       // useEmailChangeDeepLink's own ready/signedIn distinction this hook otherwise mirrors.
       if (!signedInRef.current) return;
-      pendingRef.current = route;
+      pendingRef.current = tap;
       tryConsume();
     }
 
     let unsubscribeOpened = () => {};
     // With the app open a push is shown again from inside the app (AuthContext); a tap on that copy
-    // carries the same type and goes through the same gate.
-    const unsubscribeSystem = (deps.onSystemPress ?? onSystemNotificationPress)((type) => handleRoute(routeForType(type)));
+    // carries the same type (and ref) and goes through the same gate.
+    const unsubscribeSystem = (deps.onSystemPress ?? onSystemNotificationPress)((data) => handleTap(tapFor(data)));
     try {
       const messaging = deps.messaging ?? defaultMessaging();
       unsubscribeOpened = messaging.onNotificationOpenedApp(handleMessage);

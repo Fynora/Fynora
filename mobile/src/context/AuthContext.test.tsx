@@ -1049,6 +1049,30 @@ describe('AuthContext foreground push wiring', () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
+  // People Part 17 PR 2: reminders are news too; the ref goes with the copy so a tap opens the person.
+  it.each(['PEOPLE_DUE_PASSED', 'PEOPLE_REPAY_DUE_PASSED', 'PEOPLE_OWED_A_WHILE', 'PEOPLE_REIMBURSEMENT_WAITING'])(
+    'posts the %s reminder as a system notification with its ref, with no pop-up', async (type) => {
+      mockedShowSystemNotification.mockResolvedValue(true);
+      mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);
+      const view = renderAuth();
+      await settle(view);
+      await act(async () => {
+        await auth.login('someone@example.com', 'pw');
+      });
+
+      await act(async () => {
+        latestHandler()({
+          messageId: 'm-r',
+          notification: { title: 'Money with people', body: 'A reminder. Tap to see it.' },
+          data: { type, ref: 'ref-9' },
+        } as never);
+      });
+
+      expect(mockedShowSystemNotification).toHaveBeenCalledWith('Money with people', 'A reminder. Tap to see it.', 'm-r',
+        { type, ref: 'ref-9' });
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+
   it('falls back to the in-app banner when the system cannot show the notification', async () => {
     mockedShowSystemNotification.mockResolvedValue(false);
     mockedAuthApi.login.mockResolvedValue({ data: SESSION } as never);

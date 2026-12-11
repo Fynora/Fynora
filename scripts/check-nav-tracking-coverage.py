@@ -98,6 +98,8 @@ EXCLUSIONS = [
     ("frontend/src/pages/VerifyPhone.tsx", "await phoneApi.verify(idToken);"),
     ("mobile/src/navigation/usePushNotificationNavigation.ts",
      "// Not reported to navigation analytics: a notification tap enters from outside the app, so"),
+    ("mobile/src/navigation/usePushNotificationNavigation.ts",
+     "// Untracked, like every destination here: a reminder tap enters from outside the app (person or People list)."),
     ("mobile/src/navigation/useShareIntentDeepLink.ts",
      "// Untracked, same reason as usePushNotificationNavigation: an OS share sheet is not an"),
     ("mobile/src/navigation/useShareIntentDeepLink.ts",

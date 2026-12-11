@@ -1842,6 +1842,11 @@ export const peopleApi = {
   /** People Part 15: what the latest upload brought about money with people; null with nothing to say.
    *  An older server has no such endpoint (404): the card then shows nothing. */
   uploadNews: () => api.get<UploadNews | null>('/people/upload-news').then((r) => r.data ?? null),
+  /** People Part 17 PR 2: the person a tapped reminder is about, from the push's private ref (the
+   *  notification's own id, so the push itself never names anyone). Null when it names nobody. */
+  pushTarget: (ref: string) =>
+    api.get<{ personKey: string } | null>(`/people/push-target/${encodeURIComponent(ref)}`)
+      .then((r) => r.data?.personKey ?? null),
   suggestions: () =>
     api.get<PeopleSuggestions>('/people/suggestions', { params: { also: 'REPAY_CHECK,SETTLE_OWED,PART_CHECK,REPEAT_CHECK' } }).then((r) => r.data),
   /** A payment's row: can its person be tracked, who, and the loan answer already on it. An older
