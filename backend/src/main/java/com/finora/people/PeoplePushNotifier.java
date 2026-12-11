@@ -49,6 +49,17 @@ public class PeoplePushNotifier {
                 NotificationPriority.NORMAL, uploadNewsKey(uploadKey), Set.of(NotificationChannel.PUSH), Map.of()), istDay);
     }
 
+    /**
+     * A daily reminder (Part 17 PR 2). Its key and wording never name the person; who it is about goes in
+     * the notification's params, for the phone's lookup when it is tapped.
+     *
+     * @return whether it was queued
+     */
+    public boolean sendReminder(UUID userId, PeopleReminder r, LocalDate istDay) {
+        return send(NotificationRequest.of(userId, r.kind().type(), NotificationCategory.PEOPLE, NotificationPriority.NORMAL,
+                r.outboxKey(), Set.of(NotificationChannel.PUSH), Map.of("personKey", r.personKey())), istDay);
+    }
+
     private boolean send(NotificationRequest request, LocalDate istDay) {
         Boolean sent = tx.execute(status -> {
             int claimed = jdbc.update("INSERT INTO people_push_days (user_id, day, notification_key) VALUES (?, ?, ?)"
