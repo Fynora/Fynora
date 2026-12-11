@@ -2,7 +2,6 @@ package com.finora.imports.pdf.acquisition;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -47,7 +46,6 @@ import java.util.List;
  * deterministic validators remain the things that decide whether a figure is trustworthy.
  */
 @Component
-@Primary
 public class RoutingTextAcquirer implements DocumentTextAcquirer {
 
     private static final Logger log = LoggerFactory.getLogger(RoutingTextAcquirer.class);

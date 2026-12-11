@@ -57,13 +57,16 @@ import static org.mockito.Mockito.when;
  * everything outside it: Turnstile, the Redis-backed limits, the counter and the virus scanner.
  * The Spring wiring, the real limits and the "writes nothing" proof are in StatementConversionIT.
  */
+// Both this class and StatementConversionServiceThroughReaderTest attach to the service's one static
+// logger, so they must not run at the same time or each reads the other's lines.
+@org.junit.jupiter.api.parallel.ResourceLock("StatementConversionService-log")
 class StatementConversionServiceTest {
 
     private static final String IP = "203.0.113.9";
 
-    private ConverterLimits limits;
-    private ConverterStats stats;
-    private UploadScanGate scanGate;
+    ConverterLimits limits;
+    ConverterStats stats;
+    UploadScanGate scanGate;
     private final AtomicInteger turnstileCalls = new AtomicInteger();
     private ListAppender<ILoggingEvent> logs;
     private Logger serviceLogger;
@@ -96,14 +99,19 @@ class StatementConversionServiceTest {
         return service(true, 5L * 1024 * 1024, 2, 60);
     }
 
-    private StatementConversionService service(boolean enabled, long maxBytes, int maxConcurrent, long deadlineSeconds) {
-        TurnstileVerifier turnstile = token -> {
+    /** Overridden by {@code StatementConversionServiceThroughReaderTest} to run every test here
+     *  again with the reader service doing the reading (FYN-04). */
+    StatementConversionService service(boolean enabled, long maxBytes, int maxConcurrent, long deadlineSeconds) {
+        return new StatementConversionService(enabled, maxBytes, 20, maxConcurrent, deadlineSeconds, turnstile(),
+                limits, stats, scanGate, new PdfTextExtractor(), new PdfTableLocator(), new PdfMetadataExtractor(),
+                ProductDiscovery.standard(), new ProductAttributeExtractor(), verifier());
+    }
+
+    TurnstileVerifier turnstile() {
+        return token -> {
             turnstileCalls.incrementAndGet();
             return "ok".equals(token);
         };
-        return new StatementConversionService(enabled, maxBytes, 20, maxConcurrent, deadlineSeconds, turnstile,
-                limits, stats, scanGate, new PdfTextExtractor(), new PdfTableLocator(), new PdfMetadataExtractor(),
-                ProductDiscovery.standard(), new ProductAttributeExtractor(), verifier());
     }
 
     static ConvertDto.Request request(byte[] pdf, String password) {

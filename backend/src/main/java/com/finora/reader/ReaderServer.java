@@ -1,0 +1,425 @@
+package com.finora.reader;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.finora.exception.ApiException;
+import com.finora.imports.pdf.PdfTextExtractor;
+import com.finora.imports.pdf.acquisition.DocumentTextAcquirer;
+import com.finora.imports.pdf.acquisition.NativePdfAcquirer;
+import com.finora.imports.pdf.acquisition.RoutingTextAcquirer;
+import com.finora.imports.pdf.ocr.TesseractRecogniser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * The statement reader service (FYN-04): untrusted PDF bytes in, positioned text out.
+ *
+ * <h2>Why it is not a Spring application</h2>
+ *
+ * <p>The point of this process is what it cannot reach. A Spring context built from this codebase
+ * wires the database, Redis, the encryption key, JWT signing, payment clients and every scheduled
+ * job, and each of those wants its secret at startup. This class starts none of them: it is a plain
+ * {@code main} on the JDK's own HTTP server, constructing only the text acquirers the API already
+ * uses ({@link NativePdfAcquirer}, {@link TesseractRecogniser}, {@link RoutingTextAcquirer}) by hand.
+ * It also refuses to start if it can see any of the API's secrets ({@link #FORBIDDEN_VARIABLES}),
+ * so a misconfigured Railway service fails loudly instead of quietly holding a key.
+ *
+ * <h2>Limits</h2>
+ *
+ * <ul>
+ *   <li>A bearer token on every request but {@code /health}.</li>
+ *   <li>A body cap, a concurrency cap (busy answers 503 at once rather than queueing), and a
+ *       deadline per request.</li>
+ *   <li>A read past its deadline gets 504. If it is still running a grace period later, the process
+ *       halts on purpose and Railway starts a fresh one. A thread in Java cannot be killed, and PDFBox
+ *       ignores interrupts (measured 2026-12-11), so ending the process is the only real way to stop
+ *       a parse that will not stop. Other reads in flight die with it; the API retries them.</li>
+ * </ul>
+ *
+ * <h2>What it logs</h2>
+ *
+ * <p>Path, outcome, size in bytes and milliseconds. Never text, file names, passwords or exception
+ * messages: a parser's message can quote the input that failed.
+ */
+public final class ReaderServer {
+
+    private static final Logger log = LoggerFactory.getLogger(ReaderServer.class);
+
+    /**
+     * The API's secrets. If the reader can see any of them, someone attached the wrong variables to
+     * this service, and the isolation is gone: refuse to start. Names from application.yml's
+     * placeholders; extend it when a new secret is added there.
+     */
+    static final List<String> FORBIDDEN_VARIABLES = List.of(
+            "JWT_SECRET", "FINORA_ENCRYPTION_KEY", "FINORA_SETUP_KEY", "APP_TRACE_RETENTION_KEY",
+            "DB_PASSWORD", "DB_HOST", "DATABASE_URL", "PGPASSWORD", "SPRING_DATASOURCE_PASSWORD",
+            "REDISPASSWORD", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
+            "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "REVENUECAT_WEBHOOK_SIGNING_SECRET",
+            "RESEND_API_KEY", "ANTHROPIC_API_KEY", "TWO_FACTOR_API_KEY", "GOOGLE_OAUTH_CLIENT_SECRET",
+            "GOOGLE_APPLICATION_CREDENTIALS_BASE64", "APP_CLAUDE_FIX_GITHUB_TOKEN", "TURNSTILE_SECRET");
+
+    static final int MIN_TOKEN_LENGTH = 32;
+
+    /** Exit status when the watchdog ends the process, so the restart is recognisable in logs. */
+    static final int HALT_STATUS = 70;
+
+    record Settings(int port, String token, long maxBytes, int maxConcurrent, Duration deadline, Duration grace) {
+        Settings {
+            if (token == null || token.length() < MIN_TOKEN_LENGTH) {
+                throw new IllegalStateException("READER_TOKEN must be set, at least " + MIN_TOKEN_LENGTH
+                        + " characters");
+            }
+            if (maxBytes <= 0 || maxConcurrent <= 0 || deadline.isNegative() || deadline.isZero()
+                    || grace.isNegative()) {
+                throw new IllegalStateException("Reader limits must be positive");
+            }
+        }
+
+        /**
+         * From the environment. Defaults: 11 MB (the API's 10 MB upload cap plus room), two reads
+         * at a time, a 300 s deadline (above OCR's 240 s document budget) and 30 s grace.
+         */
+        static Settings fromEnvironment(Map<String, String> env) {
+            return new Settings(
+                    intOr(env, "PORT", intOr(env, "READER_PORT", 8090)),
+                    env.get("READER_TOKEN"),
+                    longOr(env, "READER_MAX_BYTES", 11L * 1024 * 1024),
+                    intOr(env, "READER_MAX_CONCURRENT", 2),
+                    Duration.ofSeconds(longOr(env, "READER_DEADLINE_SECONDS", 300)),
+                    Duration.ofSeconds(longOr(env, "READER_GRACE_SECONDS", 30)));
+        }
+
+        private static int intOr(Map<String, String> env, String name, int fallback) {
+            String value = env.get(name);
+            return value == null || value.isBlank() ? fallback : Integer.parseInt(value.trim());
+        }
+
+        private static long longOr(Map<String, String> env, String name, long fallback) {
+            String value = env.get(name);
+            return value == null || value.isBlank() ? fallback : Long.parseLong(value.trim());
+        }
+    }
+
+    /** What reads the bytes. A seam so tests can make a read slow or stuck; production uses
+     *  {@link #productionReaders()}. */
+    record Readers(DocumentTextAcquirer routed, DocumentTextAcquirer nativeOnly) {}
+
+    static Readers productionReaders() {
+        NativePdfAcquirer nativeAcquirer = new NativePdfAcquirer(extractorFromEnvironment());
+        return new Readers(new RoutingTextAcquirer(nativeAcquirer, List.of(new TesseractRecogniser())),
+                nativeAcquirer);
+    }
+
+    /** The same page cap the API applies (app.import.pdf.max-pages, IMPORT_PDF_MAX_PAGES). */
+    private static PdfTextExtractor extractorFromEnvironment() {
+        String value = System.getenv("IMPORT_PDF_MAX_PAGES");
+        return value == null || value.isBlank() ? new PdfTextExtractor() : new PdfTextExtractor(Integer.parseInt(value.trim()));
+    }
+
+    private final Settings settings;
+    private final Readers readers;
+    private final Runnable halt;
+    private final ObjectMapper mapper = ReaderProtocol.mapper();
+    private final byte[] expectedAuthorization;
+    private final Semaphore permits;
+    private final AtomicInteger threadNumber = new AtomicInteger();
+    private final ExecutorService work = Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "reader-work-" + threadNumber.incrementAndGet());
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "reader-watchdog");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private HttpServer server;
+
+    ReaderServer(Settings settings, Readers readers, Runnable halt) {
+        this.settings = settings;
+        this.readers = readers;
+        this.halt = halt;
+        this.expectedAuthorization = ("Bearer " + settings.token()).getBytes(StandardCharsets.UTF_8);
+        this.permits = new Semaphore(settings.maxConcurrent());
+    }
+
+    public static void main(String[] args) throws IOException {
+        quietLogging();
+        Map<String, String> env = System.getenv();
+        List<String> forbidden = forbiddenVariablesPresent(env);
+        if (!forbidden.isEmpty()) {
+            // Names only, never values.
+            log.error("Refusing to start: the statement reader must not hold the API's secrets, and "
+                    + "these variables are set: {}", forbidden);
+            System.exit(78);
+        }
+        ReaderServer reader = new ReaderServer(Settings.fromEnvironment(env), productionReaders(), () -> {
+            log.error("A read is still running past its deadline and grace; halting so a fresh reader starts");
+            Runtime.getRuntime().halt(HALT_STATUS);
+        });
+        int port = reader.start();
+        log.info("Statement reader listening on port {} (max {} at a time, deadline {}, grace {})", port,
+                reader.settings.maxConcurrent(), reader.settings.deadline(), reader.settings.grace());
+    }
+
+    static List<String> forbiddenVariablesPresent(Map<String, String> env) {
+        List<String> present = new ArrayList<>();
+        for (String name : FORBIDDEN_VARIABLES) {
+            String value = env.get(name);
+            if (value != null && !value.isBlank()) present.add(name);
+        }
+        return present;
+    }
+
+    /**
+     * Logback with no configuration logs everything at DEBUG, PDFBox included. Spring Boot's own
+     * logging setup does not run here, so set INFO directly rather than adding a logback.xml that the
+     * API would also pick up.
+     */
+    private static void quietLogging() {
+        org.slf4j.Logger root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        if (root instanceof ch.qos.logback.classic.Logger logback) {
+            logback.setLevel(ch.qos.logback.classic.Level.INFO);
+        }
+    }
+
+    /** Starts listening; returns the bound port (useful when {@code port} is 0). */
+    int start() throws IOException {
+        // The wildcard address: on Linux that is the dual-stack "::", which Railway's private
+        // network (IPv6) needs.
+        server = HttpServer.create(new InetSocketAddress(settings.port()), 0);
+        // Room beyond the read slots so /health and "busy" still answer while every slot is taken.
+        server.setExecutor(Executors.newFixedThreadPool(settings.maxConcurrent() + 4, runnable -> {
+            Thread thread = new Thread(runnable, "reader-http-" + threadNumber.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        }));
+        server.createContext("/", this::handle);
+        server.start();
+        return server.getAddress().getPort();
+    }
+
+    void stop() {
+        if (server != null) server.stop(0);
+        work.shutdownNow();
+        watchdog.shutdownNow();
+    }
+
+    private void handle(HttpExchange exchange) throws IOException {
+        long started = System.nanoTime();
+        String path = exchange.getRequestURI().getPath();
+        int status = 500;
+        long size = -1;
+        try {
+            if (ReaderProtocol.HEALTH.equals(path)) {
+                status = respond(exchange, 200, "ok".getBytes(StandardCharsets.UTF_8), "text/plain");
+                return;
+            }
+            if (!"POST".equals(exchange.getRequestMethod())) {
+                status = respond(exchange, 405, new byte[0], "text/plain");
+                return;
+            }
+            if (!authorised(exchange)) {
+                status = respond(exchange, 401, new byte[0], "text/plain");
+                return;
+            }
+            byte[] pdf = readCapped(exchange.getRequestBody(), settings.maxBytes());
+            if (pdf == null) {
+                status = respond(exchange, 413, new byte[0], "text/plain");
+                return;
+            }
+            size = pdf.length;
+            String password;
+            try {
+                password = decodePassword(exchange.getRequestHeaders().getFirst(ReaderProtocol.PASSWORD_HEADER));
+            } catch (IllegalArgumentException e) {
+                status = respond(exchange, 400, new byte[0], "text/plain");
+                return;
+            }
+            Callable<Object> read = readFor(path, exchange.getRequestURI().getQuery(), pdf, password);
+            if (read == null) {
+                status = respond(exchange, 404, new byte[0], "text/plain");
+                return;
+            }
+            status = run(exchange, read);
+        } catch (RuntimeException | IOException e) {
+            log.warn("Reader request failed outside the read: {}", e.getClass().getName());
+            status = respondQuietly(exchange, 500);
+        } finally {
+            exchange.close();
+            log.info("reader {} status={} bytes={} ms={}", path, status, size,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+        }
+    }
+
+    private Callable<Object> readFor(String path, String query, byte[] pdf, String password) {
+        return switch (path) {
+            case ReaderProtocol.READ -> {
+                String mode = query == null ? "" : query;
+                if (("mode=" + ReaderProtocol.MODE_ROUTED).equals(mode)) {
+                    yield () -> readers.routed().acquire(pdf, password);
+                }
+                if (("mode=" + ReaderProtocol.MODE_NATIVE).equals(mode)) {
+                    yield () -> readers.nativeOnly().acquire(pdf, password);
+                }
+                yield null;
+            }
+            case ReaderProtocol.SECOND_LOOK -> () -> readers.routed().secondLook(pdf, password).orElse(null);
+            case ReaderProtocol.INSPECT -> () -> inspect(pdf, password);
+            default -> null;
+        };
+    }
+
+    private int run(HttpExchange exchange, Callable<Object> read) throws IOException {
+        if (!permits.tryAcquire()) {
+            return respond(exchange, 503, new byte[0], "text/plain");
+        }
+        // Set when the read really ends. Not Future.isDone(): that turns true the moment the future is
+        // cancelled, while the thread under it, inside PDFBox, keeps going.
+        java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean();
+        Future<Object> running;
+        try {
+            running = work.submit(() -> {
+                try {
+                    return read.call();
+                } finally {
+                    ended.set(true);
+                    // When the read really ends, not at the deadline: a read that ignores its
+                    // deadline still holds its memory, so it still holds its slot.
+                    permits.release();
+                }
+            });
+        } catch (RuntimeException e) {
+            permits.release();
+            throw e;
+        }
+        try {
+            Object result = running.get(settings.deadline().toMillis(), TimeUnit.MILLISECONDS);
+            return respond(exchange, 200, mapper.writeValueAsBytes(result), "application/json");
+        } catch (TimeoutException e) {
+            running.cancel(true);
+            watchdog.schedule(() -> {
+                if (!ended.get()) halt.run();
+            }, Math.max(0, settings.grace().toMillis()), TimeUnit.MILLISECONDS);
+            return respond(exchange, 504, new byte[0], "text/plain");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return respond(exchange, 500, new byte[0], "text/plain");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof ApiException refused && refused.getCode() != null) {
+                ReaderProtocol.ErrorBody body = new ReaderProtocol.ErrorBody(refused.getCode().name(),
+                        refused.getMessage(), plainDetails(refused.getDetails()));
+                return respond(exchange, 422, mapper.writeValueAsBytes(body), "application/json");
+            }
+            log.warn("Read failed: {}", cause == null ? "unknown" : cause.getClass().getName());
+            return respond(exchange, 500, new byte[0], "text/plain");
+        }
+    }
+
+    /** Only numbers and flags: a string detail could carry text read from the document. */
+    private static Map<String, Object> plainDetails(Map<String, Object> details) {
+        if (details == null || details.isEmpty()) return null;
+        Map<String, Object> plain = new LinkedHashMap<>();
+        details.forEach((key, value) -> {
+            if (value instanceof Number || value instanceof Boolean) plain.put(key, value);
+        });
+        return plain.isEmpty() ? null : plain;
+    }
+
+    /**
+     * The converter's pre-checks, moved here so the API opens no PDF itself. Same calls and same
+     * order as {@code StatementConversionService} made in-process.
+     */
+    static ReaderProtocol.Inspection inspect(byte[] pdf, String password) {
+        boolean needsPassword = PdfTextExtractor.needsPassword(new ByteArrayInputStream(pdf));
+        boolean passwordGiven = password != null && !password.isEmpty();
+        Boolean opens = needsPassword && passwordGiven
+                ? PdfTextExtractor.opensWith(new ByteArrayInputStream(pdf), password)
+                : null;
+        if (needsPassword && !Boolean.TRUE.equals(opens)) {
+            return new ReaderProtocol.Inspection(true, opens, null, false);
+        }
+        try (PDDocument document = needsPassword ? Loader.loadPDF(pdf, password) : Loader.loadPDF(pdf)) {
+            return new ReaderProtocol.Inspection(needsPassword, opens, document.getNumberOfPages(), false);
+        } catch (IOException | RuntimeException e) {
+            return new ReaderProtocol.Inspection(needsPassword, opens, null, true);
+        }
+    }
+
+    private boolean authorised(HttpExchange exchange) {
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        if (header == null) return false;
+        return MessageDigest.isEqual(expectedAuthorization, header.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String decodePassword(String header) {
+        if (header == null || header.isEmpty()) return null;
+        return new String(Base64.getDecoder().decode(header), StandardCharsets.UTF_8);
+    }
+
+    /** The body, or null when it is larger than {@code max}. Never reads more than one byte past it. */
+    static byte[] readCapped(InputStream in, long max) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[64 * 1024];
+        long total = 0;
+        int n;
+        while ((n = in.read(buffer, 0, (int) Math.min(buffer.length, max + 1 - total))) > 0) {
+            total += n;
+            if (total > max) return null;
+            out.write(buffer, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private static int respond(HttpExchange exchange, int status, byte[] body, String contentType) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
+        if (body.length > 0) {
+            exchange.getResponseBody().write(body);
+        }
+        return status;
+    }
+
+    private static int respondQuietly(HttpExchange exchange, int status) {
+        try {
+            return respond(exchange, status, new byte[0], "text/plain");
+        } catch (IOException | RuntimeException ignored) {
+            return status;
+        }
+    }
+
+    /** For tests: whether a read slot is free. */
+    int freeSlots() {
+        return permits.availablePermits();
+    }
+
+}

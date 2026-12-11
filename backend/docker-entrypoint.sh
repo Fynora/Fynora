@@ -12,6 +12,17 @@ set -e
 # If GOOGLE_APPLICATION_CREDENTIALS is already set directly (e.g. a platform that DOES support
 # real file mounts/volumes), this block is simply skipped and that value is used as-is -- this
 # script never overwrites an explicitly-set GOOGLE_APPLICATION_CREDENTIALS.
+# FYN-04: the same image also runs the statement reader service (com.finora.reader.ReaderServer):
+# a plain JDK HTTP server that turns PDF bytes into text, with no Spring context and none of the
+# API's secrets. Railway runs it as a second service with FINORA_ROLE=reader. PropertiesLauncher
+# reads loader.main to start a different main class from the same executable jar. The reader refuses
+# to start if it can see any of the API's secret variables, so this branch runs before anything that
+# would decode one.
+if [ "$FINORA_ROLE" = "reader" ]; then
+  exec java -Xmx"${READER_HEAP:-1024m}" -Dloader.main=com.finora.reader.ReaderServer \
+    -cp app.jar org.springframework.boot.loader.launch.PropertiesLauncher
+fi
+
 if [ -n "$GOOGLE_APPLICATION_CREDENTIALS_BASE64" ] && [ -z "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
   echo "$GOOGLE_APPLICATION_CREDENTIALS_BASE64" | base64 -d > /app/firebase-service-account.json
   export GOOGLE_APPLICATION_CREDENTIALS=/app/firebase-service-account.json
