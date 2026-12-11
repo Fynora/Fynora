@@ -759,6 +759,17 @@ class PeopleServiceIT extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payee_joins WHERE user_id = ?", Integer.class, userId)).isZero();
     }
 
+    /** Part 17: the purge never deletes the users row, so V368's cascade never fires; People clears the days itself. */
+    @Test
+    void pushDaysArePurged() {
+        jdbc.update("INSERT INTO people_push_days (user_id, day, notification_key) VALUES (?, DATE '2031-03-04', 'PEOPLE_UPLOAD_NEWS_x')",
+                userId);
+
+        transactions.executeWithoutResult(tx -> peopleData.deleteByUserId(userId));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM people_push_days WHERE user_id = ?", Integer.class, userId)).isZero();
+    }
+
     @Autowired private com.finora.service.ChangeStampService changeStamps;
     @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
 

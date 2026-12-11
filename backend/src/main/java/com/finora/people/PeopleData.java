@@ -144,6 +144,8 @@ public class PeopleData {
             repeatParts.deleteByUserId(userId);
             repeats.deleteByUserId(userId);
         }
+        // V368: the days a People push went out. The purge keeps the users row, so its cascade never fires.
+        if (jdbc != null) jdbc.update("DELETE FROM people_push_days WHERE user_id = ?", userId);
     }
 
     public PeopleExport exportFor(UUID userId) {
