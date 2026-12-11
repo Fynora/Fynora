@@ -388,8 +388,9 @@ That is the intended cost.
 
 ## 9. Decisions needed from the owner
 
-- **D1. Key service.** **Decided 2026-12-11 by the owner: GCP Cloud KMS.** Still open: key region near
-  the backend (US West) or in India.
+- **D1. Key service.** **Decided 2026-12-11 by the owner: GCP Cloud KMS.** Region decided the same day:
+  **US West, near the backend**. The exact Google Cloud region is picked in PR 1a after checking
+  Cloud KMS's published locations.
 - **D2. Which columns.** Recommended: all of §2.1 except the keep-clear ones, the people and payee
   key columns in §2.2 as blind indexes, and §2.4–2.5 text as whole-value encryption. Choose:
   (a) shared business corpus (S12) stays clear (recommended) or global blind index;
