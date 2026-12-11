@@ -282,6 +282,83 @@ class ReaderServerTest {
         }
     }
 
+    /**
+     * FYN-04 phase 2: an upload's password check, a staff unlock and an original-view page have their
+     * own slots. With two long imports holding every import slot, the check still runs at once --
+     * never "busy", which would refuse the customer's upload.
+     */
+    @Test
+    void theApisChecksHaveTheirOwnSlots() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch inside = new CountDownLatch(1);
+        DocumentTextAcquirer stuck = ReaderClientTest.blocking(inside, release);
+        ReaderServer.Settings settings = new ReaderServer.Settings(0, LocalReader.TOKEN, 1_000_000, 1,
+                Duration.ofSeconds(30), Duration.ofSeconds(5), 1, Duration.ofSeconds(30), 1, Duration.ofSeconds(30));
+        try (LocalReader reader = LocalReader.start(settings, new ReaderServer.Readers(stuck, stuck), () -> {})) {
+            Thread importHog = new Thread(() -> {
+                try { post(reader, ReaderProtocol.READ + "?mode=routed", new byte[] {1}, LocalReader.TOKEN, Map.of()); }
+                catch (Exception ignored) { }
+            });
+            importHog.start();
+            assertThat(inside.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(reader.server().freeSlots()).isZero();
+
+            HttpResponse<String> check = post(reader, ReaderProtocol.INSPECT,
+                    com.finora.imports.pdf.fixtures.PdfFixtureBuilder.buildChainedOldestFirstRunningBalanceSample(),
+                    LocalReader.TOKEN, Map.of(ReaderProtocol.LANE_HEADER, ReaderProtocol.LANE_CHECKS));
+            assertThat(check.statusCode()).as("the check runs with imports full").isEqualTo(200);
+            assertThat(check.body()).contains("\"needsPassword\":false");
+            assertThat(reader.server().freeChecksSlots()).isEqualTo(1);
+            assertThat(reader.server().freeSlots()).as("the import is still running").isZero();
+            release.countDown();
+            importHog.join(10_000);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void checksLaneSettingsComeFromTheEnvironment() {
+        Map<String, String> env = new HashMap<>();
+        env.put("READER_TOKEN", "x".repeat(ReaderServer.MIN_TOKEN_LENGTH));
+        ReaderServer.Settings defaults = ReaderServer.Settings.fromEnvironment(env);
+        assertThat(defaults.checksMaxConcurrent()).isEqualTo(4);
+        assertThat(defaults.checksDeadline()).isEqualTo(Duration.ofSeconds(60));
+        env.put("READER_CHECKS_MAX_CONCURRENT", "6");
+        env.put("READER_CHECKS_DEADLINE_SECONDS", "20");
+        ReaderServer.Settings set = ReaderServer.Settings.fromEnvironment(env);
+        assertThat(set.checksMaxConcurrent()).isEqualTo(6);
+        assertThat(set.checksDeadline()).isEqualTo(Duration.ofSeconds(20));
+        env.put("READER_CHECKS_MAX_CONCURRENT", "0");
+        assertThatThrownBy(() -> ReaderServer.Settings.fromEnvironment(env)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** No password header is the empty password, as in-process: an open file is copied, a locked one refused. */
+    @Test
+    void unlockWithoutAPasswordIsTheEmptyPassword() throws Exception {
+        byte[] open = com.finora.imports.pdf.fixtures.PdfFixtureBuilder.buildChainedOldestFirstRunningBalanceSample();
+        byte[] locked = com.finora.imports.pdf.fixtures.PdfFixtureBuilder.encrypt(open, "synthetic-pw");
+        try (LocalReader reader = LocalReader.start()) {
+            assertThat(post(reader, ReaderProtocol.UNLOCK, open, LocalReader.TOKEN,
+                    Map.of(ReaderProtocol.LANE_HEADER, ReaderProtocol.LANE_CHECKS)).statusCode()).isEqualTo(200);
+            HttpResponse<String> refused = post(reader, ReaderProtocol.UNLOCK, locked, LocalReader.TOKEN,
+                    Map.of(ReaderProtocol.LANE_HEADER, ReaderProtocol.LANE_CHECKS));
+            assertThat(refused.statusCode()).isEqualTo(422);
+            assertThat(refused.body()).contains("IMPORT_PDF_PASSWORD_INVALID");
+        }
+    }
+
+    @Test
+    void onlyAWholePageNumberIsServed() {
+        assertThat(ReaderServer.pageOf("page=3")).isEqualTo(3);
+        assertThat(ReaderServer.pageOf("page=0")).isZero();
+        assertThat(ReaderServer.pageOf("page=-1")).isNull();
+        assertThat(ReaderServer.pageOf("page=")).isNull();
+        assertThat(ReaderServer.pageOf("page=1&x=2")).isNull();
+        assertThat(ReaderServer.pageOf("page=1234567")).isNull();
+        assertThat(ReaderServer.pageOf(null)).isNull();
+    }
+
     /** The converter's deadline is its own (60 s by default), not the import lane's five minutes. */
     @Test
     void theConverterLaneHasItsOwnShorterDeadline() throws Exception {

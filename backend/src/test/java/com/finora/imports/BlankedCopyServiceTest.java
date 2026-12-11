@@ -68,7 +68,8 @@ class BlankedCopyServiceTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     private BlankedCopyService service(PdfPreviewGenerator generator) {
-        return new BlankedCopyService(generator, new BlankedCopyMetrics(registry), clock);
+        return new BlankedCopyService(generator, new BlankedCopyMetrics(registry),
+                new com.finora.imports.pdf.LocalStatementPdfChecks(), clock);
     }
 
     private double produced(BlankedCopy.Check check) {

@@ -125,6 +125,8 @@ public class StatementRefreshService {
     @Value("${app.statement-refresh.apply.enabled:false}")
     private boolean enabled;
 
+    private final com.finora.imports.pdf.StatementPdfChecks pdf;
+
     public StatementRefreshService(StatementImportRepository statementImportRepository,
                                    AccountRepository accountRepository,
                                    TransactionRepository transactionRepository,
@@ -140,7 +142,9 @@ public class StatementRefreshService {
                                    AuditService auditService,
                                    BuildVersionResolver buildVersionResolver,
                                    PlatformTransactionManager transactionManager,
-                                   StatementPasswordService statementPasswordService) {
+                                   StatementPasswordService statementPasswordService,
+                                   com.finora.imports.pdf.StatementPdfChecks pdf) {
+        this.pdf = pdf;
         this.statementPasswordService = statementPasswordService;
         this.statementImportRepository = statementImportRepository;
         this.accountRepository = accountRepository;
@@ -260,12 +264,22 @@ public class StatementRefreshService {
         // user agreed to keep it for this statement, not for this outcome. Only a locked PDF has one
         // to keep -- PDFBox ignores a password given for an unlocked file, so it would open anyway.
         if (keeper != null && givenPassword && "PDF".equalsIgnoreCase(statement.getSourceFormat())
-                && com.finora.imports.pdf.PdfTextExtractor.needsPassword(new java.io.ByteArrayInputStream(content))) {
+                && lockedForRefresh(content)) {
             keeper.keep(password);
         }
 
         StatementRefreshRun run = writeTransaction.execute(tx -> apply(userId, statementId, version, staging, actingAdminId));
         return StatementRefreshOutcome.of(run);
+    }
+
+    /** Whether the file needs its password. With the reader service on (FYN-04 phase 2) a reader that
+     *  is down is "busy, try again", as when the re-read itself finds it down: nothing applied yet. */
+    private boolean lockedForRefresh(byte[] content) {
+        try {
+            return pdf.needsPassword(content);
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            throw new ApiException(ErrorCode.IMPORT_SYSTEM_BUSY);
+        }
     }
 
     /** The refresh proper, under the statement's lock. */

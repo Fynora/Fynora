@@ -27,7 +27,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OriginalStatementRendererTest {
 
-    private final OriginalStatementRenderer renderer = new OriginalStatementRenderer();
+    final OriginalStatementRenderer renderer = renderer();
+
+    /** In this process. {@code OriginalStatementRendererThroughReaderTest} runs every test through the reader. */
+    OriginalStatementRenderer renderer() {
+        return new OriginalStatementRenderer(new com.finora.imports.pdf.LocalStatementPdfChecks());
+    }
 
     static byte[] pdfWithPages(int pages) throws IOException {
         try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

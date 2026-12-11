@@ -46,7 +46,7 @@ public class ReaderClient {
     private static final Logger log = LoggerFactory.getLogger(ReaderClient.class);
 
     /** Which reader lane a call uses: see {@link ReaderProtocol#LANE_HEADER}. */
-    public enum Lane { IMPORT, CONVERTER }
+    public enum Lane { IMPORT, CONVERTER, CHECKS }
 
     /**
      * The largest answer accepted. The reader caps pages, not text, so a crafted PDF could ask for an
@@ -107,21 +107,61 @@ public class ReaderClient {
                 new TypeReference<AcquiredDocument>() {}));
     }
 
-    /** Only the converter asks this, so it always uses the converter's lane. */
+    /** The converter's pre-checks, on the converter's lane. */
     public ReaderProtocol.Inspection inspect(byte[] pdf, String password) {
-        ReaderProtocol.Inspection inspection = call(ReaderProtocol.INSPECT, pdf, password, Lane.CONVERTER,
+        return inspect(pdf, password, Lane.CONVERTER);
+    }
+
+    public ReaderProtocol.Inspection inspect(byte[] pdf, String password, Lane lane) {
+        ReaderProtocol.Inspection inspection = call(ReaderProtocol.INSPECT, pdf, password, lane,
                 new TypeReference<ReaderProtocol.Inspection>() {});
         if (inspection == null) throw new StatementReaderUnavailableException("The reader returned no inspection");
         return inspection;
     }
 
+    /** Phase 2: an unlocked copy, for staff. Checks lane. */
+    public byte[] unlock(byte[] pdf, String password) {
+        return callForBytes(ReaderProtocol.UNLOCK, pdf, password);
+    }
+
+    /** Phase 2: the original view's page count. Checks lane. */
+    public int pageCount(byte[] pdf) {
+        Integer pages = call(ReaderProtocol.PAGES, pdf, null, Lane.CHECKS, new TypeReference<Integer>() {});
+        if (pages == null) throw new StatementReaderUnavailableException("The reader returned no page count");
+        return pages;
+    }
+
+    /** Phase 2: one page of the original view as a PNG. Checks lane. */
+    public byte[] renderPage(byte[] pdf, int pageNumber) {
+        return callForBytes(ReaderProtocol.RENDER + "?page=" + pageNumber, pdf, null);
+    }
+
+    private byte[] callForBytes(String pathAndQuery, byte[] pdf, String password) {
+        byte[] bytes = call(pathAndQuery, pdf, password, Lane.CHECKS, InputStream::readAllBytes);
+        if (bytes == null || bytes.length == 0) {
+            throw new StatementReaderUnavailableException("The reader returned an empty answer");
+        }
+        return bytes;
+    }
+
     private <T> T call(String pathAndQuery, byte[] pdf, String password, Lane lane, TypeReference<T> type) {
+        return call(pathAndQuery, pdf, password, lane, body -> mapper.readValue(body, type));
+    }
+
+    /** Reads a 200 body. An IOException from the capped stream under it is found by cause. */
+    @FunctionalInterface
+    private interface BodyReader<T> {
+        T read(InputStream body) throws IOException;
+    }
+
+    private <T> T call(String pathAndQuery, byte[] pdf, String password, Lane lane, BodyReader<T> answer) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + pathAndQuery))
                 .timeout(requestTimeout)
                 .header("Authorization", authorization)
                 .header("Content-Type", "application/pdf")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(pdf));
         if (lane == Lane.CONVERTER) request.header(ReaderProtocol.LANE_HEADER, ReaderProtocol.LANE_CONVERTER);
+        if (lane == Lane.CHECKS) request.header(ReaderProtocol.LANE_HEADER, ReaderProtocol.LANE_CHECKS);
         if (password != null && !password.isEmpty()) {
             request.header(ReaderProtocol.PASSWORD_HEADER,
                     Base64.getEncoder().encodeToString(password.getBytes(StandardCharsets.UTF_8)));
@@ -140,7 +180,7 @@ public class ReaderClient {
         }
         try (InputStream body = new CappedInputStream(response.body(), maxAnswerBytes)) {
             return switch (response.statusCode()) {
-                case 200 -> mapper.readValue(body, type);
+                case 200 -> answer.read(body);
                 case 422 -> throw refusal(mapper.readValue(body, ReaderProtocol.ErrorBody.class));
                 case 504 -> throw new StatementReaderTimeoutException("The statement reader stopped reading this "
                         + "document at its deadline");

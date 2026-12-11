@@ -69,7 +69,8 @@ class HeldStatementServiceTest {
                 org.mockito.Mockito.mock(com.finora.imports.original.OriginalViewHistory.class),
                 org.mockito.Mockito.mock(com.finora.imports.original.StatementOriginalViewRepository.class),
                 org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
-                fixJobStarter, org.mockito.Mockito.mock(com.finora.imports.fix.ClaudeFixStatusLookup.class));
+                fixJobStarter, org.mockito.Mockito.mock(com.finora.imports.fix.ClaudeFixStatusLookup.class),
+                new com.finora.imports.pdf.LocalStatementPdfChecks());
     }
 
     private ImportJob job() {

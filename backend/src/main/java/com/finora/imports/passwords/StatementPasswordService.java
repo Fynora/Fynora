@@ -3,7 +3,6 @@ package com.finora.imports.passwords;
 import com.finora.entity.ImportJob;
 import com.finora.entity.StatementPassword;
 import com.finora.exception.ApiException;
-import com.finora.imports.pdf.PdfTextExtractor;
 import com.finora.repository.StatementPasswordRepository;
 import com.finora.security.crypto.EncryptionException;
 import com.finora.security.crypto.EncryptionService;
@@ -16,7 +15,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -52,11 +50,14 @@ public class StatementPasswordService {
     private final EncryptionService encryptionService;
     private final AuditService auditService;
     private final boolean enabled;
+    private final com.finora.imports.pdf.StatementPdfChecks pdf;
 
     public StatementPasswordService(StatementPasswordRepository repository,
                                     EncryptionService encryptionService,
                                     AuditService auditService,
-                                    @Value("${app.statement-passwords.save.enabled:false}") boolean enabled) {
+                                    @Value("${app.statement-passwords.save.enabled:false}") boolean enabled,
+                                    com.finora.imports.pdf.StatementPdfChecks pdf) {
+        this.pdf = pdf;
         this.repository = repository;
         this.encryptionService = encryptionService;
         this.auditService = auditService;
@@ -126,7 +127,12 @@ public class StatementPasswordService {
         Optional<String> password = forJob(job.getId());
         if (password.isEmpty()) return new ReviewCopy(content, false);
         try {
-            return new ReviewCopy(PdfTextExtractor.unlockedCopy(content, password.get()), true);
+            return new ReviewCopy(pdf.unlockedCopy(content, password.get()), true);
+        } catch (com.finora.reader.StatementReaderUnavailableException e) {
+            // FYN-04 phase 2: the reader service is down, so nothing is known about this file. Handing
+            // over the locked original would read as "the saved password does not work"; "busy, try
+            // again" (503) is the truth.
+            throw e;
         } catch (java.io.IOException | RuntimeException e) {
             log.warn("Held upload {} could not be unlocked for review; handing over the stored file: {}",
                     job.getId(), e.getClass().getSimpleName());
@@ -156,7 +162,7 @@ public class StatementPasswordService {
     @Transactional(readOnly = true)
     public byte[] unlockedOrRefused(ImportJob job, byte[] content, String itemName, String consequence) {
         ReviewCopy review = reviewCopy(job, content);
-        if (!review.unlocked() && PdfTextExtractor.needsPassword(new ByteArrayInputStream(review.content()))) {
+        if (!review.unlocked() && pdf.needsPassword(review.content())) {
             throw new ApiException(HttpStatus.CONFLICT, "The saved password did not open the statement behind "
                     + itemName + ", so " + consequence + ".");
         }
