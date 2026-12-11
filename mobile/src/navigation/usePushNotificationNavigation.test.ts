@@ -33,7 +33,113 @@ function readyMessage(type: string): RemoteMessage {
   return { data: { type } } as unknown as RemoteMessage;
 }
 
+function reminder(type: string, ref?: string): RemoteMessage {
+  return { data: ref === undefined ? { type } : { type, ref } } as unknown as RemoteMessage;
+}
+
+/** Lets a pending lookup and the navigation after it run. */
+async function settle() {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+}
+
 describe('usePushNotificationNavigation', () => {
+  // People Part 17 PR 2: a reminder opens the person it is about, asked for by the push's private ref.
+  it.each(['PEOPLE_DUE_PASSED', 'PEOPLE_REPAY_DUE_PASSED', 'PEOPLE_OWED_A_WHILE', 'PEOPLE_REIMBURSEMENT_WAITING'])(
+    'opensPersonForDueReminder: %s opens the person the lookup names', async (type) => {
+      const navigationRef = fakeNavigationRef();
+      const messaging = fakeMessaging();
+      const pushTarget = jest.fn(async () => 'vpa:asha.verma.test');
+      renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging, pushTarget }));
+      await Promise.resolve();
+
+      messaging.__emitOpened(reminder(type, 'ref-1'));
+      await settle();
+
+      expect(pushTarget).toHaveBeenCalledWith('ref-1');
+      expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
+        screen: 'Person', params: { personKey: 'vpa:asha.verma.test' }, initial: false,
+      });
+    });
+
+  it.each([
+    ['rejects', () => Promise.reject(new Error('offline'))],
+    ['finds nothing', () => Promise.resolve(null)],
+  ])('opensPeopleListWhenLookupFails: the lookup %s', async (_label, lookup) => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    const pushTarget = jest.fn(lookup as () => Promise<string | null>);
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging, pushTarget }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(reminder('PEOPLE_OWED_A_WHILE', 'ref-2'));
+    await settle();
+
+    expect(navigationRef.navigate).toHaveBeenCalledTimes(1);
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'People', initial: false });
+  });
+
+  it('opensPeopleListWithoutRef: a reminder with no ref opens the People list without asking', async () => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    const pushTarget = jest.fn(async () => 'vpa:asha.verma.test');
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging, pushTarget }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(reminder('PEOPLE_DUE_PASSED'));
+    await settle();
+
+    expect(pushTarget).not.toHaveBeenCalled();
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'People', initial: false });
+  });
+
+  it('opens the person when the in-app copy of a reminder is tapped', async () => {
+    const navigationRef = fakeNavigationRef();
+    let pressed: ((data: { type: string; ref?: string }) => void) | undefined;
+    const onSystemPress = jest.fn((listener: (data: { type: string; ref?: string }) => void) => { pressed = listener; return jest.fn(); });
+    const pushTarget = jest.fn(async () => 'name:acme widgets');
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging: fakeMessaging(), onSystemPress, pushTarget }));
+    await Promise.resolve();
+
+    pressed!({ type: 'PEOPLE_REIMBURSEMENT_WAITING', ref: 'ref-3' });
+    await settle();
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', {
+      screen: 'Person', params: { personKey: 'name:acme widgets' }, initial: false,
+    });
+  });
+
+  it('ignores a reminder tapped while signed out, and never asks the server', async () => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    const pushTarget = jest.fn(async () => 'vpa:asha.verma.test');
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, false, { messaging, pushTarget }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(reminder('PEOPLE_DUE_PASSED', 'ref-4'));
+    await settle();
+
+    expect(pushTarget).not.toHaveBeenCalled();
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+  });
+
+  it('does not open a person if the user signed out while the lookup was in flight', async () => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    let answer: (key: string) => void = () => {};
+    const pushTarget = jest.fn(() => new Promise<string | null>((resolve) => { answer = resolve; }));
+    const { rerender } = renderHook(({ signedIn }: { signedIn: boolean }) => usePushNotificationNavigation(navigationRef, true, signedIn, { messaging, pushTarget }),
+      { initialProps: { signedIn: true } });
+    await Promise.resolve();
+
+    messaging.__emitOpened(reminder('PEOPLE_DUE_PASSED', 'ref-5'));
+    await settle();
+    rerender({ signedIn: false });
+    answer('vpa:asha.verma.test');
+    await settle();
+
+    expect(navigationRef.navigate).not.toHaveBeenCalled();
+  });
+
   it('navigates to Settings for a PASSWORD_CHANGED tap while already ready', async () => {
     const navigationRef = fakeNavigationRef();
     const messaging = fakeMessaging();
@@ -98,24 +204,24 @@ describe('usePushNotificationNavigation', () => {
   // same screen as tapping one the phone drew.
   it('navigates to Insights when the in-app copy of a PEOPLE_UPLOAD_NEWS push is tapped', async () => {
     const navigationRef = fakeNavigationRef();
-    let pressed: ((type: string) => void) | null = null;
-    const onSystemPress = jest.fn((listener: (type: string) => void) => { pressed = listener; return jest.fn(); });
+    let pressed: ((data: { type: string; ref?: string }) => void) | null = null;
+    const onSystemPress = jest.fn((listener: (data: { type: string; ref?: string }) => void) => { pressed = listener; return jest.fn(); });
     renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging: fakeMessaging(), onSystemPress }));
     await Promise.resolve();
 
-    pressed!('PEOPLE_UPLOAD_NEWS');
+    pressed!({ type: 'PEOPLE_UPLOAD_NEWS' });
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('Insights');
   });
 
   it('ignores a tap on an in-app copy while signed out', async () => {
     const navigationRef = fakeNavigationRef();
-    let pressed: ((type: string) => void) | null = null;
-    const onSystemPress = jest.fn((listener: (type: string) => void) => { pressed = listener; return jest.fn(); });
+    let pressed: ((data: { type: string; ref?: string }) => void) | null = null;
+    const onSystemPress = jest.fn((listener: (data: { type: string; ref?: string }) => void) => { pressed = listener; return jest.fn(); });
     renderHook(() => usePushNotificationNavigation(navigationRef, true, false, { messaging: fakeMessaging(), onSystemPress }));
     await Promise.resolve();
 
-    pressed!('PEOPLE_UPLOAD_NEWS');
+    pressed!({ type: 'PEOPLE_UPLOAD_NEWS' });
 
     expect(navigationRef.navigate).not.toHaveBeenCalled();
   });

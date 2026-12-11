@@ -11874,6 +11874,37 @@
                 }
             }
         },
+        "/api/v1/people/push-target/{notificationId}": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peoplePushTarget",
+                "parameters": [
+                    {
+                        "name": "notificationId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePushTargetDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/person": {
             "get": {
                 "tags": [
@@ -31741,6 +31772,42 @@
                         "additionalProperties": {
                             "type": "number"
                         }
+                    }
+                }
+            },
+            "ApiResponsePushTargetDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PushTargetDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "PushTargetDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
                     }
                 }
             },

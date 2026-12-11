@@ -19,7 +19,7 @@ class FirebaseFcmMessageSenderPayloadTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static JsonNode payload() throws Exception {
-        Message message = FirebaseFcmMessageSender.buildMessage("token-1", "Title", "Body", "TRANSACTION_ALERT");
+        Message message = FirebaseFcmMessageSender.buildMessage("token-1", "Title", "Body", "TRANSACTION_ALERT", null);
         return MAPPER.readTree(GsonFactory.getDefaultInstance().toString(message));
     }
 
@@ -61,5 +61,22 @@ class FirebaseFcmMessageSenderPayloadTest {
         assertThat(json.at("/notification/title").asText()).isEqualTo("Title");
         assertThat(json.at("/notification/body").asText()).isEqualTo("Body");
         assertThat(json.at("/data/type").asText()).isEqualTo("TRANSACTION_ALERT");
+    }
+
+    /** People Part 17 PR 2: the notification's own id travels as {@code ref}, so the phone can ask which
+     *  person a reminder is about. Nothing else is added: never a person key. */
+    @Test
+    void theNotificationIdTravelsAsRefAndNothingElseIsAdded() throws Exception {
+        Message message = FirebaseFcmMessageSender.buildMessage("token-1", "Title", "Body", "PEOPLE_DUE_PASSED",
+                "3f1c2b7e-0000-4000-8000-000000000001");
+        JsonNode data = MAPPER.readTree(GsonFactory.getDefaultInstance().toString(message)).at("/data");
+        assertThat(data.at("/type").asText()).isEqualTo("PEOPLE_DUE_PASSED");
+        assertThat(data.at("/ref").asText()).isEqualTo("3f1c2b7e-0000-4000-8000-000000000001");
+        assertThat(data.size()).isEqualTo(2);
+    }
+
+    @Test
+    void noRefWhenThereIsNone() throws Exception {
+        assertThat(payload().at("/data").has("ref")).isFalse();
     }
 }

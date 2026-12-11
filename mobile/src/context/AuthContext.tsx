@@ -100,6 +100,18 @@ const REFERRAL_PROMPT_KEY = 'finora_referral_prompt_for_user';
 
 const AuthContext = createContext<AuthState | null>(null);
 
+
+/** Pushes shown while the app is open as a system notification, not a blocking pop-up: announcements
+ *  and People news (Part 17), nothing to act on this second. */
+const NEWS_PUSH_TYPES = new Set([
+  'CUSTOM_PUSH',
+  'PEOPLE_UPLOAD_NEWS',
+  'PEOPLE_DUE_PASSED',
+  'PEOPLE_REPAY_DUE_PASSED',
+  'PEOPLE_OWED_A_WHILE',
+  'PEOPLE_REIMBURSEMENT_WAITING',
+]);
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Requires AuthProvider to sit inside QueryClientProvider, which App.tsx already arranges.
   const queryClient = useQueryClient();
@@ -419,15 +431,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // pop-up in the middle of someone's work is the wrong way to deliver it, so while the app is
       // open it is a small banner that clears itself, like any other app's in-app notification; with
       // the app closed the OS shows it as a normal notification. Every other push type keeps the
-      // alert below. People Part 17's after-upload push is news of the same kind.
-      if (message.data?.type === 'CUSTOM_PUSH' || message.data?.type === 'PEOPLE_UPLOAD_NEWS') {
+      // alert below. People Part 17's after-upload push and its reminders are news of the same kind.
+      if (typeof pushType === 'string' && NEWS_PUSH_TYPES.has(pushType)) {
         const title = message.notification?.title ?? 'Fynora';
         // First choice: a real system notification, the kind other apps show. It slides in at the
         // top and stays in the notification centre after a swipe, so it can be read again. The
         // in-app banner is the fallback for when the system cannot show one (a build made before
         // the native piece existed, or notifications switched off) -- the message is never lost.
         // The push's type goes with it, so tapping this copy opens the screen it is about.
-        void showSystemNotification(title, body, message.messageId, { type: message.data.type as string }).then((shown) => {
+        // A People reminder's ref goes too: a tap trades it for the person it is about.
+        const ref = message.data?.ref;
+        const data: Record<string, string> = typeof ref === 'string' && ref.length > 0 ? { type: pushType, ref } : { type: pushType };
+        void showSystemNotification(title, body, message.messageId, data).then((shown) => {
           if (!shown && !sessionEnded) AppBanner.show(title, body);
         });
         return;

@@ -1,6 +1,8 @@
 package com.finora.people;
 
 import com.finora.dto.ApiResponse;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
 import com.finora.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -76,6 +78,14 @@ public class PeopleController {
     @GetMapping("/upload-news")
     public ApiResponse<UploadNews.UploadNewsDto> peopleUploadNews() {
         return ApiResponse.ok(people.uploadNews(currentUser.id()));
+    }
+
+    /** People Part 17 PR 2: which person a tapped reminder is about. 404, the same for every miss,
+     *  when the id is not one of the user's reminders. */
+    @GetMapping("/push-target/{notificationId}")
+    public ApiResponse<PeopleDtos.PushTargetDto> peoplePushTarget(@PathVariable UUID notificationId) {
+        return ApiResponse.ok(new PeopleDtos.PushTargetDto(people.pushTarget(currentUser.id(), notificationId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND))));
     }
 
     @GetMapping("/person")

@@ -1211,6 +1211,12 @@ app:
     upload-news-push:
       enabled: ${PEOPLE_UPLOAD_NEWS_PUSH_ENABLED:true}
       interval-ms: ${PEOPLE_UPLOAD_NEWS_PUSH_INTERVAL_MS:900000}
+    # People Part 17 PR 2 (PeopleRemindersPush): due dates passed, money owed a while, reimbursements
+    # still waiting. Hourly; sends only 10:00-20:00 India time, each reminder once (the outbox key),
+    # sharing the one-People-push-a-day limit with the after-upload push.
+    reminders-push:
+      enabled: ${PEOPLE_REMINDERS_PUSH_ENABLED:true}
+      interval-ms: ${PEOPLE_REMINDERS_PUSH_INTERVAL_MS:3600000}
 
   # NotificationDispatcher's poller/nudge -- same enabled-flag shape as learning/import above.
   notification:

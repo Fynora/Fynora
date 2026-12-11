@@ -18,5 +18,10 @@ public interface FcmMessageSender {
      *         keeps this seam structurally incapable of leaking token material back to a caller,
      *         regardless of what the underlying SDK's error text happens to contain.
      */
-    FcmSendOutcome send(String deviceToken, String title, String body, String type);
+    /**
+     * @param ref the notification's own id, sent as data {@code ref} (People Part 17 PR 2): an opaque
+     *     reference the phone uses to ask which person a reminder is about. Never a person key. Null
+     *     sends none.
+     */
+    FcmSendOutcome send(String deviceToken, String title, String body, String type, String ref);
 }

@@ -107,5 +107,13 @@ public enum NotificationType {
     STATEMENT_MONTH_START_FIRST,
     STATEMENT_MONTH_START_NEXT,
     /** People Part 17: about 3 hours after an upload whose Part 15 card is still showing. */
-    PEOPLE_UPLOAD_NEWS
+    PEOPLE_UPLOAD_NEWS,
+    /** People Part 17 PR 2: a due date set on money owed to the user has passed. */
+    PEOPLE_DUE_PASSED,
+    /** People Part 17 PR 2: a due date the user set to pay someone back has passed. */
+    PEOPLE_REPAY_DUE_PASSED,
+    /** People Part 17 PR 2: someone has owed the user for 60 days, with no due date. */
+    PEOPLE_OWED_A_WHILE,
+    /** People Part 17 PR 2: an office reimbursement still waiting 30 days after its bill. */
+    PEOPLE_REIMBURSEMENT_WAITING
 }

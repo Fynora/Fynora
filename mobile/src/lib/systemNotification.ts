@@ -109,29 +109,43 @@ export async function showSystemNotification(
   }
 }
 
-type PressListener = (type: string) => void;
+/** What a tap reports: the push's `type`, and for a People reminder its private `ref` (the notification's
+ *  id, which the app trades for the person it is about). */
+export interface PressData {
+  type: string;
+  ref?: string;
+}
+
+type PressListener = (data: PressData) => void;
 const pressListeners = new Set<PressListener>();
 // A background tap that came before anything listened (the navigator mounts after start-up). Kept for
 // the first listener only, so it opens one screen once.
-let pendingPressType: string | null = null;
+let pendingPress: PressData | null = null;
 
-/** The `type` a tap event carries, when it is a tap on a notification shown from inside the app. */
-function pressedType(kit: NotifyKit, event?: { type: number; detail?: { notification?: { data?: Record<string, unknown> } } }): string | null {
-  if (event?.type !== kit.EventType.PRESS) return null;
-  const type = event.detail?.notification?.data?.type;
-  return typeof type === 'string' && type.length > 0 ? type : null;
+/** The type (and ref) a notification's data carries, or null when it has no type. */
+function pressData(data: Record<string, unknown> | undefined): PressData | null {
+  const type = data?.type;
+  if (typeof type !== 'string' || type.length === 0) return null;
+  const ref = data?.ref;
+  return typeof ref === 'string' && ref.length > 0 ? { type, ref } : { type };
 }
 
-function reportPress(type: string): void {
+/** What a tap event carries, when it is a tap on a notification shown from inside the app. */
+function pressedData(kit: NotifyKit, event?: { type: number; detail?: { notification?: { data?: Record<string, unknown> } } }): PressData | null {
+  if (event?.type !== kit.EventType.PRESS) return null;
+  return pressData(event.detail?.notification?.data);
+}
+
+function reportPress(data: PressData): void {
   if (pressListeners.size === 0) {
-    pendingPressType = type;
+    pendingPress = data;
     return;
   }
-  pressListeners.forEach((listener) => listener(type));
+  pressListeners.forEach((listener) => listener(data));
 }
 
 /**
- * Calls `listener` with the push type of a notification {@link showSystemNotification} posted, when the
+ * Calls `listener` with the push type (and ref) of a notification {@link showSystemNotification} posted, when the
  * person taps it: while the app is open, after it was in the background, or when the tap opened it from
  * closed. Notifications the phone drew itself are FCM's (usePushNotificationNavigation listens to those).
  * Safe in any build: where the native module is absent it listens for nothing.
@@ -144,18 +158,18 @@ export function onSystemNotificationPress(listener: PressListener): () => void {
     if (!kit) return () => {};
     pressListeners.add(listener);
     const stopForeground = kit.default.onForegroundEvent((event) => {
-      const type = pressedType(kit, event);
-      if (type) listener(type);
+      const data = pressedData(kit, event);
+      if (data) listener(data);
     });
-    if (pendingPressType) {
-      const type = pendingPressType;
-      pendingPressType = null;
-      listener(type);
+    if (pendingPress) {
+      const data = pendingPress;
+      pendingPress = null;
+      listener(data);
     }
     void kit.default.getInitialNotification()
       .then((initial) => {
-        const type = initial?.notification?.data?.type;
-        if (typeof type === 'string' && type.length > 0) listener(type);
+        const data = pressData(initial?.notification?.data);
+        if (data) listener(data);
       })
       .catch((error: unknown) => logPushFailure('getInitialNotification failed', error));
     return () => {
@@ -178,8 +192,8 @@ export async function registerSystemNotificationEvents(): Promise<void> {
   try {
     const kit = loadNotifyKit();
     kit?.default.onBackgroundEvent(async (event) => {
-      const type = pressedType(kit, event);
-      if (type) reportPress(type);
+      const data = pressedData(kit, event);
+      if (data) reportPress(data);
     });
     // Before any push can arrive, so a push drawn by the phone itself lands on a channel that
     // makes sound and vibrates. A failure here must not stop the handler registered above.

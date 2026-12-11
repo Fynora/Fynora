@@ -95,4 +95,41 @@ class PeoplePushNotifierIT extends AbstractIntegrationTest {
         assertThat(pushesOf(user)).isEmpty();
         assertThat(daysClaimed(user)).isZero();
     }
+
+    /** Part 17 PR 2: the reminder keeps which person it is about in its params, never in its key or wording. */
+    @Test
+    void aReminderKeepsItsPersonInParamsAndHoldsTheDay() {
+        User user = user();
+        PeopleReminder r = new PeopleReminder(PeopleReminder.Kind.DUE_PASSED,
+                "PEOPLE_DUE_PASSED_abcdefabcdefabcdefabcdefabcdefab", "vpa:asha.verma.test", DAY);
+
+        assertThat(notifier.sendReminder(user.getId(), r, DAY)).isTrue();
+
+        Map<String, Object> push = jdbc.queryForMap("SELECT notification_key, type, category, title, message,"
+                + " params->>'personKey' AS person FROM notifications WHERE user_id = ?", user.getId());
+        assertThat(push.get("notification_key")).isEqualTo("PEOPLE_DUE_PASSED_abcdefabcdefabcdefabcdefabcdefab:PUSH");
+        assertThat(push.get("type")).isEqualTo("PEOPLE_DUE_PASSED");
+        assertThat(push.get("category")).isEqualTo("PEOPLE");
+        assertThat(push.get("title")).isEqualTo("Money with people");
+        assertThat(push.get("message")).isEqualTo("A date you set for money with someone has passed. Tap to see it.");
+        assertThat(push.get("person")).isEqualTo("vpa:asha.verma.test");
+        assertThat(daysClaimed(user)).isEqualTo(1);
+        assertThat(notifier.sendUploadNews(user.getId(), UUID.randomUUID().toString(), DAY)).isFalse();
+    }
+
+    @Test
+    void eachReminderHasItsOwnWording() {
+        User user = user();
+        String[][] cases = {
+                {"REPAY_DUE_PASSED", "A date you set to pay someone back has passed. Tap to see it."},
+                {"OWED_A_WHILE", "Someone has owed you money for a while. Tap to see it."},
+                {"REIMBURSEMENT_WAITING", "A reimbursement has been waiting for a month. Tap to see it."}};
+        for (int i = 0; i < cases.length; i++) {
+            PeopleReminder.Kind kind = PeopleReminder.Kind.valueOf(cases[i][0]);
+            notifier.sendReminder(user.getId(), new PeopleReminder(kind, "PEOPLE_" + kind + "_k" + i, "name:someone", DAY),
+                    DAY.plusDays(i));
+            assertThat(jdbc.queryForObject("SELECT message FROM notifications WHERE user_id = ? AND type = ?",
+                    String.class, user.getId(), kind.type().name())).isEqualTo(cases[i][1]);
+        }
+    }
 }
