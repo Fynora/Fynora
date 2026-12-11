@@ -1,5 +1,7 @@
 package com.finora.reader;
 
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
 import com.finora.imports.pdf.acquisition.AcquiredDocument;
 import com.finora.imports.pdf.acquisition.DocumentTextAcquirer;
 
@@ -12,6 +14,13 @@ import java.util.Optional;
  *
  * <p>{@code supports} answers locally from the first bytes, the same magic-number question
  * {@code NativePdfAcquirer} asks; it opens nothing.
+ *
+ * <p>On the import lane, the reader stopping a document at its deadline (504) is the same event as
+ * an import running past its own parse deadline, so it surfaces as {@link
+ * ErrorCode#IMPORT_PARSE_TIMED_OUT}: the person sees "took too long to read" and the job worker holds
+ * it for triage, exactly as for a parse stopped in this process. The converter lane keeps the bare
+ * {@link StatementReaderTimeoutException}; the converter answers its anonymous visitors with its own
+ * {@code CONVERT_*} codes, never an import code.
  */
 public final class RemoteTextAcquirer implements DocumentTextAcquirer {
 
@@ -33,13 +42,30 @@ public final class RemoteTextAcquirer implements DocumentTextAcquirer {
 
     @Override
     public AcquiredDocument acquire(byte[] fileBytes, String password) {
-        return client.read(fileBytes, password, mode, lane);
+        try {
+            return client.read(fileBytes, password, mode, lane);
+        } catch (StatementReaderTimeoutException e) {
+            throw asImportTimeout(e);
+        }
     }
 
     /** Only a routed reader has OCR, so only it can take a second look. */
     @Override
     public Optional<AcquiredDocument> secondLook(byte[] fileBytes, String password) {
-        return ReaderProtocol.MODE_ROUTED.equals(mode) ? client.secondLook(fileBytes, password) : Optional.empty();
+        if (!ReaderProtocol.MODE_ROUTED.equals(mode)) return Optional.empty();
+        try {
+            return client.secondLook(fileBytes, password);
+        } catch (StatementReaderTimeoutException e) {
+            throw asImportTimeout(e);
+        }
+    }
+
+    private RuntimeException asImportTimeout(StatementReaderTimeoutException e) {
+        if (lane != ReaderClient.Lane.IMPORT) return e;
+        ApiException timedOut = new ApiException(ErrorCode.IMPORT_PARSE_TIMED_OUT,
+                "The statement reader stopped reading this statement at its deadline.");
+        timedOut.initCause(e);
+        return timedOut;
     }
 
     @Override

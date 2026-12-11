@@ -67,8 +67,8 @@ public class ExceptionClassifier {
         }
         if (e instanceof StatementStorageException) return ErrorCode.RetryPolicy.RETRY;
         // FYN-04: the reader service was down, busy or restarting. Nothing is known about the
-        // document, so it gets the same backoff as storage being down. Its timeout sibling,
-        // StatementReaderTimeoutException, is about the document and stays unrecognised.
+        // document, so it gets the same backoff as storage being down. Its timeout sibling is about
+        // the document: RemoteTextAcquirer turns it into IMPORT_PARSE_TIMED_OUT (FAIL_FAST) above.
         if (e instanceof com.finora.reader.StatementReaderUnavailableException) return ErrorCode.RetryPolicy.RETRY;
         if (e instanceof DataAccessException) return ErrorCode.RetryPolicy.RETRY;
         return ErrorCode.RetryPolicy.RETRY_ONCE_THEN_ALERT;
