@@ -33,6 +33,12 @@ const PREF_COPY: Partial<Record<PrefKey, { label: string; description: string; n
     label: 'Money with people',
     description: 'Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.',
   },
+  // People Part 17 PR 3 (Sid, 2026-12-11): the monthly email, off until the user turns it on (D11). The
+  // server lists it only for a verified address.
+  'PEOPLE:EMAIL': {
+    label: 'Monthly email',
+    description: 'A summary of money with people at the start of each month, with names and amounts, sent to your email address. Off unless you turn it on.',
+  },
   // V305: off until the user turns it on. Promotional campaigns reach only people who did.
   // V306: noticeVersion is stored with every change as the record of the wording the user agreed
   // to, and notification_notice_versions holds each version's exact words. Change the label or

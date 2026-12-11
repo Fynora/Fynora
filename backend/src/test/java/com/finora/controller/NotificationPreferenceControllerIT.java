@@ -376,11 +376,56 @@ class NotificationPreferenceControllerIT extends AbstractIntegrationTest {
         assertThat(resolver.isEnabled(user.getId(), NotificationCategory.REMINDERS, NotificationChannel.PUSH)).isTrue();
     }
 
+    private User verifiedUser() {
+        User user = createUser();
+        user.setEmailVerified(true);
+        return userRepository.save(user);
+    }
+
+    /** Part 17 PR 3: the monthly email is off until the user turns it on (D11), even with emails on. */
     @Test
-    void peopleEmailIsRefusedForNow() {
+    void peopleEmailListedOffForVerifiedUser() throws Exception {
+        User user = verifiedUser();
+
+        JsonNode asked = mapper.readTree(get(user, WITH_PEOPLE).getBody()).get("data");
+
+        assertThat(enabledIn(asked, "FINANCIAL", "EMAIL")).isTrue();
+        assertThat(enabledIn(asked, "PEOPLE", "EMAIL")).isFalse();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.PEOPLE, NotificationChannel.EMAIL)).isFalse();
+        java.util.List<String> order = new java.util.ArrayList<>();
+        asked.forEach(p -> order.add(p.get("category").asText() + ":" + p.get("channel").asText()));
+        assertThat(order).containsSubsequence("PEOPLE:PUSH", "PEOPLE:EMAIL", "MARKETING:PUSH");
+    }
+
+    @Test
+    void peopleEmailHiddenWithoutVerifiedEmail() throws Exception {
         User user = createUser();
 
-        assertThat(put(user, WITH_PEOPLE, "PEOPLE", "EMAIL", true).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(preferenceRepository.findByUserId(user.getId())).isEmpty();
+        JsonNode asked = mapper.readTree(get(user, WITH_PEOPLE).getBody()).get("data");
+
+        assertThat(enabledIn(asked, "PEOPLE", "EMAIL")).isNull();
+        assertThat(enabledIn(asked, "PEOPLE", "PUSH")).isTrue();
+    }
+
+    @Test
+    void peopleEmailCanBeTurnedOn_andTouchesNothingElse() throws Exception {
+        User user = verifiedUser();
+
+        JsonNode on = mapper.readTree(put(user, WITH_PEOPLE, "PEOPLE", "EMAIL", true).getBody()).get("data");
+
+        assertThat(enabledIn(on, "PEOPLE", "EMAIL")).isTrue();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.PEOPLE, NotificationChannel.EMAIL)).isTrue();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isTrue();
+        assertThat(resolver.isEnabled(user.getId(), NotificationCategory.FINANCIAL, NotificationChannel.EMAIL)).isTrue();
+    }
+
+    @Test
+    void peopleEmailStaysOffWhenEmailsAreOff() throws Exception {
+        User user = verifiedUser();
+
+        JsonNode afterEmailOff = mapper.readTree(put(user, WITH_PEOPLE, "FINANCIAL", "EMAIL", false).getBody()).get("data");
+
+        assertThat(enabledIn(afterEmailOff, "PEOPLE", "EMAIL")).isFalse();
+        assertThat(enabledIn(afterEmailOff, "PEOPLE", "PUSH")).isTrue();
     }
 }

@@ -82,6 +82,25 @@ describe('NotificationsPane', () => {
     expect(screen.getByRole('switch', { name: 'Push notifications' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  // People Part 17 PR 3 (Sid, 2026-12-11): the monthly email, off until turned on.
+  it('turnsOnTheMonthlyEmail', async () => {
+    const user = userEvent.setup();
+    const withEmail = (on: boolean) => [
+      ...both(true, true), { category: 'PEOPLE' as const, channel: 'EMAIL' as const, enabled: on },
+    ];
+    vi.mocked(notificationPreferencesApi.list).mockResolvedValue(withEmail(false));
+    vi.mocked(notificationPreferencesApi.set).mockResolvedValue(withEmail(true));
+    render(<NotificationsPane />);
+
+    const monthly = await screen.findByRole('switch', { name: 'Monthly email' });
+    expect(monthly).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('A summary of money with people at the start of each month, with names and amounts, sent to your email address. Off unless you turn it on.')).toBeInTheDocument();
+    await user.click(monthly);
+
+    expect(notificationPreferencesApi.set).toHaveBeenCalledWith('PEOPLE', 'EMAIL', true, undefined);
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Monthly email' })).toHaveAttribute('aria-checked', 'true'));
+  });
+
   // V305: "Offers and news" is opt-in. Promotional push campaigns reach only people who turned it on.
   // V306: the save carries the wording's version, the record of what the user agreed to.
   it('shows offers and news off until turned on, and turning it on saves MARKETING push with its wording version', async () => {

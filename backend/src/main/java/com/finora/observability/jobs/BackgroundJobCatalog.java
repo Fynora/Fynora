@@ -48,6 +48,8 @@ public final class BackgroundJobCatalog {
                 "Tells customers, a few hours after an upload, about shares that came in or are still to come.");
         put("PeopleRemindersPush.scheduledRun", "Money with people reminders",
                 "Reminds customers about due dates, money owed for a while, and reimbursements still waiting.");
+        put("PeopleMonthlyEmailJob.scheduledRun", "Monthly email about money with people",
+                "Emails customers who turned it on a summary of money with people at the start of each month.");
         put("UnconfirmedImportReminder.scheduledRun", "Unconfirmed import reminder",
                 "Reminds customers to confirm an import before it is removed.");
         put("NetWorthSnapshotSweepService.scheduledSweep", "Daily net worth snapshot",

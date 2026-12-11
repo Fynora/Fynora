@@ -276,6 +276,96 @@ public class PeopleService {
         return keys.stream().filter(k -> k != null && !k.isBlank()).findFirst();
     }
 
+    /**
+     * People Part 17 PR 3: the monthly email's contents, worked out when it is sent. Every figure is one
+     * People already shows: the person page's timeline for what happened in {@code month}, the balances
+     * list and waiting reimbursements for what is open today. Family is left out (Sid, 2026-12-11); an
+     * office bill is not money lent, so it shows only as a reimbursement waiting.
+     */
+    @Transactional(readOnly = true)
+    public PeopleMonthly monthlySummary(UUID userId, java.time.YearMonth month, LocalDate today) {
+        com.finora.util.PayeeJoins joins = joins(userId);
+        PeopleLedger ledger = ledgers.forUser(userId, joins);
+        Set<String> family = familyKeys(userId);
+        java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
+        List<PeopleLedger.SplitView> splits = ledgers.splitsOf(userId, zone);
+        List<LoanEntry> entries = loanEntries.findByUserId(userId);
+
+        // Everyone People has money with: a balance, an entry, a split part, or a share.
+        Set<String> keys = new java.util.LinkedHashSet<>(ledger.balances().keySet());
+        for (LoanEntry e : entries) keys.add(joins.mainOf(e.getPersonKey()));
+        for (PeopleLedger.SplitView split : splits) {
+            for (PeopleLedger.PartView part : split.parts()) keys.add(joins.mainOf(part.personKey()));
+        }
+        PersonKeys personKeys = personKeys(userId, joins);
+        for (Transaction credit : byId(ledger.allShares().stream().map(PeopleLedger.Share::creditId).toList()).values()) {
+            if (personKeys.hasPerson(credit)) keys.add(personKeys.personOf(credit));
+        }
+        keys.removeIf(family::contains);
+
+        Set<UUID> officeBills = new HashSet<>();
+        for (PeopleLedger.SplitView split : splits) if (split.reimburse()) officeBills.add(split.billId());
+        Set<String> named = new HashSet<>(keys);
+        for (PeopleLedger.Waiting w : ledger.waitingReimbursements()) named.add(w.employerKey());
+        Map<String, String> labels = labels(userId, named);
+        Map<UUID, LoanEntry> entryById = new HashMap<>();
+        for (LoanEntry e : entries) entryById.put(e.getId(), e);
+
+        List<PeopleMonthly.MonthRow> lastMonth = new ArrayList<>();
+        for (String key : keys) {
+            Map<PeopleMonthly.Kind, BigDecimal> sums = new java.util.EnumMap<>(PeopleMonthly.Kind.class);
+            for (PeopleDtos.TimelineItem item : person(userId, key).timeline()) {
+                if (item.date() == null || !month.equals(java.time.YearMonth.from(item.date()))) continue;
+                PeopleMonthly.Kind kind = switch (item.kind()) {
+                    case "LENT" -> officeBills.contains(item.splitBillId()) ? null : PeopleMonthly.Kind.YOU_LENT;
+                    case "BORROWED" -> PeopleMonthly.Kind.YOU_BORROWED;
+                    case "PAID_BACK", "SHARE" -> PeopleMonthly.Kind.CAME_BACK;
+                    case "REPAID" -> PeopleMonthly.Kind.YOU_PAID_BACK;
+                    case "CASH_SETTLED" -> {
+                        LoanEntry e = item.entryId() == null ? null : entryById.get(item.entryId());
+                        yield e != null && e.isCashFromUser() ? PeopleMonthly.Kind.YOU_PAID_BACK : PeopleMonthly.Kind.CAME_BACK;
+                    }
+                    default -> null; // LET_GO: nothing changed hands
+                };
+                if (kind != null && item.amount() != null && item.amount().signum() > 0) sums.merge(kind, item.amount(), BigDecimal::add);
+            }
+            String name = labels.getOrDefault(key, "Unknown");
+            sums.forEach((kind, amount) -> lastMonth.add(new PeopleMonthly.MonthRow(key, name, kind, amount)));
+        }
+        lastMonth.sort(Comparator.comparing(PeopleMonthly.MonthRow::amount).reversed()
+                .thenComparing(PeopleMonthly.MonthRow::name));
+
+        List<PeopleMonthly.OpenRow> owedToYou = new ArrayList<>();
+        List<PeopleMonthly.OpenRow> youOwe = new ArrayList<>();
+        for (PeopleLedger.Balance b : ledger.balances().values()) {
+            if (b.owedToUser().signum() == 0 || family.contains(b.personKey())) continue;
+            LocalDate passedDue = null;
+            for (PeopleLedger.OpenItem o : ledger.openItems(b.personKey())) {
+                if (o.dueDate() != null && o.dueDate().isBefore(today) && (passedDue == null || o.dueDate().isBefore(passedDue))) {
+                    passedDue = o.dueDate();
+                }
+            }
+            PeopleMonthly.OpenRow row = new PeopleMonthly.OpenRow(b.personKey(), labels.getOrDefault(b.personKey(), "Unknown"),
+                    b.owedToUser().abs(), passedDue, b.since());
+            (b.owedToUser().signum() > 0 ? owedToYou : youOwe).add(row);
+        }
+        Comparator<PeopleMonthly.OpenRow> largest = Comparator.comparing(PeopleMonthly.OpenRow::amount).reversed()
+                .thenComparing(PeopleMonthly.OpenRow::name);
+        owedToYou.sort(largest);
+        youOwe.sort(largest);
+
+        List<PeopleMonthly.WaitingRow> waiting = ledger.waitingReimbursements().stream()
+                .map(w -> new PeopleMonthly.WaitingRow(labels.getOrDefault(w.employerKey(), "Unknown"), w.billDate(), w.left()))
+                .toList();
+        return new PeopleMonthly(month, lastMonth, owedToYou, sum(owedToYou.stream().map(PeopleMonthly.OpenRow::amount)),
+                youOwe, sum(youOwe.stream().map(PeopleMonthly.OpenRow::amount)), waiting,
+                sum(waiting.stream().map(PeopleMonthly.WaitingRow::left)));
+    }
+
+    private static BigDecimal sum(java.util.stream.Stream<BigDecimal> amounts) {
+        return amounts.reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     /** People Part 17 PR 2: a reimbursement still waiting this many days after its bill gets a reminder. */
     static final int REIMBURSEMENT_REMIND_DAYS = 30;
 

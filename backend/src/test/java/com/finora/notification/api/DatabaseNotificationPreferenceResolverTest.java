@@ -149,6 +149,15 @@ class DatabaseNotificationPreferenceResolverTest {
         assertThat(resolver.isEnabled(userId, NotificationCategory.PEOPLE, NotificationChannel.PUSH)).isFalse();
     }
 
+    /** Part 17 PR 3: the monthly email is opt-in, whatever the user chose for other emails (D11). */
+    @Test
+    void peopleEmailUnsetIsOff() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(userWithStatus(User.STATUS_ACTIVE)));
+        when(repository.findByUserIdAndCategoryAndChannel(any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThat(resolver.isEnabled(userId, NotificationCategory.PEOPLE, NotificationChannel.EMAIL)).isFalse();
+    }
+
     // --- MARKETING: opt-in preference, subject to the same account-status suppression ---
 
     @Test

@@ -69,11 +69,13 @@ app:
     month-start:
       enabled: false
 
-  # Same reasoning: tests drive PeopleUploadNewsPush/PeopleRemindersPush.runDue() directly at fixed instants.
+  # Same reasoning: tests drive PeopleUploadNewsPush/PeopleRemindersPush/PeopleMonthlyEmailJob.runDue() directly at fixed instants.
   people:
     upload-news-push:
       enabled: false
     reminders-push:
+      enabled: false
+    monthly-email:
       enabled: false
 
   # BH-017. Same reasoning as session-cleanup above: a background thread reclaiming R2/filesystem
