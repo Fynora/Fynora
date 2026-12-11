@@ -165,6 +165,25 @@ class TesseractEngineTimeoutTest {
         }
     }
 
+    /** FYN-04: the import's own deadline stops recognition at the next page, ahead of the
+     *  document budget, and comes out as the timeout rather than an engine failure. */
+    @Test
+    void theImportDeadlineStopsRecognitionAtTheNextPage() throws Exception {
+        Path calls = dir.resolve("calls");
+        Path script = script("echo x >> '" + calls + "'\nsleep 0.3\nprintf '" + TSV_HEADER + "\\n'");
+        TesseractEngine engine = engine(script, Duration.ofSeconds(30), Duration.ofSeconds(60));
+
+        com.finora.imports.ParseDeadline.Scope scope =
+                com.finora.imports.ParseDeadline.startingNow(Duration.ofMillis(500));
+        long start = System.nanoTime();
+        assertThatThrownBy(() -> com.finora.imports.ParseDeadline.run(scope, () -> engine.recognise(pdf(10), 72)))
+                .isInstanceOfSatisfying(com.finora.exception.ApiException.class, e -> assertThat(e.getCode())
+                        .isEqualTo(com.finora.exception.ErrorCode.IMPORT_PARSE_TIMED_OUT));
+        assertThat(elapsed(start)).isLessThan(Duration.ofSeconds(10));
+        int started = Files.exists(calls) ? Files.readAllLines(calls).size() : 0;
+        assertThat(started).isLessThan(10);
+    }
+
     private TesseractEngine engine(Path script, Duration processTimeout, Duration documentBudget) {
         return new TesseractEngine(Optional.of(script.toString()), processTimeout, documentBudget);
     }

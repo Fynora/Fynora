@@ -25,11 +25,25 @@ import org.springframework.stereotype.Component;
 import com.finora.imports.trust.HoldDecision;
 import com.finora.imports.trust.TrustPredicate;
 
+import com.finora.imports.ParseDeadline;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Runs queued statement imports off the request thread.
@@ -141,6 +155,46 @@ public class ImportJobWorker {
     @Value("${app.import.queue.enabled:false}")
     private boolean enabled;
 
+    /**
+     * FYN-04: how long one job's parse may run. Before this there was no limit at all: measured
+     * 2026-12-11, a parse that would not finish held the worker thread for as long as it ran, and
+     * interrupting that thread changed nothing. The parse checks this itself, once per page
+     * ({@link ParseDeadline}), because PDFBox ignores interrupts.
+     *
+     * <p>Ten minutes: well above the longest legitimate read this code allows for -- OCR alone may
+     * spend {@code TesseractEngine.DOCUMENT_BUDGET} (240 s) -- and well below
+     * {@link ImportJobStore#IN_FLIGHT_TIMEOUT} (30 min), which {@link #checkDeadlineFitsRecovery}
+     * enforces at startup. A field default as well as a property default so the Mockito tests,
+     * which build this class by hand, get the same value.
+     */
+    @Value("${app.import.parse-deadline-seconds:600}")
+    private long parseDeadlineSeconds = 600;
+
+    /**
+     * How long past the deadline the worker keeps waiting before it stops waiting. The parse is
+     * expected to stop itself at its next page; this covers the case where a single page holds
+     * PDFBox for longer than that and no check is reached.
+     */
+    @Value("${app.import.parse-deadline-grace-seconds:60}")
+    private long parseGraceSeconds = 60;
+
+    /**
+     * How many parses may be running at once, counting ones the worker has stopped waiting for.
+     * Normal concurrency is at most three (two import-queue threads and the scheduler thread that
+     * runs {@link #poll}). The rest is room for parses that overran and are still running: each one
+     * is a thread that cannot be killed, so the number is capped, and once the cap is reached a job
+     * is put back for a retry instead of starting another parse the heap may not have room for.
+     */
+    static final int MAX_PARSE_THREADS = 8;
+
+    /** Parses the worker gave up waiting for that have not yet ended. Logged on every overrun. */
+    private final AtomicInteger overrunParsesRunning = new AtomicInteger();
+
+    /** Where parses run, so the worker thread can stop waiting for one (see
+     *  {@link #stageWithinDeadline}). Daemon threads: a parse that will not end must not hold the
+     *  JVM open at shutdown. */
+    private final ExecutorService parseThreads = newParseThreads();
+
     public ImportJobWorker(ImportJobStore jobStore,
                             ImportService importService,
                             StatementContentService statementContentService,
@@ -170,6 +224,40 @@ public class ImportJobWorker {
 
         observability.publishQueueDepth(WORKER, JOB_KIND, jobStore::queueDepth);
         observability.publishOldestPendingAge(WORKER, JOB_KIND, jobStore::oldestQueuedAt);
+    }
+
+    /** A misconfigured deadline that outlasts abandoned-job recovery would let recovery requeue a
+     *  job whose parse is still running, so refuse to start with one. */
+    @PostConstruct
+    void checkDeadlineFitsRecovery() {
+        if (parseDeadlineSeconds <= 0 || parseGraceSeconds < 0) {
+            throw new IllegalStateException("app.import.parse-deadline-seconds must be positive and "
+                    + "app.import.parse-deadline-grace-seconds not negative");
+        }
+        if (Duration.ofSeconds(parseDeadlineSeconds + parseGraceSeconds)
+                .compareTo(ImportJobStore.IN_FLIGHT_TIMEOUT) >= 0) {
+            throw new IllegalStateException("The import parse deadline plus grace ("
+                    + (parseDeadlineSeconds + parseGraceSeconds) + " s) must be shorter than "
+                    + "ImportJobStore.IN_FLIGHT_TIMEOUT (" + ImportJobStore.IN_FLIGHT_TIMEOUT + ")");
+        }
+    }
+
+    @PreDestroy
+    void stopParseThreads() {
+        parseThreads.shutdownNow();
+    }
+
+    private static ExecutorService newParseThreads() {
+        AtomicInteger threadNumber = new AtomicInteger();
+        // No queue: a parse starts at once on a free thread or not at all. Idle threads end after a
+        // minute, so a quiet worker holds none.
+        return new ThreadPoolExecutor(0, MAX_PARSE_THREADS, 60, TimeUnit.SECONDS, new SynchronousQueue<>(),
+                runnable -> {
+                    Thread thread = new Thread(runnable, "import-parse-" + threadNumber.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                },
+                new ThreadPoolExecutor.AbortPolicy());
     }
 
     /**
@@ -287,7 +375,7 @@ public class ImportJobWorker {
             // discarded. Recording verification belongs to that path too now, against the analysis
             // row it writes -- and ImportTraceService reads the analysis anchor in preference to the
             // job one, so recording here as well would write rows nothing ever reads.
-            StagedForJob staged = stage(job, content);
+            StagedForJob staged = stageWithinDeadline(job, content);
             stageRecorder.completed(jobId, attempt, ImportJob.Status.ANALYZING);
 
             // Checked again before completing, because complete() sets COMPLETED unconditionally and
@@ -476,6 +564,88 @@ public class ImportJobWorker {
     }
 
     /**
+     * {@link #stage}, with a wall-clock limit (FYN-04).
+     *
+     * <p>The parse runs on its own thread under a {@link ParseDeadline}, which it checks before
+     * every page and once more before its first write. The normal way a slow parse ends is
+     * therefore the parse itself throwing {@link com.finora.exception.ErrorCode#IMPORT_PARSE_TIMED_OUT}
+     * at its next page, which arrives here as the failure and goes through {@link #recordFailure}
+     * like any other.
+     *
+     * <p>If the parse is stuck inside one page and never reaches a check, this thread stops waiting
+     * after the deadline plus {@link #parseGraceSeconds} and fails the job itself, so the worker is
+     * free for other users' imports. The parse cannot be killed and goes on running; it is counted
+     * and logged, and the deadline it shares with this method guarantees it writes nothing when it
+     * does end: {@link ParseDeadline.Scope#abandon} and the parse's own gate settle that between
+     * them. If the parse had already passed that gate -- it is creating the session -- this waits
+     * for it to finish instead, because failing a job whose session is being written would leave a
+     * session behind with nothing pointing at it.
+     */
+    StagedForJob stageWithinDeadline(ImportJob job, byte[] content) throws Exception {
+        Duration budget = Duration.ofSeconds(parseDeadlineSeconds);
+        ParseDeadline.Scope scope = ParseDeadline.startingNow(budget);
+        Future<StagedForJob> work;
+        try {
+            work = parseThreads.submit(() -> {
+                try {
+                    return ParseDeadline.run(scope, () -> stage(job, content));
+                } finally {
+                    if (scope.state() == ParseDeadline.State.ABANDONED) {
+                        int left = overrunParsesRunning.decrementAndGet();
+                        log.warn("An overrun parse for import job {} has ended; {} still running",
+                                job.getId(), left);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            throw new IllegalStateException("No parse thread is free: all " + MAX_PARSE_THREADS
+                    + " are running, counting parses that overran their deadline and have not ended", e);
+        }
+        try {
+            return work.get(parseDeadlineSeconds + parseGraceSeconds, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            if (!scope.abandon()) {
+                // Past the gate: the session is being written. Its own writes are bounded by the
+                // database's timeouts, not by this deadline.
+                return resultOf(work);
+            }
+            int running = overrunParsesRunning.incrementAndGet();
+            log.error("Import job {} passed its {} s parse deadline and did not stop at a page "
+                    + "boundary; the worker stopped waiting. The parse thread cannot be killed and "
+                    + "is still running ({} such parse(s) now running, cap {}).",
+                    job.getId(), parseDeadlineSeconds, running, MAX_PARSE_THREADS);
+            throw ParseDeadline.timedOut(budget);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            if (scope.abandon()) {
+                overrunParsesRunning.incrementAndGet();
+            }
+            // If the parse was already writing, the retry this causes finds its session by content
+            // hash (ImportSessionService.findLiveSessionByContentHash) rather than staging twice.
+            throw new IllegalStateException("Interrupted while waiting for import job "
+                    + job.getId() + "'s parse", e);
+        } catch (ExecutionException e) {
+            throw unwrap(e);
+        }
+    }
+
+    private static StagedForJob resultOf(Future<StagedForJob> work) throws Exception {
+        try {
+            return work.get();
+        } catch (ExecutionException e) {
+            throw unwrap(e);
+        }
+    }
+
+    /** The parse's own exception, as if it had been thrown on this thread: the classifier and the
+     *  triage rules read its type and code, and an ExecutionException wrapper would hide both. */
+    private static Exception unwrap(ExecutionException e) {
+        Throwable cause = e.getCause();
+        if (cause instanceof Error error) throw error;
+        return cause instanceof Exception exception ? exception : e;
+    }
+
+    /**
      * Ends this pass if the job's owner cancelled it while the worker held it.
      *
      * <p>A re-read rather than a flag on the entity this method already has: the cancel happened on
@@ -562,7 +732,18 @@ public class ImportJobWorker {
         if (outcome != ImportJob.FailureOutcome.DEAD_LETTERED || !isOperatorRemediable(cause)) {
             return false;
         }
-        return policy != ErrorCode.RetryPolicy.FAIL_FAST || carriesRecoveredEvidence(cause);
+        return policy != ErrorCode.RetryPolicy.FAIL_FAST || carriesRecoveredEvidence(cause)
+                || isParseTimeout(cause);
+    }
+
+    /**
+     * FYN-04. A parse that ran out of time is FAIL_FAST -- the same bytes take the same time -- but
+     * unlike the other FAIL_FAST codes there is nothing the user can do about it: the statement is
+     * one our parser is too slow on. That is a parser gap, so it goes to the triage queue like the
+     * other parser gaps, where someone fixes the parser and reprocesses.
+     */
+    private static boolean isParseTimeout(Exception cause) {
+        return cause instanceof ApiException api && api.getCode() == ErrorCode.IMPORT_PARSE_TIMED_OUT;
     }
 
     /**

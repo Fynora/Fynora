@@ -209,6 +209,9 @@ public final class TesseractEngine implements OcrEngine {
                 if (System.nanoTime() - deadline >= 0) {
                     throw budgetExceeded(page, pageCount);
                 }
+                // The import's own deadline (FYN-04), which can be shorter than what is left of this
+                // document's OCR budget when native extraction already spent part of it.
+                com.finora.imports.ParseDeadline.check();
                 BufferedImage image = renderer.renderImageWithDPI(page, dpi);
                 File png = work.resolve("page-" + page + ".png").toFile();
                 ImageIO.write(image, "png", png);

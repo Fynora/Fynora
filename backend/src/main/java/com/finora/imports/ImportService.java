@@ -328,6 +328,9 @@ public class ImportService {
             // the file or groups its layout keeps the unfilled `staged`.
             ProfileBankFiller.Filled<StagingResponse> filled = fillBank(fingerprint, staged);
             StagingResponse shown = filled.value();
+            // FYN-04: the last point a job past its deadline can stop without leaving a session
+            // behind. A no-op outside an import job. See ParseDeadline.enterPersistence.
+            ParseDeadline.enterPersistence();
             var session = importSessionService.createSession(userId, fileName, fileContent, shown.rows(), shown.detectedAccount(),
                     result.documentContext(), null, null, null, shown.verification());
             String reference = analysisRecorder.recordParsed(userId, StatementAnalysisSession.Source.CUSTOMER_IMPORT, fileName,
@@ -525,6 +528,10 @@ public class ImportService {
             // anywhere still proceeds, and its individual empty sections are still dropped by the
             // filter above rather than newly rejected here.
             ExtractionCheck.rejectIfNothingWasExtracted(sections, result.documentContext());
+
+            // FYN-04: parsing is over; both branches below write. A job past its deadline stops
+            // here, before either does. A no-op outside an import job. See ParseDeadline.
+            ParseDeadline.enterPersistence();
 
             if (sections.size() <= 1) {
                 // The common case (and the only case a CSV upload can ever produce): behaves exactly
