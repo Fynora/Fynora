@@ -87,6 +87,13 @@ public class StatementRefreshUserService {
             try {
                 results.add(detailOf(refreshService.refresh(userId, p.getStatementImportId(), null), p));
             } catch (ApiException e) {
+                if (e.getCode() == com.finora.exception.ErrorCode.IMPORT_SYSTEM_BUSY) {
+                    // Busy, or the statement reader restarting (FYN-04): nothing about this statement
+                    // changed, so it stays on the banner. Stop here rather than fail the rest the same
+                    // way; with nothing done yet, the person is told to try again.
+                    if (results.isEmpty()) throw e;
+                    break;
+                }
                 // Deleted, replaced or its account deleted since the list was read: nothing to update.
                 results.add(new RefreshRunDetail(null, p.getStatementImportId(), p.getFileName(), p.getAccountName(),
                         p.getPeriodStart(), p.getPeriodEnd(), "FAILED", null, 0, 0, 0, 0, null,

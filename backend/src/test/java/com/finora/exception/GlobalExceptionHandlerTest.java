@@ -358,4 +358,18 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(415);
         assertThat(response.getBody().errorCode()).isEqualTo("UNSUPPORTED_MEDIA_TYPE");
     }
+
+    /** FYN-04: the reader service being down is "busy, try again", never a 500. */
+    @Test
+    void theStatementReaderBeingDownIsBusyNotAServerError() {
+        Environment environment = mock(Environment.class);
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"prod"});
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(environment, mock(RefreshTokenCookie.class));
+
+        var response = handler.handleStatementReaderUnavailable(request());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getBody().errorCode()).isEqualTo(ErrorCode.IMPORT_SYSTEM_BUSY.code());
+        assertThat(response.getBody().message()).isEqualTo(ErrorCode.IMPORT_SYSTEM_BUSY.defaultMessage());
+    }
 }
