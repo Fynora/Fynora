@@ -84,6 +84,23 @@ describe('NotificationPreferencesSection', () => {
     expect(screen.getByLabelText('Push notifications')).toHaveProp('value', true);
   });
 
+  // People Part 17 PR 3 (Sid, 2026-12-11): the monthly email, off until turned on.
+  it('turnsOnTheMonthlyEmail', async () => {
+    const withEmail = (on: boolean) => [
+      ...both(true, true), { category: 'PEOPLE' as const, channel: 'EMAIL' as const, enabled: on },
+    ];
+    api.list.mockResolvedValue(withEmail(false));
+    api.set.mockResolvedValue(withEmail(true));
+    renderSection();
+
+    expect(await screen.findByLabelText('Monthly email')).toHaveProp('value', false);
+    expect(screen.getByText('A summary of money with people at the start of each month, with names and amounts, sent to your email address. Off unless you turn it on.')).toBeTruthy();
+    fireEvent(screen.getByLabelText('Monthly email'), 'valueChange', true);
+
+    await waitFor(() => expect(screen.getByLabelText('Monthly email')).toHaveProp('value', true));
+    expect(api.set).toHaveBeenCalledWith('PEOPLE', 'EMAIL', true, undefined);
+  });
+
   // V305: "Offers and news" is opt-in. Promotional push campaigns reach only people who turned it on.
   // V306: the save carries the wording's version, the record of what the user agreed to.
   it('shows offers and news off until turned on, and turning it on saves MARKETING push with its wording version', async () => {
