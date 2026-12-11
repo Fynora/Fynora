@@ -109,6 +109,9 @@ Only when step 3 is finished.
 Leave `FINORA_SECURITY_ENCRYPTION_KEYS_V2`, `FINORA_ENCRYPTION_ACTIVE_KEY_ID` and
 `FINORA_ENCRYPTION_RETIRED_KEY_IDS` in place for good.
 
+(Once the key is held in Cloud KMS, `FINORA_SECURITY_ENCRYPTION_KEYS_V2` is replaced by its wrapped
+form and deleted: `docs/security/encryption-key-management.md` §8. Until then, leave it.)
+
 The retired list is what allows step 3 of this section. Without it, deleting `FINORA_ENCRYPTION_KEY`
 would make the backend refuse to start.
 

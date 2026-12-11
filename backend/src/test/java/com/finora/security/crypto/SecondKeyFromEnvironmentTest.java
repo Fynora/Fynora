@@ -147,6 +147,62 @@ class SecondKeyFromEnvironmentTest {
         assertThat(new EncryptionService(new EnvironmentKeyProvider(properties)).encrypt("x").keyId()).isEqualTo("v2");
     }
 
+    /** FYN-06: the variable names the Cloud KMS runbook gives land where the provider reads them. */
+    @Test
+    void realYml_keyService_bindsTheRunbookVariables_andTheDeletedClearKeyIsNotTreatedAsOne() throws Exception {
+        CryptoProperties off = bindRealYml(Map.of("FINORA_ENCRYPTION_KEY", OLD_KEY));
+        assertThat(off.getKms().isEnabled()).isFalse();
+        assertThat(off.usableWrappedKeys()).isEmpty();
+
+        CryptoProperties on = bindRealYml(Map.of(
+                "FINORA_KMS_ENABLED", "true",
+                "FINORA_KMS_KEY_NAME", "projects/p/locations/us-west1/keyRings/r/cryptoKeys/k",
+                "FINORA_KMS_CREDENTIALS_BASE64", "e30=",
+                "FINORA_ENCRYPTION_KEY_WRAPPED", "d3JhcHBlZA=="));
+
+        assertThat(on.getKms().isEnabled()).isTrue();
+        assertThat(on.getKms().getKeyName()).isEqualTo("projects/p/locations/us-west1/keyRings/r/cryptoKeys/k");
+        assertThat(on.getKms().getCredentialsBase64()).isEqualTo("e30=");
+        assertThat(on.getKms().getEndpoint()).isEqualTo("https://cloudkms.googleapis.com");
+        assertThat(on.usableWrappedKeys()).containsExactly(Map.entry("v1", "d3JhcHBlZA=="));
+        // FINORA_ENCRYPTION_KEY unset: v1 falls back to the placeholder, which is not a clear key here.
+        assertThat(on.usableKeys().get("v1")).isEqualTo(CryptoProperties.LOCAL_DEV_PLACEHOLDER);
+        assertThat(on.clearKeys()).doesNotContainKey("v1");
+    }
+
+    /** FYN-06, runbook 8.7: a second wrapped id during a rotation, from a Railway variable alone. */
+    @Test
+    void realYml_keyService_aSecondWrappedIdBindsFromItsVariable() throws Exception {
+        CryptoProperties properties = bindRealYml(Map.of(
+                "FINORA_KMS_ENABLED", "true",
+                "FINORA_ENCRYPTION_KEY_WRAPPED", "d3JhcHBlZA==",
+                "FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_V2", "c2Vjb25k"));
+
+        assertThat(properties.usableWrappedKeys())
+                .containsOnly(Map.entry("v1", "d3JhcHBlZA=="), Map.entry("v2", "c2Vjb25k"));
+
+        // The spelling with an underscore inside WRAPPEDKEYS does not bind: the runbook must not use it.
+        CryptoProperties misspelt = bindRealYml(Map.of(
+                "FINORA_KMS_ENABLED", "true",
+                "FINORA_ENCRYPTION_KEY_WRAPPED", "d3JhcHBlZA==",
+                "FINORA_SECURITY_ENCRYPTION_KMS_WRAPPED_KEYS_V2", "c2Vjb25k"));
+        assertThat(misspelt.usableWrappedKeys()).containsOnlyKeys("v1");
+    }
+
+    /** FYN-06 with production's variables after the 2026-12-09 rotation and runbook section 8 done. */
+    @Test
+    void realYml_keyService_productionAfterTheRotation() throws Exception {
+        CryptoProperties properties = bindRealYml(Map.of(
+                "FINORA_ENCRYPTION_ACTIVE_KEY_ID", "v2",
+                "FINORA_ENCRYPTION_RETIRED_KEY_IDS", "v1",
+                "FINORA_KMS_ENABLED", "true",
+                "FINORA_SECURITY_ENCRYPTION_KMS_WRAPPEDKEYS_V2", "c2Vjb25k"));
+
+        assertThat(properties.getActiveKeyId()).isEqualTo("v2");
+        assertThat(properties.usableWrappedKeys()).containsOnly(Map.entry("v2", "c2Vjb25k"));
+        assertThat(properties.clearKeys()).isEmpty();
+    }
+
     private static CryptoProperties bindRealYml(Map<String, Object> railwayVariables) throws Exception {
         MutablePropertySources sources = new MutablePropertySources();
         sources.addLast(new SystemEnvironmentPropertySource("systemEnvironment", railwayVariables));
