@@ -440,6 +440,30 @@ class AdvancedReportServiceTest {
         });
     }
 
+    @Test
+    void noRateIsGivenForAPeriodOrAMonthThatIsNotFullyCounted() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        AdvancedReportDto settled = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(settled.totals().savingsRatePct()).isEqualByComparingTo("74.9");
+        assertThat(settled.months()).allSatisfy(m -> assertThat(m.savingsRatePct()).isNotNull());
+        assertThat(settled.comparison().savingsRateDeltaPp()).isNotNull();
+
+        fromPerson("2026-08-06", "5000");
+        AdvancedReportDto waiting = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(waiting.totals().savingsRatePct()).isNull();
+        assertThat(waiting.totals().savingsRateGateReason()).isEqualTo("NOT_ALL_COUNTED");
+        assertThat(waiting.comparison().savingsRateDeltaPp()).isNull();
+        // Only the month holding that money loses its rate.
+        assertThat(waiting.months()).filteredOn(m -> m.savingsRatePct() == null)
+                .extracting(AdvancedReportDto.AdvancedMonth::month).containsExactly("2026-08");
+
+        world.get(world.size() - 1).setTxnDate(LocalDate.of(2026, 5, 6));
+        AdvancedReportDto earlier = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(earlier.totals().savingsRatePct()).isEqualByComparingTo("74.9");
+        assertThat(earlier.comparison().previousSavingsRatePct()).isNull();
+        assertThat(earlier.comparison().savingsRateDeltaPp()).isNull();
+    }
+
     private Optional<String> keptCard(String income, String expense, String uncounted) {
         world.clear();
         oneQuarter(income, expense, uncounted);

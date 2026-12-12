@@ -59,9 +59,9 @@ public record AdvancedReportDto(
     /**
      * @param avgMonthlyExpense  expense / monthsWithData; null when no month has transactions
      * @param monthsWithData     months of the period holding at least one transaction
-     * @param savingsRatePct     (income - expense) / income, by the rule the Dashboard uses; null exactly
-     *                           when {@code savingsRateGateReason} is not
-     * @param savingsRateGateReason NO_INCOME or UNRESOLVED_EXCEEDS_INCOME, null when a rate is given
+     * @param savingsRatePct     (income - expense) / income, only when all the money that came in is counted;
+     *                           null exactly when {@code savingsRateGateReason} is not
+     * @param savingsRateGateReason NO_INCOME, UNRESOLVED_EXCEEDS_INCOME or NOT_ALL_COUNTED, null when a rate is given
      * @param unresolvedInflow   credits in the period that are not yet counted as income
      * @param highestSpendMonth  the whole month with the most spending; null unless there are at least
      *                           two whole months with spending to choose between

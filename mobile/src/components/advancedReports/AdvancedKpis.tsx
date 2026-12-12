@@ -8,6 +8,7 @@ import { DashboardCard } from '../dashboard/DashboardCard';
 const RATE_WITHHELD: Record<string, string> = {
   NO_INCOME: 'No income counted',
   UNRESOLVED_EXCEEDS_INCOME: 'Held back: unclassified credits',
+  NOT_ALL_COUNTED: "Some money isn't counted yet",
 };
 
 type Tone = 'good' | 'bad' | 'plain';

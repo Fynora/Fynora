@@ -12,6 +12,7 @@ export function withheldRate(reason: string | null): string | null {
   switch (reason) {
     case 'NO_INCOME': return 'Not shown: no income was counted in this period';
     case 'UNRESOLVED_EXCEEDS_INCOME': return 'Not shown: money received has not been sorted into income yet';
+    case 'NOT_ALL_COUNTED': return 'Not shown: some of the money received is not counted as income yet';
     default: return null;
   }
 }

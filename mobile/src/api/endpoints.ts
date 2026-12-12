@@ -2426,7 +2426,7 @@ export interface AdvancedTotals {
   avgMonthlyExpense: number | null;
   monthsWithData: number;
   savingsRatePct: number | null;
-  /** NO_INCOME or UNRESOLVED_EXCEEDS_INCOME when savingsRatePct is null. */
+  /** NO_INCOME, UNRESOLVED_EXCEEDS_INCOME or NOT_ALL_COUNTED when savingsRatePct is null. */
   savingsRateGateReason: string | null;
   unresolvedInflow: number;
   unresolvedInflowCount: number;

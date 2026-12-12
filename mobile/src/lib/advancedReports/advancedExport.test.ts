@@ -44,12 +44,13 @@ describe('advancedCsvRows', () => {
     const base = fixtureReport();
     const rows = advancedCsvRows(fixtureReport({
       period: { ...base.period, leftOutMonth: '2026-10', leftOutReason: 'PARTIAL_MONTH', incompleteMonths: ['2026-05'] },
-      totals: { ...base.totals, unresolvedInflow: 12000, unresolvedInflowCount: 2 },
+      totals: { ...base.totals, savingsRatePct: null, savingsRateGateReason: 'NOT_ALL_COUNTED', unresolvedInflow: 12000, unresolvedInflowCount: 2 },
     }));
     const notes = rows.filter((r) => r[0] === 'Note').map((r) => String(r[1]));
     expect(notes.some((n) => n.startsWith('Oct 2026 is left out'))).toBe(true);
     expect(notes.some((n) => n.startsWith('May 2026 is only part of a month'))).toBe(true);
     expect(cell(rows, 'Received, not counted as income yet')).toEqual(['Received, not counted as income yet', 12000]);
+    expect(cell(rows, 'Savings rate')?.[1]).toMatch(/some of the money received is not counted/);
   });
 
   it('writes one row per month, with whether it was a whole month', () => {
