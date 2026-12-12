@@ -9,6 +9,7 @@ import { Button, FinoraCard, EmptyState, SectionHeader, Skeleton } from '../desi
 import { trackNavigation } from '../lib/trackNavigation';
 import { fmt, monthLabelLong } from './reportSections/reportFormat';
 import { reportCsvRows } from './reportSections/reportExport';
+import { RangeTotals } from './reportSections/RangeTotals';
 import { ReportHero } from './reportSections/ReportHero';
 import { ReportStatCards } from './reportSections/ReportStatCards';
 import { ReviewNotice } from './reportSections/ReviewNotice';
@@ -301,6 +302,8 @@ export default function Reports() {
           </div>
         </>
       )}
+      {/* Its own period and its own request, so it stays whatever the month above is doing. */}
+      <RangeTotals />
     </div>
   );
 }

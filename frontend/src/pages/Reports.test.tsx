@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Reports from './Reports';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { analyticsApi, categoriesApi, entitlementsApi, insightsApi, reportsApi, type InsightsData, type ReportData } from '../api/endpoints';
+import { analyticsApi, categoriesApi, dashboardApi, entitlementsApi, insightsApi, reportsApi, type InsightsData, type ReportData } from '../api/endpoints';
 import { downloadBlob } from '../lib/download';
 import type { MoneyFlow } from '../types';
 
@@ -14,6 +14,7 @@ vi.mock('../api/endpoints', () => ({
   insightsApi: { get: vi.fn() },
   entitlementsApi: { mine: vi.fn() },
   analyticsApi: { topMerchants: vi.fn() },
+  dashboardApi: { rangeSummary: vi.fn() },
 }));
 
 // The real download needs a browser to hand a file to; what matters here is the file's content.
@@ -32,6 +33,8 @@ beforeEach(() => {
   // No Advanced Reports unless a test says otherwise, so the paid endpoint is never called by default.
   vi.mocked(entitlementsApi.mine).mockResolvedValue({ features: { ADVANCED_REPORTS: false } } as never);
   vi.mocked(analyticsApi.topMerchants).mockResolvedValue([]);
+  // The totals over a longer time have their own tests (RangeTotals.test.tsx); here they never answer.
+  vi.mocked(dashboardApi.rangeSummary).mockReturnValue(new Promise(() => {}));
 });
 
 function report(overrides: Partial<ReportData> = {}): ReportData {
@@ -1201,4 +1204,17 @@ describe('Reports — opens on the month a link names', () => {
     renderPage('/app/reports?month=garbage');
     expect(await screen.findByText("Loading August 2026's report")).toBeInTheDocument();
   });
+});
+
+it('offers totals over a longer time to everyone, and only once there is a month to report on', async () => {
+  vi.mocked(reportsApi.availableMonths).mockResolvedValue(['2026-08']);
+  vi.mocked(reportsApi.forMonth).mockResolvedValue(report());
+  const first = renderPage();
+  expect(await screen.findByLabelText('Period for these totals')).toBeInTheDocument();
+  first.unmount();
+
+  vi.mocked(reportsApi.availableMonths).mockResolvedValue([]);
+  renderPage();
+  expect(await screen.findByText('No reports yet')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Period for these totals')).not.toBeInTheDocument();
 });
