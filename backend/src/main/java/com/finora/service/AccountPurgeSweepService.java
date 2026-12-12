@@ -329,6 +329,14 @@ public class AccountPurgeSweepService {
     void setSharedCorpusService(SharedCorpusService sharedCorpusService) {
         this.sharedCorpusService = sharedCorpusService;
     }
+
+    /** The customer's own encryption keys (FYN-05); setter-injected for the same reason as above. */
+    private com.finora.security.crypto.UserKeyService userKeyService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setUserKeyService(com.finora.security.crypto.UserKeyService userKeyService) {
+        this.userKeyService = userKeyService;
+    }
     private final AuditLogRepository auditLogRepository;
     private final EmailProvider emailProvider;
     private final HeldItemAdminAlertService adminAlerts;
@@ -1139,6 +1147,9 @@ public class AccountPurgeSweepService {
             if (stuckCustomerService != null) stuckCustomerService.forgetUser(userId);
             // FYN-21: two tables that counted on a database cascade the purge never sets off.
             if (looseTables != null) looseTables.forgetUser(userId);
+            // V371: the customer's own encryption keys. Their ON DELETE CASCADE never fires here, and
+            // with them gone nothing encrypted under them can be read again.
+            if (userKeyService != null) userKeyService.deleteKeysOf(userId);
 
             // Never hard-deleted -- an ON DELETE CASCADE from accounts would vaporize
             // statement_imports rows outside Hibernate's @SQLDelete interceptor entirely,

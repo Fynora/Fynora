@@ -322,6 +322,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 phoneVerificationProvider);
         built.setCounterpartyAnswerRepository(userCounterpartyAnswerRepository);
         built.setStuckCustomerService(stuckCustomerService);
+        built.setUserKeyService(userKeyService);
         ReflectionTestUtils.setField(built, "sweepEnabled", true);
         ReflectionTestUtils.setField(built, "retentionHours", 0);
         ReflectionTestUtils.setField(built, "batchSize", 200);
@@ -410,6 +411,24 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 Long.class, userId)).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM import_resend_requests WHERE user_id = ?",
                 Long.class, userId)).isZero();
+    }
+
+    @Autowired private com.finora.security.crypto.UserKeyService userKeyService;
+
+    /** FYN-05: the customer's encryption keys go with the account. The users row stays, so the
+     *  table's ON DELETE CASCADE cannot do this. The key is inserted with SQL because the service
+     *  creates keys in its own transaction, which cannot see this test's uncommitted user. */
+    @Test
+    @Transactional
+    void purgeDeletesTheCustomersEncryptionKeys() {
+        entityManager.flush();
+        jdbcTemplate.update("INSERT INTO user_data_keys (user_id, purpose, key_version, wrapped_key, encryption_key_id) "
+                + "VALUES (?, 'ROW', 1, ?, 'v1')", userId, new byte[60]);
+
+        sweepAndAssertOwnUserPurged();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM user_data_keys WHERE user_id = ?",
+                Long.class, userId)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE id = ?", Long.class, userId)).isEqualTo(1);
     }
 
     /** Who-is-this design, section 10: the customer's "who is this?" answers go with the account. */

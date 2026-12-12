@@ -5,6 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.crypto.SecretKey;
@@ -17,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /**
  * One random data key per customer and purpose (FYN-05 phase 2, design
@@ -49,7 +53,7 @@ import java.util.UUID;
  * <h2>Memory cache</h2>
  * Opened keys are kept in this process only, bounded by {@link #CACHE_SIZE}, never in Redis or any
  * shared cache. A key row never changes its key bytes, so a cached key cannot go stale; deleting a
- * customer's keys ({@link #forget}) is the one event that must clear it.
+ * customer's keys ({@link #deleteKeysOf}) is the one event that must clear it.
  */
 @Service
 public class UserKeyService {
@@ -64,6 +68,14 @@ public class UserKeyService {
     private final EncryptionService encryption;
     private final TransactionTemplate ownTransaction;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    /**
+     * How many first keys may be created at once. Each needs a second database connection while its
+     * caller holds one, so without a limit as many new customers as there are connections would take
+     * them all and then wait for each other until the pool gave up.
+     */
+    private final Semaphore creating = new Semaphore(2);
+    private static final long CREATE_TURN_MILLIS = 500;
 
     /** Keyed by {@link CacheKey}; access-ordered so the least recently used key leaves first. */
     private final Map<CacheKey, SecretKey> cache = Collections.synchronizedMap(
@@ -155,11 +167,31 @@ public class UserKeyService {
     }
 
     /**
-     * Drops every key of this customer from this server's memory. Call after their key rows are
-     * deleted; other servers keep theirs until they restart or the entries are pushed out, which is
-     * harmless only because the rows the keys decrypt are deleted with the customer.
+     * Deletes every key of this customer, for the account purge. Call it in the transaction that
+     * deletes their data. Needed because a deleted account keeps its {@code users} row (it is
+     * anonymized), so the table's {@code ON DELETE CASCADE} does not fire.
      */
-    public void forget(UUID userId) {
+    public void deleteKeysOf(UUID userId) {
+        jdbc.update("DELETE FROM user_data_keys WHERE user_id = ?", userId);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            // After the commit: forgetting earlier would let another request read the row back into
+            // memory while it still exists.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    forget(userId);
+                }
+            });
+        } else {
+            forget(userId);
+        }
+    }
+
+    /**
+     * Drops every key of this customer from this server's memory. Another server would keep its own
+     * until it restarts or the entries are pushed out.
+     */
+    void forget(UUID userId) {
         synchronized (cache) {
             cache.keySet().removeIf(k -> k.userId().equals(userId));
         }
@@ -174,16 +206,39 @@ public class UserKeyService {
     }
 
     private void createFirstKey(UUID userId, UserKeyPurpose purpose) {
+        boolean turn;
+        try {
+            turn = creating.tryAcquire(CREATE_TURN_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            turn = false;
+        }
+        if (!turn) {
+            throw new EncryptionException("Cannot create a data key now: too many are being created at once.", null);
+        }
+        try {
+            insertFirstKey(userId, purpose);
+        } finally {
+            creating.release();
+        }
+    }
+
+    private void insertFirstKey(UUID userId, UserKeyPurpose purpose) {
         byte[] raw = new byte[KEY_BYTES];
         secureRandom.nextBytes(raw);
         EncryptedBytes wrapped = encryption.encryptBytes(raw);
         Arrays.fill(raw, (byte) 0);
         try {
-            ownTransaction.executeWithoutResult(status -> jdbc.update(
-                "INSERT INTO user_data_keys (user_id, purpose, key_version, wrapped_key, encryption_key_id)"
-                        + " VALUES (?, ?, ?, ?, ?)"
-                        + " ON CONFLICT ON CONSTRAINT uq_user_data_keys_user_purpose_version DO NOTHING",
-                    userId, purpose.name(), FIRST_VERSION, wrapped.data(), wrapped.keyId()));
+            ownTransaction.executeWithoutResult(status -> {
+                // The insert takes a share lock on the customer's row. If the caller's own, suspended
+                // transaction holds that row exclusively, the two would wait for each other for ever,
+                // and the database cannot see it: one of them is idle, not waiting.
+                jdbc.execute("SET LOCAL lock_timeout = '2s'");
+                jdbc.update("INSERT INTO user_data_keys (user_id, purpose, key_version, wrapped_key,"
+                                + " encryption_key_id) VALUES (?, ?, ?, ?, ?)"
+                                + " ON CONFLICT ON CONSTRAINT uq_user_data_keys_user_purpose_version DO NOTHING",
+                        userId, purpose.name(), FIRST_VERSION, wrapped.data(), wrapped.keyId());
+            });
         } catch (DataIntegrityViolationException e) {
             // The only constraint the insert can break is the customer reference: the customer was
             // deleted, or their row is not committed yet because it is being created in the
