@@ -58,12 +58,12 @@ jobs:
     # A cold image build plus a Trivy DB download. A hang detector, not a target.
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Restore only: ci.yml's backend-image job saves this from main. Only the build stage is in
       # it, so the runtime stage, the packages this job scans, is still built fresh below.
       - name: Restore the image's build-stage cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/buildx-cache
           key: backend-image-build-stage-${{ runner.os }}-${{ hashFiles('backend/Dockerfile', 'backend/pom.xml') }}
