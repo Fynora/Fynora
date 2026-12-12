@@ -5,7 +5,7 @@ export function SectionCard({ title, aside, children, className = '', id }: {
   title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; id?: string;
 }) {
   return (
-    <section id={id} className={`glass-panel ${className}`}>
+    <section id={id} tabIndex={id ? -1 : undefined} className={`glass-panel ${className}`}>
       <div className="flex min-h-[2.25rem] flex-wrap items-center justify-between gap-x-3 border-b border-ink/10 pb-2">
         <h2 className="font-display text-base font-semibold tracking-[-0.01em] text-ink">{title}</h2>
         {aside}

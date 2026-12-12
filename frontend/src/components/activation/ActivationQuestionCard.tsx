@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { activationApi } from '../../api/endpoints';
 import { FinoraCard } from '../../design-system';
+import { useReportAvailable } from '../../hooks/useReportAvailable';
 import { WhatStoppedYou } from './WhatStoppedYou';
 import { activationAnsweredToday, markActivationAnsweredToday } from '../../lib/activationQuestions';
 
@@ -12,7 +13,10 @@ import { activationAnsweredToday, markActivationAnsweredToday } from '../../lib/
  * loading or could not be fetched. Closing the card counts as Skip, so it is not asked again for a
  * while -- a card nobody touches stays until it is answered or no longer applies.
  */
-export function ActivationQuestionCard() {
+export function ActivationQuestionCard({ onAvailable }: {
+  /** Told whether there is a question to ask, once that is known. */
+  onAvailable?: (available: boolean) => void;
+} = {}) {
   // Read inside the query function, not at render: if the call cannot even be made, that is a failed
   // query (no card), never a broken dashboard.
   const { data: moment, isFetchedAfterMount } = useQuery({
@@ -27,7 +31,10 @@ export function ActivationQuestionCard() {
   // someone why they never added a statement right after they added one.
   // Nor once today is answered elsewhere (checked at every render: the dashboard can stay mounted
   // while the import screen takes an answer): the question inside would not show, leaving an empty card.
-  if (!isFetchedAfterMount || !moment || closed || (activationAnsweredToday() && !answered)) return null;
+  const asking = !!moment && !closed && (!activationAnsweredToday() || answered);
+  useReportAvailable(isFetchedAfterMount ? asking : undefined, onAvailable);
+
+  if (!isFetchedAfterMount || !asking) return null;
 
   function close() {
     setClosed(true);
