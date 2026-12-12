@@ -185,8 +185,17 @@ public class ReportService {
                 whoYouPaid(txns, spend, byCategory, categoriesById),
                 unknownPayees == null ? 0 : unknownPayees.forMonth(userId, month).size(),
                 rows.withPeople(monthTxns, month, givenNames,
-                        keys -> transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys)));
+                        keys -> transactionRepository.findByUserIdAndCounterpartyKeyIn(userId, keys)),
+                moneyFlow == null ? null
+                        : moneyFlow.forMonth(moneyFlow.contextFor(userId), month, txns, refunds, flow, categoriesById));
     }
+
+    /** The month's money flow, shared with the Dashboard; setter-injected like ReportRows, so unit tests
+     *  that build this service by hand need no change. Unset leaves it out. */
+    private MoneyFlowService moneyFlow;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setMoneyFlow(MoneyFlowService moneyFlow) { this.moneyFlow = moneyFlow; }
 
     /** "Tell us who"'s payees, for the card's count; setter-injected like ReportRows, so unit tests
      *  that build this service by hand need no change. Unset counts none. */
@@ -348,8 +357,8 @@ public class ReportService {
 
     /**
      * Income and expense for each of the last {@code months} calendar months up to {@code anchor}
-     * (the newest month with data when null), oldest first. Every point is {@link #forRange} for
-     * that month, so a point equals the totals the report itself shows for the same month.
+     * (the newest month with data when null), oldest first. Every point is {@link #forRange}'s
+     * computation for that month, so a point equals the totals the report itself shows for the same month.
      *
      * <p>No months before the user's history began, and none after their last transaction: a new
      * account with two months of data gets two points, never fabricated zeros. A month inside the
@@ -376,14 +385,25 @@ public class ReportService {
 
         List<AccountCoverageService.DateRange> gaps = accountCoverageService.gapsForUser(userId);
         Map<UUID, LocalDate> statementEnds = accountCoverageService.latestCoverageEnds(userId);
+        // Everything but the month's own rows is the same for every point, so it is read once.
+        RangeReader reader = readerFor(userId);
+        MoneyFlowService.Context flowContext = moneyFlow == null ? null : moneyFlow.contextFor(userId);
         java.util.ArrayList<ReportTrendPoint> points = new java.util.ArrayList<>();
         for (YearMonth m = start; !m.isAfter(end); m = m.plusMonths(1)) {
-            RangeTotals totals = forRange(userId, m.atDay(1), m.atEndOfMonth());
+            List<Transaction> reportable = reportableIn(reader, m.atDay(1), m.atEndOfMonth());
+            RangeTotals totals = totalsOf(reportable, reader.refunds(), reader.flow());
+            com.finora.dto.MoneyFlowDto monthFlow = flowContext == null ? null
+                    : moneyFlow.forMonth(flowContext, m, reportable, reader.refunds(), reader.flow(), reader.categoriesById());
             boolean complete = !MonthComparisonGate.isPartialBoundaryMonth(m.toString(), earliest, latest)
                     && !MonthComparisonGate.overlapsGap(m, gaps)
                     && statementReach.behindFor(userId, m, newest, statementEnds).isEmpty();
             points.add(new ReportTrendPoint(m.toString(), totals.income(), totals.expense(),
-                    totals.transactionCount(), complete));
+                    totals.transactionCount(), complete,
+                    monthFlow == null ? null : monthFlow.result(),
+                    monthFlow == null ? null : monthFlow.reach().code(),
+                    monthFlow == null ? null : monthFlow.shown(),
+                    monthFlow == null ? null : monthFlow.uncounted(),
+                    monthFlow == null ? null : monthFlow.invested()));
         }
         return points;
     }
@@ -395,9 +415,13 @@ public class ReportService {
      *  @param complete false when the month is the ragged edge of the user's imported history,
      *                  shares a day with a missing-statement gap, or is a recent month an account's
      *                  latest statement does not yet reach -- its figures describe only part of the
-     *                  month. */
+     *                  month.
+     *  @param result    the same answer, reach, whole-rupee figures, uncounted and invested money as that
+     *                   month's {@link com.finora.dto.MoneyFlowDto}; null only where none is built */
     public record ReportTrendPoint(String month, BigDecimal income, BigDecimal expense,
-                                   int transactionCount, boolean complete) {}
+                                   int transactionCount, boolean complete,
+                                   MoneyFlowMath.MoneyFlowResult result, com.finora.dto.MonthReachDto.Code reach,
+                                   MoneyFlowMath.Shown shown, BigDecimal uncounted, BigDecimal invested) {}
 
     /**
      * Income/expense totals for an arbitrary date range -- the same refund-netted,
@@ -410,17 +434,33 @@ public class ReportService {
      */
     @Transactional(readOnly = true)
     public RangeTotals forRange(UUID userId, LocalDate from, LocalDate to) {
+        RangeReader reader = readerFor(userId);
+        return totalsOf(reportableIn(reader, from, to), reader.refunds(), reader.flow());
+    }
+
+    /** What {@link #forRange} needs besides the rows of its range, none of which depends on the range. */
+    private RangeReader readerFor(UUID userId) {
         List<com.finora.entity.Account> accounts = accountRepository.findByUserId(userId);
         List<UUID> liveAccountIds = accounts.stream().map(com.finora.entity.Account::getId).toList();
-        FlowTotals.Context flow = inflowChoices.contextFor(userId, accounts, categoryRepository.findByUserId(userId));
+        List<Category> categories = categoryRepository.findByUserId(userId);
+        FlowTotals.Context flow = inflowChoices.contextFor(userId, accounts, categories);
         com.finora.people.ReportRows.ForUser rows = reportRows.forUser(userId);
         RefundNetting refunds = liveAccountIds.isEmpty() ? rows.netting(List.of())
                 : rows.netting(transactionRepository.findByUserIdAndReconciliationStatusInAndAccountIdIn(
                         userId, List.of(Transaction.ReconciliationStatus.REFUND, Transaction.ReconciliationStatus.REVERSAL),
                         liveAccountIds));
-        List<Transaction> rangeTxns = liveAccountIds.isEmpty() ? List.of()
-                : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        return totalsOf(rows.reportable(rangeTxns), refunds, flow);
+        return new RangeReader(userId, liveAccountIds, flow, rows, refunds,
+                categories.stream().collect(Collectors.toMap(Category::getId, c -> c)));
+    }
+
+    private record RangeReader(UUID userId, List<UUID> liveAccountIds, FlowTotals.Context flow,
+                               com.finora.people.ReportRows.ForUser rows, RefundNetting refunds,
+                               Map<UUID, Category> categoriesById) {}
+
+    private List<Transaction> reportableIn(RangeReader reader, LocalDate from, LocalDate to) {
+        return reader.rows().reportable(reader.liveAccountIds().isEmpty() ? List.of()
+                : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(
+                        reader.userId(), from, to, reader.liveAccountIds()));
     }
 
     /**

@@ -351,6 +351,69 @@ export interface DashboardSummary {
   unresolvedInflow: number;
   unresolvedInflowCount: number;
   unresolvedTopReason: string | null;
+  /** The reporting month's money flow. Optional, like the two below: an older server omits it. */
+  moneyFlow?: MoneyFlow | null;
+  /** What is waiting on the customer, in the order to show it. */
+  actions?: NeedsYouAction[];
+  /** Which dashboard the phone app shows. Web does not read it. */
+  moneyFlowEnabled?: boolean;
+}
+
+// What a month comes to: the same answer on the dashboard, in Reports and in the trend. `shown` holds the
+// whole-rupee figures every screen prints, already made to add up, so a client never rounds for itself.
+export type MoneyFlowResult = NonNullable<components['schemas']['MoneyFlowDto']['result']>;
+export type MonthReachCode = NonNullable<components['schemas']['MonthReachDto']['code']>;
+export type NeedsYouKind = NonNullable<components['schemas']['NeedsYouActionDto']['kind']>;
+
+export interface MoneyFlowShown {
+  income: number;
+  expense: number;
+  uncounted: number;
+  invested: number;
+  kept: number;
+  leftOver: number;
+}
+export interface MoneyFlowCategory {
+  /** null for money with no category. */
+  id: string | null;
+  name: string;
+  amount: number;
+  shown: number;
+  /** Refunds already taken off `amount`. */
+  givenBack: number;
+  givenBackShown: number;
+}
+/** How far the month's statements reach. Dates are YYYY-MM-DD. */
+export interface MonthReach {
+  code: MonthReachCode;
+  from: string | null;
+  through: string | null;
+  trackedAccounts: number;
+  behind: { accountId: string; name: string; through: string }[];
+  unchecked: string[];
+}
+export interface MoneyFlow {
+  month: string;
+  result: MoneyFlowResult;
+  reach: MonthReach;
+  income: number;
+  expense: number;
+  kept: number;
+  uncounted: number;
+  uncountedCount: number;
+  uncountedReason: string | null;
+  invested: number;
+  shown: MoneyFlowShown;
+  categories: MoneyFlowCategory[];
+}
+/** One row of "Needs you": everything of its kind in one row, led by the named one. */
+export interface NeedsYouAction {
+  kind: NeedsYouKind;
+  count: number;
+  name: string | null;
+  date: string | null;
+  amount: number | null;
+  targetId: string | null;
 }
 
 export type DashboardRangeType = 'LAST_3_MONTHS' | 'LAST_6_MONTHS' | 'LAST_12_MONTHS' | 'LAST_24_MONTHS' | 'CUSTOM';

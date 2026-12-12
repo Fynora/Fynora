@@ -206,6 +206,16 @@ class AdminUserMerchantControllerIT extends AbstractIntegrationTest {
         // Transaction extends BaseEntity too, so the id lands on the returned instance -- the
         // request body below sends txn.getId() as applyToTransactionId.
         txn = transactionRepository.save(txn);
+        Transaction sameMerchant = new Transaction();
+        sameMerchant.setUserId(target.getId());
+        sameMerchant.setAccountId(account.getId());
+        sameMerchant.setTxnDate(LocalDate.now().minusDays(1));
+        sameMerchant.setDescription("UBER TRIP");
+        sameMerchant.setAmount(BigDecimal.ONE);
+        sameMerchant.setTxnType(Transaction.Type.EXPENSE);
+        sameMerchant.setMerchantId(merchant.getId());
+        sameMerchant.setNeedsCategoryReview(true);
+        sameMerchant = transactionRepository.save(sameMerchant);
 
         ResponseEntity<String> response = restTemplate.exchange(
                 "/api/v1/admin/users/" + target.getId() + "/merchants/" + merchant.getId() + "/confirm-category",
@@ -216,5 +226,9 @@ class AdminUserMerchantControllerIT extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(transactionRepository.findById(txn.getId()).orElseThrow().getCategoryId()).isEqualTo(category.getId());
+        // One answer, one payment: the dashboard's money flow counts on a category answer not moving other rows.
+        Transaction untouched = transactionRepository.findById(sameMerchant.getId()).orElseThrow();
+        assertThat(untouched.getCategoryId()).isNull();
+        assertThat(untouched.isNeedsCategoryReview()).isTrue();
     }
 }

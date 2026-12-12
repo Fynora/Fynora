@@ -200,6 +200,31 @@ public class AccountCoverageService {
         return spans;
     }
 
+    /** Every printed statement period of some accounts, and the holes between them.
+     *  An account with no printed period has no entry in {@code periods}. */
+    public record PrintedCoverage(java.util.Map<UUID, List<PrintedSpan>> periods, List<DateRange> gaps) {}
+
+    /**
+     * The printed periods of these accounts and the holes between two of one account's own statements, in
+     * one query however many accounts there are. The holes are the ones {@link #gapsForUser} finds: both
+     * ask {@link StatementCoverageAnalyzer}.
+     */
+    @Transactional(readOnly = true)
+    public PrintedCoverage printedCoverage(UUID userId, java.util.Collection<UUID> accountIds) {
+        if (accountIds.isEmpty()) return new PrintedCoverage(java.util.Map.of(), List.of());
+        java.util.Map<UUID, List<PrintedSpan>> periods = new java.util.LinkedHashMap<>();
+        statementImportRepository.findPrintedPeriods(userId, accountIds)
+                .forEach(row -> periods.computeIfAbsent(row.getAccountId(), id -> new ArrayList<>())
+                        .add(new PrintedSpan(row.getPeriodStart(), row.getPeriodEnd())));
+        List<DateRange> gaps = new ArrayList<>();
+        for (List<PrintedSpan> spans : periods.values()) {
+            StatementCoverageAnalyzer.analyze(spans.stream()
+                            .map(s -> new StatementPeriod(null, s.start(), s.end(), null, null)).toList())
+                    .gaps().forEach(g -> gaps.add(new DateRange(g.gapStart(), g.gapEnd())));
+        }
+        return new PrintedCoverage(periods, gaps);
+    }
+
     /** Every gap across every live account, for a caller (Multi-Year Comparison, issue #1455)
      *  that needs to know which calendar months are missing data at the USER level, not one
      *  account's own coverage page. A day only ever becomes a gap here because some live account

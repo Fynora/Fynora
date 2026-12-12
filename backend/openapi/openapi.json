@@ -30581,6 +30581,117 @@
                     }
                 }
             },
+            "MoneyFlowCategory": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "shown": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "givenBack": {
+                        "type": "number"
+                    },
+                    "givenBackShown": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "MoneyFlowDto": {
+                "type": "object",
+                "properties": {
+                    "month": {
+                        "type": "string"
+                    },
+                    "result": {
+                        "type": "string",
+                        "enum": [
+                            "NOTHING",
+                            "INVESTED_ONLY",
+                            "NO_INCOME",
+                            "KEPT",
+                            "EVEN",
+                            "OVERSPENT",
+                            "KEPT_AT_LEAST",
+                            "OVERSPENT_AT_LEAST",
+                            "UNSETTLED"
+                        ]
+                    },
+                    "reach": {
+                        "$ref": "#/components/schemas/MonthReachDto"
+                    },
+                    "income": {
+                        "type": "number"
+                    },
+                    "expense": {
+                        "type": "number"
+                    },
+                    "kept": {
+                        "type": "number"
+                    },
+                    "uncounted": {
+                        "type": "number"
+                    },
+                    "uncountedCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "uncountedReason": {
+                        "type": "string"
+                    },
+                    "invested": {
+                        "type": "number"
+                    },
+                    "shown": {
+                        "$ref": "#/components/schemas/MoneyFlowShown"
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MoneyFlowCategory"
+                        }
+                    }
+                }
+            },
+            "MoneyFlowShown": {
+                "type": "object",
+                "properties": {
+                    "income": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "expense": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "uncounted": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "invested": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "kept": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "leftOver": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
             "MonthComparison": {
                 "type": "object",
                 "properties": {
@@ -30609,6 +30720,60 @@
                     },
                     "netDelta": {
                         "type": "number"
+                    }
+                }
+            },
+            "MonthReachBehindAccount": {
+                "type": "object",
+                "properties": {
+                    "accountId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "through": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            },
+            "MonthReachDto": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "enum": [
+                            "REACHES_END",
+                            "UNKNOWN",
+                            "ONGOING",
+                            "STATEMENTS_MISSING"
+                        ]
+                    },
+                    "from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "through": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "trackedAccounts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "behind": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MonthReachBehindAccount"
+                        }
+                    },
+                    "unchecked": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -30739,6 +30904,9 @@
                     },
                     "withPeople": {
                         "$ref": "#/components/schemas/WithPeople"
+                    },
+                    "moneyFlow": {
+                        "$ref": "#/components/schemas/MoneyFlowDto"
                     }
                 }
             },
@@ -30825,6 +30993,38 @@
                     },
                     "complete": {
                         "type": "boolean"
+                    },
+                    "result": {
+                        "type": "string",
+                        "enum": [
+                            "NOTHING",
+                            "INVESTED_ONLY",
+                            "NO_INCOME",
+                            "KEPT",
+                            "EVEN",
+                            "OVERSPENT",
+                            "KEPT_AT_LEAST",
+                            "OVERSPENT_AT_LEAST",
+                            "UNSETTLED"
+                        ]
+                    },
+                    "reach": {
+                        "type": "string",
+                        "enum": [
+                            "REACHES_END",
+                            "UNKNOWN",
+                            "ONGOING",
+                            "STATEMENTS_MISSING"
+                        ]
+                    },
+                    "shown": {
+                        "$ref": "#/components/schemas/MoneyFlowShown"
+                    },
+                    "uncounted": {
+                        "type": "number"
+                    },
+                    "invested": {
+                        "type": "number"
                     }
                 }
             },
@@ -33759,6 +33959,18 @@
                     "figuresFrom": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "moneyFlow": {
+                        "$ref": "#/components/schemas/MoneyFlowDto"
+                    },
+                    "actions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NeedsYouActionDto"
+                        }
+                    },
+                    "moneyFlowEnabled": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -33790,6 +34002,40 @@
                     "score": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                }
+            },
+            "NeedsYouActionDto": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "CARD_BILL",
+                            "LOW_BALANCE",
+                            "BUDGET_REACHED",
+                            "PAYMENTS_TO_SORT",
+                            "DUPLICATES",
+                            "STATEMENT"
+                        ]
+                    },
+                    "count": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "targetId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },

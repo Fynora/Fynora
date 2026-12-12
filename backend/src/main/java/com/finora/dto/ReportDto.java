@@ -62,10 +62,24 @@ public record ReportDto(
         List<WhoAmount> whoYouPaid,
         /* How many payees "Tell us who" would list for this month (UnknownPayees). */
         int unknownPayees,
-        /* "With people" (people spec Part 14), or null in a month with nothing involving people. Added
-         * last and optional: an app that does not know it ignores it. */
-        WithPeople withPeople
+        /* "With people" (people spec Part 14), or null in a month with nothing involving people.
+         * Optional: an app that does not know it ignores it. */
+        WithPeople withPeople,
+        /* What the month comes to, the same answer the Dashboard gives for it. Added last and optional. */
+        MoneyFlowDto moneyFlow
 ) {
+    /** Older callers, built before the money flow. */
+    public ReportDto(String month, BigDecimal income, BigDecimal expense, List<CategoryAmount> categories,
+                     BigDecimal unresolvedInflow, List<IncomeLine> incomeByKind, int transactionCount,
+                     int unresolvedInflowCount, MonthComparison comparison, boolean complete, BigDecimal savingsRatePct,
+                     String savingsRateGateReason, List<BiggestSpend> biggestSpends, List<DailySpend> dailySpend,
+                     List<PaymentMethodAmount> paymentMethods, List<WhoAmount> whoYouPaid, int unknownPayees,
+                     WithPeople withPeople) {
+        this(month, income, expense, categories, unresolvedInflow, incomeByKind, transactionCount, unresolvedInflowCount,
+                comparison, complete, savingsRatePct, savingsRateGateReason, biggestSpends, dailySpend, paymentMethods,
+                whoYouPaid, unknownPayees, withPeople, null);
+    }
+
     /** Older callers, built before Part 14: no "With people" section. */
     public ReportDto(String month, BigDecimal income, BigDecimal expense, List<CategoryAmount> categories,
                      BigDecimal unresolvedInflow, List<IncomeLine> incomeByKind, int transactionCount,
@@ -74,7 +88,7 @@ public record ReportDto(
                      List<PaymentMethodAmount> paymentMethods, List<WhoAmount> whoYouPaid, int unknownPayees) {
         this(month, income, expense, categories, unresolvedInflow, incomeByKind, transactionCount, unresolvedInflowCount,
                 comparison, complete, savingsRatePct, savingsRateGateReason, biggestSpends, dailySpend, paymentMethods,
-                whoYouPaid, unknownPayees, null);
+                whoYouPaid, unknownPayees, null, null);
     }
 
     /**

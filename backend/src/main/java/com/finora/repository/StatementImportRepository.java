@@ -228,6 +228,32 @@ public interface StatementImportRepository extends JpaRepository<StatementImport
     List<LatestPeriodEnd> findLatestPeriodEndsByAccount(@Param("userId") UUID userId,
                                                          @Param("accountIds") java.util.Collection<UUID> accountIds);
 
+    /** One row per active statement that states a period: the account it belongs to and its dates. */
+    interface PrintedPeriod {
+        UUID getAccountId();
+        LocalDate getPeriodStart();
+        LocalDate getPeriodEnd();
+    }
+
+    /**
+     * Every printed period of these accounts' active (not superseded) statements, in one query. The same
+     * rows as {@link #findMetadataWithPeriodByUserIdAndAccountId}, dates only and for many accounts, so a
+     * caller judging a year of months asks once. Backs {@code MonthReachService}.
+     */
+    @Query("""
+           SELECT si.accountId AS accountId, si.statementPeriodStart AS periodStart,
+                  si.statementPeriodEnd AS periodEnd
+             FROM StatementImport si
+            WHERE si.userId = :userId
+              AND si.accountId IN :accountIds
+              AND si.supersededBy IS NULL
+              AND si.statementPeriodStart IS NOT NULL
+              AND si.statementPeriodEnd IS NOT NULL
+            ORDER BY si.statementPeriodStart
+           """)
+    List<PrintedPeriod> findPrintedPeriods(@Param("userId") UUID userId,
+                                           @Param("accountIds") java.util.Collection<UUID> accountIds);
+
     /** One row per account: where its active statements overlapping a month start and end. */
     interface PrintedSpan {
         UUID getAccountId();

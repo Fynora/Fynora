@@ -189,6 +189,15 @@ function emptySummary(over: Partial<DashboardSummary> = {}): DashboardSummary {
   } as DashboardSummary;
 }
 
+/** Every element, its spoken label and its words, in order. */
+function whatIsOnScreen(node: unknown): string[] {
+  if (node == null) return [];
+  if (typeof node === 'string') return [node];
+  if (Array.isArray(node)) return node.flatMap(whatIsOnScreen);
+  const { type, props, children } = node as { type: string; props: { accessibilityLabel?: string }; children: unknown };
+  return [`<${type} ${props.accessibilityLabel ?? ''}>`, ...whatIsOnScreen(children)];
+}
+
 function renderScreen() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -383,6 +392,34 @@ describe('M0-A: the spending donut must not understate the period total', () => 
 });
 
 describe('when the dashboard is legitimately empty', () => {
+  it('looks the same when the server also sends the money flow fields, which this screen does not read', async () => {
+    dashboard.summary.mockResolvedValue(emptySummary());
+    const before = renderScreen();
+    await screen.findByText('Total Balance');
+    const without = whatIsOnScreen(before.toJSON());
+    expect(without).toContain('Net Savings');
+    before.unmount();
+
+    dashboard.summary.mockResolvedValue(emptySummary({
+      moneyFlow: {
+        month: '2026-11', result: 'KEPT_AT_LEAST',
+        reach: {
+          code: 'STATEMENTS_MISSING', from: '2026-11-01', through: '2026-11-30', trackedAccounts: 1,
+          behind: [{ accountId: 'a1', name: 'Test Card', through: '2026-11-11' }], unchecked: ['Cash'],
+        },
+        income: 1000, expense: 400, kept: 600, uncounted: 50, uncountedCount: 1, uncountedReason: 'PERSON_INFLOW',
+        invested: 100, shown: { income: 1000, expense: 400, uncounted: 50, invested: 100, kept: 600, leftOver: 500 },
+        categories: [{ id: null, name: 'Uncategorized', amount: 400, shown: 400, givenBack: 0, givenBackShown: 0 }],
+      },
+      actions: [{ kind: 'CARD_BILL', count: 1, name: 'Test Card', date: '2026-12-18', amount: null, targetId: 'a1' }],
+      moneyFlowEnabled: true,
+    }));
+    const after = renderScreen();
+    await screen.findByText('Total Balance');
+
+    expect(whatIsOnScreen(after.toJSON())).toEqual(without);
+  });
+
   it('renders the real dashboard, not the failure state', async () => {
     // A brand-new account with nothing imported: the request SUCCEEDED and the answer is zero.
     dashboard.summary.mockResolvedValue(emptySummary());

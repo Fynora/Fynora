@@ -67,15 +67,17 @@ class AdminFeatureFlagControllerIT extends AbstractIntegrationTest {
      */
     @AfterEach
     void restoreFlag() {
-        featureFlagRepository.findByKey("RECURRING_DETECTION_ENABLED").ifPresent(f -> {
-            f.setEnabled(true);
-            featureFlagRepository.save(f);
-        });
-        Cache cache = cacheManager.getCache(CacheConfig.FEATURE_FLAGS_CACHE);
-        if (cache != null) cache.evict("RECURRING_DETECTION_ENABLED");
-        assertThat(featureFlagService.isEnabled("RECURRING_DETECTION_ENABLED"))
-                .as("the cached flag later ITs read must match the restored row")
-                .isTrue();
+        for (String key : List.of("RECURRING_DETECTION_ENABLED", "DASHBOARD_MONEY_FLOW")) {
+            featureFlagRepository.findByKey(key).ifPresent(f -> {
+                f.setEnabled(true);
+                featureFlagRepository.save(f);
+            });
+            Cache cache = cacheManager.getCache(CacheConfig.FEATURE_FLAGS_CACHE);
+            if (cache != null) cache.evict(key);
+            assertThat(featureFlagService.isEnabled(key))
+                    .as("the cached flag later ITs read must match the restored row")
+                    .isTrue();
+        }
     }
 
     private User createUser(String role) {
@@ -148,6 +150,36 @@ class AdminFeatureFlagControllerIT extends AbstractIntegrationTest {
         }
         assertThat(flag).as("RECURRING_DETECTION_ENABLED seeded by V32").isNotNull();
         assertThat(flag.get("enabled").asBoolean()).isTrue();
+    }
+
+    @Test
+    void theMoneyFlowSwitchStartsOn_andTurningItOffReachesTheNextDashboardAnswer() throws Exception {
+        HttpHeaders admin = bearerFor(createUser("ADMIN"));
+        HttpHeaders customer = bearerFor(createUser("USER"));
+        assertThat(moneyFlowEnabled(customer)).isTrue();
+
+        ResponseEntity<String> listed = restTemplate.exchange(
+                "/api/v1/admin/feature-flags", HttpMethod.GET, new HttpEntity<>(admin), String.class);
+        JsonNode flag = null;
+        for (JsonNode candidate : mapper.readTree(listed.getBody()).get("data")) {
+            if (candidate.get("key").asText().equals("DASHBOARD_MONEY_FLOW")) flag = candidate;
+        }
+        assertThat(flag).as("DASHBOARD_MONEY_FLOW seeded by its migration").isNotNull();
+        assertThat(flag.get("enabled").asBoolean()).isTrue();
+
+        ResponseEntity<String> turnedOff = restTemplate.exchange(
+                "/api/v1/admin/feature-flags/" + flag.get("id").asText(), HttpMethod.PUT,
+                new HttpEntity<>("{\"enabled\":false}", admin), String.class);
+        assertThat(turnedOff.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        assertThat(moneyFlowEnabled(customer)).isFalse();
+    }
+
+    private boolean moneyFlowEnabled(HttpHeaders customer) throws Exception {
+        ResponseEntity<String> summary = restTemplate.exchange(
+                "/api/v1/dashboard/summary", HttpMethod.GET, new HttpEntity<>(customer), String.class);
+        assertThat(summary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(summary.getBody()).get("data").get("moneyFlowEnabled").asBoolean();
     }
 
     @Test

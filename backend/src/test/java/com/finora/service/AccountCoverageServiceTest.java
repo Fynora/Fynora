@@ -216,4 +216,38 @@ class AccountCoverageServiceTest {
 
         assertThat(service.gapsForUser(userId)).isEmpty();
     }
+
+    @Test
+    void printedCoverage_readsEveryAccountsPeriodsInOneQuery_andFindsTheHolesBetweenThem() {
+        UUID accountA = UUID.randomUUID();
+        UUID accountB = UUID.randomUUID();
+        // A: January and March, so February is a hole. B starts later, which is not a hole.
+        when(statementImportRepository.findPrintedPeriods(userId, List.of(accountA, accountB))).thenReturn(List.of(
+                period(accountA, "2026-01-01", "2026-01-31"), period(accountB, "2026-02-01", "2026-03-31"),
+                period(accountA, "2026-03-01", "2026-03-31")));
+
+        AccountCoverageService.PrintedCoverage coverage = service.printedCoverage(userId, List.of(accountA, accountB));
+
+        assertThat(coverage.periods().get(accountA)).containsExactly(
+                new AccountCoverageService.PrintedSpan(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31)),
+                new AccountCoverageService.PrintedSpan(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31)));
+        assertThat(coverage.gaps()).containsExactly(
+                new AccountCoverageService.DateRange(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28)));
+    }
+
+    @Test
+    void printedCoverage_isEmpty_whenTheUserHasNoLiveAccounts() {
+        AccountCoverageService.PrintedCoverage coverage = service.printedCoverage(userId, List.of());
+
+        assertThat(coverage.periods()).isEmpty();
+        assertThat(coverage.gaps()).isEmpty();
+    }
+
+    private static StatementImportRepository.PrintedPeriod period(UUID accountId, String start, String end) {
+        return new StatementImportRepository.PrintedPeriod() {
+            @Override public UUID getAccountId() { return accountId; }
+            @Override public LocalDate getPeriodStart() { return LocalDate.parse(start); }
+            @Override public LocalDate getPeriodEnd() { return LocalDate.parse(end); }
+        };
+    }
 }

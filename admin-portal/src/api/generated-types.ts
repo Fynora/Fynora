@@ -12387,6 +12387,47 @@ export interface components {
             label?: string;
             amount?: number;
         };
+        MoneyFlowCategory: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            amount?: number;
+            /** Format: int64 */
+            shown?: number;
+            givenBack?: number;
+            /** Format: int64 */
+            givenBackShown?: number;
+        };
+        MoneyFlowDto: {
+            month?: string;
+            /** @enum {string} */
+            result?: "NOTHING" | "INVESTED_ONLY" | "NO_INCOME" | "KEPT" | "EVEN" | "OVERSPENT" | "KEPT_AT_LEAST" | "OVERSPENT_AT_LEAST" | "UNSETTLED";
+            reach?: components["schemas"]["MonthReachDto"];
+            income?: number;
+            expense?: number;
+            kept?: number;
+            uncounted?: number;
+            /** Format: int32 */
+            uncountedCount?: number;
+            uncountedReason?: string;
+            invested?: number;
+            shown?: components["schemas"]["MoneyFlowShown"];
+            categories?: components["schemas"]["MoneyFlowCategory"][];
+        };
+        MoneyFlowShown: {
+            /** Format: int64 */
+            income?: number;
+            /** Format: int64 */
+            expense?: number;
+            /** Format: int64 */
+            uncounted?: number;
+            /** Format: int64 */
+            invested?: number;
+            /** Format: int64 */
+            kept?: number;
+            /** Format: int64 */
+            leftOver?: number;
+        };
         MonthComparison: {
             previousMonth?: string;
             reliable?: boolean;
@@ -12398,6 +12439,25 @@ export interface components {
             /** Format: double */
             expenseDeltaPct?: number;
             netDelta?: number;
+        };
+        MonthReachBehindAccount: {
+            /** Format: uuid */
+            accountId?: string;
+            name?: string;
+            /** Format: date */
+            through?: string;
+        };
+        MonthReachDto: {
+            /** @enum {string} */
+            code?: "REACHES_END" | "UNKNOWN" | "ONGOING" | "STATEMENTS_MISSING";
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            through?: string;
+            /** Format: int32 */
+            trackedAccounts?: number;
+            behind?: components["schemas"]["MonthReachBehindAccount"][];
+            unchecked?: string[];
         };
         PaymentMethodAmount: {
             method?: string;
@@ -12439,6 +12499,7 @@ export interface components {
             /** Format: int32 */
             unknownPayees?: number;
             withPeople?: components["schemas"]["WithPeople"];
+            moneyFlow?: components["schemas"]["MoneyFlowDto"];
         };
         WhoAmount: {
             type?: string;
@@ -12469,6 +12530,13 @@ export interface components {
             /** Format: int32 */
             transactionCount?: number;
             complete?: boolean;
+            /** @enum {string} */
+            result?: "NOTHING" | "INVESTED_ONLY" | "NO_INCOME" | "KEPT" | "EVEN" | "OVERSPENT" | "KEPT_AT_LEAST" | "OVERSPENT_AT_LEAST" | "UNSETTLED";
+            /** @enum {string} */
+            reach?: "REACHES_END" | "UNKNOWN" | "ONGOING" | "STATEMENTS_MISSING";
+            shown?: components["schemas"]["MoneyFlowShown"];
+            uncounted?: number;
+            invested?: number;
         };
         ApiResponseListString: {
             success?: boolean;
@@ -13597,6 +13665,9 @@ export interface components {
             figuresThrough?: string;
             /** Format: date */
             figuresFrom?: string;
+            moneyFlow?: components["schemas"]["MoneyFlowDto"];
+            actions?: components["schemas"]["NeedsYouActionDto"][];
+            moneyFlowEnabled?: boolean;
         };
         DetectedDuplicate: {
             /** Format: uuid */
@@ -13610,6 +13681,18 @@ export interface components {
             yearMonth?: string;
             /** Format: int32 */
             score?: number;
+        };
+        NeedsYouActionDto: {
+            /** @enum {string} */
+            kind?: "CARD_BILL" | "LOW_BALANCE" | "BUDGET_REACHED" | "PAYMENTS_TO_SORT" | "DUPLICATES" | "STATEMENT";
+            /** Format: int32 */
+            count?: number;
+            name?: string;
+            /** Format: date */
+            date?: string;
+            amount?: number;
+            /** Format: uuid */
+            targetId?: string;
         };
         StatementBehindDto: {
             accountName?: string;

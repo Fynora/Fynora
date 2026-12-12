@@ -15,6 +15,7 @@ import type {
   CounterpartyAnswerResult, CounterpartyAnswerType, CounterpartyWho, WhoBatch,
   ImportSummary, MerchantGroup, QuickSortBatch, QuickSortKind, QuickSortSource, ReimportResult, StagedAccountSection, StagedRow, StatementSummary, SupersedeResult, Transaction,
   WorkspaceSettings, WorkspaceSummary, UnparseableRow, VerificationReport, TimelineEvent, GoalMomentum, Wrapped,
+  MoneyFlow, MoneyFlowResult, MoneyFlowShown, MonthReachCode,
 } from '../types';
 import type { QuickSortAnswerResult, QuickSortTagResult } from '../lib/quickSortPayoff';
 
@@ -1915,6 +1916,8 @@ export interface ReportData {
   /** "With people" (people spec Part 14): null in a month with nothing involving people; absent on an
    *  older server. */
   withPeople?: WithPeople | null;
+  /** What the month comes to, the same answer the dashboard gives. Absent on an older server. */
+  moneyFlow?: MoneyFlow | null;
 }
 /** Money with people in a month. `notSpending` lines are dated by the bill and add up to what was taken
  *  off the month's spending; `cameBack` lines are dated by when the money came in and add up to what
@@ -1981,6 +1984,12 @@ export interface ReportTrendPoint {
   transactionCount: number;
   /** False when only part of the month is in -- see ReportData.complete. */
   complete: boolean;
+  /** The month's money flow in short: see ReportData.moneyFlow. Optional: an older server omits them. */
+  result?: MoneyFlowResult | null;
+  reach?: MonthReachCode | null;
+  shown?: MoneyFlowShown | null;
+  uncounted?: number | null;
+  invested?: number | null;
 }
 export const reportsApi = {
   availableMonths: () => api.get<string[]>('/reports/months').then((r) => r.data),

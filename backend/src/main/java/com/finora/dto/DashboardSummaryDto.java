@@ -266,7 +266,26 @@ public record DashboardSummaryDto(
          * "20–30 Nov"). Never after a counted row. See StatementReachService.firstCoveredDay. Null
          * exactly when figuresThrough is.
          */
-        LocalDate figuresFrom
+        LocalDate figuresFrom,
+
+        /*
+         * What the reporting month comes to: money in, money out, what was kept, money not counted yet,
+         * money invested, and how far the statements reach. The same answer as ReportDto.moneyFlow for the
+         * same month. Null exactly when reportingMonth is.
+         */
+        MoneyFlowDto moneyFlow,
+
+        /*
+         * What is waiting on the customer, one row per kind in a fixed order, at most six. Empty when
+         * nothing is. Beside `notifications`, whose sentences the web bell and installed phone apps read.
+         */
+        List<NeedsYouActionDto> actions,
+
+        /*
+         * Which dashboard the phone app shows: the money flow one when true, the earlier one when false
+         * (feature flag DASHBOARD_MONEY_FLOW). Web does not read it.
+         */
+        boolean moneyFlowEnabled
 ) {
     @Schema(name = "DashboardSummaryCategoryMover")
     public record CategoryMover(String category, BigDecimal currentAmount, BigDecimal priorAmount, Double pctChange) {}
