@@ -1,9 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { exitSurveyApi, type ExitSurveyCard, type ExitSurveyReason } from '../api/endpoints';
 import { EXIT_SURVEY_MAX_COMMENT, EXIT_SURVEY_REASONS, exitSurveyIntro } from '../lib/exitSurvey';
 import { Button, FinoraCard } from '../design-system';
+
+// Under 'entitlements', so whatever refreshes the customer's plan (a purchase here, or a billing change noticed from
+// another device) also asks again whether to show this.
+const QUERY_KEY = ['entitlements', 'subscription-exit-survey'];
 
 /**
  * "Why didn't you continue your paid plan?" (spec: docs/superpowers/specs/2026-12-12-subscription-exit-survey-design.md).
@@ -14,20 +18,23 @@ import { Button, FinoraCard } from '../design-system';
  * "Not now", fail silently: asking why someone left must never become one more thing in their way.
  */
 export function SubscriptionExitCard() {
-  const { data, isFetchedAfterMount } = useQuery({
-    // Under 'entitlements', so whatever refreshes the customer's plan (a purchase here, or a billing change noticed
-    // from another device) also asks again whether to show this. Someone who has paid must not be told it ended.
-    queryKey: ['entitlements', 'subscription-exit-survey'], queryFn: () => exitSurveyApi.current(),
+  const queryClient = useQueryClient();
+  const { data, isFetchedAfterMount, isStale } = useQuery({
+    queryKey: QUERY_KEY, queryFn: () => exitSurveyApi.current(),
   });
-  // From the first reason picked, the card stays as it is: a refetch that says "nothing to show" (answered on another
-  // device, switched off) must not take away what the customer is typing.
+  // From the first word typed or "Send feedback", the card stays as it is: a refetch that says "nothing to show" must
+  // not take that away. Until then it goes, so someone who has paid again is not told their plan ended.
   const [held, setHeld] = useState<ExitSurveyCard | null>(null);
   // Which showing was closed here, so the next one can still appear on a page left open for a week.
   const [closed, setClosed] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  // Which survey was answered here. Its id, not a yes or no: a later ending is asked about afresh.
+  const [sentId, setSentId] = useState<string | null>(null);
 
-  // Only an answer fetched for this visit: a cached card may already be answered or put off.
-  const card = held ?? (isFetchedAfterMount ? data : null);
+  // Not an old cached card, which may already be answered or put off on another device. One fetched moments ago is
+  // fine: without it the card would vanish for anyone who leaves this screen and comes straight back.
+  const [freshOnMount] = useState(!isStale);
+  const card = held ?? (isFetchedAfterMount || freshOnMount ? data : null);
+  const sent = card?.id === sentId;
   const showing = card ? `${card.id}:${card.showing}` : null;
   const visible = showing !== null && showing !== closed;
 
@@ -40,11 +47,14 @@ export function SubscriptionExitCard() {
 
   if (!visible || !card) return null;
 
+  // So that coming back to this screen does not bring the question back from the cache.
+  const forget = () => queryClient.setQueryData(QUERY_KEY, null);
+
   function close() {
     setClosed(showing);
     setHeld(null);
+    forget();
     if (!sent) exitSurveyApi.dismiss(card!.id, card!.showing).catch(() => {});
-    setSent(false);
   }
 
   return (
@@ -60,14 +70,14 @@ export function SubscriptionExitCard() {
       {sent ? (
         <p role="status" className="pr-8 text-sm text-ink">Thank you. Your feedback helps us make Fynora better.</p>
       ) : (
-        <ExitSurveyForm card={card} onPicked={() => setHeld(card)} onNotNow={close} onSent={() => setSent(true)} />
+        <ExitSurveyForm card={card} onStarted={() => setHeld(card)} onNotNow={close} onSent={() => { setSentId(card.id); forget(); }} />
       )}
     </FinoraCard>
   );
 }
 
-function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
-  card: ExitSurveyCard; onPicked: () => void; onNotNow: () => void; onSent: () => void;
+function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
+  card: ExitSurveyCard; onStarted: () => void; onNotNow: () => void; onSent: () => void;
 }) {
   const id = useId();
   const [reason, setReason] = useState<ExitSurveyReason | null>(null);
@@ -80,6 +90,7 @@ function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
   async function send() {
     if (!reason || inFlight.current) return;
     inFlight.current = true;
+    onStarted();
     setSending(true);
     setError(null);
     try {
@@ -112,7 +123,7 @@ function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
                 name={`${id}-reason`}
                 value={r.key}
                 checked={reason === r.key}
-                onChange={() => { setReason(r.key); onPicked(); }}
+                onChange={() => setReason(r.key)}
                 className="sr-only"
               />
               {r.label}
@@ -130,7 +141,7 @@ function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
             id={`${id}-comment`}
             aria-describedby={`${id}-help ${id}-count`}
             value={comment}
-            onChange={(e) => setComment(e.target.value)}
+            onChange={(e) => { setComment(e.target.value); onStarted(); }}
             maxLength={EXIT_SURVEY_MAX_COMMENT}
             disabled={sending}
             rows={3}

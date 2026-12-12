@@ -58,14 +58,17 @@ public class SubscriptionExitSurveyStore {
         this.jdbc = jdbc;
     }
 
-    /** Candidates only: the date alone does not prove the plan was paid for, see SubscriptionExitSurveyFinder. */
+    /**
+     * Candidates only: the date alone does not prove the plan was paid for, see SubscriptionExitSurveyFinder. Only
+     * accounts that can sign in: one that is suspended or closed could never answer, and is found if it comes back.
+     */
     public List<EndedPlan> findEndedWithoutSurvey(LocalDate oldest, LocalDate today) {
         return jdbc.query("""
                 SELECT s.user_id, s.id, s.renewal_date
                 FROM subscriptions s JOIN users u ON u.id = s.user_id
                 WHERE s.renewal_date BETWEEN :oldest AND :today AND
                 """ + NO_PAID_PLAN_RUNNING + " AND " + REAL_CUSTOMER + """
-                  AND NOT EXISTS (SELECT 1 FROM subscription_exit_surveys x
+                  AND u.status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM subscription_exit_surveys x
                                   WHERE x.user_id = s.user_id AND x.paid_until = s.renewal_date)
                 ORDER BY s.renewal_date, s.id
                 """,

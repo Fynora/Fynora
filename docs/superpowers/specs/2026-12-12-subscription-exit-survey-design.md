@@ -37,7 +37,8 @@ information.", and the buttons "Send feedback" and "Not now". After sending, a s
 
 A customer is asked once for each **paid** plan that ended. All of these must be true:
 
-1. The account is an ordinary customer account: not deleted, and not marked internal.
+1. The account is an ordinary customer account that can sign in: not suspended, closed or deleted, and not marked
+   internal. A closed account that is opened again in time is asked then.
 2. No paid subscription is running. The subscription row is ACTIVE, and it is either on Free or has no payment provider.
    A plan that is paused, or whose payment is being retried (billing grace), has not ended.
 3. The paid-until date has passed, by 90 days at most.

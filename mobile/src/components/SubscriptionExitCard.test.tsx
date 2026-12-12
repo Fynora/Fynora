@@ -17,8 +17,10 @@ const CARD = { id: 's1', planCode: 'PLUS', showing: 1 };
 const QUESTION = "What was the main reason you didn't continue?";
 const COMMENT = "Anything else you'd like us to know? Optional";
 
-function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+// staleTime as in api/queryClient.ts.
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } } });
+
+function renderCard(client = newClient()) {
   render(<QueryClientProvider client={client}><SubscriptionExitCard /></QueryClientProvider>);
   return client;
 }
@@ -67,6 +69,7 @@ describe('SubscriptionExitCard', () => {
     expect(await screen.findByText('Thank you. Your feedback helps us make Fynora better.')).toBeOnTheScreen();
     expect(api.answer).toHaveBeenCalledWith('s1', 'MISSING_FEATURE', 'Family view');
     fireEvent.press(screen.getByLabelText('Close'));
+    await act(async () => {});
     expect(screen.queryByTestId('subscription-exit-card')).not.toBeOnTheScreen();
     expect(api.dismiss).not.toHaveBeenCalled();
   });
@@ -113,11 +116,37 @@ describe('SubscriptionExitCard', () => {
     expect(screen.getByLabelText(COMMENT)).toHaveDisplayValue('Half a thou');
   });
 
-  it('goes away once they have paid again, when the plan is refreshed', async () => {
+  it('goes away once they have paid again, even with a reason picked', async () => {
     const client = renderCard();
-    await screen.findByText(QUESTION);
+    fireEvent.press(await screen.findByRole('radio', { name: 'Other' }));
     api.current.mockResolvedValue(null);
     await act(() => client.invalidateQueries({ queryKey: ['entitlements'] }));
     await waitFor(() => expect(screen.queryByTestId('subscription-exit-card')).not.toBeOnTheScreen());
+  });
+
+  it.each(['Not now', 'Send feedback'])('does not come back from the cache after "%s"', async (name) => {
+    const client = renderCard();
+    fireEvent.press(await screen.findByRole('radio', { name: 'Other' }));
+    fireEvent.press(screen.getByRole('button', { name }));
+    if (name === 'Send feedback') await screen.findByText(/Thank you/);
+    screen.unmount();
+    renderCard(client);
+    await act(async () => {});
+    expect(screen.queryByTestId('subscription-exit-card')).not.toBeOnTheScreen();
+  });
+
+  it('asks about a later ending, even if the card was closed while the last answer was being sent', async () => {
+    let arrived = () => {};
+    api.answer.mockReturnValue(new Promise<void>((resolve) => { arrived = () => resolve(); }) as never);
+    const client = renderCard();
+    fireEvent.press(await screen.findByRole('radio', { name: 'Other' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    fireEvent.press(screen.getByLabelText('Close'));
+    await act(async () => arrived());
+    api.current.mockResolvedValue({ ...CARD, id: 's2' });
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
+    expect(screen.queryByText(/Thank you/)).not.toBeOnTheScreen();
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { exitSurveyApi, type ExitSurveyCard, type ExitSurveyReason } from '../api/endpoints';
 import { toUserMessage } from '../lib/apiError';
@@ -12,6 +12,10 @@ import { radius, spacing, typography, useTheme } from '../theme';
 import { Button } from './Button';
 import { Card } from './Card';
 
+// Under 'entitlements', so whatever refreshes the customer's plan (a purchase here, or a billing change noticed from
+// another device) also asks again whether to show this.
+const QUERY_KEY = ['entitlements', 'subscription-exit-survey'];
+
 /**
  * "Why didn't you continue your paid plan?" (spec: docs/superpowers/specs/2026-12-12-subscription-exit-survey-design.md).
  * Port of frontend/src/components/SubscriptionExitCard.tsx: a card in the page, never a pop-up. The server decides who
@@ -22,20 +26,23 @@ import { Card } from './Card';
  */
 export function SubscriptionExitCard() {
   const c = useTheme();
-  const { data, isFetchedAfterMount } = useQuery({
-    // Under 'entitlements', so whatever refreshes the customer's plan (a purchase here, or a billing change noticed
-    // from another device) also asks again whether to show this. Someone who has paid must not be told it ended.
-    queryKey: ['entitlements', 'subscription-exit-survey'], queryFn: () => exitSurveyApi.current(),
+  const queryClient = useQueryClient();
+  const { data, isFetchedAfterMount, isStale } = useQuery({
+    queryKey: QUERY_KEY, queryFn: () => exitSurveyApi.current(),
   });
-  // From the first reason picked, the card stays as it is: a refetch that says "nothing to show" (answered on another
-  // device, switched off) must not take away what the customer is typing.
+  // From the first word typed or "Send feedback", the card stays as it is: a refetch that says "nothing to show" must
+  // not take that away. Until then it goes, so someone who has paid again is not told their plan ended.
   const [held, setHeld] = useState<ExitSurveyCard | null>(null);
   // Which showing was closed here: this tab stays mounted, so the next showing must still be able to appear.
   const [closed, setClosed] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  // Which survey was answered here. Its id, not a yes or no: a later ending is asked about afresh.
+  const [sentId, setSentId] = useState<string | null>(null);
 
-  // Only an answer fetched since this mount: a cached card may already be answered or put off.
-  const card = held ?? (isFetchedAfterMount ? data : null);
+  // Not an old cached card, which may already be answered or put off on another device. One fetched moments ago is
+  // fine: without it the card would vanish for anyone who leaves this screen and comes straight back.
+  const [freshOnMount] = useState(!isStale);
+  const card = held ?? (isFetchedAfterMount || freshOnMount ? data : null);
+  const sent = card?.id === sentId;
   const showing = card ? `${card.id}:${card.showing}` : null;
   const visible = showing !== null && showing !== closed;
 
@@ -48,11 +55,14 @@ export function SubscriptionExitCard() {
 
   if (!visible || !card) return null;
 
+  // So that coming back to this screen does not bring the question back from the cache.
+  const forget = () => queryClient.setQueryData(QUERY_KEY, null);
+
   function close() {
     setClosed(showing);
     setHeld(null);
+    forget();
     if (!sent) exitSurveyApi.dismiss(card!.id, card!.showing).catch(() => {});
-    setSent(false);
   }
 
   return (
@@ -72,14 +82,14 @@ export function SubscriptionExitCard() {
         </Pressable>
       </View>
       {sent ? null : (
-        <ExitSurveyForm card={card} onPicked={() => setHeld(card)} onNotNow={close} onSent={() => setSent(true)} />
+        <ExitSurveyForm card={card} onStarted={() => setHeld(card)} onNotNow={close} onSent={() => { setSentId(card.id); forget(); }} />
       )}
     </Card>
   );
 }
 
-function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
-  card: ExitSurveyCard; onPicked: () => void; onNotNow: () => void; onSent: () => void;
+function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
+  card: ExitSurveyCard; onStarted: () => void; onNotNow: () => void; onSent: () => void;
 }) {
   const c = useTheme();
   const singleFlight = useSingleFlight();
@@ -92,6 +102,7 @@ function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
     if (!reason) return;
     setError(null);
     await singleFlight(async () => {
+      onStarted();
       setSending(true);
       const startedAt = requestStartedAt();
       try {
@@ -120,7 +131,7 @@ function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
             <Pressable
               key={r.key}
               disabled={sending}
-              onPress={() => { hapticSelectionIfChanged(reason, r.key); setReason(r.key); onPicked(); }}
+              onPress={() => { hapticSelectionIfChanged(reason, r.key); setReason(r.key); }}
               accessibilityRole="radio"
               accessibilityLabel={r.label}
               accessibilityState={{ checked: active, disabled: sending }}
@@ -137,7 +148,7 @@ function ExitSurveyForm({ card, onPicked, onNotNow, onSent }: {
           <Text style={[typography.labelM, { color: c.ink }]}>Anything else you&apos;d like us to know? (Optional)</Text>
           <TextInput
             value={comment}
-            onChangeText={setComment}
+            onChangeText={(text) => { setComment(text); onStarted(); }}
             maxLength={EXIT_SURVEY_MAX_COMMENT}
             editable={!sending}
             multiline

@@ -330,6 +330,19 @@ class SubscriptionExitSurveyIT extends AbstractIntegrationTest {
         assertThat(row(id).comment()).isNull();
     }
 
+    /** Postgres cannot store U+0000 or half an emoji, and an answer must not be lost over an invisible character. */
+    @Test
+    void charactersTheDatabaseCannotStore_doNotLoseTheAnswer() {
+        User user = endedCustomer(5);
+        UUID id = card(user).id();
+
+        ResponseEntity<String> response = call(user, HttpMethod.POST, BASE + "/" + id + "/answer",
+                "{\"reason\":\"OTHER\",\"comment\":\"a\\u0000b\\nc \\ud83d\\ude00 \\ud83d\"}");
+
+        assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(row(id).comment()).isEqualTo("ab\nc \uD83D\uDE00");
+    }
+
     /** The customer has already typed it. */
     @Test
     void anAnswerIsKeptAfterTheSwitchGoesOffAndAfterItRanOut() {

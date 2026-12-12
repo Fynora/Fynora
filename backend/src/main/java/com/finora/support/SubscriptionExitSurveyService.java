@@ -107,13 +107,22 @@ public class SubscriptionExitSurveyService {
     @Transactional
     public void answer(UUID userId, UUID id, Reason reason, String comment) {
         Instant now = clock.instant();
-        String words = comment == null || comment.isBlank() ? null : comment.strip();
+        String words = storable(comment);
         ClientPlatform platform = clientIdentity.platform();
         if (!surveys.answer(id, userId, reason, words, platform, clientIdentity.appVersion(), now)) {
             requireOwn(userId, id);
             return;
         }
         AfterCommit.run("subscription exit feedback admin alert", () -> adminAlerts.alertExitFeedbackReceived(platform, now));
+    }
+
+    /** Trimmed, null when nothing is left. Postgres refuses U+0000 and half of an emoji, and the customer would lose an
+     *  answer over a character they cannot see, so those are dropped. */
+    private static String storable(String comment) {
+        if (comment == null) return null;
+        String kept = comment.codePoints().filter(c -> c != 0 && Character.getType(c) != Character.SURROGATE)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString().strip();
+        return kept.isEmpty() ? null : kept;
     }
 
     /** Another customer's survey and one that does not exist look the same from outside. */

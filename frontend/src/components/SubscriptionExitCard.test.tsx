@@ -121,11 +121,59 @@ describe('SubscriptionExitCard', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Half a thou');
   });
 
-  it('goes away by itself when the customer has paid again', async () => {
+  it('goes away by itself when the customer has paid again, even with a reason picked', async () => {
     const { client, container } = renderCard();
-    await screen.findByRole('group', { name: QUESTION });
+    await userEvent.click(await screen.findByLabelText('Other'));
     api.current.mockResolvedValue(null);
     await client.invalidateQueries({ queryKey: ['entitlements'] });
     await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  // staleTime as in AccountQueryProvider: coming back this soon does not ask the server again.
+  describe('leaving the dashboard and coming straight back', () => {
+    const client = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+    it('still shows a question not yet dealt with', async () => {
+      const first = renderCard(client());
+      await screen.findByRole('group', { name: QUESTION });
+      first.unmount();
+      renderCard(first.client);
+      expect(screen.getByRole('group', { name: QUESTION })).toBeInTheDocument();
+      expect(api.current).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['Not now', 'Send feedback'])('does not bring it back after "%s"', async (name) => {
+      const first = renderCard(client());
+      await userEvent.click(await screen.findByLabelText('Other'));
+      await userEvent.click(screen.getByRole('button', { name }));
+      if (name === 'Send feedback') await screen.findByRole('status');
+      first.unmount();
+      const { container } = renderCard(first.client);
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('does not show an old cached card before the server has been asked again', async () => {
+      const c = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      c.setQueryData(['entitlements', 'subscription-exit-survey'], CARD, { updatedAt: 1 });
+      api.current.mockReturnValue(new Promise(() => {}));
+      const { container } = renderCard(c);
+      await waitFor(() => expect(api.current).toHaveBeenCalled());
+      expect(container).toBeEmptyDOMElement();
+    });
+  });
+
+  it('asks about a later ending, even if the card was closed while the last answer was being sent', async () => {
+    let arrived = () => {};
+    api.answer.mockReturnValue(new Promise<void>((resolve) => { arrived = () => resolve(); }) as never);
+    const { client } = renderCard();
+    await userEvent.click(await screen.findByLabelText('Other'));
+    await userEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    arrived();
+    api.current.mockResolvedValue({ ...CARD, id: 's2' });
+    await client.refetchQueries();
+
+    expect(await screen.findByRole('group', { name: QUESTION })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

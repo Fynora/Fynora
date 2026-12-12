@@ -249,6 +249,18 @@ class SubscriptionExitSurveyFinderIT extends AbstractIntegrationTest {
         assertThat(found(user)).isEmpty();
     }
 
+    /** They cannot sign in to be asked, so they would only pull the response rate down. Found if they come back. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SUSPENDED", "DEACTIVATED", "PENDING_DELETION"})
+    void someoneWhoCannotSignIn_isFoundOnlyOnceTheyAreBack(String status) {
+        User user = paidOnRazorpay(5);
+        jdbc.update("UPDATE users SET status = ? WHERE id = ?", status, user.getId());
+        assertThat(found(user)).isEmpty();
+
+        jdbc.update("UPDATE users SET status = 'ACTIVE' WHERE id = ?", user.getId());
+        assertThat(found(user)).hasSize(1);
+    }
+
     @Test
     void aSecondPassAddsNothing_andALaterPaidEndingGetsItsOwnRow() {
         User user = paidOnRazorpay(60);
