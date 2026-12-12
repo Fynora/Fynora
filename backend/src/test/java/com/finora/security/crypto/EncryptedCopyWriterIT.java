@@ -49,6 +49,7 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
     @Autowired private UserKeyService userKeys;
     @Autowired private EncryptedCopyWriter writer;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private javax.sql.DataSource dataSource;
     @Autowired private TransactionTemplate tx;
     @Autowired private UserRepository userRepository;
     @Autowired private AccountRepository accountRepository;
@@ -269,6 +270,56 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 rowEncryptor.decrypt(user, "import_sessions.staged_rows_json:" + id, copy))
                 .isInstanceOf(EncryptionException.class);
+    }
+
+    /** save() of an object that is not the loaded one copies every field over, its empty copies too. */
+    @Test
+    void savingAnObjectThatNeverHadTheCopies_doesNotEraseThem() {
+        switchOn("held_statements");
+        UUID user = newUser();
+        ImportJob job = jobRepository.save(new ImportJob(user, "s.pdf", "hash-" + UUID.randomUUID(), "objects/copy-it",
+                "PDF", null));
+        // The id is set by the constructor, so save() returns another object and this one stays without copies.
+        HeldStatement original = new HeldStatement("HS-COPY-" + UUID.randomUUID().toString().substring(0, 8),
+                job.getId(), user, "objects/copy-it", "Closing balance does not match");
+        heldRepository.save(original);
+        Object copy = row("held_statements", original.getId()).get("trigger_summary_enc");
+        assertThat(copy).isNotNull();
+
+        original.addNotes("Synthetic engineer note");
+        heldRepository.save(original);
+
+        Map<String, Object> row = row("held_statements", original.getId());
+        assertThat(row.get("engineer_notes_enc")).isNotNull();
+        assertThat(row.get("trigger_summary_enc")).isEqualTo(copy);
+    }
+
+    /** As many customers as there are connections import for the first time at once, each already
+     *  holding one. If each then waited for a second, for the key, none could get it. */
+    @Test
+    @Timeout(60)
+    void manyFirstImportsAtOnce_doNotBlockEachOtherOutOfTheConnectionPool() throws Exception {
+        switchOn("import_sessions");
+        int customers = dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class).getMaximumPoolSize();
+        List<UUID> users = new ArrayList<>();
+        for (int i = 0; i < customers; i++) users.add(newUser());
+        java.util.concurrent.CyclicBarrier allConnected = new java.util.concurrent.CyclicBarrier(customers);
+        long started;
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(customers)) {
+            started = System.nanoTime();
+            List<java.util.concurrent.Future<UUID>> saves = users.stream().map(user -> pool.submit(() ->
+                    tx.execute(status -> {
+                        jdbc.queryForObject("SELECT 1", Integer.class); // takes this transaction's connection
+                        try {
+                            allConnected.await();
+                        } catch (Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                        return sessionRepository.saveAndFlush(session(user)).getId();
+                    }))).toList();
+            for (var save : saves) assertThat(row("import_sessions", save.get()).get("staged_rows_json")).isEqualTo(ROWS);
+        }
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - started)).isLessThan(java.time.Duration.ofSeconds(6));
     }
 
     @Test

@@ -118,11 +118,18 @@ public class EncryptedCopyWriter implements PreInsertEventListener, PreUpdateEve
         if (plan == null) return false;
         Object[] old = event.getOldState();
         Object[] state = event.getState();
-        // No old state (a detached row reattached): whether a value changed is unknown, so it is
-        // treated as changed. A needless rewrite is harmless, a stale copy is not.
-        List<Copy> changed = plan.copies().stream()
-                .filter(copy -> old == null || !Objects.equals(old[copy.clear()], state[copy.clear()]))
-                .toList();
+        List<Copy> changed = new ArrayList<>();
+        for (Copy copy : plan.copies()) {
+            // No old state (a detached row reattached): whether a value changed is unknown, so it is
+            // treated as changed. A needless rewrite is harmless, a stale copy is not.
+            if (old == null || !Objects.equals(old[copy.clear()], state[copy.clear()])) {
+                changed.add(copy);
+            } else if (!Objects.equals(old[copy.encrypted()], state[copy.encrypted()])) {
+                // save() of an object other than the loaded one copied its every field over, and that
+                // object never had this copy. The value is the same, so the stored copy is still right.
+                put(event.getPersister(), event.getEntity(), state, copy, (String) old[copy.encrypted()]);
+            }
+        }
         write(plan, changed, switchedOn().contains(plan.table()),
                 event.getPersister(), event.getEntity(), event.getId(), state);
         return false;

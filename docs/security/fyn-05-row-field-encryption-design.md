@@ -255,6 +255,8 @@ database plus a leaked *old* variable snapshot is no longer enough once the clea
 | PR | Ships |
 |---|---|
 | 2a | `user_data_keys` table (migration), `UserKeyService` (create on first use, cache, wrap under master), AAD-aware row encryptor. No callers yet |
+| 2b | Statement passwords, Gmail tokens, device tokens, staged statement bytes and stored statement files move to user keys, through the existing rekey sweep (`RekeyTargets`). Admin TOTP secrets stay under the master (they are not user data) |
+| 2c | Account deletion deletes the user's key rows; purge-sweep test proves their values no longer decrypt |
 
 **2a as built (owner's yes 2026-12-12, migration V371).** One purpose so far, `ROW`. Each customer key
 is wrapped by the existing master (`EncryptionService`, today the Cloud KMS-held `v2`), not by a
@@ -271,8 +273,6 @@ the same transaction that creates the customer. Stored form: `r1:<key version>:<
 their keys by `ON DELETE CASCADE`. It does not: account deletion anonymizes the `users` row and never
 deletes it, so that cascade never fires. The purge now deletes the keys itself
 (`UserKeyService#deleteKeysOf`, shipped with 3a's first group, before any key could exist).
-| 2b | Statement passwords, Gmail tokens, device tokens, staged statement bytes and stored statement files move to user keys, through the existing rekey sweep (`RekeyTargets`). Admin TOTP secrets stay under the master (they are not user data) |
-| 2c | Account deletion deletes the user's key rows; purge-sweep test proves their values no longer decrypt |
 
 ### Phase 3: encrypt the transaction text columns (the risky phase; needs an explicit yes)
 
@@ -294,6 +294,12 @@ engineer notes, root cause, suggested diagnosis). A field marked `@EncryptedCopy
 - A copy is right or it is null. A changed value rewrites its copy, or clears it when the table is
   switched off. If encryption fails the copy is null, an error is logged and the customer's save goes on.
 - Rows saved before the switch get no copy until the backfill (3b).
+- A build older than V372 changes a clear value without knowing its copy. After a rollback to one (or
+  while one is still serving during a deploy) copies can be out of date. So switch a table on only once
+  the new build is the only one running, and 3b must compare every existing copy with its clear value,
+  not only fill the missing ones.
+- At most two first keys are created at once, because each needs a second database connection. A save
+  that cannot get a turn in half a second goes on without its copy.
 - Not included: `unparseable_summary_json` on both tables. §2.4 listed it, but it holds only counts,
   reasons and column shapes, never a cell value (`UnparseableRowSummary`, V282), so there is nothing to
   encrypt. Still to come in this group: `held_statement_events.notes`,

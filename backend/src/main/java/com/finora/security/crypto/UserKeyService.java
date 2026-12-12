@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /**
  * One random data key per customer and purpose (FYN-05 phase 2, design
@@ -66,6 +68,14 @@ public class UserKeyService {
     private final EncryptionService encryption;
     private final TransactionTemplate ownTransaction;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    /**
+     * How many first keys may be created at once. Each needs a second database connection while its
+     * caller holds one, so without a limit as many new customers as there are connections would take
+     * them all and then wait for each other until the pool gave up.
+     */
+    private final Semaphore creating = new Semaphore(2);
+    private static final long CREATE_TURN_MILLIS = 500;
 
     /** Keyed by {@link CacheKey}; access-ordered so the least recently used key leaves first. */
     private final Map<CacheKey, SecretKey> cache = Collections.synchronizedMap(
@@ -196,6 +206,24 @@ public class UserKeyService {
     }
 
     private void createFirstKey(UUID userId, UserKeyPurpose purpose) {
+        boolean turn;
+        try {
+            turn = creating.tryAcquire(CREATE_TURN_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            turn = false;
+        }
+        if (!turn) {
+            throw new EncryptionException("Cannot create a data key now: too many are being created at once.", null);
+        }
+        try {
+            insertFirstKey(userId, purpose);
+        } finally {
+            creating.release();
+        }
+    }
+
+    private void insertFirstKey(UUID userId, UserKeyPurpose purpose) {
         byte[] raw = new byte[KEY_BYTES];
         secureRandom.nextBytes(raw);
         EncryptedBytes wrapped = encryption.encryptBytes(raw);
