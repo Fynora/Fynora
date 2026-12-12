@@ -457,4 +457,82 @@ describe('AuthContext', () => {
       window.removeEventListener(AUTH_CHANGED_EVENT, listener);
     }
   });
+
+  describe('when the account changes', () => {
+    const OTHER = { ...AUTH_RESPONSE, token: 'access-token-2', email: 'other@example.com', fullName: 'Other Person' };
+    const PROFILE = { email: 'jane@example.com', fullName: 'Jane Doe', phoneVerified: true, onboardingCompleted: true };
+
+    it.each(['refresh', 'profile'])('a sign-in wins over an earlier session still being restored (%s on its way)', async (late) => {
+      const user = userEvent.setup();
+      let answer: () => void = () => {};
+      const refreshed = { token: 'restored-token', refreshToken: 'unused' };
+      if (late === 'refresh') {
+        vi.mocked(authApi.refresh).mockReturnValue(new Promise((r) => { answer = () => r(refreshed as any); }));
+        vi.mocked(userApi.get).mockResolvedValue(PROFILE as any);
+      } else {
+        vi.mocked(authApi.refresh).mockResolvedValue(refreshed as any);
+        vi.mocked(userApi.get).mockReturnValue(new Promise((r) => { answer = () => r(PROFILE as any); }));
+      }
+      vi.mocked(authApi.login).mockResolvedValue({ data: OTHER } as any);
+      renderHarness();
+      await waitFor(() => expect(late === 'refresh' ? authApi.refresh : userApi.get).toHaveBeenCalled());
+
+      await user.click(screen.getByRole('button', { name: 'Log in' }));
+      await waitFor(() => expect(screen.getByTestId('email')).toHaveTextContent('other@example.com'));
+      answer();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+
+      expect(screen.getByTestId('email')).toHaveTextContent('other@example.com');
+      expect(screen.getByTestId('token')).toHaveTextContent('access-token-2');
+      expect(getAccessToken()).toBe('access-token-2');
+      expect(localStorage.getItem('finora_email')).toBe('other@example.com');
+    });
+
+    /** What a browser sends every other tab when one tab writes to shared storage. */
+    function otherTabWrote(key: string, newValue: string | null) {
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    }
+
+    async function signedInWithReloadSpy() {
+      const user = userEvent.setup();
+      vi.mocked(authApi.login).mockResolvedValue({ data: AUTH_RESPONSE } as any);
+      const reload = vi.spyOn(window.location, 'reload');
+      renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Log in' }));
+      await waitFor(() => expect(screen.getByTestId('email')).toHaveTextContent('jane@example.com'));
+      return reload;
+    }
+
+    it('reloads this tab when someone else signs in from another tab', async () => {
+      const reload = await signedInWithReloadSpy();
+
+      otherTabWrote('finora_email', 'other@example.com');
+
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(getAccessToken()).toBeNull();
+    });
+
+    it.each([
+      ['the same person signing in again', 'finora_email', 'jane@example.com'],
+      ['a tab ending its session', 'finora_email', null],
+      ['another stored value', 'finora_name', 'Other Person'],
+    ])('does not reload for %s', async (_what, key, value) => {
+      const reload = await signedInWithReloadSpy();
+
+      otherTabWrote(key, value);
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(getAccessToken()).toBe('access-token-1');
+    });
+
+    it('does not reload a tab nobody is signed in on', async () => {
+      const reload = vi.spyOn(window.location, 'reload');
+      renderHarness();
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+
+      otherTabWrote('finora_email', 'other@example.com');
+
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
 });

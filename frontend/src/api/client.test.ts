@@ -519,3 +519,100 @@ describe('client identity headers', () => {
     }
   });
 });
+
+/**
+ * A request or a token refresh can still be on its way when the person using the tab changes. What
+ * it was sent for belongs to the session that sent it: it must not bring that session back, be
+ * repeated as the next person, or end the next person's session.
+ */
+describe('work left over from an earlier session', () => {
+  beforeEach(() => {
+    refreshMock.mockReset();
+    localStorage.clear();
+    setAccessToken(null);
+  });
+
+  function unauthorized(config: Record<string, unknown>) {
+    return rejectedHandler()({
+      response: { status: 401, data: { message: 'Unauthorized', errorCode: null } },
+      config,
+    });
+  }
+
+  /** Starts a refresh for A that the server has not answered yet. */
+  async function refreshOnItsWayForA() {
+    let answer: (value: unknown) => void = () => {};
+    let refuse: (reason: unknown) => void = () => {};
+    refreshMock.mockReturnValue(new Promise((resolve, reject) => { answer = resolve; refuse = reject; }));
+    setAccessToken('token-of-a');
+    const config = requestFulfilledHandler()({ url: '/dashboard/summary', headers: {} });
+    const outcome = unauthorized(config).then(() => 'answered', (e: any) => e.response?.status ?? String(e));
+    await vi.waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    return { answer, refuse, outcome };
+  }
+
+  it('does not bring a session back when its refresh is answered after sign-out', async () => {
+    const { answer, outcome } = await refreshOnItsWayForA();
+
+    setAccessToken(null);
+    answer({ token: 'newer-token-of-a', refreshToken: 'unused' });
+
+    expect(await outcome).toBe(401);
+    expect(getAccessToken()).toBeNull();
+    expect(window.location.href).not.toBe('/auth');
+  });
+
+  it.each(['answered', 'refused'])("leaves the next person's session alone when an older refresh is %s", async (how) => {
+    const { answer, refuse, outcome } = await refreshOnItsWayForA();
+
+    setAccessToken(null);
+    setAccessToken('token-of-b');
+    if (how === 'answered') answer({ token: 'newer-token-of-a', refreshToken: 'unused' });
+    else refuse({ response: { status: 401, data: { message: 'Refresh token expired', errorCode: 'AUTH_002' } } });
+
+    expect(await outcome).toBe(401);
+    expect(getAccessToken()).toBe('token-of-b');
+    expect(window.location.href).not.toBe('/auth');
+    expect(localStorage.getItem('finora_session_ended_reason')).toBeNull();
+  });
+
+  it("refreshes for the next person on its own, not by waiting for an older refresh", async () => {
+    const { answer, outcome } = await refreshOnItsWayForA();
+    setAccessToken(null);
+    setAccessToken('token-of-b');
+    refreshMock.mockResolvedValue({ token: 'newer-token-of-b', refreshToken: 'unused' });
+
+    const config = requestFulfilledHandler()({ url: '/dashboard/summary', headers: {} });
+    const repeated = unauthorized(config).catch(() => { /* the repeat has no server to reach here */ });
+    await vi.waitFor(() => expect(getAccessToken()).toBe('newer-token-of-b'));
+    answer({ token: 'newer-token-of-a', refreshToken: 'unused' });
+    await Promise.all([outcome, repeated]);
+
+    expect(config.headers.Authorization).toBe('Bearer newer-token-of-b');
+    expect(getAccessToken()).toBe('newer-token-of-b');
+    expect(window.location.href).not.toBe('/auth');
+  });
+
+  it("does not repeat an earlier session's request as the next person", async () => {
+    setAccessToken('token-of-a');
+    const config = requestFulfilledHandler()({ url: '/transactions', headers: {} });
+    setAccessToken(null);
+    setAccessToken('token-of-b');
+
+    await expect(unauthorized(config)).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(config.headers.Authorization).toBe('Bearer token-of-a');
+  });
+
+  it('still refreshes and repeats a request within one session, after more than one refresh', async () => {
+    setAccessToken('first-token');
+    for (const next of ['second-token', 'third-token']) {
+      refreshMock.mockResolvedValueOnce({ token: next, refreshToken: 'unused' });
+      const config = requestFulfilledHandler()({ url: '/dashboard/summary', headers: {} });
+      await unauthorized(config).catch(() => { /* the repeat has no server to reach here */ });
+      expect(config.headers.Authorization).toBe(`Bearer ${next}`);
+      expect(getAccessToken()).toBe(next);
+    }
+  });
+});

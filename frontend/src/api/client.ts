@@ -68,11 +68,22 @@ export const api = axios.create({ baseURL: BASE_URL, withCredentials: true });
 // mount effect re-derives one from the HttpOnly refresh cookie (silent /auth/refresh call) before
 // rendering anything that needs it. See AuthContext.tsx's own comment on that bootstrap.
 let accessToken: string | null = null;
+// Counts sign-ins and sign-outs in this tab. A request or a token refresh can still be on its way
+// when the person using the tab changes; comparing this number before and after tells such leftovers
+// apart from the current session's own work. Refreshing a session's token is not a new session.
+let sessionNumber = 0;
 export function getAccessToken(): string | null {
   return accessToken;
 }
+export function getSessionNumber(): number {
+  return sessionNumber;
+}
+/** For a session starting or ending. A refresh replaces the token itself, in refreshAccessToken. */
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  sessionNumber += 1;
+  // A refresh still out was started by the session just left; the next one must start its own.
+  refreshInFlight = null;
 }
 
 // A separate, interceptor-free instance specifically for the /auth/refresh call itself —
@@ -155,7 +166,9 @@ export const APP_VERSION =
 // carries exactly the same Authorization and client-identity headers a normal one does --
 // X-Client-Platform in particular, which is what the backend resolves a nav event's `platform`
 // tag from. A second hand-written copy of this would drift and silently mis-tag one of them.
-function attachClientHeaders<T extends { url?: string; headers: Record<string, unknown> }>(config: T): T {
+function attachClientHeaders<T extends { url?: string; headers: Record<string, unknown>; _session?: number }>(config: T): T {
+  // Which session sent this, for the response interceptor below.
+  config._session = sessionNumber;
   const isAuthEndpoint = AUTH_ENDPOINTS_NO_TOKEN.some((path) => pathMatchesAuthEndpoint(config.url, path));
   if (!isAuthEndpoint) {
     const token = getAccessToken();
@@ -311,14 +324,19 @@ let refreshInFlight: Promise<string> | null = null;
 // case, in exchange for not needing shared storage at all.
 export async function refreshAccessToken(): Promise<string> {
   if (!refreshInFlight) {
-    refreshInFlight = withCrossTabLock(async () => {
+    const startedIn = sessionNumber;
+    const refresh = withCrossTabLock(async () => {
       const { authApi } = await import('./endpoints');
       const refreshed = await authApi.refresh();
-      setAccessToken(refreshed.token);
+      // Signed out, or someone else signed in, while this was out: the token belongs to a session
+      // this tab has left, and keeping it would load that person's data for whoever is here now.
+      if (sessionNumber !== startedIn) throw new Error('The session changed during a token refresh');
+      accessToken = refreshed.token;
       return refreshed.token;
     }).finally(() => {
-      refreshInFlight = null;
+      if (refreshInFlight === refresh) refreshInFlight = null;
     });
+    refreshInFlight = refresh;
   }
   return refreshInFlight;
 }
@@ -336,6 +354,13 @@ api.interceptors.response.use(
   (response) => unwrapEnvelope(response),
   async (error) => {
     const originalRequest = error.config;
+
+    // Sent by a session this tab has since left (a sign-out, or another account signing in). Its
+    // failure says nothing about the current session, so it must not be repeated with the current
+    // person's token, nor sign them out. Nothing on screen is waiting for it any more.
+    const fromEarlierSession = () =>
+      originalRequest._session !== undefined && originalRequest._session !== sessionNumber;
+    if (fromEarlierSession()) return Promise.reject(error);
 
     // A 401 on anything other than an auth endpoint: try exactly once to refresh the access token
     // and replay the original request. If that also fails, the session is truly gone — clear it
@@ -368,6 +393,7 @@ api.interceptors.response.use(
           originalRequest.headers.Authorization = `Bearer ${freshToken}`;
           return api(originalRequest);
         } catch (refreshError: any) {
+          if (fromEarlierSession()) return Promise.reject(error);
           // The REFRESH call's own failure is what explains the sign-out, not the original 401 --
           // that one just says "your access token is stale", which is routine and expected here.
           // The refresh response is where the backend distinguishes an ordinary expiry from a
