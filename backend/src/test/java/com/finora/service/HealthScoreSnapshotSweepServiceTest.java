@@ -65,6 +65,7 @@ class HealthScoreSnapshotSweepServiceTest {
                 null,
                 0,
                 null,
+                null,
                 null
         );
     }

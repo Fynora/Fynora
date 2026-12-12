@@ -266,7 +266,14 @@ public record DashboardSummaryDto(
          * "20–30 Nov"). Never after a counted row. See StatementReachService.firstCoveredDay. Null
          * exactly when figuresThrough is.
          */
-        LocalDate figuresFrom
+        LocalDate figuresFrom,
+
+        /*
+         * What the reporting month comes to: money in, money out, what was kept, money not counted yet,
+         * money invested, and how far the statements reach. The same answer as ReportDto.moneyFlow for the
+         * same month. Null exactly when reportingMonth is.
+         */
+        MoneyFlowDto moneyFlow
 ) {
     @Schema(name = "DashboardSummaryCategoryMover")
     public record CategoryMover(String category, BigDecimal currentAmount, BigDecimal priorAmount, Double pctChange) {}

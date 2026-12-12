@@ -224,14 +224,15 @@ public class DashboardService {
 
         // Which categories are actually behind a real (non-gated) Total Expenses delta -- e.g.
         // "Dining spend rose 42%" instead of leaving "expenses are up 12%" unexplained. Deliberately
-        // built from the SAME currentMonth/priorMonth spendByCategory maps expenseDeltaPct itself
-        // comes from, not InsightsService's rolling 3-month average (a different prior-period
+        // built from the SAME currentMonth/priorMonth rows expenseDeltaPct itself comes from
+        // (activeForTotals, so a larger SIP is never named as why expenses rose), not InsightsService's rolling 3-month average (a different prior-period
         // definition) -- a category breakdown computed on a different comparison than the number
         // it's explaining would be a fresh instance of the class of bug Comparison Gating exists to
         // prevent. Empty whenever expenseDeltaPct itself is null: there's nothing to explain about a
         // number that isn't being shown, and #490's "Why?" disclosure already covers that case.
         List<DashboardSummaryDto.CategoryMover> expenseCategoryMovers = expenseDeltaPct != null
-                ? categoryMovers(spendByCategory, categorySpendForMonth(active, priorMonth, categoriesById, spend))
+                ? categoryMovers(categorySpendForMonth(activeForTotals, currentMonth, categoriesById, spend),
+                        categorySpendForMonth(activeForTotals, priorMonth, categoriesById, spend))
                 : List.of();
 
         // "Other" (CategorizationService/CategoryRules's literal fallback name when nothing matched
@@ -403,8 +404,25 @@ public class DashboardService {
                                 YearMonth.parse(months.get(months.size() - 1))).orElse(null),
                 unknownAmountOwed.size(),
                 covered == null ? null : covered.through(),
-                covered == null ? null : covered.from()
+                covered == null ? null : covered.from(),
+                moneyFlowFor(userId, currentMonth, active, refunds, flow, categoriesById)
         );
+    }
+
+    /** The month's money flow, shared with Reports; setter-injected like ReportRows, so unit tests that
+     *  build this service by hand need no change. Unset leaves it out. */
+    private MoneyFlowService moneyFlow;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setMoneyFlow(MoneyFlowService moneyFlow) { this.moneyFlow = moneyFlow; }
+
+    private com.finora.dto.MoneyFlowDto moneyFlowFor(UUID userId, String reportingMonth, List<Transaction> active,
+                                                    RefundNetting refunds, FlowTotals.Context flow,
+                                                    Map<UUID, Category> categoriesById) {
+        if (moneyFlow == null || reportingMonth == null) return null;
+        YearMonth month = YearMonth.parse(reportingMonth);
+        List<Transaction> monthRows = active.stream().filter(t -> YearMonth.from(t.getTxnDate()).equals(month)).toList();
+        return moneyFlow.forMonth(moneyFlow.contextFor(userId), month, monthRows, refunds, flow, categoriesById);
     }
 
     /**

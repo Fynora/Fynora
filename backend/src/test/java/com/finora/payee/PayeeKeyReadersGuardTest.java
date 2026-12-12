@@ -50,6 +50,8 @@ class PayeeKeyReadersGuardTest {
             Map.entry("people/UploadNews.java", Side.MAPS),
             Map.entry("transactions/TransactionExplanationService.java", Side.MAPS),
             Map.entry("service/RecurringService.java", Side.MAPS),
+            // A sender with both waiting and counted money, under any joined spelling.
+            Map.entry("service/MoneyFlowBuilder.java", Side.MAPS),
             // Read a name through PersonNames.namesFor, which gives every spelling the joined name.
             Map.entry("service/InsightsService.java", Side.BANK_KEY),
             Map.entry("service/ReportService.java", Side.BANK_KEY),

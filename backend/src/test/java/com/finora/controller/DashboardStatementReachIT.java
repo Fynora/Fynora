@@ -142,6 +142,28 @@ class DashboardStatementReachIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void theMoneyFlow_isTheSameOnTheDashboard_inReportsAndInTheTrend_andNamesTheShortCard() throws Exception {
+        User user = userWithACard(Account.PrimarySource.MANUAL, LocalDate.of(2026, 9, 11));
+
+        JsonNode flow = data("/api/v1/dashboard/summary", user).get("moneyFlow");
+
+        assertThat(flow.get("month").asText()).isEqualTo("2026-09");
+        assertThat(flow.get("result").asText()).isEqualTo("NO_INCOME");
+        assertThat(flow.get("shown").get("expense").asLong()).isEqualTo(450);
+        assertThat(flow.get("reach").get("code").asText()).isEqualTo("STATEMENTS_MISSING");
+        assertThat(flow.get("reach").get("behind").get(0).get("name").asText()).isEqualTo("Dashboard IT Card");
+        assertThat(flow.get("reach").get("behind").get(0).get("through").asText()).isEqualTo("2026-09-11");
+        assertThat(flow.get("reach").get("unchecked").get(0).asText()).isEqualTo("Dashboard IT Bank");
+
+        assertThat(data("/api/v1/reports?month=2026-09", user).get("moneyFlow")).isEqualTo(flow);
+        JsonNode trend = data("/api/v1/reports/trend?months=6", user);
+        JsonNode september = trend.get(trend.size() - 1);
+        assertThat(september.get("result")).isEqualTo(flow.get("result"));
+        assertThat(september.get("reach")).isEqualTo(flow.get("reach").get("code"));
+        assertThat(september.get("shown")).isEqualTo(flow.get("shown"));
+    }
+
+    @Test
     void theRangeSummary_carriesTheSameNote_forARangeEndingInThatMonth() throws Exception {
         User user = userWithACard(Account.PrimarySource.MANUAL, LocalDate.of(2026, 9, 11));
 
