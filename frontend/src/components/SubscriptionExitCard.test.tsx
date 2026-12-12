@@ -125,7 +125,7 @@ describe('SubscriptionExitCard', () => {
     const { client, container } = renderCard();
     await screen.findByRole('group', { name: QUESTION });
     api.current.mockResolvedValue(null);
-    await client.refetchQueries();
+    await client.invalidateQueries({ queryKey: ['entitlements'] });
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });

@@ -7,8 +7,8 @@ import com.finora.observability.jobs.BackgroundJobReport;
 import com.finora.repository.SubscriptionChargeRecords;
 import com.finora.repository.SubscriptionChargeRecords.LatestCharge;
 import com.finora.repository.SubscriptionChargeRecords.StoreProduct;
-import com.finora.repository.SubscriptionExitSurveyRepository;
-import com.finora.repository.SubscriptionExitSurveyRepository.EndedPlan;
+import com.finora.repository.SubscriptionExitSurveyStore;
+import com.finora.repository.SubscriptionExitSurveyStore.EndedPlan;
 import com.finora.service.BillingCalendar;
 import com.finora.service.FeatureFlagService;
 import org.slf4j.Logger;
@@ -40,7 +40,7 @@ public class SubscriptionExitSurveyFinder {
 
     private static final Logger log = LoggerFactory.getLogger(SubscriptionExitSurveyFinder.class);
 
-    private final SubscriptionExitSurveyRepository surveys;
+    private final SubscriptionExitSurveyStore surveys;
     private final SubscriptionChargeRecords charges;
     private final FeatureFlagService featureFlags;
     private final RevenueCatProperties revenueCat;
@@ -48,7 +48,7 @@ public class SubscriptionExitSurveyFinder {
     @Value("${app.subscription-exit-survey.finder.enabled:true}")
     private boolean enabled;
 
-    public SubscriptionExitSurveyFinder(SubscriptionExitSurveyRepository surveys, SubscriptionChargeRecords charges,
+    public SubscriptionExitSurveyFinder(SubscriptionExitSurveyStore surveys, SubscriptionChargeRecords charges,
                                         FeatureFlagService featureFlags, RevenueCatProperties revenueCat) {
         this.surveys = surveys;
         this.charges = charges;

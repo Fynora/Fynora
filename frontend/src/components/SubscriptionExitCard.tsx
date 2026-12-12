@@ -15,7 +15,9 @@ import { Button, FinoraCard } from '../design-system';
  */
 export function SubscriptionExitCard() {
   const { data, isFetchedAfterMount } = useQuery({
-    queryKey: ['subscription-exit-survey'], queryFn: () => exitSurveyApi.current(),
+    // Under 'entitlements', so whatever refreshes the customer's plan (a purchase here, or a billing change noticed
+    // from another device) also asks again whether to show this. Someone who has paid must not be told it ended.
+    queryKey: ['entitlements', 'subscription-exit-survey'], queryFn: () => exitSurveyApi.current(),
   });
   // From the first reason picked, the card stays as it is: a refetch that says "nothing to show" (answered on another
   // device, switched off) must not take away what the customer is typing.

@@ -5,7 +5,7 @@ import com.finora.dto.PagedResponse;
 import com.finora.entity.SubscriptionExitSurvey.EndedReason;
 import com.finora.entity.SubscriptionExitSurvey.Provider;
 import com.finora.entity.SubscriptionExitSurvey.Reason;
-import com.finora.repository.SubscriptionExitSurveyRepository.Filter;
+import com.finora.repository.SubscriptionExitSurveyStore.Filter;
 import com.finora.support.SubscriptionExitSurveyDto.ExitSurveyAnswerRow;
 import com.finora.support.SubscriptionExitSurveyDto.ExitSurveyCustomer;
 import com.finora.support.SubscriptionExitSurveyDto.ExitSurveySummary;

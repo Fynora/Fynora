@@ -113,11 +113,11 @@ describe('SubscriptionExitCard', () => {
     expect(screen.getByLabelText(COMMENT)).toHaveDisplayValue('Half a thou');
   });
 
-  it('goes away by itself when there is nothing to ask any more', async () => {
+  it('goes away once they have paid again, when the plan is refreshed', async () => {
     const client = renderCard();
     await screen.findByText(QUESTION);
     api.current.mockResolvedValue(null);
-    await act(() => client.refetchQueries());
+    await act(() => client.invalidateQueries({ queryKey: ['entitlements'] }));
     await waitFor(() => expect(screen.queryByTestId('subscription-exit-card')).not.toBeOnTheScreen());
   });
 });

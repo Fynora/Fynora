@@ -7,7 +7,7 @@ import com.finora.entity.SubscriptionExitSurvey.EndedReason;
 import com.finora.entity.SubscriptionExitSurvey.Provider;
 import com.finora.entity.User;
 import com.finora.repository.PlanRepository;
-import com.finora.repository.SubscriptionExitSurveyRepository;
+import com.finora.repository.SubscriptionExitSurveyStore;
 import com.finora.repository.SubscriptionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.service.SubscriptionService;
@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SubscriptionExitSurveyFinderIT extends AbstractIntegrationTest {
 
     @Autowired private SubscriptionExitSurveyFinder finder;
-    @Autowired private SubscriptionExitSurveyRepository surveys;
+    @Autowired private SubscriptionExitSurveyStore surveys;
     @Autowired private UserRepository userRepository;
     @Autowired private SubscriptionRepository subscriptionRepository;
     @Autowired private SubscriptionService subscriptionService;

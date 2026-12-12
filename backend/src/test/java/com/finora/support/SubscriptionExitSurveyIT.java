@@ -13,7 +13,7 @@ import com.finora.exception.ApiException;
 import com.finora.repository.FeatureFlagRepository;
 import com.finora.repository.PlanRepository;
 import com.finora.repository.RefreshTokenRepository;
-import com.finora.repository.SubscriptionExitSurveyRepository;
+import com.finora.repository.SubscriptionExitSurveyStore;
 import com.finora.repository.SubscriptionRepository;
 import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
@@ -70,7 +70,7 @@ class SubscriptionExitSurveyIT extends AbstractIntegrationTest {
     private static final String BASE = "/api/v1/subscription-exit-survey";
     private static final String ADMIN = "/api/v1/admin/feedback/subscription-exit";
 
-    @Autowired private SubscriptionExitSurveyRepository surveys;
+    @Autowired private SubscriptionExitSurveyStore surveys;
     @Autowired private UserRepository userRepository;
     @Autowired private SubscriptionRepository subscriptionRepository;
     @Autowired private SubscriptionService subscriptionService;

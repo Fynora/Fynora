@@ -6,9 +6,9 @@ import com.finora.entity.SubscriptionExitSurvey;
 import com.finora.entity.SubscriptionExitSurvey.EndedReason;
 import com.finora.entity.SubscriptionExitSurvey.Reason;
 import com.finora.exception.ApiException;
-import com.finora.repository.SubscriptionExitSurveyRepository;
-import com.finora.repository.SubscriptionExitSurveyRepository.Filter;
-import com.finora.repository.SubscriptionExitSurveyRepository.Totals;
+import com.finora.repository.SubscriptionExitSurveyStore;
+import com.finora.repository.SubscriptionExitSurveyStore.Filter;
+import com.finora.repository.SubscriptionExitSurveyStore.Totals;
 import com.finora.repository.UserRepository;
 import com.finora.service.BillingCalendar;
 import com.finora.service.FeatureFlagService;
@@ -55,7 +55,7 @@ public class SubscriptionExitSurveyService {
     /** How long a survey lasts from its first showing. */
     static final Duration LASTS = Duration.ofDays(30);
 
-    private final SubscriptionExitSurveyRepository surveys;
+    private final SubscriptionExitSurveyStore surveys;
     private final FeatureFlagService featureFlags;
     private final ClientIdentity clientIdentity;
     private final SupportAdminAlertService adminAlerts;
@@ -63,13 +63,13 @@ public class SubscriptionExitSurveyService {
     private final Clock clock;
 
     @Autowired
-    public SubscriptionExitSurveyService(SubscriptionExitSurveyRepository surveys, FeatureFlagService featureFlags,
+    public SubscriptionExitSurveyService(SubscriptionExitSurveyStore surveys, FeatureFlagService featureFlags,
                                          ClientIdentity clientIdentity, SupportAdminAlertService adminAlerts,
                                          UserRepository userRepository) {
         this(surveys, featureFlags, clientIdentity, adminAlerts, userRepository, Clock.systemUTC());
     }
 
-    SubscriptionExitSurveyService(SubscriptionExitSurveyRepository surveys, FeatureFlagService featureFlags,
+    SubscriptionExitSurveyService(SubscriptionExitSurveyStore surveys, FeatureFlagService featureFlags,
                                   ClientIdentity clientIdentity, SupportAdminAlertService adminAlerts,
                                   UserRepository userRepository, Clock clock) {
         this.surveys = surveys;

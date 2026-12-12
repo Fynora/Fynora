@@ -912,16 +912,16 @@ public class DataExportService {
     }
 
     /** "Why didn't you continue your paid plan?" (V375); setter-injected for the same reason. Unset exports none. */
-    private com.finora.repository.SubscriptionExitSurveyRepository subscriptionExitSurveyRepository;
+    private com.finora.repository.SubscriptionExitSurveyStore subscriptionExitSurveyStore;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public void setSubscriptionExitSurveyRepository(com.finora.repository.SubscriptionExitSurveyRepository repository) {
-        this.subscriptionExitSurveyRepository = repository;
+    public void setSubscriptionExitSurveyStore(com.finora.repository.SubscriptionExitSurveyStore repository) {
+        this.subscriptionExitSurveyStore = repository;
     }
 
     private List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> exitSurveysOf(UUID userId) {
-        if (subscriptionExitSurveyRepository == null) return List.of();
-        return subscriptionExitSurveyRepository.findByUserId(userId).stream()
+        if (subscriptionExitSurveyStore == null) return List.of();
+        return subscriptionExitSurveyStore.findByUserId(userId).stream()
                 .map(com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto::from).toList();
     }
 

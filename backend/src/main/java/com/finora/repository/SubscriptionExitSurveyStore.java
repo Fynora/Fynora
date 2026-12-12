@@ -28,7 +28,7 @@ import java.util.UUID;
  * <p>Plain SQL: every change is one conditional UPDATE, so the database decides which of two devices got there first.
  */
 @Repository
-public class SubscriptionExitSurveyRepository {
+public class SubscriptionExitSurveyStore {
 
     /**
      * A subscription row ({@code s}) with no paid plan running. ACTIVE only, so a paused plan and one whose payment is
@@ -54,7 +54,7 @@ public class SubscriptionExitSurveyRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    public SubscriptionExitSurveyRepository(NamedParameterJdbcTemplate jdbc) {
+    public SubscriptionExitSurveyStore(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 

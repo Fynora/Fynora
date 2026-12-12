@@ -8,7 +8,7 @@ import java.util.UUID;
  * One row of {@code subscription_exit_surveys} (V375): one customer, one paid plan that ended, and the whole life of
  * the question "why didn't you continue?" for that ending.
  *
- * <p>A record read and written with plain SQL ({@code SubscriptionExitSurveyRepository}) rather than a JPA entity,
+ * <p>A record read and written with plain SQL ({@code SubscriptionExitSurveyStore}) rather than a JPA entity,
  * because every change to it must be a single conditional UPDATE: two devices showing the same card must not each use
  * up a showing, and a repeated answer must not land twice.
  *
