@@ -15,6 +15,8 @@ import com.finora.repository.SenderInflowRuleRepository;
 import com.finora.repository.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -462,6 +464,30 @@ class AdvancedReportServiceTest {
         assertThat(earlier.totals().savingsRatePct()).isEqualByComparingTo("74.9");
         assertThat(earlier.comparison().previousSavingsRatePct()).isNull();
         assertThat(earlier.comparison().savingsRateDeltaPp()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-08-06", "2026-05-06"})
+    void incomeAndNetAreNotComparedWhileMoneyInEitherPeriodIsNotCounted(String waitingOn) {
+        oneQuarter("60000", "30000", "0");
+        for (YearMonth m = YearMonth.of(2025, 1); !m.isAfter(YearMonth.of(2026, 6)); m = m.plusMonths(1)) {
+            earn(m.atDay(1).toString(), "100000");
+            spend(m.atDay(2).toString(), "20000", "Rent");
+            spend(m.atDay(3).toString(), "5000", "Food");
+            spend(m.atEndOfMonth().toString(), "100", "Misc");
+        }
+        AdvancedReportDto settled = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(settled.comparison().incomeDeltaPct()).isNegative();
+        assertThat(settled.comparison().netDelta()).isNegative();
+        assertThat(settled.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).contains("INCOME_CHANGE");
+
+        fromPerson(waitingOn, "500000");
+        AdvancedReportDto waiting = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(waiting.comparison().reliable()).isTrue();
+        assertThat(waiting.comparison().incomeDeltaPct()).isNull();
+        assertThat(waiting.comparison().netDelta()).isNull();
+        assertThat(waiting.comparison().expenseDeltaPct()).isEqualTo(settled.comparison().expenseDeltaPct());
+        assertThat(waiting.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).doesNotContain("INCOME_CHANGE");
     }
 
     private Optional<String> keptCard(String income, String expense, String uncounted) {

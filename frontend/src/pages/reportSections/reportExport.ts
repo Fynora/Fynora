@@ -48,10 +48,9 @@ export function reportCsvRows(report: ReportData): (string | number)[][] {
       if (cmp.incomeDeltaPct != null) rows.push([`Income change vs ${prior} (%)`, oneDecimal(cmp.incomeDeltaPct)]);
       if (cmp.expenseDeltaPct != null) rows.push([`Expense change vs ${prior} (%)`, oneDecimal(cmp.expenseDeltaPct)]);
       if (cmp.netDelta != null) rows.push([`Net change vs ${prior}`, cmp.netDelta]);
-    } else {
-      const note = comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], prior);
-      if (note) rows.push(['Comparison', note]);
     }
+    const note = comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], prior);
+    if (note) rows.push(['Comparison', note]);
   }
 
   if ((report.unresolvedInflow ?? 0) > 0) {

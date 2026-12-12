@@ -99,6 +99,22 @@ describe('RangeTotals', () => {
     expect(total('income').getByText(/reaches back before your account's own history began/)).toBeInTheDocument();
   });
 
+  it.each([
+    [80000, "Some money in this period isn't counted yet, so it can't be compared."],
+    [0, "There is no full income figure for the earlier period to compare with."],
+  ])('compares only expenses when income is not settled, and says why (%s waiting now)', async (unresolvedInflow, why) => {
+    api.mockResolvedValue(summary({ unresolvedInflow, incomeDeltaPct: null, netDeltaPct: null }));
+    const user = userEvent.setup();
+    renderCard();
+
+    await screen.findByTestId('range-income');
+    expect(total('expense').getByText('▼ 4.0%')).toBeInTheDocument();
+    for (const id of ['income', 'net']) {
+      await user.click(total(id).getByRole('button', { name: 'Why?' }));
+      expect(total(id).getByText(why)).toBeInTheDocument();
+    }
+  });
+
   it('names the account whose statements stop before the period ends', async () => {
     api.mockResolvedValue(summary({ statementBehind: { accountName: 'Sample Card', coveredThrough: '2026-11-08', accountCount: 1 } as never }));
     renderCard();

@@ -39,7 +39,8 @@ export function netChangePhrase(
   return `${fmt(Math.abs(rounded))} ${rounded > 0 ? 'more' : 'less'} than ${priorName}`;
 }
 
-/** One quiet sentence saying why there is no comparison. Null when the comparison is reliable or
+/** One quiet sentence saying why there is no comparison, or why it covers expenses alone: income and net
+ *  are left out while money in either month is not counted yet. Null when the comparison is whole or
  *  absent (no live account: nothing to explain). An unknown reason from a newer server falls back to a
  *  generic sentence rather than showing the raw code. */
 export function comparisonGateNote(
@@ -47,7 +48,12 @@ export function comparisonGateNote(
   monthName: string,
   priorName: string,
 ): string | null {
-  if (!cmp || cmp.reliable) return null;
+  if (!cmp) return null;
+  if (cmp.reliable) {
+    return cmp.netDelta == null
+      ? `Some money isn't counted yet, so ${monthName}'s income and net cash flow are not compared with ${priorName}'s.`
+      : null;
+  }
   switch (cmp.gateReason) {
     case 'NO_TRANSACTION_HISTORY':
     case 'NO_TRANSACTIONS_IN_MONTH':

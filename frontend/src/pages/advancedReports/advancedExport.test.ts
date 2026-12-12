@@ -34,6 +34,14 @@ describe('advancedCsvRows', () => {
     expect(rows.some((r) => String(r[0]).includes('change vs'))).toBe(false);
   });
 
+  it('keeps the expense change and says why income and net have none', () => {
+    const base = fixtureReport();
+    const rows = advancedCsvRows(fixtureReport({ comparison: { ...base.comparison, incomeDeltaPct: null, netDelta: null } }));
+    expect(cell(rows, 'Comparison')?.[1]).toMatch(/^Some money isn't counted yet, so income and net cash flow are not compared with/);
+    expect(rows.some((r) => /^(Income|Net) change/.test(String(r[0])))).toBe(false);
+    expect(rows.some((r) => /^Expense change/.test(String(r[0])))).toBe(true);
+  });
+
   it('says why the savings rate is not there', () => {
     const base = fixtureReport();
     const rows = advancedCsvRows(fixtureReport({ totals: { ...base.totals, savingsRatePct: null, savingsRateGateReason: 'NO_INCOME' } }));

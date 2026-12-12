@@ -68,6 +68,10 @@ describe('netChangePhrase', () => {
 });
 
 describe('comparisonGateNote', () => {
+  it('says why a trusted comparison leaves out income and net', () => {
+    expect(comparisonGateNote(reliable({ incomeDeltaPct: null, netDelta: null }), 'September', 'August'))
+      .toBe("Some money isn't counted yet, so September's income and net cash flow are not compared with August's.");
+  });
   const note = (r: string | null) => comparisonGateNote(unreliable(r), 'September', 'August');
 
   it('gives each reason its own plain sentence naming the months', () => {

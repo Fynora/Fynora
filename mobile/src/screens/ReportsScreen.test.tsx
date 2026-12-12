@@ -636,6 +636,18 @@ describe('the hero and the stat cards', () => {
     expect(await screen.findByTestId('hero-compare')).toHaveTextContent(line);
   });
 
+  it('compares only expenses while money is not counted yet, and says why', async () => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
+      moneyFlow: moneyFlow('KEPT_AT_LEAST', { income: 500, expense: 400, uncounted: 50, kept: 100 }),
+      comparison: { ...cmp(), netDelta: null, incomeDeltaPct: null, expenseDeltaPct: 25 } as never,
+    }));
+    renderScreen();
+    expect(await screen.findByTestId('hero-compare-note'))
+      .toHaveTextContent("Some money isn't counted yet, so July's income and net cash flow are not compared with June's.");
+    expect(screen.queryByTestId('hero-compare')).toBeNull();
+    expect(screen.getAllByText(/vs June/)).toHaveLength(1);
+  });
+
   it('draws the ring and the bar for a settled month, from the rupees every screen shows', async () => {
     api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
       income: 1000.6, expense: 400.4, savingsRatePct: 59.98,

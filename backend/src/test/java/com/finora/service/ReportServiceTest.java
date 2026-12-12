@@ -11,6 +11,9 @@ import com.finora.repository.CategoryRepository;
 import com.finora.repository.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import java.util.ArrayList;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -885,6 +888,42 @@ class ReportServiceTest {
         assertThat(c.expenseDeltaPct()).isEqualTo(25.0);  // 400 -> 500
         // net 600 last month, 1000 this month: reported as an amount, not a percent of a net.
         assertThat(c.netDelta()).isEqualByComparingTo("400.00");
+    }
+
+    private Transaction uncountedCreditOn(LocalDate date, String amount) {
+        Transaction credit = txnOn(date, amount, Transaction.Type.INCOME);
+        credit.setDescription("UPI/1/A PERSON/p@examplebank");
+        credit.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        credit.setCounterpartyKey("vpa:p@examplebank");
+        credit.setSource(Transaction.Source.CSV_IMPORT);
+        return credit;
+    }
+
+    /** Money still waiting could turn "less than July" into "more than July", so only expenses are compared. */
+    @ParameterizedTest
+    @ValueSource(ints = {7, 8})
+    void comparison_leavesOutIncomeAndNet_whileMoneyInEitherMonthIsNotCounted(int waitingIn) {
+        stubNothingByDefault();
+        stubHistory(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 9, 30));
+        Transaction waiting = uncountedCreditOn(LocalDate.of(2026, waitingIn, 5), "20000.00");
+        List<Transaction> july = new ArrayList<>(List.of(
+                txnOn(LocalDate.of(2026, 7, 2), "1000.00", Transaction.Type.INCOME),
+                txnOn(LocalDate.of(2026, 7, 10), "300.00", Transaction.Type.EXPENSE),
+                txnOn(LocalDate.of(2026, 7, 20), "100.00", Transaction.Type.EXPENSE)));
+        List<Transaction> august = new ArrayList<>(List.of(
+                txnOn(LocalDate.of(2026, 8, 2), "900.00", Transaction.Type.INCOME),
+                txnOn(LocalDate.of(2026, 8, 12), "500.00", Transaction.Type.EXPENSE)));
+        (waitingIn == 7 ? july : august).add(waiting);
+        stubMonth(2026, 7, july.toArray(Transaction[]::new));
+        stubMonth(2026, 8, august.toArray(Transaction[]::new));
+
+        ReportDto.MonthComparison c = reportService.forMonth(userId, "2026-08").comparison();
+
+        assertThat(c.reliable()).isTrue();
+        assertThat(c.incomeDeltaPct()).isNull();
+        assertThat(c.netDelta()).isNull();
+        assertThat(c.expenseDeltaPct()).isEqualTo(25.0);
+        assertThat(c.previousIncome()).isEqualByComparingTo("1000.00");
     }
 
     @Test

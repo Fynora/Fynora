@@ -35,6 +35,13 @@ function noComparison(s: DashboardRangeSummary): string | null {
   }
 }
 
+/** Why income and net are not compared while expenses are: money in one of the periods is not counted yet. */
+function noIncomeComparison(s: DashboardRangeSummary): string | null {
+  if (s.incomeDeltaPct !== null || s.netDeltaPct !== null) return null;
+  return s.unresolvedInflow > 0 ? "Some money in this period isn't counted yet, so it can't be compared."
+    : 'There is no full income figure for the earlier period to compare with.';
+}
+
 /** Why there is no savings rate, or null when there is one to show. */
 function noRate(s: DashboardRangeSummary): string | null {
   if (s.savingsRateGateReason === 'NO_INCOME') return 'No income counted yet';
@@ -104,6 +111,7 @@ export function RangeTotals() {
   const showSkeleton = useDelayedLoading(q.isLoading);
   const s = ready ? q.data : undefined;
   const why = s ? noComparison(s) : null;
+  const incomeWhy = s ? why ?? noIncomeComparison(s) : null;
   const against = s ? comparedWith(s) : '';
   const rateWhy = s ? noRate(s) : null;
   const soFar = s ? statementBehindNote(s.statementBehind, longMonthName(s.endDate)) : null;
@@ -144,13 +152,13 @@ export function RangeTotals() {
         <>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-4">
             <Total testId="range-income" label="Income" value={fmt(s.incomeTotal)} colour="text-success">
-              <Change pct={s.incomeDeltaPct} against={against} why={why} />
+              <Change pct={s.incomeDeltaPct} against={against} why={incomeWhy} />
             </Total>
             <Total testId="range-expense" label="Expenses" value={fmt(s.expenseTotal)} colour="text-danger">
               <Change pct={s.expenseDeltaPct} upIsBad against={against} why={why} />
             </Total>
             <Total testId="range-net" label="Net savings" value={fmt(s.netSavingsTotal)}>
-              <Change pct={s.netDeltaPct} against={against} why={why} />
+              <Change pct={s.netDeltaPct} against={against} why={incomeWhy} />
             </Total>
             <Total testId="range-rate" label="Savings rate" value={rateWhy || s.savingsRatePct == null ? '—' : `${Math.round(s.savingsRatePct)}%`}>
               {rateWhy && <p className="mt-1 text-xs text-muted">{rateWhy}</p>}

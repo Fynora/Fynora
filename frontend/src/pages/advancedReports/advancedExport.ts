@@ -49,10 +49,9 @@ export function advancedCsvRows(report: AdvancedReport): Row[] {
     if (c.expenseDeltaPct != null) rows.push([`Expense change vs ${prior} (%)`, oneDecimal(c.expenseDeltaPct)]);
     if (c.netDelta != null) rows.push([`Net change vs ${prior}`, c.netDelta]);
     if (c.savingsRateDeltaPp != null) rows.push([`Savings rate change vs ${prior} (points)`, oneDecimal(c.savingsRateDeltaPp)]);
-  } else {
-    const note = gateNote(c, period);
-    if (note) rows.push(['Comparison', note]);
   }
+  const note = gateNote(c, period);
+  if (note) rows.push(['Comparison', note]);
 
   rows.push([], ['Month', 'Income', 'Expense', 'Net', 'Savings rate (%)', 'Whole month'],
     ...report.months.map((m): Row => [

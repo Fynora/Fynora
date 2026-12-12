@@ -81,6 +81,19 @@ describe('reportCsvRows', () => {
     expect(rows.some((l) => l.startsWith('Income change'))).toBe(false);
   });
 
+  it('keeps the expense change and says why income and net have none', () => {
+    const rows = flat({
+      ...base,
+      comparison: {
+        previousMonth: '2026-08', reliable: true, gateReason: null, previousIncome: 90000, previousExpense: 50000,
+        incomeDeltaPct: null, expenseDeltaPct: -20, netDelta: null,
+      },
+    });
+    expect(rows).toContain('Expense change vs August (%)|-20');
+    expect(rows).toContain("Comparison|Some money isn't counted yet, so September's income and net cash flow are not compared with August's.");
+    expect(rows.some((l) => /^(Income|Net) change/.test(l))).toBe(false);
+  });
+
   it('carries the caveats a screen would show: money not counted as income, and a part-month', () => {
     const rows = flat({ ...base, unresolvedInflow: 84500, complete: false });
     expect(rows).toContain('Received, not counted as income yet|84500');

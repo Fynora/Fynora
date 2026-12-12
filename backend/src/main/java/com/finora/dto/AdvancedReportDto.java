@@ -83,7 +83,10 @@ public record AdvancedReportDto(
      *                   period), INCOMPLETE_MONTHS (a month in either period is only part of a month), or
      *                   ALL_TIME (nothing comes before it)
      * @param expenseDeltaPct percent change, null when the earlier figure is zero
-     * @param netDelta        (income - expense) now minus then, an amount, never a percent
+     * @param incomeDeltaPct  percent change, null when the earlier figure is zero or while money in either
+     *                        period is not counted yet
+     * @param netDelta        (income - expense) now minus then, an amount, never a percent; null while money in
+     *                        either period is not counted yet
      * @param savingsRateDeltaPp change in the savings rate in percentage points; null unless both
      *                        periods have a rate
      */

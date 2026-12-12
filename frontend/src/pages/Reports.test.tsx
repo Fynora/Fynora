@@ -544,6 +544,18 @@ describe('Reports — the hero', () => {
     expect((await screen.findByTestId('hero-compare')).textContent).toBe(line);
   });
 
+  it('compares only expenses while money is not counted yet, and says why', async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({
+      moneyFlow: moneyFlow('KEPT_AT_LEAST', { income: 500, expense: 400, uncounted: 50, kept: 100 }),
+      comparison: comparison({ netDelta: null, incomeDeltaPct: null, expenseDeltaPct: 25 }),
+    }));
+    renderPage();
+    expect(await screen.findByTestId('hero-compare-note'))
+      .toHaveTextContent("Some money isn't counted yet, so August's income and net cash flow are not compared with July's.");
+    expect(screen.queryByTestId('hero-compare')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/vs July/)).toHaveLength(1);
+  });
+
   it("states the net's change as an amount against the month before, never a percent", async () => {
     vi.mocked(reportsApi.forMonth).mockResolvedValue(report({ savingsRatePct: 60, comparison: comparison() }));
     renderPage();

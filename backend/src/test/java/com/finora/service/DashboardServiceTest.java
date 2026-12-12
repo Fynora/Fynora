@@ -18,6 +18,8 @@ import com.finora.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -702,6 +704,32 @@ class DashboardServiceTest {
         // Income tab's "vs Jun (₹3,000)" needs both, not just the percentage.
         assertThat(summary.priorMonth()).isEqualTo("2026-06");
         assertThat(summary.incomePrior()).isEqualByComparingTo("3000.00");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {6, 7})
+    @DisplayName("comparison gating: income and net are not compared while money in either month is not counted")
+    void summarize_leavesOutIncomeAndNetChanges_whileMoneyInEitherMonthIsNotCounted(int waitingIn) {
+        List<Transaction> txns = new java.util.ArrayList<>();
+        for (LocalDate d = LocalDate.of(2026, 6, 1); !d.isAfter(LocalDate.of(2026, 7, 31)); d = d.plusDays(1)) {
+            txns.add(txn(new BigDecimal(d.getMonthValue() == 6 ? "200.00" : "190.00"), Transaction.Type.INCOME, d,
+                    Transaction.ReconciliationStatus.OK));
+            txns.add(txn(new BigDecimal("50.00"), Transaction.Type.EXPENSE, d, Transaction.ReconciliationStatus.OK));
+        }
+        Transaction waiting = txn(new BigDecimal("10000.00"), Transaction.Type.INCOME, LocalDate.of(2026, waitingIn, 15),
+                Transaction.ReconciliationStatus.OK);
+        waiting.setAccountId(savings.getId());
+        waiting.setDescription("UPI/1/A PERSON/p@examplebank");
+        waiting.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        waiting.setSource(Transaction.Source.CSV_IMPORT);
+        txns.add(waiting);
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(txns);
+
+        DashboardSummaryDto summary = dashboardService.summarize(userId);
+
+        assertThat(summary.incomeDeltaPct()).isNull();
+        assertThat(summary.netDeltaPct()).isNull();
+        assertThat(summary.expenseDeltaPct()).isCloseTo(3.33, org.assertj.core.data.Offset.offset(0.01));
     }
 
     @Test

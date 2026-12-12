@@ -1974,7 +1974,8 @@ export interface MonthComparison {
   previousExpense: number | null;
   incomeDeltaPct: number | null;
   expenseDeltaPct: number | null;
-  /** (income - expense) this month minus the same for the prior month, as an amount. */
+  /** (income - expense) this month minus the same for the prior month, as an amount. This and
+   *  incomeDeltaPct are null in a reliable comparison while money in either month is not counted yet. */
   netDelta: number | null;
 }
 export interface ReportTrendPoint {
@@ -2370,6 +2371,7 @@ export interface AdvancedComparison {
   previousSavingsRatePct: number | null;
   incomeDeltaPct: number | null;
   expenseDeltaPct: number | null;
+  /** This and incomeDeltaPct are null in a reliable comparison while money in either period is not counted yet. */
   netDelta: number | null;
   avgMonthlyExpenseDeltaPct: number | null;
   /** Change in the savings rate, in percentage points. */

@@ -84,10 +84,9 @@ function reportRows(report: ReportData): string[][] {
       if (cmp.incomeDeltaPct != null) rows.push([`Income change vs ${prior} (%)`, oneDecimal(cmp.incomeDeltaPct)]);
       if (cmp.expenseDeltaPct != null) rows.push([`Expense change vs ${prior} (%)`, oneDecimal(cmp.expenseDeltaPct)]);
       if (cmp.netDelta != null) rows.push([`Net change vs ${prior}`, String(cmp.netDelta)]);
-    } else {
-      const note = comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], prior);
-      if (note) rows.push(['Comparison', note]);
     }
+    const note = comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], prior);
+    if (note) rows.push(['Comparison', note]);
   }
 
   if ((report.unresolvedInflow ?? 0) > 0) rows.push(['Received, not counted as income yet', String(report.unresolvedInflow)]);
@@ -180,10 +179,9 @@ function printableNotes(report: ReportData): string[] {
       const net = netChangePhrase(cmp, prior, fmtCurrency);
       const parts = [income && `Income: ${income}`, expense && `Expenses: ${expense}`, net && `Net: ${net}`].filter(Boolean);
       if (parts.length > 0) notes.push(`${parts.join('. ')}.`);
-    } else {
-      const gate = comparisonGateNote(cmp, monthName, prior);
-      if (gate) notes.push(gate);
     }
+    const gate = comparisonGateNote(cmp, monthName, prior);
+    if (gate) notes.push(gate);
   }
   if ((report.unresolvedInflow ?? 0) > 0) {
     notes.push(`${fmtCurrency(report.unresolvedInflow as number)} received isn't counted as income yet.`);

@@ -199,7 +199,10 @@ public class DashboardService {
         String comparisonGateReason = priorMonthGateReason(activeForTotals, priorMonth);
         boolean priorMonthReliable = comparisonGateReason == null;
         Double expenseDeltaPct = pct(expenseCur, expensePrior, priorMonthReliable);
-        Double incomeDeltaPct = pct(incomeCur, incomePrior, priorMonthReliable);
+        // Money waiting in either month could turn "less" into "more", so income and net are not compared.
+        boolean allCounted = unresolvedCur.signum() == 0 && FlowTotals.unresolvedInflow(activeForTotals.stream()
+                .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(priorMonth)).toList(), flow).signum() == 0;
+        Double incomeDeltaPct = pct(incomeCur, incomePrior, priorMonthReliable && allCounted);
 
         SavingsRate.Reading savingsReading = SavingsRate.of(incomeCur, expenseCur, unresolvedCur);
         BigDecimal savingsRate = savingsReading.pct();
@@ -383,7 +386,7 @@ public class DashboardService {
                 liquid, totalAssets, liabilities, netWorth,
                 incomeCur, expenseCur, netCur, savingsRate,
                 incomeDeltaPct, expenseDeltaPct,
-                pct(netCur, netPrior, priorMonthReliable),
+                pct(netCur, netPrior, priorMonthReliable && allCounted),
                 health.score(), health.label(), health.breakdown(), health.breakdownDetail(),
                 health.available(), health.transactionCount(), health.minTransactions(),
                 healthScoreDeltaVsLastMonth, healthSparkline,

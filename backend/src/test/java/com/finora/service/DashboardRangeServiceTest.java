@@ -11,6 +11,8 @@ import com.finora.repository.TransactionRepository;
 import com.finora.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -234,6 +236,25 @@ class DashboardRangeServiceTest {
         assertThat(dto.expenseDeltaPct()).isEqualTo(0.0);
         // net: (40000 - 20000) / 20000 * 100 = 100%
         assertThat(dto.netDeltaPct()).isEqualTo(100.0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"9000,0", "0,9000"})
+    void moneyNotCountedInEitherPeriod_leavesOnlyExpensesCompared(BigDecimal waitingNow, BigDecimal waitingBefore) {
+        when(accountRepository.findByUserId(userId)).thenReturn(List.of(account()));
+        when(transactionRepository.findLatestTxnDate(any(), any(), any())).thenReturn(LocalDate.of(2026, 8, 20));
+        when(transactionRepository.findEarliestTxnDate(any(), any(), any())).thenReturn(LocalDate.of(2020, 1, 1));
+        when(reportService.forRange(userId, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 8, 31)))
+                .thenReturn(new ReportService.RangeTotals(new BigDecimal("95000"), new BigDecimal("88000"), 40, waitingNow, 1, null));
+        when(reportService.forRange(userId, LocalDate.of(2025, 9, 1), LocalDate.of(2026, 2, 28)))
+                .thenReturn(new ReportService.RangeTotals(new BigDecimal("100000"), new BigDecimal("80000"), 40, waitingBefore, 1, null));
+
+        DashboardRangeSummaryDto dto = service.summarize(userId, DashboardRangeType.LAST_6_MONTHS, null, null);
+
+        assertThat(dto.incomeDeltaPct()).isNull();
+        assertThat(dto.netDeltaPct()).isNull();
+        assertThat(dto.expenseDeltaPct()).isEqualTo(10.0);
+        assertThat(dto.comparisonGateReason()).isNull();
     }
 
     @Test

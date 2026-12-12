@@ -229,6 +229,25 @@ describe('toPrintableHtml — what qualifies the figures', () => {
     expect(settled).toContain('Savings rate: 10% of income.');
   });
 
+  it('keeps the expense change and says why income and net have none, in both files', () => {
+    const report = {
+      ...plain,
+      comparison: {
+        previousMonth: '2026-08', reliable: true, gateReason: null, previousIncome: 90000, previousExpense: 50000,
+        incomeDeltaPct: null, expenseDeltaPct: -20, netDelta: null,
+      },
+    };
+    const why = "Some money isn't counted yet, so September's income and net cash flow are not compared with August's.";
+    const csv = toCsv(report);
+    expect(csv).toContain('"Expense change vs August (%)","-20"');
+    expect(csv).toContain(`"Comparison","${why}"`);
+    expect(csv).not.toMatch(/(Income|Net) change/);
+    const html = toPrintableHtml(report);
+    expect(html).toContain('Expenses: ↓ 20% vs August.');
+    expect(html).toContain(why);
+    expect(html).not.toContain('Income: ');
+  });
+
   it('prints the reason when the savings rate or the comparison is not shown', () => {
     const html = toPrintableHtml({
       ...plain, savingsRatePct: null, savingsRateGateReason: 'NO_INCOME',

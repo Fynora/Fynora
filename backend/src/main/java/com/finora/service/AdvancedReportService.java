@@ -369,9 +369,11 @@ public class AdvancedReportService {
                 : deltaPct(now.avgMonthlyExpense(), previousAvg);
         Double rateDelta = (previousRate == null || now.savingsRatePct() == null) ? null
                 : now.savingsRatePct().subtract(previousRate).doubleValue();
+        // Money waiting in either period could turn "less" into "more", so income and net are not compared.
+        boolean allCounted = now.unresolvedInflow().signum() == 0 && p.allCounted();
         return new AdvancedComparison(true, null, p.income(), p.expense(), previousNet, previousAvg, previousRate,
-                deltaPct(now.income(), p.income()), deltaPct(now.expense(), p.expense()),
-                now.net().subtract(previousNet), avgDelta, rateDelta);
+                allCounted ? deltaPct(now.income(), p.income()) : null, deltaPct(now.expense(), p.expense()),
+                allCounted ? now.net().subtract(previousNet) : null, avgDelta, rateDelta);
     }
 
     // ------------------------------------------------------------------ breakdowns
@@ -568,9 +570,7 @@ public class AdvancedReportService {
             out.add(new AdvancedInsight("INCOME_CHANGE", "INCOME_CHANGE", up ? "UP" : "DOWN",
                     "Your income is " + Math.round(Math.abs(cmp.incomeDeltaPct())) + "% " + (up ? "higher" : "lower"),
                     "Income counted was " + Rupees.format(totals.income()) + " against " + Rupees.format(cmp.previousIncome())
-                            + " in " + against + "."
-                            + (totals.unresolvedInflow().signum() > 0
-                            ? " " + Rupees.format(totals.unresolvedInflow()) + " of credits is not counted as income yet." : ""),
+                            + " in " + against + ".",
                     whole));
         }
 
