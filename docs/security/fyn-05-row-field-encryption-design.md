@@ -255,6 +255,18 @@ database plus a leaked *old* variable snapshot is no longer enough once the clea
 | PR | Ships |
 |---|---|
 | 2a | `user_data_keys` table (migration), `UserKeyService` (create on first use, cache, wrap under master), AAD-aware row encryptor. No callers yet |
+
+**2a as built (owner's yes 2026-12-12, migration V371).** One purpose so far, `ROW`. Each customer key
+is wrapped by the existing master (`EncryptionService`, today the Cloud KMS-held `v2`), not by a
+separate per-purpose master as §5 sketches: separate ROW / BLIND / FILE / TOKEN masters are not built,
+and would be added when phase 4 needs the BLIND purpose. Because the wrapped key sits beside an
+`encryption_key_id`, a master rotation rewraps `user_data_keys` through the ordinary re-key sweep
+(`RekeyTargets#userDataKeyRekeyTarget`) without touching anything the customer key encrypted.
+A customer's first key is committed in its own transaction before use, so a caller's rollback cannot
+leave a server holding a key the table does not; the cost is that the first key cannot be created in
+the same transaction that creates the customer. Stored form: `r1:<key version>:<base64>`, AAD
+`finora/row/r1|<customer id>|<context>`. Customer deletion removes the keys by `ON DELETE CASCADE`;
+2c adds the purge proof.
 | 2b | Statement passwords, Gmail tokens, device tokens, staged statement bytes and stored statement files move to user keys, through the existing rekey sweep (`RekeyTargets`). Admin TOTP secrets stay under the master (they are not user data) |
 | 2c | Account deletion deletes the user's key rows; purge-sweep test proves their values no longer decrypt |
 

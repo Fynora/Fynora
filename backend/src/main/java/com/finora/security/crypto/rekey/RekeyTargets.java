@@ -61,6 +61,14 @@ public class RekeyTargets {
                 jdbc, encryption, keys);
     }
 
+    /** Customers' own data keys (FYN-05 phase 2), wrapped under the master. Rewrapping one changes
+     *  the wrapping only: the customer key inside, and everything it encrypts, stays as it is. */
+    @Bean
+    ColumnRekeyTarget userDataKeyRekeyTarget() {
+        return new ColumnRekeyTarget("user_data_keys", "wrapped_key", "encryption_key_id", Kind.BINARY,
+                jdbc, encryption, keys);
+    }
+
     private ColumnRekeyTarget text(String table, String ciphertextColumn, String keyIdColumn) {
         return new ColumnRekeyTarget(table, ciphertextColumn, keyIdColumn, Kind.TEXT, jdbc, encryption, keys);
     }
