@@ -159,16 +159,21 @@ public final class RefundNetting {
      * Rows with no category are one group, as the breakdowns' "Uncategorized".
      */
     public BigDecimal spendTotal(Collection<Transaction> rows) {
-        Map<UUID, BigDecimal> byCategory = new java.util.HashMap<>();
-        BigDecimal uncategorised = BigDecimal.ZERO;
+        return spendByCategoryId(rows).values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * The groups {@link #spendTotal} adds up: spend per category id, each floored at zero, with the rows
+     * that have no category under a {@code null} key. A category whose refunds cancel its purchases stays,
+     * at zero.
+     */
+    public Map<UUID, BigDecimal> spendByCategoryId(Collection<Transaction> rows) {
+        Map<UUID, BigDecimal> byCategory = new HashMap<>();
         for (Transaction t : rows) {
-            if (!countsAsSpend(t)) continue;
-            if (t.getCategoryId() == null) uncategorised = uncategorised.add(spendAmount(t));
-            else byCategory.merge(t.getCategoryId(), spendAmount(t), BigDecimal::add);
+            if (countsAsSpend(t)) byCategory.merge(t.getCategoryId(), spendAmount(t), BigDecimal::add);
         }
-        BigDecimal total = floorAtZero(uncategorised);
-        for (BigDecimal v : byCategory.values()) total = total.add(floorAtZero(v));
-        return total;
+        byCategory.replaceAll((id, v) -> floorAtZero(v));
+        return byCategory;
     }
 
     public static BigDecimal floorAtZero(BigDecimal amount) {

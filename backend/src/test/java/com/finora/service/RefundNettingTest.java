@@ -373,4 +373,25 @@ class RefundNettingTest {
 
         assertThat(n.reportableAmount(credit)).isEqualByComparingTo("0");
     }
+
+    @Test
+    @DisplayName("spend by category id is what the spend total adds up, with no category as one group")
+    void spendByCategoryIdAddsUpToTheSpendTotal() {
+        UUID food = UUID.randomUUID();
+        UUID travel = UUID.randomUUID();
+        Transaction purchase = expense(UUID.randomUUID(), "500.00");
+        purchase.setCategoryId(food);
+        Transaction ticket = expense(UUID.randomUUID(), "900.00");
+        ticket.setCategoryId(travel);
+        Transaction unfiled = expense(UUID.randomUUID(), "40.00");
+        RefundNetting refunds = RefundNetting.from(List.of(refundOf(purchase.getId(), "500.00")));
+
+        java.util.Map<UUID, BigDecimal> byId = refunds.spendByCategoryId(List.of(purchase, ticket, unfiled, income("7.00")));
+
+        assertThat(byId).containsOnlyKeys(food, travel, null);
+        assertThat(byId.get(food)).isEqualByComparingTo("0");
+        assertThat(byId.get(travel)).isEqualByComparingTo("900.00");
+        assertThat(byId.get(null)).isEqualByComparingTo("40.00");
+        assertThat(refunds.spendTotal(List.of(purchase, ticket, unfiled, income("7.00")))).isEqualByComparingTo("940.00");
+    }
 }
