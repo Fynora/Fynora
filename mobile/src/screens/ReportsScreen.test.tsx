@@ -607,6 +607,87 @@ describe('the hero and the stat cards', () => {
     expect(screen.queryByTestId('hero-bar')).toBeNull();
   });
 
+  const moneyFlow = (result: string, shown: Record<string, number>, categories: unknown[] = []) => ({
+    month: '2026-07', result, categories, uncountedReason: null,
+    reach: { code: 'REACHES_END', from: '2026-07-01', through: '2026-07-31', trackedAccounts: 1, behind: [], unchecked: [] },
+    shown: { income: 0, expense: 0, uncounted: 0, invested: 0, kept: 0, leftOver: 0, ...shown },
+  }) as never;
+
+  it('says at least when money is not counted yet', async () => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
+      income: 100000, expense: 90000, savingsRatePct: 10, savingsRateGateReason: null, unresolvedInflow: 80000,
+      moneyFlow: moneyFlow('KEPT_AT_LEAST', { income: 100000, expense: 90000, uncounted: 80000, kept: 10000, leftOver: 10000 }),
+    }));
+    renderScreen();
+
+    expect(await screen.findByTestId('hero-headline'))
+      .toHaveTextContent('You kept at least ₹10,000 of the ₹1,00,000 counted as income.');
+    expect(screen.queryByTestId('hero-ring')).toBeNull();
+    expect(screen.queryByTestId('hero-bar')).toBeNull();
+  });
+
+  it.each([
+    ['KEPT', { income: 500, expense: 400, kept: 100 }, '₹40,500 more than June.'],
+    ['OVERSPENT', { income: 500, expense: 600, kept: -100 }, "Net cash flow is ₹40,500 higher than June's."],
+    ['UNSETTLED', { income: 500, expense: 400, uncounted: 50, kept: 100 }, "Net cash flow is ₹40,500 higher than June's."],
+  ])('%s: the comparison cannot be read as one about overspending', async (result, shown, line) => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, { moneyFlow: moneyFlow(result, shown), comparison: cmp() as never }));
+    renderScreen();
+    expect(await screen.findByTestId('hero-compare')).toHaveTextContent(line);
+  });
+
+  it('compares only expenses while money is not counted yet, and says why', async () => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
+      moneyFlow: moneyFlow('KEPT_AT_LEAST', { income: 500, expense: 400, uncounted: 50, kept: 100 }),
+      comparison: { ...cmp(), netDelta: null, incomeDeltaPct: null, expenseDeltaPct: 25 } as never,
+    }));
+    renderScreen();
+    expect(await screen.findByTestId('hero-compare-note'))
+      .toHaveTextContent("Some money isn't counted yet, so July's income and net cash flow are not compared with June's.");
+    expect(screen.queryByTestId('hero-compare')).toBeNull();
+    expect(screen.getAllByText(/vs June/)).toHaveLength(1);
+  });
+
+  it('draws the ring and the bar for a settled month, from the rupees every screen shows', async () => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
+      income: 1000.6, expense: 400.4, savingsRatePct: 59.98,
+      moneyFlow: moneyFlow('KEPT', { income: 1001, expense: 400, kept: 601, leftOver: 601 }),
+    }));
+    renderScreen();
+
+    expect(await screen.findByTestId('hero-headline')).toHaveTextContent('You kept ₹601 of the ₹1,001 that came in.');
+    expect(screen.getByTestId('hero-net')).toHaveTextContent('+₹601');
+    expect(screen.getByLabelText('Savings rate 60%')).toBeTruthy();
+    expect(screen.getByLabelText('Of ₹1,001 earned, ₹400 spent and ₹601 kept')).toBeTruthy();
+  });
+
+  it('shows a category the same as the dashboard does', async () => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
+      categories: [{ category: 'Groceries', amount: 14820.5 }],
+      moneyFlow: moneyFlow('KEPT', { income: 20000, expense: 14820, kept: 5180 },
+        [{ id: 'g', name: 'Groceries', amount: 14820.5, shown: 14820, givenBack: 0, givenBackShown: 0 }]),
+    }));
+    renderScreen();
+    await loadedReport();
+    await openTab('Spending');
+
+    const rows = await screen.findByTestId('category-rows');
+    expect(within(rows).getByText('₹14,820')).toBeTruthy();
+    expect(within(rows).queryByText('₹14,821')).toBeNull();
+  });
+
+  it('says what a month with money not counted yet came to, under the last months', async () => {
+    const shown = { income: 0, expense: 0, uncounted: 0, invested: 0, kept: 10000, leftOver: 10000 };
+    const month = { income: 100000, expense: 90000, transactionCount: 5, complete: true };
+    api.trend.mockResolvedValue([
+      { ...month, month: '2026-06', result: 'KEPT', shown },
+      { ...month, month: '2026-07', result: 'KEPT_AT_LEAST', shown: { ...shown, uncounted: 500 } },
+    ] as never);
+    renderScreen();
+
+    expect(await screen.findByTestId('trend-uncounted-note')).toHaveTextContent("Some money isn't counted yet: Jul ₹10,000+ kept");
+  });
+
   it('says it in words, with no bar, when spending outran income', async () => {
     api.forMonth.mockImplementation(async (m: string) => reportFor(m, { income: 1000, expense: 1500, savingsRatePct: -50 }));
     renderScreen();

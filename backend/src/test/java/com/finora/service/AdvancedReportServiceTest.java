@@ -15,6 +15,8 @@ import com.finora.repository.SenderInflowRuleRepository;
 import com.finora.repository.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -387,6 +389,166 @@ class AdvancedReportServiceTest {
         assertThat(dto.totals().savingsRatePct()).isNull();
         assertThat(dto.totals().savingsRateGateReason()).isEqualTo("NO_INCOME");
         assertThat(dto.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).doesNotContain("SAVINGS_RATE");
+    }
+
+    @Test
+    void whatWasKeptIsSaidAsSurelyAsTheMoneyAllows() {
+        // income, expense, not counted yet -> the card's title, or none
+        assertThat(keptCard("100000", "90000", "0")).hasValue("You kept 10% of your income");
+        assertThat(keptCard("100000", "99700", "0")).hasValue("You kept less than 1% of your income");
+        assertThat(keptCard("90000", "90000", "0")).hasValue("You spent everything that came in");
+        assertThat(keptCard("90000.20", "90000.40", "0")).hasValue("You spent everything that came in");
+        assertThat(keptCard("90000", "100000", "0")).hasValue("You spent more than your income");
+        assertThat(keptCard("100000", "90000", "80000")).hasValue("You kept at least 10% of the money counted as income");
+        // 9.6%: rounding it up would promise more than is known.
+        assertThat(keptCard("100000", "90400", "80000")).hasValue("You kept at least 9% of the money counted as income");
+        assertThat(keptCard("100000", "99700", "80000")).hasValue("You kept at least \u20b9300 of the money counted as income");
+        assertThat(keptCard("50000", "90000", "10000")).hasValue("You spent more than came in");
+        assertThat(keptCard("50000", "60000", "20000")).as("naming the money could settle it either way").isEmpty();
+        assertThat(keptCard("50000", "20000", "60000")).as("withheld: more is waiting than was counted").isEmpty();
+        assertThat(keptCard("0", "20000", "0")).isEmpty();
+        assertThat(keptCard("0.40", "20000", "0")).as("income that shows as nothing").isEmpty();
+    }
+
+    @Test
+    void nothingIsClaimedWhenOneSenderHasMoneyWaitingAndMoneyCounted() {
+        oneQuarter("100000", "90000", "20000");
+        world.forEach(t -> { if (t.getTxnType() == Transaction.Type.INCOME) t.setCounterpartyKey("vpa:p@examplebank"); });
+
+        assertThat(keptInsight()).isEmpty();
+    }
+
+    @Test
+    void theKeptCardComparesPeriodsOnlyWhenBothAreFullyCounted() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        spend("2026-08-05", "30000", "Travel");
+        assertThat(keptInsight()).hasValueSatisfying(i -> {
+            assertThat(i.detail()).contains("points lower than in");
+            assertThat(i.tone()).isEqualTo("DOWN");
+        });
+
+        fromPerson("2026-08-06", "5000");
+        assertThat(keptInsight()).hasValueSatisfying(i -> {
+            assertThat(i.detail()).doesNotContain("points")
+                    .endsWith("\u20b95,000 more came in and isn't counted yet.");
+            assertThat(i.tone()).isEqualTo("NEUTRAL");
+        });
+
+        // The same money in the period before it: its rate is not settled either.
+        world.get(world.size() - 1).setTxnDate(LocalDate.of(2026, 5, 6));
+        assertThat(keptInsight()).hasValueSatisfying(i -> {
+            assertThat(i.detail()).doesNotContain("points").doesNotContain("counted yet");
+            assertThat(i.tone()).isEqualTo("NEUTRAL");
+        });
+    }
+
+    @Test
+    void noRateIsGivenForAPeriodOrAMonthThatIsNotFullyCounted() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        AdvancedReportDto settled = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(settled.totals().savingsRatePct()).isEqualByComparingTo("74.9");
+        assertThat(settled.months()).allSatisfy(m -> assertThat(m.savingsRatePct()).isNotNull());
+        assertThat(settled.comparison().savingsRateDeltaPp()).isNotNull();
+
+        fromPerson("2026-08-06", "5000");
+        AdvancedReportDto waiting = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(waiting.totals().savingsRatePct()).isNull();
+        assertThat(waiting.totals().savingsRateGateReason()).isEqualTo("NOT_ALL_COUNTED");
+        assertThat(waiting.comparison().savingsRateDeltaPp()).isNull();
+        // Only the month holding that money loses its rate.
+        assertThat(waiting.months()).filteredOn(m -> m.savingsRatePct() == null)
+                .extracting(AdvancedReportDto.AdvancedMonth::month).containsExactly("2026-08");
+
+        world.get(world.size() - 1).setTxnDate(LocalDate.of(2026, 5, 6));
+        AdvancedReportDto earlier = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(earlier.totals().savingsRatePct()).isEqualByComparingTo("74.9");
+        assertThat(earlier.comparison().previousSavingsRatePct()).isNull();
+        assertThat(earlier.comparison().savingsRateDeltaPp()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-08-06", "2026-05-06"})
+    void incomeAndNetAreNotComparedWhileMoneyInEitherPeriodIsNotCounted(String waitingOn) {
+        oneQuarter("60000", "30000", "0");
+        for (YearMonth m = YearMonth.of(2025, 1); !m.isAfter(YearMonth.of(2026, 6)); m = m.plusMonths(1)) {
+            earn(m.atDay(1).toString(), "100000");
+            spend(m.atDay(2).toString(), "20000", "Rent");
+            spend(m.atDay(3).toString(), "5000", "Food");
+            spend(m.atEndOfMonth().toString(), "100", "Misc");
+        }
+        AdvancedReportDto settled = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(settled.comparison().incomeDeltaPct()).isNegative();
+        assertThat(settled.comparison().netDelta()).isNegative();
+        assertThat(settled.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).contains("INCOME_CHANGE");
+
+        fromPerson(waitingOn, "500000");
+        AdvancedReportDto waiting = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(waiting.comparison().reliable()).isTrue();
+        assertThat(waiting.comparison().incomeDeltaPct()).isNull();
+        assertThat(waiting.comparison().netDelta()).isNull();
+        assertThat(waiting.comparison().expenseDeltaPct()).isEqualTo(settled.comparison().expenseDeltaPct());
+        assertThat(waiting.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).doesNotContain("INCOME_CHANGE");
+        // Nor source by source: the waiting money may be more of the same source.
+        assertThat(settled.income().sources()).isNotEmpty().allSatisfy(s -> assertThat(s.previousAmount()).isNotNull());
+        assertThat(waiting.income().sources()).isNotEmpty().allSatisfy(s -> assertThat(s.previousAmount()).isNull());
+    }
+
+    @Test
+    void noMonthIsCalledTheHighestOrLowestForIncomeWhileMoneyInThePeriodIsNotCounted() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        earn("2026-08-15", "20000");
+        fromPerson("2026-07-06", "50000");
+
+        AdvancedReportDto.AdvancedIncome waiting = build(AdvancedRange.LAST_3_MONTHS).income();
+        assertThat(waiting.highestMonth()).isNull();
+        assertThat(waiting.highestMonthAmount()).isNull();
+        assertThat(waiting.lowestMonth()).isNull();
+        assertThat(waiting.lowestMonthAmount()).isNull();
+        assertThat(waiting.lowestAsPctOfHighest()).isNull();
+        assertThat(waiting.monthsWithIncome()).isEqualTo(3);
+
+        // Money waiting before the period says nothing about the months in it.
+        world.get(world.size() - 1).setTxnDate(LocalDate.of(2026, 5, 6));
+        assertThat(build(AdvancedRange.LAST_3_MONTHS).income().highestMonth()).isEqualTo("2026-08");
+    }
+
+    @Test
+    void lessThanHalfARupeeWaitingChangesNothing() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        AdvancedReportDto settled = build(AdvancedRange.LAST_3_MONTHS);
+
+        fromPerson("2026-08-06", "0.49");
+        AdvancedReportDto waiting = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(waiting.totals().savingsRatePct()).isEqualByComparingTo(settled.totals().savingsRatePct());
+        assertThat(waiting.comparison().netDelta()).isEqualByComparingTo(settled.comparison().netDelta());
+        assertThat(keptInsight()).hasValueSatisfying(i -> assertThat(i.detail()).doesNotContain("counted yet"));
+    }
+
+    private Optional<String> keptCard(String income, String expense, String uncounted) {
+        world.clear();
+        oneQuarter(income, expense, uncounted);
+        return keptInsight().map(AdvancedReportDto.AdvancedInsight::headline);
+    }
+
+    private Optional<AdvancedReportDto.AdvancedInsight> keptInsight() {
+        return build(AdvancedRange.LAST_3_MONTHS).insights().stream().filter(i -> i.kind().equals("SAVINGS_RATE")).findFirst();
+    }
+
+    /** July to September 2026, with the amounts spread over its months: the card is about the whole period. */
+    private void oneQuarter(String income, String expense, String uncounted) {
+        spend("2026-07-01", "0", "Misc");
+        if (!income.equals("0")) earn("2026-07-02", income);
+        spend("2026-08-10", expense, "Rent");
+        if (!uncounted.equals("0")) fromPerson("2026-09-10", uncounted);
+        spend("2026-09-30", "0", "Misc");
+    }
+
+    private void fromPerson(String date, String amount) {
+        Transaction t = earn(date, amount);
+        t.setSource(Transaction.Source.CSV_IMPORT);
+        t.setDescription("UPI/1/A PERSON/p@examplebank");
+        t.setCounterpartyKey("vpa:p@examplebank");
+        t.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
     }
 
     /** People Part 8: Advanced Reports' merchant row for a person the user renamed shows that name. */

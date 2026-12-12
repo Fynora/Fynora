@@ -1,4 +1,4 @@
-import { categoryRows, changeVsAverage, donutSlices } from './categoryShare';
+import { categoryRows, changeVsAverage, donutSlices, withShownRupees } from './categoryShare';
 
 describe('categoryRows', () => {
   it('divides by the rows own total, so shares add to 100 and none passes it', () => {
@@ -68,5 +68,31 @@ describe('changeVsAverage', () => {
     expect(changeVsAverage(null)).toBeNull();
     expect(changeVsAverage(undefined)).toBeNull();
     expect(changeVsAverage(Number.NaN)).toBeNull();
+  });
+});
+
+describe('withShownRupees', () => {
+  const flow = (categories: { name: string; amount: number; shown: number }[]) =>
+    ({ categories: categories.map((c, i) => ({ id: `${i}`, givenBack: 0, givenBackShown: 0, ...c })) }) as never;
+
+  it('gives each counted category the rupees the dashboard shows', () => {
+    expect(withShownRupees([{ category: 'Food', amount: 14820.5 }], flow([{ name: 'Food', amount: 14820.5, shown: 14820 }])))
+      .toEqual([{ category: 'Food', amount: 14820 }]);
+  });
+
+  it('adds up two categories of one name, which the report has as one row', () => {
+    expect(withShownRupees([{ category: 'Food', amount: 30.9 }],
+      flow([{ name: 'Food', amount: 20.5, shown: 21 }, { name: 'Food', amount: 10.4, shown: 10 }])))
+      .toEqual([{ category: 'Food', amount: 31 }]);
+  });
+
+  it('leaves a row holding more than its counted spending alone', () => {
+    const rows = [{ category: 'Investments', amount: 25000.6 }, { category: 'Shares', amount: 10 }];
+    expect(withShownRupees(rows, flow([{ name: 'Investments', amount: 500.6, shown: 501 }]))).toEqual(rows);
+  });
+
+  it('changes nothing from an older server', () => {
+    const rows = [{ category: 'Food', amount: 1.5 }];
+    expect(withShownRupees(rows, undefined)).toBe(rows);
   });
 });

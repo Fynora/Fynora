@@ -168,13 +168,14 @@ public class ReportService {
                 .map(e -> new ReportDto.IncomeLine(e.getKey(), e.getValue()))
                 .toList();
 
+        BigDecimal unresolvedInflow = FlowTotals.unresolvedInflow(txnsForTotals, flow);
+
         // Fetched once and shared: the comparison needs these to decide whether it can be trusted,
         // and the month's own `complete` flag is the same question asked about the month itself.
         MonthCoverage coverage = liveAccountIds.isEmpty() ? null : coverageFor(userId, month, liveAccountIds);
         ReportDto.MonthComparison comparison = coverage == null ? null
-                : comparisonFor(userId, month, income, expense, txnsForTotals.size(), coverage);
+                : comparisonFor(userId, month, income, expense, unresolvedInflow, txnsForTotals.size(), coverage);
 
-        BigDecimal unresolvedInflow = FlowTotals.unresolvedInflow(txnsForTotals, flow);
         SavingsRate.Reading savings = SavingsRate.of(income, expense, unresolvedInflow);
 
         return new ReportDto(monthStr, income, expense, categories,
@@ -326,10 +327,11 @@ public class ReportService {
      * {@link #forRange}, the same refund-netted, deleted-account-safe computation the selected
      * month's own totals use, so the two sides of the comparison are built identically. Whether the
      * comparison is trustworthy is decided by {@link MonthComparisonGate}, the same rule the
-     * Dashboard applies -- this method only gathers its inputs and does the arithmetic.
+     * Dashboard applies -- this method only gathers its inputs and does the arithmetic. Income and net are
+     * left out while either month has money not counted yet: counting it could turn "less" into "more".
      */
     private ReportDto.MonthComparison comparisonFor(UUID userId, YearMonth month, BigDecimal income, BigDecimal expense,
-                                               int transactionCount, MonthCoverage coverage) {
+                                               BigDecimal unresolvedInflow, int transactionCount, MonthCoverage coverage) {
         YearMonth prior = month.minusMonths(1);
         RangeTotals previous = forRange(userId, prior.atDay(1), prior.atEndOfMonth());
         String reason = MonthComparisonGate.reason(month, prior, coverage.earliest(), coverage.latest(),
@@ -338,11 +340,12 @@ public class ReportService {
         if (reason != null) {
             return new ReportDto.MonthComparison(prior.toString(), false, reason, null, null, null, null, null);
         }
+        boolean allCounted = !MoneyFlowMath.waiting(unresolvedInflow) && previous.allCounted();
         BigDecimal net = income.subtract(expense);
         BigDecimal previousNet = previous.income().subtract(previous.expense());
         return new ReportDto.MonthComparison(prior.toString(), true, null, previous.income(), previous.expense(),
-                deltaPct(income, previous.income()), deltaPct(expense, previous.expense()),
-                net.subtract(previousNet));
+                allCounted ? deltaPct(income, previous.income()) : null, deltaPct(expense, previous.expense()),
+                allCounted ? net.subtract(previousNet) : null);
     }
 
     /** Percent change from {@code prior} to {@code current}, null when the prior is zero (a change
@@ -514,6 +517,11 @@ public class ReportService {
         /** Totals with nothing unresolved -- for callers that only have income and expense. */
         public RangeTotals(BigDecimal income, BigDecimal expense, int transactionCount) {
             this(income, expense, transactionCount, BigDecimal.ZERO, 0, null);
+        }
+
+        /** Nothing waiting that could still raise the income, so income and net can be compared with another period's. */
+        public boolean allCounted() {
+            return !MoneyFlowMath.waiting(unresolvedInflow);
         }
     }
 

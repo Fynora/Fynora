@@ -144,9 +144,11 @@ public class DashboardRangeService {
 
         String comparisonGateReason = rangeComparisonGateReason(earliestTxnDate, prevStart, previous.transactionCount());
         boolean comparisonReliable = comparisonGateReason == null;
-        Double incomeDeltaPct = pct(incomeTotal, previous.income(), comparisonReliable);
+        // Money waiting in either period could turn "less" into "more", so income and net are not compared.
+        boolean allCounted = current.allCounted() && previous.allCounted();
+        Double incomeDeltaPct = pct(incomeTotal, previous.income(), comparisonReliable && allCounted);
         Double expenseDeltaPct = pct(expenseTotal, previous.expense(), comparisonReliable);
-        Double netDeltaPct = pct(netSavingsTotal, netPrevious, comparisonReliable);
+        Double netDeltaPct = pct(netSavingsTotal, netPrevious, comparisonReliable && allCounted);
 
         LocalDate today = LocalDate.now(zone);
         Optional<NetWorthSnapshot> currentSnapshot =

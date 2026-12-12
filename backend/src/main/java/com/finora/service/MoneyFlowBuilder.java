@@ -49,6 +49,18 @@ final class MoneyFlowBuilder {
     }
 
     /**
+     * What a stretch of time came to, for the places that say it in words without the rest of a
+     * {@link MoneyFlowDto}: Advanced Reports, whose periods span months, and the health score.
+     *
+     * @param counted the stretch's rows, investments left out
+     */
+    static MoneyFlowMath.MoneyFlowResult resultOf(BigDecimal income, BigDecimal expense, BigDecimal uncounted,
+                                                  Collection<Transaction> counted, FlowTotals.Context flow, PayeeJoins joins) {
+        return MoneyFlowMath.result(MoneyFlowMath.shown(income, expense, uncounted, BigDecimal.ZERO),
+                answerCouldMoveCounted(counted, flow, joins));
+    }
+
+    /**
      * Whether saying what some uncounted money was could also change money already counted. "Tell us what it
      * is" answers for a sender, every joined spelling of them, so it can when one sender has both: money
      * waiting, and money here that has no answer of its own. Then "at least" would be a promise the next

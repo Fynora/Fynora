@@ -22,6 +22,9 @@ public final class SavingsRate {
      *  the figure more than anything the user spent. */
     public static final String UNRESOLVED_EXCEEDS_INCOME = "UNRESOLVED_EXCEEDS_INCOME";
 
+    /** Some money that came in is not counted yet, so the share kept can still move. Only {@link #whenAllCounted}. */
+    public static final String NOT_ALL_COUNTED = "NOT_ALL_COUNTED";
+
     /** @param pct null exactly when gateReason is not */
     public record Reading(BigDecimal pct, String gateReason) {}
 
@@ -32,5 +35,12 @@ public final class SavingsRate {
         }
         BigDecimal net = income.subtract(expense == null ? BigDecimal.ZERO : expense);
         return new Reading(net.divide(income, 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100)), null);
+    }
+
+    /** As {@link #of}, but withheld while any money is waiting: for a screen that shows the rate as exact. */
+    public static Reading whenAllCounted(BigDecimal income, BigDecimal expense, BigDecimal unresolvedInflow) {
+        Reading reading = of(income, expense, unresolvedInflow);
+        return reading.pct() != null && MoneyFlowMath.waiting(unresolvedInflow)
+                ? new Reading(null, NOT_ALL_COUNTED) : reading;
     }
 }

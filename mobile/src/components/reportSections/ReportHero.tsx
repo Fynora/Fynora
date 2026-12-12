@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { ReportData } from '../../api/endpoints';
 import { fmtCurrency, monthLabelLong } from '../../lib/format';
+import { headline as flowHeadline } from '../../lib/moneyFlow';
 import { comparisonGateNote, comparisonMonthName, netChangePhrase } from '../../lib/reportSections/comparison';
 import { spacing, typography, useTheme } from '../../theme';
 import { DashboardCard } from '../dashboard/DashboardCard';
@@ -15,7 +16,8 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
  * The one sentence the month says about itself. The savings rate is the server's (the Dashboard's
  * own rule, carried on the report), never computed on the device: when the server withholds it,
  * this says why in plain words instead of showing a figure unclassified money would decide. Null
- * when there is nothing honest to say (an older server, or a month with no activity at all).
+ * when there is nothing honest to say. Only for a server that sends no money flow; with one, the
+ * sentence is the dashboard's own (lib/moneyFlow).
  */
 export function savingsHeadline(report: ReportData): string | null {
   const pct = report.savingsRatePct;
@@ -84,25 +86,30 @@ function KeptSpentBar({ income, expense }: { income: number; expense: number }) 
 
 export function ReportHero({ report }: { report: ReportData }) {
   const c = useTheme();
-  // Rounded first, because it is shown to the rupee: a net of -0.40 would otherwise read "-₹0" in red.
-  const net = Math.round(report.income - report.expense);
+  const flow = report.moneyFlow;
+  // The rupees every screen shows, so the net is the two cards' difference. An older server sends none: then
+  // rounded first, because a net of -0.40 would otherwise read "-₹0" in red.
+  const { income, expense, kept: net } = flow?.shown
+    ?? { income: report.income, expense: report.expense, kept: Math.round(report.income - report.expense) };
   const cmp = report.comparison;
   const priorName = cmp ? comparisonMonthName(cmp.previousMonth, report.month) : null;
-  const compare = priorName ? netChangePhrase(cmp, priorName, fmtCurrency) : null;
+  // Only after "You kept ..." does a bare "₹200 more than July" say what it is about.
+  const saysKept = flow ? flow.result === 'KEPT' || flow.result === 'KEPT_AT_LEAST' : net > 0;
+  const compare = priorName ? netChangePhrase(cmp, priorName, fmtCurrency, !saysKept) : null;
   const gateNote = priorName && !compare
     ? comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], priorName)
     : null;
-  const headline = savingsHeadline(report);
+  const headline = flow ? flowHeadline(flow) : savingsHeadline(report);
   const netColor = net > 0 ? c.successInk : net < 0 ? c.dangerInk : c.ink;
-  // The bar is "kept" as a share of income, so it follows the rate's own gate: when the server
-  // withholds the rate because the income itself is in doubt, the bar would show the same doubtful
-  // share as a picture. An older server sends no reason, and then the bar is drawn as before.
-  const showBar = report.income > 0 && report.expense <= report.income && !report.savingsRateGateReason;
+  // The ring and the bar are exact shares of the income, so they are drawn only when the month settled
+  // within it. An older server says that with the rate's own gate.
+  const settled = flow ? flow.result === 'KEPT' || flow.result === 'EVEN' : true;
+  const showBar = flow ? settled : report.income > 0 && report.expense <= report.income && !report.savingsRateGateReason;
 
   return (
     <DashboardCard testID="report-hero" style={styles.card}>
       <View style={styles.top}>
-        {report.savingsRatePct != null ? <SavingsRing pct={report.savingsRatePct} /> : null}
+        {settled && report.savingsRatePct != null ? <SavingsRing pct={report.savingsRatePct} /> : null}
         <View style={styles.text}>
           <Text style={[typography.eyebrow, { color: c.mutedInk }]}>Net cash flow</Text>
           <Text testID="hero-net" style={[typography.numberL, { color: netColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -113,7 +120,7 @@ export function ReportHero({ report }: { report: ReportData }) {
           {gateNote ? <Text testID="hero-compare-note" style={[typography.caption, { color: c.mutedInk }]}>{gateNote}</Text> : null}
         </View>
       </View>
-      {showBar ? <KeptSpentBar income={report.income} expense={report.expense} /> : null}
+      {showBar ? <KeptSpentBar income={income} expense={expense} /> : null}
       {/* Said once: when the comparison note already gives the reason this month is only partly in,
           a second line repeating it would just be noise. */}
       {report.complete === false && !gateNote ? (

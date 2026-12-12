@@ -1,5 +1,6 @@
 import type { ReportData } from '../../api/endpoints';
 import { FinoraCard } from '../../design-system';
+import { headline as flowHeadline } from '../../lib/moneyFlow';
 import { comparisonGateNote, comparisonMonthName, netChangePhrase } from '../../lib/reportComparison';
 import { fmt, monthLabelLong } from './reportFormat';
 
@@ -10,7 +11,8 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
  * The one sentence the month says about itself. The savings rate is the server's (the Dashboard's
  * own rule, carried on the report), never computed here: when the server withholds it, this says
  * why in plain words instead of showing a figure that unclassified money would decide.
- * Null when there is nothing honest to say (an older server, or a month with no activity at all).
+ * Null when there is nothing honest to say. Only for a server that sends no money flow; with one, the
+ * sentence is the dashboard's own (lib/moneyFlow).
  */
 export function savingsHeadline(report: ReportData): string | null {
   const pct = report.savingsRatePct;
@@ -87,23 +89,28 @@ function KeptSpentBar({ income, expense }: { income: number; expense: number }) 
 }
 
 export function ReportHero({ report }: { report: ReportData }) {
-  // Rounded first, because it is shown to the rupee: a net of -0.40 would otherwise read "-₹0" in red.
-  const net = Math.round(report.income - report.expense);
+  const flow = report.moneyFlow;
+  // The rupees every screen shows, so the net is the two cards' difference. An older server sends none: then
+  // rounded first, because a net of -0.40 would otherwise read "-₹0" in red.
+  const { income, expense, kept: net } = flow?.shown
+    ?? { income: report.income, expense: report.expense, kept: Math.round(report.income - report.expense) };
   const cmp = report.comparison;
   const priorName = cmp ? comparisonMonthName(cmp.previousMonth, report.month) : null;
-  const compare = priorName ? netChangePhrase(cmp, priorName, fmt) : null;
+  // Only after "You kept ..." does a bare "₹200 more than July" say what it is about.
+  const saysKept = flow ? flow.result === 'KEPT' || flow.result === 'KEPT_AT_LEAST' : net > 0;
+  const compare = priorName ? netChangePhrase(cmp, priorName, fmt, !saysKept) : null;
   const gateNote = priorName && !compare ? comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], priorName) : null;
-  const headline = savingsHeadline(report);
+  const headline = flow ? flowHeadline(flow) : savingsHeadline(report);
   const netColor = net > 0 ? 'text-success' : net < 0 ? 'text-danger' : 'text-ink';
-  // The bar is "kept" as a share of income, so it follows the rate's own gate: when the server
-  // withholds the rate because the income itself is in doubt, the bar would show the same doubtful
-  // share as a picture. An older server sends no reason, and then the bar is drawn as before.
-  const showBar = report.income > 0 && report.expense <= report.income && !report.savingsRateGateReason;
+  // The ring and the bar are exact shares of the income, so they are drawn only when the month settled
+  // within it. An older server says that with the rate's own gate.
+  const settled = flow ? flow.result === 'KEPT' || flow.result === 'EVEN' : true;
+  const showBar = flow ? settled : report.income > 0 && report.expense <= report.income && !report.savingsRateGateReason;
 
   return (
     <FinoraCard tier="primary" padding="lg" className="space-y-5">
       <div className="flex flex-wrap items-center gap-6">
-        {report.savingsRatePct != null && <SavingsRing pct={report.savingsRatePct} />}
+        {settled && report.savingsRatePct != null && <SavingsRing pct={report.savingsRatePct} />}
         {/* min-w-[12rem]: below that the column wraps under the ring instead of squeezing beside it,
             which on a phone left the net figure room for only half its digits. */}
         <div className="min-w-[12rem] flex-1">
@@ -117,7 +124,7 @@ export function ReportHero({ report }: { report: ReportData }) {
         </div>
       </div>
 
-      {showBar && <KeptSpentBar income={report.income} expense={report.expense} />}
+      {showBar && <KeptSpentBar income={income} expense={expense} />}
 
       {/* Said once: when the comparison note above already gives the reason this month is only
           partly in, a second line repeating it would just be noise. */}

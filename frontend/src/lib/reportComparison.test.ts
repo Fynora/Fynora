@@ -53,6 +53,12 @@ describe('netChangePhrase', () => {
   it('says the same when the change rounds to zero', () => {
     expect(netChangePhrase(reliable({ netDelta: 0.3 }), 'August', rupees)).toBe('Same as August');
   });
+  it('names what it compares when asked, for a sentence that is not about what was kept', () => {
+    expect(netChangePhrase(reliable({ netDelta: -34469 }), 'August', rupees, true)).toBe("Net cash flow is ₹34,469 lower than August's");
+    expect(netChangePhrase(reliable({ netDelta: 1200 }), 'August', rupees, true)).toBe("Net cash flow is ₹1,200 higher than August's");
+    expect(netChangePhrase(reliable({ netDelta: 0.3 }), 'August', rupees, true)).toBe("Net cash flow is the same as August's");
+    expect(netChangePhrase(null, 'August', rupees, true)).toBeNull();
+  });
   it('is null when the comparison is unreliable, absent, or has no net change', () => {
     expect(netChangePhrase(unreliable('COVERAGE_GAP'), 'August', rupees)).toBeNull();
     expect(netChangePhrase(null, 'August', rupees)).toBeNull();
@@ -62,6 +68,10 @@ describe('netChangePhrase', () => {
 });
 
 describe('comparisonGateNote', () => {
+  it('says why a trusted comparison leaves out income and net', () => {
+    expect(comparisonGateNote(reliable({ incomeDeltaPct: null, netDelta: null }), 'September', 'August'))
+      .toBe("Some money isn't counted yet, so September's income and net cash flow are not compared with August's.");
+  });
   const note = (r: string | null) => comparisonGateNote(unreliable(r), 'September', 'August');
 
   it('gives each reason its own plain sentence naming the months', () => {

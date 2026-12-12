@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Reports from './Reports';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { analyticsApi, categoriesApi, entitlementsApi, insightsApi, reportsApi, type InsightsData, type ReportData } from '../api/endpoints';
+import { analyticsApi, categoriesApi, dashboardApi, entitlementsApi, insightsApi, reportsApi, type InsightsData, type ReportData } from '../api/endpoints';
 import { downloadBlob } from '../lib/download';
+import type { MoneyFlow } from '../types';
 
 vi.mock('../api/endpoints', () => ({
   reportsApi: { availableMonths: vi.fn(), forMonth: vi.fn(), trend: vi.fn() },
@@ -13,6 +14,7 @@ vi.mock('../api/endpoints', () => ({
   insightsApi: { get: vi.fn() },
   entitlementsApi: { mine: vi.fn() },
   analyticsApi: { topMerchants: vi.fn() },
+  dashboardApi: { rangeSummary: vi.fn() },
 }));
 
 // The real download needs a browser to hand a file to; what matters here is the file's content.
@@ -31,6 +33,8 @@ beforeEach(() => {
   // No Advanced Reports unless a test says otherwise, so the paid endpoint is never called by default.
   vi.mocked(entitlementsApi.mine).mockResolvedValue({ features: { ADVANCED_REPORTS: false } } as never);
   vi.mocked(analyticsApi.topMerchants).mockResolvedValue([]);
+  // The totals over a longer time have their own tests (RangeTotals.test.tsx); here they never answer.
+  vi.mocked(dashboardApi.rangeSummary).mockReturnValue(new Promise(() => {}));
 });
 
 function report(overrides: Partial<ReportData> = {}): ReportData {
@@ -40,6 +44,17 @@ function report(overrides: Partial<ReportData> = {}): ReportData {
     expense: 40000,
     categories: [{ category: 'Food', amount: 25000 }],
     ...overrides,
+  };
+}
+
+/** The month's money flow, with the shown rupees given and the rest at nothing. */
+function moneyFlow(result: MoneyFlow['result'], shown: Partial<MoneyFlow['shown']>, overrides: Partial<MoneyFlow> = {}): MoneyFlow {
+  const s = { income: 0, expense: 0, uncounted: 0, invested: 0, kept: 0, leftOver: 0, ...shown };
+  return {
+    month: '2026-08', result,
+    reach: { code: 'REACHES_END', from: '2026-08-01', through: '2026-08-31', trackedAccounts: 1, behind: [], unchecked: [] },
+    income: s.income, expense: s.expense, kept: s.kept, uncounted: s.uncounted, uncountedCount: s.uncounted > 0 ? 1 : 0,
+    uncountedReason: null, invested: s.invested, shown: s, categories: [], ...overrides,
   };
 }
 
@@ -476,6 +491,71 @@ describe('Reports — the hero', () => {
     expect(screen.queryByTestId('hero-headline')).not.toBeInTheDocument();
   });
 
+  it('says at least when money is not counted yet', async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({
+      income: 100000, expense: 90000, savingsRatePct: 10, savingsRateGateReason: null, unresolvedInflow: 80000,
+      moneyFlow: moneyFlow('KEPT_AT_LEAST', { income: 100000, expense: 90000, uncounted: 80000, kept: 10000, leftOver: 10000 }),
+    }));
+    renderPage();
+
+    expect(await screen.findByTestId('hero-headline'))
+      .toHaveTextContent('You kept at least ₹10,000 of the ₹1,00,000 counted as income.');
+    expect(screen.queryByText(/10%/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hero-ring')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('hero-bar')).not.toBeInTheDocument();
+  });
+
+  it('draws the ring and the bar for a settled month, from the rupees every screen shows', async () => {
+    // 1,000.60 less 400.40 is 600.20, but the cards show 1,001 and 400: the net must be their difference.
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({
+      income: 1000.6, expense: 400.4, savingsRatePct: 59.98,
+      moneyFlow: moneyFlow('KEPT', { income: 1001, expense: 400, kept: 601, leftOver: 601 }),
+    }));
+    renderPage();
+
+    expect(await screen.findByTestId('hero-headline')).toHaveTextContent('You kept ₹601 of the ₹1,001 that came in.');
+    expect(screen.getByTestId('hero-net')).toHaveTextContent('+₹601');
+    expect(screen.getByTestId('hero-ring')).toHaveAttribute('aria-label', 'Savings rate 60%');
+    expect(screen.getByRole('img', { name: 'Of ₹1,001 earned, ₹400 spent and ₹601 kept' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['EVEN', { income: 500, expense: 500 }, 0, true],
+    ['OVERSPENT', { income: 500, expense: 600, kept: -100 }, -20, false],
+    ['UNSETTLED', { income: 500, expense: 400, uncounted: 50, kept: 100 }, 20, false],
+  ] as const)('%s: draws the ring and the bar only when they can be trusted', async (result, shown, pct, drawn) => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({
+      income: shown.income, expense: shown.expense, savingsRatePct: pct, moneyFlow: moneyFlow(result, shown),
+    }));
+    renderPage();
+
+    await screen.findByTestId('hero-headline');
+    expect(screen.queryByTestId('hero-ring') !== null).toBe(drawn);
+    expect(screen.queryByTestId('hero-bar') !== null).toBe(drawn);
+  });
+
+  it.each([
+    ['KEPT', { income: 500, expense: 400, kept: 100 }, '₹40,000 more than July.'],
+    ['OVERSPENT', { income: 500, expense: 600, kept: -100 }, "Net cash flow is ₹40,000 higher than July's."],
+    ['UNSETTLED', { income: 500, expense: 400, uncounted: 50, kept: 100 }, "Net cash flow is ₹40,000 higher than July's."],
+  ] as const)('%s: the comparison cannot be read as one about overspending', async (result, shown, line) => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({ moneyFlow: moneyFlow(result, shown), comparison: comparison() }));
+    renderPage();
+    expect((await screen.findByTestId('hero-compare')).textContent).toBe(line);
+  });
+
+  it('compares only expenses while money is not counted yet, and says why', async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({
+      moneyFlow: moneyFlow('KEPT_AT_LEAST', { income: 500, expense: 400, uncounted: 50, kept: 100 }),
+      comparison: comparison({ netDelta: null, incomeDeltaPct: null, expenseDeltaPct: 25 }),
+    }));
+    renderPage();
+    expect(await screen.findByTestId('hero-compare-note'))
+      .toHaveTextContent("Some money isn't counted yet, so August's income and net cash flow are not compared with July's.");
+    expect(screen.queryByTestId('hero-compare')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/vs July/)).toHaveLength(1);
+  });
+
   it("states the net's change as an amount against the month before, never a percent", async () => {
     vi.mocked(reportsApi.forMonth).mockResolvedValue(report({ savingsRatePct: 60, comparison: comparison() }));
     renderPage();
@@ -603,6 +683,30 @@ describe('Reports — where your money went', () => {
     expect(within(rows).getAllByText('50%')).toHaveLength(2);
     expect(within(rows).queryByText(/1\d\d%/)).not.toBeInTheDocument();
     expect(screen.getByTestId('category-donut')).toHaveAttribute('aria-label', expect.stringContaining('₹1,000 in total'));
+  });
+
+  it('shows a category the same as the dashboard does', async () => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({
+      expense: 46822, // the investment is a category row, but not an expense
+      categories: [
+        { category: 'Rent', amount: 32000.8 }, { category: 'Investments', amount: 20000.6 }, { category: 'Groceries', amount: 14820.5 },
+        { category: 'Fees', amount: 0.1 },
+      ],
+      moneyFlow: moneyFlow('KEPT', { income: 100000, expense: 46822, invested: 20001, kept: 53178 }, {
+        categories: [['r', 'Rent', 32000.8, 32002], ['g', 'Groceries', 14820.5, 14820], ['f', 'Fees', 0.1, 0]].map(([id, name, amount, shown]) => ({
+          id: id as string, name: name as string, amount: amount as number, shown: shown as number, givenBack: 0, givenBackShown: 0,
+        })),
+      }),
+    }));
+    renderPage();
+
+    const rows = await screen.findByTestId('category-rows');
+    expect(within(rows).getByText('₹14,820')).toBeInTheDocument();
+    expect(within(rows).queryByText('₹14,821')).not.toBeInTheDocument();
+    expect(within(rows).getByText('₹32,002')).toBeInTheDocument();
+    expect(within(rows).getByText('₹20,001')).toBeInTheDocument();
+    expect(within(rows).queryByText('Fees')).not.toBeInTheDocument();
+    expect(screen.getByTestId('category-donut')).toHaveTextContent('₹66,823');
   });
 
   it('closes the ring without a notch when there is one category, and keeps a hairline between several', async () => {
@@ -842,6 +946,25 @@ describe('Reports — the last months', () => {
     expect(await screen.findByTestId('trend-partial-note')).toHaveTextContent('Only part of the month is in');
     expect(screen.getByTestId('trend-chart')).toHaveAttribute('aria-label', expect.stringContaining('Aug (only part of the month is in)'));
     expect(screen.getByTestId('trend-average-note')).toHaveTextContent('₹500');
+  });
+
+  it('says what a month with money not counted yet came to, and only for such a month', async () => {
+    const flows = [
+      { ...point('2026-06', 100000, 90000), result: 'KEPT' as const, shown: moneyFlow('KEPT', { kept: 10000 }).shown },
+      { ...point('2026-07', 100000, 90000), result: 'KEPT_AT_LEAST' as const, shown: moneyFlow('KEPT_AT_LEAST', { kept: 10000, uncounted: 500 }).shown },
+      { ...point('2026-08', 10000, 40000), result: 'UNSETTLED' as const, shown: moneyFlow('UNSETTLED', { kept: -30000, uncounted: 30000 }).shown },
+    ];
+    vi.mocked(reportsApi.trend).mockResolvedValue(flows);
+    const first = renderPage();
+
+    expect(await screen.findByTestId('trend-uncounted-note')).toHaveTextContent("Some money isn't counted yet: Jul ₹10,000+ kept, Aug not settled");
+    expect(screen.getByTestId('trend-chart')).toHaveAttribute('aria-label', expect.stringContaining('Jul: income ₹1,00,000, expenses ₹90,000, ₹10,000+ kept. Aug'));
+    first.unmount();
+
+    vi.mocked(reportsApi.trend).mockResolvedValue([flows[0], point('2026-08', 1000, 500)]);
+    renderPage();
+    await screen.findByTestId('trend-chart');
+    expect(screen.queryByTestId('trend-uncounted-note')).not.toBeInTheDocument();
   });
 
   it('draws no average line from fewer than two whole months', async () => {
@@ -1103,4 +1226,17 @@ describe('Reports — opens on the month a link names', () => {
     renderPage('/app/reports?month=garbage');
     expect(await screen.findByText("Loading August 2026's report")).toBeInTheDocument();
   });
+});
+
+it('offers totals over a longer time to everyone, and only once there is a month to report on', async () => {
+  vi.mocked(reportsApi.availableMonths).mockResolvedValue(['2026-08']);
+  vi.mocked(reportsApi.forMonth).mockResolvedValue(report());
+  const first = renderPage();
+  expect(await screen.findByLabelText('Period for these totals')).toBeInTheDocument();
+  first.unmount();
+
+  vi.mocked(reportsApi.availableMonths).mockResolvedValue([]);
+  renderPage();
+  expect(await screen.findByText('No reports yet')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Period for these totals')).not.toBeInTheDocument();
 });

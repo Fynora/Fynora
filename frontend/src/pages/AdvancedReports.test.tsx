@@ -254,6 +254,17 @@ describe('AdvancedReports', () => {
       expect(await screen.findByTestId('period-notice')).toHaveTextContent('Oct 2026 is left out');
     });
 
+    it('says some money is not counted yet instead of giving a rate that can still move', async () => {
+      const base = fixtureReport();
+      vi.mocked(analyticsApi.advanced).mockResolvedValue(fixtureReport({
+        totals: { ...base.totals, savingsRatePct: null, savingsRateGateReason: 'NOT_ALL_COUNTED' },
+      }));
+      renderPage();
+      const card = await screen.findByTestId('kpi-savings');
+      expect(card).toHaveTextContent('—');
+      expect(card.parentElement).toHaveTextContent("Some money isn't counted yet");
+    });
+
     it('withholds the savings rate with its reason instead of showing a number', async () => {
       const base = fixtureReport();
       vi.mocked(analyticsApi.advanced).mockResolvedValue(fixtureReport({

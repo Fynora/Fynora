@@ -7,6 +7,7 @@ import {
   accountsApi, aiInsightsApi, insightsApi, recurringApi, onboardingApi, reportsApi, usageApi,
   type AiStory, type InsightAcknowledgement, type InsightsData, type RecurringItem, type ChecklistStatus,
 } from '../api/endpoints';
+import { ConfidenceCard } from '../components/insights/ConfidenceCard';
 import { AiText } from '../components/insights/AiText';
 import { LookAtCard } from '../components/insights/LookAtCard';
 import { ComingUpCard, PaidRegularlyCard } from '../components/insights/RegularPaymentsCards';
@@ -416,6 +417,7 @@ export default function Insights() {
             />
           </div>
           <WithPeopleCard />
+          <ConfidenceCard />
         </div>
       </div>
 

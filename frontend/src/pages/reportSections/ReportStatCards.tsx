@@ -16,6 +16,7 @@ export function ReportStatCards({ report }: { report: ReportData }) {
   // MetricCard shows a delta line only when it is handed a label. An untrusted comparison (or no
   // comparison at all, for a user with no live account) gets none: the hero above already says why
   // there is no comparison, and a second "— vs August / Why?" under each card only repeats it.
+  // Income gets none either while money in one of the months is not counted yet (no netDelta).
   const deltaLabel = reliable && priorName ? `vs ${priorName}` : undefined;
 
   return (
@@ -23,7 +24,7 @@ export function ReportStatCards({ report }: { report: ReportData }) {
       <MetricCard
         variant="elevated" label="Total income" value={fmt(report.income)}
         icon={ArrowDownCircle} iconBg="bg-success-bg" iconColor="text-success" valueColor="text-success"
-        delta={reliable ? cmp!.incomeDeltaPct : null} deltaLabel={deltaLabel}
+        delta={reliable ? cmp!.incomeDeltaPct : null} deltaLabel={cmp?.netDelta == null ? undefined : deltaLabel}
       />
       <MetricCard
         variant="elevated" label="Total expenses" value={fmt(report.expense)}

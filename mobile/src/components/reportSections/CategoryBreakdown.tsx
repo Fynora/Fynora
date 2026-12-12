@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { CategoryOption, InsightsData, ReportData } from '../../api/endpoints';
 import { colorHexFor, iconNameFor } from '../../lib/categoryIcons';
 import { fmtCurrency, monthLabelLong } from '../../lib/format';
-import { categoryRows, changeVsAverage, donutSlices, type CategoryRow } from '../../lib/reportSections/categoryShare';
+import { categoryRows, changeVsAverage, donutSlices, withShownRupees, type CategoryRow } from '../../lib/reportSections/categoryShare';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import { Card, EmptyState, SectionHeading } from '../Card';
 import { DashboardCard } from '../dashboard/DashboardCard';
@@ -123,7 +123,7 @@ export function CategoryBreakdown({ report, categories, movers, onOpenCategory }
 }) {
   const c = useTheme();
   const [showAll, setShowAll] = useState(false);
-  const { rows, total } = categoryRows(report.categories);
+  const { rows, total } = categoryRows(withShownRupees(report.categories, report.moneyFlow));
   const byName = new Map(categories.map((cat) => [cat.name.trim().toLowerCase(), cat]));
   const moverByName = new Map((movers ?? []).map((m) => [m.category.trim().toLowerCase(), m]));
   const shown = showAll ? rows : rows.slice(0, VISIBLE_ROWS);

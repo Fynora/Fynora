@@ -7,9 +7,13 @@ import { monthLabelLong } from './reportFormat';
 /** One decimal, so 12.34 reads as 12.3 and a whole number stays whole. */
 const oneDecimal = (n: number) => Math.round(n * 10) / 10;
 
-/** Why the savings rate is not in the file, in the words the report itself uses. */
-function withheldRate(reason: string | null | undefined): string | null {
-  switch (reason) {
+/** Why the savings rate is not in the file, in the words the report itself uses. Null when it is. */
+function withheldRate(report: ReportData): string | null {
+  if (report.savingsRatePct != null) {
+    return (report.moneyFlow?.shown.uncounted ?? 0) > 0
+      ? 'Not shown: some of the money received is not counted as income yet' : null;
+  }
+  switch (report.savingsRateGateReason) {
     case 'NO_INCOME': return 'Not shown: no income was counted this month';
     case 'UNRESOLVED_EXCEEDS_INCOME': return 'Not shown: money received has not been sorted into income yet';
     default: return null;
@@ -32,11 +36,9 @@ export function reportCsvRows(report: ReportData): (string | number)[][] {
     ['Net', report.income - report.expense],
   ];
 
-  if (report.savingsRatePct != null) rows.push(['Savings rate (%)', oneDecimal(report.savingsRatePct)]);
-  else {
-    const why = withheldRate(report.savingsRateGateReason);
-    if (why) rows.push(['Savings rate', why]);
-  }
+  const why = withheldRate(report);
+  if (why) rows.push(['Savings rate', why]);
+  else if (report.savingsRatePct != null) rows.push(['Savings rate (%)', oneDecimal(report.savingsRatePct)]);
 
   const cmp = report.comparison;
   if (cmp) {
@@ -46,10 +48,9 @@ export function reportCsvRows(report: ReportData): (string | number)[][] {
       if (cmp.incomeDeltaPct != null) rows.push([`Income change vs ${prior} (%)`, oneDecimal(cmp.incomeDeltaPct)]);
       if (cmp.expenseDeltaPct != null) rows.push([`Expense change vs ${prior} (%)`, oneDecimal(cmp.expenseDeltaPct)]);
       if (cmp.netDelta != null) rows.push([`Net change vs ${prior}`, cmp.netDelta]);
-    } else {
-      const note = comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], prior);
-      if (note) rows.push(['Comparison', note]);
     }
+    const note = comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], prior);
+    if (note) rows.push(['Comparison', note]);
   }
 
   if ((report.unresolvedInflow ?? 0) > 0) {

@@ -21,19 +21,26 @@ export function deltaPhrase(pct: number | null | undefined, priorName: string): 
 
 /** "₹34,469 less than August" / "₹1,200 more than August" / "Same as August". Null when the
  *  comparison is not reliable. Net is compared as an amount, never a percent: a percent of a
- *  negative or near-zero net misleads. `fmt` formats a non-negative amount. */
+ *  negative or near-zero net misleads. `fmt` formats a non-negative amount. `named` says what is compared:
+ *  right after "You spent ₹500 more than came in", "₹200 less than August" would read as overspending less. */
 export function netChangePhrase(
   cmp: MonthComparison | null | undefined,
   priorName: string,
   fmt: (n: number) => string,
+  named = false,
 ): string | null {
   if (!cmp || !cmp.reliable || cmp.netDelta == null) return null;
   const rounded = Math.round(cmp.netDelta);
+  if (named) {
+    return rounded === 0 ? `Net cash flow is the same as ${priorName}'s`
+      : `Net cash flow is ${fmt(Math.abs(rounded))} ${rounded > 0 ? 'higher' : 'lower'} than ${priorName}'s`;
+  }
   if (rounded === 0) return `Same as ${priorName}`;
   return `${fmt(Math.abs(rounded))} ${rounded > 0 ? 'more' : 'less'} than ${priorName}`;
 }
 
-/** One quiet sentence saying why there is no comparison. Null when the comparison is reliable or
+/** One quiet sentence saying why there is no comparison, or why it covers expenses alone: income and net
+ *  are left out while money in either month is not counted yet. Null when the comparison is whole or
  *  absent (no live account: nothing to explain). An unknown reason from a newer server falls back to a
  *  generic sentence rather than showing the raw code. */
 export function comparisonGateNote(
@@ -41,7 +48,12 @@ export function comparisonGateNote(
   monthName: string,
   priorName: string,
 ): string | null {
-  if (!cmp || cmp.reliable) return null;
+  if (!cmp) return null;
+  if (cmp.reliable) {
+    return cmp.netDelta == null
+      ? `Some money isn't counted yet, so ${monthName}'s income and net cash flow are not compared with ${priorName}'s.`
+      : null;
+  }
   switch (cmp.gateReason) {
     case 'NO_TRANSACTION_HISTORY':
     case 'NO_TRANSACTIONS_IN_MONTH':

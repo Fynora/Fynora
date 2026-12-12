@@ -76,6 +76,14 @@ public final class MoneyFlowMath {
         return s.kept() > 0 ? MoneyFlowResult.KEPT : s.kept() == 0 ? MoneyFlowResult.EVEN : MoneyFlowResult.OVERSPENT;
     }
 
+    /**
+     * Whether any money is still to be counted, by the rupees shown: under half a rupee reads as none on every
+     * screen, so it must not withhold a figure either.
+     */
+    public static boolean waiting(BigDecimal uncounted) {
+        return uncounted != null && rupees(uncounted) > 0;
+    }
+
     static long rupees(BigDecimal amount) {
         return amount.setScale(0, RoundingMode.HALF_UP).longValueExact();
     }

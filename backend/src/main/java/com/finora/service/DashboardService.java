@@ -199,12 +199,17 @@ public class DashboardService {
         String comparisonGateReason = priorMonthGateReason(activeForTotals, priorMonth);
         boolean priorMonthReliable = comparisonGateReason == null;
         Double expenseDeltaPct = pct(expenseCur, expensePrior, priorMonthReliable);
-        Double incomeDeltaPct = pct(incomeCur, incomePrior, priorMonthReliable);
+        // Money waiting in either month could turn "less" into "more", so income and net are not compared.
+        boolean allCounted = !MoneyFlowMath.waiting(unresolvedCur)
+                && !MoneyFlowMath.waiting(FlowTotals.unresolvedInflow(activeForTotals.stream()
+                        .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(priorMonth)).toList(), flow));
+        Double incomeDeltaPct = pct(incomeCur, incomePrior, priorMonthReliable && allCounted);
 
         SavingsRate.Reading savingsReading = SavingsRate.of(incomeCur, expenseCur, unresolvedCur);
         BigDecimal savingsRate = savingsReading.pct();
 
-        var health = computeHealthScore(statedAccounts, activeForTotals, months, liquid, spend, flow);
+        var health = computeHealthScore(statedAccounts, activeForTotals, months, liquid, spend, flow,
+                com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
 
         // Write-on-read: keeps this month's snapshot fresh the moment the user opens their
         // dashboard. HealthScoreSnapshotSweepService covers users who don't. Never runs for an
@@ -382,7 +387,7 @@ public class DashboardService {
                 liquid, totalAssets, liabilities, netWorth,
                 incomeCur, expenseCur, netCur, savingsRate,
                 incomeDeltaPct, expenseDeltaPct,
-                pct(netCur, netPrior, priorMonthReliable),
+                pct(netCur, netPrior, priorMonthReliable && allCounted),
                 health.score(), health.label(), health.breakdown(), health.breakdownDetail(),
                 health.available(), health.transactionCount(), health.minTransactions(),
                 healthScoreDeltaVsLastMonth, healthSparkline,
@@ -424,6 +429,12 @@ public class DashboardService {
 
     @org.springframework.beans.factory.annotation.Autowired
     void setFeatureFlags(FeatureFlagService featureFlags) { this.featureFlags = featureFlags; }
+
+    /** Which names are one person, for what the health score may say about uncounted money. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) { this.joinReader = joinReader; }
 
     /** The month's money flow, shared with Reports; setter-injected like ReportRows, so unit tests that
      *  build this service by hand need no change. Unset leaves it out. */
@@ -668,6 +679,27 @@ public class DashboardService {
                 .max(Comparator.comparingInt(Opportunity::potentialGain));
     }
 
+    /** The savings rate in words, claiming no more than the money counted so far allows. */
+    private static String savingsSentence(BigDecimal income, BigDecimal expense, String gate, MoneyFlowMath.MoneyFlowResult result) {
+        if (SavingsRate.UNRESOLVED_EXCEEDS_INCOME.equals(gate)) {
+            return "Most money that came in is not classified yet, so a savings rate would not mean much.";
+        }
+        if (gate != null) return NO_INCOME_SENTENCE;
+        BigDecimal pct = income.subtract(expense).multiply(BigDecimal.valueOf(100));
+        return switch (result) {
+            case KEPT, OVERSPENT -> "Your savings rate was " + pct.divide(income, 1, RoundingMode.HALF_UP).toPlainString() + "%.";
+            case EVEN -> "Your savings rate was 0.0%.";
+            // Rounded down: "at least" must hold.
+            case KEPT_AT_LEAST -> "Your savings rate was at least " + pct.divide(income, 1, RoundingMode.DOWN).toPlainString()
+                    + "% on the money counted so far.";
+            case OVERSPENT_AT_LEAST -> "You spent more than came in, even counting the money you haven't named.";
+            case UNSETTLED -> "Some money isn't counted yet, so your savings rate isn't settled.";
+            case NOTHING, INVESTED_ONLY, NO_INCOME -> NO_INCOME_SENTENCE;
+        };
+    }
+
+    private static final String NO_INCOME_SENTENCE = "No income was counted, so there is no savings rate to measure yet.";
+
     /** Weighted composite: savings rate 25%, debt utilization 20%, emergency fund 25%,
      *  spend consistency 15%, cash flow stability 15% — identical weighting to the prototype.
      *
@@ -680,7 +712,8 @@ public class DashboardService {
      *  transactions; this covers the gap between zero and "enough," which that gate never did. */
     private HealthResult computeHealthScore(List<Account> accounts, List<Transaction> active,
                                              List<String> months, BigDecimal liquid,
-                                             RefundNetting refunds, FlowTotals.Context flow) {
+                                             RefundNetting refunds, FlowTotals.Context flow,
+                                             com.finora.util.PayeeJoins joins) {
         if (active.size() < MIN_TRANSACTIONS_FOR_HEALTH_SCORE) {
             return new HealthResult(null, null, Map.of(), Map.of(), false, active.size(), MIN_TRANSACTIONS_FOR_HEALTH_SCORE);
         }
@@ -758,8 +791,9 @@ public class DashboardService {
 
         // The month the savings rate above was read from: the latest full one, else the newest.
         String latestMonth = latestFullMonth != null ? latestFullMonth : last6.isEmpty() ? null : last6.get(last6.size() - 1);
-        BigDecimal unresolvedLatest = latestMonth == null ? BigDecimal.ZERO : FlowTotals.unresolvedInflow(active.stream()
-                .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(latestMonth)).toList(), flow);
+        List<Transaction> latestRows = active.stream()
+                .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(latestMonth)).toList();
+        BigDecimal unresolvedLatest = FlowTotals.unresolvedInflow(latestRows, flow);
         String savingsGate = SavingsRate.of(incomeCur, expenseCur, unresolvedLatest).gateReason();
 
         // A part that cannot be measured yet is left out of the score, and its weight shared among
@@ -805,13 +839,9 @@ public class DashboardService {
         // is composed server-side where scripts/check-reporting-period-labels.py -- which only
         // scans frontend .tsx files -- can't catch a hardcoded period claim. Every other entry in
         // this map already avoids asserting a period for the same reason; this one now matches.
-        // The score above is unchanged; only the sentence follows SavingsRate's gate, so it never
-        // prints a percentage the dashboard itself withholds.
-        breakdownDetail.put("Savings Rate", savingsGate == null
-                ? String.format(Locale.ENGLISH, "Your savings rate was %.1f%%.", savingsRate)
-                : SavingsRate.NO_INCOME.equals(savingsGate)
-                        ? "No income was counted, so there is no savings rate to measure yet."
-                        : "Most money that came in is not classified yet, so a savings rate would not mean much.");
+        // Only the sentence follows SavingsRate's gate and the month's result, never the score above.
+        breakdownDetail.put("Savings Rate", savingsSentence(incomeCur, expenseCur, savingsGate,
+                MoneyFlowBuilder.resultOf(incomeCur, expenseCur, unresolvedLatest, latestRows, flow, joins)));
         breakdownDetail.put("Debt Score", cards.isEmpty()
                 ? "You have no credit cards on file."
                 : String.format(Locale.ENGLISH, "Your average credit utilization is %.0f%% across %d card%s.",

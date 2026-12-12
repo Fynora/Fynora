@@ -1,5 +1,6 @@
 import type { ReportTrendPoint } from '../../api/endpoints';
 import { FinoraCard, SectionHeader } from '../../design-system';
+import { trendLabel } from '../../lib/moneyFlow';
 import { fmt } from './reportFormat';
 import { averageSpend, shortMonth, trendCeiling } from './trend';
 
@@ -26,8 +27,10 @@ export function TrendPanel({ points, selectedMonth }: { points: ReportTrendPoint
   const average = averageSpend(points);
   const groupWidth = (WIDTH - SIDE_PAD * 2) / points.length;
   const anyPartial = points.some((p) => !p.complete);
+  // Only these months say what they came to: their bars alone would read as settled.
+  const uncounted = points.filter((p) => (p.shown?.uncounted ?? 0) > 0);
   const summary = points
-    .map((p) => `${shortMonth(p.month)}${p.complete ? '' : ' (only part of the month is in)'}: income ${fmt(p.income)}, expenses ${fmt(p.expense)}`)
+    .map((p) => `${shortMonth(p.month)}${p.complete ? '' : ' (only part of the month is in)'}: income ${fmt(p.income)}, expenses ${fmt(p.expense)}${uncounted.includes(p) ? `, ${trendLabel(p)}` : ''}`)
     .join('. ');
 
   return (
@@ -75,6 +78,11 @@ export function TrendPanel({ points, selectedMonth }: { points: ReportTrendPoint
         <span><span className="text-success" aria-hidden="true">●</span> Income</span>
         <span><span className="text-danger" aria-hidden="true">●</span> Expenses</span>
         {average !== null && <span data-testid="trend-average-note">Dashed line: average spend, {fmt(average)}, over the months that are whole</span>}
+        {uncounted.length > 0 && (
+          <span data-testid="trend-uncounted-note">
+            Some money isn't counted yet: {uncounted.map((p) => `${shortMonth(p.month)} ${trendLabel(p)}`).join(', ')}
+          </span>
+        )}
         {anyPartial && <span data-testid="trend-partial-note">* Only part of the month is in, so its bars run lower than the real totals</span>}
       </div>
     </FinoraCard>

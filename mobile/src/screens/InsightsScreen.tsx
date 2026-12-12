@@ -11,6 +11,7 @@ import { GlassScreen } from '../components/GlassScreen';
 import { OptionPickerModal } from '../components/OptionPickerModal';
 import { SkeletonCard, SkeletonGroup } from '../components/skeletons/Skeletons';
 import { AiText } from '../components/insights/AiText';
+import { ConfidenceSection } from '../components/insights/ConfidenceSection';
 import { ComingUpSection } from '../components/insights/ComingUpSection';
 import { InsightsQuestions, type InsightsSection } from '../components/insights/InsightsQuestions';
 import { LookAtSection } from '../components/insights/LookAtSection';
@@ -388,7 +389,7 @@ export function InsightsScreen() {
     // withBypass: a pull is a read, not an edit -- it must not wait for the change stamp (lib/changeSync.ts).
     withBypass(() => {
       for (const key of [['insights'], ['recurring'], ['recurring-changed-amounts'], ['insight-acknowledgements'],
-        ['report-months'], ['report', 'trend'], ['accounts'], ['people'], ['ai-insights']]) {
+        ['report-months'], ['report', 'trend'], ['accounts'], ['people'], ['ai-insights'], ['dashboard-summary']]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
     });
@@ -561,6 +562,7 @@ export function InsightsScreen() {
                   onOpenPerson={(p) => openPerson(p.personKey)}
                 />
               )) : null}
+              <ConfidenceSection />
               <Pressable onPress={openReports} accessibilityRole="button" accessibilityLabel="See the full month in Reports" style={styles.reportsLink}>
                 <Text style={[typography.labelM, { color: c.primary }]}>See the full month in Reports</Text>
                 <Ionicons name="arrow-forward" size={16} color={c.primary} />

@@ -1,3 +1,5 @@
+import type { MoneyFlow } from '../../types';
+
 export interface CategoryRow {
   category: string;
   amount: number;
@@ -22,6 +24,22 @@ export function categoryRows(categories: { category: string; amount: number }[])
     .map((c) => ({ category: c.category, amount: c.amount, share: total > 0 ? (c.amount / total) * 100 : 0 }))
     .sort((a, b) => b.amount - a.amount);
   return { rows, total };
+}
+
+/**
+ * The report's categories with the whole rupees the dashboard shows for them, which add up to the expenses;
+ * rounding each row here instead can be ₹1 apart. A row holding more than its counted spending, as one with
+ * investments does, keeps its own amount. Unchanged without a money flow (an older server).
+ */
+export function withShownRupees(
+  categories: { category: string; amount: number }[], flow: MoneyFlow | null | undefined,
+): { category: string; amount: number }[] {
+  if (!flow) return categories;
+  return categories.map((row) => {
+    const counted = flow.categories.filter((c) => c.name === row.category);
+    const same = counted.length > 0 && Math.abs(counted.reduce((sum, c) => sum + c.amount, 0) - row.amount) < 0.005;
+    return same ? { category: row.category, amount: counted.reduce((sum, c) => sum + c.shown, 0) } : row;
+  });
 }
 
 export interface DonutSlice {

@@ -145,7 +145,9 @@ public record DashboardSummaryDto(
          * unrelated, self-explanatory reason (no prior period at all, or a genuinely zero prior
          * amount) that doesn't need a "Why?" disclosure. All three deltas share one gate/reason:
          * DashboardService computes a single priorMonthReliable boolean and applies it to all three,
-         * so there's nothing to say per-metric that isn't already said once here. Mirrors how
+         * so there's nothing to say per-metric that isn't already said once here. The one exception:
+         * income and net are also null, with no reason here, while money in either month is not counted
+         * yet. Mirrors how
          * limitedHistoryMonthFloor/categoryReviewSpendWarningThresholdPct already avoid the client
          * hardcoding a threshold.
          */

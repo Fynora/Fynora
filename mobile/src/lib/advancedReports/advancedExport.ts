@@ -12,6 +12,7 @@ export function withheldRate(reason: string | null): string | null {
   switch (reason) {
     case 'NO_INCOME': return 'Not shown: no income was counted in this period';
     case 'UNRESOLVED_EXCEEDS_INCOME': return 'Not shown: money received has not been sorted into income yet';
+    case 'NOT_ALL_COUNTED': return 'Not shown: some of the money received is not counted as income yet';
     default: return null;
   }
 }
@@ -48,10 +49,9 @@ export function advancedCsvRows(report: AdvancedReport): Row[] {
     if (c.expenseDeltaPct != null) rows.push([`Expense change vs ${prior} (%)`, oneDecimal(c.expenseDeltaPct)]);
     if (c.netDelta != null) rows.push([`Net change vs ${prior}`, c.netDelta]);
     if (c.savingsRateDeltaPp != null) rows.push([`Savings rate change vs ${prior} (points)`, oneDecimal(c.savingsRateDeltaPp)]);
-  } else {
-    const note = gateNote(c, period);
-    if (note) rows.push(['Comparison', note]);
   }
+  const note = gateNote(c, period);
+  if (note) rows.push(['Comparison', note]);
 
   rows.push([], ['Month', 'Income', 'Expense', 'Net', 'Savings rate (%)', 'Whole month'],
     ...report.months.map((m): Row => [
