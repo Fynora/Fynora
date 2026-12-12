@@ -30,6 +30,11 @@ public class HeldStatementEvent {
     @Column(name = "held_statement_id", nullable = false)
     private UUID heldStatementId;
 
+    /** The customer the held statement belongs to (V373), whose key encrypts {@link #notes}. Null on
+     *  a row written by a build older than V373. */
+    @Column(name = "user_id", updatable = false)
+    private UUID userId;
+
     @Column(name = "actor_id")
     private UUID actorId;
 
@@ -45,14 +50,19 @@ public class HeldStatementEvent {
     @Column(name = "notes")
     private String notes;
 
+    @com.finora.security.crypto.EncryptedCopyOf("notes")
+    @Column(name = "notes_enc", columnDefinition = "TEXT")
+    private String notesEnc;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
     protected HeldStatementEvent() {}
 
-    public HeldStatementEvent(UUID heldStatementId, UUID actorId, String eventType,
+    public HeldStatementEvent(HeldStatement held, UUID actorId, String eventType,
                               String fromStatus, String toStatus, String notes) {
-        this.heldStatementId = heldStatementId;
+        this.heldStatementId = held.getId();
+        this.userId = held.getUserId();
         this.actorId = actorId;
         this.eventType = eventType;
         this.fromStatus = fromStatus;

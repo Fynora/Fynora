@@ -476,7 +476,7 @@ public class HeldStatementService {
         importJobRepository.save(job);
         startClaudeFixAfterCommit(job.getId());
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "REVIEW_RECORD_OPENED",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "REVIEW_RECORD_OPENED",
                 null, held.getStatus().name(), null));
         auditService.record(actingAdminId, "TRUST_REVIEW_RECORD_OPENED", "HeldStatement", held.getId(),
                 Map.of("actorId", actingAdminId.toString(),
@@ -509,7 +509,7 @@ public class HeldStatementService {
         // actorId null: the system opened this, not a person. The reasons are recorded here as
         // well as on the row because the row's summary is editable context for an operator, while
         // the event is the immutable record of what the predicate actually said at hold time.
-        eventRepository.save(new HeldStatementEvent(held.getId(), null, "HELD_CREATED",
+        eventRepository.save(new HeldStatementEvent(held, null, "HELD_CREATED",
                 null, HeldStatement.Status.HELD.name(), decision.summary()));
         // Same "we announce nothing on the way in" gap ImportJobWorker's parser-gap hold had, and
         // the same fix: a transactional-outbox write sharing this REQUIRES_NEW transaction, not a
@@ -653,7 +653,7 @@ public class HeldStatementService {
         held.assign(assignee, Instant.now());
         repository.save(held);
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "ASSIGNED",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "ASSIGNED",
                 from.name(), held.getStatus().name(), null));
         auditService.record(actingAdminId, "TRUST_REVIEW_ASSIGNED", "HeldStatement", held.getId(),
                 Map.of("actorId", actingAdminId.toString(),
@@ -682,7 +682,7 @@ public class HeldStatementService {
         held.startInvestigation();
         repository.save(held);
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "INVESTIGATING",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "INVESTIGATING",
                 from.name(), held.getStatus().name(), null));
         auditService.record(actingAdminId, "TRUST_REVIEW_INVESTIGATION_STARTED", "HeldStatement",
                 held.getId(), Map.of("actorId", actingAdminId.toString(),
@@ -706,7 +706,7 @@ public class HeldStatementService {
         held.addNotes(notes);
         repository.save(held);
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "NOTES_UPDATED",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "NOTES_UPDATED",
                 null, null, notes));
         auditService.record(actingAdminId, "TRUST_REVIEW_NOTES_UPDATED", "HeldStatement", held.getId(),
                 Map.of("actorId", actingAdminId.toString(),
@@ -725,7 +725,7 @@ public class HeldStatementService {
         held.recordEngineerFindings(rootCause, fixReference);
         repository.save(held);
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "FINDINGS_UPDATED",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "FINDINGS_UPDATED",
                 null, null, rootCause));
         auditService.record(actingAdminId, "TRUST_REVIEW_FINDINGS_UPDATED", "HeldStatement", held.getId(),
                 Map.of("actorId", actingAdminId.toString(),
@@ -750,7 +750,7 @@ public class HeldStatementService {
         held.recordAiSuggestion(diagnosis, now);
         repository.save(held);
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId,
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId,
                 "AI_DIAGNOSIS_SUGGESTED", null, null, diagnosis));
         auditService.record(actingAdminId, "TRUST_REVIEW_AI_DIAGNOSIS_SUGGESTED", "HeldStatement",
                 held.getId(),
@@ -867,7 +867,7 @@ public class HeldStatementService {
                 : "Clears under the current parser build; its rows replace the ones staged when held.")
                 + " Parser version: " + previousVersion + " -> " + currentVersion
                 + " (" + (versionChanged ? "changed" : "unchanged") + ").";
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, PARSER_RERUN_EVENT,
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, PARSER_RERUN_EVENT,
                 from.name(), held.getStatus().name(), summaryNote));
         Map<String, Object> details = actorDetails(actingAdminId);
         details.put("subjectUserId", held.getUserId().toString());
@@ -924,7 +924,7 @@ public class HeldStatementService {
         String eventNote = (falsePositive != null && falsePositive)
                 ? (note == null || note.isBlank() ? "Marked false positive." : note + " (marked false positive)")
                 : note;
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "APPROVED",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "APPROVED",
                 from.name(), held.getStatus().name(), eventNote));
         auditService.record(actingAdminId, "TRUST_REVIEW_APPROVED", "HeldStatement", held.getId(),
                 Map.of("actorId", actingAdminId.toString(),
@@ -981,7 +981,7 @@ public class HeldStatementService {
         List<UUID> covered = resolveHoldsWithNoRecord(job,
                 other -> other.rejectAfterTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now));
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "REJECTED",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "REJECTED",
                 from.name(), held.getStatus().name(), reason));
         auditService.record(actingAdminId, "TRUST_REVIEW_REJECTED", "HeldStatement", held.getId(),
                 Map.of("actorId", actingAdminId.toString(),
@@ -1051,7 +1051,7 @@ public class HeldStatementService {
         riding.forEach(other -> other.reopenTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now));
         importJobRepository.saveAll(riding);
 
-        eventRepository.save(new HeldStatementEvent(held.getId(), actingAdminId, "REOPENED",
+        eventRepository.save(new HeldStatementEvent(held, actingAdminId, "REOPENED",
                 from.name(), held.getStatus().name(), reason));
         auditService.record(actingAdminId, "TRUST_REVIEW_REOPENED", "HeldStatement", held.getId(),
                 Map.of("actorId", actingAdminId.toString(),

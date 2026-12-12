@@ -20,14 +20,14 @@ import java.util.UUID;
 // parameter 2" bug that was already found and fixed on the other four entities.
 //
 // Deleting also clears what identifies the file and its holder: the file name, the detected holder
-// name, the header text in layout_metadata_json (and its encrypted copy) and any inline file bytes. The row stays for the
-// storage sweep, the balance anchor chain and the activation funnel, none of which read those four
+// name, the header text in layout_metadata_json, the encrypted copies of those, and any inline file
+// bytes. The row stays for the storage sweep, the balance anchor chain and the activation funnel, none of which read those four
 // columns. A legacy row with no content_hash gets the hash of its bytes first, the same value the
 // activation funnel would compute from them (PostgreSQL evaluates SET against the old row). The
 // placeholder must match DELETED_FILE_NAME. V298 did the same for rows deleted before this.
 @SQLDelete(sql = "UPDATE statement_imports SET deleted_at = now(), version = version + 1, "
         + "content_hash = COALESCE(content_hash, encode(sha256(file_content), 'hex')), "
-        + "file_name = '(deleted)', extracted_holder_name = NULL, file_content = NULL, "
+        + "file_name = '(deleted)', file_name_enc = NULL, extracted_holder_name = NULL, file_content = NULL, "
         + "layout_metadata_json = NULL, layout_metadata_json_enc = NULL WHERE id = ? AND version = ?")
 @SQLRestriction("deleted_at IS NULL")
 public class StatementImport extends BaseEntity implements com.finora.imports.storage.StoredStatement {
@@ -118,6 +118,10 @@ public class StatementImport extends BaseEntity implements com.finora.imports.st
 
     @Column(name = "file_name", nullable = false)
     private String fileName;
+
+    @com.finora.security.crypto.EncryptedCopyOf("fileName")
+    @Column(name = "file_name_enc", columnDefinition = "TEXT")
+    private String fileNameEnc;
 
     /** "CSV" or "PDF" -- explicit, not inferred from fileName's extension at reimport time (see
      *  StatementImportService.reimport()'s own comment for why that was a real, if narrow,

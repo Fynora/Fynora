@@ -33,7 +33,8 @@ public interface StatementAnalysisSessionRepository extends JpaRepository<Statem
      */
     @Modifying
     @Query(value = "UPDATE statement_analysis_sessions SET user_id = NULL, file_name = NULL, failure_detail = NULL, "
-            + "content_hash = NULL, table_headers_json = NULL WHERE user_id = :userId",
+            + "content_hash = NULL, table_headers_json = NULL, file_name_enc = NULL, failure_detail_enc = NULL, "
+            + "table_headers_json_enc = NULL WHERE user_id = :userId",
             nativeQuery = true)
     void anonymizeByUserId(@Param("userId") UUID userId);
 

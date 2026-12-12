@@ -302,8 +302,22 @@ engineer notes, root cause, suggested diagnosis). A field marked `@EncryptedCopy
   that cannot get a turn in half a second goes on without its copy.
 - Not included: `unparseable_summary_json` on both tables. §2.4 listed it, but it holds only counts,
   reasons and column shapes, never a cell value (`UnparseableRowSummary`, V282), so there is nothing to
-  encrypt. Still to come in this group: `held_statement_events.notes`,
-  `import_verification_findings.details_json`, the `statement_analysis_sessions` text and file names.
+  encrypt.
+
+**3a, rest of the import group, as built (2026-12-12, migration V373).** The uploaded file's name
+(`import_sessions`, `statement_imports`, `import_jobs`, `statement_analysis_sessions`),
+`statement_analysis_sessions.failure_detail` and `.table_headers_json`, `import_jobs.last_error` (missing
+from §2.4; it can quote the statement) and `held_statement_events.notes`. Same switch and rules.
+
+- `held_statement_events` gained `user_id`, the customer whose key encrypts the note. V373 fills it for
+  existing rows; an older build serving during the deploy leaves it null, so 3b fills it again.
+- Not included: `import_verification_findings.details_json` (rebuilt from named keys before it is saved:
+  counts, positions and our own codes) and `statement_analysis_sessions.unanchored_reasons_json` (counts
+  by reason code and value shape). Neither holds a value from the statement.
+- A row that belongs to no customer (`statement_analysis_sessions.user_id` null) gets no copy: there is no
+  key. 3d must decide what happens to such clear text before it removes any.
+- 3b must skip deleted accounts and deleted statements (`file_name` is then the placeholder), so it does
+  not create a key for a customer whose keys were just deleted.
 
 Order inside phase 3: evidence JSON and held-statement text first (S13: no SQL, lowest risk), then
 `notes`, `tags`, `reference_number`, `external_txn_id`, then `description` and `merchant` (S1–S3,

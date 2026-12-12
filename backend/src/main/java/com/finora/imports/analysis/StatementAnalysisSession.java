@@ -77,6 +77,10 @@ public class StatementAnalysisSession {
     @Column(name = "file_name", length = 255, updatable = false)
     private String fileName;
 
+    @com.finora.security.crypto.EncryptedCopyOf("fileName")
+    @Column(name = "file_name_enc", columnDefinition = "TEXT", updatable = false)
+    private String fileNameEnc;
+
     @Column(name = "source_format", length = 8, updatable = false)
     private String sourceFormat;
 
@@ -108,6 +112,10 @@ public class StatementAnalysisSession {
     @Column(name = "failure_detail", columnDefinition = "TEXT", updatable = false)
     private String failureDetail;
 
+    @com.finora.security.crypto.EncryptedCopyOf("failureDetail")
+    @Column(name = "failure_detail_enc", columnDefinition = "TEXT", updatable = false)
+    private String failureDetailEnc;
+
     @Column(name = "section_count", updatable = false)
     private Integer sectionCount;
 
@@ -129,6 +137,10 @@ public class StatementAnalysisSession {
      *  (and on rows before V348). Cleared when the account is deleted. */
     @Column(name = "table_headers_json", columnDefinition = "TEXT", updatable = false)
     private String tableHeadersJson;
+
+    @com.finora.security.crypto.EncryptedCopyOf("tableHeadersJson")
+    @Column(name = "table_headers_json_enc", columnDefinition = "TEXT", updatable = false)
+    private String tableHeadersJsonEnc;
 
     /**
      * The staging session this upload produced, when it produced one.

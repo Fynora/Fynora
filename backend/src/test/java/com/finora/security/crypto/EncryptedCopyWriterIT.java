@@ -3,11 +3,15 @@ package com.finora.security.crypto;
 import com.finora.AbstractIntegrationTest;
 import com.finora.entity.Account;
 import com.finora.entity.HeldStatement;
+import com.finora.entity.HeldStatementEvent;
 import com.finora.entity.ImportJob;
 import com.finora.entity.ImportSession;
 import com.finora.entity.StatementImport;
 import com.finora.entity.User;
+import com.finora.imports.analysis.StatementAnalysisSession;
+import com.finora.imports.analysis.StatementAnalysisSessionRepository;
 import com.finora.repository.AccountRepository;
+import com.finora.repository.HeldStatementEventRepository;
 import com.finora.repository.HeldStatementRepository;
 import com.finora.repository.ImportJobRepository;
 import com.finora.repository.ImportSessionRepository;
@@ -57,6 +61,8 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
     @Autowired private ImportJobRepository jobRepository;
     @Autowired private StatementImportRepository statementRepository;
     @Autowired private HeldStatementRepository heldRepository;
+    @Autowired private HeldStatementEventRepository eventRepository;
+    @Autowired private StatementAnalysisSessionRepository analysisRepository;
     @Autowired private StatementImportService statementImportService;
 
     private final List<UUID> createdUsers = new ArrayList<>();
@@ -98,7 +104,7 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
         assertThat(row.get("staged_rows_json")).isEqualTo(ROWS);
         assertThat((String) row.get("staged_rows_json_enc")).startsWith("r1:1:").doesNotContain("SYNTHETIC");
         assertEveryCopyMatches("import_sessions", id, user, row);
-        assertThat(encryptedValues(row)).hasSize(6).doesNotContainNull();
+        assertThat(encryptedValues(row)).hasSize(7).doesNotContainNull();
     }
 
     @Test
@@ -199,11 +205,11 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
         UUID id = sessionRepository.save(session(user)).getId();
         switchOn("import_sessions");
 
-        tx.executeWithoutResult(status -> sessionRepository.findById(id).orElseThrow().setFileName("renamed.pdf"));
+        tx.executeWithoutResult(status -> sessionRepository.findById(id).orElseThrow().setSourceDomain("example.com"));
 
         Map<String, Object> row = row("import_sessions", id);
-        assertThat(row.get("file_name")).isEqualTo("renamed.pdf");
-        assertThat(row.get("staged_rows_json_enc")).isNull();
+        assertThat(row.get("source_domain")).isEqualTo("example.com");
+        assertThat(encryptedValues(row)).containsOnlyNulls();
         assertThat(keyCount(user)).isZero();
     }
 
@@ -248,13 +254,105 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
         switchOn("statement_imports");
         UUID user = newUser();
         UUID id = statement(user).getId();
-        assertThat(row("statement_imports", id).get("layout_metadata_json_enc")).isNotNull();
+        assertThat(encryptedValues(row("statement_imports", id))).hasSize(2).doesNotContainNull();
 
         statementImportService.delete(user, id, user);
 
         assertThat(row("statement_imports", id).get("deleted_at")).isNotNull();
         assertThat(row("statement_imports", id).get("layout_metadata_json")).isNull();
-        assertThat(row("statement_imports", id).get("layout_metadata_json_enc")).isNull();
+        assertThat(row("statement_imports", id).get("file_name")).isEqualTo(StatementImport.DELETED_FILE_NAME);
+        assertThat(encryptedValues(row("statement_imports", id))).hasSize(2).containsOnlyNulls();
+    }
+
+    @Test
+    void anUploadsFileNameAndItsErrorAreCopied_andTheErrorsCopyFollowsIt() {
+        switchOn("import_jobs");
+        UUID user = newUser();
+        UUID id = jobRepository.save(new ImportJob(user, "Synthetic Name May.pdf", "hash-" + UUID.randomUUID(),
+                "objects/copy-it", "PDF", null)).getId();
+        assertThat(row("import_jobs", id).get("file_name_enc")).isNotNull();
+        assertThat(row("import_jobs", id).get("last_error_enc")).isNull();
+
+        for (String error : List.of("IllegalStateException: SYNTHETIC ROW", "IllegalStateException: ANOTHER ROW")) {
+            tx.executeWithoutResult(status -> jobRepository.findById(id).orElseThrow().recordFailure(error, Instant.now()));
+            assertThat(row("import_jobs", id).get("last_error")).isEqualTo(error);
+            assertThat(row("import_jobs", id).get("last_error_enc")).isNotNull();
+            assertEveryCopyMatches("import_jobs", id, user, row("import_jobs", id));
+        }
+    }
+
+    /** An event has no customer of its own in the code that writes it; it takes the held statement's. */
+    @Test
+    void aHeldStatementsHistoryNote_isEncryptedUnderTheCustomersKey_notTheStaffMembers() {
+        switchOn("held_statement_events");
+        UUID customer = newUser();
+        UUID staff = newUser();
+        ImportJob job = jobRepository.save(new ImportJob(customer, "s.pdf", "hash-" + UUID.randomUUID(),
+                "objects/copy-it", "PDF", null));
+        HeldStatement held = heldRepository.save(new HeldStatement(
+                "HS-COPY-" + UUID.randomUUID().toString().substring(0, 8), job.getId(), customer, "objects/copy-it", "x"));
+        UUID id = eventRepository.save(new HeldStatementEvent(held, staff, "NOTES_UPDATED", null, null,
+                "Synthetic note quoting a row")).getId();
+
+        Map<String, Object> row = row("held_statement_events", id);
+        assertThat(row.get("user_id")).isEqualTo(customer);
+        assertThat(row.get("notes_enc")).isNotNull();
+        assertEveryCopyMatches("held_statement_events", id, customer, row);
+        assertThat(keyCount(staff)).isZero();
+    }
+
+    /** Rows from before V373 get their customer from the migration's own statement, run here as it is. */
+    @Test
+    void theMigrationFillsInTheCustomerOfAnExistingHistoryRow() throws IOException {
+        UUID customer = newUser();
+        ImportJob job = jobRepository.save(new ImportJob(customer, "s.pdf", "hash-" + UUID.randomUUID(),
+                "objects/copy-it", "PDF", null));
+        HeldStatement held = heldRepository.save(new HeldStatement(
+                "HS-COPY-" + UUID.randomUUID().toString().substring(0, 8), job.getId(), customer, "objects/copy-it", "x"));
+        UUID id = jdbc.queryForObject("INSERT INTO held_statement_events (held_statement_id, event_type) VALUES (?, 'OLD')"
+                + " RETURNING id", UUID.class, held.getId());
+        assertThat(row("held_statement_events", id).get("user_id")).isNull();
+
+        String migration = Files.readString(Path.of(
+                "src/main/resources/db/migration/V373__import_text_encrypted_copies.sql"));
+        jdbc.execute(migration.substring(migration.indexOf("UPDATE held_statement_events")));
+
+        assertThat(row("held_statement_events", id).get("user_id")).isEqualTo(customer);
+    }
+
+    @Test
+    void whatWasKeptAboutARead_isCopied_andDeletingTheAccountClearsTheCopiesToo() {
+        switchOn("statement_analysis_sessions");
+        UUID user = newUser();
+        UUID id = analysisRepository.save(analysis(user)).getId();
+        try {
+            Map<String, Object> row = row("statement_analysis_sessions", id);
+            assertThat(row.get("file_name_enc")).isNotNull();
+            assertThat(row.get("failure_detail_enc")).isNotNull();
+            assertEveryCopyMatches("statement_analysis_sessions", id, user, row);
+
+            tx.executeWithoutResult(status -> analysisRepository.anonymizeByUserId(user));
+
+            Map<String, Object> after = row("statement_analysis_sessions", id);
+            assertThat(after.get("file_name")).isNull();
+            assertThat(encryptedValues(after)).hasSize(3).containsOnlyNulls();
+        } finally {
+            jdbc.update("DELETE FROM statement_analysis_sessions WHERE id = ?", id);
+        }
+    }
+
+    /** No customer means no key. The row is saved, without a copy, and that is not an error. */
+    @Test
+    void aRowThatBelongsToNoCustomer_isSavedWithoutACopy() {
+        switchOn("statement_analysis_sessions");
+        UUID id = analysisRepository.save(analysis(null)).getId();
+        try {
+            Map<String, Object> row = row("statement_analysis_sessions", id);
+            assertThat(row.get("file_name")).isEqualTo("Synthetic Name May.pdf");
+            assertThat(encryptedValues(row)).containsOnlyNulls();
+        } finally {
+            jdbc.update("DELETE FROM statement_analysis_sessions WHERE id = ?", id);
+        }
     }
 
     @Test
@@ -330,7 +428,7 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
                 SELECT table_name || '.' || column_name FROM information_schema.columns
                  WHERE table_schema = current_schema() AND column_name LIKE '%\\_enc'
                 """, String.class);
-        assertThat(written).hasSize(11).containsExactlyInAnyOrderElementsOf(inSchema);
+        assertThat(written).hasSize(19).containsExactlyInAnyOrderElementsOf(inSchema);
     }
 
     /** SQL that sets a copied column bypasses the writer, so the same file must deal with the copy. */
@@ -347,7 +445,7 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
                 // "= " but not the annotation's name = "column".
                 Pattern sets = Pattern.compile("\\b" + column + "\\s*=\\s*(NULL|\\?|:|')", Pattern.CASE_INSENSITIVE);
                 for (String source : sources) {
-                    if (!sets.matcher(source).find()) continue;
+                    if (!source.contains(plan.table()) || !sets.matcher(source).find()) continue;
                     found++;
                     assertThat(source).as("SQL setting " + copy.place()).containsPattern(column + "_enc\\s*=");
                 }
@@ -385,6 +483,12 @@ class EncryptedCopyWriterIT extends AbstractIntegrationTest {
 
     private long keyCount(UUID user) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM user_data_keys WHERE user_id = ?", Long.class, user);
+    }
+
+    private static StatementAnalysisSession analysis(UUID user) {
+        return StatementAnalysisSession.failed("SA-" + UUID.randomUUID().toString().substring(0, 20), user,
+                StatementAnalysisSession.Source.CUSTOMER_IMPORT, "Synthetic Name May.pdf", "PDF", 10L, null,
+                "IMPORT_001", "could not read SYNTHETIC CELL", 5L, null, null);
     }
 
     private ImportSession session(UUID user) {

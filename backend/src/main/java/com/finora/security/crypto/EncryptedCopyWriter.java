@@ -137,9 +137,11 @@ public class EncryptedCopyWriter implements PreInsertEventListener, PreUpdateEve
 
     /** @param encrypt false clears the copies. Also what happens to the rest of a row once one of its
      *                values fails: the cause (no key to be had) is the same for all of them, and
-     *                waiting it out once per column would hold up the customer's save. */
+     *                waiting it out once per column would hold up the customer's save. A row that
+     *                belongs to no customer has no key, so it gets no copy; that is not a failure. */
     private void write(Plan plan, List<Copy> copies, boolean encrypt, EntityPersister persister, Object entity,
                        Object id, Object[] state) {
+        encrypt = encrypt && state[plan.userId()] != null;
         for (Copy copy : copies) {
             String value = null;
             if (encrypt) {

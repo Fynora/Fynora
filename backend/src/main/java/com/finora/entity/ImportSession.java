@@ -51,6 +51,10 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     @Column(name = "file_name", nullable = false)
     private String fileName;
 
+    @com.finora.security.crypto.EncryptedCopyOf("fileName")
+    @Column(name = "file_name_enc", columnDefinition = "TEXT")
+    private String fileNameEnc;
+
     /**
      * The staged file's bytes, encrypted (see {@link #encryptionKeyId}) -- ALWAYS populated. Staging deliberately keeps a file in
      * temporary (database) storage only; nothing is written to object storage until the user
