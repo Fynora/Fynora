@@ -21,14 +21,20 @@ export function deltaPhrase(pct: number | null | undefined, priorName: string): 
 
 /** "₹34,469 less than August" / "₹1,200 more than August" / "Same as August". Null when the
  *  comparison is not reliable. Net is compared as an amount, never a percent: a percent of a
- *  negative or near-zero net misleads. `fmt` formats a non-negative amount. */
+ *  negative or near-zero net misleads. `fmt` formats a non-negative amount. `named` says what is compared:
+ *  right after "You spent ₹500 more than came in", "₹200 less than August" would read as overspending less. */
 export function netChangePhrase(
   cmp: MonthComparison | null | undefined,
   priorName: string,
   fmt: (n: number) => string,
+  named = false,
 ): string | null {
   if (!cmp || !cmp.reliable || cmp.netDelta == null) return null;
   const rounded = Math.round(cmp.netDelta);
+  if (named) {
+    return rounded === 0 ? `Net cash flow is the same as ${priorName}'s`
+      : `Net cash flow is ${fmt(Math.abs(rounded))} ${rounded > 0 ? 'higher' : 'lower'} than ${priorName}'s`;
+  }
   if (rounded === 0) return `Same as ${priorName}`;
   return `${fmt(Math.abs(rounded))} ${rounded > 0 ? 'more' : 'less'} than ${priorName}`;
 }

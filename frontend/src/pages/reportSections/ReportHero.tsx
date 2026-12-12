@@ -96,7 +96,9 @@ export function ReportHero({ report }: { report: ReportData }) {
     ?? { income: report.income, expense: report.expense, kept: Math.round(report.income - report.expense) };
   const cmp = report.comparison;
   const priorName = cmp ? comparisonMonthName(cmp.previousMonth, report.month) : null;
-  const compare = priorName ? netChangePhrase(cmp, priorName, fmt) : null;
+  // Only after "You kept ..." does a bare "₹200 more than July" say what it is about.
+  const saysKept = flow ? flow.result === 'KEPT' || flow.result === 'KEPT_AT_LEAST' : net > 0;
+  const compare = priorName ? netChangePhrase(cmp, priorName, fmt, !saysKept) : null;
   const gateNote = priorName && !compare ? comparisonGateNote(cmp, monthLabelLong(report.month).split(' ')[0], priorName) : null;
   const headline = flow ? flowHeadline(flow) : savingsHeadline(report);
   const netColor = net > 0 ? 'text-success' : net < 0 ? 'text-danger' : 'text-ink';

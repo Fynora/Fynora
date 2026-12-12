@@ -534,6 +534,16 @@ describe('Reports — the hero', () => {
     expect(screen.queryByTestId('hero-bar') !== null).toBe(drawn);
   });
 
+  it.each([
+    ['KEPT', { income: 500, expense: 400, kept: 100 }, '₹40,000 more than July.'],
+    ['OVERSPENT', { income: 500, expense: 600, kept: -100 }, "Net cash flow is ₹40,000 higher than July's."],
+    ['UNSETTLED', { income: 500, expense: 400, uncounted: 50, kept: 100 }, "Net cash flow is ₹40,000 higher than July's."],
+  ] as const)('%s: the comparison cannot be read as one about overspending', async (result, shown, line) => {
+    vi.mocked(reportsApi.forMonth).mockResolvedValue(report({ moneyFlow: moneyFlow(result, shown), comparison: comparison() }));
+    renderPage();
+    expect((await screen.findByTestId('hero-compare')).textContent).toBe(line);
+  });
+
   it("states the net's change as an amount against the month before, never a percent", async () => {
     vi.mocked(reportsApi.forMonth).mockResolvedValue(report({ savingsRatePct: 60, comparison: comparison() }));
     renderPage();

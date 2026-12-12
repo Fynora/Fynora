@@ -626,6 +626,16 @@ describe('the hero and the stat cards', () => {
     expect(screen.queryByTestId('hero-bar')).toBeNull();
   });
 
+  it.each([
+    ['KEPT', { income: 500, expense: 400, kept: 100 }, '₹40,500 more than June.'],
+    ['OVERSPENT', { income: 500, expense: 600, kept: -100 }, "Net cash flow is ₹40,500 higher than June's."],
+    ['UNSETTLED', { income: 500, expense: 400, uncounted: 50, kept: 100 }, "Net cash flow is ₹40,500 higher than June's."],
+  ])('%s: the comparison cannot be read as one about overspending', async (result, shown, line) => {
+    api.forMonth.mockImplementation(async (m: string) => reportFor(m, { moneyFlow: moneyFlow(result, shown), comparison: cmp() as never }));
+    renderScreen();
+    expect(await screen.findByTestId('hero-compare')).toHaveTextContent(line);
+  });
+
   it('draws the ring and the bar for a settled month, from the rupees every screen shows', async () => {
     api.forMonth.mockImplementation(async (m: string) => reportFor(m, {
       income: 1000.6, expense: 400.4, savingsRatePct: 59.98,
