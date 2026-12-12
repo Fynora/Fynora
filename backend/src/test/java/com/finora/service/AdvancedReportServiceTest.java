@@ -488,6 +488,40 @@ class AdvancedReportServiceTest {
         assertThat(waiting.comparison().netDelta()).isNull();
         assertThat(waiting.comparison().expenseDeltaPct()).isEqualTo(settled.comparison().expenseDeltaPct());
         assertThat(waiting.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).doesNotContain("INCOME_CHANGE");
+        // Nor source by source: the waiting money may be more of the same source.
+        assertThat(settled.income().sources()).isNotEmpty().allSatisfy(s -> assertThat(s.previousAmount()).isNotNull());
+        assertThat(waiting.income().sources()).isNotEmpty().allSatisfy(s -> assertThat(s.previousAmount()).isNull());
+    }
+
+    @Test
+    void noMonthIsCalledTheHighestOrLowestForIncomeWhileMoneyInThePeriodIsNotCounted() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        earn("2026-08-15", "20000");
+        fromPerson("2026-07-06", "50000");
+
+        AdvancedReportDto.AdvancedIncome waiting = build(AdvancedRange.LAST_3_MONTHS).income();
+        assertThat(waiting.highestMonth()).isNull();
+        assertThat(waiting.highestMonthAmount()).isNull();
+        assertThat(waiting.lowestMonth()).isNull();
+        assertThat(waiting.lowestMonthAmount()).isNull();
+        assertThat(waiting.lowestAsPctOfHighest()).isNull();
+        assertThat(waiting.monthsWithIncome()).isEqualTo(3);
+
+        // Money waiting before the period says nothing about the months in it.
+        world.get(world.size() - 1).setTxnDate(LocalDate.of(2026, 5, 6));
+        assertThat(build(AdvancedRange.LAST_3_MONTHS).income().highestMonth()).isEqualTo("2026-08");
+    }
+
+    @Test
+    void lessThanHalfARupeeWaitingChangesNothing() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        AdvancedReportDto settled = build(AdvancedRange.LAST_3_MONTHS);
+
+        fromPerson("2026-08-06", "0.49");
+        AdvancedReportDto waiting = build(AdvancedRange.LAST_3_MONTHS);
+        assertThat(waiting.totals().savingsRatePct()).isEqualByComparingTo(settled.totals().savingsRatePct());
+        assertThat(waiting.comparison().netDelta()).isEqualByComparingTo(settled.comparison().netDelta());
+        assertThat(keptInsight()).hasValueSatisfying(i -> assertThat(i.detail()).doesNotContain("counted yet"));
     }
 
     private Optional<String> keptCard(String income, String expense, String uncounted) {

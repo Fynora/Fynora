@@ -40,7 +40,7 @@ public final class SavingsRate {
     /** As {@link #of}, but withheld while any money is waiting: for a screen that shows the rate as exact. */
     public static Reading whenAllCounted(BigDecimal income, BigDecimal expense, BigDecimal unresolvedInflow) {
         Reading reading = of(income, expense, unresolvedInflow);
-        return reading.pct() != null && unresolvedInflow != null && unresolvedInflow.signum() > 0
+        return reading.pct() != null && MoneyFlowMath.waiting(unresolvedInflow)
                 ? new Reading(null, NOT_ALL_COUNTED) : reading;
     }
 }

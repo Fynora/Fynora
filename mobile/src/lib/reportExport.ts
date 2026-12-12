@@ -154,7 +154,8 @@ function printableNotes(report: ReportData): string[] {
   const notes: string[] = [];
   const monthName = monthLabelLong(report.month).split(' ')[0];
   const flow = report.moneyFlow;
-  if (flow) notes.push(headline(flow));
+  const said = flow ? headline(flow) : ''; // empty for a result only a newer server knows
+  if (said) notes.push(said);
   const why = withheldRate(report);
   if (why) {
     notes.push(`Savings rate. ${why}.`);

@@ -229,6 +229,12 @@ describe('toPrintableHtml — what qualifies the figures', () => {
     expect(settled).toContain('Savings rate: 10% of income.');
   });
 
+  it('prints no empty line for a result only a newer server knows', () => {
+    const html = toPrintableHtml({ ...plain, moneyFlow: { shown: { income: 100000, expense: 90000, uncounted: 0, invested: 0, kept: 10000, leftOver: 10000 }, result: 'LATER', month: '2026-08',
+      reach: { code: 'REACHES_END' }, categories: [] } as never });
+    expect(html).not.toContain('<li></li>');
+  });
+
   it('keeps the expense change and says why income and net have none, in both files', () => {
     const report = {
       ...plain,

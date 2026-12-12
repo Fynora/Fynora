@@ -146,15 +146,17 @@ public record AdvancedReportDto(
     /**
      * @param sources            income by what it was (the user's kind, or the automatic reading), largest first
      * @param monthsWithIncome   months of the period in which any income was counted
-     * @param highestMonth       the month with the most income, null when no month had any
-     * @param lowestMonth        the month with the least among months that had some
+     * @param highestMonth       the whole month with the most income; null unless there are at least two whole
+     *                           months with income, and while money in the period is not counted yet
+     * @param lowestMonth        the whole month with the least among those that had some; null when highestMonth is
      * @param lowestAsPctOfHighest the least month's income as a percent of the most
      */
     public record AdvancedIncome(List<AdvancedIncomeSource> sources, int monthsWithIncome, String highestMonth,
                                  BigDecimal highestMonthAmount, String lowestMonth, BigDecimal lowestMonthAmount,
                                  Double lowestAsPctOfHighest) {}
 
-    /** {@code previousAmount} follows {@link AdvancedCategory}. */
+    /** {@code previousAmount} follows {@link AdvancedCategory}, and is also null while money in either period is not
+     *  counted yet. */
     public record AdvancedIncomeSource(String label, BigDecimal amount, double sharePct, BigDecimal previousAmount) {}
 
     /**

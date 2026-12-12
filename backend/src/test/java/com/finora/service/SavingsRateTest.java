@@ -44,4 +44,13 @@ class SavingsRateTest {
         assertThat(SavingsRate.of(null, BigDecimal.ONE, null).gateReason()).isEqualTo(SavingsRate.NO_INCOME);
         assertThat(SavingsRate.of(BigDecimal.TEN, null, null).pct()).isEqualByComparingTo("100.00");
     }
+
+    @Test void whenAllCounted_followsTheRupeesShown() {
+        // 49 paise is shown as no rupees at all, so the month reads as settled and its rate may be given.
+        assertThat(SavingsRate.whenAllCounted(BigDecimal.TEN, BigDecimal.ONE, new BigDecimal("0.49")).pct())
+                .isEqualByComparingTo("90.00");
+        assertThat(SavingsRate.whenAllCounted(BigDecimal.TEN, BigDecimal.ONE, new BigDecimal("0.50")).gateReason())
+                .isEqualTo(SavingsRate.NOT_ALL_COUNTED);
+        assertThat(SavingsRate.whenAllCounted(BigDecimal.TEN, BigDecimal.ONE, null).pct()).isEqualByComparingTo("90.00");
+    }
 }

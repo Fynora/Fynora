@@ -200,8 +200,9 @@ public class DashboardService {
         boolean priorMonthReliable = comparisonGateReason == null;
         Double expenseDeltaPct = pct(expenseCur, expensePrior, priorMonthReliable);
         // Money waiting in either month could turn "less" into "more", so income and net are not compared.
-        boolean allCounted = unresolvedCur.signum() == 0 && FlowTotals.unresolvedInflow(activeForTotals.stream()
-                .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(priorMonth)).toList(), flow).signum() == 0;
+        boolean allCounted = !MoneyFlowMath.waiting(unresolvedCur)
+                && !MoneyFlowMath.waiting(FlowTotals.unresolvedInflow(activeForTotals.stream()
+                        .filter(t -> YearMonth.from(t.getTxnDate()).toString().equals(priorMonth)).toList(), flow));
         Double incomeDeltaPct = pct(incomeCur, incomePrior, priorMonthReliable && allCounted);
 
         SavingsRate.Reading savingsReading = SavingsRate.of(incomeCur, expenseCur, unresolvedCur);

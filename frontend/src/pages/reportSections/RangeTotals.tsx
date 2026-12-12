@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { dashboardApi } from '../../api/endpoints';
 import { FinoraCard, Skeleton } from '../../design-system';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
+import { incomeNotComparedText, isWaiting } from '../../lib/incomeComparison';
 import { rangeCardLabel } from '../../lib/periodCardLabel';
 import { longMonthName, statementBehindNote } from '../../lib/statementBehind';
 import { trackNavigation } from '../../lib/trackNavigation';
@@ -35,17 +36,10 @@ function noComparison(s: DashboardRangeSummary): string | null {
   }
 }
 
-/** Why income and net are not compared while expenses are: money in one of the periods is not counted yet. */
-function noIncomeComparison(s: DashboardRangeSummary): string | null {
-  if (s.incomeDeltaPct !== null || s.netDeltaPct !== null) return null;
-  return s.unresolvedInflow > 0 ? "Some money in this period isn't counted yet, so it can't be compared."
-    : 'There is no full income figure for the earlier period to compare with.';
-}
-
 /** Why there is no savings rate, or null when there is one to show. */
 function noRate(s: DashboardRangeSummary): string | null {
   if (s.savingsRateGateReason === 'NO_INCOME') return 'No income counted yet';
-  if (s.unresolvedInflow > 0) return "Some money isn't counted yet";
+  if (isWaiting(s.unresolvedInflow)) return "Some money isn't counted yet";
   return s.savingsRatePct == null ? 'Not enough to work out a rate' : null;
 }
 
@@ -111,7 +105,7 @@ export function RangeTotals() {
   const showSkeleton = useDelayedLoading(q.isLoading);
   const s = ready ? q.data : undefined;
   const why = s ? noComparison(s) : null;
-  const incomeWhy = s ? why ?? noIncomeComparison(s) : null;
+  const incomeWhy = s ? why ?? incomeNotComparedText(s) : null;
   const against = s ? comparedWith(s) : '';
   const rateWhy = s ? noRate(s) : null;
   const soFar = s ? statementBehindNote(s.statementBehind, longMonthName(s.endDate)) : null;
@@ -164,7 +158,7 @@ export function RangeTotals() {
               {rateWhy && <p className="mt-1 text-xs text-muted">{rateWhy}</p>}
             </Total>
           </dl>
-          {s.unresolvedInflow > 0 && (
+          {isWaiting(s.unresolvedInflow) && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 text-sm text-muted">
               <span>{fmt(s.unresolvedInflow)} {s.incomeTotal > 0 ? 'more ' : ''}came in and isn't counted yet.</span>
               <Link

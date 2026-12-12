@@ -370,7 +370,7 @@ public class AdvancedReportService {
         Double rateDelta = (previousRate == null || now.savingsRatePct() == null) ? null
                 : now.savingsRatePct().subtract(previousRate).doubleValue();
         // Money waiting in either period could turn "less" into "more", so income and net are not compared.
-        boolean allCounted = now.unresolvedInflow().signum() == 0 && p.allCounted();
+        boolean allCounted = !MoneyFlowMath.waiting(now.unresolvedInflow()) && p.allCounted();
         return new AdvancedComparison(true, null, p.income(), p.expense(), previousNet, previousAvg, previousRate,
                 allCounted ? deltaPct(now.income(), p.income()) : null, deltaPct(now.expense(), p.expense()),
                 allCounted ? now.net().subtract(previousNet) : null, avgDelta, rateDelta);
@@ -462,7 +462,11 @@ public class AdvancedReportService {
     private AdvancedIncome income(View now, View before, boolean reliable, RefundNetting refunds,
                                   FlowTotals.Context flow, List<AdvancedMonth> months) {
         Map<String, BigDecimal> bySource = incomeBySource(now, refunds, flow);
-        Map<String, BigDecimal> previous = reliable ? incomeBySource(before, refunds, flow) : null;
+        // Money waiting may be more of any source, and in any month: then no source is compared with the earlier
+        // period, and no month is called the highest or the lowest.
+        boolean counted = now.totals().allCounted();
+        Map<String, BigDecimal> previous = reliable && counted && before.totals().allCounted()
+                ? incomeBySource(before, refunds, flow) : null;
         BigDecimal total = bySource.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         List<AdvancedIncomeSource> sources = bySource.entrySet().stream()
                 .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
@@ -473,7 +477,7 @@ public class AdvancedReportService {
         List<AdvancedMonth> wholeWithIncome = withIncome.stream().filter(AdvancedMonth::complete).toList();
         AdvancedMonth high = null;
         AdvancedMonth low = null;
-        if (wholeWithIncome.size() >= 2) {
+        if (counted && wholeWithIncome.size() >= 2) {
             high = wholeWithIncome.stream().max(Comparator.comparing(AdvancedMonth::income)).orElseThrow();
             low = wholeWithIncome.stream().min(Comparator.comparing(AdvancedMonth::income)).orElseThrow();
         }
@@ -576,7 +580,7 @@ public class AdvancedReportService {
 
         String kept = keptHeadline(totals, result);
         if (kept != null) {
-            boolean settled = totals.unresolvedInflow().signum() == 0;
+            boolean settled = !MoneyFlowMath.waiting(totals.unresolvedInflow());
             String tone = "NEUTRAL";
             String detail = "Income was " + Rupees.format(totals.income()) + " and spending " + Rupees.format(totals.expense()) + "."
                     + (settled ? "" : " " + Rupees.format(totals.unresolvedInflow()) + " more came in and isn't counted yet.");

@@ -115,6 +115,15 @@ describe('RangeTotals', () => {
     }
   });
 
+  it('does not call a period unsettled for less than half a rupee', async () => {
+    api.mockResolvedValue(summary({ unresolvedInflow: 0.49, savingsRatePct: 31 }));
+    renderCard();
+
+    await screen.findByTestId('range-income');
+    expect(total('rate').getByText('31%')).toBeInTheDocument();
+    expect(screen.queryByText(/isn't counted yet/)).not.toBeInTheDocument();
+  });
+
   it('names the account whose statements stop before the period ends', async () => {
     api.mockResolvedValue(summary({ statementBehind: { accountName: 'Sample Card', coveredThrough: '2026-11-08', accountCount: 1 } as never }));
     renderCard();

@@ -340,7 +340,7 @@ public class ReportService {
         if (reason != null) {
             return new ReportDto.MonthComparison(prior.toString(), false, reason, null, null, null, null, null);
         }
-        boolean allCounted = unresolvedInflow.signum() == 0 && previous.allCounted();
+        boolean allCounted = !MoneyFlowMath.waiting(unresolvedInflow) && previous.allCounted();
         BigDecimal net = income.subtract(expense);
         BigDecimal previousNet = previous.income().subtract(previous.expense());
         return new ReportDto.MonthComparison(prior.toString(), true, null, previous.income(), previous.expense(),
@@ -521,7 +521,7 @@ public class ReportService {
 
         /** Nothing waiting that could still raise the income, so income and net can be compared with another period's. */
         public boolean allCounted() {
-            return unresolvedInflow.signum() == 0;
+            return !MoneyFlowMath.waiting(unresolvedInflow);
         }
     }
 
