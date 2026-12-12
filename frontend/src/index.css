@@ -651,3 +651,76 @@ input, textarea, select {
   body.fy-ar-printing > *:not(.fy-ar-print-root) { display: none !important; }
   body.fy-ar-printing { background: #fff !important; }
 }
+
+/* ------------------------------------------------------------------ */
+/*  Dashboard: the money flow hero (pages/dashboard/MoneyFlowHero.tsx) */
+/*  A dark surface in both themes, so its colours are fixed here. The  */
+/*  ratios are held by lib/glassContrast.test.ts.                      */
+/* ------------------------------------------------------------------ */
+.flow-hero {
+  background: #1B1A18f5; border: 1px solid #ffffff1f; border-radius: 20px; color: #F4F1EC; padding: 34px 38px 26px;
+  box-shadow: 0 10px 28px -6px #0f172912, 0 1px 2px #0f17290a;
+}
+.dark .flow-hero { background: #0E0F13f5; border-color: #ffffff24; }
+.flow-hero :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.flow-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px 40px; }
+.flow-top > div:first-child { flex: 1 1 24rem; min-width: 0; }
+.flow-sentence {
+  font: 600 2.2rem/1.18 Manrope, Inter, sans-serif; letter-spacing: -0.032em; max-width: 17.5em; text-wrap: balance; overflow-wrap: anywhere;
+}
+.flow-figures { display: flex; flex-wrap: wrap; gap: 12px 34px; padding-top: 5px; text-align: right; }
+.flow-link {
+  display: inline-flex; align-items: center; min-height: 2rem; font-size: 0.875rem; font-weight: 500;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px;
+}
+.flow-button { min-height: 2.5rem; padding: 8px 16px; border-radius: 8px; background: #F4F1EC; color: #161513; font-size: 0.875rem; font-weight: 600; }
+
+.flow-above {
+  position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 12px;
+  min-height: 30px; margin-top: 22px; padding-bottom: 10px; font-size: 0.8rem;
+}
+.flow-above i { position: absolute; bottom: 5px; transition: left 0.55s cubic-bezier(0.22, 0.8, 0.2, 1), width 0.55s cubic-bezier(0.22, 0.8, 0.2, 1); }
+.flow-to-income i { left: 0; width: var(--at); border-top: 1px solid #B5B2A9; }
+.flow-over { margin-left: auto; font-weight: 600; color: #f87171; }
+.flow-over i { left: calc(var(--at) + 2px); right: 0; border-top: 3px solid #f87171; }
+.flow-kept { margin-left: auto; font-weight: 600; }
+.flow-kept i { left: var(--at); right: 0; bottom: 1px; height: 5px; border: 1px solid #B5B2A9; border-bottom: 0; }
+
+.flow-bar { display: flex; }
+.flow-part {
+  flex: 0 1 0; min-width: 4px; margin-right: 2px; text-align: left;
+  transition: flex-grow 0.55s cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+.flow-part.is-empty { min-width: 0; margin-right: 0; }
+.flow-colour { display: block; height: 60px; border-radius: 4px; transition: transform 0.18s, opacity 0.18s; }
+.is-short .flow-colour { height: 46px; }
+.flow-part.is-dimmed .flow-colour { opacity: 0.3; }
+.flow-part.is-active .flow-colour { transform: scaleY(1.1); }
+.flow-hero .flow-part:focus-visible { outline: 0; }
+.flow-part:focus-visible .flow-colour { outline: 2px solid #fff; outline-offset: 2px; }
+.flow-bar.is-filling .flow-colour { transform-origin: left; animation: flowFill 0.8s cubic-bezier(0.22, 0.8, 0.2, 1) backwards; }
+@keyframes flowFill { from { transform: scaleX(0); } }
+.flow-label { display: block; margin-top: 10px; font-size: 0.8rem; line-height: 1.45; }
+
+.flow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 4px 0; margin: 12px -5px 0; }
+.flow-item { min-width: 0; min-height: 54px; padding: 7px 4px; border: 1px solid transparent; border-radius: 8px; text-align: left; }
+.flow-item i { display: block; width: 20px; height: 4px; border-radius: 2px; }
+.flow-item .flow-label { margin-top: 6px; }
+.flow-item.is-active { background: #ffffff1f; border-color: #ffffff66; }
+
+.flow-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 2.25rem; margin-top: 10px; font-size: 0.875rem; color: #B5B2A9; }
+.flow-wait { display: block; border-radius: 6px; background: #ffffff1c; animation: flowWait 1.4s ease-in-out infinite; }
+@keyframes flowWait { 50% { opacity: 0.55; } }
+
+@media (max-width: 759px) {
+  .flow-hero { padding: 24px 20px 18px; }
+  .flow-sentence { font-size: 1.7rem; }
+  .flow-figures { text-align: left; }
+  .flow-above { margin-top: 14px; }
+  .flow-detail { min-height: 3.5rem; margin-top: 6px; align-content: center; }
+}
+@media (pointer: coarse) { .flow-link { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) {
+  .flow-part, .flow-colour, .flow-above i { transition: none; }
+  .flow-bar.is-filling .flow-colour, .flow-wait { animation: none; }
+}
