@@ -480,8 +480,8 @@ export function DashboardScreen() {
       ref={scrollRef}
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}
-      // For the one field on this screen, the subscription exit card's comment: keep it above the keyboard, and let
-      // "Send feedback" take the first tap.
+      // For the one field on this screen, the subscription exit card's comment: leave room to scroll it above the
+      // keyboard (iOS only; `onWriting` below does the scrolling on both), and let "Send feedback" take the first tap.
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
     >
@@ -541,7 +541,10 @@ export function DashboardScreen() {
           user's statements, and nothing while refreshing is switched off. */}
       <StatementRefreshBanner />
       {/* "Why didn't you continue?", only for someone whose paid plan ended and only when the server says so. */}
-      <SubscriptionExitCard />
+      <SubscriptionExitCard
+        onWriting={(formEnd) => scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(formEnd, spacing.md, true)}
+        onSent={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+      />
 
       {/* Track C/C2. InsightsService has always computed this (aggregated across every live
           account, so it needs no per-account plumbing) and said so as one bullet buried in the

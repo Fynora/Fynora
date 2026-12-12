@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View, type HostInstance } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { exitSurveyApi, type ExitSurveyCard, type ExitSurveyReason } from '../api/endpoints';
@@ -23,8 +23,14 @@ const QUERY_KEY = ['entitlements', 'subscription-exit-survey'];
  *
  * Only "Send feedback" can show an error, because the customer has typed something. Saying the card was seen, and
  * "Not now", fail silently: asking why someone left must never become one more thing in their way.
+ *
+ * The card cannot scroll the screen it sits in, so it asks: `onWriting` with the end of the form whenever that should
+ * be kept above the keyboard, and `onSent` once the answer is in, when the card shrinks to a thank-you above wherever
+ * the customer had scrolled to.
  */
-export function SubscriptionExitCard() {
+export function SubscriptionExitCard({ onWriting, onSent }: {
+  onWriting?: (formEnd: HostInstance) => void; onSent?: () => void;
+}) {
   const c = useTheme();
   const queryClient = useQueryClient();
   const { data, isFetchedAfterMount, isStale } = useQuery({
@@ -82,14 +88,21 @@ export function SubscriptionExitCard() {
         </Pressable>
       </View>
       {sent ? null : (
-        <ExitSurveyForm card={card} onStarted={() => setHeld(card)} onNotNow={close} onSent={() => { setSentId(card.id); forget(); }} />
+        <ExitSurveyForm
+          card={card}
+          onStarted={() => setHeld(card)}
+          onWriting={onWriting}
+          onNotNow={close}
+          onSent={() => { setSentId(card.id); forget(); onSent?.(); }}
+        />
       )}
     </Card>
   );
 }
 
-function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
-  card: ExitSurveyCard; onStarted: () => void; onNotNow: () => void; onSent: () => void;
+function ExitSurveyForm({ card, onStarted, onWriting, onNotNow, onSent }: {
+  card: ExitSurveyCard; onStarted: () => void; onWriting?: (formEnd: HostInstance) => void;
+  onNotNow: () => void; onSent: () => void;
 }) {
   const c = useTheme();
   const singleFlight = useSingleFlight();
@@ -97,6 +110,17 @@ function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The end of the form, not the box: each new line pushes the buttons down, and "Send feedback" should stay in reach.
+  const formEnd = useRef<HostInstance>(null);
+  const writing = useRef(false);
+  const keepInView = () => {
+    if (writing.current && formEnd.current) onWriting?.(formEnd.current);
+  };
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', keepInView);
+    return () => shown.remove();
+  });
 
   async function send() {
     if (!reason) return;
@@ -149,6 +173,9 @@ function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
           <TextInput
             value={comment}
             onChangeText={(text) => { setComment(text); onStarted(); }}
+            onFocus={() => { writing.current = true; }}
+            onBlur={() => { writing.current = false; }}
+            onContentSizeChange={keepInView}
             maxLength={EXIT_SURVEY_MAX_COMMENT}
             editable={!sending}
             multiline
@@ -164,7 +191,7 @@ function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
       ) : null}
 
       {error ? <Text style={[styles.error, { color: c.dangerInk }]} accessibilityLiveRegion="polite">{error}</Text> : null}
-      <View style={styles.actions}>
+      <View ref={formEnd} style={styles.actions}>
         <Button label={sending ? 'Sending…' : 'Send feedback'} onPress={() => void send()} loading={sending} disabled={!reason} />
         <Button label="Not now" variant="link" onPress={onNotNow} disabled={sending} />
       </View>

@@ -68,11 +68,25 @@ export function SubscriptionExitCard() {
         <X size={16} aria-hidden="true" />
       </button>
       {sent ? (
-        <p role="status" className="pr-8 text-sm text-ink">Thank you. Your feedback helps us make Fynora better.</p>
+        <Thanks />
       ) : (
         <ExitSurveyForm card={card} onStarted={() => setHeld(card)} onNotNow={close} onSent={() => { setSentId(card.id); forget(); }} />
       )}
     </FinoraCard>
+  );
+}
+
+/**
+ * On a small screen "Send feedback" is a long way below the top of the card, and the card has just shrunk to this one
+ * line, so it would otherwise appear above what the customer can see.
+ */
+function Thanks() {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { line.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
+  return (
+    <p ref={line} role="status" className="scroll-mt-10 pr-8 text-sm text-ink">
+      Thank you. Your feedback helps us make Fynora better.
+    </p>
   );
 }
 

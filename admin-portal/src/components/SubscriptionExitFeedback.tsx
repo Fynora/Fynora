@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Eye, MessageSquare, Percent, UserMinus } from 'lucide-react';
 import { adminExitSurveyApi } from '../api/endpoints';
 import { formatWhen } from '../lib/formatWhen';
+import { formatIstDate } from '../lib/istTime';
 import type { ExitSurveyAnswerRow, ExitSurveyEndedReason, ExitSurveyFilter, ExitSurveyProvider, ExitSurveyReason } from '../types';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { EntityDrawer } from './EntityDrawer';
@@ -141,7 +142,7 @@ export function SubscriptionExitFeedback() {
       render: (row) => <span className="text-xs text-muted">{planLabel(row)}</span>,
     },
     { header: 'Bought on', render: (row) => <span className="text-xs text-muted">{PROVIDERS[row.provider]}</span> },
-    { header: 'Plan ended', render: (row) => <span className="whitespace-nowrap text-xs text-muted">{row.paidUntil}</span> },
+    { header: 'Plan ended', render: (row) => <span className="whitespace-nowrap text-xs text-muted">{formatIstDate(row.paidUntil)}</span> },
     { header: 'Answered', render: (row) => formatWhen(row.answeredAt) },
   ];
 
@@ -215,7 +216,7 @@ export function SubscriptionExitFeedback() {
                 <Detail label="Our record of why it ended" value={ENDED[selected.endedReason]} />
                 <Detail label="Plan" value={planLabel(selected)} />
                 <Detail label="Bought on" value={PROVIDERS[selected.provider]} />
-                <Detail label="Plan ended" value={selected.paidUntil} />
+                <Detail label="Plan ended" value={formatIstDate(selected.paidUntil)} />
                 <Detail label="Answered" value={formatWhen(selected.answeredAt)} />
                 <Detail label="Answered from" value={selected.platform.replace(/_/g, ' ')} />
                 <Sender key={selected.id} answerId={selected.id} />

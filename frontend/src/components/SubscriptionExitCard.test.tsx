@@ -176,4 +176,21 @@ describe('SubscriptionExitCard', () => {
     expect(await screen.findByRole('group', { name: QUESTION })).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  it('brings the thank-you into view: on a small screen it lands above where "Send feedback" was', async () => {
+    // jsdom has no layout and no scrollIntoView of its own.
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderCard();
+      await userEvent.click(await screen.findByLabelText('Other'));
+      expect(scrolled).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+      const thanks = await screen.findByRole('status');
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled.mock.contexts[0]).toBe(thanks);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
 });

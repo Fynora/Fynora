@@ -44,6 +44,7 @@ describe('SubscriptionExitFeedback', () => {
     expect(screen.getByText('80% of those who saw it')).toBeInTheDocument();
     expect(screen.getByText('3 (75%)')).toBeInTheDocument();
     expect(screen.getByText('6 (75%)')).toBeInTheDocument();
+    expect(await screen.findByText('01 Dec 2026')).toBeInTheDocument();
   });
 
   it('shows a dash, not a made-up zero, when nobody was eligible', async () => {

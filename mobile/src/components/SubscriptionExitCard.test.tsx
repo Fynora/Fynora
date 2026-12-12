@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+import { Keyboard } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { exitSurveyApi } from '../api/endpoints';
@@ -20,8 +22,8 @@ const COMMENT = "Anything else you'd like us to know? Optional";
 // staleTime as in api/queryClient.ts.
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } } });
 
-function renderCard(client = newClient()) {
-  render(<QueryClientProvider client={client}><SubscriptionExitCard /></QueryClientProvider>);
+function renderCard(client = newClient(), props: ComponentProps<typeof SubscriptionExitCard> = {}) {
+  render(<QueryClientProvider client={client}><SubscriptionExitCard {...props} /></QueryClientProvider>);
   return client;
 }
 
@@ -148,5 +150,44 @@ describe('SubscriptionExitCard', () => {
 
     expect(await screen.findByText(QUESTION)).toBeOnTheScreen();
     expect(screen.queryByText(/Thank you/)).not.toBeOnTheScreen();
+  });
+
+  it('asks the screen to keep the form above the keyboard, when it opens and as the comment grows', async () => {
+    const onWriting = jest.fn();
+    const keyboard = jest.spyOn(Keyboard, 'addListener');
+    renderCard(newClient(), { onWriting });
+    fireEvent.press(await screen.findByRole('radio', { name: 'Other' }));
+    const comment = screen.getByLabelText(COMMENT);
+    const opened = () => act(() => keyboard.mock.calls.findLast(([name]) => name === 'keyboardDidShow')![1]({} as never));
+
+    // Another screen's keyboard, and the box being laid out: nobody is writing here.
+    opened();
+    fireEvent(comment, 'contentSizeChange', { nativeEvent: { contentSize: { width: 1, height: 1 } } });
+    expect(onWriting).not.toHaveBeenCalled();
+
+    fireEvent(comment, 'focus');
+    opened();
+    expect(onWriting).toHaveBeenCalledTimes(1);
+    fireEvent(comment, 'contentSizeChange', { nativeEvent: { contentSize: { width: 1, height: 40 } } });
+    expect(onWriting).toHaveBeenCalledTimes(2);
+
+    fireEvent(comment, 'blur');
+    opened();
+    expect(onWriting).toHaveBeenCalledTimes(2);
+    keyboard.mockRestore();
+  });
+
+  it('tells the screen once the answer is in, so the thank-you can be brought into view', async () => {
+    const onSent = jest.fn();
+    api.answer.mockRejectedValueOnce(new Error('down'));
+    renderCard(newClient(), { onSent });
+    fireEvent.press(await screen.findByRole('radio', { name: 'Other' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    expect(await screen.findByText("We couldn't send that. Please try again.")).toBeOnTheScreen();
+    expect(onSent).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    expect(await screen.findByText(/^Thank you\./)).toBeOnTheScreen();
+    expect(onSent).toHaveBeenCalledTimes(1);
   });
 });
