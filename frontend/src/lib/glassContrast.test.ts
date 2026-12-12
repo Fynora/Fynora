@@ -29,9 +29,11 @@ const contrast = (a: Rgb, b: Rgb) => {
 
 /** The declarations of the first rule with exactly this selector. */
 function rule(selector: string): string {
-  const at = css.search(new RegExp(`\\n *${selector.replace(/\./g, '\\.')} \\{`));
+  const lines = css.split('\n');
+  const at = lines.findIndex((line) => line.trimStart().startsWith(`${selector} {`));
   expect(at, `${selector} is in index.css`).toBeGreaterThan(-1);
-  return css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
+  const from = lines.slice(at).join('\n');
+  return from.slice(from.indexOf('{') + 1, from.indexOf('}'));
 }
 function value(selector: string, name: string): string {
   const found = new RegExp(`${name}:\\s*([^;]+);`).exec(rule(selector));
