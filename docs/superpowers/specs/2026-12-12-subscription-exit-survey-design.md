@@ -129,7 +129,15 @@ Admins get the existing feedback email when an answer arrives. It has no name, e
 
 - The comment is stored as typed and shown as plain text. It is never written to logs, Sentry or analytics.
 - The rows are in the customer's data export and deleted with the account.
-- The retention register gets a row. The period is for Sid and counsel to confirm, as for the other feedback.
+- **Comments** are deleted 180 days after they were sent. The reason picked stays.
+- **Whole records** are deleted 12 months after they were made, or with the account if that is sooner. These periods are
+  Sid's product decision of 2026-12-13, not a legal minimum.
+- **Yearly totals** are what is kept after that: for each year plans ended, how many customers were eligible, saw the
+  question and answered, and how many picked each reason. No customer, plan, store or date is stored with them, so a
+  small count cannot be matched to a billing record. The admin page shows them in their own box, outside the filters.
+- The nightly cleanup runs even while the switch is off: off stops us asking, never deleting.
+- Deleting a record does not bring the question back. Only plans that ended in the last 90 days are looked for, and a
+  record old enough to be deleted is about a plan that ended at least 12 months ago.
 
 ## Switch
 

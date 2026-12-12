@@ -36,6 +36,8 @@ public final class BackgroundJobCatalog {
                 "Ends Plus for subscriptions whose provider event never arrived.");
         put("SubscriptionExitSurveyFinder.scheduledSweep", "Ended paid plan finder",
                 "Finds customers whose paid plan has ended, so the apps can ask why. Changes nothing in billing.");
+        put("SubscriptionExitSurveyRetentionSweep.scheduledSweep", "Exit feedback cleanup",
+                "Deletes comments after 180 days and whole records after 12 months, keeping only yearly counts.");
         put("ReferralGrantSweepService.scheduledSweep", "Referral free months",
                 "Starts and ends free months customers earned by referring friends.");
         put("WebhookEventRecoverySweepService.scheduledSweep", "Payment webhook recovery",

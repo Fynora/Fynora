@@ -41892,6 +41892,39 @@
                         "items": {
                             "$ref": "#/components/schemas/ExitSurveyEndedReasonCount"
                         }
+                    },
+                    "olderYears": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExitSurveyYearTotals"
+                        }
+                    }
+                }
+            },
+            "ExitSurveyYearTotals": {
+                "type": "object",
+                "properties": {
+                    "year": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "eligible": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "seen": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "responses": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "reasons": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExitSurveyReasonCount"
+                        }
                     }
                 }
             },

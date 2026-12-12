@@ -4,7 +4,7 @@ import { Eye, MessageSquare, Percent, UserMinus } from 'lucide-react';
 import { adminExitSurveyApi } from '../api/endpoints';
 import { formatWhen } from '../lib/formatWhen';
 import { formatIstDate } from '../lib/istTime';
-import type { ExitSurveyAnswerRow, ExitSurveyEndedReason, ExitSurveyFilter, ExitSurveyProvider, ExitSurveyReason } from '../types';
+import type { ExitSurveyAnswerRow, ExitSurveyEndedReason, ExitSurveyFilter, ExitSurveyProvider, ExitSurveyReason, ExitSurveyYearTotals } from '../types';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { EntityDrawer } from './EntityDrawer';
 import { FilterBar } from './FilterBar';
@@ -59,6 +59,29 @@ function Shares({ title, rows, whole, empty }: {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** Records are deleted after 12 months (SubscriptionExitSurveyRetentionSweep); these counts are all that is kept. */
+function OlderYears({ years }: { years: ExitSurveyYearTotals[] }) {
+  return (
+    <div className="bg-card border border-border rounded-xl2 p-6">
+      <h3 className="text-sm font-semibold text-ink">Older records</h3>
+      <p className="mt-1 mb-3 text-xs text-muted">
+        Records are deleted after 12 months. Only these yearly counts are kept, so the filters above do not change them.
+      </p>
+      <ul className="space-y-3">
+        {years.map((y) => (
+          <li key={y.year} className="text-xs text-muted">
+            <p className="text-ink">
+              <span className="font-medium">Plans that ended in {y.year}:</span>{' '}
+              {y.eligible} eligible, {y.seen} saw the question, {y.responses} responses ({percent(y.responses, y.eligible)})
+            </p>
+            {y.reasons.length > 0 && <p className="mt-0.5">{y.reasons.map((r) => `${REASONS[r.reason]}: ${r.total}`).join(' · ')}</p>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -179,6 +202,7 @@ export function SubscriptionExitFeedback() {
             <Shares title="What our records say" whole={s.eligible} empty="No paid plans ended in this range."
               rows={s.endedReasons.map((r) => ({ label: ENDED[r.endedReason], total: r.total }))} />
           </div>
+          {s.olderYears.length > 0 && <OlderYears years={s.olderYears} />}
         </>
       )}
 
@@ -210,7 +234,7 @@ export function SubscriptionExitFeedback() {
             <div className="space-y-5">
               <div>
                 <p className="text-xs font-medium text-muted mb-1">Comment</p>
-                <p className="text-sm text-ink whitespace-pre-wrap break-words">{selected.comment ?? 'No comment.'}</p>
+                <p className="text-sm text-ink whitespace-pre-wrap break-words">{selected.comment ?? 'No comment. Comments are deleted 180 days after the answer.'}</p>
               </div>
               <div className="border-t border-border pt-5 space-y-4">
                 <Detail label="Our record of why it ended" value={ENDED[selected.endedReason]} />

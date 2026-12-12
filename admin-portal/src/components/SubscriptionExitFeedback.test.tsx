@@ -33,6 +33,7 @@ describe('SubscriptionExitFeedback', () => {
       eligible: 8, seen: 5, responses: 4,
       reasons: [{ reason: 'TOO_EXPENSIVE', total: 3 }, { reason: 'OTHER', total: 1 }],
       endedReasons: [{ endedReason: 'PAYMENT_FAILED', total: 6 }, { endedReason: 'UNKNOWN', total: 2 }],
+      olderYears: [],
     });
     api.answers.mockReset().mockResolvedValue({ content: [row], page: 0, size: 25, totalElements: 1, totalPages: 1 });
     api.customer.mockReset().mockResolvedValue({ userId: 'u1', name: 'Test Customer', email: 'customer@example.com' });
@@ -48,11 +49,38 @@ describe('SubscriptionExitFeedback', () => {
   });
 
   it('shows a dash, not a made-up zero, when nobody was eligible', async () => {
-    api.summary.mockResolvedValue({ eligible: 0, seen: 0, responses: 0, reasons: [], endedReasons: [] });
+    api.summary.mockResolvedValue({ eligible: 0, seen: 0, responses: 0, reasons: [], endedReasons: [], olderYears: [] });
     renderTab();
     expect(await screen.findByText('No responses yet.')).toBeInTheDocument();
     expect(screen.getByText('— of eligible')).toBeInTheDocument();
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+  });
+
+  it('shows the yearly counts kept from deleted records, and nothing when there are none', async () => {
+    const { unmount } = renderTab();
+    await screen.findByText('50%');
+    expect(screen.queryByText('Older records')).not.toBeInTheDocument();
+    unmount();
+
+    api.summary.mockResolvedValue({
+      eligible: 0, seen: 0, responses: 0, reasons: [], endedReasons: [],
+      olderYears: [
+        { year: 2027, eligible: 3, seen: 0, responses: 0, reasons: [] },
+        { year: 2026, eligible: 10, seen: 8, responses: 5, reasons: [{ reason: 'TOO_EXPENSIVE', total: 4 }, { reason: 'OTHER', total: 1 }] },
+      ],
+    });
+    renderTab();
+    expect(await screen.findByText('Older records')).toBeInTheDocument();
+    expect(screen.getByText(/10 eligible, 8 saw the question, 5 responses \(50%\)/)).toBeInTheDocument();
+    expect(screen.getByText('It was too expensive: 4 · Other: 1')).toBeInTheDocument();
+    expect(screen.getByText(/3 eligible, 0 saw the question, 0 responses \(0%\)/)).toBeInTheDocument();
+  });
+
+  it('says comments are deleted after 180 days, so a missing one is not read as silence', async () => {
+    api.answers.mockResolvedValue({ content: [{ ...row, comment: null }], page: 0, size: 25, totalElements: 1, totalPages: 1 });
+    renderTab();
+    await userEvent.click(await within(await screen.findByRole('table')).findByRole('button', { name: 'It was too expensive' }));
+    expect(within(await screen.findByRole('dialog')).getByText(/Comments are deleted 180 days after the answer/)).toBeInTheDocument();
   });
 
   it('keeps customers unnamed until asked, for one answer', async () => {

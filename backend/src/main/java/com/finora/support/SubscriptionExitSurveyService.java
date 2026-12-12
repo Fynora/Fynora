@@ -9,6 +9,7 @@ import com.finora.exception.ApiException;
 import com.finora.repository.SubscriptionExitSurveyStore;
 import com.finora.repository.SubscriptionExitSurveyStore.Filter;
 import com.finora.repository.SubscriptionExitSurveyStore.Totals;
+import com.finora.repository.SubscriptionExitSurveyStore.YearTotal;
 import com.finora.repository.UserRepository;
 import com.finora.service.BillingCalendar;
 import com.finora.service.FeatureFlagService;
@@ -18,6 +19,7 @@ import com.finora.support.SubscriptionExitSurveyDto.ExitSurveyCustomer;
 import com.finora.support.SubscriptionExitSurveyDto.ExitSurveyEndedReasonCount;
 import com.finora.support.SubscriptionExitSurveyDto.ExitSurveyReasonCount;
 import com.finora.support.SubscriptionExitSurveyDto.ExitSurveySummary;
+import com.finora.support.SubscriptionExitSurveyDto.ExitSurveyYearTotals;
 import com.finora.util.AfterCommit;
 import com.finora.util.PageBounds;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,8 +32,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * "Why didn't you continue your paid plan?": which card a customer sees, what they do with it, and what the admin page
@@ -141,7 +148,23 @@ public class SubscriptionExitSurveyService {
                 surveys.countByReason(filter).stream()
                         .map(c -> new ExitSurveyReasonCount(Reason.valueOf(c.value()), c.total())).toList(),
                 surveys.countByEndedReason(filter).stream()
-                        .map(c -> new ExitSurveyEndedReasonCount(EndedReason.valueOf(c.value()), c.total())).toList());
+                        .map(c -> new ExitSurveyEndedReasonCount(EndedReason.valueOf(c.value()), c.total())).toList(),
+                olderYears());
+    }
+
+    private List<ExitSurveyYearTotals> olderYears() {
+        Map<Integer, List<YearTotal>> byYear = surveys.yearTotals().stream()
+                .collect(Collectors.groupingBy(YearTotal::year, LinkedHashMap::new, Collectors.toList()));
+        return byYear.entrySet().stream().map(e -> new ExitSurveyYearTotals(e.getKey(), measure(e.getValue(), "ELIGIBLE"),
+                measure(e.getValue(), "SEEN"), measure(e.getValue(), "RESPONSES"),
+                e.getValue().stream().filter(t -> !NOT_REASONS.contains(t.measure()))
+                        .map(t -> new ExitSurveyReasonCount(Reason.valueOf(t.measure()), t.total())).toList())).toList();
+    }
+
+    private static final Set<String> NOT_REASONS = Set.of("ELIGIBLE", "SEEN", "RESPONSES");
+
+    private static long measure(List<YearTotal> year, String name) {
+        return year.stream().filter(t -> t.measure().equals(name)).mapToLong(YearTotal::total).sum();
     }
 
     @Transactional(readOnly = true)

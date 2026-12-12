@@ -43,6 +43,16 @@ CREATE TABLE subscription_exit_surveys (
 -- admin page's date range.
 CREATE INDEX idx_subscription_exit_surveys_paid_until ON subscription_exit_surveys(paid_until);
 
+-- What is left of a row once SubscriptionExitSurveyRetentionSweep deletes it after 12 months: plain counts, so the
+-- admin page keeps its history. No customer, no plan, no store and nothing finer than the year the plan ended, so a
+-- count cannot be matched back to one person's billing record. measure is ELIGIBLE, SEEN, RESPONSES or a reason.
+CREATE TABLE subscription_exit_survey_totals (
+    ended_year SMALLINT NOT NULL,
+    measure    VARCHAR(30) NOT NULL,
+    total      BIGINT NOT NULL,
+    PRIMARY KEY (ended_year, measure)
+);
+
 -- Store purchases never write a payments row; their events are the only record that a customer paid. The finder
 -- reads one customer's events at a time.
 CREATE INDEX idx_webhook_events_revenuecat_user ON webhook_events ((payload ->> 'app_user_id'))

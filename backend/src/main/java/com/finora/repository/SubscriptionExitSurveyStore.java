@@ -177,6 +177,53 @@ public class SubscriptionExitSurveyStore {
                 new MapSqlParameterSource("userId", userId));
     }
 
+    // ---- Retention (SubscriptionExitSurveyRetentionSweep) ----
+
+    /** The customer's words go; the reason they picked stays. @return how many comments were removed. */
+    public int deleteCommentsAnsweredBefore(Instant cutoff) {
+        return jdbc.update("UPDATE subscription_exit_surveys SET comment = NULL "
+                        + "WHERE comment IS NOT NULL AND answered_at < :cutoff",
+                new MapSqlParameterSource("cutoff", utc(cutoff)));
+    }
+
+    /**
+     * Deletes whole rows and adds them to the yearly totals, in one statement: a row is never counted twice or lost,
+     * even if two servers run this at once. Only the customers the admin page counts are added to the totals.
+     *
+     * @return how many rows were deleted.
+     */
+    public int replaceWithTotalsCreatedBefore(Instant cutoff) {
+        Integer deleted = jdbc.queryForObject("""
+                WITH gone AS (
+                    DELETE FROM subscription_exit_surveys x USING users u
+                    WHERE u.id = x.user_id AND x.created_at < :cutoff
+                    RETURNING x.paid_until, x.first_shown_at, x.answered_at, x.reason, (""" + REAL_CUSTOMER + """
+                    ) AS real_customer
+                ), added AS (
+                    INSERT INTO subscription_exit_survey_totals AS t (ended_year, measure, total)
+                    SELECT EXTRACT(YEAR FROM g.paid_until), m.measure, count(*)
+                    FROM gone g CROSS JOIN LATERAL (VALUES
+                        ('ELIGIBLE', true), ('SEEN', g.first_shown_at IS NOT NULL),
+                        ('RESPONSES', g.answered_at IS NOT NULL), (g.reason, g.reason IS NOT NULL)) AS m(measure, applies)
+                    WHERE g.real_customer AND m.applies
+                    GROUP BY 1, 2
+                    ON CONFLICT (ended_year, measure) DO UPDATE SET total = t.total + EXCLUDED.total
+                )
+                SELECT count(*) FROM gone
+                """, new MapSqlParameterSource("cutoff", utc(cutoff)), Integer.class);
+        return deleted == null ? 0 : deleted;
+    }
+
+    /** One count kept from deleted rows. {@code measure} is ELIGIBLE, SEEN, RESPONSES or a {@link Reason}. */
+    public record YearTotal(int year, String measure, long total) {}
+
+    /** Newest year first, and within a year the largest count first. */
+    public List<YearTotal> yearTotals() {
+        return jdbc.query("SELECT ended_year, measure, total FROM subscription_exit_survey_totals "
+                        + "ORDER BY ended_year DESC, total DESC, measure",
+                (rs, i) -> new YearTotal(rs.getInt(1), rs.getString(2), rs.getLong(3)));
+    }
+
     // ---- Admin page ----
 
     /** The admin page's filters; every one may be null. Dates are the day the paid plan ended, both ends included. */

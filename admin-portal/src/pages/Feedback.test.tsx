@@ -77,7 +77,7 @@ describe('Feedback', () => {
   });
 
   it('opens the exit feedback from its tab and from the link in the alert email', async () => {
-    vi.mocked(adminExitSurveyApi.summary).mockResolvedValue({ eligible: 2, seen: 0, responses: 0, reasons: [], endedReasons: [] });
+    vi.mocked(adminExitSurveyApi.summary).mockResolvedValue({ eligible: 2, seen: 0, responses: 0, reasons: [], endedReasons: [], olderYears: [] });
     vi.mocked(adminExitSurveyApi.answers).mockResolvedValue({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 });
     const { unmount } = renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'Subscription exit feedback' }));

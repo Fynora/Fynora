@@ -16794,6 +16794,18 @@ export interface components {
             responses?: number;
             reasons?: components["schemas"]["ExitSurveyReasonCount"][];
             endedReasons?: components["schemas"]["ExitSurveyEndedReasonCount"][];
+            olderYears?: components["schemas"]["ExitSurveyYearTotals"][];
+        };
+        ExitSurveyYearTotals: {
+            /** Format: int32 */
+            year?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            seen?: number;
+            /** Format: int64 */
+            responses?: number;
+            reasons?: components["schemas"]["ExitSurveyReasonCount"][];
         };
         ApiResponsePagedResponseExitSurveyAnswerRow: {
             success?: boolean;

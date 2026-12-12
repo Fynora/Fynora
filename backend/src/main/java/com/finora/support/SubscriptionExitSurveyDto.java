@@ -34,9 +34,15 @@ public final class SubscriptionExitSurveyDto {
 
     public record ExitSurveyEndedReasonCount(EndedReason endedReason, long total) {}
 
-    /** {@code seen} is how many have had the card on screen: someone who has not opened the app could not answer. */
+    /** What is kept of records deleted after 12 months: one year's counts, with nothing that points at a customer. */
+    public record ExitSurveyYearTotals(int year, long eligible, long seen, long responses,
+                                       List<ExitSurveyReasonCount> reasons) {}
+
+    /** {@code seen} is how many have had the card on screen: someone who has not opened the app could not answer.
+     *  {@code olderYears} is about records already deleted, so no filter applies to it. */
     public record ExitSurveySummary(long eligible, long seen, long responses, List<ExitSurveyReasonCount> reasons,
-                                    List<ExitSurveyEndedReasonCount> endedReasons) {}
+                                    List<ExitSurveyEndedReasonCount> endedReasons,
+                                    List<ExitSurveyYearTotals> olderYears) {}
 
     /** One answer, with nothing in it that names the customer. */
     public record ExitSurveyAnswerRow(UUID id, Instant answeredAt, LocalDate paidUntil, String planCode,

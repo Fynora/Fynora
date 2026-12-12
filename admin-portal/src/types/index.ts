@@ -2552,6 +2552,16 @@ export interface ExitSurveySummary {
   responses: number;
   reasons: { reason: ExitSurveyReason; total: number }[];
   endedReasons: { endedReason: ExitSurveyEndedReason; total: number }[];
+  /** Counts kept from records deleted after 12 months. No filter applies to them. */
+  olderYears: ExitSurveyYearTotals[];
+}
+
+export interface ExitSurveyYearTotals {
+  year: number;
+  eligible: number;
+  seen: number;
+  responses: number;
+  reasons: { reason: ExitSurveyReason; total: number }[];
 }
 
 /** One answer. It never says who sent it -- see adminExitSurveyApi.customer. */
