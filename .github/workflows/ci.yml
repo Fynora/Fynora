@@ -1219,10 +1219,13 @@ jobs:
           if [ "$(nproc)" -le 2 ]; then npm test -- --maxWorkers=2; else npm test; fi
 
       # `npm run build` is `tsc -b && vite build && node scripts/prerender.mjs && node
-      # scripts/crawlPolicy.mjs`, so this type-checks and bundles, then bakes real content into
-      # dist/index.html, privacy.html and terms.html for Google's OAuth-branding crawler (see
-      # scripts/prerender.mjs's own comment), then applies noindex to non-production builds only
-      # (scripts/crawlPolicy.mjs; CI is not a Pages build, so it leaves this one indexable).
+      # scripts/crawlPolicy.mjs && node scripts/cspApiOrigin.mjs`, so this type-checks and bundles,
+      # then bakes real content into dist/index.html, privacy.html and terms.html for Google's
+      # OAuth-branding crawler (see scripts/prerender.mjs's own comment), then applies noindex to
+      # non-production builds only (scripts/crawlPolicy.mjs; CI is not a Pages build, so it leaves
+      # this one indexable), then sets the CSP's connect-src to this build's own API host
+      # (scripts/cspApiOrigin.mjs; CI sets no VITE_API_BASE_URL, so it drops the API host and the
+      # app calls its own origin).
       - name: Build
         working-directory: frontend
         run: npm run build
@@ -1279,6 +1282,8 @@ jobs:
           echo "CPUs: $(nproc)"
           if [ "$(nproc)" -le 2 ]; then npm test -- --maxWorkers=2; else npm test; fi
 
+      # `npm run build` is `tsc -b && vite build && node scripts/cspApiOrigin.mjs`: see the user
+      # frontend's Build step for what the last part does.
       - name: Build
         working-directory: admin-portal
         run: npm run build
