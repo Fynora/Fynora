@@ -48,6 +48,16 @@ describe('reportCsvRows', () => {
     expect(flat({ ...base, savingsRatePct: null, savingsRateGateReason: 'SOMETHING_NEW' }).some((l) => l.startsWith('Savings rate'))).toBe(false);
   });
 
+  it('leaves the rate out while money is not counted yet, as the report does', () => {
+    const rows = flat({ ...base, savingsRatePct: 10, moneyFlow: { shown: { income: 100000, expense: 90000, uncounted: 80000, invested: 0, kept: 10000, leftOver: 10000 }, result: 'KEPT_AT_LEAST', month: '2026-08',
+      reach: { code: 'REACHES_END' }, categories: [] } as never });
+    expect(rows).toContain('Savings rate|Not shown: some of the money received is not counted as income yet');
+    expect(rows.some((l) => l.startsWith('Savings rate (%)'))).toBe(false);
+    expect(flat({ ...base, savingsRatePct: 10, moneyFlow: { shown: { income: 100000, expense: 90000, uncounted: 0, invested: 0, kept: 10000, leftOver: 10000 }, result: 'KEPT', month: '2026-08',
+      reach: { code: 'REACHES_END' }, categories: [] } as never }))
+      .toContain('Savings rate (%)|10');
+  });
+
   it('writes the comparison against the month before only when the server trusted it', () => {
     const reliable = {
       previousMonth: '2026-08', reliable: true, gateReason: null, previousIncome: 90000, previousExpense: 50000,

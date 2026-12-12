@@ -5,7 +5,7 @@ import type { CategoryOption, InsightsData, ReportData } from '../../api/endpoin
 import { EmptyState, FinoraCard, SectionHeader } from '../../design-system';
 import { COLOR_HEX, ICON_COMPONENTS } from '../../lib/categoryIcons';
 import { categoryIdByName, ledgerLinkForCategory } from '../../lib/ledgerUrlFilters';
-import { categoryRows, changeVsAverage, donutSlices, type CategoryRow } from './categoryShare';
+import { categoryRows, changeVsAverage, donutSlices, withShownRupees, type CategoryRow } from './categoryShare';
 import { fmt, lastDayOf, monthLabelLong } from './reportFormat';
 
 const VISIBLE_ROWS = 8;
@@ -103,7 +103,7 @@ export function CategoryBreakdown({ report, categories, movers }: {
   movers: InsightsData['movers'] | null;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const { rows, total } = categoryRows(report.categories);
+  const { rows, total } = categoryRows(withShownRupees(report.categories, report.moneyFlow));
   const byName = new Map(categories.map((c) => [c.name.trim().toLowerCase(), c]));
   const moverByName = new Map((movers ?? []).map((m) => [m.category.trim().toLowerCase(), m]));
   const shown = showAll ? rows : rows.slice(0, VISIBLE_ROWS);
