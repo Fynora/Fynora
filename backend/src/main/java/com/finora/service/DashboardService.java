@@ -225,10 +225,10 @@ public class DashboardService {
         // Which categories are actually behind a real (non-gated) Total Expenses delta -- e.g.
         // "Dining spend rose 42%" instead of leaving "expenses are up 12%" unexplained. Deliberately
         // built from the SAME currentMonth/priorMonth rows expenseDeltaPct itself comes from
-        // (activeForTotals, so a larger SIP is never named as why expenses rose), not InsightsService's rolling 3-month average (a different prior-period
-        // definition) -- a category breakdown computed on a different comparison than the number
-        // it's explaining would be a fresh instance of the class of bug Comparison Gating exists to
-        // prevent. Empty whenever expenseDeltaPct itself is null: there's nothing to explain about a
+        // (activeForTotals, so a larger SIP is never named as why expenses rose), not
+        // InsightsService's rolling 3-month average (a different prior-period definition) -- a
+        // category breakdown computed on a different comparison than the number it's explaining would
+        // be a fresh instance of the class of bug Comparison Gating exists to prevent. Empty whenever expenseDeltaPct itself is null: there's nothing to explain about a
         // number that isn't being shown, and #490's "Why?" disclosure already covers that case.
         List<DashboardSummaryDto.CategoryMover> expenseCategoryMovers = expenseDeltaPct != null
                 ? categoryMovers(categorySpendForMonth(activeForTotals, currentMonth, categoriesById, spend),
