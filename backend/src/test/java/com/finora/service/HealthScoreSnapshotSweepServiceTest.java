@@ -67,7 +67,8 @@ class HealthScoreSnapshotSweepServiceTest {
                 null,
                 null,
                 null,
-                List.of()
+                List.of(),
+                true
         );
     }
 

@@ -279,7 +279,13 @@ public record DashboardSummaryDto(
          * What is waiting on the customer, one row per kind in a fixed order, at most six. Empty when
          * nothing is. Beside `notifications`, whose sentences the web bell and installed phone apps read.
          */
-        List<NeedsYouActionDto> actions
+        List<NeedsYouActionDto> actions,
+
+        /*
+         * Which dashboard the phone app shows: the money flow one when true, the earlier one when false
+         * (feature flag DASHBOARD_MONEY_FLOW). Web does not read it.
+         */
+        boolean moneyFlowEnabled
 ) {
     @Schema(name = "DashboardSummaryCategoryMover")
     public record CategoryMover(String category, BigDecimal currentAmount, BigDecimal priorAmount, Double pctChange) {}

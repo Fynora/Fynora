@@ -413,9 +413,17 @@ public class DashboardService {
                 monthFlow,
                 NeedsYou.list(LocalDate.now(zone), accounts, unknownAmountOwed, lowBalanceThreshold, budgets,
                         spendByCategoryId, categoriesById, paymentsToSort, duplicates.size(),
-                        monthFlow == null ? null : monthFlow.reach())
+                        monthFlow == null ? null : monthFlow.reach()),
+                featureFlags != null && featureFlags.isEnabled(MONEY_FLOW_FLAG)
         );
     }
+
+    private static final String MONEY_FLOW_FLAG = "DASHBOARD_MONEY_FLOW";
+
+    private FeatureFlagService featureFlags;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFeatureFlags(FeatureFlagService featureFlags) { this.featureFlags = featureFlags; }
 
     /** The month's money flow, shared with Reports; setter-injected like ReportRows, so unit tests that
      *  build this service by hand need no change. Unset leaves it out. */
