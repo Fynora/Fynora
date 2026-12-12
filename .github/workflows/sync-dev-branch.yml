@@ -58,7 +58,7 @@ jobs:
       # retry); only the newest speaks for it, or one old failure would block every later sync.
       CI_RUNS: ${{ github.event.repository.private && '1' || '20' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
