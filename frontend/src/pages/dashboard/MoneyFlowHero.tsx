@@ -94,6 +94,10 @@ function Figures({ income, expense, waiting = false, children }: { income: numbe
 function Answer({ month, flow, firstLoad, selectedKey, onSelect, onOpenCategory, toSort, movers }: Props & { month: string; flow: MoneyFlow }) {
   const list = !useMediaQuery('(min-width: 760px)');
   const [measure, space] = useElementWidth();
+  // The bar is laid out once before its width is known. Only a change of month may be seen to move it.
+  const [first] = useState(month);
+  const [reshaping, setReshaping] = useState(false);
+  if (!reshaping && month !== first) setReshaping(true);
   const [pointed, setPointed] = useState<string | null>(null);
   const [allOpen, setAllOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
@@ -143,7 +147,7 @@ function Answer({ month, flow, firstLoad, selectedKey, onSelect, onOpenCategory,
       {drawn.length > 0 && (
         <div ref={measure}>
           <AboveBar flow={flow} drawn={drawn} />
-          <FlowBar flow={flow} drawn={drawn} list={list} fill={firstLoad} activeKey={active?.part.key ?? null}
+          <FlowBar flow={flow} drawn={drawn} list={list} fill={firstLoad} reshaping={reshaping} activeKey={active?.part.key ?? null}
             selectedKey={selectedKey} onSelect={onSelect} onPoint={setPointed} />
           <div data-testid="flow-detail" data-flow-detail className="flow-detail">
             {active ? <Detail flow={flow} part={active.part} month={month} toSort={toSort} onOpenCategory={onOpenCategory} onOpenAll={() => setAllOpen(true)} />

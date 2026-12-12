@@ -43,15 +43,15 @@ export function MonthTransactions({ month, rows, status, retry, categories }: {
           const income = t.type === 'INCOME';
           const color = income ? colors.success : (COLOR_HEX[category?.color ?? 'gray'] ?? COLOR_HEX.gray);
           return (
-            <li key={t.id} className="dash-row">
+            <li key={t.id} className="dash-row flex-wrap">
               <span className="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full" style={{ background: `${color}20` }}>
                 <MerchantLogo merchant={t.merchant} domain={t.logoDomain} size={36} className="rounded-full" fallback={<Icon size={16} style={{ color }} />} />
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-[5rem] flex-1">
                 <span className="block truncate text-sm font-medium text-ink">{rowTitle(t)}</span>
                 <span className="block truncate text-xs text-muted">{[category?.name, dayMonth(t.date)].filter(Boolean).join(', ')}</span>
               </span>
-              <span className={`flex-shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums ${income ? 'text-success' : 'text-danger'}`}>
+              <span className={`ml-auto flex-shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums ${income ? 'text-success' : 'text-danger'}`}>
                 {income ? '+' : '-'}{rupees(t.amount)}
               </span>
             </li>

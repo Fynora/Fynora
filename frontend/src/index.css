@@ -668,7 +668,7 @@ input, textarea, select {
 .flow-sentence {
   font: 600 2.2rem/1.18 Manrope, Inter, sans-serif; letter-spacing: -0.032em; max-width: 17.5em; text-wrap: balance; overflow-wrap: anywhere;
 }
-.flow-figures { display: flex; flex-wrap: wrap; gap: 12px 34px; padding-top: 5px; text-align: right; }
+.flow-figures { display: flex; flex-wrap: wrap; gap: 12px 34px; padding-top: 5px; }
 .flow-link {
   display: inline-flex; align-items: center; min-height: 2rem; font-size: 0.875rem; font-weight: 500;
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px;
@@ -687,11 +687,13 @@ input, textarea, select {
 .flow-kept { margin-left: auto; font-weight: 600; }
 .flow-kept i { left: var(--at); right: 0; bottom: 1px; height: 5px; border: 1px solid #B5B2A9; border-bottom: 0; }
 
-.flow-bar { display: flex; }
+/* From the top: a part too narrow for its label would otherwise sit in the middle of its button. */
+.flow-bar { display: flex; align-items: flex-start; }
 .flow-part {
   flex: 0 1 0; min-width: 4px; margin-right: 2px; text-align: left;
-  transition: flex-grow 0.55s cubic-bezier(0.22, 0.8, 0.2, 1);
 }
+.flow-bar.is-reshaping .flow-part { transition: flex-grow 0.55s cubic-bezier(0.22, 0.8, 0.2, 1); }
+.flow-part:last-child { margin-right: 0; }
 .flow-part.is-empty { min-width: 0; margin-right: 0; }
 .flow-colour { display: block; height: 60px; border-radius: 4px; transition: transform 0.18s, opacity 0.18s; }
 .is-short .flow-colour { height: 46px; }
@@ -717,13 +719,12 @@ input, textarea, select {
 @media (max-width: 759px) {
   .flow-hero { padding: 24px 20px 18px; }
   .flow-sentence { font-size: 1.7rem; }
-  .flow-figures { text-align: left; }
   .flow-above { margin-top: 14px; }
   .flow-detail { min-height: 3.5rem; margin-top: 6px; align-content: center; }
 }
 @media (pointer: coarse) { .flow-link { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
-  .flow-part, .flow-colour, .flow-above i { transition: none; }
+  .flow-bar.is-reshaping .flow-part, .flow-colour, .flow-above i { transition: none; }
   .flow-bar.is-filling .flow-colour, .flow-wait { animation: none; }
 }
 
@@ -764,7 +765,8 @@ input, textarea, select {
   -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
 }
 /* The blur is on a layer behind the bar: on the bar itself it would hold the bar's own dialogs inside it. */
-@media (min-width: 1100px) {
+/* 1100 pixels, in em: with larger text set in the browser the bar would cover too much, so it stays put. */
+@media (min-width: 68.75em) {
   .glass-bar { position: sticky; top: 10px; z-index: 25; margin: -12px 0 24px; padding: 10px 14px; border-radius: 18px; }
   .glass-bar::before {
     content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
@@ -794,7 +796,7 @@ input, textarea, select {
   font-size: 0.8125rem; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
 }
 .month-row {
-  display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(6.4rem, auto); align-items: center; gap: 10px;
+  display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(min(6.4rem, 45%), auto); align-items: center; gap: 10px;
   width: calc(100% + 16px); min-height: 2.5rem; margin: 0 -8px; padding: 0 8px; border-radius: 8px; text-align: left;
 }
 .month-bar { display: inline-block; height: 14px; border-radius: 3px; transition: width 0.55s cubic-bezier(0.22, 0.8, 0.2, 1); }
@@ -836,7 +838,11 @@ input, textarea, select {
 .notice-turn { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 
 @media (max-width: 759px) { .glass-panel { padding: 18px 16px 14px; } }
-@media (pointer: coarse) { .dash-link, .dash-button, .month-row { min-height: 44px; } }
+@media (pointer: coarse) {
+  .dash-link, .dash-button, .month-row, .dash-page header button, .dash-page [role='option'], .notice-body button, .notice-body a, .dash-journey a { min-height: 44px; }
+  .dash-page [role='option'], .dash-journey a { display: flex; align-items: center; }
+  .dash-page [aria-label='How many months'] button { min-height: 44px; min-width: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .month-bar { transition: none; }
   .dash-fill, .is-leaving, .notice-slot.is-closing { animation: none; }

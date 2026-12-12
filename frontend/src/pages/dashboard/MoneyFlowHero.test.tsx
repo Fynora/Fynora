@@ -202,6 +202,17 @@ describe('MoneyFlowHero', () => {
     expect(screen.getByTestId('flow-sentence')).toHaveTextContent('You kept ₹66,446');
   });
 
+  it('reshapes the bar for a change of month, and not for finding out how much room there is', () => {
+    const base: Props = { month: '2026-11', flow: november, plain: null, status: 'ready', firstLoad: true, toSort: 0, selectedKey: null, onSelect: () => {}, onOpenCategory: () => {}, onRetry: () => {} };
+    const page = (p: Props) => <MemoryRouter><MoneyFlowHero {...p} /></MemoryRouter>;
+    const { rerender } = render(page(base));
+    expect(bar()).not.toHaveClass('is-reshaping');
+    rerender(page({ ...base, month: '2026-10', flow: october }));
+    expect(bar()).toHaveClass('is-reshaping');
+    rerender(page(base));
+    expect(bar()).toHaveClass('is-reshaping');
+  });
+
   it('keeps the same bar when the month changes, so it reshapes', () => {
     const base: Props = { month: '2026-11', flow: november, plain: null, status: 'ready', firstLoad: false, toSort: 0, selectedKey: null, onSelect: () => {}, onOpenCategory: () => {}, onRetry: () => {} };
     const page = (p: Props) => <MemoryRouter><MoneyFlowHero {...p} /></MemoryRouter>;

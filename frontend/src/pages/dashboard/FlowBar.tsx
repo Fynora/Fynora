@@ -14,6 +14,8 @@ interface Props {
   list: boolean;
   /** Grow the bar in from the left, once. */
   fill: boolean;
+  /** Let the parts slide to their new sizes. */
+  reshaping: boolean;
   /** The part being read: pointed at, or chosen. */
   activeKey: string | null;
   selectedKey: string | null;
@@ -22,7 +24,7 @@ interface Props {
 }
 
 /** One month's money as a bar. Every part is a button; the arrow keys move along them and Tab leaves. */
-export function FlowBar({ flow, drawn, list, fill, activeKey, selectedKey, onSelect, onPoint }: Props) {
+export function FlowBar({ flow, drawn, list, fill, reshaping, activeKey, selectedKey, onSelect, onPoint }: Props) {
   const group = useRef<HTMLDivElement>(null);
   const pressing = useRef(false);
   const bySlot = new Map(drawn.map((p, i) => [slotOf(p.part, i), p]));
@@ -74,12 +76,13 @@ export function FlowBar({ flow, drawn, list, fill, activeKey, selectedKey, onSel
     onPointerUp: () => { pressing.current = false; },
     onPointerCancel: () => { pressing.current = false; },
   };
+  const moves = `${fill ? ' is-filling' : ''}${reshaping ? ' is-reshaping' : ''}`;
   const slots = Array.from({ length: SLOTS }, (_, slot) => slot);
 
   if (list) {
     return (
       <>
-        <div aria-hidden="true" className={`flow-bar is-short${fill ? ' is-filling' : ''}`}>
+        <div aria-hidden="true" className={`flow-bar is-short${moves}`}>
           {slots.map((slot) => {
             const p = bySlot.get(slot);
             return (
@@ -101,7 +104,7 @@ export function FlowBar({ flow, drawn, list, fill, activeKey, selectedKey, onSel
     );
   }
   return (
-    <div {...groupProps} className={`flow-bar${fill ? ' is-filling' : ''}`}>
+    <div {...groupProps} className={`flow-bar${moves}`}>
       {/* Every slot stays on the page, empty or not, so a change of month reshapes the bar instead of replacing it. */}
       {slots.map((slot) => {
         const p = bySlot.get(slot);
