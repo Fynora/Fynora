@@ -242,6 +242,19 @@ describe('api response interceptor', () => {
     expect(getAccessToken()).toBeNull();
   });
 
+  it('removes which notifications were read when the session is ended for someone', async () => {
+    setAccessToken('an-expired-session-access-token');
+    localStorage.setItem('finora_read_notifications_jane@example.com', JSON.stringify(['Your Test Bank balance is low']));
+    refreshMock.mockRejectedValue({ response: { status: 401, data: { errorCode: 'AUTH_002' } } });
+
+    await rejectedHandler()({
+      response: { status: 401, data: { message: 'Unauthorized', errorCode: null } },
+      config: { url: '/users/me', _retried: false, headers: {} },
+    }).catch(() => { /* expected */ });
+
+    expect(localStorage.getItem('finora_read_notifications_jane@example.com')).toBeNull();
+  });
+
   // Privacy workstream 10: an account suspended mid-session is signed out at once, with the reason,
   // instead of every request failing until the token expires.
   it('ends a signed-in session that the backend now refuses as suspended, and says why', async () => {

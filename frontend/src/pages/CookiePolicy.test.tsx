@@ -34,3 +34,14 @@ describe('Cookie Policy lists every cookie Fynora sets', () => {
     expect(t).not.toMatch(/single cookie|one cookie|the one essential/i);
   });
 });
+
+describe('Cookie Policy says what sign-out clears', () => {
+  // readNotifications.ts removes these at every sign-out.
+  it('lists the notifications marked as read with what is cleared, not with what stays', () => {
+    const t = policyText();
+    const cleared = t.slice(t.indexOf('is cleared when you sign out'), t.indexOf('deliberately survives sign-out'));
+    const stays = t.slice(t.indexOf('deliberately survives sign-out'), t.indexOf('No Advertising or Tracking Cookies'));
+    expect(cleared).toMatch(/which notification messages you've marked as read/i);
+    expect(stays).not.toMatch(/notification/i);
+  });
+});

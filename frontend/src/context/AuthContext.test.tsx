@@ -375,6 +375,84 @@ describe('AuthContext', () => {
   });
 
   // Gate 2a: today's "What stopped you?" answer belongs to the account that gave it.
+  describe('which notifications were read', () => {
+    const JANE = 'finora_read_notifications_jane@example.com';
+    const OTHER_PERSON = 'finora_read_notifications_other@example.com';
+    const READ = JSON.stringify(['Your Test Bank balance is low']);
+
+    async function logIn() {
+      const user = userEvent.setup();
+      vi.mocked(authApi.login).mockResolvedValue({ data: AUTH_RESPONSE } as any);
+      renderHarness();
+      await user.click(screen.getByRole('button', { name: 'Log in' }));
+      await waitFor(() => expect(screen.getByTestId('token')).toHaveTextContent('access-token-1'));
+      return user;
+    }
+
+    it('are removed at sign-out, for every account this browser has kept them for', async () => {
+      vi.mocked(authApi.logout).mockResolvedValue(undefined as any);
+      const user = await logIn();
+      localStorage.setItem(JANE, READ);
+      localStorage.setItem(OTHER_PERSON, READ);
+      localStorage.setItem('finora_theme', 'dark');
+
+      await user.click(screen.getByRole('button', { name: 'Log out' }));
+
+      await waitFor(() => expect(screen.getByTestId('token')).toHaveTextContent('none'));
+      expect(localStorage.getItem(JANE)).toBeNull();
+      expect(localStorage.getItem(OTHER_PERSON)).toBeNull();
+      // A device preference, not something about the person: stays.
+      expect(localStorage.getItem('finora_theme')).toBe('dark');
+    });
+
+    it('are kept for the person signing in, and removed for anyone before them', async () => {
+      localStorage.setItem(JANE, READ);
+      localStorage.setItem(OTHER_PERSON, READ);
+
+      await logIn();
+
+      expect(localStorage.getItem(JANE)).toBe(READ);
+      expect(localStorage.getItem(OTHER_PERSON)).toBeNull();
+    });
+
+    it('are kept for the person whose session a page load restores, and removed for anyone else', async () => {
+      localStorage.setItem(JANE, READ);
+      localStorage.setItem(OTHER_PERSON, READ);
+      vi.mocked(authApi.refresh).mockResolvedValue({ token: 'restored', refreshToken: 'unused' } as any);
+      vi.mocked(userApi.get).mockResolvedValue(
+        { email: 'jane@example.com', fullName: 'Jane Doe', phoneVerified: true, onboardingCompleted: true } as any);
+
+      renderHarness();
+
+      await waitFor(() => expect(screen.getByTestId('token')).toHaveTextContent('restored'));
+      expect(localStorage.getItem(JANE)).toBe(READ);
+      expect(localStorage.getItem(OTHER_PERSON)).toBeNull();
+    });
+
+    it('are removed on a page load when the session has ended', async () => {
+      localStorage.setItem(JANE, READ);
+      vi.mocked(authApi.refresh).mockRejectedValue({ response: { status: 401, data: { errorCode: 'AUTH_002' } } });
+
+      renderHarness();
+
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+      expect(localStorage.getItem(JANE)).toBeNull();
+    });
+
+    it.each([
+      ['the server cannot be reached', new Error('Network Error')],
+      ['the server has a fault', { response: { status: 503, data: {} } }],
+    ])('are kept on a page load when %s, since the session may still be good', async (_why, failure) => {
+      localStorage.setItem(JANE, READ);
+      vi.mocked(authApi.refresh).mockRejectedValue(failure);
+
+      renderHarness();
+
+      await waitFor(() => expect(screen.getByTestId('bootstrapping')).toHaveTextContent('false'));
+      expect(localStorage.getItem(JANE)).toBe(READ);
+    });
+  });
+
   it('logout() forgets today\'s activation answer', async () => {
     markActivationAnsweredToday();
     const user = userEvent.setup();

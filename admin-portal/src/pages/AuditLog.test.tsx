@@ -193,7 +193,7 @@ describe('AuditLog', () => {
     // And it really did persist to localStorage under this page's own key (useSavedViews.test.ts
     // covers the hook's persistence mechanics in isolation; this just proves AuditLog wired the
     // right storage key through, not a made-up one).
-    const stored = JSON.parse(localStorage.getItem('finora-admin-views-audit-log')!);
+    const stored = JSON.parse(localStorage.getItem('finora-admin-views-audit-log:admin@test.finora.local')!);
     expect(stored).toEqual([{ name: 'Bank changes', values: {
       q: 'BANK_UPDATED', dateFrom: '', dateTo: '', sortDir: 'desc', userId: '', actorId: '', action: '', requestId: '',
     } }]);
