@@ -115,6 +115,12 @@ public class AdvancedReportService {
     @Autowired
     void setReportRows(com.finora.people.ReportRows reportRows) { this.reportRows = reportRows; }
 
+    /** Which names are one person, for whether naming money could move what is already counted. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) { this.joinReader = joinReader; }
+
     public AdvancedReportService(TransactionRepository transactionRepository, AccountRepository accountRepository,
                                  CategoryRepository categoryRepository, MerchantRepository merchantRepository,
                                  InflowChoiceService inflowChoices, AccountCoverageService accountCoverageService,
@@ -196,12 +202,12 @@ public class AdvancedReportService {
             boolean complete = isWhole(userId, m, earliest, latest, newest, gaps, statementEnds);
             if (!complete) incompleteMonths.add(m.toString());
             months.add(new AdvancedMonth(m.toString(), t.income(), t.expense(), t.income().subtract(t.expense()),
-                    SavingsRate.of(t.income(), t.expense(), t.unresolvedInflow()).pct(), complete, t.transactionCount()));
+                    SavingsRate.whenAllCounted(t.income(), t.expense(), t.unresolvedInflow()).pct(), complete, t.transactionCount()));
         }
 
         // ---- totals
         ReportService.RangeTotals totals = now.totals();
-        SavingsRate.Reading savings = SavingsRate.of(totals.income(), totals.expense(), totals.unresolvedInflow());
+        SavingsRate.Reading savings = SavingsRate.whenAllCounted(totals.income(), totals.expense(), totals.unresolvedInflow());
         int monthsWithData = (int) months.stream().filter(m -> m.transactionCount() > 0).count();
         BigDecimal avgMonthly = monthsWithData == 0 ? null
                 : totals.expense().divide(BigDecimal.valueOf(monthsWithData), 2, RoundingMode.HALF_UP);
@@ -284,8 +290,10 @@ public class AdvancedReportService {
                 period.previousStart() == null ? null : period.previousStart().toString(),
                 period.previousEnd() == null ? null : period.previousEnd().toString());
 
-        List<AdvancedInsight> insights = insights(period, advancedTotals, comparison, months, allCategories, merchants,
-                unusual);
+        MoneyFlowMath.MoneyFlowResult result = MoneyFlowBuilder.resultOf(totals.income(), totals.expense(),
+                totals.unresolvedInflow(), now.forTotals(), flow, com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
+        List<AdvancedInsight> insights = insights(period, advancedTotals, result, comparison, months, allCategories,
+                merchants, unusual);
 
         return new AdvancedReportDto(info, advancedTotals, comparison, months, categories, merchants, paymentMethods,
                 income, unusual, international, insights);
@@ -356,14 +364,16 @@ public class AdvancedReportService {
         BigDecimal previousNet = p.income().subtract(p.expense());
         BigDecimal previousAvg = previousMonthsWithData == 0 ? null
                 : p.expense().divide(BigDecimal.valueOf(previousMonthsWithData), 2, RoundingMode.HALF_UP);
-        BigDecimal previousRate = SavingsRate.of(p.income(), p.expense(), p.unresolvedInflow()).pct();
+        BigDecimal previousRate = SavingsRate.whenAllCounted(p.income(), p.expense(), p.unresolvedInflow()).pct();
         Double avgDelta = (previousAvg == null || now.avgMonthlyExpense() == null) ? null
                 : deltaPct(now.avgMonthlyExpense(), previousAvg);
         Double rateDelta = (previousRate == null || now.savingsRatePct() == null) ? null
                 : now.savingsRatePct().subtract(previousRate).doubleValue();
+        // Money waiting in either period could turn "less" into "more", so income and net are not compared.
+        boolean allCounted = !MoneyFlowMath.waiting(now.unresolvedInflow()) && p.allCounted();
         return new AdvancedComparison(true, null, p.income(), p.expense(), previousNet, previousAvg, previousRate,
-                deltaPct(now.income(), p.income()), deltaPct(now.expense(), p.expense()),
-                now.net().subtract(previousNet), avgDelta, rateDelta);
+                allCounted ? deltaPct(now.income(), p.income()) : null, deltaPct(now.expense(), p.expense()),
+                allCounted ? now.net().subtract(previousNet) : null, avgDelta, rateDelta);
     }
 
     // ------------------------------------------------------------------ breakdowns
@@ -452,7 +462,11 @@ public class AdvancedReportService {
     private AdvancedIncome income(View now, View before, boolean reliable, RefundNetting refunds,
                                   FlowTotals.Context flow, List<AdvancedMonth> months) {
         Map<String, BigDecimal> bySource = incomeBySource(now, refunds, flow);
-        Map<String, BigDecimal> previous = reliable ? incomeBySource(before, refunds, flow) : null;
+        // Money waiting may be more of any source, and in any month: then no source is compared with the earlier
+        // period, and no month is called the highest or the lowest.
+        boolean counted = now.totals().allCounted();
+        Map<String, BigDecimal> previous = reliable && counted && before.totals().allCounted()
+                ? incomeBySource(before, refunds, flow) : null;
         BigDecimal total = bySource.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         List<AdvancedIncomeSource> sources = bySource.entrySet().stream()
                 .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
@@ -463,7 +477,7 @@ public class AdvancedReportService {
         List<AdvancedMonth> wholeWithIncome = withIncome.stream().filter(AdvancedMonth::complete).toList();
         AdvancedMonth high = null;
         AdvancedMonth low = null;
-        if (wholeWithIncome.size() >= 2) {
+        if (counted && wholeWithIncome.size() >= 2) {
             high = wholeWithIncome.stream().max(Comparator.comparing(AdvancedMonth::income)).orElseThrow();
             low = wholeWithIncome.stream().min(Comparator.comparing(AdvancedMonth::income)).orElseThrow();
         }
@@ -532,6 +546,7 @@ public class AdvancedReportService {
     // ------------------------------------------------------------------ insights
 
     private List<AdvancedInsight> insights(AdvancedPeriodResolver.Resolved period, AdvancedTotals totals,
+                                           MoneyFlowMath.MoneyFlowResult result,
                                            AdvancedComparison cmp, List<AdvancedMonth> months,
                                            List<AdvancedCategory> categories, AdvancedMerchants merchants,
                                            List<AdvancedUnusualSpend> unusual) {
@@ -559,25 +574,25 @@ public class AdvancedReportService {
             out.add(new AdvancedInsight("INCOME_CHANGE", "INCOME_CHANGE", up ? "UP" : "DOWN",
                     "Your income is " + Math.round(Math.abs(cmp.incomeDeltaPct())) + "% " + (up ? "higher" : "lower"),
                     "Income counted was " + Rupees.format(totals.income()) + " against " + Rupees.format(cmp.previousIncome())
-                            + " in " + against + "."
-                            + (totals.unresolvedInflow().signum() > 0
-                            ? " " + Rupees.format(totals.unresolvedInflow()) + " of credits is not counted as income yet." : ""),
+                            + " in " + against + ".",
                     whole));
         }
 
-        if (totals.savingsRatePct() != null) {
-            int rate = (int) Math.round(totals.savingsRatePct().doubleValue());
-            boolean negative = totals.savingsRatePct().signum() < 0;
+        String kept = keptHeadline(totals, result);
+        if (kept != null) {
+            boolean settled = !MoneyFlowMath.waiting(totals.unresolvedInflow());
             String tone = "NEUTRAL";
-            String detail = "Income was " + Rupees.format(totals.income()) + " and spending " + Rupees.format(totals.expense()) + ".";
-            if (cmp.reliable() && cmp.savingsRateDeltaPp() != null && Math.round(Math.abs(cmp.savingsRateDeltaPp())) >= 1) {
+            String detail = "Income was " + Rupees.format(totals.income()) + " and spending " + Rupees.format(totals.expense()) + "."
+                    + (settled ? "" : " " + Rupees.format(totals.unresolvedInflow()) + " more came in and isn't counted yet.");
+            // There is a change only when both periods have a rate, so neither can still move.
+            if (cmp.reliable() && cmp.savingsRateDeltaPp() != null
+                    && Math.round(Math.abs(cmp.savingsRateDeltaPp())) >= 1) {
                 boolean up = cmp.savingsRateDeltaPp() > 0;
                 tone = up ? "UP" : "DOWN";
                 detail += " That is " + Math.round(Math.abs(cmp.savingsRateDeltaPp())) + " points " + (up ? "higher" : "lower")
                         + " than in " + against + " (" + Math.round(cmp.previousSavingsRatePct().doubleValue()) + "%).";
             }
-            out.add(new AdvancedInsight("SAVINGS_RATE", "SAVINGS_RATE", tone,
-                    negative ? "You spent more than your income" : "You kept " + rate + "% of your income", detail, whole));
+            out.add(new AdvancedInsight("SAVINGS_RATE", "SAVINGS_RATE", tone, kept, detail, whole));
         }
 
         double expense = totals.expense().doubleValue();
@@ -632,6 +647,30 @@ public class AdvancedReportService {
                     new AdvancedDrill(period.start().atDay(1), period.end().atEndOfMonth(), top.category(), null)));
         }
         return out.size() > MAX_INSIGHTS ? List.copyOf(out.subList(0, MAX_INSIGHTS)) : out;
+    }
+
+    /**
+     * What the period kept, or null when there is nothing safe to say: no income, money that could settle it
+     * either way, or more money waiting than was counted.
+     */
+    private static String keptHeadline(AdvancedTotals totals, MoneyFlowMath.MoneyFlowResult result) {
+        // The share of what is counted, also while some money waits: the "at least" titles need it.
+        BigDecimal pct = SavingsRate.of(totals.income(), totals.expense(), totals.unresolvedInflow()).pct();
+        if (pct == null) return null;
+        return switch (result) {
+            case KEPT -> {
+                long rate = Math.round(pct.doubleValue());
+                yield "You kept " + (rate == 0 ? "less than 1" : rate) + "% of your income";
+            }
+            case EVEN -> "You spent everything that came in";
+            case OVERSPENT -> "You spent more than your income";
+            // Rounded down: "at least" must hold. Under 1% the rupees say more than "at least 0%".
+            case KEPT_AT_LEAST -> "You kept at least " + (pct.compareTo(BigDecimal.ONE) < 0
+                    ? Rupees.format(totals.net()) : pct.setScale(0, RoundingMode.DOWN).toPlainString() + "%")
+                    + " of the money counted as income";
+            case OVERSPENT_AT_LEAST -> "You spent more than came in";
+            case UNSETTLED, NOTHING, INVESTED_ONLY, NO_INCOME -> null;
+        };
     }
 
     private AdvancedInsight categoryInsight(AdvancedCategory c, boolean up, AdvancedPeriodResolver.Resolved period,

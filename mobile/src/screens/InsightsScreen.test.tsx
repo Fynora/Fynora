@@ -8,7 +8,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 import { InsightsScreen } from './InsightsScreen';
 import { expectHaptics, resetHapticCalls } from '../test/haptics';
 import {
-  accountsApi, aiInsightsApi, categoriesApi, inflowApi, insightsApi, onboardingApi, peopleApi, recurringApi, reportsApi,
+  accountsApi, aiInsightsApi, categoriesApi, dashboardApi, inflowApi, insightsApi, onboardingApi, peopleApi, recurringApi, reportsApi,
   usageApi, type AiStory, type InsightsData, type LookAtServerRow, type PeopleSuggestion,
 } from '../api/endpoints';
 
@@ -20,6 +20,7 @@ jest.mock('../api/endpoints', () => ({
   recurringApi: { list: jest.fn(), dismiss: jest.fn(), categorize: jest.fn(), changedAmounts: jest.fn() },
   reportsApi: { availableMonths: jest.fn(), trend: jest.fn() },
   accountsApi: { list: jest.fn() },
+  dashboardApi: { summary: jest.fn() },
   categoriesApi: { list: jest.fn() },
   usageApi: { recordView: jest.fn().mockResolvedValue(undefined) },
   peopleApi: {
@@ -106,6 +107,7 @@ beforeEach(() => {
   ]);
   recurring.changedAmounts.mockReset().mockResolvedValue([]);
   recurring.dismiss.mockReset().mockResolvedValue(undefined);
+  (dashboardApi.summary as jest.Mock).mockReset().mockResolvedValue({ categorizationConfidenceScore: null });
   reports.availableMonths.mockReset().mockResolvedValue(['2026-08', '2026-09']);
   reports.trend.mockReset().mockResolvedValue([
     { month: '2026-08', income: 0, expense: 40000, transactionCount: 9, complete: true },
@@ -789,5 +791,49 @@ describe('InsightsScreen — opened on a month', () => {
 
     expect(await screen.findByRole('button', { name: 'Change month, currently September 2026' })).toBeOnTheScreen();
     expect(setParams).not.toHaveBeenCalled();
+  });
+});
+
+describe('how sure the categories are', () => {
+  const summary = dashboardApi.summary as jest.Mock;
+  const answer = (over: Record<string, unknown> = {}) => ({
+    categorizationConfidenceScore: 86, categorizationConfidenceTransactionCount: 42, reportingMonth: '2026-11',
+    reportingMonthIsCurrent: false, ...over,
+  });
+  const BASIS = 'Based on 42 automatically categorized transactions in November 2026';
+
+  it('gives the score and what it is based on, naming the month', async () => {
+    summary.mockResolvedValue(answer());
+    renderScreen();
+    expect(await screen.findByText(BASIS)).toBeTruthy();
+    expect(screen.getByText('86')).toBeTruthy();
+    expect(screen.getByText('Excellent')).toBeTruthy();
+  });
+
+  it('stays the same when another month is picked', async () => {
+    summary.mockResolvedValue(answer());
+    renderScreen();
+    await screen.findByText(BASIS);
+    fireEvent.press(screen.getByRole('button', { name: 'Change month, currently September 2026' }));
+    fireEvent.press(await screen.findByText('August 2026'));
+    await waitFor(() => expect(insights.get).toHaveBeenCalledWith('2026-08'));
+    expect(await screen.findByText(BASIS)).toBeTruthy();
+    // Never asked for the picked month: the figures are the newest month's, and the card names it.
+    expect(summary.mock.calls.every((args) => args.length === 0)).toBe(true);
+  });
+
+  it('is left out when there is no score', async () => {
+    summary.mockResolvedValue(answer({ categorizationConfidenceScore: null }));
+    renderScreen();
+    await screen.findByRole('button', { name: 'See the full month in Reports' });
+    expect(screen.queryByText(/automatically categorized/)).not.toBeOnTheScreen();
+  });
+
+  it('is read again on a pull', async () => {
+    summary.mockResolvedValue(answer());
+    const { UNSAFE_getByType } = renderScreen();
+    await screen.findByText(BASIS);
+    act(() => UNSAFE_getByType(ScrollView).props.refreshControl.props.onRefresh());
+    await waitFor(() => expect(summary).toHaveBeenCalledTimes(2));
   });
 });

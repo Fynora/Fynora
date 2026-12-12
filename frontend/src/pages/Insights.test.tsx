@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import Insights from './Insights';
 import {
-  aiInsightsApi, categoriesApi, insightsApi, peopleApi, recurringApi, onboardingApi, reportsApi, usageApi,
+  aiInsightsApi, categoriesApi, dashboardApi, insightsApi, peopleApi, recurringApi, onboardingApi, reportsApi, usageApi,
   type AiStory, type InsightsData, type LookAtServerRow, type RecurringItem,
 } from '../api/endpoints';
 
@@ -25,6 +25,7 @@ vi.mock('../api/endpoints', () => ({
     trend: vi.fn().mockResolvedValue([]),
   },
   accountsApi: { list: vi.fn().mockResolvedValue([]) },
+  dashboardApi: { summary: vi.fn() },
   // Shared payments and loans: nothing to ask and nobody owing unless a test says so.
   peopleApi: {
     suggestions: vi.fn().mockResolvedValue({ items: [], expected: [] }), list: vi.fn().mockResolvedValue([]),
@@ -69,6 +70,7 @@ beforeEach(() => {
   vi.mocked(aiInsightsApi.generateStory).mockReset().mockResolvedValue(story());
   vi.mocked(aiInsightsApi.feedback).mockReset().mockResolvedValue(undefined);
   vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([]);
+  vi.mocked(dashboardApi.summary).mockReset().mockResolvedValue({ categorizationConfidenceScore: null } as never);
   vi.mocked(aiInsightsApi.lookAt).mockReset().mockResolvedValue({ rows: [], orderedByAi: false });
 });
 
@@ -831,5 +833,40 @@ describe('Insights: money with people', () => {
     const row = await screen.findByRole('listitem', { name: 'sample owner, Monthly, your share ₹9,000 of ₹36,000, split with 3' });
     expect(within(row).getByText('Monthly · your share of ₹36,000, split with 3')).toBeInTheDocument();
     expect(within(row).getByText('₹9,000')).toBeInTheDocument();
+  });
+});
+
+describe('how sure the categories are', () => {
+  const summary = (over: Record<string, unknown> = {}) => ({
+    categorizationConfidenceScore: 86, categorizationConfidenceTransactionCount: 42, reportingMonth: '2026-11',
+    reportingMonthIsCurrent: false, ...over,
+  }) as never;
+
+  it('gives the score and what it is based on, naming the month', async () => {
+    vi.mocked(dashboardApi.summary).mockResolvedValue(summary());
+    renderInsights();
+    const card = within(await screen.findByTestId('confidence-card'));
+    expect(card.getByText('86')).toBeInTheDocument();
+    expect(card.getByText('Excellent')).toBeInTheDocument();
+    expect(card.getByText('Based on 42 automatically categorized transactions in November 2026')).toBeInTheDocument();
+  });
+
+  it('reads whole for one transaction', async () => {
+    vi.mocked(dashboardApi.summary).mockResolvedValue(summary({ categorizationConfidenceTransactionCount: 1 }));
+    renderInsights();
+    expect(await screen.findByText('Based on 1 automatically categorized transaction in November 2026')).toBeInTheDocument();
+  });
+
+  it('is left out when there is no score, or it cannot be loaded', async () => {
+    vi.mocked(dashboardApi.summary).mockResolvedValue(summary({ categorizationConfidenceScore: null }));
+    const first = renderInsights();
+    await screen.findByText('You spent more on Food this month than usual.');
+    expect(screen.queryByTestId('confidence-card')).not.toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(dashboardApi.summary).mockRejectedValue(new Error('offline'));
+    renderInsights();
+    await screen.findByText('You spent more on Food this month than usual.');
+    expect(screen.queryByTestId('confidence-card')).not.toBeInTheDocument();
   });
 });

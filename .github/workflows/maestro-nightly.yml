@@ -101,14 +101,14 @@ jobs:
           --health-retries=30
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Two JDKs: 25 for the backend (matches backend/pom.xml, same as every other job that
       # packages it), 21 for the Android Gradle build specifically -- JDK 25 fails that build on a
       # CMake/toolchain issue (see mobile/.maestro/README.md point 1). setup-java's multi-version
       # form installs both and exposes JAVA_HOME_25_X64 / JAVA_HOME_21_X64 so each step below picks
       # the one it needs rather than fighting over a single JAVA_HOME.
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         id: java
         with:
           distribution: temurin
@@ -123,13 +123,13 @@ jobs:
       # would fetch everything from Maven Central. Restore only; see scripts/check-maven-cache-writer.py.
       - name: Restore the previous Maven cache when pom.xml changed
         if: steps.java.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.m2/repository
           key: setup-java-${{ runner.os }}-x64-maven-previous
           restore-keys: setup-java-${{ runner.os }}-x64-maven-
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # Bumped alongside ci.yml/e2e-nightly.yml's Node 20 -> 22 move for consistency across the
           # CI fleet, even though mobile itself has no engines constraint forcing it -- this job
@@ -149,7 +149,7 @@ jobs:
       # actions/cache directly, not a third-party Gradle action: this repo's stated policy (see
       # ci.yml's secret-scan job comment) is to keep third-party actions to a minimum.
       - name: Cache Gradle dependencies
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -400,7 +400,7 @@ jobs:
       # Maestro writes each run's artifacts under ~/.maestro/tests/<timestamp>/.
       - name: Upload Maestro debug artifacts
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: maestro-debug-artifacts
           path: ~/.maestro/tests
@@ -408,7 +408,7 @@ jobs:
 
       - name: Upload the backend log
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: maestro-backend-log
           path: ${{ runner.temp }}/backend.log

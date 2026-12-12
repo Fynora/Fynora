@@ -267,6 +267,15 @@ describe('AdvancedReportsScreen for an entitled user', () => {
     expect(screen.getByTestId('period-notice')).toHaveTextContent(text('Oct 2026 is left out'));
   });
 
+  it('says some money is not counted yet instead of giving a rate that can still move', async () => {
+    const base = fixtureReport();
+    analytics.advanced.mockResolvedValue(fixtureReport({ totals: { ...base.totals, savingsRatePct: null, savingsRateGateReason: 'NOT_ALL_COUNTED' } }));
+    renderScreen();
+    await loaded();
+    expect(screen.getByTestId('kpi-savings')).toHaveTextContent(text('—'));
+    expect(screen.getByText("Some money isn't counted yet")).toBeTruthy();
+  });
+
   it('withholds the savings rate with its reason instead of showing a number', async () => {
     const base = fixtureReport();
     analytics.advanced.mockResolvedValue(fixtureReport({ totals: { ...base.totals, savingsRatePct: null, savingsRateGateReason: 'UNRESOLVED_EXCEEDS_INCOME' } }));

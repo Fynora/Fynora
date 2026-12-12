@@ -67,7 +67,9 @@ describe('comparison wording', () => {
     expect(gateNote(cmp({ gateReason: 'SOMETHING_NEW' }), p)).toMatch(/cannot be compared/);
     expect(gateNote(cmp({ gateReason: 'ALL_TIME' }), p)).toBeNull();
     expect(gateNote(cmp({ gateReason: 'NO_TRANSACTION_HISTORY' }), p)).toBeNull();
-    expect(gateNote(cmp({ reliable: true }), p)).toBeNull();
+    expect(gateNote(cmp({ reliable: true, netDelta: 500 }), p)).toBeNull();
+    expect(gateNote(cmp({ reliable: true }), p))
+      .toBe("Some money isn't counted yet, so income and net cash flow are not compared with the previous 12 months.");
   });
 
   it('writes a change so direction never rests on colour', () => {

@@ -43,6 +43,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 import { StatementRefreshBanner } from '../components/statementRefresh/StatementRefreshBanner';
 import { withSep } from '../utils/date';
 import { rowTitle } from '../lib/rowTitle';
+import { incomeNotComparedText } from '../lib/incomeComparison';
 import { monthCardLabel, rangeCardLabel } from '../lib/periodCardLabel';
 
 ChartJS.register(ArcElement, LineElement, PointElement, LinearScale, CategoryScale, Tooltip, Legend, Filler);
@@ -593,9 +594,9 @@ export default function Dashboard() {
       delta: null as number | null, deltaLabel: '',
       icon: Wallet, iconBg: 'bg-accent-blue-bg', iconColor: 'text-accent-blue', gateReasonText: null as string | null,
     },
-    { label: `Income · ${monthCardSuffix}`, value: fmt(summary.monthlyIncome), delta: summary.incomeDeltaPct, deltaLabel: monthDeltaLabel, icon: ArrowDownCircle, iconBg: 'bg-success-bg', iconColor: 'text-success', gateReasonText: monthGateReasonText },
+    { label: `Income · ${monthCardSuffix}`, value: fmt(summary.monthlyIncome), delta: summary.incomeDeltaPct, deltaLabel: monthDeltaLabel, icon: ArrowDownCircle, iconBg: 'bg-success-bg', iconColor: 'text-success', gateReasonText: monthGateReasonText ?? incomeNotComparedText(summary) },
     { label: `Expenses · ${monthCardSuffix}`, value: fmt(summary.monthlyExpense), delta: summary.expenseDeltaPct, deltaLabel: monthDeltaLabel, icon: ArrowUpCircle, iconBg: 'bg-danger-bg', iconColor: 'text-danger', invertDelta: true, gateReasonText: monthGateReasonText },
-    { label: `Net Savings · ${monthCardSuffix}`, value: fmt(summary.netCashFlow), delta: summary.netDeltaPct, deltaLabel: monthDeltaLabel, icon: PiggyBank, iconBg: 'bg-primary-light', iconColor: 'text-primary', gateReasonText: monthGateReasonText },
+    { label: `Net Savings · ${monthCardSuffix}`, value: fmt(summary.netCashFlow), delta: summary.netDeltaPct, deltaLabel: monthDeltaLabel, icon: PiggyBank, iconBg: 'bg-primary-light', iconColor: 'text-primary', gateReasonText: monthGateReasonText ?? incomeNotComparedText(summary) },
     {
       label: `Savings Rate · ${monthCardSuffix}`,
       // Math.round, as mobile's card does: toFixed(0) rounds a negative half the other way.
@@ -667,9 +668,9 @@ export default function Dashboard() {
       delta: rangeSummary.balanceDeltaPct, deltaLabel: 'vs previous period',
       icon: Wallet, iconBg: 'bg-accent-blue-bg', iconColor: 'text-accent-blue', gateReasonText: balanceGateReasonText,
     },
-    { label: `Income · ${rangeCardSuffix}`, value: fmt(rangeSummary.incomeTotal), delta: rangeSummary.incomeDeltaPct, deltaLabel: rangeComparisonLabel, icon: ArrowDownCircle, iconBg: 'bg-success-bg', iconColor: 'text-success', gateReasonText: rangeGateReasonText },
+    { label: `Income · ${rangeCardSuffix}`, value: fmt(rangeSummary.incomeTotal), delta: rangeSummary.incomeDeltaPct, deltaLabel: rangeComparisonLabel, icon: ArrowDownCircle, iconBg: 'bg-success-bg', iconColor: 'text-success', gateReasonText: rangeGateReasonText ?? incomeNotComparedText(rangeSummary) },
     { label: `Expenses · ${rangeCardSuffix}`, value: fmt(rangeSummary.expenseTotal), delta: rangeSummary.expenseDeltaPct, deltaLabel: rangeComparisonLabel, icon: ArrowUpCircle, iconBg: 'bg-danger-bg', iconColor: 'text-danger', invertDelta: true, gateReasonText: rangeGateReasonText },
-    { label: `Net Savings · ${rangeCardSuffix}`, value: fmt(rangeSummary.netSavingsTotal), delta: rangeSummary.netDeltaPct, deltaLabel: rangeComparisonLabel, icon: PiggyBank, iconBg: 'bg-primary-light', iconColor: 'text-primary', gateReasonText: rangeGateReasonText },
+    { label: `Net Savings · ${rangeCardSuffix}`, value: fmt(rangeSummary.netSavingsTotal), delta: rangeSummary.netDeltaPct, deltaLabel: rangeComparisonLabel, icon: PiggyBank, iconBg: 'bg-primary-light', iconColor: 'text-primary', gateReasonText: rangeGateReasonText ?? incomeNotComparedText(rangeSummary) },
     {
       label: `Savings Rate · ${rangeCardSuffix}`,
       value: rangeSummary.savingsRatePct !== null ? rangeSummary.savingsRatePct.toFixed(0) + '%' : '—',

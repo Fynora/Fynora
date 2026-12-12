@@ -70,9 +70,15 @@ export function incompleteNote(p: AdvancedPeriodInfo): string | null {
     : `${names} are only part of a month (a statement is missing or the history starts mid-month), so their bars run lower than the real figures.`;
 }
 
-/** One quiet sentence saying why there is no comparison, or null when there is one (or nothing to explain). */
+/** One quiet sentence saying why there is no comparison, or why it leaves out income and net (money in either
+ *  period is not counted yet). Null when there is a whole one, or nothing to explain. */
 export function gateNote(cmp: AdvancedComparison, p: AdvancedPeriodInfo): string | null {
-  if (cmp.reliable || !p.hasData) return null;
+  if (!p.hasData) return null;
+  if (cmp.reliable) {
+    return cmp.netDelta == null
+      ? `Some money isn't counted yet, so income and net cash flow are not compared with ${againstName(p)}.`
+      : null;
+  }
   switch (cmp.gateReason) {
     case 'ALL_TIME':
       return null; // Nothing comes before all time; saying so adds nothing.

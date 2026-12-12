@@ -98,10 +98,10 @@ jobs:
           --health-retries=30
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Must track backend/pom.xml's java.version -- this job packages the backend itself.
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         id: java
         with:
           java-version: '25'
@@ -114,7 +114,7 @@ jobs:
       # would fetch everything from Maven Central. Restore only; see scripts/check-maven-cache-writer.py.
       - name: Restore the previous Maven cache when pom.xml changed
         if: steps.java.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.m2/repository
           key: setup-java-${{ runner.os }}-x64-maven-previous
@@ -123,7 +123,7 @@ jobs:
       # cache-dependency-path lists all three lockfiles this job installs below (frontend,
       # admin-portal, e2e) -- setup-node hashes each of them into the cache key, same as it would
       # for a single-app job's own cache-dependency-path.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # See ci.yml's user frontend job for why this moved off Node 20 (jsdom 30's Node
           # requirement, discovered via admin-portal's dependabot bump).
@@ -237,7 +237,7 @@ jobs:
       # artefact has to survive until someone looks.
       - name: Upload the report
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: e2e-full-report
           path: |
@@ -247,7 +247,7 @@ jobs:
 
       - name: Upload the backend log
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: e2e-full-backend-log
           path: ${{ runner.temp }}/backend.log

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, waitFor, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, within, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -1195,6 +1195,26 @@ describe('Dashboard — comparison gate "Why?" disclosure', () => {
 
     await screen.findByText('Financial Health Score'); // wait for the dashboard to finish loading
     expect(screen.getAllByRole('button', { name: 'Why?' })).toHaveLength(3);
+  });
+
+  it('says why income and net savings have no change while money is not counted yet, for a month and for a range', async () => {
+    const deltas = { incomeDeltaPct: null, netDeltaPct: null, expenseDeltaPct: -4.1, comparisonGateReason: null };
+    vi.mocked(dashboardApi.summary).mockResolvedValue(summary({ ...deltas, unresolvedInflow: 80000, unresolvedInflowCount: 1 }));
+    vi.mocked(dashboardApi.rangeSummary).mockResolvedValue(rangeSummary({ ...deltas, unresolvedInflow: 0 }));
+    renderDashboard();
+    await screen.findByText('Financial Health Score');
+    let buttons = screen.getAllByRole('button', { name: 'Why?' });
+    expect(buttons).toHaveLength(2);
+    await userEvent.click(buttons[0]);
+    expect(screen.getByText("Some money in this period isn't counted yet, so it can't be compared.")).toBeInTheDocument();
+    cleanup();
+
+    await renderOnRange();
+    await screen.findByText('Financial Health Score');
+    buttons = await screen.findAllByRole('button', { name: 'Why?' });
+    expect(buttons).toHaveLength(2);
+    await userEvent.click(buttons[1]);
+    expect(screen.getByText('There is no full income figure for the earlier period to compare with.')).toBeInTheDocument();
   });
 
   it('explains a too-few-transactions gate with the real threshold, not a hardcoded number', async () => {

@@ -37,6 +37,8 @@ public record DashboardRangeSummaryDto(
          * period, but with fewer than comparisonGateMinTransactions of its own -- a stray row or
          * two could otherwise dominate the ratio). Mirrors DashboardSummaryDto.comparisonGateReason
          * -- same reasoning, generalized from one calendar month to an arbitrary range.
+         * Income and net (never expense) are also null, with no reason here, while money in either
+         * period is not counted yet.
          */
         String comparisonGateReason,
         int comparisonGateMinTransactions,

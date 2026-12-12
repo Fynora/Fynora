@@ -18,6 +18,8 @@ import com.finora.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -704,6 +706,32 @@ class DashboardServiceTest {
         assertThat(summary.incomePrior()).isEqualByComparingTo("3000.00");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {6, 7})
+    @DisplayName("comparison gating: income and net are not compared while money in either month is not counted")
+    void summarize_leavesOutIncomeAndNetChanges_whileMoneyInEitherMonthIsNotCounted(int waitingIn) {
+        List<Transaction> txns = new java.util.ArrayList<>();
+        for (LocalDate d = LocalDate.of(2026, 6, 1); !d.isAfter(LocalDate.of(2026, 7, 31)); d = d.plusDays(1)) {
+            txns.add(txn(new BigDecimal(d.getMonthValue() == 6 ? "200.00" : "190.00"), Transaction.Type.INCOME, d,
+                    Transaction.ReconciliationStatus.OK));
+            txns.add(txn(new BigDecimal("50.00"), Transaction.Type.EXPENSE, d, Transaction.ReconciliationStatus.OK));
+        }
+        Transaction waiting = txn(new BigDecimal("10000.00"), Transaction.Type.INCOME, LocalDate.of(2026, waitingIn, 15),
+                Transaction.ReconciliationStatus.OK);
+        waiting.setAccountId(savings.getId());
+        waiting.setDescription("UPI/1/A PERSON/p@examplebank");
+        waiting.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        waiting.setSource(Transaction.Source.CSV_IMPORT);
+        txns.add(waiting);
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(txns);
+
+        DashboardSummaryDto summary = dashboardService.summarize(userId);
+
+        assertThat(summary.incomeDeltaPct()).isNull();
+        assertThat(summary.netDeltaPct()).isNull();
+        assertThat(summary.expenseDeltaPct()).isCloseTo(3.33, org.assertj.core.data.Offset.offset(0.01));
+    }
+
     @Test
     @DisplayName("comparison gating: an exactly-zero prior month still gates, same as before this change")
     void summarize_stillGatesDeltas_whenThePriorMonthIsExactlyZero() {
@@ -1292,6 +1320,60 @@ class DashboardServiceTest {
         assertThat(summary.healthBreakdown().get("Savings Rate")).isCloseTo(66.7, org.assertj.core.data.Offset.offset(0.5));
         assertThat(summary.healthBreakdownDetail().get("Savings Rate"))
                 .isEqualTo("Your savings rate was 20.0%.");
+    }
+
+    @Test
+    @DisplayName("health breakdown detail: the savings sentence claims no more than the money allows, and the score stays as it was")
+    void summarize_savingsSentence_followsTheMonthsResult() {
+        assertSavings("50000", "40000", "0", "Your savings rate was 20.0%.", 66.7);
+        assertSavings("50000", "50000", "0", "Your savings rate was 0.0%.", 0.0);
+        assertSavings("50000.30", "50000.40", "0", "Your savings rate was 0.0%.", 0.0);
+        assertSavings("50000", "55000", "0", "Your savings rate was -10.0%.", 0.0);
+        assertSavings("50000", "45000", "20000", "Your savings rate was at least 10.0% on the money counted so far.", 33.3);
+        // 9.99%: rounding it up would promise more than is known.
+        assertSavings("50000", "45005", "20000", "Your savings rate was at least 9.9% on the money counted so far.", 33.3);
+        assertSavings("50000", "80000", "20000", "You spent more than came in, even counting the money you haven't named.", 0.0);
+        assertSavings("50000", "60000", "20000", "Some money isn't counted yet, so your savings rate isn't settled.", 0.0);
+        assertSavings("50000", "40000", "60000", "Most money that came in is not classified yet, so a savings rate would not mean much.", null);
+        assertSavings("0", "40000", "0", "No income was counted, so there is no savings rate to measure yet.", null);
+        assertSavings("0.40", "40000", "0", "No income was counted, so there is no savings rate to measure yet.", 0.0);
+    }
+
+    @Test
+    @DisplayName("health breakdown detail: one sender with money waiting and money counted leaves the savings rate unsettled")
+    void summarize_savingsSentence_sameSenderIsNotSettled() {
+        List<Transaction> txns = monthOf("50000", "40000", "5000");
+        txns.forEach(t -> { if (t.getTxnType() == Transaction.Type.INCOME) t.setCounterpartyKey("vpa:p@examplebank"); });
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(txns);
+
+        assertThat(dashboardService.summarize(userId).healthBreakdownDetail().get("Savings Rate"))
+                .isEqualTo("Some money isn't counted yet, so your savings rate isn't settled.");
+    }
+
+    private void assertSavings(String income, String expense, String uncounted, String sentence, Double score) {
+        when(transactionRepository.findByUserIdAndAccountIdIn(eq(userId), any())).thenReturn(monthOf(income, expense, uncounted));
+
+        DashboardSummaryDto summary = dashboardService.summarize(userId);
+
+        String month = "income " + income + ", expense " + expense + ", not counted " + uncounted;
+        assertThat(summary.healthBreakdownDetail().get("Savings Rate")).as(month).isEqualTo(sentence);
+        if (score == null) assertThat(summary.healthBreakdown().get("Savings Rate")).as(month).isNull();
+        else assertThat(summary.healthBreakdown().get("Savings Rate")).as(month).isCloseTo(score, org.assertj.core.data.Offset.offset(0.1));
+    }
+
+    private List<Transaction> monthOf(String income, String expense, String uncounted) {
+        LocalDate july = LocalDate.of(2026, 7, 15);
+        List<Transaction> txns = new java.util.ArrayList<>();
+        txns.add(txn(new BigDecimal(income), Transaction.Type.INCOME, july, Transaction.ReconciliationStatus.OK));
+        txns.add(txn(new BigDecimal(expense), Transaction.Type.EXPENSE, july, Transaction.ReconciliationStatus.OK));
+        Transaction fromPerson = txn(new BigDecimal(uncounted), Transaction.Type.INCOME, july, Transaction.ReconciliationStatus.OK);
+        fromPerson.setDescription("UPI/1/A PERSON/p@examplebank");
+        fromPerson.setCounterpartyKey("vpa:p@examplebank");
+        fromPerson.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        fromPerson.setSource(Transaction.Source.CSV_IMPORT);
+        txns.add(fromPerson);
+        for (int i = 0; i < 8; i++) txns.add(txn(BigDecimal.ZERO, Transaction.Type.EXPENSE, july, Transaction.ReconciliationStatus.OK));
+        return txns;
     }
 
     @Test

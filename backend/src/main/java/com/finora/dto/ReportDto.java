@@ -141,11 +141,12 @@ public record ReportDto(
      * @param gateReason       why it is not reliable (see MonthComparisonGate), null when reliable
      * @param previousIncome   the prior month's income; null unless reliable
      * @param previousExpense  the prior month's expense; null unless reliable
-     * @param incomeDeltaPct   percent change in income; null unless reliable and the prior is non-zero
+     * @param incomeDeltaPct   percent change in income; null unless reliable and the prior is non-zero,
+     *                         and while money in either month is not counted yet
      * @param expenseDeltaPct  percent change in expense; same rule
      * @param netDelta         (income - expense) this month minus the same for the prior month, as an
      *                         amount, not a percent -- a percent of a negative or near-zero net misleads.
-     *                         Null unless reliable.
+     *                         Null unless reliable, and while money in either month is not counted yet.
      */
     public record MonthComparison(String previousMonth, boolean reliable, String gateReason,
                                   BigDecimal previousIncome, BigDecimal previousExpense,
