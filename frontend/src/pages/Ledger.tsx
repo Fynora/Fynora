@@ -280,11 +280,12 @@ export default function Ledger() {
   const [searchParams] = useSearchParams();
   // A link from Reports can also carry a date range and a category ("the transactions behind this
   // figure"). The dates seed the first request so it is the filtered one, not an unfiltered flash
-  // followed by a second; the category waits for the user's categories (see the effect below).
+  // followed by a second, and so does a category given by its id; one given by name waits for the
+  // user's categories (see the effect below).
   const [filters, setFilters] = useState<TransactionFilters>(() => {
     const fromUrl = parseLedgerUrlFilters(searchParams);
     return { page: 0, size: 10, sortField: 'date', sortDir: 'desc', dateFrom: fromUrl.dateFrom, dateTo: fromUrl.dateTo,
-      payeeOf: fromUrl.payeeOf, personOf: fromUrl.personOf };
+      categoryId: fromUrl.categoryId, payeeOf: fromUrl.payeeOf, personOf: fromUrl.personOf };
   });
   // Quick sort's "See all" names its payee in the link's state (never the URL). A reload or a pasted
   // link has none, and the list is still that one payee's.
@@ -384,7 +385,7 @@ export default function Ledger() {
   // A link's category is a NAME and the list filters on its id, so until the categories have loaded
   // (and been applied) the list request would be the month without its category: a wrong list
   // flashing before the right one. The list waits instead, and the table shows its loading state.
-  const waitingForUrlCategory = !!urlFilters.categoryName && appliedUrlSignature !== urlSignature;
+  const waitingForUrlCategory = !!(urlFilters.categoryName || urlFilters.categoryId) && appliedUrlSignature !== urlSignature;
   useEffect(() => {
     if (urlSignature === '{}' || appliedUrlSignature === urlSignature) return;
     // Waits for the categories, unless they cannot be had: the dates still apply then, and the
@@ -396,7 +397,7 @@ export default function Ledger() {
       dateFrom: urlFilters.dateFrom ?? f.dateFrom,
       dateTo: urlFilters.dateTo ?? f.dateTo,
       // No matching category (a report's catch-all "Uncategorized") means no category filter.
-      categoryId: urlFilters.categoryName ? categoryIdByName(categories, urlFilters.categoryName) : f.categoryId,
+      categoryId: urlFilters.categoryId ?? (urlFilters.categoryName ? categoryIdByName(categories, urlFilters.categoryName) : f.categoryId),
       page: 0,
     }));
   }, [urlFilters, urlSignature, appliedUrlSignature, categories, categoriesFailed]);
@@ -902,6 +903,13 @@ export default function Ledger() {
             <span className="font-medium text-ink">{payeeHeading}</span>
             {showEveryone}
           </div>
+        )}
+
+        {/* The dashboard's figure for a category has its refunds taken off and leaves duplicates and
+            transfers out; this list shows every row. Said only while the list is still that one. */}
+        {urlFilters.categoryId && filters.categoryId === urlFilters.categoryId
+          && filters.dateFrom === urlFilters.dateFrom && filters.dateTo === urlFilters.dateTo && (
+          <p className="text-xs text-muted">Refunds are listed as their own rows. Duplicates and transfers aren't in the total.</p>
         )}
 
         {/* Category chips -- built from the user's own real categories (icon/color already wired

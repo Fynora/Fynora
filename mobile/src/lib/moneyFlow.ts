@@ -194,3 +194,12 @@ export function trendLabel(point: ReportTrendPoint): string {
     default: return '';
   }
 }
+
+/** A month's bar in a list of months, in whole rupees: spending inside the income, spending past it, and what was kept. */
+export function trendBar(point: ReportTrendPoint): { spent: number; over: number; kept: number } {
+  const { result, shown } = point;
+  if (!result || !shown) return { spent: Math.round(point.expense), over: 0, kept: 0 };
+  const over = result === 'OVERSPENT' || result === 'OVERSPENT_AT_LEAST' ? overBy({ result, shown }) : 0;
+  const kept = result === 'KEPT' || result === 'KEPT_AT_LEAST' ? shown.kept : 0;
+  return { spent: shown.expense - over, over, kept };
+}
