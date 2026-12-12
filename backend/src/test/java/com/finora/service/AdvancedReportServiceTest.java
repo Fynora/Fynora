@@ -389,6 +389,84 @@ class AdvancedReportServiceTest {
         assertThat(dto.insights()).extracting(AdvancedReportDto.AdvancedInsight::kind).doesNotContain("SAVINGS_RATE");
     }
 
+    @Test
+    void whatWasKeptIsSaidAsSurelyAsTheMoneyAllows() {
+        // income, expense, not counted yet -> the card's title, or none
+        assertThat(keptCard("100000", "90000", "0")).hasValue("You kept 10% of your income");
+        assertThat(keptCard("100000", "99700", "0")).hasValue("You kept less than 1% of your income");
+        assertThat(keptCard("90000", "90000", "0")).hasValue("You spent everything that came in");
+        assertThat(keptCard("90000.20", "90000.40", "0")).hasValue("You spent everything that came in");
+        assertThat(keptCard("90000", "100000", "0")).hasValue("You spent more than your income");
+        assertThat(keptCard("100000", "90000", "80000")).hasValue("You kept at least 10% of the money counted as income");
+        // 9.6%: rounding it up would promise more than is known.
+        assertThat(keptCard("100000", "90400", "80000")).hasValue("You kept at least 9% of the money counted as income");
+        assertThat(keptCard("100000", "99700", "80000")).hasValue("You kept at least \u20b9300 of the money counted as income");
+        assertThat(keptCard("50000", "90000", "10000")).hasValue("You spent more than came in");
+        assertThat(keptCard("50000", "60000", "20000")).as("naming the money could settle it either way").isEmpty();
+        assertThat(keptCard("50000", "20000", "60000")).as("withheld: more is waiting than was counted").isEmpty();
+        assertThat(keptCard("0", "20000", "0")).isEmpty();
+        assertThat(keptCard("0.40", "20000", "0")).as("income that shows as nothing").isEmpty();
+    }
+
+    @Test
+    void nothingIsClaimedWhenOneSenderHasMoneyWaitingAndMoneyCounted() {
+        oneQuarter("100000", "90000", "20000");
+        world.forEach(t -> { if (t.getTxnType() == Transaction.Type.INCOME) t.setCounterpartyKey("vpa:p@examplebank"); });
+
+        assertThat(keptInsight()).isEmpty();
+    }
+
+    @Test
+    void theKeptCardComparesPeriodsOnlyWhenBothAreFullyCounted() {
+        steadyMonths(YearMonth.of(2025, 1), YearMonth.of(2026, 9));
+        spend("2026-08-05", "30000", "Travel");
+        assertThat(keptInsight()).hasValueSatisfying(i -> {
+            assertThat(i.detail()).contains("points lower than in");
+            assertThat(i.tone()).isEqualTo("DOWN");
+        });
+
+        fromPerson("2026-08-06", "5000");
+        assertThat(keptInsight()).hasValueSatisfying(i -> {
+            assertThat(i.detail()).doesNotContain("points")
+                    .endsWith("\u20b95,000 more came in and isn't counted yet.");
+            assertThat(i.tone()).isEqualTo("NEUTRAL");
+        });
+
+        // The same money in the period before it: its rate is not settled either.
+        world.get(world.size() - 1).setTxnDate(LocalDate.of(2026, 5, 6));
+        assertThat(keptInsight()).hasValueSatisfying(i -> {
+            assertThat(i.detail()).doesNotContain("points").doesNotContain("counted yet");
+            assertThat(i.tone()).isEqualTo("NEUTRAL");
+        });
+    }
+
+    private Optional<String> keptCard(String income, String expense, String uncounted) {
+        world.clear();
+        oneQuarter(income, expense, uncounted);
+        return keptInsight().map(AdvancedReportDto.AdvancedInsight::headline);
+    }
+
+    private Optional<AdvancedReportDto.AdvancedInsight> keptInsight() {
+        return build(AdvancedRange.LAST_3_MONTHS).insights().stream().filter(i -> i.kind().equals("SAVINGS_RATE")).findFirst();
+    }
+
+    /** July to September 2026, with the amounts spread over its months: the card is about the whole period. */
+    private void oneQuarter(String income, String expense, String uncounted) {
+        spend("2026-07-01", "0", "Misc");
+        if (!income.equals("0")) earn("2026-07-02", income);
+        spend("2026-08-10", expense, "Rent");
+        if (!uncounted.equals("0")) fromPerson("2026-09-10", uncounted);
+        spend("2026-09-30", "0", "Misc");
+    }
+
+    private void fromPerson(String date, String amount) {
+        Transaction t = earn(date, amount);
+        t.setSource(Transaction.Source.CSV_IMPORT);
+        t.setDescription("UPI/1/A PERSON/p@examplebank");
+        t.setCounterpartyKey("vpa:p@examplebank");
+        t.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+    }
+
     /** People Part 8: Advanced Reports' merchant row for a person the user renamed shows that name. */
     @Test
     void aRenamedPersonsMerchantRowShowsTheirName() {

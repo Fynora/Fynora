@@ -115,6 +115,12 @@ public class AdvancedReportService {
     @Autowired
     void setReportRows(com.finora.people.ReportRows reportRows) { this.reportRows = reportRows; }
 
+    /** Which names are one person, for whether naming money could move what is already counted. */
+    private com.finora.people.PayeeJoinReader joinReader;
+
+    @Autowired
+    void setJoinReader(com.finora.people.PayeeJoinReader joinReader) { this.joinReader = joinReader; }
+
     public AdvancedReportService(TransactionRepository transactionRepository, AccountRepository accountRepository,
                                  CategoryRepository categoryRepository, MerchantRepository merchantRepository,
                                  InflowChoiceService inflowChoices, AccountCoverageService accountCoverageService,
@@ -284,8 +290,11 @@ public class AdvancedReportService {
                 period.previousStart() == null ? null : period.previousStart().toString(),
                 period.previousEnd() == null ? null : period.previousEnd().toString());
 
-        List<AdvancedInsight> insights = insights(period, advancedTotals, comparison, months, allCategories, merchants,
-                unusual);
+        MoneyFlowMath.MoneyFlowResult result = MoneyFlowBuilder.resultOf(totals.income(), totals.expense(),
+                totals.unresolvedInflow(), now.forTotals(), flow, com.finora.people.PayeeJoinReader.forUser(joinReader, userId));
+        boolean previousSettled = before == null || before.totals().unresolvedInflow().signum() == 0;
+        List<AdvancedInsight> insights = insights(period, advancedTotals, result, previousSettled, comparison, months,
+                allCategories, merchants, unusual);
 
         return new AdvancedReportDto(info, advancedTotals, comparison, months, categories, merchants, paymentMethods,
                 income, unusual, international, insights);
@@ -532,6 +541,7 @@ public class AdvancedReportService {
     // ------------------------------------------------------------------ insights
 
     private List<AdvancedInsight> insights(AdvancedPeriodResolver.Resolved period, AdvancedTotals totals,
+                                           MoneyFlowMath.MoneyFlowResult result, boolean previousSettled,
                                            AdvancedComparison cmp, List<AdvancedMonth> months,
                                            List<AdvancedCategory> categories, AdvancedMerchants merchants,
                                            List<AdvancedUnusualSpend> unusual) {
@@ -565,19 +575,21 @@ public class AdvancedReportService {
                     whole));
         }
 
-        if (totals.savingsRatePct() != null) {
-            int rate = (int) Math.round(totals.savingsRatePct().doubleValue());
-            boolean negative = totals.savingsRatePct().signum() < 0;
+        String kept = keptHeadline(totals, result);
+        if (kept != null) {
+            boolean settled = totals.unresolvedInflow().signum() == 0;
             String tone = "NEUTRAL";
-            String detail = "Income was " + Rupees.format(totals.income()) + " and spending " + Rupees.format(totals.expense()) + ".";
-            if (cmp.reliable() && cmp.savingsRateDeltaPp() != null && Math.round(Math.abs(cmp.savingsRateDeltaPp())) >= 1) {
+            String detail = "Income was " + Rupees.format(totals.income()) + " and spending " + Rupees.format(totals.expense()) + "."
+                    + (settled ? "" : " " + Rupees.format(totals.unresolvedInflow()) + " more came in and isn't counted yet.");
+            // Two rates are only set beside each other when neither can still move.
+            if (settled && previousSettled && cmp.reliable() && cmp.savingsRateDeltaPp() != null
+                    && Math.round(Math.abs(cmp.savingsRateDeltaPp())) >= 1) {
                 boolean up = cmp.savingsRateDeltaPp() > 0;
                 tone = up ? "UP" : "DOWN";
                 detail += " That is " + Math.round(Math.abs(cmp.savingsRateDeltaPp())) + " points " + (up ? "higher" : "lower")
                         + " than in " + against + " (" + Math.round(cmp.previousSavingsRatePct().doubleValue()) + "%).";
             }
-            out.add(new AdvancedInsight("SAVINGS_RATE", "SAVINGS_RATE", tone,
-                    negative ? "You spent more than your income" : "You kept " + rate + "% of your income", detail, whole));
+            out.add(new AdvancedInsight("SAVINGS_RATE", "SAVINGS_RATE", tone, kept, detail, whole));
         }
 
         double expense = totals.expense().doubleValue();
@@ -632,6 +644,29 @@ public class AdvancedReportService {
                     new AdvancedDrill(period.start().atDay(1), period.end().atEndOfMonth(), top.category(), null)));
         }
         return out.size() > MAX_INSIGHTS ? List.copyOf(out.subList(0, MAX_INSIGHTS)) : out;
+    }
+
+    /**
+     * What the period kept, or null when there is nothing safe to say: no income, money that could settle it
+     * either way, or more money waiting than was counted.
+     */
+    private static String keptHeadline(AdvancedTotals totals, MoneyFlowMath.MoneyFlowResult result) {
+        BigDecimal pct = totals.savingsRatePct();
+        if (pct == null) return null;
+        return switch (result) {
+            case KEPT -> {
+                long rate = Math.round(pct.doubleValue());
+                yield "You kept " + (rate == 0 ? "less than 1" : rate) + "% of your income";
+            }
+            case EVEN -> "You spent everything that came in";
+            case OVERSPENT -> "You spent more than your income";
+            // Rounded down: "at least" must hold. Under 1% the rupees say more than "at least 0%".
+            case KEPT_AT_LEAST -> "You kept at least " + (pct.compareTo(BigDecimal.ONE) < 0
+                    ? Rupees.format(totals.net()) : pct.setScale(0, RoundingMode.DOWN).toPlainString() + "%")
+                    + " of the money counted as income";
+            case OVERSPENT_AT_LEAST -> "You spent more than came in";
+            case UNSETTLED, NOTHING, INVESTED_ONLY, NO_INCOME -> null;
+        };
     }
 
     private AdvancedInsight categoryInsight(AdvancedCategory c, boolean up, AdvancedPeriodResolver.Resolved period,
