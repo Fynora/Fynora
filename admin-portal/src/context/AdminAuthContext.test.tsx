@@ -210,3 +210,93 @@ describe('AdminAuthContext SEC-01 bootstrap', () => {
     expect(meApi.access).not.toHaveBeenCalled();
   });
 });
+
+describe('AdminAuthContext when the account changes', () => {
+  const SIGNED_IN = { token: 'tok-a', refreshToken: 'refresh', email: 'amy@example.com', fullName: 'Amy Admin', phoneVerified: true };
+  const OTHER = { ...SIGNED_IN, token: 'tok-b', email: 'other@example.com', fullName: 'Other Admin' };
+  const ACCESS = { roles: ['SUPPORT'], permissions: ['AUDIT_VIEW'] };
+
+  beforeEach(() => {
+    localStorage.clear();
+    setAdminToken(null);
+    vi.mocked(authApi.login).mockReset();
+    vi.mocked(meApi.access).mockReset().mockResolvedValue(ACCESS);
+    vi.mocked(authApi.refresh).mockReset().mockRejectedValue(new Error('no session'));
+  });
+
+  it('a sign-in wins over an earlier session whose refresh is still on its way', async () => {
+    let answer: () => void = () => {};
+    vi.mocked(authApi.refresh).mockReturnValue(new Promise((r) => { answer = () => r({ token: 'older-tok', refreshToken: 'x' }); }));
+    vi.mocked(authApi.login).mockResolvedValue(OTHER);
+    const { result } = renderHook(() => useAdminAuth(), { wrapper });
+    await waitFor(() => expect(authApi.refresh).toHaveBeenCalled());
+
+    await act(async () => { await result.current.login('other@example.com', 'password'); });
+    await act(async () => { answer(); await new Promise((r) => setTimeout(r, 0)); });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.token).toBe('tok-b');
+    expect(getAdminToken()).toBe('tok-b');
+  });
+
+  it.each(['answered', 'refused'])("an earlier session's permission check does not touch the next one when %s late", async (how) => {
+    let answer: (value: typeof ACCESS) => void = () => {};
+    let refuse: (reason: unknown) => void = () => {};
+    vi.mocked(authApi.refresh).mockResolvedValue({ token: 'older-tok', refreshToken: 'x' });
+    vi.mocked(meApi.access)
+      .mockReturnValueOnce(new Promise((resolve, reject) => { answer = resolve; refuse = reject; }))
+      .mockResolvedValue(ACCESS);
+    vi.mocked(authApi.login).mockResolvedValue(OTHER);
+    const { result } = renderHook(() => useAdminAuth(), { wrapper });
+    await waitFor(() => expect(meApi.access).toHaveBeenCalledTimes(1));
+
+    await act(async () => { await result.current.login('other@example.com', 'password'); });
+    await act(async () => {
+      if (how === 'answered') answer({ roles: ['SUPER_ADMIN'], permissions: ['USER_VIEW', 'AUDIT_VIEW'] });
+      else refuse({ response: { status: 401, data: { message: 'Unauthorized' } } });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.token).toBe('tok-b');
+    expect(getAdminToken()).toBe('tok-b');
+    expect(result.current.email).toBe('other@example.com');
+    expect(result.current.permissions).toEqual(['AUDIT_VIEW']);
+  });
+
+  /** What a browser sends every other tab when one tab writes to shared storage. jsdom's location
+   *  cannot be spied on, so a stand-in takes its place for the length of the test. */
+  async function otherTabWrote(key: string, newValue: string | null, signedIn = true) {
+    const reload = vi.fn();
+    const real = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...real, reload } });
+    try {
+      vi.mocked(authApi.login).mockResolvedValue(SIGNED_IN);
+      const { result } = renderHook(() => useAdminAuth(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      if (signedIn) await act(async () => { await result.current.login('amy@example.com', 'password'); });
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: real });
+    }
+    return reload;
+  }
+
+  it('reloads this tab when someone else signs in from another tab', async () => {
+    expect(await otherTabWrote('finora_admin_email', 'other@example.com')).toHaveBeenCalledTimes(1);
+    expect(getAdminToken()).toBeNull();
+  });
+
+  it.each([
+    ['the same admin signing in again', 'finora_admin_email', 'amy@example.com'],
+    ['a tab signing out', 'finora_admin_email', null],
+    ['another stored value', 'finora_admin_name', 'Other Admin'],
+  ])('does not reload for %s', async (_what, key, value) => {
+    expect(await otherTabWrote(key, value)).not.toHaveBeenCalled();
+    expect(getAdminToken()).toBe('tok-a');
+  });
+
+  it('does not reload a tab nobody is signed in on', async () => {
+    expect(await otherTabWrote('finora_admin_email', 'other@example.com', false)).not.toHaveBeenCalled();
+  });
+});
