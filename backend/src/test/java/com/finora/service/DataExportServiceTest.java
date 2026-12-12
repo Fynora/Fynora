@@ -1253,7 +1253,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 b.subscriptionOrders(), b.referrals(), b.referralCode(), b.referralRewards(), b.wallet(),
                 b.notifications(), b.notificationPreferences(), b.timeline(), b.transactionLinks(),
                 b.statementExcludedRows(), b.merchantCategoryVotes(), b.statementRefreshRuns(), b.activityDays(),
-                b.spendingTracking(), b.importFunnelDays(), b.activationAnswers(), b.insightAcknowledgements(), b.signupSource(), b.invitePrompt(), b.aiInsights(), b.sharedPayments(), b.termsAcceptances(), b.notificationPreferenceHistory(), b.suspension(), b.counterpartyAnswers());
+                b.spendingTracking(), b.importFunnelDays(), b.activationAnswers(), b.insightAcknowledgements(), b.signupSource(), b.invitePrompt(), b.aiInsights(), b.sharedPayments(), b.termsAcceptances(), b.notificationPreferenceHistory(), b.suspension(), b.counterpartyAnswers(), b.subscriptionExitSurveys());
     }
 
     private ImportJob job(String fileName, String contentHash, String objectKey) {
@@ -2028,6 +2028,7 @@ paymentRepository, subscriptionOrderRepository, referralRepository, referralCode
                 Map.entry("transactionRepository.hardDeleteByUserId", "transactions.json"),
                 Map.entry("senderInflowRuleRepository.hardDeleteByUserId", "remembered_senders.json"),
                 Map.entry("counterpartyAnswerRepository.hardDeleteByUserId", "counterparty_answers.json"),
+                Map.entry("subscriptionExitSurveyRepository.deleteByUserId", "subscription_exit_feedback.json"),
                 Map.entry("inflowKindRepository.hardDeleteByUserId", "money_kinds.json"),
                 Map.entry("transactionRelationshipRepository.deleteByUserId", "transaction_links.json"),
                 Map.entry("statementImportRepository.deleteExcludedRowsOfUser", "statement_excluded_rows.json"),

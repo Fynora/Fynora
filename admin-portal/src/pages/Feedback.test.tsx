@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Feedback from './Feedback';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
-import { adminFeedbackApi } from '../api/endpoints';
+import { adminExitSurveyApi, adminFeedbackApi } from '../api/endpoints';
 import type { FeedbackBreakdown, FeedbackRow } from '../types';
 
 vi.mock('../context/ThemeContext', () => ({
@@ -17,6 +17,7 @@ vi.mock('../context/AdminAuthContext', () => ({
 }));
 vi.mock('../api/endpoints', () => ({
   adminFeedbackApi: { list: vi.fn(), breakdown: vi.fn() },
+  adminExitSurveyApi: { summary: vi.fn(), answers: vi.fn(), customer: vi.fn() },
 }));
 
 const row: FeedbackRow = {
@@ -39,11 +40,11 @@ const breakdown: FeedbackBreakdown = {
   bySource: [{ label: 'WEB', total: 7 }, { label: 'MOBILE_ANDROID', total: 3 }],
 };
 
-function renderPage() {
+function renderPage(path = '/feedback') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <Feedback />
       </MemoryRouter>
     </QueryClientProvider>
@@ -72,6 +73,20 @@ describe('Feedback', () => {
     renderPage();
 
     expect(screen.getByText(/don't have access to this section/i)).toBeInTheDocument();
+    expect(adminFeedbackApi.list).not.toHaveBeenCalled();
+  });
+
+  it('opens the exit feedback from its tab and from the link in the alert email', async () => {
+    vi.mocked(adminExitSurveyApi.summary).mockResolvedValue({ eligible: 2, seen: 0, responses: 0, reasons: [], endedReasons: [] });
+    vi.mocked(adminExitSurveyApi.answers).mockResolvedValue({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 });
+    const { unmount } = renderPage();
+    await userEvent.click(screen.getByRole('tab', { name: 'Subscription exit feedback' }));
+    expect(await screen.findByText('No responses yet.')).toBeInTheDocument();
+    unmount();
+    vi.mocked(adminFeedbackApi.list).mockClear();
+
+    renderPage('/feedback?tab=subscription-exit');
+    expect(await screen.findByText('No responses yet.')).toBeInTheDocument();
     expect(adminFeedbackApi.list).not.toHaveBeenCalled();
   });
 

@@ -56,6 +56,7 @@ The Privacy Policy quotes this register, so a change to a rule here must change 
 |---|---|---|---|---|---|---|
 | Days the app was used | Usage analysis | Deleted with the account | Account purge | V249 | | |
 | Import-funnel dates and "what stopped you" answers | Import analysis | Deleted with the account | Account purge | V275, V276 | | |
+| Subscription exit survey: the paid plan that ended, when the question was shown, the reason picked and an optional comment | Learn why customers stop paying | Deleted with the account | Account purge | V375; `AccountPurgeSweepService` | | **Yes**: a period for the comment |
 | Audit logs | Security, evidence | Row kept forever; details cleared after 730 days (90-day floor in code) | `AuditService.redactExpiredMetadata` | `app.audit.redaction.retention-days=730` | | **Yes**: the DPDP Rules' log minimum (my reading: one year) |
 | Admin reads of customer data | Insider-misuse review | As audit logs | As audit logs | WS9 (`AdminReadAuditPolicy`) | | |
 | Free converter: IP address | Rate limit | Up to 24 hours | code | Privacy Policy, converter section | | |

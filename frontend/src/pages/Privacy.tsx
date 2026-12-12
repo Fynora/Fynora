@@ -360,6 +360,12 @@ export default function Privacy() {
           you sent anything. This record is linked to your account and is deleted if you delete your account.
         </p>
         <p>
+          If you stop a paid plan, Fynora may ask why you did not continue. We record which plan ended and
+          when, when we showed you the question, the reason you pick and any comment you choose to write. We
+          use it only to improve Fynora, never for marketing. This record is linked to your account and is
+          deleted if you delete your account.
+        </p>
+        <p>
           If you tell us why you are deleting your account, we keep that answer with the month only and no
           link to you or your account, so it is not deleted with your account.
         </p>

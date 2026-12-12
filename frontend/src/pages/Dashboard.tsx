@@ -29,6 +29,7 @@ import { useMemoryReinforcement } from '../hooks/useMemoryReinforcement';
 import { MemoryReinforcementToast } from '../components/MemoryReinforcementToast';
 import { ChecklistWidget } from '../onboarding/ChecklistWidget';
 import { ActivationQuestionCard } from '../components/activation/ActivationQuestionCard';
+import { SubscriptionExitCard } from '../components/SubscriptionExitCard';
 import { JourneyWidget } from '../components/JourneyWidget';
 import { GMAIL_SYNC_UI_ENABLED } from '../lib/features';
 import { longMonthName, statementBehindNote } from '../lib/statementBehind';
@@ -742,6 +743,8 @@ export default function Dashboard() {
           this user's statements, and nothing while refreshing is switched off. Above the
           onboarding widgets, which can fill the first screen. */}
       <div className="mb-8 empty:hidden"><StatementRefreshBanner /></div>
+      {/* "Why didn't you continue?", only for someone whose paid plan ended and only when the server says so. */}
+      <div className="mb-8 empty:hidden"><SubscriptionExitCard /></div>
       {/* A few Quick sort questions per visit (spec 2026-11-13-dashboard-quick-sort-design.md):
           people answer when the question is in front of them, and the Ledger's full Quick sort is
           not where they land. Renders nothing when nothing waits or "Not now" was taken today. */}

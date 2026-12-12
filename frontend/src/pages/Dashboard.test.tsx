@@ -87,6 +87,7 @@ vi.mock('../api/endpoints', () => ({
   // existed.
   onboardingApi: { getChecklist: vi.fn().mockResolvedValue({ items: [], completedCount: 6, totalCount: 6 }) },
   activationApi: { question: vi.fn().mockResolvedValue(null), answer: vi.fn().mockResolvedValue(undefined) },
+  exitSurveyApi: { current: vi.fn().mockResolvedValue(null), shown: vi.fn(), dismiss: vi.fn(), answer: vi.fn() },
 }));
 
 // The Financial Health Score card's number counts up on mount (useCountUp in Dashboard.tsx) --

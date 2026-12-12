@@ -3199,6 +3199,129 @@
                 }
             }
         },
+        "/api/v1/subscription-exit-survey/{id}/shown": {
+            "post": {
+                "tags": [
+                    "subscription-exit-survey-controller"
+                ],
+                "operationId": "exitSurveyShown",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExitSurveyShowingRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/subscription-exit-survey/{id}/dismiss": {
+            "post": {
+                "tags": [
+                    "subscription-exit-survey-controller"
+                ],
+                "operationId": "dismissExitSurvey",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExitSurveyShowingRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/subscription-exit-survey/{id}/answer": {
+            "post": {
+                "tags": [
+                    "subscription-exit-survey-controller"
+                ],
+                "operationId": "answerExitSurvey",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExitSurveyAnswerRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/statement-refresh/apply": {
             "post": {
                 "tags": [
@@ -11183,6 +11306,26 @@
                 }
             }
         },
+        "/api/v1/subscription-exit-survey": {
+            "get": {
+                "tags": [
+                    "subscription-exit-survey-controller"
+                ],
+                "operationId": "currentExitSurvey",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseExitSurveyCard"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/statement-refresh": {
             "get": {
                 "tags": [
@@ -16123,6 +16266,241 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponsePagedResponseFeedbackAdminRow"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/feedback/subscription-exit/summary": {
+            "get": {
+                "tags": [
+                    "admin-subscription-exit-survey-controller"
+                ],
+                "operationId": "summary_10",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "planCode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "billingCycle",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "provider",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "RAZORPAY",
+                                "GOOGLE_PLAY",
+                                "APP_STORE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "endedReason",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "RENEWAL_TURNED_OFF",
+                                "PAYMENT_FAILED",
+                                "REFUNDED",
+                                "UNKNOWN"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseExitSurveySummary"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/feedback/subscription-exit/answers": {
+            "get": {
+                "tags": [
+                    "admin-subscription-exit-survey-controller"
+                ],
+                "operationId": "answers",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "planCode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "billingCycle",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "provider",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "RAZORPAY",
+                                "GOOGLE_PLAY",
+                                "APP_STORE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "endedReason",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "RENEWAL_TURNED_OFF",
+                                "PAYMENT_FAILED",
+                                "REFUNDED",
+                                "UNKNOWN"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "reason",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "TOO_EXPENSIVE",
+                                "NOT_USED_ENOUGH",
+                                "MISSING_FEATURE",
+                                "TECHNICAL_ISSUES",
+                                "PAYMENT_FAILED",
+                                "SHORT_TERM_NEED",
+                                "SWITCHED_APP",
+                                "OTHER"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 25
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponsePagedResponseExitSurveyAnswerRow"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/feedback/subscription-exit/answers/{id}/customer": {
+            "get": {
+                "tags": [
+                    "admin-subscription-exit-survey-controller"
+                ],
+                "operationId": "customer",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseExitSurveyCustomer"
                                 }
                             }
                         }
@@ -21470,6 +21848,43 @@
                         "type": "string"
                     }
                 }
+            },
+            "ExitSurveyShowingRequest": {
+                "type": "object",
+                "properties": {
+                    "showing": {
+                        "type": "integer",
+                        "format": "int32",
+                        "maximum": 2,
+                        "minimum": 1
+                    }
+                }
+            },
+            "ExitSurveyAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "TOO_EXPENSIVE",
+                            "NOT_USED_ENOUGH",
+                            "MISSING_FEATURE",
+                            "TECHNICAL_ISSUES",
+                            "PAYMENT_FAILED",
+                            "SHORT_TERM_NEED",
+                            "SWITCHED_APP",
+                            "OTHER"
+                        ]
+                    },
+                    "comment": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "minLength": 0
+                    }
+                },
+                "required": [
+                    "reason"
+                ]
             },
             "ApiResponseRefreshAllResult": {
                 "type": "object",
@@ -30066,6 +30481,50 @@
                     },
                     "duplicateOfTicketNumber": {
                         "type": "string"
+                    }
+                }
+            },
+            "ApiResponseExitSurveyCard": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ExitSurveyCard"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ExitSurveyCard": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "planCode": {
+                        "type": "string"
+                    },
+                    "showing": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 }
             },
@@ -41336,6 +41795,265 @@
                     "totalPages": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseExitSurveySummary": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ExitSurveySummary"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ExitSurveyEndedReasonCount": {
+                "type": "object",
+                "properties": {
+                    "endedReason": {
+                        "type": "string",
+                        "enum": [
+                            "RENEWAL_TURNED_OFF",
+                            "PAYMENT_FAILED",
+                            "REFUNDED",
+                            "UNKNOWN"
+                        ]
+                    },
+                    "total": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "ExitSurveyReasonCount": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "TOO_EXPENSIVE",
+                            "NOT_USED_ENOUGH",
+                            "MISSING_FEATURE",
+                            "TECHNICAL_ISSUES",
+                            "PAYMENT_FAILED",
+                            "SHORT_TERM_NEED",
+                            "SWITCHED_APP",
+                            "OTHER"
+                        ]
+                    },
+                    "total": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "ExitSurveySummary": {
+                "type": "object",
+                "properties": {
+                    "eligible": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "seen": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "responses": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "reasons": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExitSurveyReasonCount"
+                        }
+                    },
+                    "endedReasons": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExitSurveyEndedReasonCount"
+                        }
+                    }
+                }
+            },
+            "ApiResponsePagedResponseExitSurveyAnswerRow": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/PagedResponseExitSurveyAnswerRow"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ExitSurveyAnswerRow": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "answeredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "paidUntil": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "planCode": {
+                        "type": "string"
+                    },
+                    "billingCycle": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string",
+                        "enum": [
+                            "RAZORPAY",
+                            "GOOGLE_PLAY",
+                            "APP_STORE"
+                        ]
+                    },
+                    "endedReason": {
+                        "type": "string",
+                        "enum": [
+                            "RENEWAL_TURNED_OFF",
+                            "PAYMENT_FAILED",
+                            "REFUNDED",
+                            "UNKNOWN"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "TOO_EXPENSIVE",
+                            "NOT_USED_ENOUGH",
+                            "MISSING_FEATURE",
+                            "TECHNICAL_ISSUES",
+                            "PAYMENT_FAILED",
+                            "SHORT_TERM_NEED",
+                            "SWITCHED_APP",
+                            "OTHER"
+                        ]
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "platform": {
+                        "type": "string",
+                        "enum": [
+                            "WEB",
+                            "MOBILE_ANDROID",
+                            "MOBILE_IOS"
+                        ]
+                    }
+                }
+            },
+            "PagedResponseExitSurveyAnswerRow": {
+                "type": "object",
+                "properties": {
+                    "content": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExitSurveyAnswerRow"
+                        }
+                    },
+                    "page": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalElements": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "ApiResponseExitSurveyCustomer": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ExitSurveyCustomer"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "ExitSurveyCustomer": {
+                "type": "object",
+                "properties": {
+                    "userId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
                     }
                 }
             },

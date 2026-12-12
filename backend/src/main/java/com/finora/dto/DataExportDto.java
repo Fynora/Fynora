@@ -514,6 +514,20 @@ public final class DataExportDto {
     public record CounterpartyAnswerExportDto(UUID id, String counterpartyKey, String counterpartyType,
                                               java.time.Instant createdAt, java.time.Instant updatedAt) {}
 
+    /** V375: one paid plan that ended and the question Fynora asked about it, answered or not. */
+    public record SubscriptionExitSurveyExportDto(
+            UUID id, java.time.LocalDate paidUntil, String planCode, String billingCycle, String provider,
+            String endedReason, java.time.Instant createdAt, java.time.Instant firstShownAt, int timesShown,
+            int timesPutOff, java.time.Instant lastPutOffAt, java.time.Instant answeredAt, String reason,
+            String comment, String answerPlatform, String answerAppVersion) {
+        public static SubscriptionExitSurveyExportDto from(com.finora.entity.SubscriptionExitSurvey s) {
+            return new SubscriptionExitSurveyExportDto(s.id(), s.paidUntil(), s.planCode(), s.billingCycle(),
+                    s.provider().name(), s.endedReason().name(), s.createdAt(), s.firstShownAt(), s.shownCount(),
+                    s.dismissedCount(), s.lastDismissedAt(), s.answeredAt(), s.reason() == null ? null : s.reason().name(),
+                    s.comment(), s.answerPlatform() == null ? null : s.answerPlatform().name(), s.answerAppVersion());
+        }
+    }
+
     /** Plan 2: a kind the user chose for one payment on its own. */
     public record PaymentInflowChoiceExportDto(UUID transactionId, UUID inflowKindId, String kindName) {}
 }

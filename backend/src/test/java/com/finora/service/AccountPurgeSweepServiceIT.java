@@ -247,6 +247,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
     @Autowired private com.finora.repository.InflowKindRepository inflowKindRepository;
     @Autowired private com.finora.repository.SenderInflowRuleRepository senderInflowRuleRepository;
     @Autowired private com.finora.repository.UserCounterpartyAnswerRepository userCounterpartyAnswerRepository;
+    @Autowired private com.finora.repository.SubscriptionExitSurveyRepository subscriptionExitSurveyRepository;
     @Autowired private com.finora.imports.StuckCustomerService stuckCustomerService;
     // Not passed to the service constructor -- fixture setup and assertions only, the same role
     // roleRepository already plays below.
@@ -321,6 +322,7 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
                 auditLogRepository, emailProvider, adminAlerts, statementSendCodeRepository, narrationCategoryMemory,
                 phoneVerificationProvider);
         built.setCounterpartyAnswerRepository(userCounterpartyAnswerRepository);
+        built.setSubscriptionExitSurveyRepository(subscriptionExitSurveyRepository);
         built.setStuckCustomerService(stuckCustomerService);
         built.setUserKeyService(userKeyService);
         ReflectionTestUtils.setField(built, "sweepEnabled", true);
@@ -441,6 +443,21 @@ class AccountPurgeSweepServiceIT extends AbstractIntegrationTest {
         sweepAndAssertOwnUserPurged();
         entityManager.clear();
         assertThat(userCounterpartyAnswerRepository.findByUserId(userId)).isEmpty();
+    }
+
+    /** V375: the exit survey holds the customer's own words, so it goes with the account. */
+    @Test
+    @Transactional
+    void purgeDeletesSubscriptionExitSurveys() {
+        entityManager.flush(); // plain SQL below, which does not flush the new user by itself
+        java.time.LocalDate paidUntil = java.time.LocalDate.now().minusDays(5);
+        subscriptionExitSurveyRepository.insertIfAbsent(userId, paidUntil, "PLUS", "MONTHLY",
+                com.finora.entity.SubscriptionExitSurvey.Provider.RAZORPAY,
+                com.finora.entity.SubscriptionExitSurvey.EndedReason.UNKNOWN);
+        assertThat(subscriptionExitSurveyRepository.findByUserId(userId)).hasSize(1);
+
+        sweepAndAssertOwnUserPurged();
+        assertThat(subscriptionExitSurveyRepository.findByUserId(userId)).isEmpty();
     }
 
     @Test
