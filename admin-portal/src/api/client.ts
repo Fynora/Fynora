@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
 import { safeStorage } from '../lib/safeStorage';
 import { loginPathFor } from '../lib/returnTo';
 import { MFA_ENROLLMENT_REQUIRED } from './errorCodes';
@@ -56,11 +56,22 @@ export const rawApi = axios.create({ baseURL: BASE_URL, withCredentials: true })
 // as sensitive as an ordinary user's. AdminAuthContext.tsx's own mount-time bootstrap effect is
 // the other half (recovering a token after a reload via the HttpOnly refresh cookie).
 let accessToken: string | null = null;
+// Counts sign-ins and sign-outs in this tab, so a request or token refresh still on its way when the
+// admin using the tab changes can be told apart from the current session's own work. Refreshing a
+// session's token is not a new session. Same as frontend/src/api/client.ts.
+let sessionNumber = 0;
 export function getAdminToken(): string | null {
   return accessToken;
 }
+export function getSessionNumber(): number {
+  return sessionNumber;
+}
+/** For a session starting or ending. A refresh replaces the token itself, in refreshAccessToken. */
 export function setAdminToken(token: string | null): void {
   accessToken = token;
+  sessionNumber += 1;
+  // A refresh still out was started by the session just left; the next one must start its own.
+  refreshInFlight = null;
 }
 
 export interface ApiEnvelope<T> {
@@ -94,7 +105,9 @@ function pathMatchesAuthEndpoint(url: string | undefined, entry: string): boolea
   return !!path && (path === entry || path.endsWith(entry));
 }
 
-api.interceptors.request.use((config) => {
+api.interceptors.request.use((config: InternalAxiosRequestConfig & { _session?: number }) => {
+  // Which session sent this, for the response interceptor below.
+  config._session = sessionNumber;
   const isAuthEndpoint = AUTH_ENDPOINTS_NO_TOKEN.some((path) => pathMatchesAuthEndpoint(config.url, path));
   if (!isAuthEndpoint) {
     const token = getAdminToken();
@@ -180,12 +193,19 @@ let refreshInFlight: Promise<{ token: string; refreshToken: string }> | null = n
 // concern this comment already names.
 export function refreshAccessToken(): Promise<{ token: string; refreshToken: string }> {
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
+    const startedIn = sessionNumber;
+    const refresh = (async () => {
       const { authApi } = await import('./endpoints');
-      return authApi.refresh();
+      const refreshed = await authApi.refresh();
+      // Signed out, or another admin signed in, while this was out: the token belongs to a session
+      // this tab has left, and keeping it would load that admin's data for whoever is here now.
+      if (sessionNumber !== startedIn) throw new Error('The session changed during a token refresh');
+      accessToken = refreshed.token;
+      return refreshed;
     })().finally(() => {
-      refreshInFlight = null;
+      if (refreshInFlight === refresh) refreshInFlight = null;
     });
+    refreshInFlight = refresh;
   }
   return refreshInFlight;
 }
@@ -194,6 +214,14 @@ api.interceptors.response.use(
   (response) => unwrapEnvelope(response),
   async (error) => {
     const originalRequest = error.config;
+
+    // Sent by a session this tab has since left (a sign-out, or another admin signing in). Its
+    // failure says nothing about the current session, so it must not be repeated with the current
+    // admin's token, nor sign them out. Nothing on screen is waiting for it any more.
+    const fromEarlierSession = () =>
+      originalRequest._session !== undefined && originalRequest._session !== sessionNumber;
+    if (fromEarlierSession()) return Promise.reject(error);
+
     // A 401 from login/register itself means "these credentials are wrong," not "this session
     // expired" -- treating it as the latter (attempting a token refresh, then hard-redirecting to
     // /login on failure) was a real bug: on a fresh browser with no stored refresh token, this
@@ -212,10 +240,10 @@ api.interceptors.response.use(
       if (staleToken) {
         try {
           const refreshed = await refreshAccessToken();
-          persistAdminSession(refreshed.token);
           originalRequest.headers.Authorization = `Bearer ${refreshed.token}`;
           return api(originalRequest);
         } catch (refreshError: any) {
+          if (fromEarlierSession()) return Promise.reject(error);
           // The REFRESH call's own failure is what explains the sign-out, not the original 401 --
           // that one only says "your access token is stale", which is routine here. The refresh
           // response is where the backend distinguishes an ordinary expiry (AUTH_002) from a reused

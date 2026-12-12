@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AdminAuthProvider } from './context/AdminAuthContext';
+import { AccountQueryProvider } from './context/AccountQueryProvider';
 import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -64,18 +64,12 @@ const ImportRowTrace = lazy(() => import('./pages/ImportRowTrace'));
 const Settings = lazy(() => import('./pages/Settings'));
 const AppIcon = lazy(() => import('./pages/AppIcon'));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 30_000 },
-  },
-});
-
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
+    <ThemeProvider>
       <NotificationProvider>
         <AdminAuthProvider>
+          <AccountQueryProvider>
           {/* 15 minutes without activity signs the admin out (same rule as the customer web app). */}
           <IdleSignOut>
           {/* No `future` prop since the v7 upgrade: v7_startTransition and v7_relativeSplatPath
@@ -158,9 +152,9 @@ export default function App() {
             </ErrorBoundary>
           </BrowserRouter>
           </IdleSignOut>
+          </AccountQueryProvider>
         </AdminAuthProvider>
       </NotificationProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    </ThemeProvider>
   );
 }

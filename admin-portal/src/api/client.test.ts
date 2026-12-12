@@ -295,3 +295,99 @@ describe('api response interceptor', () => {
     });
   });
 });
+
+/**
+ * A request or a token refresh can still be on its way when the admin using the tab changes. What
+ * it was sent for belongs to the session that sent it: it must not bring that session back, be
+ * repeated as the next admin, or end the next admin's session.
+ */
+describe('work left over from an earlier session', () => {
+  beforeEach(() => {
+    refreshMock.mockReset();
+    localStorage.clear();
+    setAdminToken(null);
+  });
+
+  function unauthorized(config: Record<string, unknown>) {
+    return rejectedHandler()({
+      response: { status: 401, data: { message: 'Unauthorized', errorCode: null } },
+      config,
+    });
+  }
+
+  /** Starts a refresh for A that the server has not answered yet. */
+  async function refreshOnItsWayForA() {
+    let answer: (value: unknown) => void = () => {};
+    let refuse: (reason: unknown) => void = () => {};
+    refreshMock.mockReturnValue(new Promise((resolve, reject) => { answer = resolve; refuse = reject; }));
+    setAdminToken('token-of-a');
+    const config = requestFulfilledHandler()({ url: '/dashboard/summary', headers: {} });
+    const outcome = unauthorized(config).then(() => 'answered', (e: any) => e.response?.status ?? String(e));
+    await vi.waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    return { answer, refuse, outcome };
+  }
+
+  it('does not bring a session back when its refresh is answered after sign-out', async () => {
+    const { answer, outcome } = await refreshOnItsWayForA();
+
+    setAdminToken(null);
+    answer({ token: 'newer-token-of-a', refreshToken: 'unused' });
+
+    expect(await outcome).toBe(401);
+    expect(getAdminToken()).toBeNull();
+    expect(localStorage.getItem('finora_admin_session_ended_reason')).toBeNull();
+  });
+
+  it.each(['answered', 'refused'])("leaves the next admin's session alone when an older refresh is %s", async (how) => {
+    const { answer, refuse, outcome } = await refreshOnItsWayForA();
+
+    setAdminToken(null);
+    setAdminToken('token-of-b');
+    if (how === 'answered') answer({ token: 'newer-token-of-a', refreshToken: 'unused' });
+    else refuse({ response: { status: 401, data: { message: 'Refresh token expired', errorCode: 'AUTH_002' } } });
+
+    expect(await outcome).toBe(401);
+    expect(getAdminToken()).toBe('token-of-b');
+    expect(localStorage.getItem('finora_admin_session_ended_reason')).toBeNull();
+  });
+
+  it("refreshes for the next admin on its own, not by waiting for an older refresh", async () => {
+    const { answer, outcome } = await refreshOnItsWayForA();
+    setAdminToken(null);
+    setAdminToken('token-of-b');
+    refreshMock.mockResolvedValue({ token: 'newer-token-of-b', refreshToken: 'unused' });
+
+    const config = requestFulfilledHandler()({ url: '/dashboard/summary', headers: {} });
+    const repeated = unauthorized(config).catch(() => { /* the repeat has no server to reach here */ });
+    await vi.waitFor(() => expect(getAdminToken()).toBe('newer-token-of-b'));
+    answer({ token: 'newer-token-of-a', refreshToken: 'unused' });
+    await Promise.all([outcome, repeated]);
+
+    expect(config.headers.Authorization).toBe('Bearer newer-token-of-b');
+    expect(getAdminToken()).toBe('newer-token-of-b');
+    expect(localStorage.getItem('finora_admin_session_ended_reason')).toBeNull();
+  });
+
+  it("does not repeat an earlier session's request as the next admin", async () => {
+    setAdminToken('token-of-a');
+    const config = requestFulfilledHandler()({ url: '/transactions', headers: {} });
+    setAdminToken(null);
+    setAdminToken('token-of-b');
+
+    await expect(unauthorized(config)).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(config.headers.Authorization).toBe('Bearer token-of-a');
+  });
+
+  it('still refreshes and repeats a request within one session, after more than one refresh', async () => {
+    setAdminToken('first-token');
+    for (const next of ['second-token', 'third-token']) {
+      refreshMock.mockResolvedValueOnce({ token: next, refreshToken: 'unused' });
+      const config = requestFulfilledHandler()({ url: '/dashboard/summary', headers: {} });
+      await unauthorized(config).catch(() => { /* the repeat has no server to reach here */ });
+      expect(config.headers.Authorization).toBe(`Bearer ${next}`);
+      expect(getAdminToken()).toBe(next);
+    }
+  });
+});

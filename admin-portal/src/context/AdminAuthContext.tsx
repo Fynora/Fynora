@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { authApi, meApi } from '../api/endpoints';
-import { clearAdminSession, getAdminToken, persistAdminSession, refreshAccessToken } from '../api/client';
+import {
+  clearAdminSession, getAdminToken, getSessionNumber, persistAdminSession, refreshAccessToken, setAdminToken,
+} from '../api/client';
 import { safeStorage } from '../lib/safeStorage';
 import { MFA_ENROLLMENT_REQUIRED } from '../api/errorCodes';
 
@@ -167,10 +169,15 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function loadAccess() {
+    // Signed out, or another admin signed in, while this was out: the answer is about a session this
+    // tab has left, so neither the permissions nor a failure may reach the current one.
+    const startedIn = getSessionNumber();
     let access;
     try {
       access = await meApi.access();
+      if (getSessionNumber() !== startedIn) return;
     } catch (err: any) {
+      if (getSessionNumber() !== startedIn) return;
       if (err?.response?.data?.errorCode === 'PHONE_VERIFICATION_REQUIRED') {
         // NOT a session failure -- the token is still perfectly valid, the account just hasn't
         // completed the one remaining step. Clearing the session here (as this used to) meant
@@ -224,7 +231,6 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       try {
         const refreshed = await refreshAccessToken();
         if (cancelled) return;
-        persistAdminSession(refreshed.token);
         refreshedToken = refreshed.token;
         setToken(refreshedToken);
       } catch {
@@ -397,6 +403,22 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     setPermissions([]);
     setRoles([]);
   }
+
+  // Another tab signed a different admin in. The refresh cookie is shared between tabs, so this tab's
+  // next token refresh would quietly continue as that admin, with this one's name and data still on
+  // screen. A full page load drops everything held here and starts again as whoever is signed in
+  // now. The browser sends `storage` only to the OTHER tabs, and only when the value really changed,
+  // so the same admin signing in again does nothing.
+  useEffect(() => {
+    if (token === null) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'finora_admin_email' || e.newValue === null || e.newValue === email) return;
+      setAdminToken(null);
+      window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [token, email]);
 
   function hasPermission(permission: string) {
     return permissions.includes(permission);
