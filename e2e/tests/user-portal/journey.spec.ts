@@ -1,5 +1,7 @@
 import { test, expect, signIn, endSession } from '../../fixtures/test';
 import { USER_APP } from '../../fixtures/config';
+import { createUser, type TestUser } from '../../fixtures/accounts';
+import { Api } from '../../fixtures/api';
 import type { Page } from '@playwright/test';
 
 /**
@@ -84,6 +86,76 @@ test.describe('authenticated session', () => {
       await page.goto(`${USER_APP}/app`, { waitUntil: 'commit' }).catch(() => {});
       await expect(page).toHaveURL(/\/auth/, { timeout: 20_000 });
     });
+
+  /**
+   * The same shared machine, without any page load in between: signing out and in again happens
+   * inside the app, so anything held in memory for the first person is still there for the second
+   * unless the app drops it. Nothing below may call goto() once the first person has signed in.
+   */
+  test.describe('one person after another, with no page load', () => {
+    const FIRST = 'FIRST PERSON SWIGGY ORDER';
+
+    async function firstPersonWithAStatement(): Promise<TestUser> {
+      const first = await createUser('first');
+      const date = new Date().toISOString().slice(0, 10);
+      await new Api(first.token).importStatement(
+        [{ date, description: FIRST, amount: 4321, type: 'DEBIT' }], { accountName: 'First Account' });
+      return first;
+    }
+
+    /** signIn() without its page load: from the sign-in page the app itself went to. */
+    async function signInFromHere(page: Page, person: TestUser) {
+      await expect(page).toHaveURL(/\/auth/);
+      await page.getByLabel(/email|phone/i).first().fill(person.email);
+      await page.getByRole('button', { name: /continue/i }).click();
+      await page.getByLabel(/password/i).first().fill(person.password);
+      await page.getByRole('button', { name: /sign in|log in/i }).click();
+      await expect(page).not.toHaveURL(/\/auth$/, { timeout: 20_000 });
+    }
+
+    async function signOutFromMenu(page: Page) {
+      await page.getByRole('button', { name: 'Account menu' }).click();
+      await page.getByRole('button', { name: /log ?out|sign ?out/i }).click();
+    }
+
+    test('the next person on the same tab sees nothing the last one loaded', async ({ page }) => {
+      const first = await firstPersonWithAStatement();
+      const second = await createUser('second');
+      await signIn(page, USER_APP, first.email, first.password);
+      await page.getByRole('link', { name: 'Transactions', exact: true }).click();
+      await expect(page.getByText(/first person/i).first()).toBeVisible();
+
+      await signOutFromMenu(page);
+      // Listening from before the sign-in: it may lead straight back to the page signed out from.
+      const asked = page.waitForResponse((r) => r.url().includes('/api/v1/transactions?') && r.ok());
+      await signInFromHere(page, second);
+      await page.getByRole('link', { name: 'Transactions', exact: true }).click();
+
+      await asked;
+      await expect(page.getByText(/first person/i)).toHaveCount(0);
+    });
+
+    /** The browser's own message between tabs, which a component test can only imitate. */
+    test('a tab left open by the last person moves to whoever signs in on another', async ({ page, context }) => {
+      const first = await firstPersonWithAStatement();
+      const second = await createUser('second');
+      await signIn(page, USER_APP, first.email, first.password);
+      // Accounts, because it sends nothing by itself once loaded: a request of its own would find the
+      // first session over and take this tab to the sign-in page before the second person arrives.
+      const left = await context.newPage();
+      await left.goto(`${USER_APP}/app/accounts`);
+      await expect(left.getByText('First Account').first()).toBeVisible();
+      await left.waitForLoadState('networkidle');
+
+      await signOutFromMenu(page);
+      await signInFromHere(page, second);
+
+      await expect(left.getByText('First Account')).toHaveCount(0);
+      await expect(left.getByText(second.fullName).first()).toBeVisible();
+      await expect(left).toHaveURL(/\/app\/accounts/);
+      await expect(page).not.toHaveURL(/\/auth/);
+    });
+  });
 });
 
 test.describe('public surface', () => {

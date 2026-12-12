@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './context/AuthContext';
+import { AccountQueryProvider } from './context/AccountQueryProvider';
 import { ThemeProvider } from './context/ThemeContext';
 import { OnboardingUIProvider } from './onboarding/OnboardingUIContext';
 import { IdleSignOut } from './components/IdleSignOut';
@@ -124,19 +124,11 @@ function Protected({ children }: { children: ReactNode }) {
   );
 }
 
-// A single shared client — sensible defaults for a dashboard app: don't refetch on every
-// window focus (financial data doesn't change that fast), do retry once on transient failures.
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 30_000 },
-  },
-});
-
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
     <ThemeProvider>
     <AuthProvider>
+    <AccountQueryProvider>
     <IdleSignOut>
     <OnboardingUIProvider>
       {/* No `future` prop since the v7 upgrade: v7_startTransition and v7_relativeSplatPath were
@@ -267,8 +259,8 @@ export default function App() {
       </BrowserRouter>
     </OnboardingUIProvider>
     </IdleSignOut>
+    </AccountQueryProvider>
     </AuthProvider>
     </ThemeProvider>
-    </QueryClientProvider>
   );
 }

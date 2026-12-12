@@ -5,7 +5,7 @@ import { safeStorage } from '../lib/safeStorage';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
 import { readSignupAttribution } from '../lib/signupAttribution';
 import {
-  getAccessToken, setAccessToken, refreshAccessToken, SESSION_ENDED_REASON_KEY, SUSPENDED_SIGN_OUT_MESSAGE,
+  getAccessToken, getSessionNumber, setAccessToken, refreshAccessToken, SESSION_ENDED_REASON_KEY, SUSPENDED_SIGN_OUT_MESSAGE,
 } from '../api/client';
 import { AUTH_ACCOUNT_SUSPENDED } from '../api/errorCodes';
 
@@ -295,8 +295,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const token = await refreshAccessToken();
         if (cancelled) return;
+        const restoring = getSessionNumber();
         const profile = await userApi.get();
-        if (cancelled) return;
+        // Someone signed in on this tab meanwhile: their session stands, not the one being restored.
+        if (cancelled || getSessionNumber() !== restoring) return;
         setToken(token);
         setEmail(profile.email);
         setFullName(profile.fullName);
@@ -327,6 +329,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // Another tab signed a different account in. The refresh cookie is shared between tabs, so this
+  // tab's next token refresh would quietly continue as that account, under this one's name and with
+  // this one's figures still on screen. A full page load drops everything held here and starts again
+  // as whoever is signed in now. The browser sends `storage` only to the OTHER tabs, and only when
+  // the value really changed, so the same person signing in again does nothing.
+  useEffect(() => {
+    if (token === null) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'finora_email' || e.newValue === null || e.newValue === email) return;
+      setAccessToken(null);
+      window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [token, email]);
 
   return (
     <AuthContext.Provider value={{ token, bootstrapping, email, fullName, phoneVerified, onboardingCompleted, login, loginWithEmailOtpRequest, loginWithEmailOtpVerify, loginWithPhoneOtp, reactivate, register, loginWithGoogle, loginWithApple, setPhoneVerified, setOnboardingCompleted, logout, referralPromptPending, dismissReferralPrompt }}>
