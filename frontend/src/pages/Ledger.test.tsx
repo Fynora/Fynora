@@ -758,8 +758,7 @@ describe('Ledger — Phase 2 table skeleton and IconButton migration', () => {
   // Regression test: the sr-only announcement row was originally nested inside the same
   // useDelayedLoading-gated block as the visible skeleton rows, so the live region had zero
   // children -- nothing to announce -- for the whole ~200ms delay window. It must render
-  // immediately, independent of that delay, the same way ChartContainer's Skeleton.Region label
-  // already does (that window exists to prevent a sighted-user flicker, which doesn't apply to a
+  // immediately, independent of that delay (that window exists to prevent a sighted-user flicker, which doesn't apply to a
   // screen-reader announcement).
   it('announces "Loading transactions" immediately, without waiting for the skeleton rows to appear', () => {
     vi.mocked(transactionsApi.search).mockReset().mockReturnValue(new Promise(() => {}));

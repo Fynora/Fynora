@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivationQuestionCard } from '../../components/activation/ActivationQuestionCard';
 import { QuickSortCard } from '../../components/QuickSortCard';
+import { GlassPanel } from '../../components/GlassPanel';
+import { useLeaving } from '../../hooks/useLeaving';
 import { localDateKey } from '../../lib/dashboardQuickSort';
 import { clearSeen, noteSeen, orderNotices, readSeen, writeSeen, type NoticeId } from '../../lib/noticeQueue';
 import { ChecklistWidget } from '../../onboarding/ChecklistWidget';
@@ -48,9 +50,18 @@ export function NoticeSlot({ accountEmail, limitedHistory }: { accountEmail: str
     if (answered.length) writeSeen(accountEmail, answered.reduce(clearSeen, readSeen(accountEmail)));
   }, [has, accountEmail]);
 
+  // An answered notice empties itself, so the panel closes from the height it last had.
+  const [closing] = useLeaving(shown ? ['notice'] : [], (x) => x);
+  const panel = useRef<HTMLElement>(null);
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    if (shown) height.current = panel.current?.offsetHeight ?? 0;
+    else panel.current?.style.setProperty('--from', `${height.current}px`);
+  });
+
   const slot = (id: NoticeId) => ({ 'data-notice': id, hidden: shown !== id, className: 'notice-body' });
   return (
-    <section aria-label="Notice" hidden={!shown} className="glass-panel notice-slot">
+    <GlassPanel ref={panel} aria-label="Notice" hidden={!closing} inert={!shown} className={`notice-slot ${closing?.leaving ? 'is-closing' : ''}`}>
       <div {...slot('gettingStarted')}><ChecklistWidget startCollapsed onAvailable={reports.gettingStarted} /></div>
       <div {...slot('quickSort')}><QuickSortCard variant="dashboard" accountEmail={accountEmail} onAvailable={reports.quickSort} /></div>
       <div {...slot('activationQuestion')}><ActivationQuestionCard onAvailable={reports.activationQuestion} /></div>
@@ -70,6 +81,6 @@ export function NoticeSlot({ accountEmail, limitedHistory }: { accountEmail: str
           <button type="button" className="dash-link" onClick={() => setChosen(order[(order.indexOf(shown) + 1) % order.length])}>Next</button>
         </p>
       )}
-    </section>
+    </GlassPanel>
   );
 }

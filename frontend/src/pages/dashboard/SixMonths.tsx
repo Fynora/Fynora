@@ -8,6 +8,7 @@ import { rupees } from './rupees';
 import { SectionCard, SectionFailed } from './SectionCard';
 
 const SPANS = [3, 6, 12] as const;
+const BAR = { spent: 'is-spent', over: 'is-over', kept: 'is-kept' } as const;
 
 const isIncomplete = (p: ReportTrendPoint) => (p.reach ? p.reach !== 'REACHES_END' && p.reach !== 'UNKNOWN' : !p.complete);
 /** "2026-11" to "Nov". */
@@ -29,7 +30,7 @@ export function SixMonths({ newest, month, onPick }: { newest: string; month: st
     <div role="group" aria-label="How many months" className="flex gap-0.5 rounded-lg bg-ink/5 p-0.5 text-xs font-medium">
       {SPANS.map((n) => (
         <button key={n} type="button" aria-label={`${n} months`} aria-pressed={n === span} onClick={() => setSpan(n)}
-          className={`min-h-[1.75rem] min-w-[2.25rem] rounded-md ${n === span ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink'}`}>{n}</button>
+          className={`min-h-[1.75rem] min-w-[2.25rem] rounded-md ${n === span ? 'bg-primary text-on-primary' : 'text-ink hover:bg-ink/5'}`}>{n}</button>
       ))}
     </div>
   );
@@ -58,7 +59,7 @@ export function SixMonths({ newest, month, onPick }: { newest: string; month: st
                 <span className="text-sm text-ink">{shortMonth(p.month)}{incomplete && '*'}</span>
                 <span className="flex gap-0.5">
                   {(['spent', 'over', 'kept'] as const).map((part) => bars[i][part] > 0 && (
-                    <i key={part} data-bar={part} className={`month-bar is-${part}`} style={{ width: `${(bars[i][part] / longest) * 100}%` }} />
+                    <i key={part} data-bar={part} className={`month-bar ${BAR[part]}`} style={{ width: `${(bars[i][part] / longest) * 100}%` }} />
                   ))}
                 </span>
                 <span className="text-right text-xs font-medium tabular-nums text-ink">{inWords(p)}</span>
@@ -79,6 +80,6 @@ export function SixMonths({ newest, month, onPick }: { newest: string; month: st
   return <SectionCard title="Month by month" aside={chooser}>{body}</SectionCard>;
 }
 
-function Key({ part, children }: { part: string; children: string }) {
-  return <span><i aria-hidden="true" className={`month-bar is-${part} mr-1.5 !h-2.5 w-2.5`} />{children}</span>;
+function Key({ part, children }: { part: keyof typeof BAR; children: string }) {
+  return <span><i aria-hidden="true" className={`month-bar ${BAR[part]} mr-1.5 !h-2.5 w-2.5`} />{children}</span>;
 }

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { statementRefreshApi, transactionsApi } from '../../api/endpoints';
 import { REFRESH_OVERVIEW_KEY, StatementRefreshBanner } from '../../components/statementRefresh/StatementRefreshBanner';
+import { useLeaving } from '../../hooks/useLeaving';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth } from '../../lib/people';
 import { trackNavigation } from '../../lib/trackNavigation';
@@ -80,19 +81,20 @@ export function NeedsYouButton({ count, sectionId }: { count: number; sectionId:
 export function NeedsYou({ rows, count, duplicates, duplicateCount, id }: {
   rows: NeedsYouAction[] | null; count: number; duplicates: DetectedDuplicate[]; duplicateCount: number; id: string;
 }) {
+  const shown = useLeaving(rows ?? [], (a) => a.kind);
   if (rows === null && count === 0) return null;
   return (
     <SectionCard id={id} title="Needs you">
-      {rows !== null && rows.length > 0 && (
+      {shown.length > 0 && (
         <ul aria-label="Needs you">
-          {rows.map((a) => a.kind === 'DUPLICATES'
-            ? <DuplicatesRow key={a.kind} row={ROWS.DUPLICATES(a)} duplicates={duplicates} total={duplicateCount} />
-            : <ActionRow key={a.kind} kind={a.kind} row={ROWS[a.kind](a)} />)}
+          {shown.map(({ item: a, leaving }) => a.kind === 'DUPLICATES'
+            ? <DuplicatesRow key={a.kind} leaving={leaving} row={ROWS.DUPLICATES(a)} duplicates={duplicates} total={duplicateCount} />
+            : <ActionRow key={a.kind} leaving={leaving} kind={a.kind} row={ROWS[a.kind](a)} />)}
         </ul>
       )}
       {/* Always here, below the statement row that comes last, so its pop-ups outlive the row. */}
       <StatementRefreshBanner plain />
-      {count === 0 && <p className="py-4 text-sm text-muted">Nothing needs you right now.</p>}
+      {count === 0 && shown.length === 0 && <p className="py-4 text-sm text-muted">Nothing needs you right now.</p>}
     </SectionCard>
   );
 }
@@ -106,20 +108,20 @@ function RowText({ row }: { row: Row }) {
   );
 }
 
-function ActionRow({ kind, row }: { kind: NeedsYouKind; row: Row }) {
+function ActionRow({ kind, row, leaving }: { kind: NeedsYouKind; row: Row; leaving: boolean }) {
   return (
-    <li data-kind={kind} className="dash-row">
+    <li data-kind={kind} inert={leaving} className={`dash-row ${leaving ? 'is-leaving' : ''}`}>
       <RowText row={row} />
       <Link to={row.to!} onClick={() => trackNavigation(row.destination!, 'contextual')} className="dash-link flex-shrink-0">{row.action}</Link>
     </li>
   );
 }
 
-function DuplicatesRow({ row, duplicates, total }: { row: Row; duplicates: DetectedDuplicate[]; total: number }) {
+function DuplicatesRow({ row, duplicates, total, leaving }: { row: Row; duplicates: DetectedDuplicate[]; total: number; leaving: boolean }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   return (
-    <li data-kind="DUPLICATES" className="border-b border-ink/[0.07] py-3">
+    <li data-kind="DUPLICATES" inert={leaving} className={`border-b border-ink/[0.07] py-3 ${leaving ? 'is-leaving' : ''}`}>
       <div className="flex items-center gap-3.5">
         <RowText row={row} />
         <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)} className="dash-link flex-shrink-0">

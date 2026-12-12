@@ -65,6 +65,16 @@ describe('NeedsYou', () => {
     expect(screen.getByTestId('count')).toHaveTextContent('6');
   });
 
+  it('closes a settled row over a moment, out of reach while it goes', async () => {
+    show(SIX);
+    await userEvent.click(screen.getByRole('button', { name: 'settle the first' }));
+    const going = document.querySelector<HTMLElement>('[data-kind="CARD_BILL"]')!;
+    expect(going).toHaveClass('is-leaving');
+    expect(going).toHaveAttribute('inert');
+    expect(screen.getByTestId('count')).toHaveTextContent('5');
+    await waitFor(() => expect(document.querySelector('[data-kind="CARD_BILL"]')).toBeNull());
+  });
+
   it('says each kind in one line, led by the named one', () => {
     show(SIX);
     expect(rows().map((r) => r.textContent)).toEqual([

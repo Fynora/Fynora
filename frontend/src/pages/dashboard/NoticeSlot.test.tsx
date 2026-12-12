@@ -56,6 +56,21 @@ describe('NoticeSlot', () => {
     expect(shown()).toEqual(['gettingStarted']);
   });
 
+  it('closes over a moment when the last notice is gone, then takes no room', async () => {
+    vi.mocked(onboardingApi.getChecklist).mockResolvedValue(checklist(6));
+    vi.mocked(transactionsApi.quickSort).mockResolvedValue(quickSort(0));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (limited: typeof LIMITED | null) => (
+      <QueryClientProvider client={client}><MemoryRouter><NoticeSlot accountEmail={ME} limitedHistory={limited} /></MemoryRouter></QueryClientProvider>);
+    const { rerender } = render(page(LIMITED));
+    await waitFor(() => expect(shown()).toEqual(['limitedHistory']));
+    const slot = document.querySelector('.notice-slot')!;
+    rerender(page(null));
+    expect(slot).toHaveClass('is-closing');
+    expect(slot).not.toHaveAttribute('hidden');
+    await waitFor(() => expect(slot).toHaveAttribute('hidden'));
+  });
+
   it('gives a single notice no count and no Next', async () => {
     vi.mocked(onboardingApi.getChecklist).mockResolvedValue(checklist(6));
     vi.mocked(transactionsApi.quickSort).mockResolvedValue(quickSort(0));

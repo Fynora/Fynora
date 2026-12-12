@@ -27,7 +27,8 @@ const HOW = [
 ];
 
 interface Props {
-  month: string;
+  /** Null until the first answer, and when it failed. */
+  month: string | null;
   flow: MoneyFlow | null;
   /** Income and expenses from a server that does not send a money flow. */
   plain: { income: number; expense: number } | null;
@@ -55,7 +56,7 @@ export function MoneyFlowHero(props: Props) {
   if (status === 'loading') {
     return shell(
       <>
-        <p role="status" className="sr-only">Loading {monthLabelLong(month)}</p>
+        <p role="status" className="sr-only">Loading {month ? monthLabelLong(month) : 'your money flow'}</p>
         <div aria-hidden="true">
           <i className="flow-wait h-9 w-4/5 max-w-xl" />
           <i className="flow-wait mt-3 h-9 w-1/2 max-w-sm" />
@@ -63,7 +64,7 @@ export function MoneyFlowHero(props: Props) {
         </div>
       </>, true);
   }
-  if (flow && headlineParts(flow).length > 0) return shell(<Answer {...props} flow={flow} />);
+  if (month && flow && headlineParts(flow).length > 0) return shell(<Answer {...props} month={month} flow={flow} />);
   const figures = flow ? { income: flow.shown.income, expense: flow.shown.expense } : plain;
   if (figures) return shell(<Figures income={figures.income} expense={figures.expense} />);
   return shell(
@@ -90,7 +91,7 @@ function Figures({ income, expense, waiting = false, children }: { income: numbe
   );
 }
 
-function Answer({ month, flow, firstLoad, selectedKey, onSelect, onOpenCategory, toSort, movers }: Props & { flow: MoneyFlow }) {
+function Answer({ month, flow, firstLoad, selectedKey, onSelect, onOpenCategory, toSort, movers }: Props & { month: string; flow: MoneyFlow }) {
   const list = !useMediaQuery('(min-width: 760px)');
   const [measure, space] = useElementWidth();
   const [pointed, setPointed] = useState<string | null>(null);

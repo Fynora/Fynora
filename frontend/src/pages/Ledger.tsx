@@ -972,8 +972,7 @@ export default function Ledger() {
             {isLoading ? (
               // Bug fix: the sr-only announcement must not wait out the same flash-prevention
               // window the visual skeleton does -- that window exists to avoid a sighted-user
-              // flicker, which doesn't apply to a screen-reader announcement. Same reasoning
-              // ChartContainer.tsx already applies to its own Skeleton.Region; this row was
+              // flicker, which doesn't apply to a screen-reader announcement. This row was
               // wrongly nested inside the showTableSkeleton gate, leaving the live region with
               // zero children (nothing to announce) for the whole delay window.
               <>

@@ -30,7 +30,8 @@ const THEME_OPTIONS: { value: ThemeSetting; label: string; icon: typeof Sun }[] 
 
 type OpenMenu = 'theme' | 'notifications' | 'help' | null;
 
-export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
+/** @param glass stays at the top of the window as glass, where there is room for it */
+export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void; glass?: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { email } = useAuth();
@@ -108,7 +109,7 @@ export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
     // Below `lg` this is two rows: menu button and actions, then search at full width. The row is
     // also what the dropdowns anchor to there, because a panel hung from its own button runs off
     // the left edge of a phone.
-    <div className="flex items-center justify-between gap-4 mb-8 max-lg:relative max-lg:flex-wrap max-lg:gap-3 max-lg:mb-5">
+    <div className={`flex items-center justify-between gap-4 mb-8 max-lg:relative max-lg:flex-wrap max-lg:gap-3 max-lg:mb-5${glass ? ' glass-bar' : ''}`}>
       {onOpenMenu && (
         <button
           type="button"
