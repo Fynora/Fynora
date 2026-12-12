@@ -1271,6 +1271,11 @@ finora:
         credentials-base64: ${FINORA_KMS_CREDENTIALS_BASE64:}
         wrapped-keys:
           v1: ${FINORA_ENCRYPTION_KEY_WRAPPED:}
+    # FYN-05 phase 3a: tables that also write an encrypted copy of their statement text, under the
+    # customer's own key. Comma-separated: import_sessions, statement_imports, held_statements. Empty
+    # (the default) writes none. Nothing reads the copies yet, so adding or removing a table is safe.
+    row-encryption:
+      dual-write-tables: ${FINORA_ROW_ENCRYPTION_TABLES:}
 
 # Backend error monitoring. Off unless SENTRY_DSN is set -- the same posture as every other
 # external integration here (RESEND_API_KEY, GOOGLE_APPLICATION_CREDENTIALS). See

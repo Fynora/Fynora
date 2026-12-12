@@ -88,11 +88,23 @@ public class HeldStatement {
     @Column(name = "trigger_summary")
     private String triggerSummary;
 
+    @com.finora.security.crypto.EncryptedCopyOf("triggerSummary")
+    @Column(name = "trigger_summary_enc", columnDefinition = "TEXT")
+    private String triggerSummaryEnc;
+
     @Column(name = "engineer_notes")
     private String engineerNotes;
 
+    @com.finora.security.crypto.EncryptedCopyOf("engineerNotes")
+    @Column(name = "engineer_notes_enc", columnDefinition = "TEXT")
+    private String engineerNotesEnc;
+
     @Column(name = "root_cause")
     private String rootCause;
+
+    @com.finora.security.crypto.EncryptedCopyOf("rootCause")
+    @Column(name = "root_cause_enc", columnDefinition = "TEXT")
+    private String rootCauseEnc;
 
     @Column(name = "fix_reference")
     private String fixReference;
@@ -134,6 +146,10 @@ public class HeldStatement {
     // engineer's own notes" as an established rule, not a new one this introduces.
     @Column(name = "ai_suggested_diagnosis")
     private String aiSuggestedDiagnosis;
+
+    @com.finora.security.crypto.EncryptedCopyOf("aiSuggestedDiagnosis")
+    @Column(name = "ai_suggested_diagnosis_enc", columnDefinition = "TEXT")
+    private String aiSuggestedDiagnosisEnc;
 
     @Column(name = "ai_suggested_diagnosis_at")
     private Instant aiSuggestedDiagnosisAt;

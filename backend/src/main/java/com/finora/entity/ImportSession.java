@@ -108,14 +108,26 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     @Column(name = "staged_rows_json", columnDefinition = "TEXT")
     private String stagedRowsJson;
 
+    @com.finora.security.crypto.EncryptedCopyOf("stagedRowsJson")
+    @Column(name = "staged_rows_json_enc", columnDefinition = "TEXT")
+    private String stagedRowsJsonEnc;
+
     @Column(name = "detected_account_json", columnDefinition = "TEXT")
     private String detectedAccountJson;
+
+    @com.finora.security.crypto.EncryptedCopyOf("detectedAccountJson")
+    @Column(name = "detected_account_json_enc", columnDefinition = "TEXT")
+    private String detectedAccountJsonEnc;
 
     // Jackson-serialized List<ImportDto.StagedAccountSection> -- populated only for a
     // MULTI_ACCOUNT session (e.g. an HSBC composite-statement upload detecting more than one
     // account section), left null for a SINGLE_ACCOUNT one.
     @Column(name = "sections_json", columnDefinition = "TEXT")
     private String sectionsJson;
+
+    @com.finora.security.crypto.EncryptedCopyOf("sectionsJson")
+    @Column(name = "sections_json_enc", columnDefinition = "TEXT")
+    private String sectionsJsonEnc;
 
     // Phase 1 "capture facts" (docs/engineering/financial-document-intelligence-principles.md):
     // one DocumentContext's worth of recorded structural facts + deterministic layout ID +
@@ -125,6 +137,10 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     // none -- never guessed or backfilled.
     @Column(name = "layout_metadata_json", columnDefinition = "TEXT")
     private String layoutMetadataJson;
+
+    @com.finora.security.crypto.EncryptedCopyOf("layoutMetadataJson")
+    @Column(name = "layout_metadata_json_enc", columnDefinition = "TEXT")
+    private String layoutMetadataJsonEnc;
 
     @Column(name = "layout_fingerprint", length = 20)
     private String layoutFingerprint;
@@ -145,6 +161,10 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
     @Column(name = "credit_card_summary_json", columnDefinition = "TEXT")
     private String creditCardSummaryJson;
 
+    @com.finora.security.crypto.EncryptedCopyOf("creditCardSummaryJson")
+    @Column(name = "credit_card_summary_json_enc", columnDefinition = "TEXT")
+    private String creditCardSummaryJsonEnc;
+
     /** Jackson-serialized {@code ImportDto.VerificationReport} -- the balance-chain/summary-totals
      *  checks computed at staging time (PreviewGenerator/PdfPreviewGenerator, single-account only;
      *  a MULTI_ACCOUNT session's per-section reports already round-trip inside {@link
@@ -156,6 +176,10 @@ public class ImportSession implements com.finora.imports.storage.StoredStatement
      *  when the staging call that created this row had already computed one. */
     @Column(name = "verification_report_json", columnDefinition = "TEXT")
     private String verificationReportJson;
+
+    @com.finora.security.crypto.EncryptedCopyOf("verificationReportJson")
+    @Column(name = "verification_report_json_enc", columnDefinition = "TEXT")
+    private String verificationReportJsonEnc;
 
     @Column(name = "session_kind", nullable = false)
     private String sessionKind = KIND_SINGLE_ACCOUNT;
