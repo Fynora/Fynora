@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { LogoCredit } from './LogoCredit';
 import { useCanonical } from '../hooks/useCanonical';
 import { usePageDescription } from '../hooks/usePageDescription';
 import { useRobotsNoindex } from '../hooks/useRobotsNoindex';
@@ -156,6 +157,9 @@ export function PublicFooter() {
           <Link to="/banks" className="hover:text-ink">Bank statements</Link>
         </div>
       </div>
+      <p className="max-w-4xl mx-auto px-6 pb-8 -mt-4 text-center sm:text-left text-xs text-muted">
+        <LogoCredit className="hover:text-ink" />
+      </p>
     </footer>
   );
 }

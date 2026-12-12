@@ -7,8 +7,8 @@ through a provider chain, in this order:
 
 1. **Logo.dev** (https://logo.dev) -- a real, always-current official logo, fetched from their
    Logo API using the bank's official domain (`BankInfo.websiteUrl`, already in the registry).
-   Only active if you've set `VITE_LOGODEV_TOKEN` -- see `frontend/.env.example`, which also has
-   the free-tier attribution caveat. Skipped entirely if unset.
+   Only active if you've set `VITE_LOGODEV_TOKEN` -- see `frontend/.env.example`, which also
+   says where the credit the free plan requires is shown. Skipped entirely if unset.
 2. **A local SVG dropped in here**, named after the bank's slug -- the same filename as the last
    path segment of its `logoPath` in `backend/src/main/java/com/finora/util/BankRegistry.java`,
    e.g.:
