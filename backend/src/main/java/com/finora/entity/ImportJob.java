@@ -134,6 +134,10 @@ public class ImportJob implements com.finora.imports.storage.StoredStatement {
     @Column(name = "file_name", nullable = false)
     private String fileName;
 
+    @com.finora.security.crypto.EncryptedCopyOf("fileName")
+    @Column(name = "file_name_enc", columnDefinition = "TEXT")
+    private String fileNameEnc;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Status status = Status.QUEUED;
@@ -174,6 +178,10 @@ public class ImportJob implements com.finora.imports.storage.StoredStatement {
 
     @Column(name = "last_error")
     private String lastError;
+
+    @com.finora.security.crypto.EncryptedCopyOf("lastError")
+    @Column(name = "last_error_enc", columnDefinition = "TEXT")
+    private String lastErrorEnc;
 
     /**
      * The curated identifier behind {@link #lastError}, when there is one -- Premium Import

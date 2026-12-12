@@ -242,9 +242,9 @@ class AdminHeldStatementControllerIT extends AbstractIntegrationTest {
     void detailCarriesTheEventTimelineOldestFirst() throws Exception {
         HeldStatement held = seedHold("HLD-2026-100010");
         User admin = createUser("ADMIN");
-        eventRepository.save(new HeldStatementEvent(held.getId(), null, "HELD_CREATED",
+        eventRepository.save(new HeldStatementEvent(held, null, "HELD_CREATED",
                 null, "HELD", "counts disagree"));
-        eventRepository.save(new HeldStatementEvent(held.getId(), admin.getId(), "ASSIGNED",
+        eventRepository.save(new HeldStatementEvent(held, admin.getId(), "ASSIGNED",
                 "HELD", "ASSIGNED", null));
 
         ResponseEntity<String> response = get("/api/v1/admin/held-statements/HLD-2026-100010", admin);

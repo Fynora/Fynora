@@ -152,9 +152,9 @@ class HeldStatementRepositoryIT extends AbstractIntegrationTest {
         UUID actor = staff();
 
         eventRepository.save(new HeldStatementEvent(
-                held.getId(), null, "HELD_CREATED", null, "HELD", "counts disagree"));
+                held, null, "HELD_CREATED", null, "HELD", "counts disagree"));
         eventRepository.save(new HeldStatementEvent(
-                held.getId(), actor, "ASSIGNED", "HELD", "ASSIGNED", null));
+                held, actor, "ASSIGNED", "HELD", "ASSIGNED", null));
 
         List<HeldStatementEvent> events =
                 eventRepository.findByHeldStatementIdOrderByCreatedAtAsc(held.getId());

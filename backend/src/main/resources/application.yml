@@ -1272,8 +1272,9 @@ finora:
         wrapped-keys:
           v1: ${FINORA_ENCRYPTION_KEY_WRAPPED:}
     # FYN-05 phase 3a: tables that also write an encrypted copy of their statement text, under the
-    # customer's own key. Comma-separated: import_sessions, statement_imports, held_statements. Empty
-    # (the default) writes none. Nothing reads the copies yet, so adding or removing a table is safe.
+    # customer's own key. Comma-separated: import_sessions, statement_imports, held_statements,
+    # held_statement_events, import_jobs, statement_analysis_sessions. Empty (the
+    # default) writes none. Nothing reads the copies yet, so adding or removing a table is safe.
     row-encryption:
       dual-write-tables: ${FINORA_ROW_ENCRYPTION_TABLES:}
 
