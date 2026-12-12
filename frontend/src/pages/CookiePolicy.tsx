@@ -5,7 +5,7 @@ export default function CookiePolicy() {
   return (
     <PublicLayout
       title="Cookie Policy"
-      subtitle="Last updated: November 2026. What Fynora stores in your browser, and why — see also our Privacy Policy for how we handle your data more broadly."
+      subtitle="Last updated: December 2026. What Fynora stores in your browser, and why — see also our Privacy Policy for how we handle your data more broadly."
     >
       <PublicSection title="Overview">
         <p>
@@ -52,16 +52,15 @@ export default function CookiePolicy() {
         <p>
           Some of it identifies your account and is cleared when you sign out: your email address,
           display name, a couple of account-status flags (so the app doesn't flash a "loading" state
-          you've already resolved, or ask you to re-verify something you've already done), and a
-          one-time message explaining why you were signed out, shown once on your next visit and
+          you've already resolved, or ask you to re-verify something you've already done), which
+          notification messages you've marked as read (so they count as unread again the next time
+          you sign in), and a one-time message explaining why you were signed out, shown once on your next visit and
           then deleted.
         </p>
         <p>
           The rest is a device-level preference that deliberately survives sign-out, so it doesn't
           reset every time you sign back in: your light/dark theme; whether the sidebar is collapsed;
-          which notification messages you've marked as read (kept per account, so signing a
-          different person into the same browser doesn't inherit your read history); and, on the
-          pricing page, which billing cycle you were about to choose.
+          and, on the pricing page, which billing cycle you were about to choose.
         </p>
       </PublicSection>
 

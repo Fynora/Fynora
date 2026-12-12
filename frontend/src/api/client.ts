@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { forgetReadNotifications } from '../lib/readNotifications';
 import { safeStorage } from '../lib/safeStorage';
 import { AUTH_ACCOUNT_SUSPENDED } from './errorCodes';
 
@@ -256,6 +257,7 @@ export function clearSessionAndRedirect(reason?: string) {
   safeStorage.removeItem('finora_email');
   safeStorage.removeItem('finora_name');
   safeStorage.removeItem('finora_phone_verified');
+  forgetReadNotifications();
   // Written AFTER the clears above, or it would be wiped by them the moment a future key is added
   // to that list. Falls back to generic copy when the backend gave no reason (no refresh token was
   // ever stored, so nothing was asked of the server) -- "something ended your session" is still

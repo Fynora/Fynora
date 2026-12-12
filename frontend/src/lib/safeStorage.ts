@@ -32,4 +32,13 @@ export const safeStorage = {
       // no-op -- see module doc comment
     }
   },
+  /** Every stored key, as a copy, so a caller can remove some while going through them. */
+  keys(): string[] {
+    try {
+      return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+        .filter((key): key is string => key !== null);
+    } catch {
+      return [];
+    }
+  },
 };

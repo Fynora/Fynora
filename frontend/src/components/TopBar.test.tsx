@@ -214,3 +214,38 @@ describe('TopBar — phone menu button', () => {
     expect(screen.getByRole('button', { name: 'Add Transaction' })).toBeInTheDocument();
   });
 });
+
+describe('TopBar — notifications marked as read', () => {
+  const LOW = 'Your Test Bank balance is low';
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('finora_email', 'jane@example.com');
+    vi.mocked(dashboardApi.summary).mockReset().mockResolvedValue({ notifications: [LOW] } as any);
+  });
+
+  it('stay read when the page is loaded again', async () => {
+    const user = userEvent.setup();
+    const first = renderTopBar();
+    await user.click(await screen.findByTitle('Notifications'));
+    await user.click(await screen.findByRole('button', { name: 'Mark all as read' }));
+    expect(screen.queryByRole('button', { name: 'Mark all as read' })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderTopBar();
+    await user.click(await screen.findByTitle('Notifications'));
+
+    expect(await screen.findByText(LOW)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mark all as read' })).not.toBeInTheDocument();
+  });
+
+  it('do not count as read for someone else', async () => {
+    localStorage.setItem('finora_read_notifications_other@example.com', JSON.stringify([LOW]));
+    const user = userEvent.setup();
+
+    renderTopBar();
+    await user.click(await screen.findByTitle('Notifications'));
+
+    expect(await screen.findByRole('button', { name: 'Mark all as read' })).toBeInTheDocument();
+  });
+});

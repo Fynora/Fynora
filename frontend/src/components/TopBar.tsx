@@ -8,7 +8,7 @@ import {
 import { useTheme, type ThemeSetting } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { dashboardApi } from '../api/endpoints';
-import { safeStorage } from '../lib/safeStorage';
+import { loadReadNotifications, saveReadNotifications } from '../lib/readNotifications';
 import { AddTransactionModal } from './AddTransactionModal';
 import { FeedbackModal } from './FeedbackModal';
 import { FynWidget } from './FynWidget';
@@ -20,23 +20,7 @@ import { useDialogA11y } from '../design-system';
 // there's nothing to mark-as-read server-side. Tracking read state by the notification's exact
 // text, client-side, is the honest option here — it's also *correct* behavior, not a hack: if a
 // bill's due-date message changes ("in 3 days" -> "in 2 days"), that's genuinely new information
-// and should surface as unread again.
-//
-// Scoped per-account (by email) rather than one shared browser-wide key -- on a shared/family
-// computer, a global key would let User A's "already read" state silently mark User B's
-// brand-new notifications as read the moment they log in, purely because the two messages
-// happen to share identical generic text (e.g. "Your account balance is low").
-function readStorageKey(email: string | null): string {
-  return `finora_read_notifications_${email ?? 'anonymous'}`;
-}
-
-function loadReadSet(email: string | null): Set<string> {
-  try {
-    return new Set(JSON.parse(safeStorage.getItem(readStorageKey(email)) ?? '[]'));
-  } catch {
-    return new Set();
-  }
-}
+// and should surface as unread again. Where it is kept, and for how long: lib/readNotifications.ts.
 
 const THEME_OPTIONS: { value: ThemeSetting; label: string; icon: typeof Sun }[] = [
   { value: 'light', label: 'Light', icon: Sun },
@@ -56,7 +40,7 @@ export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
-  const [readIds, setReadIds] = useState<Set<string>>(() => loadReadSet(email));
+  const [readIds, setReadIds] = useState<Set<string>>(() => loadReadNotifications(email));
   const [searchValue, setSearchValue] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -64,7 +48,7 @@ export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
   // different user logs into the same browser) so stale read-state from a prior account never
   // bleeds into the newly signed-in one.
   useEffect(() => {
-    setReadIds(loadReadSet(email));
+    setReadIds(loadReadNotifications(email));
   }, [email]);
 
   // Same query key Dashboard.tsx uses for its own summary fetch — TanStack Query dedupes by
@@ -80,7 +64,7 @@ export function TopBar({ onOpenMenu }: { onOpenMenu?: () => void }) {
   function markAllRead() {
     const next = new Set(notifications);
     setReadIds(next);
-    safeStorage.setItem(readStorageKey(email), JSON.stringify([...next]));
+    saveReadNotifications(email, next);
   }
 
   function toggleMenu(menu: Exclude<OpenMenu, null>) {

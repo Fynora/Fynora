@@ -3,6 +3,7 @@ import { authApi, userApi, type SignUpConsent } from '../api/endpoints';
 import { AUTH_CHANGED_EVENT } from './ThemeContext';
 import { safeStorage } from '../lib/safeStorage';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
+import { forgetReadNotifications } from '../lib/readNotifications';
 import { readSignupAttribution } from '../lib/signupAttribution';
 import {
   getAccessToken, getSessionNumber, setAccessToken, refreshAccessToken, SESSION_ENDED_REASON_KEY, SUSPENDED_SIGN_OUT_MESSAGE,
@@ -130,6 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     safeStorage.setItem('finora_name', data.fullName);
     safeStorage.setItem('finora_phone_verified', String(data.phoneVerified));
     safeStorage.setItem('finora_onboarding_completed', String(data.onboardingCompleted));
+    // Anyone else's that outlived their session: a browser closed without signing out.
+    forgetReadNotifications(data.email);
     setToken(data.token);
     setEmail(data.email);
     setFullName(data.fullName);
@@ -258,6 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     safeStorage.removeItem(REFERRAL_PROMPT_KEY);
     setReferralPromptPending(false);
     forgetActivationAnswered();
+    forgetReadNotifications();
     setToken(null);
     setEmail(null);
     setFullName(null);
@@ -310,6 +314,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         safeStorage.setItem('finora_name', profile.fullName);
         safeStorage.setItem('finora_phone_verified', String(profile.phoneVerified));
         safeStorage.setItem('finora_onboarding_completed', String(profile.onboardingCompleted));
+        forgetReadNotifications(profile.email);
         window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
       } catch (err: any) {
         // No valid session to recover -- leave every field at its logged-out default.
@@ -321,6 +326,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (err?.response?.data?.errorCode === AUTH_ACCOUNT_SUSPENDED) {
           safeStorage.setItem(SESSION_ENDED_REASON_KEY, SUSPENDED_SIGN_OUT_MESSAGE);
         }
+        // Only the server saying so ends a session. Offline or a server fault leaves the cookie, and
+        // the next load may well restore it.
+        if (err?.response?.status === 401) forgetReadNotifications();
       } finally {
         if (!cancelled) setBootstrapping(false);
       }
