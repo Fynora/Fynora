@@ -6,6 +6,7 @@ import { averageSpend, shortMonth, trendCeiling } from '../../lib/reportSections
 import { spacing, typography, useTheme } from '../../theme';
 import { DashboardCard } from '../dashboard/DashboardCard';
 import { SectionHeading } from '../Card';
+import { trendLabel } from '../../lib/moneyFlow';
 
 const WIDTH = 320;
 const HEIGHT = 150;
@@ -30,8 +31,10 @@ export function TrendPanel({ points, selectedMonth }: { points: ReportTrendPoint
   const average = averageSpend(points);
   const group = (WIDTH - SIDE * 2) / points.length;
   const anyPartial = points.some((p) => !p.complete);
+  // Only these months say what they came to: their bars alone would read as settled.
+  const uncounted = points.filter((p) => (p.shown?.uncounted ?? 0) > 0);
   const summary = points
-    .map((p) => `${shortMonth(p.month)}${p.complete ? '' : ' (only part of the month is in)'}: income ${fmtCurrency(p.income)}, expenses ${fmtCurrency(p.expense)}`)
+    .map((p) => `${shortMonth(p.month)}${p.complete ? '' : ' (only part of the month is in)'}: income ${fmtCurrency(p.income)}, expenses ${fmtCurrency(p.expense)}${uncounted.includes(p) ? `, ${trendLabel(p)}` : ''}`)
     .join('. ');
   const y = (v: number) => BASELINE - (v / ceiling) * PLOT;
 
@@ -71,6 +74,11 @@ export function TrendPanel({ points, selectedMonth }: { points: ReportTrendPoint
         {average !== null ? (
           <Text testID="trend-average-note" style={[typography.caption, { color: c.mutedInk }]}>
             Dashed line: average spend, {fmtCurrency(average)}, over the months that are whole
+          </Text>
+        ) : null}
+        {uncounted.length > 0 ? (
+          <Text testID="trend-uncounted-note" style={[typography.caption, { color: c.mutedInk }]}>
+            Some money isn&apos;t counted yet: {uncounted.map((p) => `${shortMonth(p.month)} ${trendLabel(p)}`).join(', ')}
           </Text>
         ) : null}
         {anyPartial ? (

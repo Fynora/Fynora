@@ -2,6 +2,8 @@ import { File, Paths } from 'expo-file-system';
 import type { PeopleLine, ReportData } from '../api/endpoints';
 import { fmtCurrency, monthLabelLong } from './format';
 import { comparisonGateNote, comparisonMonthName, deltaPhrase, netChangePhrase } from './reportSections/comparison';
+import { headline } from './moneyFlow';
+import { withShownRupees } from './reportSections/categoryShare';
 import { methodBreakdown } from './reportSections/methodBreakdown';
 import { printToPdfFile } from './printPdf';
 import { peopleLineLabel } from './withPeople';
@@ -39,9 +41,13 @@ export function csvCell(value: string): string {
 /** One decimal, so 12.34 reads as 12.3 and a whole number stays whole. */
 const oneDecimal = (n: number) => String(Math.round(n * 10) / 10);
 
-/** Why the savings rate is not in the file, in the words the report itself uses. */
-function withheldRate(reason: string | null | undefined): string | null {
-  switch (reason) {
+/** Why the savings rate is not in the file, in the words the report itself uses. Null when it is. */
+function withheldRate(report: ReportData): string | null {
+  if (report.savingsRatePct != null) {
+    return (report.moneyFlow?.shown.uncounted ?? 0) > 0
+      ? 'Not shown: some of the money received is not counted as income yet' : null;
+  }
+  switch (report.savingsRateGateReason) {
     case 'NO_INCOME': return 'Not shown: no income was counted this month';
     case 'UNRESOLVED_EXCEEDS_INCOME': return 'Not shown: money received has not been sorted into income yet';
     default: return null;
@@ -66,11 +72,9 @@ function reportRows(report: ReportData): string[][] {
     ['Net', String(report.income - report.expense)],
   ];
 
-  if (report.savingsRatePct != null) rows.push(['Savings rate (%)', oneDecimal(report.savingsRatePct)]);
-  else {
-    const why = withheldRate(report.savingsRateGateReason);
-    if (why) rows.push(['Savings rate', why]);
-  }
+  const why = withheldRate(report);
+  if (why) rows.push(['Savings rate', why]);
+  else if (report.savingsRatePct != null) rows.push(['Savings rate (%)', oneDecimal(report.savingsRatePct)]);
 
   const cmp = report.comparison;
   if (cmp) {
@@ -150,7 +154,12 @@ function escapeHtml(value: string): string {
 function printableNotes(report: ReportData): string[] {
   const notes: string[] = [];
   const monthName = monthLabelLong(report.month).split(' ')[0];
-  if (report.savingsRatePct != null) {
+  const flow = report.moneyFlow;
+  if (flow) notes.push(headline(flow));
+  const why = withheldRate(report);
+  if (why) {
+    notes.push(`Savings rate. ${why}.`);
+  } else if (report.savingsRatePct != null && (!flow || flow.result === 'KEPT')) {
     // A negative rate reads as "Savings rate: -50% of income" if printed bare, which says less than
     // the screen does ("You spent 50% more than you earned").
     const size = oneDecimal(Math.abs(report.savingsRatePct));
@@ -159,9 +168,6 @@ function printableNotes(report: ReportData): string[] {
         : report.savingsRatePct > 0 ? `Savings rate: ${size}% of income.`
           : `Spending was ${size}% more than income.`,
     );
-  } else {
-    const why = withheldRate(report.savingsRateGateReason);
-    if (why) notes.push(`Savings rate. ${why}.`);
   }
   const cmp = report.comparison;
   if (cmp) {
@@ -187,8 +193,8 @@ function printableNotes(report: ReportData): string[] {
 }
 
 export function toPrintableHtml(report: ReportData): string {
-  const net = report.income - report.expense;
-  const categoryRows = report.categories
+  const net = report.moneyFlow?.shown.kept ?? report.income - report.expense;
+  const categoryRows = withShownRupees(report.categories, report.moneyFlow)
     .map(
       (c) =>
         `<tr><td>${escapeHtml(c.category)}</td><td class="num">${escapeHtml(fmtCurrency(c.amount))}</td></tr>`

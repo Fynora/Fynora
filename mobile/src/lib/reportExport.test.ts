@@ -106,6 +106,13 @@ describe('toCsv — what qualifies the figures', () => {
     expect(toCsv({ ...plain, savingsRatePct: null, savingsRateGateReason: 'SOMETHING_NEW' })).not.toContain('Savings rate');
   });
 
+  it('leaves the rate out while money is not counted yet, as the report does', () => {
+    const csv = rows({ ...plain, savingsRatePct: 10, moneyFlow: { shown: { income: 100000, expense: 90000, uncounted: 80000, invested: 0, kept: 10000, leftOver: 10000 }, result: 'KEPT_AT_LEAST', month: '2026-08',
+      reach: { code: 'REACHES_END' }, categories: [] } as never });
+    expect(csv).toContain('Savings rate|Not shown: some of the money received is not counted as income yet');
+    expect(csv.some((l) => l.startsWith('Savings rate (%)'))).toBe(false);
+  });
+
   it('writes the comparison only when the server trusted it, and the reason when it did not', () => {
     const reliable = {
       previousMonth: '2026-08', reliable: true, gateReason: null, previousIncome: 90000, previousExpense: 50000,
@@ -208,6 +215,18 @@ describe('toPrintableHtml — what qualifies the figures', () => {
     expect(toPrintableHtml({ ...plain, savingsRatePct: 0.03 })).toContain('Spending matched income.');
     expect(toPrintableHtml({ ...plain, savingsRatePct: -0.03 })).toContain('Spending matched income.');
     expect(toPrintableHtml({ ...plain, savingsRatePct: -50 })).not.toContain('Savings rate: -');
+  });
+
+  it('prints the sentence the report shows, and the rate only once it is settled', () => {
+    const waiting = toPrintableHtml({ ...plain, savingsRatePct: 10, moneyFlow: { shown: { income: 100000, expense: 90000, uncounted: 80000, invested: 0, kept: 10000, leftOver: 10000 }, result: 'KEPT_AT_LEAST', month: '2026-08',
+      reach: { code: 'REACHES_END' }, categories: [] } as never });
+    expect(waiting).toContain('You kept at least ₹10,000 of the ₹1,00,000 counted as income.');
+    expect(waiting).not.toContain('10%');
+
+    const settled = toPrintableHtml({ ...plain, savingsRatePct: 10, moneyFlow: { shown: { income: 100000, expense: 90000, uncounted: 0, invested: 0, kept: 10000, leftOver: 10000 }, result: 'KEPT', month: '2026-08',
+      reach: { code: 'REACHES_END' }, categories: [] } as never });
+    expect(settled).toContain('You kept ₹10,000 of the ₹1,00,000 that came in.');
+    expect(settled).toContain('Savings rate: 10% of income.');
   });
 
   it('prints the reason when the savings rate or the comparison is not shown', () => {
