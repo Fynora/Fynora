@@ -50,7 +50,8 @@ export function useMoneyMonth(start?: string | null): MoneyMonth {
   const reportingMonth = summary.data?.reportingMonth ?? null;
   const known = [...(available.data ?? []), ...(reportingMonth ? [reportingMonth] : [])].sort();
   // Between the ends, not on the list: a quiet month between two others has no payments and still has an answer.
-  const month = chosen && known.length > 0 && chosen >= known[0] && chosen <= known[known.length - 1] ? chosen : reportingMonth;
+  // Without the list, only the newest month is known, and an earlier one picked in the chart is taken as it is.
+  const month = chosen && known.length > 0 && (!available.data || chosen >= known[0]) && chosen <= known[known.length - 1] ? chosen : reportingMonth;
   const isReporting = month === reportingMonth;
 
   const report = useQuery({

@@ -219,6 +219,18 @@ describe('useMoneyMonth', () => {
     expect(status()).toBe('ready');
   });
 
+  it("opens a month picked in the chart even when the list of months failed or hasn't come", async () => {
+    const months = held<string[]>();
+    vi.mocked(reportsApi.availableMonths).mockReturnValue(months.promise);
+    open();
+    await screen.findByRole('heading', { name: 'November 2026' });
+    await userEvent.click(screen.getByRole('button', { name: '2026-10' }));
+    expect(screen.getByRole('heading', { name: 'October 2026' })).toBeInTheDocument();
+    await act(async () => { months.fail(new Error('down')); await Promise.resolve(); });
+    await waitFor(() => expect(hero()).toBe(headline(october)));
+    expect(screen.getByTestId('months')).toHaveTextContent('2026-10,2026-11');
+  });
+
   it('gives plain figures when the server sends no money flow', async () => {
     vi.mocked(dashboardApi.summary).mockResolvedValue({ ...summary, moneyFlow: undefined } as never);
     vi.mocked(reportsApi.forMonth).mockResolvedValue({ month: '2026-10', income: 100000, expense: 90000, categories: [] } as never);
