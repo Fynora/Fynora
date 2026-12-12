@@ -3,6 +3,7 @@ package com.finora.service;
 import com.finora.dto.DashboardSummaryDto;
 import com.finora.dto.MoneyFlowDto;
 import com.finora.dto.MonthReachDto;
+import com.finora.dto.NeedsYouActionDto;
 import com.finora.dto.ReportDto;
 import com.finora.entity.Account;
 import com.finora.entity.Category;
@@ -170,6 +171,25 @@ class MoneyFlowAnswersTest {
         // The category list still has it: a SIP is a category people budget for.
         assertThat(summary.spendByCategory()).containsKeys("Groceries", "Investments");
         assertThat(summary.moneyFlow().invested()).isEqualByComparingTo("25000");
+    }
+
+    @Test
+    void whatNeedsYouIsAddedBesideTheOldNotifications_whichStayAsTheyWere() {
+        threeMonths();
+        bank.setBalance(new BigDecimal("150.00"));
+        ledger.get(1).setNeedsCategoryReview(true);
+        ledger.get(3).setNeedsCategoryReview(true);
+        ledger.get(3).setReconciliationStatus(ReconciliationStatus.DUPLICATE);
+
+        DashboardSummaryDto summary = dashboard.summarize(userId);
+
+        assertThat(summary.notifications()).containsExactly(
+                "ICICI Bank balance of 150.00 is below your low-balance threshold of 2000.");
+        assertThat(summary.actions()).containsExactly(
+                new NeedsYouActionDto(NeedsYouActionDto.Kind.LOW_BALANCE, 1, "ICICI Bank", null, new BigDecimal("150.00"), bank.getId()),
+                // The duplicate also waits for a category, and the review screen leaves it out.
+                new NeedsYouActionDto(NeedsYouActionDto.Kind.PAYMENTS_TO_SORT, 1, null, null, null, null),
+                new NeedsYouActionDto(NeedsYouActionDto.Kind.DUPLICATES, 1, null, null, null, null));
     }
 
     @Test

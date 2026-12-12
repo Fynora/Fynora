@@ -372,6 +372,11 @@ public class DashboardService {
         }
 
         StatementReachService.CoveredDays covered = coveredDays(userId, currentMonth, active, zone);
+        com.finora.dto.MoneyFlowDto monthFlow = moneyFlowFor(userId, currentMonth, active, refunds, flow, categoriesById);
+        // The rows the review screen starts from (TransactionService.needsReview): a duplicate is decided there
+        // as a duplicate, not by giving it a category.
+        int paymentsToSort = (int) all.stream().filter(t -> t.isNeedsCategoryReview()
+                && t.getReconciliationStatus() != Transaction.ReconciliationStatus.DUPLICATE).count();
 
         return new DashboardSummaryDto(
                 liquid, totalAssets, liabilities, netWorth,
@@ -405,7 +410,10 @@ public class DashboardService {
                 unknownAmountOwed.size(),
                 covered == null ? null : covered.through(),
                 covered == null ? null : covered.from(),
-                moneyFlowFor(userId, currentMonth, active, refunds, flow, categoriesById)
+                monthFlow,
+                NeedsYou.list(LocalDate.now(zone), accounts, unknownAmountOwed, lowBalanceThreshold, budgets,
+                        spendByCategoryId, categoriesById, paymentsToSort, duplicates.size(),
+                        monthFlow == null ? null : monthFlow.reach())
         );
     }
 

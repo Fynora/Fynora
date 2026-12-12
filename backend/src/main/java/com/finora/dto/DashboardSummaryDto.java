@@ -273,7 +273,13 @@ public record DashboardSummaryDto(
          * money invested, and how far the statements reach. The same answer as ReportDto.moneyFlow for the
          * same month. Null exactly when reportingMonth is.
          */
-        MoneyFlowDto moneyFlow
+        MoneyFlowDto moneyFlow,
+
+        /*
+         * What is waiting on the customer, one row per kind in a fixed order, at most six. Empty when
+         * nothing is. Beside `notifications`, whose sentences the web bell and installed phone apps read.
+         */
+        List<NeedsYouActionDto> actions
 ) {
     @Schema(name = "DashboardSummaryCategoryMover")
     public record CategoryMover(String category, BigDecimal currentAmount, BigDecimal priorAmount, Double pctChange) {}
