@@ -326,7 +326,7 @@ public final class PeopleDtos {
                                BigDecimal youOwe, BigDecimal net, EventOffice office) {}
 
     public record EventPersonDto(String personKey, String name, BigDecimal theirPart, BigDecimal paid, BigDecimal letGo,
-                                 BigDecimal owedToYou, BigDecimal youOwe) {}
+                                 BigDecimal owedToYou, BigDecimal youOwe, boolean family) {}
 
     /** {@code counted} false: deleted, or no longer a plain payment (a transfer, say); it adds nothing. */
     public record EventBillDto(UUID txnId, LocalDate date, String title, BigDecimal amount, BigDecimal yourShare,

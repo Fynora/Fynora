@@ -69,7 +69,11 @@ public class EventSummary {
             if (!billIds.isEmpty()) {
                 transactions.findByUserIdAndIdInIncludingDeleted(userId, billIds).forEach(t -> found.put(t.getId(), t));
             }
-            for (UUID id : billIds) if (found.containsKey(id)) rows.put(id, found.get(id));
+            // A deleted payment has left the event (spec §8); its tag stays, so undoing the delete brings it back.
+            for (UUID id : billIds) {
+                Transaction t = found.get(id);
+                if (t != null && t.getDeletedAt() == null) rows.put(id, t);
+            }
             Set<UUID> live = people.liveAccounts(userId);
             LocalDate latest = reportRows.latestDate(userId);
             List<Transaction> refunds = live.isEmpty() || rows.isEmpty() ? List.of()
@@ -99,14 +103,18 @@ public class EventSummary {
         }
     }
 
-    /** Each event's trip total. */
-    Map<UUID, BigDecimal> totals(UUID userId, Map<UUID, List<UUID>> billsByEvent) {
+    /** An event on the list: its payments still there, and its trip total. */
+    record ListFigures(int billCount, BigDecimal total) {}
+
+    /** Each event's list figures; an event with no payment left has none here. */
+    Map<UUID, ListFigures> totals(UUID userId, Map<UUID, List<UUID>> billsByEvent) {
         if (billsByEvent.isEmpty()) return Map.of();
         List<UUID> all = billsByEvent.values().stream().flatMap(List::stream).toList();
         Reading r = new Reading(userId, all);
-        Map<UUID, BigDecimal> out = new HashMap<>();
-        billsByEvent.forEach((eventId, ids) -> out.put(eventId,
-                ids.stream().map(r::amount).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        Map<UUID, ListFigures> out = new HashMap<>();
+        billsByEvent.forEach((eventId, ids) -> out.put(eventId, new ListFigures(
+                (int) ids.stream().filter(r.rows::containsKey).count(),
+                ids.stream().map(r::amount).reduce(BigDecimal.ZERO, BigDecimal::add))));
         return out;
     }
 
@@ -147,14 +155,11 @@ public class EventSummary {
         // Money lent on these payments: what is still open of each is its open item on the person's side.
         Map<UUID, BigDecimal> lent = new HashMap<>();
         Map<UUID, String> lentTo = new HashMap<>();
-        Map<UUID, BigDecimal> gone = new HashMap<>();
         if (!r.counted.isEmpty()) {
             for (LoanEntry le : loanEntries.findByUserIdAndTxnIdIn(userId, r.counted)) {
                 if (le.getDirection() == LoanEntry.Direction.LENT) {
                     lent.put(le.getTxnId(), PeopleLedger.entryAmount(le, r.rows.get(le.getTxnId()), BigDecimal.ZERO));
                     lentTo.put(le.getTxnId(), ledger.personOf(le.getPersonKey()));
-                } else if (le.getDirection() == LoanEntry.Direction.LET_GO) {
-                    gone.merge(le.getTxnId(), le.getAmount(), BigDecimal::add);
                 }
             }
         }
@@ -162,15 +167,17 @@ public class EventSummary {
             String key = lentTo.get(txnId);
             BigDecimal left = ledger.openItems(key).stream().filter(i -> txnId.equals(i.txnId()) && "LENT".equals(i.kind()))
                     .map(PeopleLedger.OpenItem::left).reduce(zero, BigDecimal::add);
-            BigDecimal letGo = gone.getOrDefault(txnId, zero).min(amount);
+            // What the ledger counts as let go: less any money that came back after it was let go.
+            BigDecimal letGo = ledger.letGoSpent().getOrDefault(txnId, zero).min(amount);
             BigDecimal paid = amount.subtract(letGo).subtract(left).max(zero);
             add(byPerson, key, amount, paid, letGo, left);
         });
 
         Map<String, String> labels = byPerson.isEmpty() ? Map.of() : people.labels(userId, byPerson.keySet());
+        Set<String> family = byPerson.isEmpty() ? Set.of() : people.familyKeys(userId);
         List<PeopleDtos.EventPersonDto> persons = new ArrayList<>();
         byPerson.forEach((key, v) -> persons.add(new PeopleDtos.EventPersonDto(key, labels.getOrDefault(key, "Unknown"),
-                v[0], v[1], v[2], v[3], zero)));
+                v[0], v[1], v[2], v[3], zero, family.contains(key))));
         persons.sort(Comparator.comparing(PeopleDtos.EventPersonDto::owedToYou).reversed()
                 .thenComparing(PeopleDtos.EventPersonDto::name));
 

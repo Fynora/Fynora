@@ -236,8 +236,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
         PeopleDtos.EventDto e = summary();
         assertThat(e.figures().total()).isEqualByComparingTo("700");
         assertThat(e.figures().yourShare()).isEqualByComparingTo("700");
-        assertThat(e.bills()).hasSize(3);
-        assertThat(billOf(deleted.getId()).counted()).isFalse();
+        assertThat(e.bills()).hasSize(2);
         assertThat(billOf(moved.getId()).counted()).isFalse();
         assertThat(billOf(moved.getId()).yourShare()).isEqualByComparingTo("0");
         assertThat(events.list(userId).get(0).total()).isEqualByComparingTo("700");
@@ -290,6 +289,103 @@ class EventSummaryIT extends AbstractIntegrationTest {
 
         assertThat(summary().figures().yourShare()).isEqualByComparingTo("2200");
         assertThat(summary().figures().yourShare()).isEqualByComparingTo(reportsSpend().subtract(new BigDecimal("30")));
+    }
+
+    /** Spec §8: a deleted bill leaves the event -- not listed, not counted, not in the bill count. */
+    @Test
+    void deletedBillLeavesTheEvent() {
+        Transaction kept = shopBill(700, 3);
+        Transaction deleted = shopBill(900, 3);
+        tag(kept.getId(), deleted.getId());
+        deleted.setDeletedAt(Instant.now());
+        transactionRepository.save(deleted);
+
+        assertThat(summary().bills()).extracting(PeopleDtos.EventBillDto::txnId).containsExactly(kept.getId());
+        assertThat(events.list(userId).get(0).billCount()).isEqualTo(1);
+    }
+
+    /** Lent, let go, then some came back after all: the trip shows what the person page shows. */
+    @Test
+    void lentLetGoThenPaidBack() {
+        Transaction toRahul = txn(Transaction.Type.EXPENSE, 500, RAHUL, CounterpartyType.PERSON, 4);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(toRahul.getId(), LoanEntry.Direction.LENT, null, null, null));
+        people.settle(userId, new PeopleDtos.SettleRequest(RAHUL, PeopleDtos.SettleHow.LET_GO));
+        Transaction back = txn(Transaction.Type.INCOME, 200, RAHUL, CounterpartyType.PERSON, 6);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(back.getId(), LoanEntry.Direction.PAID_BACK, null, null, null));
+        tag(toRahul.getId());
+
+        assertThat(person(RAHUL)).satisfies(p -> {
+            assertThat(p.theirPart()).isEqualByComparingTo("500");
+            assertThat(p.letGo()).isEqualByComparingTo("300");
+            assertThat(p.paid()).isEqualByComparingTo("200");
+            assertThat(p.owedToYou()).isEqualByComparingTo("0");
+        });
+        assertThat(summary().figures().yourShare()).isEqualByComparingTo(reportsSpend().subtract(new BigDecimal("30")));
+    }
+
+    /** Money lent under a UPI id later joined to the person: one person on the trip. */
+    @Test
+    void lentToAJoinedIdAppearsOnce() {
+        Transaction hotel = shopBill(3000, 3);
+        splitEqually(hotel, RAHUL);
+        Transaction toOther = txn(Transaction.Type.EXPENSE, 500, RAHUL_OTHER, CounterpartyType.PERSON, 4);
+        people.addEntry(userId, new PeopleDtos.EntryRequest(toOther.getId(), LoanEntry.Direction.LENT, null, null, null));
+        jdbc.update("INSERT INTO payee_joins (user_id, payee_key, main_key) VALUES (?, ?, ?)", userId, RAHUL_OTHER, RAHUL);
+        tag(hotel.getId(), toOther.getId());
+
+        assertThat(summary().people()).singleElement().satisfies(p -> {
+            assertThat(p.personKey()).isEqualTo(RAHUL);
+            assertThat(p.theirPart()).isEqualByComparingTo("2000");
+            assertThat(p.owedToYou()).isEqualByComparingTo("2000");
+        });
+    }
+
+    /** A refund after a friend paid their part: they paid more than their part now is, so the user owes
+     *  them the difference (the overpay flip). It is never "owed to you" below zero. */
+    @Test
+    void refundAfterAFriendPaidShowsWhatYouOwe() {
+        Transaction hotel = shopBill(3000, 3);
+        PeopleDtos.SplitDto s = splitEqually(hotel, RAHUL);
+        Transaction fromRahul = txn(Transaction.Type.INCOME, 1500, RAHUL, CounterpartyType.PERSON, 5);
+        splits.pay(userId, partOf(s, RAHUL), new PeopleDtos.PartPaymentRequest(fromRahul.getId(), null));
+        Transaction refund = txn(Transaction.Type.INCOME, 2000, "vpa:beach.shack", CounterpartyType.BUSINESS, 6);
+        refund.setReconciliationStatus(Transaction.ReconciliationStatus.REFUND);
+        refund.setRefundOfTransactionId(hotel.getId());
+        transactionRepository.save(refund);
+        tag(hotel.getId());
+
+        BigDecimal balance = people.people(userId).stream().filter(p -> p.personKey().equals(RAHUL)).findFirst()
+                .map(PeopleDtos.PersonDto::owedToUser).orElse(BigDecimal.ZERO);
+        PeopleDtos.EventPersonDto p = person(RAHUL);
+        assertThat(p.owedToYou()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
+        assertThat(p.youOwe()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
+        // The trip agrees with the person's balance: what they owe less what the user owes them.
+        assertThat(p.owedToYou().subtract(p.youOwe())).isEqualByComparingTo(balance);
+        assertThat(summary().figures().net()).isEqualByComparingTo(balance);
+        assertThat(summary().figures().yourShare()).isEqualByComparingTo(reportsSpend().subtract(new BigDecimal("30")));
+    }
+
+    @Test
+    void officeBillYourShareMatchesReports() {
+        Transaction taxi = shopBill(2400, 4);
+        splits.save(userId, taxi.getId(), new PeopleDtos.SplitRequest(BillSplit.Mode.PARTS, 0,
+                List.of(new PeopleDtos.PartRequest(null, OFFICE, null, null, 1)), null, true));
+        Transaction dinner = shopBill(800, 4);
+        tag(taxi.getId(), dinner.getId());
+
+        assertThat(summary().figures().yourShare()).isEqualByComparingTo(reportsSpend().subtract(new BigDecimal("30")));
+    }
+
+    /** Family rules apply as everywhere: the trip says who is family, as the People list does. */
+    @Test
+    void familyIsMarked() {
+        Transaction hotel = shopBill(3000, 3);
+        splitEqually(hotel, RAHUL, PRIYA);
+        jdbc.update("INSERT INTO person_settings (user_id, person_key, family) VALUES (?, ?, true)", userId, PRIYA);
+        tag(hotel.getId());
+
+        assertThat(person(PRIYA).family()).isTrue();
+        assertThat(person(RAHUL).family()).isFalse();
     }
 
     @Test

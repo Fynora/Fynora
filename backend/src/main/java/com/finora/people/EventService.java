@@ -51,10 +51,13 @@ public class EventService {
         List<Event> all = new ArrayList<>(events.findByUserIdOrderByCreatedAtDesc(userId));
         all.sort(Comparator.comparing((Event e) -> e.getStatus() == Event.Status.ARCHIVED));
         Map<UUID, List<UUID>> billsByEvent = billsByEvent(userId);
-        Map<UUID, BigDecimal> totals = summaries.totals(userId, billsByEvent);
-        return all.stream().map(e -> new PeopleDtos.EventListItemDto(e.getId(), e.getName(), e.getStartDate(), e.getEndDate(),
-                e.getStatus(), billsByEvent.getOrDefault(e.getId(), List.of()).size(),
-                totals.getOrDefault(e.getId(), BigDecimal.ZERO))).toList();
+        Map<UUID, EventSummary.ListFigures> figures = summaries.totals(userId, billsByEvent);
+        EventSummary.ListFigures none = new EventSummary.ListFigures(0, BigDecimal.ZERO);
+        return all.stream().map(e -> {
+            EventSummary.ListFigures f = figures.getOrDefault(e.getId(), none);
+            return new PeopleDtos.EventListItemDto(e.getId(), e.getName(), e.getStartDate(), e.getEndDate(),
+                    e.getStatus(), f.billCount(), f.total());
+        }).toList();
     }
 
     @Transactional(readOnly = true)

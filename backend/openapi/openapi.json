@@ -19063,6 +19063,9 @@
                     },
                     "youOwe": {
                         "type": "number"
+                    },
+                    "family": {
+                        "type": "boolean"
                     }
                 }
             },

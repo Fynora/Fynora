@@ -8119,6 +8119,7 @@ export interface components {
             letGo?: number;
             owedToYou?: number;
             youOwe?: number;
+            family?: boolean;
         };
         EventBillsRequest: {
             billIds: string[];
