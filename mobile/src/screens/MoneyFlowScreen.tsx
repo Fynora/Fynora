@@ -3,8 +3,9 @@ import {
   AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type TextInstance,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { StatusBar } from 'expo-status-bar';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { useNavigation, useRoute, useScrollToTop, type RouteProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, useRoute, useScrollToTop, type RouteProp } from '@react-navigation/native';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountsApi, dashboardApi, entitlementsApi } from '../api/endpoints';
@@ -106,6 +107,16 @@ export function MoneyFlowScreen() {
     if (title) AccessibilityInfo.sendAccessibilityEvent(title, 'focus');
   }
 
+  // The panel is dark in both themes, so the phone's clock turns light while the panel is behind it.
+  const focused = useIsFocused();
+  const scrolled = useRef(0);
+  const panel = useRef({ y: 0, height: 0 });
+  const [clockOnPanel, setClockOnPanel] = useState(false);
+  function placeClock() {
+    const middle = scrolled.current + insets.top / 2;
+    setClockOnPanel(middle >= panel.current.y && middle <= panel.current.y + panel.current.height);
+  }
+
   const refreshing = useIsFetching({
     predicate: ({ queryKey }) => ON_THE_PAGE.some((key) => key.every((part, i) => part === queryKey[i])),
   }) > 0;
@@ -142,12 +153,15 @@ export function MoneyFlowScreen() {
 
   return (
     <>
+      {/* Offline, the banner is under the clock instead, and leaves no room at the top here. */}
+      {focused && clockOnPanel && insets.top > 0 ? <StatusBar style="light" animated /> : null}
       {/* The backdrop stays put while the page scrolls over it. */}
       <GlassScreen style={styles.screen}>
         {/* The keyboard is for the exit question's comment, the one field on this page: leave room to scroll it clear (iOS), and let "Send feedback" take the first tap. */}
         <ScrollView ref={scroll} testID="dashboard-scroll" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
           contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.sm }], tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
+          onScroll={(e) => { scrolled.current = e.nativeEvent.contentOffset.y; placeClock(); }} scrollEventThrottle={16}
           refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}>
           <View style={styles.brand}>
             <BrandMark size={22} />
@@ -194,17 +208,19 @@ export function MoneyFlowScreen() {
             </View>
           ) : null}
 
-          {isNew ? (
-            <HeroPanel>
-              <HeroText type="numberL" tone="text">Import a statement to see where your money goes.</HeroText>
-              <View style={styles.outline} />
-              <HeroButton label="Import statement" onPress={go.importStatement} />
-              <HeroText type="bodyS" tone="soft" style={styles.enough}>A PDF or CSV from your bank. One month is enough to start.</HeroText>
-            </HeroPanel>
-          ) : (
-            <MoneyFlowHero month={month} flow={flow} plain={money.plain} status={status} offline={money.offline} firstLoad={money.firstLoad}
-              selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0} />
-          )}
+          <View testID="dashboard-hero-place" onLayout={(e) => { panel.current = e.nativeEvent.layout; placeClock(); }}>
+            {isNew ? (
+              <HeroPanel>
+                <HeroText type="numberL" tone="text">Import a statement to see where your money goes.</HeroText>
+                <View style={styles.outline} />
+                <HeroButton label="Import statement" onPress={go.importStatement} />
+                <HeroText type="bodyS" tone="soft" style={styles.enough}>A PDF or CSV from your bank. One month is enough to start.</HeroText>
+              </HeroPanel>
+            ) : (
+              <MoneyFlowHero month={month} flow={flow} plain={money.plain} status={status} offline={money.offline} firstLoad={money.firstLoad}
+                selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0} />
+            )}
+          </View>
 
           <View testID="dashboard-notice-place" onLayout={(e) => setNoticeAt(e.nativeEvent.layout.y)}>
             <NoticeSlot accountEmail={email ?? null} limitedHistory={summary?.limitedHistory && !isNew ? summary : null}
