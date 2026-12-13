@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { eventsApi, transactionsApi, type TripEvent } from '../../api/endpoints';
+import type { Transaction } from '../../types';
 import { Button, useDialogA11y } from '../../design-system';
-import { isTaken } from '../../lib/events';
+import { MAX_BILLS_AT_ONCE, isTaken, toggleChosen } from '../../lib/events';
 import { dayMonth, rupees, serverMessage } from '../../lib/people';
 
-/** The server takes at most this many payments in one request (EventService.MAX_BILLS_AT_ONCE). */
-const MAX_AT_ONCE = 200;
 const PAGE_SIZE = 50;
 
 /**
@@ -48,10 +47,11 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
     getNextPageParam: (last) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
   });
   const payments = paymentsQ.data?.pages.flatMap((p) => p.content) ?? [];
-  const full = chosen.length >= MAX_AT_ONCE;
+  const full = chosen.length >= MAX_BILLS_AT_ONCE;
 
-  const toggle = (id: string) =>
-    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < MAX_AT_ONCE ? [...c, id] : c));
+  // Stable, so a tick re-renders only its own row (PickRow is memoised); with several pages loaded,
+  // re-rendering every row on each tick was the slow part.
+  const toggle = useCallback((id: string) => setChosen((c) => toggleChosen(c, id)), []);
 
   async function add(move: boolean) {
     setBusy(true);
@@ -105,21 +105,10 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
               <ul>
                 {payments.map((t) => {
                   const already = inEvent.has(t.id);
-                  const off = already || busy || (full && !chosen.includes(t.id));
-                  const title = t.merchant || t.description;
+                  const ticked = chosen.includes(t.id);
                   return (
-                    <li key={t.id} className="border-b border-dashed last:border-b-0">
-                      <label className="flex items-center gap-3 py-2 text-sm">
-                        <input type="checkbox" checked={already || chosen.includes(t.id)} disabled={off}
-                          aria-label={`${title}, ${dayMonth(t.date)}, ${rupees(Math.abs(t.amount))}`}
-                          onChange={() => toggle(t.id)} />
-                        <span className="flex-1 min-w-0">
-                          <span className="block truncate text-ink">{title}</span>
-                          <span className="block text-xs text-muted">{already ? `${dayMonth(t.date)} · in this event` : dayMonth(t.date)}</span>
-                        </span>
-                        <span className="text-ink">{rupees(Math.abs(t.amount))}</span>
-                      </label>
-                    </li>
+                    <PickRow key={t.id} t={t} already={already} checked={already || ticked}
+                      disabled={already || busy || (full && !ticked)} onToggle={toggle} />
                   );
                 })}
               </ul>
@@ -152,3 +141,23 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
     </>
   );
 }
+
+const PickRow = memo(function PickRow({ t, already, checked, disabled, onToggle }: {
+  t: Transaction; already: boolean; checked: boolean; disabled: boolean; onToggle: (id: string) => void;
+}) {
+  const title = t.merchant || t.description;
+  return (
+    <li className="border-b border-dashed last:border-b-0">
+      <label className="flex items-center gap-3 py-2 text-sm">
+        <input type="checkbox" checked={checked} disabled={disabled}
+          aria-label={`${title}, ${dayMonth(t.date)}, ${rupees(Math.abs(t.amount))}`}
+          onChange={() => onToggle(t.id)} />
+        <span className="flex-1 min-w-0">
+          <span className="block truncate text-ink">{title}</span>
+          <span className="block text-xs text-muted">{already ? `${dayMonth(t.date)} · in this event` : dayMonth(t.date)}</span>
+        </span>
+        <span className="text-ink">{rupees(Math.abs(t.amount))}</span>
+      </label>
+    </li>
+  );
+});

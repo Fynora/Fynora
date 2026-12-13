@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eventsApi, transactionsApi, type TripEvent } from '../../api/endpoints';
@@ -123,9 +123,14 @@ describe('EventBillPicker', () => {
     search.mockResolvedValue({ ...PAGE, content: many, totalElements: 201 });
     show({ ...GOA, bills: [] });
     await screen.findByRole('checkbox', { name: /Sample Shop 0,/ });
-    for (let i = 0; i < 200; i++) fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(`Sample Shop ${i},`) }));
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes).toHaveLength(201);
+    // Each tick renders on its own, so the 201st box is already disabled when clicked; the cap inside
+    // the tick itself is pinned by toggleChosen's unit test.
+    act(() => { for (const box of boxes) box.click(); });
+    expect(screen.getByRole('button', { name: 'Add 200' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: /Sample Shop 200,/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Sample Shop 200,/ })).toBeDisabled();
     expect(screen.getByText('Up to 200 at a time.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add 200' })).toBeEnabled();
   });
 });

@@ -50,3 +50,13 @@ export function isTaken(err: unknown): boolean {
 export function eventPath(id: string): string {
   return `/app/events/${encodeURIComponent(id)}`;
 }
+
+/** The server takes at most this many payments in one request (EventService.MAX_BILLS_AT_ONCE). */
+export const MAX_BILLS_AT_ONCE = 200;
+
+/** Tick or untick a payment in the picker. At the server's limit a new tick is refused (the same list
+ *  back); unticking always works. */
+export function toggleChosen(chosen: string[], id: string): string[] {
+  if (chosen.includes(id)) return chosen.filter((x) => x !== id);
+  return chosen.length < MAX_BILLS_AT_ONCE ? [...chosen, id] : chosen;
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { EventFigures, EventListItem } from '../api/endpoints';
-import { dateRange, eventPath, figureRows, isTaken, orderEvents } from './events';
+import { MAX_BILLS_AT_ONCE, dateRange, eventPath, figureRows, isTaken, orderEvents, toggleChosen } from './events';
 
 const figures = (over: Partial<EventFigures> = {}): EventFigures => ({
   total: 4200, youPaid: 4200, yourShare: 2600, owedToYou: 1600, youOwe: 0, net: 1600, office: null, ...over,
@@ -48,5 +48,15 @@ describe('isTaken', () => {
 describe('eventPath', () => {
   it('eventPathIsUnderEvents', () => {
     expect(eventPath('e-1')).toBe('/app/events/e-1');
+  });
+});
+
+describe('toggleChosen', () => {
+  it('stopsAt200: the server takes 200 at once; untick always works', () => {
+    const full = Array.from({ length: MAX_BILLS_AT_ONCE }, (_, i) => `t-${i}`);
+    expect(MAX_BILLS_AT_ONCE).toBe(200);
+    expect(toggleChosen(full, 't-200')).toBe(full);
+    expect(toggleChosen(full, 't-0')).toHaveLength(199);
+    expect(toggleChosen(['a'], 'b')).toEqual(['a', 'b']);
   });
 });
