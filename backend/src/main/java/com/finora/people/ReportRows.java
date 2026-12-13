@@ -142,6 +142,9 @@ public class ReportRows {
 
         public List<Transaction> reportable(Collection<Transaction> rows) { return ReportRows.this.reportable(userId, ledger, rows); }
 
+        /** The ledger these rows and this netting read (events, people spec Part 16). */
+        public PeopleLedger ledger() { return ledger; }
+
         public RefundNetting netting(Collection<Transaction> refundSource) { return ReportRows.this.netting(userId, ledger, refundSource); }
 
         public com.finora.dto.ReportDto.WithPeople withPeople(Collection<Transaction> monthRows, java.time.YearMonth month,
