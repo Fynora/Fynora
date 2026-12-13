@@ -1642,6 +1642,110 @@ const _peopleShapesMatchTheServer: [
   true, true, true, true, true, true];
 void _peopleShapesMatchTheServer;
 
+// ---- Events: trips and other occasions (people spec Part 16) ----
+// Every figure is the server's (EventSummary); the app never adds or nets money itself.
+
+export type EventStatus = 'ACTIVE' | 'FINISHED' | 'ARCHIVED';
+
+/** One event on the Events list: its payments still there, and its trip total. */
+export interface EventListItem {
+  id: string;
+  name: string;
+  startDate: string | null;
+  endDate: string | null;
+  status: EventStatus;
+  billCount: number;
+  total: number;
+}
+
+/** Office reimbursements on the trip, shown apart ("Office will pay back"). */
+export interface EventOffice { total: number; received: number; waiting: number }
+
+/** youOwe is 0 until bills a friend paid exist (Part 16 PR 3); net = owedToYou - youOwe. */
+export interface EventFigures {
+  total: number;
+  youPaid: number;
+  yourShare: number;
+  owedToYou: number;
+  youOwe: number;
+  net: number;
+  office: EventOffice | null;
+}
+
+export interface EventPerson {
+  personKey: string;
+  name: string;
+  theirPart: number;
+  paid: number;
+  letGo: number;
+  owedToYou: number;
+  youOwe: number;
+  family: boolean;
+}
+
+/** One payment on the trip. amount: net of refunds; paymentAmount: the payment's own amount.
+ *  counted false: no longer a plain payment of the user's (a transfer, say), so in no figure. */
+export interface EventBill {
+  txnId: string;
+  date: string;
+  title: string;
+  amount: number;
+  yourShare: number;
+  split: boolean;
+  reimbursable: boolean;
+  counted: boolean;
+  paymentAmount: number;
+}
+
+/** The trip page. */
+export interface TripEvent {
+  id: string;
+  name: string;
+  startDate: string | null;
+  endDate: string | null;
+  status: EventStatus;
+  figures: EventFigures;
+  people: EventPerson[];
+  bills: EventBill[];
+}
+
+export interface EventRef { id: string; name: string; status: EventStatus }
+
+export interface EventRequest {
+  name: string;
+  startDate: string | null;
+  endDate: string | null;
+  status?: EventStatus;
+}
+
+const _eventShapesMatchTheServer: [
+  FieldsOf<EventListItem, GeneratedSchemas['EventListItemDto']>,
+  FieldsOf<EventFigures, GeneratedSchemas['EventFigures']>,
+  FieldsOf<EventOffice, GeneratedSchemas['EventOffice']>,
+  FieldsOf<EventPerson, GeneratedSchemas['EventPersonDto']>,
+  FieldsOf<EventBill, GeneratedSchemas['EventBillDto']>,
+  FieldsOf<TripEvent, GeneratedSchemas['EventDto']>,
+  FieldsOf<EventRef, GeneratedSchemas['EventRefDto']>,
+  FieldsOf<EventRequest, GeneratedSchemas['EventRequest']>,
+] = [true, true, true, true, true, true, true, true];
+void _eventShapesMatchTheServer;
+
+export const eventsApi = {
+  list: () => api.get<EventListItem[]>('/people/events').then((r) => r.data),
+  get: (id: string) => api.get<TripEvent>(`/people/events/${id}`).then((r) => r.data),
+  create: (req: EventRequest) => api.post<TripEvent>('/people/events', req).then((r) => r.data),
+  edit: (id: string, req: EventRequest) => api.put<TripEvent>(`/people/events/${id}`, req).then((r) => r.data),
+  remove: (id: string) => api.delete<void>(`/people/events/${id}`).then(() => undefined),
+  /** move: take payments already in another event into this one (asked first). Refused with
+   *  PEOPLE_EVENT_BILL_TAKEN when one is in another event and move is false; then nothing changed. */
+  addBills: (id: string, billIds: string[], move: boolean) =>
+    api.put<TripEvent>(`/people/events/${id}/bills`, { billIds, move }).then((r) => r.data),
+  removeBill: (id: string, billId: string) =>
+    api.delete<TripEvent>(`/people/events/${id}/bills/${billId}`).then((r) => r.data),
+  /** The event a payment is in; null when none. */
+  ofBill: (billId: string) => api.get<EventRef | null>(`/people/events/of-bill/${billId}`).then((r) => r.data ?? null),
+};
+
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----
 // A payee is named by one of its payments, never by its key. An older server has none of these
 // endpoints (404): the page then shows no join controls.
