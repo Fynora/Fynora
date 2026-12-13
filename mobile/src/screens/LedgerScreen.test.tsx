@@ -65,6 +65,8 @@ jest.mock('../api/endpoints', () => ({
     getChecklist: jest.fn().mockResolvedValue({ items: [], completedCount: 0, totalCount: 6 }),
     completeChecklistItem: jest.fn().mockResolvedValue(undefined),
   },
+  // Trips (people spec Part 16): a payment is in no event unless a test says so.
+  eventsApi: { ofBill: jest.fn().mockResolvedValue(null), list: jest.fn().mockResolvedValue([]) },
   // Shared payments: no shares and no person unless a test says so.
   peopleApi: {
     billShares: jest.fn().mockResolvedValue([]),
@@ -2567,6 +2569,17 @@ describe('money with people, from the detail sheet', () => {
     fireEvent.press(await screen.findByText('Flatmate share'));
     fireEvent.press(await screen.findByRole('button', { name: 'See Flatmate A' }));
     expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Person', params: { personKey: 'vpa:flatmate.a' }, initial: false });
+    await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
+  });
+
+  it('"In <event>" closes the details and opens the trip (people spec Part 16)', async () => {
+    const { eventsApi } = jest.requireMock('../api/endpoints');
+    (eventsApi.ofBill as jest.Mock).mockResolvedValueOnce({ id: 'goa', name: 'Sample Goa trip', status: 'ACTIVE' });
+    transactions.search.mockResolvedValue(page([{ ...credit(), id: 'bill-9', type: 'EXPENSE', description: 'Sample Shack', merchant: 'Sample Shack' } as Transaction]) as never);
+    renderScreen();
+    fireEvent.press(await screen.findByText('Sample Shack'));
+    fireEvent.press(await screen.findByRole('button', { name: 'In Sample Goa trip' }));
+    expect(mockNavigate).toHaveBeenCalledWith('More', { screen: 'Event', params: { eventId: 'goa' }, initial: false });
     await waitFor(() => expect(screen.queryByText('Transaction Details')).toBeNull());
   });
 });

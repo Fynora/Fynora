@@ -22,6 +22,10 @@ jest.mock('../components/people/SplitBillSheet', () => {
   return { SplitBillSheet: ({ transaction }: { transaction: { id: string; amount: number } }) =>
     <Text testID="split-sheet">{`${transaction.id} ${transaction.amount}`}</Text> };
 });
+jest.mock('../components/people/EventBillPicker', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { EventBillPicker: ({ event }: { event: { name: string } }) => <Text testID="bill-picker">{event.name}</Text> };
+});
 const get = eventsApi.get as jest.Mock;
 const edit = eventsApi.edit as jest.Mock;
 const remove = eventsApi.remove as jest.Mock;
@@ -163,5 +167,11 @@ describe('EventScreen', () => {
     show();
     await screen.findByText('Sample Goa trip');
     expect(usePreventScreenCapture).toHaveBeenCalled();
+  });
+
+  it('addPaymentsOpensThePicker', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Add payments' }));
+    expect(screen.getByTestId('bill-picker').props.children).toBe('Sample Goa trip');
   });
 });

@@ -35,6 +35,8 @@ interface Props {
   /** People Part 7: the Split sheet. */
   onSplitBill: () => void;
   onOpenPerson: (personKey: string) => void;
+  /** A trip's screen (people spec Part 16), from the payment's event. The host closes this sheet first. */
+  onOpenEvent: (eventId: string) => void;
 }
 
 /**
@@ -59,7 +61,7 @@ interface Props {
 export function TransactionDetailSheet({
   transaction: t, onClose, onChangeCategory, onEdit, onViewSource, onExplainCategory,
   onMarkTransfer, onUnmarkTransfer, unmarking, onViewCorrection, onDelete, deleting,
-  onShareOfABill, onSplit, onSplitBill, onOpenPerson,
+  onShareOfABill, onSplit, onSplitBill, onOpenPerson, onOpenEvent,
 }: Props) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
@@ -199,6 +201,7 @@ export function TransactionDetailSheet({
               onSplit={onSplit}
               onSplitBill={onSplitBill}
               onOpenPerson={onOpenPerson}
+              onOpenEvent={onOpenEvent}
             />
 
             {/* Bug found in review: every row below gets `disabled={busy}` -- while a delete or

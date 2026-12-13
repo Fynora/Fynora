@@ -15,6 +15,14 @@ jest.mock('../../api/endpoints', () => ({
     payers: jest.fn(),
   },
 }));
+// The chooser has its own tests; here only where it shows, and what it opens, matter.
+jest.mock('./EventChooser', () => {
+  const { Pressable: MockPressable, Text: MockText } = jest.requireActual('react-native');
+  return { EventChooser: ({ billId, onOpen }: { billId: string; onOpen?: (id: string) => void }) => (
+    <MockPressable testID="event-chooser" accessibilityRole="button" accessibilityLabel={`event chooser ${billId}`}
+      onPress={() => onOpen?.('goa')}><MockText>{onOpen ? 'opens' : 'text only'}</MockText></MockPressable>
+  ) };
+});
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
 jest.mock('../../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
 
@@ -513,5 +521,13 @@ describe('one due date for the split (People Part 13)', () => {
     await waitFor(() => expect(billSplit).toHaveBeenCalled());
     await screen.findByRole('tab', { name: 'Reimbursable' });
     expect(screen.queryByLabelText(/^Due by/)).toBeNull();
+  });
+});
+
+describe('SplitBillSheet: events (people spec Part 16)', () => {
+  it('splitScreenShowsEventChooser, as text: a trip does not open from inside the sheet', async () => {
+    show();
+    expect(await screen.findByTestId('event-chooser')).toBeOnTheScreen();
+    expect(screen.getByText('text only')).toBeOnTheScreen();
   });
 });

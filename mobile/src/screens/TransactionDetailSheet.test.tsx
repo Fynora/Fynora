@@ -12,12 +12,13 @@ const lookedUp = (p: Record<string, unknown>) =>
 jest.mock('../components/people/PeopleTransactionSection', () => {
   const { Pressable: MockPressable } = jest.requireActual('react-native');
   return {
-    PeopleTransactionSection: (p: { onShareOfABill: () => void; onSplit: () => void; onSplitBill: () => void; onOpenPerson: (k: string) => void }) => (
+    PeopleTransactionSection: (p: { onShareOfABill: () => void; onSplit: () => void; onSplitBill: () => void; onOpenPerson: (k: string) => void; onOpenEvent: (id: string) => void }) => (
       <>
         <MockPressable accessibilityRole="button" accessibilityLabel="people: share of a bill" onPress={p.onShareOfABill} />
         <MockPressable accessibilityRole="button" accessibilityLabel="people: split" onPress={p.onSplit} />
         <MockPressable accessibilityRole="button" accessibilityLabel="people: split bill" onPress={p.onSplitBill} />
         <MockPressable accessibilityRole="button" accessibilityLabel="people: person" onPress={() => p.onOpenPerson('vpa:friend.k')} />
+        <MockPressable accessibilityRole="button" accessibilityLabel="people: event" onPress={() => p.onOpenEvent('goa')} />
       </>
     ),
   };
@@ -62,6 +63,7 @@ function callbacks() {
     onSplit: jest.fn(),
     onSplitBill: jest.fn(),
     onOpenPerson: jest.fn(),
+    onOpenEvent: jest.fn(),
   };
 }
 
@@ -107,10 +109,12 @@ describe('TransactionDetailSheet', () => {
     fireEvent.press(screen.getByRole('button', { name: 'people: split' }));
     fireEvent.press(screen.getByRole('button', { name: 'people: split bill' }));
     fireEvent.press(screen.getByRole('button', { name: 'people: person' }));
+    fireEvent.press(screen.getByRole('button', { name: 'people: event' }));
     expect(cb.onShareOfABill).toHaveBeenCalledTimes(1);
     expect(cb.onSplit).toHaveBeenCalledTimes(1);
     expect(cb.onSplitBill).toHaveBeenCalledTimes(1);
     expect(cb.onOpenPerson).toHaveBeenCalledWith('vpa:friend.k');
+    expect(cb.onOpenEvent).toHaveBeenCalledWith('goa');
   });
 
   // The list titles a row with rowTitle; the sheet it opens used to lead with the bank's raw

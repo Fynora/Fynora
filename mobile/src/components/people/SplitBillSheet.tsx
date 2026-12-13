@@ -17,6 +17,7 @@ import { divideByParts, divideEqually, partsFit } from '../../lib/splitMath';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
+import { EventChooser } from './EventChooser';
 import { DateField } from '../DateField';
 import { latestDueDate, todayLocal } from '../../lib/dueDate';
 
@@ -518,6 +519,10 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
             ) : null}
           </View>
         ) : null}
+
+        {/* Trips (people spec Part 16): saves on its own, not with Save. Drawn in this sheet, never a
+            modal of its own; the trip does not open from here (the sheet's host owns navigation). */}
+        <EventChooser billId={t.id} />
 
         <View style={styles.actions}>
           <Button label="Save" disabled={busy || !fits} onPress={() => void write(() => peopleApi.saveBillSplit(t.id, request()), 'Split saved.')} />

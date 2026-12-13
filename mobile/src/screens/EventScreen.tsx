@@ -10,6 +10,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { GlassScreen } from '../components/GlassScreen';
 import { BillPickerSheet } from '../components/people/BillPickerSheet';
+import { EventBillPicker } from '../components/people/EventBillPicker';
 import { EventForm } from '../components/people/EventForm';
 import { SplitBillSheet } from '../components/people/SplitBillSheet';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
@@ -57,6 +58,7 @@ function EventPage({ eventId }: { eventId: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [splitting, setSplitting] = useState<EventBill | null>(null);
   const [linking, setLinking] = useState<EventBill | null>(null);
+  const [picking, setPicking] = useState(false);
   const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk } as const;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
@@ -189,7 +191,10 @@ function EventPage({ eventId }: { eventId: string }) {
         ) : null}
 
         <Card>
-          <Text style={[typography.cardTitle, { color: c.ink }]}>Payments</Text>
+          <View style={styles.titleLine}>
+            <Text style={[typography.cardTitle, styles.grow, { color: c.ink }]}>Payments</Text>
+            <Button label="Add payments" variant="secondary" disabled={busy} onPress={() => setPicking(true)} />
+          </View>
           {e.bills.length === 0 ? (
             <Text style={[typography.bodyM, styles.top, { color: c.mutedInk }]}>No payments in this event yet.</Text>
           ) : e.bills.map((b) => {
@@ -241,6 +246,7 @@ function EventPage({ eventId }: { eventId: string }) {
           onLinkIt={() => { setLinking(splitting); setSplitting(null); }}
         />
       ) : null}
+      {picking && e ? <EventBillPicker event={e} onClose={() => setPicking(false)} /> : null}
       {linking ? (
         <BillPickerSheet mode="credit"
           bill={{ txnId: linking.txnId, label: linking.title, amount: linking.paymentAmount, date: linking.date, category: null }}
@@ -257,6 +263,7 @@ const styles = StyleSheet.create({
   stackS: { gap: spacing.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
   top: { marginTop: spacing.sm },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
   figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md },
   figure: { width: '50%' },
