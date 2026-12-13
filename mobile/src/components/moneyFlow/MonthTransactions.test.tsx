@@ -46,3 +46,11 @@ it('says so when there are none, and when they could not be loaded', () => {
   show({ rows: undefined, status: 'loading' });
   expect(screen.getByLabelText('Loading transactions')).toBeOnTheScreen();
 });
+
+it('is read as one stop for each payment, its name once', () => {
+  show();
+  const row = screen.getByTestId('month-txn-1');
+  expect(row.props.accessible).toBe(true);
+  expect(within(row).queryByLabelText('Corner Cafe')).toBeNull();
+  expect(within(row).getByText('Corner Cafe')).toBeOnTheScreen();
+});

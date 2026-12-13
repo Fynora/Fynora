@@ -77,35 +77,37 @@ export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll 
   const slot = (id: NoticeId) => ({ testID: `notice-${id}`, style: shown === id ? undefined : styles.hidden });
   return (
     <View testID="dashboard-notice" style={closing ? undefined : styles.hidden}>
-      <Leaving leaving={!!closing?.leaving} style={styles.slot}>
-        <DashboardCard>
-          <View style={askingAgain ? { minHeight: height } : undefined} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-            <View {...slot('gettingStarted')}><ChecklistWidget plain onAvailable={reports.gettingStarted} /></View>
-            <View {...slot('quickSort')}>
-              {visit > 0 ? (
-                <QuickSortPanel key={visit} variant="dashboard" accountEmail={accountEmail} plain onAvailable={reports.quickSort}
-                  onOpenFull={onOpenFull} onSeeAll={onSeeAll} />
+      <Leaving leaving={!!closing?.leaving}>
+        <View style={styles.slot}>
+          <DashboardCard>
+            <View style={askingAgain ? { minHeight: height } : undefined} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+              <View {...slot('gettingStarted')}><ChecklistWidget plain onAvailable={reports.gettingStarted} /></View>
+              <View {...slot('quickSort')}>
+                {visit > 0 ? (
+                  <QuickSortPanel key={visit} variant="dashboard" accountEmail={accountEmail} plain onAvailable={reports.quickSort}
+                    onOpenFull={onOpenFull} onSeeAll={onSeeAll} />
+                ) : null}
+              </View>
+              <View {...slot('activationQuestion')}><ActivationQuestionCard plain onAvailable={reports.activationQuestion} /></View>
+              {limitedHistory ? (
+                <View {...slot('limitedHistory')}>
+                  <Text accessibilityRole="header" style={[typography.cardTitle, { color: c.ink }]}>Based on a short history</Text>
+                  <Text style={[typography.bodyM, styles.text, { color: c.mutedInk }]}>
+                    Based on {some(limitedHistory.statementCount, 'statement')} across {some(limitedHistory.accountCount, 'account')} and{' '}
+                    {some(limitedHistory.historyMonthCount, 'month')} of activity. Trends and your financial health score may be unreliable until
+                    at least {limitedHistory.limitedHistoryMonthFloor} months are imported.
+                  </Text>
+                </View>
               ) : null}
             </View>
-            <View {...slot('activationQuestion')}><ActivationQuestionCard plain onAvailable={reports.activationQuestion} /></View>
-            {limitedHistory ? (
-              <View {...slot('limitedHistory')}>
-                <Text accessibilityRole="header" style={[typography.cardTitle, { color: c.ink }]}>Based on a short history</Text>
-                <Text style={[typography.bodyM, styles.text, { color: c.mutedInk }]}>
-                  Based on {some(limitedHistory.statementCount, 'statement')} across {some(limitedHistory.accountCount, 'account')} and{' '}
-                  {some(limitedHistory.historyMonthCount, 'month')} of activity. Trends and your financial health score may be unreliable until
-                  at least {limitedHistory.limitedHistoryMonthFloor} months are imported.
-                </Text>
+            {order.length > 1 && shown ? (
+              <View style={styles.turn}>
+                <Text style={[typography.bodyS, { color: c.mutedInk }]}>{order.indexOf(shown) + 1} of {order.length}</Text>
+                <TextLink label="Next" onPress={() => setChosen(order[(order.indexOf(shown) + 1) % order.length])} />
               </View>
             ) : null}
-          </View>
-          {order.length > 1 && shown ? (
-            <View style={styles.turn}>
-              <Text style={[typography.bodyS, { color: c.mutedInk }]}>{order.indexOf(shown) + 1} of {order.length}</Text>
-              <TextLink label="Next" onPress={() => setChosen(order[(order.indexOf(shown) + 1) % order.length])} />
-            </View>
-          ) : null}
-        </DashboardCard>
+          </DashboardCard>
+        </View>
       </Leaving>
     </View>
   );

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { statementRefreshApi, transactionsApi } from '../../api/endpoints';
 import { hapticError, hapticSuccess } from '../../lib/haptics';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
+import { rowTitle } from '../../lib/ledgerRows';
 import { dayMonth } from '../../lib/personSummary';
 import { useLeaving } from '../../lib/useLeaving';
 import { spacing, typography, useTheme } from '../../theme';
@@ -134,6 +135,7 @@ function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: numbe
   const c = useTheme();
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState<string | null>(null);
+  const [counted, setCounted] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
 
   async function notADuplicate(id: string) {
@@ -141,6 +143,8 @@ function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: numbe
     setFailed(false);
     try {
       await transactionsApi.confirmNotDuplicate(id);
+      // The row stays until the new figures arrive, so it must not ask again meanwhile.
+      setCounted((ids) => [...ids, id]);
       hapticSuccess();
       invalidateFinancialData(queryClient);
     } catch {
@@ -158,13 +162,18 @@ function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: numbe
           {"Couldn't update this transaction. Please try again."}
         </Text>
       ) : null}
-      {items.map((d) => (
-        <Row key={d.transactionId} first>
-          <RowWords title={d.merchant} detail={`${dayMonth(d.date)}, ${rupees(d.amount)}`} oneLine />
-          <TextLink label={saving === d.transactionId ? 'Saving…' : 'Not a duplicate'} disabled={saving !== null}
-            spokenLabel={`Not a duplicate: ${d.merchant}, ${rupees(d.amount)}`} onPress={() => void notADuplicate(d.transactionId)} />
-        </Row>
-      ))}
+      {items.map((d) => {
+        const name = rowTitle({ description: '', merchant: d.merchant });
+        const done = counted.includes(d.transactionId);
+        const answer = done ? 'Counted' : 'Not a duplicate';
+        return (
+          <Row key={d.transactionId} first>
+            <RowWords title={name} detail={`${dayMonth(d.date)}, ${rupees(d.amount)}`} oneLine />
+            <TextLink label={saving === d.transactionId ? 'Saving…' : answer} disabled={done || saving !== null}
+              spokenLabel={`${answer}: ${name}, ${rupees(d.amount)}`} onPress={() => void notADuplicate(d.transactionId)} />
+          </Row>
+        );
+      })}
       {total > items.length ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>and {total - items.length} more</Text> : null}
     </View>
   );

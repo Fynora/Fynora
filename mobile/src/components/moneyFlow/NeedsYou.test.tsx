@@ -29,9 +29,10 @@ const SIX = [
   action('DUPLICATES', { count: 3 }),
   action('STATEMENT', { name: 'SBI Savings', date: '2026-11-10' }),
 ];
+// The server's merchant is lower case and stripped of punctuation.
 const DUPLICATES = [
-  { transactionId: 'd1', date: '2026-11-20', merchant: 'Corner Cafe', amount: 420 },
-  { transactionId: 'd2', date: '2026-11-21', merchant: 'Fresh Basket', amount: 99 },
+  { transactionId: 'd1', date: '2026-11-20', merchant: 'corner cafe', amount: 420 },
+  { transactionId: 'd2', date: '2026-11-21', merchant: 'fresh basket', amount: 99 },
 ];
 const pending = (id: string) => ({ statementImportId: id, fileName: `${id}.pdf`, accountName: null, periodStart: null, periodEnd: null });
 const overview = (updatable: number, locked = 0) => ({
@@ -141,12 +142,22 @@ describe('NeedsYou', () => {
     const review = screen.getByRole('button', { name: 'Review' });
     expect(review).toBeCollapsed();
     fireEvent.press(review);
+    expect(screen.getByText('Corner Cafe')).toBeOnTheScreen();
     expect(screen.getByText('20 Nov, ₹420')).toBeOnTheScreen();
     expect(screen.getByText('and 1 more')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Not a duplicate: Corner Cafe, ₹420' }));
     expect(confirm).toHaveBeenCalledWith('d1');
     await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: ['dashboard-summary'] }));
     expectHaptics({ success: 1 });
+  });
+
+  it('does not ask again while the new figures are on their way', async () => {
+    await show([action('DUPLICATES', { count: 2 })]);
+    fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Not a duplicate: Corner Cafe, ₹420' }));
+    const counted = await screen.findByRole('button', { name: 'Counted: Corner Cafe, ₹420' });
+    expect(counted).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Not a duplicate: Fresh Basket, ₹99' })).toBeEnabled();
   });
 
   it('says so when that answer could not be saved', async () => {

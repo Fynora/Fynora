@@ -31,6 +31,7 @@ const list = () => screen.getByTestId('flow-list');
 const partsShown = () => within(list()).getAllByRole('button');
 const part = (name: RegExp) => within(list()).getByRole('button', { name });
 const detail = () => screen.getByTestId('flow-detail');
+const hidden = { includeHiddenElements: true };
 const says = (text: string) => expect(textOf(detail()).replace(/\s+/g, ' ')).toContain(text);
 
 let dimensions: jest.SpyInstance | undefined;
@@ -41,6 +42,17 @@ beforeEach(() => navigate.mockClear());
 afterEach(() => { dimensions?.mockRestore(); dimensions = undefined; });
 
 describe('MoneyFlowHero', () => {
+  // At 3.1 times, "statements" is wider than the card and broke in the middle.
+  it('stops the sentence growing at a size where its longest word still fits a small phone', () => {
+    textSize(3.1);
+    show({ firstLoad: true });
+    const sentence = within(screen.getByTestId('flow-sentence'));
+    expect(sentence.getByText('You', hidden)).toHaveProp('maxFontSizeMultiplier', 1.8);
+    expect(sentence.getAllByText(/^₹/, hidden)[0]).toHaveProp('maxFontSizeMultiplier', 1.8);
+    expect(sentence.getAllByTestId('count-up', hidden)[0]).toHaveProp('maxFontSizeMultiplier', 1.8);
+    expect(StyleSheet.flatten(screen.getByTestId('flow-sentence').props.style).columnGap).toBeCloseTo(10.8);
+  });
+
   it.each(FLOW_CASES.map((c) => [c.name, c] as const))('%s: says the sentence, and draws parts that add up', (_, c) => {
     const flow = flowFromCase(c);
     show({ flow, month: c.month });
@@ -207,7 +219,6 @@ describe('MoneyFlowHero', () => {
     try {
       const { rerender } = render(<MoneyFlowHero {...base} />);
       const styleOf = getAnimatedStyle as unknown as (node: ReactTestInstance) => { flexGrow: number };
-      const hidden = { includeHiddenElements: true };
       const rent = () => styleOf(within(screen.getByTestId('flow-bar', hidden)).getAllByTestId('flow-part', hidden)[0]).flexGrow;
       const bar = rent();
       rerender(<MoneyFlowHero {...base} month="2026-10" flow={october} />);

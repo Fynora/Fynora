@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import { LEAVE_MS } from '../../lib/useLeaving';
@@ -24,13 +24,14 @@ export function TextLink({ label, onPress, spokenLabel, expanded, disabled = fal
 
 /**
  * A line between rows: the first has none, so a card neither starts nor ends on a rule. At large text what
- * stood beside the words goes under them, so neither is squeezed.
+ * stood beside the words goes under them, so neither is squeezed. `oneStop`: a screen reader reads the
+ * whole row in one go; only for a row with nothing to press in it.
  */
-export function Row({ first, children, testID }: { first: boolean; children: ReactNode; testID?: string }) {
+export function Row({ first, children, testID, oneStop }: { first: boolean; children: ReactNode; testID?: string; oneStop?: boolean }) {
   const c = useTheme();
   const largeText = useLargeFontScale();
   return (
-    <View testID={testID}
+    <View testID={testID} accessible={oneStop}
       style={[styles.row, largeText && styles.stacked, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
       {children}
     </View>
@@ -73,22 +74,25 @@ export function RowsLoading({ label, count, icon = null }: { label: string; coun
  * Closes from the height it last had when `leaving` is set. What it holds may have emptied itself by then,
  * and it cannot be pressed or read out while it goes.
  */
-export function Leaving({ leaving, children, testID, style }: { leaving: boolean; children: ReactNode; testID?: string; style?: ViewStyle }) {
+export function Leaving({ leaving, children, testID }: { leaving: boolean; children: ReactNode; testID?: string }) {
   const [height, setHeight] = useState(0);
   const left = useSharedValue(1);
   useEffect(() => { left.value = leaving ? withTiming(0, { duration: LEAVE_MS }) : 1; }, [leaving, left]);
   const closing = useAnimatedStyle(() => ({ height: leaving ? left.value * height : ('auto' as const), opacity: leaving ? left.value : 1 }));
   return (
-    <Animated.View testID={testID} style={[style, leaving && styles.leaving, closing]} pointerEvents={leaving ? 'none' : 'auto'}
+    <Animated.View testID={testID} style={[leaving && styles.leaving, closing]} pointerEvents={leaving ? 'none' : 'auto'}
       accessibilityElementsHidden={leaving} importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'}
       onLayout={(e) => { if (!leaving) setHeight(e.nativeEvent.layout.height); }}>
-      {children}
+      {/* The closing starts a frame after the contents have gone. Without this the row snaps shut for that
+          frame, then springs back to close. */}
+      <View testID="held-height" style={leaving && { minHeight: height }}>{children}</View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  link: { minHeight: 44, minWidth: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  // A word narrower than 44 ("Close") keeps to the row's right edge, in line with the other actions.
+  link: { minHeight: 44, minWidth: 44, alignSelf: 'flex-start', justifyContent: 'center', alignItems: 'flex-end' },
   dimmed: { opacity: 0.5 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.ms, minHeight: 56, paddingVertical: spacing.sm },
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },

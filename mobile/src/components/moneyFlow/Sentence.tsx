@@ -6,7 +6,7 @@ import { FLOW_TONES } from '../../lib/heroTones';
 import { typography } from '../../theme';
 import type { MoneyFlow } from '../../types';
 import { fmtCurrencyWorklet } from '../AnimatedNumber';
-import { HeroText } from './HeroText';
+import { BIG_TEXT_MAX_SCALE, HeroText } from './HeroText';
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 const COUNT_MS = 600;
@@ -42,7 +42,7 @@ export function Sentence({ flow, count }: { flow: MoneyFlow; count: boolean }) {
 
   return (
     <View testID="flow-sentence" accessible accessibilityRole="header" accessibilityLabel={said} accessibilityLiveRegion="polite"
-      style={[styles.words, { columnGap: 6 * fontScale }]}>
+      style={[styles.words, { columnGap: 6 * Math.min(fontScale, BIG_TEXT_MAX_SCALE) }]}>
       {wordsOf(headlineParts(flow)).map((word, i) => (
         <View key={i} style={styles.word}>
           {word.map((piece, j) => piece.amount === undefined
@@ -77,7 +77,7 @@ function Amount({ value, text, count }: { value: number; text: string; count: bo
       </HeroText>
       {on ? (
         <AnimatedTextInput testID="count-up" editable={false} focusable={false} pointerEvents="none" underlineColorAndroid="transparent"
-          style={[typography.screenTitle, styles.counter]} animatedProps={counted} />
+          maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.screenTitle, styles.counter]} animatedProps={counted} />
       ) : null}
     </View>
   );

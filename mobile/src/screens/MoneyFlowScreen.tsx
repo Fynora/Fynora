@@ -14,7 +14,7 @@ import { JourneyWidget } from '../components/dashboard/JourneyWidget';
 import { GlassScreen } from '../components/GlassScreen';
 import { GlassSurface } from '../components/GlassSurface';
 import { HeroButton, HeroPanel, MoneyFlowHero } from '../components/moneyFlow/MoneyFlowHero';
-import { HeroText } from '../components/moneyFlow/HeroText';
+import { BIG_TEXT_MAX_SCALE, HeroText } from '../components/moneyFlow/HeroText';
 import { MonthTransactions } from '../components/moneyFlow/MonthTransactions';
 import { NeedsYou, NeedsYouButton, useNeedsYou } from '../components/moneyFlow/NeedsYou';
 import { NoticeSlot } from '../components/moneyFlow/NoticeSlot';
@@ -36,6 +36,7 @@ import { visiblePlanCode } from '../lib/planDisplay';
 import { usePrefetchAdjacentScreens } from '../lib/prefetchAdjacentScreens';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { trackNavigation, trackNavSearch } from '../lib/trackNavigation';
+import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { useMoneyMonth } from '../lib/useMoneyMonth';
 import type { AppTabParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
@@ -61,6 +62,7 @@ export function MoneyFlowScreen() {
   usePreventScreenCapture();
   usePrefetchAdjacentScreens();
   const c = useTheme();
+  const largeText = useLargeFontScale();
   const insets = useSafeAreaInsets();
   const tabBar = useTabBarSpace();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -151,16 +153,16 @@ export function MoneyFlowScreen() {
             </View>
           </View>
 
-          <View style={styles.title}>
+          <View testID="dashboard-title" style={[styles.title, largeText && styles.titleStacked]}>
             {month && money.months.length > 1 ? (
               <Pressable onPress={() => setChoosingMonth(true)} accessibilityRole="button"
                 accessibilityLabel={`${monthLabelLong(month)}. Change month`} style={styles.month}>
-                <Text style={[typography.screenTitle, styles.monthName, { color: c.ink }]}>{monthLabelLong(month)}</Text>
+                <Text maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.screenTitle, styles.monthName, { color: c.ink }]}>{monthLabelLong(month)}</Text>
                 <Ionicons name="chevron-down" size={20} color={c.mutedInk} />
               </Pressable>
             ) : (
               <View style={styles.month}>
-                <Text accessibilityRole="header" style={[typography.screenTitle, styles.monthName, { color: c.ink }]}>{month ? monthLabelLong(month) : 'Your money'}</Text>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={BIG_TEXT_MAX_SCALE} style={[typography.screenTitle, styles.monthName, { color: c.ink }]}>{month ? monthLabelLong(month) : 'Your money'}</Text>
               </View>
             )}
             {showToday ? <TextLink label="Today" spokenLabel="Today's position" onPress={() => jump(todayAt, today.current)} /> : null}
@@ -261,6 +263,7 @@ const styles = StyleSheet.create({
   search: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   searchShadow: { boxShadow: shadows.card },
   title: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.ms, marginTop: spacing.sm },
+  titleStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   month: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, flexShrink: 1 },
   monthName: { flexShrink: 1 },
   reach: { marginBottom: spacing.ms },

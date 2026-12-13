@@ -1,4 +1,4 @@
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { monthLabelLong } from '../../lib/format';
 import { rowTitle } from '../../lib/ledgerRows';
 import { dayMonth } from '../../lib/personSummary';
@@ -33,8 +33,12 @@ export function MonthTransactions({ month, rows, status, retry }: {
     body = rows.map((t, i) => {
       const income = t.type === 'INCOME';
       return (
-        <Row key={t.id} testID={`month-txn-${t.id}`} first={i === 0}>
-          {largeText ? null : <MerchantLogo merchant={t.merchant || rowTitle(t)} domain={t.logoDomain} size={40} />}
+        <Row key={t.id} testID={`month-txn-${t.id}`} first={i === 0} oneStop>
+          {largeText ? null : (
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <MerchantLogo merchant={t.merchant || rowTitle(t)} domain={t.logoDomain} size={40} />
+            </View>
+          )}
           <RowWords title={rowTitle(t)} detail={[t.categoryName, dayMonth(t.date)].filter(Boolean).join(', ')} oneLine />
           <Text style={[typography.numberS, { color: income ? c.successInk : c.dangerInk }]}>{income ? '+' : '-'}{rupees(Math.abs(t.amount))}</Text>
         </Row>

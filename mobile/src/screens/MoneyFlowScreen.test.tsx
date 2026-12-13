@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo, RefreshControl, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, RefreshControl, StyleSheet } from 'react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useNavigation, useScrollToTop } from '@react-navigation/native';
 import {
@@ -284,6 +284,14 @@ describe('when something cannot be loaded', () => {
     expect(words()).not.toContain('66,446 of');
     act(() => onlineManager.setOnline(true));
     await kept(/^You kept ₹10,000/);
+  });
+
+  it('keeps a long month name whole at very large text, with Today under it', async () => {
+    const size = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 375, height: 812, scale: 3, fontScale: 3.1 });
+    show();
+    expect(await screen.findByText('November 2026')).toHaveProp('maxFontSizeMultiplier', 1.8);
+    expect(screen.getByTestId('dashboard-title')).toHaveStyle({ flexDirection: 'column' });
+    size.mockRestore();
   });
 
   it('shows no figures while it loads for the first time', async () => {

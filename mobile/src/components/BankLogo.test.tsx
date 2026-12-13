@@ -65,4 +65,11 @@ describe('BankLogo', () => {
     fireEvent(image(), 'error');
     expect(box()).toEqual([36, 36]);
   });
+
+  it('shows a bank building, read by nobody, when the bank is not known', () => {
+    render(<BankLogo bank={bank({ id: 'UNKNOWN', officialName: null, shortName: 'Bank', initials: '', websiteUrl: null })} size={36} />);
+    expect(screen.getByTestId('bank-unknown', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('bank-unknown')).toBeNull();
+    expect(screen.queryByLabelText('Bank')).toBeNull();
+  });
 });
