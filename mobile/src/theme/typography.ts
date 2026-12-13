@@ -3,18 +3,34 @@ import { fonts } from './fonts';
 
 type FontFile = (typeof fonts)[keyof typeof fonts];
 type Metrics = Pick<TextStyle, 'letterSpacing' | 'textTransform'> & { fontSize: number; lineHeight: number };
-type Step = Metrics & { fontFamily?: FontFile; fontWeight?: TextStyle['fontWeight'] };
+type Step = Metrics & Pick<TextStyle, 'fontWeight' | 'overflow'> & { fontFamily?: FontFile };
 
 /**
- * A step in three forms, built once so each is the same object on every read:
+ * Android only: let letters draw past their line box instead of cutting them at its edge.
+ *
+ * From Android 14 the system text size enlarges small text more than big text, and a line height is
+ * converted on that same curve as if it were a piece of text of that size. So the letters outgrow
+ * their line. Measured on an Android 17 emulator at text size 1.5: the 16 of `cardTitle` came out
+ * 1.45 times as big, its line height of 22 only 1.23 times. React Native's Text hides what leaves
+ * the box by default, which cut the bottom off "g", "p" and "y" in every Manrope step. The tightest
+ * ones (`display`, `screenTitle`, `numberL`, `numberM`) lost it at the default text size as well.
+ *
+ * This changes drawing only: every box keeps the size it had, at every text size. A taller line
+ * height would move the layout, and JavaScript cannot read the curve to work one out.
+ * iOS scales both numbers by the same factor, and is left as it was.
+ */
+const DRAW_PAST_LINE = { overflow: 'visible' } as const;
+
+/**
+ * A step in its forms, built once so each is the same object on every read:
  *
  * - `named`: the font file alone. This is what fonts.ts asks for, and what Android uses.
  * - `weighted`: the font file plus that file's own weight. iOS uses this. A named font ignores
  *   the weight beside it, so nothing changes while the font is there (checked by pixel on an
  *   iOS 26 simulator); a font that is NOT there falls back to the system font at that weight
  *   instead of at regular.
- * - `system`: no font file, the weight alone. Used on both platforms once App.tsx reports that
- *   the font files could not be loaded.
+ * - `system`: no font file, the weight alone. Used on iOS once App.tsx reports that the font files
+ *   could not be loaded. `systemAndroid` is the same for Android.
  *
  * Why this exists: on an iPhone 17 Pro simulator one launch came up without the custom fonts,
  * and every piece of dashboard text, the score and the amounts included, was drawn at regular
@@ -24,10 +40,11 @@ type Step = Metrics & { fontFamily?: FontFile; fontWeight?: TextStyle['fontWeigh
 function step(fontFamily: FontFile, metrics: Metrics) {
   // Every family name in fonts.ts carries its weight: "Manrope_800ExtraBold".
   const fontWeight = /_(\d00)/.exec(fontFamily)![1] as TextStyle['fontWeight'];
-  const named: Step = { fontFamily, ...metrics };
+  const named: Step = { fontFamily, ...metrics, ...DRAW_PAST_LINE };
   const weighted: Step = { fontFamily, fontWeight, ...metrics };
   const system: Step = { fontWeight, ...metrics };
-  return { named, weighted, system };
+  const systemAndroid: Step = { ...system, ...DRAW_PAST_LINE };
+  return { named, weighted, system, systemAndroid };
 }
 
 const steps = {
@@ -59,9 +76,10 @@ export function setCustomFontsUnavailable(unavailable: boolean) {
 }
 
 function pick(s: ReturnType<typeof step>): Step {
-  if (customFontsUnavailable) return s.system;
   // Read on each use, like GlassSurface's platform check, so a test can drive both.
-  return Platform.OS === 'ios' ? s.weighted : s.named;
+  const ios = Platform.OS === 'ios';
+  if (customFontsUnavailable) return ios ? s.system : s.systemAndroid;
+  return ios ? s.weighted : s.named;
 }
 
 /**

@@ -39,6 +39,26 @@ describe('dashboard type ramp', () => {
     }
   });
 
+  // Measured on an Android 17 emulator, at text sizes 1.0, 1.3, 1.5 and 2.0. Android enlarges small
+  // text more than big text, so a step's letters outgrow its line height (cardTitle at 1.5: the
+  // letters are 1.45 times as tall, the line 1.23 times), and React Native's Text cuts off whatever
+  // leaves the line unless the style says otherwise.
+  it.each([false, true])('on Android lets letters draw past their line instead of cutting them (fonts missing: %s)', (missing) => {
+    (Platform as { OS: string }).OS = 'android';
+    setCustomFontsUnavailable(missing);
+    for (const [name, style] of Object.entries(typography)) {
+      expect({ name, overflow: style.overflow }).toEqual({ name, overflow: 'visible' });
+    }
+  });
+
+  it.each([false, true])('on iOS leaves the overflow alone (fonts missing: %s)', (missing) => {
+    (Platform as { OS: string }).OS = 'ios';
+    setCustomFontsUnavailable(missing);
+    for (const [name, style] of Object.entries(typography)) {
+      expect({ name, set: 'overflow' in style }).toEqual({ name, set: false });
+    }
+  });
+
   it.each(['ios', 'android'])('on %s, when the font files could not be loaded, every step is the system font at its own weight and size', (os) => {
     (Platform as { OS: string }).OS = os;
     const named = Object.fromEntries(Object.entries(typography).map(([name, style]) => [name, { ...style }]));
