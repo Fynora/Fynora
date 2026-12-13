@@ -79,6 +79,15 @@ describe('EventsScreen', () => {
     expect(await screen.findByText("Group a trip's payments to see what it cost and who owes you.")).toBeOnTheScreen();
   });
 
+  it('allArchivedSaysSo: the list is not a blank card', async () => {
+    list.mockResolvedValue([item({ id: 'old', name: 'Sample Diwali', status: 'ARCHIVED' })]);
+    show();
+    expect(await screen.findByText('All your events are archived.')).toBeOnTheScreen();
+    fireEvent(screen.getByRole('switch', { name: 'Show archived' }), 'valueChange', true);
+    expect(await screen.findByText('Sample Diwali')).toBeOnTheScreen();
+    expect(screen.queryByText('All your events are archived.')).not.toBeOnTheScreen();
+  });
+
   it('failureWithoutDataShowsTryAgain', async () => {
     list.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(LIST);
     show();

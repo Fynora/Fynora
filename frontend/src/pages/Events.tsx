@@ -67,6 +67,7 @@ export default function Events() {
         </FinoraCard>
       ) : (
         <FinoraCard>
+          {shown.length === 0 && <p className="text-sm text-muted">All your events are archived.</p>}
           <ul>
             {shown.map((e) => {
               const dates = dateRange(e.startDate, e.endDate);

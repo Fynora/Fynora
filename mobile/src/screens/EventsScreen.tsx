@@ -96,6 +96,9 @@ export function EventsScreen() {
         <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"Group a trip's payments to see what it cost and who owes you."}</Text>
       </Card>
     );
+  } else if (shown.length === 0) {
+    // Every event archived and the switch off: say so, so the switch below is not all there is.
+    body = <Text style={[typography.bodyM, { color: c.mutedInk }]}>All your events are archived.</Text>;
   }
 
   const listed = !!eventsQ.data && eventsQ.data.length > 0;

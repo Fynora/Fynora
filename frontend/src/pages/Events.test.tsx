@@ -93,6 +93,15 @@ describe('Events', () => {
     expect(await screen.findByText("Group a trip's payments to see what it cost and who owes you.")).toBeInTheDocument();
   });
 
+  it('allArchivedSaysSo: the list is not a blank card', async () => {
+    list.mockResolvedValue([item({ id: 'old', name: 'Sample Diwali', status: 'ARCHIVED' })]);
+    show();
+    expect(await screen.findByText('All your events are archived.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Show archived' }));
+    expect(await screen.findByText('Sample Diwali')).toBeInTheDocument();
+    expect(screen.queryByText('All your events are archived.')).not.toBeInTheDocument();
+  });
+
   it('failureWithoutDataShowsTryAgain', async () => {
     list.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(LIST);
     show();
