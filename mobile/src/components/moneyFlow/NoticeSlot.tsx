@@ -34,6 +34,8 @@ export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll,
   const c = useTheme();
   const [has, setHas] = useState<Partial<Record<NoticeId, boolean>>>({});
   const [chosen, setChosen] = useState<NoticeId | null>(null);
+  // What is on screen stays there until it is dealt with or the reader asks for the next one (on this visit).
+  const [kept, setKept] = useState<NoticeId | null>(null);
   // The order is settled when the page opens: being looked at now never moves a notice under the reader.
   const [seenBefore, setSeenBefore] = useState<SeenLog | null>(null);
   // A tab stays on the page while another is open, so coming back is a new visit: Quick sort asks afresh.
@@ -41,7 +43,11 @@ export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll,
   useFocusEffect(useCallback(() => { setVisit((v) => v + 1); }, []));
   useEffect(() => {
     let here = true;
-    void readSeen(accountEmail).then((log) => { if (here) setSeenBefore(log); });
+    void readSeen(accountEmail).then((log) => {
+      if (!here) return;
+      setSeenBefore(log);
+      setKept(null);
+    });
     return () => { here = false; };
   }, [accountEmail, visit]);
 
@@ -60,7 +66,9 @@ export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll,
   const settled = seenBefore !== null && ASKED.every((id) => has[id] !== undefined);
   const available: NoticeId[] = [...ASKED.filter((id) => has[id]), ...(limitedHistory ? ['limitedHistory' as const] : [])];
   const order = settled ? orderNotices(available, seenBefore) : [];
-  const shown = chosen && order.includes(chosen) ? chosen : order[0] ?? null;
+  const shown = [chosen, kept].find((id) => id && order.includes(id)) ?? order[0] ?? null;
+  if (shown !== kept) setKept(shown);
+  if (settled && chosen && shown !== chosen) setChosen(null);
 
   useEffect(() => {
     if (shown) void updateSeen(accountEmail, (log) => noteSeen(log, shown, localDateKey(new Date())));
