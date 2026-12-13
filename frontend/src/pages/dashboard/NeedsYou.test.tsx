@@ -23,9 +23,10 @@ const SIX = [
   action('DUPLICATES', { count: 3 }),
   action('STATEMENT', { name: 'SBI Savings', date: '2026-11-10' }),
 ];
+// Lower case, as the server sends them.
 const DUPLICATES = [
-  { transactionId: 'd1', date: '2026-11-20', merchant: 'Corner Cafe', amount: 420 },
-  { transactionId: 'd2', date: '2026-11-21', merchant: 'Fresh Basket', amount: 99 },
+  { transactionId: 'd1', date: '2026-11-20', merchant: 'corner cafe', amount: 420 },
+  { transactionId: 'd2', date: '2026-11-21', merchant: 'fresh basket', amount: 99 },
 ];
 const overview = (updatable: number, locked = 0) => ({
   enabled: true, savePasswordAvailable: false,
@@ -127,6 +128,8 @@ describe('NeedsYou', () => {
     await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: ['dashboard-summary'] }));
     expect(invalidated).toHaveBeenCalledWith({ queryKey: ['transactions'] });
     expect(invalidated).toHaveBeenCalledWith({ queryKey: ['report'] });
+    expect(screen.getByRole('button', { name: 'Counted: Corner Cafe, ₹420' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Not a duplicate: Fresh Basket, ₹99' })).toBeEnabled();
   });
 
   it('says so when that answer could not be saved', async () => {

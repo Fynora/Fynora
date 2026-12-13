@@ -29,7 +29,8 @@ export function AmountOwedNotKnown({ cardName, onAdd }: { cardName: string; onAd
         accessibilityRole="button"
         accessibilityLabel="Add it"
         accessibilityHint={`Asks how much you owe on ${cardName} today`}
-        hitSlop={8}
+        // Makes the one line of text a 44 point target.
+        hitSlop={14}
       >
         <Text style={[styles.addIt, { color: c.primary }]}>Add it</Text>
       </Pressable>

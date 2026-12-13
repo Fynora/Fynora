@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { Pressable, StyleSheet, Text, View, type TextInstance } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLargeFontScale } from '../../lib/useLargeFontScale';
 import { spacing, typography, useTheme } from '../../theme';
@@ -10,12 +10,14 @@ import { spacing, typography, useTheme } from '../../theme';
  * cash flow range control). Card.tsx's SectionHeading stays as it is for the rest of the app.
  */
 export function DashboardSectionHeader({
-  title, caption, actionLabel, actionAccessibilityLabel, onAction, showChevron = true, accessory,
+  title, caption, actionLabel, actionAccessibilityLabel, onAction, showChevron = true, accessory, titleRef,
 }: {
   title: string; caption?: string; actionLabel?: string;
   /** What the action is read out as, when its visible words ("See all") need the card's context. */
   actionAccessibilityLabel?: string;
   onAction?: () => void; showChevron?: boolean; accessory?: ReactNode;
+  /** Where a screen reader lands when something else on the screen jumps here. */
+  titleRef?: Ref<TextInstance>;
 }) {
   const c = useTheme();
   // Beside a caption the title is squeezed as the text grows ("Sep 26" took two lines on a
@@ -24,7 +26,7 @@ export function DashboardSectionHeader({
   const largeText = useLargeFontScale();
   return (
     <View testID={`section-header-${title}`} style={[styles.row, largeText && styles.rowStacked]}>
-      <Text accessibilityRole="header" style={[typography.cardTitle, styles.title, { color: c.ink }]}>{title}</Text>
+      <Text ref={titleRef} accessibilityRole="header" style={[typography.cardTitle, styles.title, { color: c.ink }]}>{title}</Text>
       {accessory}
       {!accessory && actionLabel && onAction ? (
         <Pressable

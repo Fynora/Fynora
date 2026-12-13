@@ -6,6 +6,7 @@ import { REFRESH_OVERVIEW_KEY, StatementRefreshBanner } from '../../components/s
 import { useLeaving } from '../../hooks/useLeaving';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth } from '../../lib/people';
+import { rowTitle } from '../../lib/rowTitle';
 import { trackNavigation } from '../../lib/trackNavigation';
 import type { DetectedDuplicate, NeedsYouAction, NeedsYouKind } from '../../types';
 import { goToSection } from './goToSection';
@@ -136,6 +137,7 @@ function DuplicatesRow({ row, duplicates, total, leaving }: { row: Row; duplicat
 function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: number }) {
   const invalidateMoney = useInvalidateMoneyFigures();
   const [saving, setSaving] = useState<string | null>(null);
+  const [counted, setCounted] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
 
   async function notADuplicate(id: string) {
@@ -143,6 +145,8 @@ function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: numbe
     setFailed(false);
     try {
       await transactionsApi.confirmNotDuplicate(id);
+      // The row stays until the new figures arrive, so it must not ask again meanwhile.
+      setCounted((ids) => [...ids, id]);
       invalidateMoney();
     } catch {
       setFailed(true);
@@ -155,18 +159,23 @@ function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: numbe
     <>
       {failed && <p role="alert" className="pt-2 text-xs text-danger">Couldn't update this transaction. Please try again.</p>}
       <ul className="pt-1">
-        {items.map((d) => (
-          <li key={d.transactionId} className="flex items-center gap-3 py-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-ink">{d.merchant}</p>
-              <p className="text-xs text-muted">{dayMonth(d.date)}, {rupees(d.amount)}</p>
-            </div>
-            <button type="button" disabled={saving !== null} onClick={() => void notADuplicate(d.transactionId)}
-              aria-label={`Not a duplicate: ${d.merchant}, ${rupees(d.amount)}`} className="dash-link flex-shrink-0 disabled:opacity-50">
-              {saving === d.transactionId ? 'Saving…' : 'Not a duplicate'}
-            </button>
-          </li>
-        ))}
+        {items.map((d) => {
+          const name = rowTitle({ merchant: d.merchant });
+          const done = counted.includes(d.transactionId);
+          const answer = done ? 'Counted' : 'Not a duplicate';
+          return (
+            <li key={d.transactionId} className="flex items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-ink">{name}</p>
+                <p className="text-xs text-muted">{dayMonth(d.date)}, {rupees(d.amount)}</p>
+              </div>
+              <button type="button" disabled={done || saving !== null} onClick={() => void notADuplicate(d.transactionId)}
+                aria-label={`${answer}: ${name}, ${rupees(d.amount)}`} className="dash-link flex-shrink-0 disabled:opacity-50">
+                {saving === d.transactionId ? 'Saving…' : answer}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {total > items.length && <p className="pb-1 text-xs text-muted">and {total - items.length} more</p>}
     </>

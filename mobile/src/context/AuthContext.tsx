@@ -10,6 +10,7 @@ import { safeStorage } from '../lib/safeStorage';
 import { clearPersistedQueryCache, pauseQueryPersistence } from '../api/queryClient';
 import { resetChangeSync } from '../lib/changeSync';
 import { forgetActivationAnswered } from '../lib/activationQuestions';
+import { forgetDashboardSwitch } from '../lib/dashboardSwitch';
 import { sweepFileCache } from '../lib/fileCacheSweep';
 import { purgeSharedContainers } from '../lib/sharedContainerSweep';
 import { signOutOfGoogle } from '../lib/googleSession';
@@ -242,6 +243,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetChangeSync();
     // "What stopped you?": today's answer belongs to this account, not the next one.
     forgetActivationAnswered();
+    // Which dashboard the last account was shown says nothing about the next one's.
+    void forgetDashboardSwitch();
     // An alert belongs to the session that raised it -- see clearAppAlerts.
     clearAppAlerts();
     // Item B: same convergence-point reasoning as pauseQueryPersistence/queryClient.clear() above.

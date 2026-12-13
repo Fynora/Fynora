@@ -29,7 +29,7 @@ function groupIndianDigits(digits: string): string {
 }
 
 /** Worklet-safe equivalent of `fmtCurrency` -- see groupIndianDigits for why this can't just call it. */
-function fmtCurrencyWorklet(n: number): string {
+export function fmtCurrencyWorklet(n: number): string {
   'worklet';
   const digits = String(Math.round(Math.abs(n)));
   return (n < 0 ? '-₹' : '₹') + groupIndianDigits(digits);

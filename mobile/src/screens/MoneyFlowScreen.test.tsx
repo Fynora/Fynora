@@ -1,0 +1,438 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo, Dimensions, Keyboard, RefreshControl, StyleSheet } from 'react-native';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useNavigation, useScrollToTop } from '@react-navigation/native';
+import {
+  accountsApi, budgetsApi, dashboardApi, entitlementsApi, exitSurveyApi, goalsApi, reportsApi, transactionsApi,
+} from '../api/endpoints';
+import { ToastProvider } from '../context/ToastContext';
+import { withBypass } from '../lib/changeSync';
+import { useMarkInteractive } from '../lib/observe';
+import { usePreventScreenCapture } from '../lib/screenCapture';
+import { trackNavigation, trackNavSearch } from '../lib/trackNavigation';
+import { spacing } from '../theme';
+import { flowOf, november, october, reachOf } from '../test/moneyFlowData';
+import type { DashboardSummary, MoneyFlow } from '../types';
+import { MoneyFlowScreen } from './MoneyFlowScreen';
+
+jest.mock('../context/AuthContext', () => ({ useAuth: () => ({ email: 'a@example.com', fullName: 'Asha Rao' }) }));
+jest.mock('../lib/trackNavigation', () => ({ trackNavigation: jest.fn(), trackNavSearch: jest.fn() }));
+jest.mock('../lib/screenCapture', () => ({ usePreventScreenCapture: jest.fn() }));
+jest.mock('../lib/observe', () => ({ useMarkInteractive: jest.fn() }));
+jest.mock('../lib/prefetchAdjacentScreens', () => ({ usePrefetchAdjacentScreens: jest.fn() }));
+jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
+jest.mock('../lib/changeSync', () => {
+  const actual = jest.requireActual('../lib/changeSync');
+  return { ...actual, withBypass: jest.fn(actual.withBypass) };
+});
+// Its own tests cover it (components/OfferPopup.test.tsx); here only whether it is held back matters.
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+}));
+jest.mock('../components/OfferPopup', () => {
+  const { Text } = jest.requireActual('react-native');
+  return { OfferPopup: ({ suppressed }: { suppressed: boolean }) => <Text>{suppressed ? 'offer held back' : 'offer allowed'}</Text> };
+});
+jest.mock('../api/endpoints', () => ({
+  dashboardApi: { summary: jest.fn(), timeline: jest.fn().mockResolvedValue([]), momentum: jest.fn().mockResolvedValue({ activeMonths: 0, windowMonths: 6 }) },
+  statementRefreshApi: { overview: jest.fn().mockResolvedValue({ enabled: false, savePasswordAvailable: false, updatable: [], needsPassword: [] }) },
+  accountsApi: { list: jest.fn(), update: jest.fn() },
+  budgetsApi: { list: jest.fn() },
+  goalsApi: { list: jest.fn() },
+  entitlementsApi: { mine: jest.fn() },
+  categoriesApi: { list: jest.fn().mockResolvedValue([]) },
+  peopleApi: {},
+  reportsApi: { availableMonths: jest.fn(), forMonth: jest.fn(), trend: jest.fn() },
+  transactionsApi: {
+    search: jest.fn(), confirmNotDuplicate: jest.fn(),
+    quickSort: jest.fn().mockResolvedValue({ questions: [], waitingTotal: 0, rest: { questions: 0, payments: 0, amount: 0, transactionIds: [] } }),
+  },
+  onboardingApi: { getChecklist: jest.fn().mockResolvedValue({ items: [], completedCount: 6, totalCount: 6 }) },
+  activationApi: { question: jest.fn().mockResolvedValue(null), answer: jest.fn() },
+  exitSurveyApi: { current: jest.fn().mockResolvedValue(null), shown: jest.fn().mockResolvedValue(undefined), dismiss: jest.fn(), answer: jest.fn().mockResolvedValue(undefined) },
+}));
+
+// eslint-disable-next-line react-hooks/rules-of-hooks -- the test setup's stand-in: one plain object, not a hook
+const navigate = useNavigation().navigate as jest.Mock;
+const nav = jest.requireMock('@react-navigation/native') as { useRoute: () => { params?: object } };
+let ask: object | undefined;
+nav.useRoute = () => ({ params: ask });
+const summaryApi = dashboardApi.summary as jest.Mock;
+const accounts = accountsApi.list as jest.Mock;
+const forMonth = reportsApi.forMonth as jest.Mock;
+const plan = entitlementsApi.mine as jest.Mock;
+
+const bank = { id: 'x', officialName: 'X Bank', shortName: 'X', colorHex: '#123456', initials: 'XB', websiteUrl: null };
+const ACCOUNT = { id: 'a1', name: 'Sample Savings', accountType: 'SAVINGS', balance: 284650, bank, accountNumberMasked: 'XX1234' };
+const CARD = { ...ACCOUNT, id: 'a2', name: 'Sample Card', accountType: 'CREDIT_CARD', balance: 0, amountOwedKnown: false };
+const summary = (over: Partial<DashboardSummary> = {}) => ({
+  netWorth: 358790, cardsWithUnknownAmountOwed: 0, monthlyIncome: 145000, monthlyExpense: 78554,
+  reportingMonth: '2026-11', reportingMonthIsCurrent: false, moneyFlow: november, actions: [], notifications: [],
+  healthScoreAvailable: false, healthScore: null, healthScoreTransactionCount: 4, healthScoreMinTransactions: 10,
+  healthBreakdown: {}, healthBreakdownDetail: {}, duplicateTransactionCount: 0, detectedDuplicates: [], categoryReviewTransactionCount: 0,
+  limitedHistory: false, historyMonthCount: 6, limitedHistoryMonthFloor: 3, statementCount: 8, accountCount: 2, ...over,
+}) as unknown as DashboardSummary;
+const trendPoint = (month: string, flow: MoneyFlow) => ({
+  month, income: flow.income, expense: flow.expense, complete: true, result: flow.result, reach: flow.reach.code, shown: flow.shown,
+});
+
+let client: QueryClient;
+function show() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><ToastProvider><MoneyFlowScreen /></ToastProvider></QueryClientProvider>);
+}
+const sentence = () => screen.findByTestId('flow-sentence');
+const kept = (text: string | RegExp) => waitFor(() => expect(screen.getByTestId('flow-sentence')).toHaveProp('accessibilityLabel', expect.stringMatching(text)));
+/** Everything said on the screen, shown or read out. */
+const words = () => {
+  const out: string[] = [];
+  const walk = (node: unknown) => {
+    if (typeof node === 'string') out.push(node);
+    else if (Array.isArray(node)) node.forEach(walk);
+    else if (node) {
+      const { props, children } = node as { props: { accessibilityLabel?: string }; children: unknown };
+      out.push(props.accessibilityLabel ?? '');
+      walk(children);
+    }
+  };
+  walk(screen.toJSON());
+  return out.join('\n');
+};
+async function pick(name: string) {
+  fireEvent.press(screen.getByRole('button', { name: /Change month$/ }));
+  fireEvent.press(await screen.findByTestId(`option-${name}`));
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  ask = undefined;
+  summaryApi.mockReset().mockResolvedValue(summary());
+  accounts.mockReset().mockResolvedValue([ACCOUNT]);
+  plan.mockReset().mockResolvedValue({ planCode: 'FREE' });
+  (budgetsApi.list as jest.Mock).mockReset().mockResolvedValue([{ id: 'b', categoryName: 'Groceries', monthlyLimit: 5000, spentThisMonth: 5200 }]);
+  (goalsApi.list as jest.Mock).mockReset().mockResolvedValue([]);
+  (reportsApi.availableMonths as jest.Mock).mockReset().mockResolvedValue(['2026-10', '2026-11']);
+  forMonth.mockReset().mockResolvedValue({ month: '2026-10', income: 100000, expense: 90000, moneyFlow: october });
+  (reportsApi.trend as jest.Mock).mockReset().mockResolvedValue([trendPoint('2026-10', october), trendPoint('2026-11', november)]);
+  (transactionsApi.search as jest.Mock).mockReset().mockResolvedValue({ content: [], totalElements: 0 });
+});
+afterEach(() => onlineManager.setOnline(true));
+
+// What a jump leaves above the part it goes to, so its title is not under the phone's clock.
+const clear = 47 + spacing.sm;
+
+describe('the money flow dashboard', () => {
+  it('answers for the newest month, and names it', async () => {
+    show();
+    await kept(/^You kept ₹66,446 of the ₹1,45,000 that came in/);
+    expect(screen.getByRole('button', { name: 'November 2026. Change month' })).toBeOnTheScreen();
+    expect(screen.getByText('3 tracked accounts · Statements through 30 Nov')).toBeOnTheScreen();
+  });
+
+  it('has no greeting, quote or emoji, and no second import button', async () => {
+    show();
+    await sentence();
+    expect(words()).not.toMatch(/good (morning|afternoon|evening|night)|Asha|small steps|\p{Extended_Pictographic}/iu);
+    expect(screen.queryByRole('button', { name: 'Import statement' })).toBeNull();
+  });
+
+  it('puts the month first, then where you stand today', async () => {
+    show();
+    await sentence();
+    await screen.findByText('Sample Savings');
+    expect(screen.getAllByRole('header').filter((h) => !h.props.accessibilityLabel).map((h) => [h.props.children].flat().join(''))).toEqual([
+      "November's transactions", 'Month by month', 'Where you stand today', 'Net worth', 'Needs you',
+      expect.stringMatching(/'s budgets, and goals$/), 'Financial health',
+    ]);
+  });
+
+  it('changes the hero and the payments with the month, and never the today part', async () => {
+    show();
+    await sentence();
+    await screen.findByText('₹5,200 of ₹5,000');
+    const today = () => within(screen.getByTestId('today')).getAllByText(/./).map((n) => [n.props.children].flat(3).join(''));
+    const before = today();
+    await pick('October 2026');
+    await kept(/^You kept ₹10,000 of the ₹1,00,000 that came in/);
+    expect(screen.getByRole('button', { name: 'October 2026. Change month' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: "October's transactions" })).toBeOnTheScreen();
+    expect(screen.queryByTestId('option-October 2026')).toBeNull();
+    expect(today()).toEqual(before);
+    expect(accounts).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a month from the chart too, and lets go of the chosen part', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: /^Rent, ₹32,000/ }));
+    expect(screen.getByRole('button', { name: 'See payments' })).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: /^October 2026: income/ }));
+    await kept(/₹10,000/);
+    expect(screen.queryByRole('button', { name: 'See payments' })).toBeNull();
+  });
+
+  // A month that still has to load takes the sentence away and puts a new one in its place.
+  it('reads the answer out once when the month changes, loaded before or not, and not when figures are refreshed', async () => {
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    show();
+    await sentence();
+    expect(say).not.toHaveBeenCalled();
+    await pick('October 2026');
+    await kept(/₹10,000/);
+    expect(say.mock.calls).toEqual([['You kept ₹10,000 of the ₹1,00,000 that came in.', { queue: true }]]);
+    await pick('November 2026');
+    await kept(/₹66,446/);
+    expect(say).toHaveBeenCalledTimes(2);
+    expect(say).toHaveBeenLastCalledWith('You kept ₹66,446 of the ₹1,45,000 that came in.', { queue: true });
+    summaryApi.mockResolvedValue(summary({ moneyFlow: flowOf({ ...november, shown: { ...november.shown, kept: 66000 } }) }));
+    await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
+    await kept(/₹66,000/);
+    expect(say).toHaveBeenCalledTimes(2);
+    say.mockRestore();
+  });
+
+  // The answer is at the top, off the screen when the chart is on it.
+  it('goes up to the answer when a month is tapped in the chart, also the one already open', async () => {
+    show();
+    const october = await screen.findByRole('button', { name: /^October 2026: income/ });
+    const scrollTo = jest.spyOn((useScrollToTop as jest.Mock).mock.calls.at(-1)[0].current, 'scrollTo').mockImplementation(() => {});
+    fireEvent.press(october);
+    expect(scrollTo.mock.calls).toEqual([[{ y: 0, animated: true }]]);
+    await kept(/₹10,000/);
+    fireEvent.press(screen.getByRole('button', { name: /^October 2026: income/ }));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    await pick('November 2026');
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the month no button when there is only one', async () => {
+    (reportsApi.availableMonths as jest.Mock).mockResolvedValue(['2026-11']);
+    show();
+    await sentence();
+    expect(screen.getByRole('header', { name: 'November 2026' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Change month/ })).toBeNull();
+  });
+
+  it('jumps to what needs you, and to today, taking a screen reader along', async () => {
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    summaryApi.mockResolvedValue(summary({ actions: [{ kind: 'PAYMENTS_TO_SORT', count: 5, name: null, date: null, amount: null, targetId: null }] as never }));
+    show();
+    const button = await screen.findByRole('button', { name: '1 needs you' });
+    fireEvent(screen.getByTestId('today'), 'layout', { nativeEvent: { layout: { x: 0, y: 900, width: 350, height: 800 } } });
+    fireEvent(screen.getByTestId('needs-you'), 'layout', { nativeEvent: { layout: { x: 0, y: 260, width: 350, height: 200 } } });
+    const calls = (useScrollToTop as jest.Mock).mock.calls;
+    const scrollTo = jest.spyOn(calls[calls.length - 1][0].current, 'scrollTo').mockImplementation(() => {});
+    fireEvent.press(button);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 1160 - clear, animated: true });
+    fireEvent.press(screen.getByRole('button', { name: "Today's position" }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 900 - clear, animated: true });
+    expect(focus).toHaveBeenCalledTimes(2);
+    expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
+  });
+
+  it('gives plain income and expenses, with no sentence and no list, when an older server answers', async () => {
+    summaryApi.mockResolvedValue(summary({ moneyFlow: undefined, actions: undefined }));
+    show();
+    expect(await screen.findByText('₹1,45,000')).toBeOnTheScreen();
+    expect(screen.getByText('₹78,554')).toBeOnTheScreen();
+    expect(screen.queryByTestId('flow-sentence')).toBeNull();
+    expect(screen.queryByText('All clear')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
+  });
+
+  it('says it is the newest month when nothing tells how far the statements reach', async () => {
+    const flow = flowOf({ ...november, reach: reachOf({ code: 'UNKNOWN', trackedAccounts: 0, through: null }) });
+    summaryApi.mockResolvedValue(summary({ moneyFlow: flow }));
+    show();
+    await sentence();
+    expect(screen.getByText('Your newest month with payments')).toBeOnTheScreen();
+  });
+
+  it('tells someone with little history, and nobody else', async () => {
+    show();
+    await sentence();
+    expect(screen.queryByText('Based on a short history')).toBeNull();
+    summaryApi.mockResolvedValue(summary({ limitedHistory: true, historyMonthCount: 1, statementCount: 1, accountCount: 1 }));
+    await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
+    expect(await screen.findByText('Based on a short history')).toBeOnTheScreen();
+  });
+
+  it('keeps the exit question\'s form above the keyboard, and goes back to the thank-you once it is sent', async () => {
+    (exitSurveyApi.current as jest.Mock).mockResolvedValueOnce({ id: 's1', planCode: 'PLUS', showing: 1 });
+    const listeners = jest.spyOn(Keyboard, 'addListener');
+    show();
+    fireEvent.press(await screen.findByRole('radio', { name: 'A feature I needed was missing' }));
+    const page = (useScrollToTop as jest.Mock).mock.calls.at(-1)[0].current;
+    const scrollTo = jest.spyOn(page, 'scrollTo').mockImplementation(() => {});
+    page.scrollResponderScrollNativeHandleToKeyboard = jest.fn();
+    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('automaticallyAdjustKeyboardInsets', true);
+    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('keyboardShouldPersistTaps', 'handled');
+    fireEvent(screen.getByTestId('dashboard-notice-place'), 'layout', { nativeEvent: { layout: { x: 0, y: 610, width: 343, height: 400 } } });
+    fireEvent(screen.getByLabelText("Anything else you'd like us to know? Optional"), 'focus');
+    const onShown = listeners.mock.calls.filter(([event]) => event === 'keyboardDidShow').at(-1)![1];
+    act(() => onShown({} as never));
+    expect(page.scrollResponderScrollNativeHandleToKeyboard).toHaveBeenCalledWith(expect.anything(), spacing.md, true);
+    fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    expect(await screen.findByText('Thank you. Your feedback helps us make Fynora better.')).toBeOnTheScreen();
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 610 - clear, animated: true });
+    listeners.mockRestore();
+  });
+});
+
+describe('a new account', () => {
+  beforeEach(() => {
+    summaryApi.mockResolvedValue(summary({
+      reportingMonth: null, reportingMonthIsCurrent: true, moneyFlow: null, netWorth: 0, monthlyIncome: 0, monthlyExpense: 0, limitedHistory: true, historyMonthCount: 0,
+    }));
+    (reportsApi.availableMonths as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('is asked for a statement, with no figures and no today part', async () => {
+    accounts.mockResolvedValue([]);
+    show();
+    expect(await screen.findByText('Import a statement to see where your money goes.')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Your money' })).toBeOnTheScreen();
+    expect(screen.getByText('No statements yet')).toBeOnTheScreen();
+    expect(screen.getByText('A PDF or CSV from your bank. One month is enough to start.')).toBeOnTheScreen();
+    expect(words()).not.toContain('₹');
+    expect(screen.queryByText('Where you stand today')).toBeNull();
+    expect(screen.queryByRole('button', { name: "Today's position" })).toBeNull();
+    expect(screen.queryByText('Based on a short history')).toBeNull();
+    expect(transactionsApi.search).not.toHaveBeenCalled();
+    expect(reportsApi.trend).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Import statement' }));
+    expect(navigate).toHaveBeenCalledWith('Import');
+    expect((useMarkInteractive as jest.Mock).mock.calls.at(-1)).toEqual([true]);
+  });
+
+  it('still sees where it stands once there is an account, without a score', async () => {
+    show();
+    expect(await screen.findByText('Sample Savings')).toBeOnTheScreen();
+    expect(screen.getByText('Import a statement to see where your money goes.')).toBeOnTheScreen();
+    expect(screen.queryByText('Financial health')).toBeNull();
+  });
+});
+
+describe('when something cannot be loaded', () => {
+  it('says so in the hero, and the accounts still load on their own', async () => {
+    summaryApi.mockRejectedValueOnce(new Error('down'));
+    show();
+    expect(await screen.findByText("Couldn't load your money flow.")).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Your money' })).toBeOnTheScreen();
+    expect(await screen.findByText('Sample Savings')).toBeOnTheScreen();
+    expect(screen.queryByText('Net worth')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await kept(/^You kept ₹66,446/);
+  });
+
+  it('keeps older figures and says when they are from', async () => {
+    show();
+    await sentence();
+    const saved = new Date(client.getQueryState(['dashboard-summary'])!.dataUpdatedAt);
+    const time = `${String(saved.getHours()).padStart(2, '0')}:${String(saved.getMinutes()).padStart(2, '0')}`;
+    summaryApi.mockRejectedValueOnce(new Error('down'));
+    await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
+    expect(await screen.findByText(`Couldn't refresh. Showing figures from ${time}.`)).toBeOnTheScreen();
+    await kept(/^You kept ₹66,446/);
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText(/Couldn't refresh/)).not.toBeOnTheScreen());
+  });
+
+  it('offline, says a month is not on this phone rather than showing another one', async () => {
+    show();
+    await sentence();
+    act(() => onlineManager.setOnline(false));
+    await pick('October 2026');
+    expect(await screen.findByText("October isn't saved on this phone. Connect to see it.")).toBeOnTheScreen();
+    expect(screen.queryByTestId('flow-sentence')).toBeNull();
+    expect(words()).not.toContain('66,446 of');
+    act(() => onlineManager.setOnline(true));
+    await kept(/^You kept ₹10,000/);
+  });
+
+  it('keeps a long month name whole at very large text, with Today under it', async () => {
+    const size = jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 375, height: 812, scale: 3, fontScale: 3.1 });
+    show();
+    expect(await screen.findByText('November 2026')).toHaveProp('maxFontSizeMultiplier', 1.8);
+    expect(screen.getByTestId('dashboard-title')).toHaveStyle({ flexDirection: 'column' });
+    size.mockRestore();
+  });
+
+  it('shows no figures while it loads for the first time', async () => {
+    summaryApi.mockReturnValue(new Promise(() => {}));
+    accounts.mockReturnValue(new Promise(() => {}));
+    (budgetsApi.list as jest.Mock).mockReturnValue(new Promise(() => {}));
+    show();
+    expect(await screen.findByLabelText('Loading your money flow')).toBeOnTheScreen();
+    expect(words()).not.toContain('₹');
+    expect(screen.queryByText('No statements yet')).toBeNull();
+    expect((useMarkInteractive as jest.Mock).mock.calls.at(-1)).toEqual([false]);
+  });
+});
+
+describe('what the Home tab has always done', () => {
+  it('blocks screenshots, and a second tap on the tab goes to the top', async () => {
+    show();
+    await sentence();
+    expect(usePreventScreenCapture).toHaveBeenCalled();
+    expect(typeof (useScrollToTop as jest.Mock).mock.calls.at(-1)[0].current?.scrollTo).toBe('function');
+    expect((useMarkInteractive as jest.Mock).mock.calls.at(-1)).toEqual([true]);
+  });
+
+  it('searches all transactions', async () => {
+    show();
+    const search = await screen.findByRole('button', { name: 'Search transactions' });
+    expect(StyleSheet.flatten(screen.getByTestId('dashboard-search').props.style)).toMatchObject({ width: 44, height: 44 });
+    fireEvent.press(search);
+    expect(trackNavSearch).toHaveBeenCalled();
+    expect(trackNavigation).toHaveBeenCalledWith('transactions', 'search');
+    expect(navigate).toHaveBeenCalledWith('Transactions', { everything: expect.any(Number) });
+  });
+
+  it.each([['FREE', null], ['PLUS', 'PLUS']])('shows the badge of a %s member', async (planCode, badge) => {
+    plan.mockResolvedValue({ planCode });
+    show();
+    await sentence();
+    expect(screen.getByText('FYNORA')).toBeOnTheScreen();
+    if (badge) expect(await screen.findByText(badge)).toBeOnTheScreen();
+    else expect(screen.queryByText('PLUS')).toBeNull();
+  });
+
+  it('a pull refreshes every part of the page, without waiting for the change stamp', async () => {
+    show();
+    await sentence();
+    await screen.findByText('Sample Savings');
+    const invalidate = jest.spyOn(client, 'invalidateQueries');
+    expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
+    await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+    expect(withBypass).toHaveBeenCalledTimes(1);
+    for (const key of ['dashboard-summary', 'report-months', 'report', 'accounts', 'budgets', 'goals']) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
+    }
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions', 'month'] });
+    await waitFor(() => expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false));
+  });
+
+  it('opens Add transaction when the plus button asks, once for each ask', async () => {
+    ask = { openAddTransaction: true, nonce: 1 };
+    accounts.mockResolvedValue([]);
+    show();
+    expect(await screen.findByText(/a transaction always has to belong to one/)).toBeOnTheScreen();
+    expect(screen.getByText('offer held back')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Close add transaction'));
+    await waitFor(() => expect(screen.queryByText(/a transaction always has to belong to one/)).not.toBeOnTheScreen());
+    expect(screen.getByText('offer allowed')).toBeOnTheScreen();
+  });
+
+  it('holds the offer back while a sheet of its own is open', async () => {
+    accounts.mockResolvedValue([CARD]);
+    show();
+    await sentence();
+    expect(screen.getByText('offer allowed')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: /Change month$/ }));
+    expect(screen.getByText('offer held back', { includeHiddenElements: true })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('offer allowed')).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Add it' }));
+    expect(screen.getByText('offer held back', { includeHiddenElements: true })).toBeTruthy();
+  });
+});

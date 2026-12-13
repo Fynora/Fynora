@@ -7,6 +7,7 @@ import { toUserMessage } from '../lib/apiError';
 import { EXIT_SURVEY_MAX_COMMENT, EXIT_SURVEY_REASONS, exitSurveyIntro } from '../lib/exitSurvey';
 import { hapticError, hapticSelectionIfChanged, hapticSuccess } from '../lib/haptics';
 import { reportTransportFailure, requestStartedAt } from '../lib/monitoring';
+import { useReportAvailable } from '../lib/useReportAvailable';
 import { useSingleFlight } from '../lib/useSingleFlight';
 import { radius, spacing, typography, useTheme } from '../theme';
 import { Button } from './Button';
@@ -24,16 +25,25 @@ const QUERY_KEY = ['entitlements', 'subscription-exit-survey'];
  * Only "Send feedback" can show an error, because the customer has typed something. Saying the card was seen, and
  * "Not now", fail silently: asking why someone left must never become one more thing in their way.
  *
+ * On the money flow dashboard it shares the one notice slot, so it can be ready while another notice is the one on
+ * screen. The server hears that it was seen only once `onScreen` is true: the 30 days and the response rate both
+ * start from there.
+ *
  * The card cannot scroll the screen it sits in, so it asks: `onWriting` with the end of the form whenever that should
  * be kept above the keyboard, and `onSent` once the answer is in, when the card shrinks to a thank-you above wherever
  * the customer had scrolled to.
  */
-export function SubscriptionExitCard({ onWriting, onSent }: {
+export function SubscriptionExitCard({ plain = false, onScreen = true, onAvailable, onWriting, onSent }: {
+  /** Just the question, for a place that has its own card around it. */
+  plain?: boolean;
+  onScreen?: boolean;
+  /** Told whether there is a question to ask, once that is known. */
+  onAvailable?: (available: boolean) => void;
   onWriting?: (formEnd: HostInstance) => void; onSent?: () => void;
 }) {
   const c = useTheme();
   const queryClient = useQueryClient();
-  const { data, isFetchedAfterMount, isStale } = useQuery({
+  const { data, isFetchedAfterMount, isStale, fetchStatus } = useQuery({
     queryKey: QUERY_KEY, queryFn: () => exitSurveyApi.current(),
   });
   // From the first word typed or "Send feedback", the card stays as it is: a refetch that says "nothing to show" must
@@ -47,17 +57,20 @@ export function SubscriptionExitCard({ onWriting, onSent }: {
   // Not an old cached card, which may already be answered or put off on another device. One fetched moments ago is
   // fine: without it the card would vanish for anyone who leaves this screen and comes straight back.
   const [freshOnMount] = useState(!isStale);
-  const card = held ?? (isFetchedAfterMount || freshOnMount ? data : null);
+  const known = isFetchedAfterMount || freshOnMount;
+  const card = held ?? (known ? data : null);
   const sent = card?.id === sentId;
   const showing = card ? `${card.id}:${card.showing}` : null;
   const visible = showing !== null && showing !== closed;
+  // Without a connection there is nothing to wait for.
+  useReportAvailable(known || fetchStatus === 'paused' ? visible : undefined, onAvailable);
 
   const reported = useRef<string | null>(null);
   useEffect(() => {
-    if (!visible || !card || reported.current === showing) return;
+    if (!onScreen || !visible || !card || reported.current === showing) return;
     reported.current = showing;
     exitSurveyApi.shown(card.id, card.showing).catch(() => {});
-  }, [visible, card, showing]);
+  }, [onScreen, visible, card, showing]);
 
   if (!visible || !card) return null;
 
@@ -71,8 +84,8 @@ export function SubscriptionExitCard({ onWriting, onSent }: {
     if (!sent) exitSurveyApi.dismiss(card!.id, card!.showing).catch(() => {});
   }
 
-  return (
-    <Card testID="subscription-exit-card" style={styles.card}>
+  const body = (
+    <>
       <View style={styles.header}>
         {sent ? (
           <Text style={[typography.bodyM, styles.flex, { color: c.ink }]} accessibilityLiveRegion="polite">
@@ -96,8 +109,9 @@ export function SubscriptionExitCard({ onWriting, onSent }: {
           onSent={() => { setSentId(card.id); forget(); onSent?.(); }}
         />
       )}
-    </Card>
+    </>
   );
+  return plain ? body : <Card testID="subscription-exit-card" style={styles.card}>{body}</Card>;
 }
 
 function ExitSurveyForm({ card, onStarted, onWriting, onNotNow, onSent }: {

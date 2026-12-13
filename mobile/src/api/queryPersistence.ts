@@ -46,7 +46,8 @@ export function shouldPersistQuery(query: Query): boolean {
   // and every filter is its own cache entry; saving them all made the blob grow with each search
   // and each save slower (measured 2026-10-30). A cold start only needs the list a user lands on.
   // Compared by query hash, which ignores undefined fields the same way the cache itself does.
-  if (prefix === 'transactions') return query.queryHash === DEFAULT_LEDGER_QUERY_HASH;
+  // And the six newest payments of a month opened on the dashboard, so a saved month is whole offline.
+  if (prefix === 'transactions') return query.queryHash === DEFAULT_LEDGER_QUERY_HASH || query.queryKey[1] === 'month';
   return true;
 }
 

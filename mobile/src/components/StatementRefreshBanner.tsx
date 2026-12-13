@@ -26,7 +26,10 @@ export const REFRESH_OVERVIEW_KEY = ['statement-refresh-overview'];
  * no review step, then a "what changed" summary. A protected PDF whose password was not saved is
  * listed separately and asks for it. Renders nothing while refreshing is switched off.
  */
-export function StatementRefreshBanner() {
+export function StatementRefreshBanner({ plain = false }: {
+  /** Without a card of its own, for a page that already frames it. */
+  plain?: boolean;
+} = {}) {
   const c = useTheme();
   const queryClient = useQueryClient();
   const { data } = useQuery({ queryKey: REFRESH_OVERVIEW_KEY, queryFn: statementRefreshApi.overview, retry: false });
@@ -73,10 +76,11 @@ export function StatementRefreshBanner() {
     }
   }
 
+  const Frame = plain ? View : Card;
   return (
     <>
       {showBanner ? (
-        <Card style={{ ...styles.banner, borderColor: c.primary }} testID="statement-refresh-banner">
+        <Frame style={plain ? styles.plain : { ...styles.banner, borderColor: c.primary }} testID="statement-refresh-banner">
           <Text style={[styles.title, { color: c.ink }]}>
             {updatable.length > 0
               ? `We now read ${updatable.length === 1 ? 'one' : updatable.length} of your statements more accurately`
@@ -120,7 +124,7 @@ export function StatementRefreshBanner() {
               ))}
             </View>
           ) : null}
-        </Card>
+        </Frame>
       ) : null}
 
       {asking ? (
@@ -365,6 +369,7 @@ function emptyDetail(s: RefreshPendingStatement): RefreshRunDetail {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   banner: { gap: spacing.sm, marginBottom: spacing.md },
+  plain: { gap: spacing.sm, paddingVertical: spacing.md },
   title: { fontSize: 15, fontWeight: '600' },
   body: { fontSize: 13, lineHeight: 18 },
   locked: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.sm, gap: spacing.xs },

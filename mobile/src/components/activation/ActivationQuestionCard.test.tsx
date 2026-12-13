@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { activationApi } from '../../api/endpoints';
 import { ActivationQuestionCard } from './ActivationQuestionCard';
 import {
@@ -154,4 +154,16 @@ describe('ActivationQuestionCard', () => {
 
     expect(screen.getByText('Thanks.')).toBeOnTheScreen();
   });
+});
+
+it('says it has nothing to show while the phone is offline, rather than never answering', async () => {
+  onlineManager.setOnline(false);
+  const onAvailable = jest.fn();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <ActivationQuestionCard plain onAvailable={onAvailable} />
+    </QueryClientProvider>
+  );
+  await waitFor(() => expect(onAvailable.mock.calls).toEqual([[false]]));
+  onlineManager.setOnline(true);
 });

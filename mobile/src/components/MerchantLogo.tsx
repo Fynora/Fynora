@@ -15,7 +15,6 @@ interface MerchantLogoProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const LOGODEV_TOKEN = process.env.EXPO_PUBLIC_LOGODEV_TOKEN;
 // Same budget as web's MerchantLogo/BankLogo -- see those components' own comments for why.
 const LOGODEV_TIMEOUT_MS = 1500;
 
@@ -58,7 +57,7 @@ function colorFor(name: string): string {
  */
 export function MerchantLogo({ merchant, domain = null, size = 32, fallback, style }: MerchantLogoProps) {
   const sizePx = Math.max(64, Math.round(size * 2));
-  const src = logoDevUrl(domain, sizePx, LOGODEV_TOKEN);
+  const src = logoDevUrl(domain, sizePx, process.env.EXPO_PUBLIC_LOGODEV_TOKEN);
 
   const [stage, setStage] = useState<Stage>(() => (src ? 'logodev' : 'fallback'));
   const trackedKey = `${domain ?? ''}|${merchant}`;

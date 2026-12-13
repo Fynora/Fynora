@@ -84,7 +84,9 @@ REPO_ROOT = os.path.join(SCRIPT_DIR, "..")
 # has its own dashboard fed by admin analytics, not by DashboardSummaryDto.
 DASHBOARD_SCREENS = [
     "frontend/src/pages/Dashboard.tsx",
-    "mobile/src/screens/DashboardScreen.tsx",
+    # mobile/src/screens/DashboardScreen.tsx only chooses between these two.
+    "mobile/src/screens/MoneyFlowScreen.tsx",
+    "mobile/src/screens/ClassicDashboardScreen.tsx",
     # Insights render two server-chosen periods: the dashboard summary's (mobile's banner, glance
     # card, donut and income card) and the insights endpoint's own (newest month with a PURCHASE,
     # or the month picked on mobile's Spending tab) -- InsightsDto carries the same
@@ -96,7 +98,7 @@ DASHBOARD_SCREENS = [
     "mobile/src/screens/LedgerScreen.tsx",
 ]
 
-# mobile/src/screens/DashboardScreen.tsx no longer reads reportingMonth/reportingMonthIsCurrent
+# mobile/src/screens/ClassicDashboardScreen.tsx no longer reads reportingMonth/reportingMonthIsCurrent
 # itself as of the 2026-09-12 Ledger passbook redesign -- that logic moved into
 # useDashboardKpis.ts (a shared hook, also consumed by LedgerScreen.tsx's own "This Month" card)
 # so both mobile screens derive the same period label instead of Ledger re-deriving its own copy.
@@ -104,11 +106,11 @@ DASHBOARD_SCREENS = [
 # claim this check protects ("the client actually reads the field before labelling a period") is
 # still true, it just now lives one hop away through an explicit, typed import rather than inline.
 #
-# DashboardScreen also renders summary figures through components that took a hard-coded "This
+# ClassicDashboardScreen also renders summary figures through components that took a hard-coded "This
 # Month" heading, "vs last month" delta and "this month" health pill until they were given the
 # period as a prop; they are scanned as companions so a literal cannot creep back into them.
 COMPANION_FILES = {
-    "mobile/src/screens/DashboardScreen.tsx": [
+    "mobile/src/screens/ClassicDashboardScreen.tsx": [
         "mobile/src/lib/useDashboardKpis.ts",
         "mobile/src/components/dashboard/LedgerSnapshotCard.tsx",
         "mobile/src/components/dashboard/CashFlowMiniCard.tsx",

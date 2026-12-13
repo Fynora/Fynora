@@ -1,0 +1,117 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet, Text } from 'react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useNavigation } from '@react-navigation/native';
+import { accountsApi, budgetsApi, goalsApi } from '../../api/endpoints';
+import type { DashboardSummary } from '../../types';
+import { TodayPart } from './TodayPart';
+
+jest.mock('../../api/endpoints', () => ({
+  accountsApi: { list: jest.fn(), update: jest.fn() }, budgetsApi: { list: jest.fn() }, goalsApi: { list: jest.fn() },
+}));
+jest.mock('../../lib/trackNavigation', () => ({ trackNavigation: jest.fn() }));
+// eslint-disable-next-line react-hooks/rules-of-hooks -- the test setup's stand-in: one plain object, not a hook
+const navigate = useNavigation().navigate as jest.Mock;
+const accounts = accountsApi.list as jest.Mock;
+const budgets = budgetsApi.list as jest.Mock;
+const goals = goalsApi.list as jest.Mock;
+
+const bank = { id: 'x', officialName: 'X Bank', shortName: 'X', colorHex: '#123456', initials: 'XB', websiteUrl: null };
+const account = (id: string, over: object = {}) =>
+  ({ id, name: `Account ${id}`, accountType: 'SAVINGS', balance: 1000, bank, accountNumberMasked: 'XX1234', ...over });
+const summary = {
+  netWorth: 358790.4, cardsWithUnknownAmountOwed: 0, healthScoreAvailable: true, healthScore: 76, healthLabel: 'Good', healthScoreDeltaVsLastMonth: 3,
+  healthSparkline: [], healthBreakdown: { 'Savings Rate': 90, 'Debt Score': 80, 'Emergency Fund': 40, 'Spend Consistency': 70, 'Cash Flow Stability': null },
+  healthBreakdownDetail: { 'Savings Rate': 'You keep 30%.', 'Debt Score': 'Low.', 'Emergency Fund': '2 months.', 'Spend Consistency': 'Steady.', 'Cash Flow Stability': 'Needs 3 months.' },
+  healthTopOpportunityFactor: 'Emergency Fund', healthTopOpportunityPotentialGain: 8, healthScoreTransactionCount: 40, healthScoreMinTransactions: 10,
+} as unknown as DashboardSummary;
+
+async function show(over: Partial<DashboardSummary> = {}, hasTransactions = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <TodayPart summary={{ ...summary, ...over }} hasTransactions={hasTransactions} needsYou={<Text>the list</Text>} />
+    </QueryClientProvider>);
+  await waitFor(() => expect(goals).toHaveBeenCalled());
+}
+
+beforeEach(() => {
+  navigate.mockClear();
+  jest.useFakeTimers({ now: new Date(2026, 11, 1, 0, 30), doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'nextTick', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+  accounts.mockReset().mockResolvedValue([account('1'), account('2', { accountType: 'CREDIT_CARD', balance: 38260 }), account('3', { accountType: 'INVESTMENT' })]);
+  budgets.mockReset().mockResolvedValue([{ id: 'b', categoryName: 'Dining', monthlyLimit: 1000, spentThisMonth: 1500 }]);
+  goals.mockReset().mockResolvedValue([{ id: 'g', name: 'Trip', targetAmount: 100, currentAmount: 120 }]);
+});
+afterEach(() => jest.useRealTimers());
+
+describe('TodayPart', () => {
+  it("names today's date and the budget month, half an hour into a new month too", async () => {
+    await show();
+    expect(screen.getByRole('header', { name: 'Where you stand today' })).toBeOnTheScreen();
+    expect(screen.getByText("1 December 2026. Doesn't change with the month above.")).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: "December's budgets, and goals" })).toBeOnTheScreen();
+  });
+
+  it('gives net worth, what is owed on cards, and the accounts', async () => {
+    await show();
+    expect(await screen.findByText('After ₹38,260 owed on cards')).toBeOnTheScreen();
+    expect(screen.getByText('₹3,58,790')).toBeOnTheScreen();
+    expect(screen.getByText('Account 1')).toBeOnTheScreen();
+    expect(screen.queryByText('Account 3')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'See all accounts' }));
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Accounts', initial: false });
+  });
+
+  it('says when a card is left out, and offers to add what is owed', async () => {
+    accounts.mockResolvedValue([account('2', { accountType: 'CREDIT_CARD', balance: 0, amountOwedKnown: false })]);
+    await show({ cardsWithUnknownAmountOwed: 1 });
+    expect(await screen.findByText("Leaves out 1 card whose amount owed isn't known.")).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Add it' }));
+    expect(screen.getByText('How much do you owe on Account 2 today?')).toBeOnTheScreen();
+  });
+
+  it('keeps the real share of a budget or goal past 100%', async () => {
+    await show();
+    expect(await screen.findByText('150%')).toBeOnTheScreen();
+    expect(await screen.findByText('120%')).toBeOnTheScreen();
+  });
+
+  it('one section failing leaves the others, with its own Try again', async () => {
+    budgets.mockRejectedValueOnce(new Error('down'));
+    await show();
+    expect(await screen.findByText("Couldn't load your budgets.")).toBeOnTheScreen();
+    expect(await screen.findByText('Account 1')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Dining')).toBeOnTheScreen();
+  });
+
+  it('opens all five health factors, with Create goal', async () => {
+    await show();
+    expect(screen.getByText('76')).toBeOnTheScreen();
+    expect(screen.getByText('up 3 since your last score')).toBeOnTheScreen();
+    const details = screen.getByRole('button', { name: 'See details' });
+    expect(details).toBeCollapsed();
+    fireEvent.press(details);
+    for (const name of Object.keys(summary.healthBreakdown)) expect(screen.getByTestId(`health-factor-${name}`)).toBeOnTheScreen();
+    expect(within(screen.getByTestId('health-factor-Cash Flow Stability')).getByText('Not enough data yet')).toBeOnTheScreen();
+    expect(screen.getByText(/emergency fund is the biggest opportunity/)).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Create goal' }));
+    expect(navigate).toHaveBeenCalledWith('More', { screen: 'Goals', initial: false });
+  });
+
+  it('shows how far the score is from its first reading, and no score without transactions', async () => {
+    await show({ healthScoreAvailable: false, healthScore: null, healthScoreTransactionCount: 4 });
+    expect(screen.getByText('4 of 10 transactions')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'See details' })).toBeNull();
+    screen.unmount();
+    await show({}, false);
+    expect(await screen.findByText('Account 1')).toBeOnTheScreen();
+    expect(screen.queryByText('Financial health')).toBeNull();
+  });
+
+  it('gives every button at least 44 points', async () => {
+    await show();
+    await screen.findByText('Dining');
+    for (const b of screen.getAllByRole('button')) expect(StyleSheet.flatten(b.props.style).minHeight).toBeGreaterThanOrEqual(44);
+  });
+});
