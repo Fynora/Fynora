@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eventsApi, transactionsApi, type TripEvent } from '../../api/endpoints';
@@ -116,5 +116,16 @@ describe('EventBillPicker', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
     expect(await screen.findByRole('checkbox', { name: /Sample Air/ })).toBeInTheDocument();
     expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+  });
+
+  it('stopsAt200AndSaysSo: the server takes 200 at once', async () => {
+    const many = Array.from({ length: 201 }, (_, i) => txn(`t-${i}`, `Sample Shop ${i}`, 10 + i, '2026-12-04'));
+    search.mockResolvedValue({ ...PAGE, content: many, totalElements: 201 });
+    show({ ...GOA, bills: [] });
+    await screen.findByRole('checkbox', { name: /Sample Shop 0,/ });
+    for (let i = 0; i < 200; i++) fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(`Sample Shop ${i},`) }));
+    expect(screen.getByRole('checkbox', { name: /Sample Shop 200,/ })).toBeDisabled();
+    expect(screen.getByText('Up to 200 at a time.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add 200' })).toBeEnabled();
   });
 });

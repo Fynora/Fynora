@@ -61,16 +61,21 @@ function EventPage({ eventId }: { eventId: string }) {
   const [picking, setPicking] = useState(false);
   const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk } as const;
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
+  /** gone: an event just deleted. Its own query is left alone: refetched while the screen slides away,
+   *  it would flash "This event isn't there any more." */
+  const refresh = (gone?: string) => queryClient.invalidateQueries({
+    queryKey: ['people', 'events'],
+    predicate: gone ? (q) => q.queryKey[2] !== gone : undefined,
+  });
 
-  async function write(call: () => Promise<unknown>, after?: () => void) {
+  async function write(call: () => Promise<unknown>, after?: () => void, gone?: string) {
     if (busy) return;
     setBusy(true);
     setFailed(null);
     try {
       await call();
       after?.();
-      await refresh();
+      await refresh(gone);
     } catch (err) {
       setFailed(toUserMessage(err, "Couldn't save that. Try again."));
     } finally {
@@ -139,7 +144,7 @@ function EventPage({ eventId }: { eventId: string }) {
             <Text style={[typography.bodyM, { color: c.ink }]}>{`Delete ${e.name}? Its payments and splits stay as they are.`}</Text>
             <View style={[styles.actions, styles.top]}>
               <Button label="Yes, delete" disabled={busy}
-                onPress={() => void write(() => eventsApi.remove(e.id), () => navigation.goBack())} />
+                onPress={() => void write(() => eventsApi.remove(e.id), () => navigation.goBack(), e.id)} />
               <Button label="Keep it" variant="secondary" disabled={busy} onPress={() => setDeleting(false)} />
             </View>
           </Card>

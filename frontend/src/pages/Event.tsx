@@ -36,16 +36,20 @@ export default function EventPage() {
   const [linking, setLinking] = useState<EventBill | null>(null);
   const [picking, setPicking] = useState(false);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
+  /** gone: an event just deleted. Its own query is left alone: refetching it would only answer 404. */
+  const refresh = (gone?: string) => queryClient.invalidateQueries({
+    queryKey: ['people', 'events'],
+    predicate: gone ? (q) => q.queryKey[2] !== gone : undefined,
+  });
 
-  async function write(call: () => Promise<unknown>, after?: () => void) {
+  async function write(call: () => Promise<unknown>, after?: () => void, gone?: string) {
     if (busy) return;
     setBusy(true);
     setFailed(null);
     try {
       await call();
       after?.();
-      await refresh();
+      await refresh(gone);
     } catch (err) {
       setFailed(serverMessage(err, "Couldn't save that. Try again."));
     } finally {
@@ -115,7 +119,7 @@ export default function EventPage() {
           <p className="text-sm text-ink">{`Delete ${e.name}? Its payments and splits stay as they are.`}</p>
           <div className="flex gap-2">
             <Button size="sm" variant="danger" disabled={busy}
-              onClick={() => void write(() => eventsApi.remove(e.id), () => { void navigate('/app/events'); })}>Delete</Button>
+              onClick={() => void write(() => eventsApi.remove(e.id), () => { void navigate('/app/events'); }, e.id)}>Delete</Button>
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => setDeleting(false)}>Cancel</Button>
           </div>
         </div>

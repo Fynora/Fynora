@@ -147,6 +147,15 @@ describe('EventScreen', () => {
     await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
   });
 
+  it('deleteDoesNotRefetchTheDeletedEvent: no "isn\'t there" flash while the screen slides away', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it('keepsFiguresWhenARefetchFails', async () => {
     show();
     await screen.findByText('Sample Goa trip');

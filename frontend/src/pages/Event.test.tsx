@@ -166,6 +166,15 @@ describe('Event page', () => {
     expect(await screen.findByTestId('where')).toHaveTextContent('/app/events');
   });
 
+  it('deleteDoesNotRefetchTheDeletedEvent', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await screen.findByTestId('where');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it('keepsFiguresWhenARefetchFails', async () => {
     show();
     await screen.findByRole('heading', { name: 'Sample Goa trip' });

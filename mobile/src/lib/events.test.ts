@@ -1,5 +1,5 @@
 import type { EventFigures, EventListItem } from '../api/endpoints';
-import { dateRange, figureRows, isTaken, orderEvents } from './events';
+import { MAX_BILLS_AT_ONCE, dateRange, figureRows, isTaken, orderEvents, toggleChosen } from './events';
 
 const figures = (over: Partial<EventFigures> = {}): EventFigures => ({
   total: 4200, youPaid: 4200, yourShare: 2600, owedToYou: 1600, youOwe: 0, net: 1600, office: null, ...over,
@@ -41,5 +41,15 @@ describe('isTaken', () => {
     expect(isTaken({ response: { data: { errorCode: 'TXN_030' } } })).toBe(true);
     expect(isTaken({ response: { data: { errorCode: 'VAL_001' } } })).toBe(false);
     expect(isTaken(new Error('offline'))).toBe(false);
+  });
+});
+
+describe('toggleChosen', () => {
+  it('stopsAt200: the server takes 200 at once; untick always works', () => {
+    const full = Array.from({ length: MAX_BILLS_AT_ONCE }, (_, i) => `t-${i}`);
+    expect(MAX_BILLS_AT_ONCE).toBe(200);
+    expect(toggleChosen(full, 't-200')).toBe(full);
+    expect(toggleChosen(full, 't-0')).toHaveLength(199);
+    expect(toggleChosen(['a'], 'b')).toEqual(['a', 'b']);
   });
 });

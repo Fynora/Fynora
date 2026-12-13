@@ -7,13 +7,11 @@ import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { toUserMessage } from '../../lib/apiError';
-import { dayMonth, isTaken } from '../../lib/events';
+import { MAX_BILLS_AT_ONCE, dayMonth, isTaken, toggleChosen } from '../../lib/events';
 import { fmtCurrency } from '../../lib/format';
 import { rowTitle } from '../../lib/ledgerRows';
 import { radius, spacing, typography, useTheme } from '../../theme';
 
-/** The server takes at most this many payments in one request (EventService.MAX_BILLS_AT_ONCE). */
-const MAX_AT_ONCE = 200;
 const PAGE_SIZE = 50;
 
 /**
@@ -56,9 +54,9 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
     getNextPageParam: (last) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
   });
   const payments = paymentsQ.data?.pages.flatMap((p) => p.content) ?? [];
+  const full = chosen.length >= MAX_BILLS_AT_ONCE;
 
-  const toggle = (id: string) =>
-    setChosen((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length < MAX_AT_ONCE ? [...cur, id] : cur));
+  const toggle = (id: string) => setChosen((cur) => toggleChosen(cur, id));
 
   async function add(move: boolean) {
     setBusy(true);
@@ -118,15 +116,16 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
             renderItem={({ item: t }) => {
               const already = inEvent.has(t.id);
               const checked = already || chosen.includes(t.id);
+              const off = already || busy || (full && !checked);
               const title = rowTitle(t);
               const amount = fmtCurrency(Math.abs(t.amount));
               return (
                 <Pressable
                   onPress={() => toggle(t.id)}
-                  disabled={already || busy}
+                  disabled={off}
                   accessibilityRole="checkbox"
                   accessibilityLabel={`${title}, ${dayMonth(t.date)}, ${amount}`}
-                  accessibilityState={{ checked, disabled: already || busy }}
+                  accessibilityState={{ checked, disabled: off }}
                   style={[styles.option, { borderColor: checked ? c.primary : c.border }]}
                 >
                   <View style={[styles.checkbox, { borderColor: checked ? c.primary : c.border, backgroundColor: checked ? c.primary : 'transparent' }]}>
@@ -147,6 +146,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
               </View>
             ) : undefined}
           />
+          {full ? <Text style={[typography.bodyS, styles.note, { color: c.mutedInk }]}>Up to 200 at a time.</Text> : null}
           {asking ? (
             <View style={styles.ask}>
               <Text style={[typography.bodyS, { color: c.ink }]}>One of these is in another event. Move it here?</Text>

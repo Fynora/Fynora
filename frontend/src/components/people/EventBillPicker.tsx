@@ -48,6 +48,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
     getNextPageParam: (last) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
   });
   const payments = paymentsQ.data?.pages.flatMap((p) => p.content) ?? [];
+  const full = chosen.length >= MAX_AT_ONCE;
 
   const toggle = (id: string) =>
     setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < MAX_AT_ONCE ? [...c, id] : c));
@@ -104,11 +105,12 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
               <ul>
                 {payments.map((t) => {
                   const already = inEvent.has(t.id);
+                  const off = already || busy || (full && !chosen.includes(t.id));
                   const title = t.merchant || t.description;
                   return (
                     <li key={t.id} className="border-b border-dashed last:border-b-0">
                       <label className="flex items-center gap-3 py-2 text-sm">
-                        <input type="checkbox" checked={already || chosen.includes(t.id)} disabled={already || busy}
+                        <input type="checkbox" checked={already || chosen.includes(t.id)} disabled={off}
                           aria-label={`${title}, ${dayMonth(t.date)}, ${rupees(Math.abs(t.amount))}`}
                           onChange={() => toggle(t.id)} />
                         <span className="flex-1 min-w-0">
@@ -128,6 +130,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
             )}
           </div>
 
+          {full && <p className="mt-2 text-xs text-muted">Up to 200 at a time.</p>}
           {asking && (
             <div role="alertdialog" aria-label="Move it here?" className="mt-2 rounded-lg border border-border p-3 space-y-2">
               <p className="text-sm text-ink">One of these is in another event. Move it here?</p>
