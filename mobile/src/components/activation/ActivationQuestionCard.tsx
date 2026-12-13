@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { activationApi } from '../../api/endpoints';
 import { Card } from '../Card';
 import { spacing, useTheme } from '../../theme';
+import { useReportAvailable } from '../../lib/useReportAvailable';
 import { WhatStoppedYou } from './WhatStoppedYou';
 import { activationAnsweredToday, markActivationAnsweredToday } from '../../lib/activationQuestions';
 
@@ -14,11 +15,16 @@ import { activationAnsweredToday, markActivationAnsweredToday } from '../../lib/
  * is a question and which one; this renders nothing otherwise, nor while that is loading or could
  * not be fetched. Closing the card counts as Skip.
  */
-export function ActivationQuestionCard() {
+export function ActivationQuestionCard({ plain = false, onAvailable }: {
+  /** Without a card of its own, for a page that already frames it. */
+  plain?: boolean;
+  /** Told whether there is a question to ask, once that is known. */
+  onAvailable?: (available: boolean) => void;
+} = {}) {
   const c = useTheme();
   // Read inside the query function, not at render: if the call cannot even be made, that is a failed
   // query (no card), never a broken dashboard.
-  const { data: moment, isFetchedAfterMount } = useQuery({
+  const { data: moment, isFetchedAfterMount, fetchStatus } = useQuery({
     queryKey: ['activation', 'question'], queryFn: () => activationApi.question(),
   });
   const [closed, setClosed] = useState(false);
@@ -29,7 +35,11 @@ export function ActivationQuestionCard() {
   // import since then ends NO_FILE). The tab staying mounted is covered by invalidateFinancialData.
   // Nor once today is answered elsewhere (checked at every render: the dashboard can stay mounted
   // while the import screen takes an answer): the question inside would not show, leaving an empty card.
-  if (!isFetchedAfterMount || !moment || closed || (activationAnsweredToday() && !answered)) return null;
+  const asking = isFetchedAfterMount && !!moment && !closed && (!activationAnsweredToday() || answered);
+  // Offline the question cannot be asked for, which is an answer too.
+  useReportAvailable(isFetchedAfterMount || fetchStatus === 'paused' ? asking : undefined, onAvailable);
+
+  if (!asking) return null;
 
   function close() {
     setClosed(true);
@@ -43,32 +53,31 @@ export function ActivationQuestionCard() {
     );
   }
 
-  return (
-    <Card testID="activation-question-card">
-      <View style={styles.row}>
-        <View style={styles.body}>
-          {/* A refused answer hides the question; close the card with it rather than leave it empty. */}
-          <WhatStoppedYou
-            moment={moment}
-            chosenByServer
-            onDone={(outcome) => {
-              if (outcome === 'answered') setAnswered(true);
-              else setClosed(true);
-            }}
-          />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={close}
-          hitSlop={12}
-          style={styles.close}
-        >
-          <Ionicons name="close" size={18} color={c.muted} />
-        </Pressable>
+  const body = (
+    <View style={styles.row}>
+      <View style={styles.body}>
+        {/* A refused answer hides the question; close the card with it rather than leave it empty. */}
+        <WhatStoppedYou
+          moment={moment}
+          chosenByServer
+          onDone={(outcome) => {
+            if (outcome === 'answered') setAnswered(true);
+            else setClosed(true);
+          }}
+        />
       </View>
-    </Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close"
+        onPress={close}
+        hitSlop={12}
+        style={styles.close}
+      >
+        <Ionicons name="close" size={18} color={c.muted} />
+      </Pressable>
+    </View>
   );
+  return plain ? body : <Card testID="activation-question-card">{body}</Card>;
 }
 
 const styles = StyleSheet.create({

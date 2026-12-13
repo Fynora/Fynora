@@ -6,6 +6,7 @@ import { DashboardCard } from '../components/dashboard/DashboardCard';
 import { ProgressBar } from '../components/dashboard/ProgressBar';
 import { onboardingApi } from '../api/endpoints';
 import { spacing, typography, useTheme } from '../theme';
+import { useReportAvailable } from '../lib/useReportAvailable';
 import { CHECKLIST_ITEMS } from './checklistItems';
 
 /**
@@ -13,18 +14,24 @@ import { CHECKLIST_ITEMS } from './checklistItems';
  * collapsed-by-default accordion -- previously always fully expanded at the top of the screen,
  * competing for attention with everything else on first load.
  */
-export function ChecklistWidget() {
+export function ChecklistWidget({ plain = false, onAvailable }: {
+  /** Without a card of its own, for a page that already frames it. */
+  plain?: boolean;
+  /** Told whether there is anything left to do, once that is known. */
+  onAvailable?: (available: boolean) => void;
+} = {}) {
   const c = useTheme();
   const [expanded, setExpanded] = useState(false);
-  const { data } = useQuery({ queryKey: ['onboarding', 'checklist'], queryFn: onboardingApi.getChecklist });
+  const { data, isLoading } = useQuery({ queryKey: ['onboarding', 'checklist'], queryFn: onboardingApi.getChecklist });
+  useReportAvailable(isLoading ? undefined : !!data && data.completedCount < data.totalCount, onAvailable);
 
   if (!data || data.completedCount >= data.totalCount) return null;
 
   const completedKeys = new Set(data.items.filter((i) => i.completed).map((i) => i.key));
   const percent = Math.round((data.completedCount / data.totalCount) * 100);
 
-  return (
-    <DashboardCard style={styles.card}>
+  const body = (
+    <>
       <Pressable
         onPress={() => setExpanded((v) => !v)}
         style={styles.header}
@@ -58,8 +65,9 @@ export function ChecklistWidget() {
           })}
         </View>
       ) : null}
-    </DashboardCard>
+    </>
   );
+  return plain ? body : <DashboardCard style={styles.card}>{body}</DashboardCard>;
 }
 
 const styles = StyleSheet.create({

@@ -19,6 +19,7 @@ import {
 } from '../lib/dashboardQuickSort';
 import { spacing, useTheme } from '../theme';
 import type { CounterpartyWho, QuickSortBatch, QuickSortKind, QuickSortQuestion } from '../types';
+import { useReportAvailable } from '../lib/useReportAvailable';
 import { WhoStep } from './WhoStep';
 import { QuickSortTagLine } from './QuickSortTagLine';
 
@@ -51,7 +52,7 @@ const PROMPT: Record<QuickSortKind, string> = {
  * {@code onLoaded(0)} also fires whenever it stops showing (hidden today, failed, Not now, nothing
  * left), so the Dashboard can bring its review nudge back.
  */
-export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null, onOpenFull, onSeeAll }: {
+export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null, onOpenFull, onSeeAll, plain = false, onAvailable }: {
   onLoaded?: (questions: number) => void;
   variant?: 'full' | 'dashboard';
   /** The signed-in account, for the dashboard variant's "Not now". */
@@ -61,6 +62,11 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   /** Open Transactions narrowed to this question's payee (see seeAllFilters); without it the payments
    *  list offers no "See all". */
   onSeeAll?: (question: QuickSortQuestion) => void;
+  /** Dashboard variant: without a card of its own, for a page that already frames it. */
+  plain?: boolean;
+  /** Dashboard variant: told whether there is anything to show, once that is known. Unlike onLoaded it
+   *  stays true while a tag can still be undone. */
+  onAvailable?: (available: boolean) => void;
 }) {
   const dashboard = variant === 'dashboard';
   // Dashboard: null until the stored "Not now" is read (SecureStore is async), so nothing flashes.
@@ -68,6 +74,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   const c = useTheme();
   const queryClient = useQueryClient();
   const [batch, setBatch] = useState<QuickSortBatch | null>(null);
+  const [unloadable, setUnloadable] = useState(false);
   const [index, setIndex] = useState(0);
   const [startTotal, setStartTotal] = useState<number | null>(null);
   const [answeredInBatch, setAnsweredInBatch] = useState(0);
@@ -114,7 +121,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
         // The first fetch failing hides the panel: the screen's full lists still work. A later one
         // keeps the panel and says so.
         if (first) {
-          setBatch(null);
+          setUnloadable(true);
           onLoaded?.(0);
         } else {
           setError("Couldn't load more questions — please try again.");
@@ -152,6 +159,9 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   const dashboardFinished = dashboard && batch !== null && index >= asked && stillWaiting === 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- onLoaded is the screen's callback, not state
   useEffect(() => { if (dashboardFinished && index > 0) onLoaded?.(0); }, [dashboardFinished]);
+  // The card is kept while a tag's Undo is on offer, even with nothing left to ask.
+  const dashboardDone = dashboardFinished && !tagUndo;
+  useReportAvailable(hidden || unloadable ? false : batch ? !!startTotal && !dashboardDone : undefined, onAvailable);
 
   // This panel can stay mounted under a person's page (Category review): a rename there shows here
   // without loading the questions again, which would lose the place in them.
@@ -368,10 +378,10 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
   }
 
   if (dashboard) {
-    // Kept while a tag's Undo is on offer, even with nothing left to ask.
-    if (!current && stillWaiting === 0 && !tagUndo) return null;
+    if (dashboardDone) return null;
+    const Frame = plain ? View : Card;
     return (
-      <Card style={styles.card}>
+      <Frame style={plain ? undefined : styles.card}>
         <SectionHeading
           title="Sort a few payments"
           action={current ? (
@@ -435,7 +445,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
           }}
           onClose={() => setPickerOpen(false)}
         />
-      </Card>
+      </Frame>
     );
   }
 

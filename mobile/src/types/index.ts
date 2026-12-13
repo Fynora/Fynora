@@ -404,6 +404,8 @@ export interface DashboardSummary {
   figuresThrough?: string | null;
   /** First covered day of reportingMonth: the 1st unless statements start later ("20–30 Nov"). */
   figuresFrom?: string | null;
+  /** Cards left out of netWorth because nothing ever stated what is owed on them. Optional: an older server omits it. */
+  cardsWithUnknownAmountOwed?: number;
   /** The reporting month's money flow. Optional, like the two below: an older server omits it. */
   moneyFlow?: MoneyFlow | null;
   /** What is waiting on the customer, in the order to show it. */

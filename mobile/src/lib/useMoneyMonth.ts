@@ -28,6 +28,8 @@ export interface MoneyMonth {
   /** Income and expenses from a server too old to send a money flow. Null when there is one. */
   plain: { income: number; expense: number } | null;
   status: LoadStatus;
+  /** The request for these figures is waiting for a connection. */
+  offline: boolean;
   /** When the figures on screen were loaded. */
   savedAt: number | null;
   /** The first month shown since the page opened: it may fill and count up. */
@@ -81,6 +83,7 @@ export function useMoneyMonth(): MoneyMonth {
     months: [...new Set(month ? [...known, month] : known)].sort(),
     month, setMonth, reportingMonth, flow, plain,
     status: statusOf(figures),
+    offline: figures.fetchStatus === 'paused',
     savedAt: figures.dataUpdatedAt || null,
     firstLoad: !changed,
     transactions: { rows: rows.data?.content, status: statusOf(rows), retry: () => void rows.refetch() },

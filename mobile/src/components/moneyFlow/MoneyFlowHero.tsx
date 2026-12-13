@@ -35,6 +35,8 @@ interface Props {
   /** Income and expenses from a server that does not send a money flow. */
   plain: { income: number; expense: number } | null;
   status: LoadStatus;
+  /** The month is not on the phone and there is no connection to fetch it with. */
+  offline?: boolean;
   /** True until the first month shown has been seen: the bar fills and the amounts count up once. */
   firstLoad: boolean;
   selectedKey: string | null;
@@ -75,7 +77,7 @@ function HeroLink({ label, onPress, expanded }: { label: string; onPress: () => 
 
 /** The month's answer in one sentence, and the bar that shows where the money went. */
 export function MoneyFlowHero(props: Props) {
-  const { month, flow, plain, status, onRetry } = props;
+  const { month, flow, plain, status, offline = false, onRetry } = props;
   if (status === 'loading') {
     return (
       <HeroPanel>
@@ -92,6 +94,15 @@ export function MoneyFlowHero(props: Props) {
   if (month && flow && headlineParts(flow).length > 0) return <HeroPanel><Answer {...props} month={month} flow={flow} /></HeroPanel>;
   const figures = flow ? { income: flow.shown.income, expense: flow.shown.expense } : plain;
   if (figures) return <HeroPanel><Figures {...figures} /></HeroPanel>;
+  if (offline && month) {
+    return (
+      <HeroPanel>
+        <HeroText accessibilityRole="alert" type="numberM" tone="text">
+          {monthLabelLong(month).split(' ')[0]}{" isn't saved on this phone. Connect to see it."}
+        </HeroText>
+      </HeroPanel>
+    );
+  }
   return (
     <HeroPanel>
       <HeroText accessibilityRole="alert" type="numberM" tone="text">{"Couldn't load your money flow."}</HeroText>

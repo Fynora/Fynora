@@ -219,3 +219,19 @@ describe('QuickSortPanel tag line, a batch loaded again', () => {
     expect(await screen.findByText('Who is Sample Cook to you?')).toBeOnTheScreen();
   });
 });
+
+it('still has something to show while the last tag can be undone', async () => {
+  jest.clearAllMocks();
+  storage.getItem.mockResolvedValue(null);
+  tx.quickSort.mockResolvedValue(batch([question()]));
+  tx.quickSortTag.mockResolvedValue(COOK_FILED);
+  const onAvailable = jest.fn();
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <QuickSortPanel variant="dashboard" accountEmail="a@example.com" plain onAvailable={onAvailable} />
+    </QueryClientProvider>
+  );
+  fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
+  expect(await screen.findByRole('button', { name: 'Undo' })).toBeOnTheScreen();
+  expect(onAvailable.mock.calls).toEqual([[true]]);
+});
