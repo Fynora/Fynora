@@ -34,7 +34,7 @@ vi.mock('../api/endpoints', () => ({
   },
   inflowApi: { kinds: vi.fn().mockResolvedValue([]), setChoice: vi.fn() },
   transactionsApi: { search: vi.fn(), updateCategory: vi.fn() },
-  recurringApi: { list: vi.fn(), dismiss: vi.fn(), confirm: vi.fn(), categorize: vi.fn(), changedAmounts: vi.fn().mockResolvedValue([]) },
+  recurringApi: { list: vi.fn(), dismiss: vi.fn(), confirm: vi.fn(), categorize: vi.fn() },
   // Getting-started checklist dwell timer (D-onboarding) -- default to "no VIEW_INSIGHTS item in
   // the response" so it never fires in tests that don't care about it; the dwell-timer's own
   // tests override this.

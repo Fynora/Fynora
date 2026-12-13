@@ -9,6 +9,8 @@ export interface LedgerUrlFilters {
   /** A category NAME, because that is all a report row carries; resolved to an id by
    *  {@link categoryIdByName} once the user's categories have loaded. */
   categoryName?: string;
+  /** A category's id, from a screen that knows it (the dashboard's money flow). Wins over a name. */
+  categoryId?: string;
   /** `payee`: the id of a transaction whose payee's payments to show (Quick sort's "See all").
    *  An id rather than a name or key, so nothing personal is in the URL. */
   payeeOf?: string;
@@ -16,7 +18,8 @@ export interface LedgerUrlFilters {
   personOf?: string;
 }
 
-const TRANSACTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Every id the Ledger takes from a link: a transaction's or a category's. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -28,7 +31,7 @@ function isRealDate(value: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
-/** Reads `from`, `to`, `category`, `payee` and `person` from the query string. Anything malformed is ignored rather
+/** Reads `from`, `to`, `category`, `categoryId`, `payee` and `person` from the query string. Anything malformed is ignored rather
  *  than passed on: a hand-edited or stale link must not send the server a garbage date. A range
  *  whose end is before its start is dropped whole, since it would match nothing and read as
  *  "you have no transactions". */
@@ -45,11 +48,13 @@ export function parseLedgerUrlFilters(params: URLSearchParams): LedgerUrlFilters
     if (fromOk) out.dateFrom = from;
     if (toOk) out.dateTo = to;
   }
-  if (category) out.categoryName = category;
+  const categoryId = params.get('categoryId')?.trim();
+  if (categoryId && UUID.test(categoryId)) out.categoryId = categoryId;
+  else if (category) out.categoryName = category;
   const payee = params.get('payee')?.trim();
-  if (payee && TRANSACTION_ID.test(payee)) out.payeeOf = payee;
+  if (payee && UUID.test(payee)) out.payeeOf = payee;
   const person = params.get('person')?.trim();
-  if (person && TRANSACTION_ID.test(person)) out.personOf = person;
+  if (person && UUID.test(person)) out.personOf = person;
   return out;
 }
 
@@ -65,5 +70,11 @@ export function categoryIdByName(categories: { id: string; name: string }[] | un
  *  first and last day (the same range the report asked for). */
 export function ledgerLinkForCategory(category: string, month: string, lastDay: string): string {
   const params = new URLSearchParams({ category, from: `${month}-01`, to: lastDay });
+  return `/app/transactions?${params.toString()}`;
+}
+
+/** The same for a screen that holds the category's id, which a rename does not change. */
+export function ledgerLinkForCategoryId(id: string, month: string, lastDay: string): string {
+  const params = new URLSearchParams({ categoryId: id, from: `${month}-01`, to: lastDay });
   return `/app/transactions?${params.toString()}`;
 }

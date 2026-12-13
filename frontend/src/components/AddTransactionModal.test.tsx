@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AddTransactionModal } from './AddTransactionModal';
-import { accountsApi, categoriesApi } from '../api/endpoints';
+import { accountsApi, categoriesApi, transactionsApi } from '../api/endpoints';
 
 vi.mock('../api/endpoints', () => ({
   accountsApi: { list: vi.fn() },
@@ -93,5 +93,38 @@ describe('AddTransactionModal', () => {
 
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('directs to Setup instead of a broken form when there are no accounts to attach a transaction to', async () => {
+    vi.mocked(accountsApi.list).mockResolvedValue([]);
+    renderModal();
+    expect(await screen.findByText(/you'll need an account/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /add an account/i })).toHaveAttribute('href', '/app/setup');
+    expect(screen.queryByLabelText(/description/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps an empty form from being sent', async () => {
+    renderModal();
+    await screen.findByLabelText('Date');
+    expect(screen.getByRole('button', { name: /^add transaction$/i })).toBeDisabled();
+  });
+
+  it('shows the server\'s error inline and stays open on failure', async () => {
+    vi.mocked(transactionsApi.create).mockRejectedValue({ response: { data: { message: 'That amount is not valid.' } } });
+    renderModal();
+    await userEvent.type(await screen.findByLabelText(/description/i), 'Coffee');
+    await userEvent.type(screen.getByLabelText(/amount/i), '250');
+    await userEvent.click(screen.getByRole('button', { name: /^add transaction$/i }));
+    expect(await screen.findByText('That amount is not valid.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /add transaction/i })).toBeInTheDocument();
+  });
+
+  it('closes without creating anything on Cancel', async () => {
+    const onClose = vi.fn();
+    vi.mocked(transactionsApi.create).mockReset();
+    renderModal(onClose);
+    await userEvent.click(await screen.findByRole('button', { name: /^cancel$/i }));
+    expect(onClose).toHaveBeenCalled();
+    expect(transactionsApi.create).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { exitSurveyApi, type ExitSurveyCard, type ExitSurveyReason } from '../api/endpoints';
 import { EXIT_SURVEY_MAX_COMMENT, EXIT_SURVEY_REASONS, exitSurveyIntro } from '../lib/exitSurvey';
 import { Button, FinoraCard } from '../design-system';
+import { useReportAvailable } from '../hooks/useReportAvailable';
 
 // Under 'entitlements', so whatever refreshes the customer's plan (a purchase here, or a billing change noticed from
 // another device) also asks again whether to show this.
@@ -16,8 +17,15 @@ const QUERY_KEY = ['entitlements', 'subscription-exit-survey'];
  *
  * Only "Send feedback" can show an error, because the customer has typed something. Saying the card was seen, and
  * "Not now", fail silently: asking why someone left must never become one more thing in their way.
+ *
+ * It shares the dashboard's one notice slot, so it can be ready while another notice is the one on screen. The server
+ * hears that it was seen only once `onScreen` is true: the 30 days and the response rate both start from there.
  */
-export function SubscriptionExitCard() {
+export function SubscriptionExitCard({ onScreen = true, onAvailable }: {
+  onScreen?: boolean;
+  /** Told whether there is a question to ask, once that is known. */
+  onAvailable?: (available: boolean) => void;
+} = {}) {
   const queryClient = useQueryClient();
   const { data, isFetchedAfterMount, isStale } = useQuery({
     queryKey: QUERY_KEY, queryFn: () => exitSurveyApi.current(),
@@ -33,17 +41,19 @@ export function SubscriptionExitCard() {
   // Not an old cached card, which may already be answered or put off on another device. One fetched moments ago is
   // fine: without it the card would vanish for anyone who leaves this screen and comes straight back.
   const [freshOnMount] = useState(!isStale);
-  const card = held ?? (isFetchedAfterMount || freshOnMount ? data : null);
+  const known = isFetchedAfterMount || freshOnMount;
+  const card = held ?? (known ? data : null);
   const sent = card?.id === sentId;
   const showing = card ? `${card.id}:${card.showing}` : null;
   const visible = showing !== null && showing !== closed;
+  useReportAvailable(known ? visible : undefined, onAvailable);
 
   const reported = useRef<string | null>(null);
   useEffect(() => {
-    if (!visible || !card || reported.current === showing) return;
+    if (!onScreen || !visible || !card || reported.current === showing) return;
     reported.current = showing;
     exitSurveyApi.shown(card.id, card.showing).catch(() => {});
-  }, [visible, card, showing]);
+  }, [onScreen, visible, card, showing]);
 
   if (!visible || !card) return null;
 
@@ -57,13 +67,14 @@ export function SubscriptionExitCard() {
     if (!sent) exitSurveyApi.dismiss(card!.id, card!.showing).catch(() => {});
   }
 
+  // The notice slot takes this card's own padding away, so the close button is placed from the slot's edge.
   return (
     <FinoraCard padding="lg" className="relative">
       <button
         type="button"
         onClick={close}
         aria-label="Close"
-        className="absolute top-3 right-3 p-2 rounded-md text-muted hover:text-ink hover:bg-bg"
+        className="absolute -top-2 -right-2 p-2 rounded-md text-muted hover:text-ink hover:bg-bg"
       >
         <X size={16} aria-hidden="true" />
       </button>
@@ -84,7 +95,7 @@ function Thanks() {
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => { line.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
   return (
-    <p ref={line} role="status" className="scroll-mt-10 pr-8 text-sm text-ink">
+    <p ref={line} role="status" className="scroll-mt-10 pr-10 text-sm text-ink">
       Thank you. Your feedback helps us make Fynora better.
     </p>
   );
@@ -120,8 +131,8 @@ function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="pr-8 text-sm font-semibold text-ink">Help us make Fynora better</h2>
-      <p className="mt-1 text-sm text-muted">{exitSurveyIntro(card.planCode)}</p>
+      <h2 className="pr-10 text-sm font-semibold text-ink">Help us make Fynora better</h2>
+      <p className="mt-1 pr-10 text-sm text-muted">{exitSurveyIntro(card.planCode)}</p>
 
       <fieldset className="mt-4" disabled={sending}>
         <legend className="text-sm font-medium text-ink">What was the main reason you didn&apos;t continue?</legend>

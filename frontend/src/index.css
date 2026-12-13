@@ -651,3 +651,199 @@ input, textarea, select {
   body.fy-ar-printing > *:not(.fy-ar-print-root) { display: none !important; }
   body.fy-ar-printing { background: #fff !important; }
 }
+
+/* ------------------------------------------------------------------ */
+/*  Dashboard: the money flow hero (pages/dashboard/MoneyFlowHero.tsx) */
+/*  A dark surface in both themes, so its colours are fixed here. The  */
+/*  ratios are held by lib/glassContrast.test.ts.                      */
+/* ------------------------------------------------------------------ */
+.flow-hero {
+  background: #1B1A18f5; border: 1px solid #ffffff1f; border-radius: 20px; color: #F4F1EC; padding: 34px 38px 26px;
+  box-shadow: 0 10px 28px -6px #0f172912, 0 1px 2px #0f17290a;
+}
+.dark .flow-hero { background: #0E0F13f5; border-color: #ffffff24; }
+.flow-hero :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.flow-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px 40px; }
+.flow-top > div:first-child { flex: 1 1 24rem; min-width: 0; }
+.flow-sentence {
+  font: 600 2.2rem/1.18 Manrope, Inter, sans-serif; letter-spacing: -0.032em; max-width: 17.5em; text-wrap: balance; overflow-wrap: anywhere;
+}
+.flow-figures { display: flex; flex-wrap: wrap; gap: 12px 34px; padding-top: 5px; }
+.flow-link {
+  display: inline-flex; align-items: center; min-height: 2rem; font-size: 0.875rem; font-weight: 500;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 4px;
+}
+.flow-button { min-height: 2.5rem; padding: 8px 16px; border-radius: 8px; background: #F4F1EC; color: #161513; font-size: 0.875rem; font-weight: 600; }
+
+.flow-above {
+  --at: 0%;
+  position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 12px;
+  min-height: 30px; margin-top: 22px; padding-bottom: 10px; font-size: 0.8rem;
+}
+.flow-above i { position: absolute; bottom: 5px; transition: left 0.55s cubic-bezier(0.22, 0.8, 0.2, 1), width 0.55s cubic-bezier(0.22, 0.8, 0.2, 1); }
+.flow-to-income i { left: 0; width: var(--at); border-top: 1px solid #B5B2A9; }
+.flow-over { margin-left: auto; font-weight: 600; color: #f87171; }
+.flow-over i { left: calc(var(--at) + 2px); right: 0; border-top: 3px solid #f87171; }
+.flow-kept { margin-left: auto; font-weight: 600; }
+.flow-kept i { left: var(--at); right: 0; bottom: 1px; height: 5px; border: 1px solid #B5B2A9; border-bottom: 0; }
+
+/* From the top: a part too narrow for its label would otherwise sit in the middle of its button. */
+.flow-bar { display: flex; align-items: flex-start; }
+.flow-part {
+  flex: 0 1 0; min-width: 4px; margin-right: 2px; text-align: left;
+}
+.flow-bar.is-reshaping .flow-part { transition: flex-grow 0.55s cubic-bezier(0.22, 0.8, 0.2, 1); }
+.flow-part:last-child { margin-right: 0; }
+.flow-part.is-empty { min-width: 0; margin-right: 0; }
+.flow-colour { display: block; height: 60px; border-radius: 4px; transition: transform 0.18s, opacity 0.18s; }
+.is-short .flow-colour { height: 46px; }
+.flow-part.is-dimmed .flow-colour { opacity: 0.3; }
+.flow-part.is-active .flow-colour { transform: scaleY(1.1); }
+.flow-hero .flow-part:focus-visible { outline: 0; }
+.flow-part:focus-visible .flow-colour { outline: 2px solid #fff; outline-offset: 2px; }
+.flow-bar.is-filling .flow-colour { transform-origin: left; animation: flowFill 0.8s cubic-bezier(0.22, 0.8, 0.2, 1) backwards; }
+@keyframes flowFill { from { transform: scaleX(0); } }
+.flow-outline { height: 60px; margin-top: 34px; border: 1px dashed #ffffff59; border-radius: 6px; }
+.flow-label { display: block; margin-top: 10px; font-size: 0.8rem; line-height: 1.45; }
+
+.flow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 4px 0; margin: 12px -5px 0; }
+.flow-item { min-width: 0; min-height: 54px; padding: 7px 4px; border: 1px solid transparent; border-radius: 8px; text-align: left; }
+.flow-item i { display: block; width: 20px; height: 4px; border-radius: 2px; }
+.flow-item .flow-label { margin-top: 6px; }
+.flow-item.is-active { background: #ffffff1f; border-color: #ffffff66; }
+
+.flow-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 2.25rem; margin-top: 10px; font-size: 0.875rem; color: #B5B2A9; }
+.flow-wait { display: block; border-radius: 6px; background: #ffffff1c; animation: flowWait 1.4s ease-in-out infinite; }
+@keyframes flowWait { 50% { opacity: 0.55; } }
+
+@media (max-width: 759px) {
+  .flow-hero { padding: 24px 20px 18px; }
+  .flow-sentence { font-size: 1.7rem; }
+  .flow-above { margin-top: 14px; }
+  .flow-detail { min-height: 3.5rem; margin-top: 6px; align-content: center; }
+}
+@media (pointer: coarse) { .flow-link { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) {
+  .flow-bar.is-reshaping .flow-part, .flow-colour, .flow-above i { transition: none; }
+  .flow-bar.is-filling .flow-colour, .flow-wait { animation: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Glass, on the dashboard only (App.tsx's AppShell). Panels let the  */
+/*  backdrop through and do not blur it; only the top bar and the      */
+/*  month list blur what passes under them. The colours are held       */
+/*  readable by lib/glassContrast.test.ts.                             */
+/* ------------------------------------------------------------------ */
+.glass-page {
+  isolation: isolate;
+  --glass-fill: #ffffffb8;
+  --glass-bar: #ffffffe0;
+  --glass-edge: #ffffffd9;
+  --color-muted: #55534D;
+  --color-success: #147b3a;
+  --color-warning: #8a3f04;
+  --glass-backdrop:
+    radial-gradient(38vw 46vh at 30% 20%, #CFD8E6, #CFD8E600),
+    radial-gradient(34vw 44vh at 92% 46%, #F0E0C6, #F0E0C600),
+    radial-gradient(40vw 50vh at 46% 96%, #C9DDFA, #C9DDFA00);
+}
+.dark .glass-page {
+  --glass-fill: #262A33b8;
+  --glass-bar: #262A33e0;
+  --glass-edge: #ffffff24;
+  --color-muted: #B5B3AC;
+  --color-success: #3fce78;
+  --color-warning: #fbbf24;
+  --glass-backdrop:
+    radial-gradient(38vw 46vh at 30% 20%, #333B49, #333B4900),
+    radial-gradient(34vw 44vh at 92% 46%, #3E3220, #3E322000),
+    radial-gradient(40vw 50vh at 46% 96%, #233A5C, #233A5C00);
+}
+.glass-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.6; background: var(--glass-backdrop); }
+.glass-menu {
+  background: var(--glass-bar); border: 1px solid rgb(var(--color-ink) / 0.14); box-shadow: 0 18px 40px -12px #0f172940;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+}
+/* The blur is on a layer behind the bar: on the bar itself it would hold the bar's own dialogs inside it. */
+/* 1100 pixels, in em: with larger text set in the browser the bar would cover too much, so it stays put. */
+@media (min-width: 68.75em) {
+  .glass-bar { position: sticky; top: 10px; z-index: 25; margin: -12px 0 24px; padding: 10px 14px; border-radius: 18px; }
+  .glass-bar::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+    background: var(--glass-bar); border: 1px solid var(--glass-edge); box-shadow: 0 10px 28px -6px #0f172912, 0 1px 2px #0f17290a;
+    -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+  }
+  html:has(.glass-bar) { scroll-padding-top: 92px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-page, .dark .glass-page { --glass-fill: var(--color-card); --glass-bar: var(--color-card); --glass-edge: var(--color-border); }
+  .glass-backdrop { display: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-page, .dark .glass-page { --glass-fill: var(--color-card); --glass-bar: var(--color-card); --glass-edge: var(--color-border); }
+  .glass-backdrop { display: none; }
+}
+@media print { .glass-backdrop { display: none; } }
+
+/* Dashboard sections under the hero. */
+.glass-panel {
+  border-radius: 20px; padding: 20px 24px 16px;
+  background: var(--glass-fill); border: 1px solid var(--glass-edge); box-shadow: 0 10px 28px -6px #0f172912, 0 1px 2px #0f17290a;
+}
+.dash-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid rgb(var(--color-ink) / 0.07); }
+.dash-link {
+  display: inline-flex; align-items: center; min-height: 2rem; border-radius: 4px; color: rgb(var(--color-ink));
+  font-size: 0.8125rem; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.month-row {
+  display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(min(6.4rem, 45%), auto); align-items: center; gap: 10px;
+  width: calc(100% + 16px); min-height: 2.5rem; margin: 0 -8px; padding: 0 8px; border-radius: 8px; text-align: left;
+}
+.month-bar { display: inline-block; height: 14px; border-radius: 3px; transition: width 0.55s cubic-bezier(0.22, 0.8, 0.2, 1); }
+.month-bar.is-spent { background: #55524b; }
+.dark .month-bar.is-spent { background: #A8A59D; }
+.month-bar.is-kept { background: #3DA870; }
+.month-bar.is-over { background: var(--color-danger); }
+.dash-button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: 6px 14px; border-radius: 8px;
+  border: 1px solid rgb(var(--color-ink) / 0.16); background: var(--color-card); font-size: 0.8125rem; font-weight: 500;
+}
+.dash-button:hover { border-color: rgb(var(--color-ink) / 0.4); }
+.dash-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }
+.dash-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: -6px 0 12px; font-size: 0.875rem; color: rgb(var(--color-ink)); }
+.dash-today { margin-top: 44px; }
+.dash-page section[tabindex]:focus { outline: 0; }
+.dash-page section[tabindex]:focus-visible { outline: 2px solid rgb(var(--color-ink) / 0.5); outline-offset: 6px; border-radius: 20px; }
+.dash-journey > * { margin: 18px 0 0; border-radius: 20px; background: var(--glass-fill); border-color: var(--glass-edge); }
+.dash-fill { transform-origin: left; animation: flowFill 0.5s cubic-bezier(0.22, 0.8, 0.2, 1) backwards; }
+.is-leaving { overflow: hidden; animation: dashLeave 0.3s ease forwards; }
+@keyframes dashLeave { from { max-height: 6rem; } to { max-height: 0; padding-block: 0; border-color: transparent; opacity: 0; } }
+.dash-columns { display: grid; gap: 18px; margin-top: 18px; }
+.dash-columns > div { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+@media (min-width: 1024px) { .dash-columns { grid-template-columns: 1.25fr 1fr; align-items: start; } }
+
+/* The one notice. The cards that speak here bring a frame of their own; in the slot they share its one. */
+.notice-slot:not([hidden]) { display: flex; align-items: flex-start; gap: 4px 20px; flex-wrap: wrap; padding-block: 16px; }
+.notice-slot {
+  --from: 0px;
+  margin-top: 18px;
+}
+.notice-slot.is-closing { overflow: hidden; animation: noticeClose 0.3s ease forwards; }
+@keyframes noticeClose {
+  from { height: var(--from); }
+  to { height: 0; margin-top: 0; padding-block: 0; border-width: 0; opacity: 0; }
+}
+.notice-body { flex: 1 1 16rem; min-width: 0; }
+.notice-body > section, .notice-body > div { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.notice-turn { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+
+@media (max-width: 759px) { .glass-panel { padding: 18px 16px 14px; } }
+@media (pointer: coarse) {
+  .dash-link, .dash-button, .month-row, .dash-page header button, .dash-page [role='option'], .notice-body button, .notice-body a, .dash-journey a { min-height: 44px; }
+  .dash-page [role='option'], .dash-journey a { display: flex; align-items: center; }
+  .dash-page [aria-label='How many months'] button { min-height: 44px; min-width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .month-bar { transition: none; }
+  .dash-fill, .is-leaving, .notice-slot.is-closing { animation: none; }
+}

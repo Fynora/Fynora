@@ -758,8 +758,7 @@ describe('Ledger — Phase 2 table skeleton and IconButton migration', () => {
   // Regression test: the sr-only announcement row was originally nested inside the same
   // useDelayedLoading-gated block as the visible skeleton rows, so the live region had zero
   // children -- nothing to announce -- for the whole ~200ms delay window. It must render
-  // immediately, independent of that delay, the same way ChartContainer's Skeleton.Region label
-  // already does (that window exists to prevent a sighted-user flicker, which doesn't apply to a
+  // immediately, independent of that delay (that window exists to prevent a sighted-user flicker, which doesn't apply to a
   // screen-reader announcement).
   it('announces "Loading transactions" immediately, without waiting for the skeleton rows to appear', () => {
     vi.mocked(transactionsApi.search).mockReset().mockReturnValue(new Promise(() => {}));
@@ -1906,6 +1905,40 @@ describe('Ledger — everything with one person (the person page)', () => {
     expect(await screen.findByText('Payments to ASHA')).toBeInTheDocument();
     await waitFor(() => expect(searched()[searched().length - 1]).toMatchObject({ payeeOf: ROW }));
     expect(searched()[searched().length - 1]?.personOf).toBeUndefined();
+  });
+});
+
+describe('Ledger — a category opened from the dashboard (by its id)', () => {
+  const ID = '00000000-0000-4000-8000-000000000002';
+  const NOTE = "Refunds are listed as their own rows. Duplicates and transfers aren't in the total.";
+  const LINK = `/app/transactions?categoryId=${ID}&from=2026-11-01&to=2026-11-30`;
+  const listRequests = () => vi.mocked(transactionsApi.search).mock.calls.map((c) => c[0]).filter((r) => r.size === 10);
+
+  beforeEach(() => {
+    vi.mocked(transactionsApi.search).mockReset().mockResolvedValue({ content: [txn()], page: 0, size: 10, totalElements: 1, totalPages: 1 });
+    vi.mocked(transactionsApi.needsReview).mockReset().mockResolvedValue([]);
+    vi.mocked(categoriesApi.list).mockReset().mockResolvedValue([{ id: ID, name: 'Groceries' } as never]);
+  });
+
+  it('asks for that category from the first request, and says why the list can differ from the total', async () => {
+    renderLedger(LINK);
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));
+    expect(listRequests().every((r) => r.categoryId === ID && r.dateFrom === '2026-11-01' && r.dateTo === '2026-11-30')).toBe(true);
+  });
+
+  it('drops the line once the list is no longer that category and month', async () => {
+    renderLedger(LINK);
+    await screen.findByText(NOTE);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(screen.queryByText(NOTE)).toBeNull());
+  });
+
+  it('ignores an id that is not one', async () => {
+    renderLedger('/app/transactions?categoryId=Groceries&from=2026-11-01&to=2026-11-30');
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(0));
+    expect(listRequests().every((r) => r.categoryId === undefined)).toBe(true);
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 });
 

@@ -12,7 +12,8 @@ back. Cancelling stays exactly as it is.
 ## What the customer sees
 
 A card on the web dashboard and the phone home screen. It is part of the page, not a pop-up, and it never covers the
-customer's figures.
+customer's figures. On the web it uses the dashboard's one notice slot and comes first there; if another notice is in
+front of it, the server is not told it was seen until it is really on screen.
 
 - Title: "Help us make Fynora better"
 - Text: "Your paid Plus plan has ended. We'd love to understand why." It says "paid" because the customer may have free

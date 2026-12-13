@@ -163,7 +163,7 @@ describe('Privacy policy matches what the product does', () => {
   it('lists Logo.dev, on the website and in the app, and says a request carries only a web address', () => {
     const t = policyText();
     expect(t).not.toMatch(/sending the bank's web address or the merchant name shown/i);
-    expect(t).toMatch(/Logo\.dev\s*—\s*bank and merchant logos on the website, and merchant logos in the mobile app/i);
+    expect(t).toMatch(/Logo\.dev\s*—\s*bank and merchant logos on the website and in the mobile app/i);
     expect(t).toMatch(/asks Logo\.dev for it directly by web address: the bank's, or a well-known merchant's from a fixed list Fynora keeps/i);
     expect(t).toMatch(/Earlier versions of the mobile app sent the merchant name shown instead/i);
     expect(t).toMatch(/along with your IP address and browser or device details/i);

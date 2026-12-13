@@ -1,6 +1,6 @@
 // Labels for the dashboard's Income / Expenses / Net Savings cards that name the days they cover.
 // Dates are read as plain YYYY-MM-DD parts: `new Date('2026-11-08')` is midnight UTC, which is the
-// day before in any time zone west of it. Mirrored in frontend/src/lib/periodCardLabel.ts.
+// day before in any time zone west of it.
 
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',

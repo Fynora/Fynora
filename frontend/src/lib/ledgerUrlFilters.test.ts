@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryIdByName, ledgerLinkForCategory, parseLedgerUrlFilters } from './ledgerUrlFilters';
+import { categoryIdByName, ledgerLinkForCategory, ledgerLinkForCategoryId, parseLedgerUrlFilters } from './ledgerUrlFilters';
 
 const parse = (qs: string) => parseLedgerUrlFilters(new URLSearchParams(qs));
 
@@ -88,5 +88,25 @@ describe('ledgerLinkForCategory', () => {
   it('round-trips a name that contains URL-special characters', () => {
     const link = ledgerLinkForCategory('Rent + Maintenance?', '2026-02', '2026-02-28');
     expect(parse(link.split('?')[1]).categoryName).toBe('Rent + Maintenance?');
+  });
+});
+
+describe('ledgerLinkForCategoryId', () => {
+  const id = '5f0c8e1a-1111-4222-8333-444455556666';
+
+  it('names the category by its id, so a rename does not break the link', () => {
+    const link = ledgerLinkForCategoryId(id, '2026-11', '2026-11-30');
+    expect(link).toBe(`/app/transactions?categoryId=${id}&from=2026-11-01&to=2026-11-30`);
+    expect(parse(link.split('?')[1])).toEqual({ categoryId: id, dateFrom: '2026-11-01', dateTo: '2026-11-30' });
+  });
+
+  it('refuses an id that is not one, and keeps the dates', () => {
+    for (const bad of ['Groceries', '1', `${id}x`, '<script>', '']) {
+      expect(parse(`categoryId=${encodeURIComponent(bad)}&from=2026-11-01`)).toEqual({ dateFrom: '2026-11-01' });
+    }
+  });
+
+  it('reads a link with both as the id: the name may be from before a rename', () => {
+    expect(parse(`categoryId=${id}&category=Dining`)).toEqual({ categoryId: id });
   });
 });

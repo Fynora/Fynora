@@ -20,7 +20,10 @@ export const REFRESH_OVERVIEW_KEY = ['statement-refresh-overview'];
  *
  * Renders nothing while refreshing is switched off, and nothing when there is nothing to offer.
  */
-export function StatementRefreshBanner() {
+export function StatementRefreshBanner({ plain = false }: {
+  /** Without a frame of its own, for a page that already frames it. */
+  plain?: boolean;
+} = {}) {
   const queryClient = useQueryClient();
   const invalidateMoney = useInvalidateMoneyFigures();
   const { data } = useQuery({ queryKey: REFRESH_OVERVIEW_KEY, queryFn: statementRefreshApi.overview, retry: false });
@@ -67,7 +70,7 @@ export function StatementRefreshBanner() {
     <>
       {(updatable.length > 0 || locked.length > 0) && (
         <div
-          className="bg-card border border-primary/40 rounded-xl2 shadow-card p-4 space-y-3"
+          className={plain ? 'py-4 space-y-3' : 'bg-card border border-primary/40 rounded-xl2 shadow-card p-4 space-y-3'}
           data-testid="statement-refresh-banner"
           role="region"
           aria-label="Statement updates"

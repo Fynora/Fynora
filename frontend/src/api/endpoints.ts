@@ -1114,15 +1114,6 @@ export interface RecurringItem {
   yourShare?: number | null;
   sharedWith?: number | null;
 }
-/** A saved answer whose payee's latest payment left the saved range (backend ChangedAmountDto). */
-export interface ChangedAmountItem {
-  merchant: string;
-  category: string;
-  latestAmount: number;
-  latestDate: string;
-  amountMin: number | null;
-  amountMax: number | null;
-}
 export const recurringApi = {
   list: () => api.get<RecurringItem[]>('/recurring').then((r) => r.data),
   // merchant, not an id: a detected group has no persisted identity of its own -- it's recomputed
@@ -1137,7 +1128,6 @@ export const recurringApi = {
   // for the payee and a similar amount; past payments in that range are re-filed.
   categorize: (merchant: string, category: string) =>
     api.post<void>('/recurring/categorize', { merchant, category }).then((r) => r.data),
-  changedAmounts: () => api.get<ChangedAmountItem[]>('/recurring/changed-amounts').then((r) => r.data),
 };
 
 export const insightsApi = {

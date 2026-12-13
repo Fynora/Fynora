@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Logo } from './Nav';
 import { footer } from './landing-config';
+import { LogoCredit } from '../../components/LogoCredit';
 import { APP_STORE_URL } from '../../lib/openInApp';
 import { playQrPath, playStoreLink } from '../../lib/playStoreLink';
 import appStoreQr from '../../assets/landing/app-store-qr.svg';
@@ -151,6 +152,7 @@ export function SiteFooter() {
 
         <div className="pt-7 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-xs text-slate-400">© {new Date().getFullYear()} Fynora Technovation LLP. All rights reserved.</p>
+          <LogoCredit className="m-tap text-xs text-slate-400 hover:text-white transition-colors" />
           <p className="text-xs text-slate-400">{footer.tagline}</p>
         </div>
       </div>

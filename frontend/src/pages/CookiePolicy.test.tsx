@@ -44,4 +44,12 @@ describe('Cookie Policy says what sign-out clears', () => {
     expect(cleared).toMatch(/which notification messages you've marked as read/i);
     expect(stays).not.toMatch(/notification/i);
   });
+
+  // lib/noticeQueue.ts and lib/dashboardQuickSort.ts are kept across sign-out, so a notice put off
+  // yesterday is not first in line again for signing back in.
+  it("lists the dashboard's notices with what stays", () => {
+    const t = policyText();
+    const stays = t.slice(t.indexOf('deliberately survives sign-out'), t.indexOf('No Advertising or Tracking Cookies'));
+    expect(stays).toMatch(/which of the dashboard's notices you've been shown or put off, and on which days/i);
+  });
 });
