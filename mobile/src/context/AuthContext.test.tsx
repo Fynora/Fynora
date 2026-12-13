@@ -505,6 +505,16 @@ describe('AuthContext referral prompt after a Google/Apple sign-up', () => {
     await waitFor(() => expect(activationAnsweredToday()).toBe(false));
   });
 
+  it('logout forgets which dashboard the account was shown', async () => {
+    const view = renderAuth();
+    await settle(view);
+    await SecureStore.setItemAsync('finora_dashboard_money_flow', 'off');
+
+    await act(async () => { auth.logout(); });
+
+    await waitFor(async () => expect(await SecureStore.getItemAsync('finora_dashboard_money_flow')).toBeNull());
+  });
+
   it('logout clears it', async () => {
     mockedAuthApi.google.mockResolvedValue({ data: { ...SESSION, accountCreated: true } } as never);
     const view = renderAuth();
