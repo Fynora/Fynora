@@ -99,8 +99,10 @@ export function MoneyFlowScreen() {
   const [todayAt, setTodayAt] = useState(0);
   const [listAt, setListAt] = useState(0);
   const [noticeAt, setNoticeAt] = useState(0);
+  // The page runs under the phone's clock, so a part is brought to just below it.
+  const bringUp = (to: number) => scroll.current?.scrollTo({ y: Math.max(0, to - insets.top - spacing.sm), animated: true });
   function jump(to: number, title: TextInstance | null) {
-    scroll.current?.scrollTo({ y: to, animated: true });
+    bringUp(to);
     if (title) AccessibilityInfo.sendAccessibilityEvent(title, 'focus');
   }
 
@@ -197,7 +199,7 @@ export function MoneyFlowScreen() {
             <NoticeSlot accountEmail={email ?? null} limitedHistory={summary?.limitedHistory && !isNew ? summary : null}
               onOpenFull={go.categoryReview} onSeeAll={seeAll}
               onWriting={(formEnd) => scroll.current?.scrollResponderScrollNativeHandleToKeyboard(formEnd, spacing.md, true)}
-              onSent={() => scroll.current?.scrollTo({ y: noticeAt, animated: true })} />
+              onSent={() => bringUp(noticeAt)} />
           </View>
 
           {month && reportingMonth ? (

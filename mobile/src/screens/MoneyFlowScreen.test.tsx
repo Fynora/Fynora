@@ -26,6 +26,9 @@ jest.mock('../lib/changeSync', () => {
   return { ...actual, withBypass: jest.fn(actual.withBypass) };
 });
 // Its own tests cover it (components/OfferPopup.test.tsx); here only whether it is held back matters.
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+}));
 jest.mock('../components/OfferPopup', () => {
   const { Text } = jest.requireActual('react-native');
   return { OfferPopup: ({ suppressed }: { suppressed: boolean }) => <Text>{suppressed ? 'offer held back' : 'offer allowed'}</Text> };
@@ -115,6 +118,9 @@ beforeEach(() => {
 });
 afterEach(() => onlineManager.setOnline(true));
 
+// What a jump leaves above the part it goes to, so its title is not under the phone's clock.
+const clear = 47 + spacing.sm;
+
 describe('the money flow dashboard', () => {
   it('answers for the newest month, and names it', async () => {
     show();
@@ -182,9 +188,9 @@ describe('the money flow dashboard', () => {
     const calls = (useScrollToTop as jest.Mock).mock.calls;
     const scrollTo = jest.spyOn(calls[calls.length - 1][0].current, 'scrollTo').mockImplementation(() => {});
     fireEvent.press(button);
-    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 1160 }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 1160 - clear, animated: true });
     fireEvent.press(screen.getByRole('button', { name: "Today's position" }));
-    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 900 }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 900 - clear, animated: true });
     expect(focus).toHaveBeenCalledTimes(2);
     expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
   });
@@ -214,6 +220,27 @@ describe('the money flow dashboard', () => {
     summaryApi.mockResolvedValue(summary({ limitedHistory: true, historyMonthCount: 1, statementCount: 1, accountCount: 1 }));
     await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
     expect(await screen.findByText('Based on a short history')).toBeOnTheScreen();
+  });
+
+  it('keeps the exit question\'s form above the keyboard, and goes back to the thank-you once it is sent', async () => {
+    (exitSurveyApi.current as jest.Mock).mockResolvedValueOnce({ id: 's1', planCode: 'PLUS', showing: 1 });
+    const listeners = jest.spyOn(Keyboard, 'addListener');
+    show();
+    fireEvent.press(await screen.findByRole('radio', { name: 'A feature I needed was missing' }));
+    const page = (useScrollToTop as jest.Mock).mock.calls.at(-1)[0].current;
+    const scrollTo = jest.spyOn(page, 'scrollTo').mockImplementation(() => {});
+    page.scrollResponderScrollNativeHandleToKeyboard = jest.fn();
+    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('automaticallyAdjustKeyboardInsets', true);
+    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('keyboardShouldPersistTaps', 'handled');
+    fireEvent(screen.getByTestId('dashboard-notice-place'), 'layout', { nativeEvent: { layout: { x: 0, y: 610, width: 343, height: 400 } } });
+    fireEvent(screen.getByLabelText("Anything else you'd like us to know? Optional"), 'focus');
+    const onShown = listeners.mock.calls.filter(([event]) => event === 'keyboardDidShow').at(-1)![1];
+    act(() => onShown({} as never));
+    expect(page.scrollResponderScrollNativeHandleToKeyboard).toHaveBeenCalledWith(expect.anything(), spacing.md, true);
+    fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    expect(await screen.findByText('Thank you. Your feedback helps us make Fynora better.')).toBeOnTheScreen();
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 610 - clear, animated: true });
+    listeners.mockRestore();
   });
 });
 
@@ -286,27 +313,6 @@ describe('when something cannot be loaded', () => {
     expect(words()).not.toContain('66,446 of');
     act(() => onlineManager.setOnline(true));
     await kept(/^You kept ₹10,000/);
-  });
-
-  it('keeps the exit question\'s form above the keyboard, and goes back to the thank-you once it is sent', async () => {
-    (exitSurveyApi.current as jest.Mock).mockResolvedValueOnce({ id: 's1', planCode: 'PLUS', showing: 1 });
-    const listeners = jest.spyOn(Keyboard, 'addListener');
-    show();
-    fireEvent.press(await screen.findByRole('radio', { name: 'A feature I needed was missing' }));
-    const page = (useScrollToTop as jest.Mock).mock.calls.at(-1)[0].current;
-    const scrollTo = jest.spyOn(page, 'scrollTo').mockImplementation(() => {});
-    page.scrollResponderScrollNativeHandleToKeyboard = jest.fn();
-    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('automaticallyAdjustKeyboardInsets', true);
-    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('keyboardShouldPersistTaps', 'handled');
-    fireEvent(screen.getByTestId('dashboard-notice-place'), 'layout', { nativeEvent: { layout: { x: 0, y: 610, width: 343, height: 400 } } });
-    fireEvent(screen.getByLabelText("Anything else you'd like us to know? Optional"), 'focus');
-    const onShown = listeners.mock.calls.filter(([event]) => event === 'keyboardDidShow').at(-1)![1];
-    act(() => onShown({} as never));
-    expect(page.scrollResponderScrollNativeHandleToKeyboard).toHaveBeenCalledWith(expect.anything(), spacing.md, true);
-    fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
-    expect(await screen.findByText('Thank you. Your feedback helps us make Fynora better.')).toBeOnTheScreen();
-    expect(scrollTo).toHaveBeenLastCalledWith({ y: 610, animated: true });
-    listeners.mockRestore();
   });
 
   it('keeps a long month name whole at very large text, with Today under it', async () => {
