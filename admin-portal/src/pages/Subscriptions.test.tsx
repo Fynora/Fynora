@@ -213,6 +213,53 @@ describe('Subscriptions', () => {
     expect(screen.getByText(/no plan to change/)).toBeInTheDocument();
   });
 
+  // Sid, 2026-12-13: a customer gifted Plus read FREE here while the Users tab said Plus.
+  const gift = { planCode: 'PLUS', planName: 'Plus', endsAt: '2027-03-12T20:00:00Z', source: 'ADMIN_GIFT' as const };
+
+  it("shows a running gift, with its India-time end date, above the user's own plan", async () => {
+    mockAuth(['SUBSCRIPTION_MANAGEMENT_VIEW', 'SUBSCRIPTION_MANAGEMENT_MANAGE']);
+    vi.mocked(adminSubscriptionsApi.list).mockResolvedValue(pageOf(subscription({ freeGrant: gift })));
+    renderPage();
+
+    expect(await screen.findByText('Plus (gift)')).toBeInTheDocument();
+    expect(screen.getByText('Free until 13 Mar 2027')).toBeInTheDocument();
+    expect(screen.getByText('Own subscription')).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toHaveValue('FREE');
+  });
+
+  it('shows the gift to a view-only admin, and names a referral reward as one', async () => {
+    mockAuth(['SUBSCRIPTION_MANAGEMENT_VIEW']);
+    vi.mocked(adminSubscriptionsApi.list).mockResolvedValue(pageOf(
+      subscription({ freeGrant: { ...gift, source: 'REFERRAL', endsAt: null } }),
+    ));
+    renderPage();
+
+    expect(await screen.findByText('Plus (referral reward)')).toBeInTheDocument();
+    expect(screen.getByText('Free with no end date')).toBeInTheDocument();
+    expect(screen.getByText('FREE')).toBeInTheDocument();
+  });
+
+  it('shows no gift wording for a user without one', async () => {
+    mockAuth(['SUBSCRIPTION_MANAGEMENT_VIEW']);
+    vi.mocked(adminSubscriptionsApi.list).mockResolvedValue(pageOf(subscription({ freeGrant: null })));
+    renderPage();
+
+    expect(await screen.findByText('FREE')).toBeInTheDocument();
+    expect(screen.queryByTestId('free-grant')).not.toBeInTheDocument();
+  });
+
+  it("says a plan change leaves a running gift alone and has no end date of its own", async () => {
+    mockAuth(['SUBSCRIPTION_MANAGEMENT_VIEW', 'SUBSCRIPTION_MANAGEMENT_MANAGE']);
+    vi.mocked(adminSubscriptionsApi.list).mockResolvedValue(pageOf(subscription({ freeGrant: gift })));
+    renderPage();
+
+    await userEvent.selectOptions(await screen.findByRole('combobox'), 'PLUS');
+
+    expect(await screen.findByText(
+      /has no end date\. Their free Plus until 13 Mar 2027 is separate and does not change/,
+    )).toBeInTheDocument();
+  });
+
   it('shows the Subscription Health stat cards', async () => {
     mockAuth(['SUBSCRIPTION_MANAGEMENT_VIEW']);
     vi.mocked(adminSubscriptionsApi.list).mockResolvedValue(pageOf());

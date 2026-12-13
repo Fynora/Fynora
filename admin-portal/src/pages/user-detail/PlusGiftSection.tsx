@@ -60,6 +60,7 @@ export function PlusGiftSection({ userId, canManage }: { userId: string; canMana
   function refresh(state: PlusGiftState) {
     queryClient.setQueryData(['admin-plus-gift', userId], state);
     void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-subscriptions'] });
     // The gift and its email each write an audit row this page's audit list shows.
     void queryClient.invalidateQueries({ queryKey: ['admin-user-audit', userId] });
   }
