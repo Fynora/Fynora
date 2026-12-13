@@ -1,0 +1,45 @@
+import type { EventFigures, EventListItem } from '../api/endpoints';
+import { dateRange, figureRows, isTaken, orderEvents } from './events';
+
+const figures = (over: Partial<EventFigures> = {}): EventFigures => ({
+  total: 4200, youPaid: 4200, yourShare: 2600, owedToYou: 1600, youOwe: 0, net: 1600, office: null, ...over,
+});
+
+const item = (id: string, status: EventListItem['status']): EventListItem => ({
+  id, name: id, startDate: null, endDate: null, status, billCount: 1, total: 100,
+});
+
+describe('figureRows', () => {
+  it('figureRowsHideYouOweAtZero', () => {
+    expect(figureRows(figures()).map((r) => r.label)).toEqual(['Trip total', 'You paid', 'Your share', 'Owed to you']);
+    const six = figureRows(figures({ youOwe: 250, net: 1350 }));
+    expect(six.map((r) => r.label)).toEqual(['Trip total', 'You paid', 'Your share', 'Owed to you', 'You owe', 'Net']);
+    expect(six.map((r) => r.amount)).toEqual([4200, 4200, 2600, 1600, 250, 1350]);
+  });
+});
+
+describe('orderEvents', () => {
+  it('orderEventsPutsActiveFirstAndHidesArchived', () => {
+    const list = [item('a', 'FINISHED'), item('b', 'ACTIVE'), item('c', 'ARCHIVED')];
+    expect(orderEvents(list, false).map((e) => e.id)).toEqual(['b', 'a']);
+    expect(orderEvents(list, true).map((e) => e.id)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('dateRange', () => {
+  it('dateRangeReadsEachShape', () => {
+    expect(dateRange('2026-12-03', '2026-12-07')).toBe('3 Dec – 7 Dec 2026');
+    expect(dateRange('2026-12-29', '2027-01-02')).toBe('29 Dec 2026 – 2 Jan 2027');
+    expect(dateRange('2026-12-03', null)).toBe('From 3 Dec 2026');
+    expect(dateRange(null, '2026-12-07')).toBe('Until 7 Dec 2026');
+    expect(dateRange(null, null)).toBeNull();
+  });
+});
+
+describe('isTaken', () => {
+  it('isTakenReadsTheCode', () => {
+    expect(isTaken({ response: { data: { errorCode: 'TXN_030' } } })).toBe(true);
+    expect(isTaken({ response: { data: { errorCode: 'VAL_001' } } })).toBe(false);
+    expect(isTaken(new Error('offline'))).toBe(false);
+  });
+});
