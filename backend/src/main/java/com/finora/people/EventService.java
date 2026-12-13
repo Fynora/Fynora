@@ -1,0 +1,178 @@
+package com.finora.people;
+
+import com.finora.entity.Event;
+import com.finora.entity.EventBill;
+import com.finora.entity.Transaction;
+import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
+import com.finora.repository.EventBillRepository;
+import com.finora.repository.EventRepository;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Events (people spec Part 16): a named group of the user's own payments, such as "Goa trip". An event
+ * only groups and adds up -- tagging, moving, removing, archiving or deleting one changes no figure
+ * anywhere else, because nothing else reads these tables.
+ */
+@Service
+public class EventService {
+
+    public static final int MAX_BILLS_AT_ONCE = 200;
+    static final int MAX_NAME = 60;
+
+    private final EventRepository events;
+    private final EventBillRepository eventBills;
+    private final PeopleService people;
+    private final EventSummary summaries;
+
+    public EventService(EventRepository events, EventBillRepository eventBills, PeopleService people, EventSummary summaries) {
+        this.events = events;
+        this.eventBills = eventBills;
+        this.people = people;
+        this.summaries = summaries;
+    }
+
+    /** Active and finished first, newest first; archived last. */
+    @Transactional(readOnly = true)
+    public List<PeopleDtos.EventListItemDto> list(UUID userId) {
+        List<Event> all = new ArrayList<>(events.findByUserIdOrderByCreatedAtDesc(userId));
+        all.sort(Comparator.comparing((Event e) -> e.getStatus() == Event.Status.ARCHIVED));
+        Map<UUID, List<UUID>> billsByEvent = billsByEvent(userId);
+        Map<UUID, BigDecimal> totals = summaries.totals(userId, billsByEvent);
+        return all.stream().map(e -> new PeopleDtos.EventListItemDto(e.getId(), e.getName(), e.getStartDate(), e.getEndDate(),
+                e.getStatus(), billsByEvent.getOrDefault(e.getId(), List.of()).size(),
+                totals.getOrDefault(e.getId(), BigDecimal.ZERO))).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PeopleDtos.EventDto summary(UUID userId, UUID eventId) {
+        Event e = owned(userId, eventId);
+        return summaries.of(userId, e, billIdsOf(userId, eventId));
+    }
+
+    @Transactional
+    public PeopleDtos.EventDto create(UUID userId, PeopleDtos.EventRequest req) {
+        people.oneWriteAtATime(userId);
+        Event e = new Event(userId, nameOf(req.name()), req.startDate(), req.endDate());
+        checkDates(req.startDate(), req.endDate());
+        if (req.status() != null) e.setStatus(req.status());
+        e = events.save(e);
+        return summaries.of(userId, e, List.of());
+    }
+
+    /** Name and dates as sent (dates may be cleared); status only when sent. */
+    @Transactional
+    public PeopleDtos.EventDto edit(UUID userId, UUID eventId, PeopleDtos.EventRequest req) {
+        people.oneWriteAtATime(userId);
+        Event e = owned(userId, eventId);
+        String name = nameOf(req.name());
+        checkDates(req.startDate(), req.endDate());
+        e.setName(name);
+        e.setDates(req.startDate(), req.endDate());
+        if (req.status() != null) e.setStatus(req.status());
+        events.save(e);
+        return summaries.of(userId, e, billIdsOf(userId, eventId));
+    }
+
+    /** Takes the grouping away; the payments, their splits and every figure stay as they are. */
+    @Transactional
+    public void delete(UUID userId, UUID eventId) {
+        people.oneWriteAtATime(userId);
+        Event e = owned(userId, eventId);
+        eventBills.deleteAll(eventBills.findByUserIdAndEventId(userId, eventId));
+        events.delete(e);
+    }
+
+    /** Puts payments in the event. One already in another event is refused unless {@code move}; then the
+     *  whole request changes nothing. One already in this event is left as it is. */
+    @Transactional
+    public PeopleDtos.EventDto addBills(UUID userId, UUID eventId, PeopleDtos.EventBillsRequest req) {
+        people.oneWriteAtATime(userId);
+        Event e = owned(userId, eventId);
+        Set<UUID> ids = new LinkedHashSet<>(req.billIds());
+        for (UUID id : ids) {
+            Transaction t = people.owned(userId, id);
+            if (!PeopleLedger.isBill(t)) throw new ApiException(ErrorCode.PEOPLE_EVENT_NOT_A_BILL);
+        }
+        Map<UUID, EventBill> existing = new HashMap<>();
+        for (EventBill b : eventBills.findByUserIdAndBillTxnIdIn(userId, ids)) existing.put(b.getBillTxnId(), b);
+        if (!req.move() && existing.values().stream().anyMatch(b -> !b.getEventId().equals(eventId))) {
+            throw new ApiException(ErrorCode.PEOPLE_EVENT_BILL_TAKEN);
+        }
+        try {
+            for (UUID id : ids) {
+                EventBill b = existing.get(id);
+                if (b == null) {
+                    eventBills.saveAndFlush(new EventBill(eventId, userId, id));
+                } else if (!b.getEventId().equals(eventId)) {
+                    b.setEventId(eventId);
+                    eventBills.saveAndFlush(b);
+                }
+            }
+        } catch (DataIntegrityViolationException taken) {
+            // Another request put one of these in an event between the read above and this write.
+            throw new ApiException(ErrorCode.PEOPLE_EVENT_BILL_TAKEN);
+        }
+        return summaries.of(userId, e, billIdsOf(userId, eventId));
+    }
+
+    @Transactional
+    public PeopleDtos.EventDto removeBill(UUID userId, UUID eventId, UUID billId) {
+        people.oneWriteAtATime(userId);
+        Event e = owned(userId, eventId);
+        EventBill b = eventBills.findByUserIdAndBillTxnId(userId, billId)
+                .filter(x -> x.getEventId().equals(eventId))
+                .orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+        eventBills.delete(b);
+        return summaries.of(userId, e, billIdsOf(userId, eventId));
+    }
+
+    /** The event a payment is in; null when it is in none. */
+    @Transactional(readOnly = true)
+    public PeopleDtos.EventRefDto eventOfBill(UUID userId, UUID billId) {
+        people.owned(userId, billId);
+        return eventBills.findByUserIdAndBillTxnId(userId, billId)
+                .flatMap(b -> events.findByIdAndUserId(b.getEventId(), userId))
+                .map(e -> new PeopleDtos.EventRefDto(e.getId(), e.getName(), e.getStatus()))
+                .orElse(null);
+    }
+
+    private Event owned(UUID userId, UUID eventId) {
+        return events.findByIdAndUserId(eventId, userId).orElseThrow(() -> new ApiException(ErrorCode.TXN_NOT_FOUND));
+    }
+
+    private List<UUID> billIdsOf(UUID userId, UUID eventId) {
+        return eventBills.findByUserIdAndEventId(userId, eventId).stream().map(EventBill::getBillTxnId).toList();
+    }
+
+    private Map<UUID, List<UUID>> billsByEvent(UUID userId) {
+        Map<UUID, List<UUID>> out = new HashMap<>();
+        for (EventBill b : eventBills.findByUserId(userId)) {
+            out.computeIfAbsent(b.getEventId(), k -> new ArrayList<>()).add(b.getBillTxnId());
+        }
+        return out;
+    }
+
+    private static String nameOf(String raw) {
+        String name = raw == null ? "" : raw.strip();
+        if (name.isEmpty() || name.length() > MAX_NAME) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        return name;
+    }
+
+    private static void checkDates(LocalDate start, LocalDate end) {
+        if (start != null && end != null && end.isBefore(start)) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+    }
+}
