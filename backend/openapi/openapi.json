@@ -519,6 +519,146 @@
                 }
             }
         },
+        "/api/v1/people/events/{eventId}": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleEvent",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleEditEvent",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EventRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleDeleteEvent",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseVoid"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/events/{eventId}/bills": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleAddEventBills",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EventBillsRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/entries/{id}/due-date": {
             "put": {
                 "tags": [
@@ -4044,6 +4184,54 @@
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiResponseRelationshipUndoDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/events": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleEvents",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseListEventListItemDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleCreateEvent",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EventRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
                                 }
                             }
                         }
@@ -12225,6 +12413,37 @@
                 }
             }
         },
+        "/api/v1/people/events/of-bill/{billId}": {
+            "get": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleEventOfBill",
+                "parameters": [
+                    {
+                        "name": "billId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventRefDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/bills/{billId}/shares": {
             "get": {
                 "tags": [
@@ -17366,6 +17585,46 @@
                 }
             }
         },
+        "/api/v1/people/events/{eventId}/bills/{billId}": {
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRemoveEventBill",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "billId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/entries/{id}": {
             "delete": {
                 "tags": [
@@ -18609,6 +18868,223 @@
                         "additionalProperties": {}
                     }
                 }
+            },
+            "EventRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "startDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "endDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "FINISHED",
+                            "ARCHIVED"
+                        ]
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
+            "ApiResponseEventDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/EventDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "EventBillDto": {
+                "type": "object",
+                "properties": {
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "yourShare": {
+                        "type": "number"
+                    },
+                    "split": {
+                        "type": "boolean"
+                    },
+                    "reimbursable": {
+                        "type": "boolean"
+                    },
+                    "counted": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "EventDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "startDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "endDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "FINISHED",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "figures": {
+                        "$ref": "#/components/schemas/EventFigures"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/EventPersonDto"
+                        }
+                    },
+                    "bills": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/EventBillDto"
+                        }
+                    }
+                }
+            },
+            "EventFigures": {
+                "type": "object",
+                "properties": {
+                    "total": {
+                        "type": "number"
+                    },
+                    "youPaid": {
+                        "type": "number"
+                    },
+                    "yourShare": {
+                        "type": "number"
+                    },
+                    "owedToYou": {
+                        "type": "number"
+                    },
+                    "youOwe": {
+                        "type": "number"
+                    },
+                    "net": {
+                        "type": "number"
+                    },
+                    "office": {
+                        "$ref": "#/components/schemas/EventOffice"
+                    }
+                }
+            },
+            "EventOffice": {
+                "type": "object",
+                "properties": {
+                    "total": {
+                        "type": "number"
+                    },
+                    "received": {
+                        "type": "number"
+                    },
+                    "waiting": {
+                        "type": "number"
+                    }
+                }
+            },
+            "EventPersonDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "theirPart": {
+                        "type": "number"
+                    },
+                    "paid": {
+                        "type": "number"
+                    },
+                    "letGo": {
+                        "type": "number"
+                    },
+                    "owedToYou": {
+                        "type": "number"
+                    },
+                    "youOwe": {
+                        "type": "number"
+                    }
+                }
+            },
+            "EventBillsRequest": {
+                "type": "object",
+                "properties": {
+                    "billIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 200,
+                        "minItems": 1
+                    },
+                    "move": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "billIds"
+                ]
             },
             "ApiResponseEntryDto": {
                 "type": "object",
@@ -32760,6 +33236,120 @@
                     },
                     "remaining": {
                         "type": "number"
+                    }
+                }
+            },
+            "ApiResponseListEventListItemDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/EventListItemDto"
+                        }
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "EventListItemDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "startDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "endDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "FINISHED",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "billCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "total": {
+                        "type": "number"
+                    }
+                }
+            },
+            "ApiResponseEventRefDto": {
+                "type": "object",
+                "properties": {
+                    "success": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/EventRefDto"
+                    },
+                    "timestamp": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "errorCode": {
+                        "type": "string"
+                    },
+                    "requestId": {
+                        "type": "string"
+                    },
+                    "details": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "EventRefDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "FINISHED",
+                            "ARCHIVED"
+                        ]
                     }
                 }
             },

@@ -48,6 +48,8 @@ class PayeeKeyReadersGuardTest {
             Map.entry("people/ReportRows.java", Side.MAPS),
             // People Part 15: money in from a rule's person, under any joined spelling (PayeeJoins.same).
             Map.entry("people/UploadNews.java", Side.MAPS),
+            // People Part 16: an event's people, each part's and lent payment's key taken to its main key (ledger.personOf).
+            Map.entry("people/EventSummary.java", Side.MAPS),
             Map.entry("transactions/TransactionExplanationService.java", Side.MAPS),
             Map.entry("service/RecurringService.java", Side.MAPS),
             // A sender with both waiting and counted money, under any joined spelling.

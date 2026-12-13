@@ -167,8 +167,12 @@ public class EventService {
     }
 
     private static String nameOf(String raw) {
-        String name = raw == null ? "" : raw.strip();
-        if (name.isEmpty() || name.length() > MAX_NAME) throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        // The rules a person's name follows: nothing that prints as nothing, no line breaks or
+        // characters that turn text around.
+        String name = PersonNames.trimmed(raw);
+        if (name == null || name.length() > MAX_NAME || !PersonNames.allowed(name)) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
         return name;
     }
 

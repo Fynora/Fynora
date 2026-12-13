@@ -831,6 +831,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     @Query(value = "SELECT * FROM transactions WHERE id = :id AND user_id = :userId", nativeQuery = true)
     Optional<Transaction> findByIdAndUserIdIncludingDeleted(@Param("id") UUID id, @Param("userId") UUID userId);
 
+    /** The user's transactions with these ids, deleted ones included: an event (people spec Part 16) still
+     *  lists a tagged payment deleted since, as not counted. Native for the same reason as the one above. */
+    @Query(value = "SELECT * FROM transactions WHERE user_id = :userId AND id IN (:ids)", nativeQuery = true)
+    List<Transaction> findByUserIdAndIdInIncludingDeleted(@Param("userId") UUID userId, @Param("ids") java.util.Collection<UUID> ids);
+
     /** {@link #search} with no international filter -- the shape every caller used before the
      *  Ledger's "International" filter existed. The nullable Boolean is CAST in the query for the
      *  same reason the date bounds are (see the query's own comment). */

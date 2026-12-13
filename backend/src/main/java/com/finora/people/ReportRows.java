@@ -147,6 +147,12 @@ public class ReportRows {
 
         public RefundNetting netting(Collection<Transaction> refundSource) { return ReportRows.this.netting(userId, ledger, refundSource); }
 
+        /** Refunds only, shares left on their bills: a trip's total is what was spent on it, friends' parts
+         *  included (people spec Part 16). Never a spending figure -- {@link #netting} is that. */
+        public RefundNetting refundsOnly(Collection<Transaction> refundSource) {
+            return RefundNetting.from(notInTheFuture(userId, refundSource));
+        }
+
         public com.finora.dto.ReportDto.WithPeople withPeople(Collection<Transaction> monthRows, java.time.YearMonth month,
                                                               java.util.Map<String, String> names,
                                                               java.util.function.Function<Collection<String>, List<Transaction>> rowsOfKeys) {

@@ -123,6 +123,17 @@ class EventIT extends AbstractIntegrationTest {
         assertThat(events.create(userId, new PeopleDtos.EventRequest("  Goa  ", null, null, null)).name()).isEqualTo("Goa");
     }
 
+    /** A name that prints as nothing, or breaks a line, is refused as a person's name is. */
+    @Test
+    void refusesAnInvisibleOrBrokenName() {
+        for (String bad : List.of("​", "ㅤ", "Goa\ntrip", "Goa‮trip")) {
+            assertThatThrownBy(() -> events.create(userId, new PeopleDtos.EventRequest(bad, null, null, null)))
+                    .as(bad).satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.VALIDATION_ERROR));
+        }
+        assertThat(events.create(userId, new PeopleDtos.EventRequest(" Goa 🏖 ", null, null, null)).name())
+                .isEqualTo("Goa 🏖");
+    }
+
     @Test
     void refusesEndBeforeStart() {
         assertThatThrownBy(() -> events.create(userId,

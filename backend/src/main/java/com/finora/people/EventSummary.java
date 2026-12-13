@@ -65,16 +65,20 @@ public class EventSummary {
         final PeopleLedger ledger;
 
         Reading(UUID userId, Collection<UUID> billIds) {
-            for (UUID id : billIds) transactions.findByIdAndUserIdIncludingDeleted(id, userId).ifPresent(t -> rows.put(id, t));
+            Map<UUID, Transaction> found = new HashMap<>();
+            if (!billIds.isEmpty()) {
+                transactions.findByUserIdAndIdInIncludingDeleted(userId, billIds).forEach(t -> found.put(t.getId(), t));
+            }
+            for (UUID id : billIds) if (found.containsKey(id)) rows.put(id, found.get(id));
             Set<UUID> live = people.liveAccounts(userId);
             LocalDate latest = reportRows.latestDate(userId);
             List<Transaction> refunds = live.isEmpty() || rows.isEmpty() ? List.of()
                     : transactions.findByUserIdAndReconciliationStatusInAndAccountIdIn(userId,
                             List.of(Transaction.ReconciliationStatus.REFUND, Transaction.ReconciliationStatus.REVERSAL),
-                            live).stream().filter(t -> !ReportableDates.isAfter(t.getTxnDate(), latest)).toList();
+                            live);
             ReportRows.ForUser forUser = reportRows.forUser(userId);
             ledger = forUser.ledger();
-            plain = RefundNetting.from(refunds);
+            plain = forUser.refundsOnly(refunds);
             netting = forUser.netting(refunds);
             List<Transaction> candidates = rows.values().stream()
                     .filter(t -> t.getDeletedAt() == null && live.contains(t.getAccountId()) && PeopleLedger.isBill(t))

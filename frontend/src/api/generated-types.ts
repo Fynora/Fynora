@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleEvent"];
+        put: operations["peopleEditEvent"];
+        post?: never;
+        delete: operations["peopleDeleteEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/events/{eventId}/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleAddEventBills"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/entries/{id}/due-date": {
         parameters: {
             query?: never;
@@ -1390,6 +1422,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["peopleRelationshipUndo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleEvents"];
+        put?: never;
+        post: operations["peopleCreateEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4932,6 +4980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/events/of-bill/{billId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleEventOfBill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/bills/{billId}/shares": {
         parameters: {
             query?: never;
@@ -7492,6 +7556,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/events/{eventId}/bills/{billId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["peopleRemoveEventBill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/entries/{id}": {
         parameters: {
             query?: never;
@@ -7969,6 +8049,80 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        EventRequest: {
+            name: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            endDate?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "FINISHED" | "ARCHIVED";
+        };
+        ApiResponseEventDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["EventDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        EventBillDto: {
+            /** Format: uuid */
+            txnId?: string;
+            /** Format: date */
+            date?: string;
+            title?: string;
+            amount?: number;
+            yourShare?: number;
+            split?: boolean;
+            reimbursable?: boolean;
+            counted?: boolean;
+        };
+        EventDto: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            endDate?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "FINISHED" | "ARCHIVED";
+            figures?: components["schemas"]["EventFigures"];
+            people?: components["schemas"]["EventPersonDto"][];
+            bills?: components["schemas"]["EventBillDto"][];
+        };
+        EventFigures: {
+            total?: number;
+            youPaid?: number;
+            yourShare?: number;
+            owedToYou?: number;
+            youOwe?: number;
+            net?: number;
+            office?: components["schemas"]["EventOffice"];
+        };
+        EventOffice: {
+            total?: number;
+            received?: number;
+            waiting?: number;
+        };
+        EventPersonDto: {
+            personKey?: string;
+            name?: string;
+            theirPart?: number;
+            paid?: number;
+            letGo?: number;
+            owedToYou?: number;
+            youOwe?: number;
+        };
+        EventBillsRequest: {
+            billIds: string[];
+            move?: boolean;
         };
         ApiResponseEntryDto: {
             success?: boolean;
@@ -13162,6 +13316,51 @@ export interface components {
             id?: string;
             remaining?: number;
         };
+        ApiResponseListEventListItemDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["EventListItemDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        EventListItemDto: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** Format: date */
+            startDate?: string;
+            /** Format: date */
+            endDate?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "FINISHED" | "ARCHIVED";
+            /** Format: int32 */
+            billCount?: number;
+            total?: number;
+        };
+        ApiResponseEventRefDto: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["EventRefDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        EventRefDto: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** @enum {string} */
+            status?: "ACTIVE" | "FINISHED" | "ARCHIVED";
+        };
         ApiResponseListPeopleListItem: {
             success?: boolean;
             message?: string;
@@ -18095,6 +18294,102 @@ export interface operations {
             };
         };
     };
+    peopleEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
+                };
+            };
+        };
+    };
+    peopleEditEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
+                };
+            };
+        };
+    };
+    peopleDeleteEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    peopleAddEventBills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventBillsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
+                };
+            };
+        };
+    };
     peopleSetEntryDueDate: {
         parameters: {
             query?: never;
@@ -20514,6 +20809,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseRelationshipUndoDto"];
+                };
+            };
+        };
+    };
+    peopleEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListEventListItemDto"];
+                };
+            };
+        };
+    };
+    peopleCreateEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
                 };
             };
         };
@@ -26487,6 +26826,28 @@ export interface operations {
             };
         };
     };
+    peopleEventOfBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventRefDto"];
+                };
+            };
+        };
+    };
     peopleBillShares: {
         parameters: {
             query?: never;
@@ -29984,6 +30345,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSplitDto"];
+                };
+            };
+        };
+    };
+    peopleRemoveEventBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+                billId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
                 };
             };
         };
