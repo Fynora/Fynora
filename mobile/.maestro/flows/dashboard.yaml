@@ -1,8 +1,8 @@
 # Signs in (same account as login.yaml) and checks the Home tab actually renders real dashboard
-# content rather than a stuck loading spinner or the error state -- see DashboardScreen.tsx's own
+# content rather than a stuck loading state or the error state -- see MoneyFlowHero.tsx's own
 # loading/error branches. Assumes nothing about ledger contents: a freshly seeded account has no
 # transactions, so this only asserts on what's true for EVERY account, verified vs.
-# mobile/src/screens/DashboardScreen.tsx directly rather than assumed.
+# mobile/src/screens/MoneyFlowScreen.tsx directly rather than assumed.
 appId: com.fynora.android
 env:
   TEST_EMAIL: ${TEST_EMAIL || "maestro-test@finora.test"}
@@ -28,51 +28,17 @@ env:
 - runFlow: ../subflows/set-pin.yaml
 
 - assertVisible: "Home"
-# Section order below is the passbook redesign's (#1318, 2026-09-10), verified directly against
-# DashboardScreen.tsx rather than assumed -- it superseded the #1301 premium-redesign order this
-# flow was originally written against, and shipping #1318 without updating this flow broke it
-# (Recent Transactions became unreachable -- see the comment at that step below). For THIS flow's
-# account (freshly seeded, zero transactions), most of the screen's real order matters less than it
-# looks: Financial Health Hero/Health Factors, Financial Note, Upcoming, Categorization Confidence,
-# Next Actions, and Detected Issues are all gated on real transaction data existing
-# (DashboardScreen.tsx's own isEmpty/healthScoreAvailable/data-length checks) and don't render at
-# all here -- confirmed by reading those gates directly. The effective order for this account,
-# since the card redesign (2026-10-10), is: balance card (Total Balance) -> month tiles
-# (Income/Expenses/Net Savings/Savings Rate) -> Spending by Category -> Goals (heading only) ->
-# Recent Transactions -> Quick Actions -> Cash Flow (full) -> Budget Progress -> Getting Started.
-# The redesign did not run this flow; the steps were re-read against the new order instead.
-- assertVisible: "Income"
-- assertVisible: "Expenses"
-- assertVisible: "Net Savings"
-# Total Balance lives in AccountsCard, which now sits ABOVE the month tiles, so this
-# scrollUntilVisible finds it without scrolling. Its label and the tiles' labels are drawn in
-# capitals by styling only; each sits inside one accessible node whose label keeps the original
-# casing ("Total Balance: ...", "Income: ..."), which is what these steps match.
+# The money flow dashboard (MoneyFlowScreen.tsx). This account has no statements and no accounts, so
+# it sees the hero that asks for a first statement, then Getting Started, and no "Where you stand
+# today": that part is left out until there is an account to stand on. With the server switch
+# DASHBOARD_MONEY_FLOW off the phone shows the dashboard before this one, and this flow fails.
+- assertVisible: "Your money"
+- assertVisible: "No statements yet"
+- assertVisible: "Import a statement to see where your money goes."
+- assertVisible: "Import statement"
+- assertNotVisible: "Where you stand today"
 - scrollUntilVisible:
     element:
-      text: "Total Balance"
+      text: "Getting Started"
     direction: DOWN
-- assertVisible: "Total Balance"
-- scrollUntilVisible:
-    element:
-      text: "Spending by Category"
-    direction: DOWN
-- assertVisible: "Spending by Category"
-# Recent Transactions (grouped with Quick Actions and Upcoming, moved here as a block by #1318)
-# sits BEFORE the full Cash Flow card now, the reverse of the pre-#1318 order this flow used to
-# assume (Cash Flow, then Recent Transactions, in the same scroll pass). Scrolling to the wrong one
-# first would carry the viewport past the other, since Maestro only scrolls forward here -- this is
-# exactly what broke the day #1318 shipped.
-- scrollUntilVisible:
-    element:
-      text: "Recent Transactions"
-    direction: DOWN
-- assertVisible: "Recent Transactions"
-# Anchored regex, not a plain substring: CashFlowMiniCard's own heading is literally
-# "Cash Flow Trend" and sits several scroll-stops above this card -- an unanchored "Cash Flow"
-# pattern risks matching that instead of the full card this step actually means to find.
-- scrollUntilVisible:
-    element:
-      text: "^Cash Flow$"
-    direction: DOWN
-- assertVisible: "^Cash Flow$"
+- assertVisible: "Getting Started"
