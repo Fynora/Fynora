@@ -128,7 +128,7 @@ describe('NeedsYou', () => {
     await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: ['dashboard-summary'] }));
     expect(invalidated).toHaveBeenCalledWith({ queryKey: ['transactions'] });
     expect(invalidated).toHaveBeenCalledWith({ queryKey: ['report'] });
-    expect(screen.getByRole('button', { name: 'Counted: Corner Cafe, ₹420' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Counted: Corner Cafe, ₹420' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Not a duplicate: Fresh Basket, ₹99' })).toBeEnabled();
   });
 

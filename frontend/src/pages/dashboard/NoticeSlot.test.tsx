@@ -117,7 +117,8 @@ describe('NoticeSlot', () => {
     writeSeen(ME, { gettingStarted: ['2026-12-01', '2026-12-05', '2026-12-09'] });
     show();
     await waitFor(() => expect(shown()).toEqual(['quickSort']));
-    expect(readSeen(ME).quickSort).toEqual([localDateKey(new Date())]);
+    // Saved by an effect, which can run just after the notice is on the page.
+    await waitFor(() => expect(readSeen(ME).quickSort).toEqual([localDateKey(new Date())]));
   });
 
   it("does not hide one person's notice because of another's", async () => {
@@ -134,7 +135,8 @@ describe('NoticeSlot', () => {
     show();
     await waitFor(() => expect(shown()).toEqual(['exitSurvey']));
     expect(screen.getByText('1 of 4')).toBeInTheDocument();
-    expect(exitSurveyApi.shown).toHaveBeenCalledWith('s1', 1);
+    // Sent by an effect, which can run just after the card is on the page.
+    await waitFor(() => expect(exitSurveyApi.shown).toHaveBeenCalledWith('s1', 1));
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(exitSurveyApi.dismiss).toHaveBeenCalledWith('s1', 1);
     await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
