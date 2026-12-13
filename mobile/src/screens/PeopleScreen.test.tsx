@@ -104,4 +104,10 @@ describe('PeopleScreen', () => {
     await waitFor(() => expect(screen.getAllByTestId('people-row')).toHaveLength(5));
     expect(all).toHaveBeenCalledTimes(2);
   });
+
+  it('opensEvents: trips and other events are reached from People (people spec Part 16)', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Events, trips and shared outings' }));
+    expect(mockNavigate).toHaveBeenCalledWith('Events');
+  });
 });

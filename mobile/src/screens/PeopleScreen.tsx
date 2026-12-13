@@ -118,6 +118,18 @@ export function PeopleScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={[typography.screenTitle, { color: c.ink }]} accessibilityRole="header">People</Text>
+            {/* Trips and other events (people spec Part 16). */}
+            <Pressable
+              onPress={() => { Keyboard.dismiss(); navigation.navigate('Events'); }}
+              accessibilityRole="button"
+              accessibilityLabel="Events, trips and shared outings"
+              style={[styles.events, { borderColor: c.border }]}
+            >
+              <Ionicons name="calendar-outline" size={18} color={c.mutedInk} />
+              <Text style={[typography.labelM, styles.grow, { color: c.ink }]}>Events</Text>
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Trips and shared outings</Text>
+              <Ionicons name="chevron-forward" size={16} color={c.mutedInk} />
+            </Pressable>
             {body}
           </View>
         }
@@ -141,6 +153,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56, paddingVertical: spacing.sm,
   },
   divider: { height: StyleSheet.hairlineWidth },
+  events: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48, borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md, paddingHorizontal: spacing.md,
+  },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

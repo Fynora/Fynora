@@ -1,0 +1,94 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { eventsApi, type EventListItem, type TripEvent } from '../api/endpoints';
+import { usePreventScreenCapture } from '../lib/screenCapture';
+import { EventsScreen } from './EventsScreen';
+
+// Every name and amount here is invented.
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ navigate: mockNavigate }),
+}));
+jest.mock('../api/endpoints', () => ({ eventsApi: { list: jest.fn(), create: jest.fn() } }));
+jest.mock('../lib/screenCapture', () => ({ usePreventScreenCapture: jest.fn() }));
+jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
+const list = eventsApi.list as jest.Mock;
+const create = eventsApi.create as jest.Mock;
+
+const item = (over: Partial<EventListItem>): EventListItem => ({
+  id: 'e', name: 'E', startDate: null, endDate: null, status: 'ACTIVE', billCount: 0, total: 0, ...over,
+});
+const LIST: EventListItem[] = [
+  item({ id: 'old', name: 'Sample Pune weekend', status: 'FINISHED', billCount: 2, total: 1800 }),
+  item({ id: 'goa', name: 'Sample Goa trip', startDate: '2026-12-03', endDate: '2026-12-07', billCount: 4, total: 12400 }),
+  item({ id: 'gone', name: 'Sample Diwali', status: 'ARCHIVED', billCount: 1, total: 500 }),
+];
+
+function show() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <EventsScreen />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  list.mockReset().mockResolvedValue(LIST);
+  create.mockReset();
+  mockNavigate.mockReset();
+  (usePreventScreenCapture as jest.Mock).mockClear();
+});
+
+describe('EventsScreen', () => {
+  it('listsActiveThenFinished: archived hidden until asked for, each opens its trip', async () => {
+    show();
+    const rows = await screen.findAllByTestId('event-row');
+    expect(rows.map((r) => within(r).getByTestId('event-name').props.children)).toEqual(['Sample Goa trip', 'Sample Pune weekend']);
+    expect(within(rows[0]).getByText('3 Dec – 7 Dec 2026')).toBeOnTheScreen();
+    expect(within(rows[0]).getByText('4 payments · ₹12,400')).toBeOnTheScreen();
+    expect(within(rows[1]).getByText('Finished')).toBeOnTheScreen();
+    fireEvent.press(rows[0]);
+    expect(mockNavigate).toHaveBeenCalledWith('Event', { eventId: 'goa' });
+    fireEvent(screen.getByRole('switch', { name: 'Show archived' }), 'valueChange', true);
+    expect(screen.getAllByTestId('event-name').map((n) => n.props.children)).toEqual(['Sample Goa trip', 'Sample Pune weekend', 'Sample Diwali']);
+  });
+
+  it('newEventOpensItsPage', async () => {
+    create.mockResolvedValue({ id: 'new-1' } as TripEvent);
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'New event' }));
+    fireEvent.changeText(screen.getByLabelText('Event name'), 'Sample Goa trip');
+    fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('Event', { eventId: 'new-1' }));
+    expect(create).toHaveBeenCalledWith({ name: 'Sample Goa trip', startDate: null, endDate: null });
+  });
+
+  it('blankNameCannotSave', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'New event' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.changeText(screen.getByLabelText('Event name'), '   ');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByLabelText('Event name').props.maxLength).toBe(60);
+  });
+
+  it('emptyStateSaysWhatEventsAreFor', async () => {
+    list.mockResolvedValue([]);
+    show();
+    expect(await screen.findByText("Group a trip's payments to see what it cost and who owes you.")).toBeOnTheScreen();
+  });
+
+  it('failureWithoutDataShowsTryAgain', async () => {
+    list.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(LIST);
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByTestId('event-row')).toHaveLength(2);
+  });
+
+  it('blocksScreenCapture', async () => {
+    show();
+    await screen.findAllByTestId('event-row');
+    expect(usePreventScreenCapture).toHaveBeenCalled();
+  });
+});

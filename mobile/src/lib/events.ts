@@ -30,7 +30,7 @@ export function orderEvents(list: EventListItem[], showArchived: boolean): Event
 }
 
 /** "3 Dec": the start of a range in one year. */
-function dayMonth(d: string): string {
+export function dayMonth(d: string): string {
   return withSep(fromLocalDateString(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
 }
 
