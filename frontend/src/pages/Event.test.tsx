@@ -17,6 +17,9 @@ vi.mock('../components/people/SplitBillModal', () => ({
     <div role="dialog" aria-label="Split this bill">{`${transaction.id} ${transaction.amount}`}</div>
   ),
 }));
+vi.mock('../components/people/EventBillPicker', () => ({
+  EventBillPicker: ({ event }: { event: { name: string } }) => <div role="dialog" aria-label="Add payments">{event.name}</div>,
+}));
 const get = vi.mocked(eventsApi.get);
 const edit = vi.mocked(eventsApi.edit);
 const remove = vi.mocked(eventsApi.remove);
@@ -178,5 +181,11 @@ describe('Event page', () => {
     show();
     expect(await screen.findByText("This event isn't there any more.")).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/app/events');
+  });
+
+  it('addPaymentsOpensThePicker', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add payments' }));
+    expect(screen.getByRole('dialog', { name: 'Add payments' })).toHaveTextContent('Sample Goa trip');
   });
 });

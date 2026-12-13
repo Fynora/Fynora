@@ -7,6 +7,7 @@ import { Button, FinoraCard, Skeleton } from '../design-system';
 import { EventForm } from '../components/people/EventForm';
 import { SplitBillModal } from '../components/people/SplitBillModal';
 import { BillPickerModal } from '../components/people/BillPickerModal';
+import { EventBillPicker } from '../components/people/EventBillPicker';
 import { personPath } from '../components/people/WithPeopleCard';
 import { dateRange, figureRows } from '../lib/events';
 import { dayMonth, rupees, serverMessage } from '../lib/people';
@@ -33,6 +34,7 @@ export default function EventPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [splitting, setSplitting] = useState<EventBill | null>(null);
   const [linking, setLinking] = useState<EventBill | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
 
@@ -163,7 +165,10 @@ export default function EventPage() {
       )}
 
       <FinoraCard>
-        <h2 className="text-sm font-semibold text-ink mb-1">Payments</h2>
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-sm font-semibold text-ink">Payments</h2>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPicking(true)}>Add payments</Button>
+        </div>
         {e.bills.length === 0 ? (
           <p className="text-sm text-muted py-2">No payments in this event yet.</p>
         ) : (
@@ -203,6 +208,7 @@ export default function EventPage() {
           onLinkIt={() => { setLinking(splitting); setSplitting(null); }}
         />
       )}
+      {picking && <EventBillPicker event={e} onClose={() => setPicking(false)} />}
       {linking && (
         <BillPickerModal mode="credit"
           bill={{ txnId: linking.txnId, label: linking.title, amount: linking.paymentAmount, date: linking.date, category: null }}
