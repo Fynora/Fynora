@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus, X } from 'lucide-react';
 import { peopleApi, type BillSplit, type SplitMode, type SplitPart, type SplitRequest } from '../../api/endpoints';
 import { Button, useDialogA11y } from '../../design-system';
+import { EventChooser } from './EventChooser';
 import { useInvalidateMoneyFigures } from '../../lib/invalidateMoneyFigures';
 import { dayMonth, latestDueDate, serverMessage } from '../../lib/people';
 import { amountText, exactRupees, readShareAmount } from '../../lib/shareAmount';
@@ -478,6 +479,9 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
           )}
         </div>
       )}
+
+      {/* Trips (people spec Part 16): saves on its own, not with Save. */}
+      <EventChooser billId={t.id} />
 
       <div className="flex flex-wrap items-center gap-2 mt-3">
         <Button size="sm" disabled={busy || !fits} onClick={() => void write(() => peopleApi.saveBillSplit(t.id, request()))}>Save</Button>

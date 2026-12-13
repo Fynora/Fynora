@@ -16,6 +16,8 @@ vi.mock('../../api/endpoints', () => ({
 const refreshed = vi.fn();
 vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
 
+// The chooser has its own tests; here only where it shows matters.
+vi.mock('./EventChooser', () => ({ EventChooser: ({ billId }: { billId: string }) => <p data-testid="event-chooser">{billId}</p> }));
 const billSplit = vi.mocked(peopleApi.billSplit);
 const saveBillSplit = vi.mocked(peopleApi.saveBillSplit);
 const undoBillSplit = vi.mocked(peopleApi.undoBillSplit);
@@ -482,5 +484,19 @@ describe('SplitBillModal', () => {
       await press(await screen.findByRole('button', { name: 'Undo split' }).then(() => 'Undo split'));
       expect(screen.getByText(/Other months keep their splits, and later bills still repeat\./)).toBeInTheDocument();
     });
+  });
+});
+
+describe('SplitBillModal: events (people spec Part 16)', () => {
+  it('splitScreenShowsEventChooser, which saves on its own and does not wait for Save', async () => {
+    show();
+    expect(await screen.findByTestId('event-chooser')).toHaveTextContent('b-1');
+  });
+
+  it('noEventChooserWhenTheBillCannotBeSplit', async () => {
+    billSplit.mockResolvedValue(notSplit({ canSplit: false, cannotSplitReason: 'Sample reason' }));
+    show();
+    await screen.findByText('Sample reason');
+    expect(screen.queryByTestId('event-chooser')).toBeNull();
   });
 });
