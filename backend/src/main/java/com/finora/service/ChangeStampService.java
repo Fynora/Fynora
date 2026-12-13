@@ -85,7 +85,9 @@ public class ChangeStampService {
                 || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM split_payments x WHERE x.user_id = ?), '')
                 || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM split_repeats x WHERE x.user_id = ?), '')
                 || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM split_repeat_parts x WHERE x.user_id = ?), '')
-                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.repeat_id, x.bill_txn_id)) FROM split_repeat_bills x WHERE x.user_id = ?), ''),
+                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.repeat_id, x.bill_txn_id)) FROM split_repeat_bills x WHERE x.user_id = ?), '')
+                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM events x WHERE x.user_id = ?), '')
+                || ':' || coalesce((SELECT md5(string_agg(x::text, ',' ORDER BY x.id)) FROM event_bills x WHERE x.user_id = ?), ''),
               (SELECT count(*) || ':' || coalesce(sum(version), 0) || ':' || coalesce(max(created_at)::text, '')
                  FROM accounts WHERE user_id = ? AND deleted_at IS NULL),
               (SELECT count(*) || ':' || coalesce(sum(version), 0) || ':' || coalesce(max(created_at)::text, '')
@@ -123,7 +125,8 @@ public class ChangeStampService {
                     sha256Prefix(rs.getString(6)), sha256Prefix(rs.getString(7)), sha256Prefix(rs.getString(8)),
                     sha256Prefix(rs.getString(9)));
         }, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId,
-                userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId);
+                userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId, userId,
+                userId, userId);
     }
 
     /** Hashed so the value is opaque: a client compares it, it does not read counts out of it. */
