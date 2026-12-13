@@ -14,6 +14,8 @@ vi.mock('../../api/endpoints', () => ({
     billSplit: vi.fn(), undoBillSplit: vi.fn(), saveBillSplit: vi.fn(), splitCandidates: vi.fn(),
   },
 }));
+// The chooser has its own tests; here only where it shows matters.
+vi.mock('./EventChooser', () => ({ EventChooser: ({ billId }: { billId: string }) => <p data-testid="event-chooser">{billId}</p> }));
 const refreshed = vi.fn();
 vi.mock('../../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
 
@@ -560,5 +562,24 @@ describe('PeopleModal: whose payment is this (Part 5)', () => {
       expect(screen.getByRole('button', { name: 'Borrowed' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Share of a bill' })).toBeInTheDocument();
     });
+  });
+});
+
+describe('PeopleModal: events (people spec Part 16)', () => {
+  it('billShowsEventChooser; a credit or a transfer shows none', async () => {
+    show(txn());
+    expect(await screen.findByTestId('event-chooser')).toHaveTextContent('b-oct');
+  });
+
+  it('aCreditShowsNoEventChooser', async () => {
+    show(txn({ type: 'INCOME' }));
+    await screen.findByText('With people');
+    expect(screen.queryByTestId('event-chooser')).toBeNull();
+  });
+
+  it('aTransferShowsNoEventChooser', async () => {
+    show(txn({ reconciliationStatus: 'TRANSFER' }));
+    await screen.findByText('With people');
+    expect(screen.queryByTestId('event-chooser')).toBeNull();
   });
 });

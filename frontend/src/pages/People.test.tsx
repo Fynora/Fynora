@@ -43,6 +43,13 @@ function show() {
   );
 }
 
+/** The person rows: every link but the one to Events (people spec Part 16). */
+const personLinks = () => screen.queryAllByRole('link').filter((l) => l.getAttribute('href') !== '/app/events');
+async function findPersonLinks() {
+  await screen.findAllByTestId('person-name');
+  return personLinks();
+}
+
 beforeEach(() => {
   all.mockReset().mockResolvedValue(LIST);
   vi.mocked(trackNavigation).mockReset();
@@ -51,7 +58,7 @@ beforeEach(() => {
 describe('People', () => {
   it('lists everyone in the order the server sends, with tag and one line each', async () => {
     show();
-    const rows = await screen.findAllByRole('link');
+    const rows = await findPersonLinks();
     expect(rows.map((r) => within(r).getByTestId('person-name').textContent)).toEqual([
       'Sample Ramesh', 'Sample Priya', 'Sample Arjun', 'Sample Meena', 'Sample Typed',
     ]);
@@ -67,21 +74,21 @@ describe('People', () => {
   it('narrows by name as you type, and says when no one matches', async () => {
     const user = userEvent.setup();
     show();
-    await screen.findAllByRole('link');
+    await findPersonLinks();
     await user.type(screen.getByRole('searchbox', { name: 'Search by name' }), 'pri');
-    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(personLinks()).toHaveLength(1);
     expect(screen.getByText('Sample Priya')).toBeInTheDocument();
 
     await user.clear(screen.getByRole('searchbox', { name: 'Search by name' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search by name' }), 'zz');
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(personLinks()).toHaveLength(0);
     expect(screen.getByText("No one called 'zz'.")).toBeInTheDocument();
   });
 
   it('opens the person page, saying it came from People', async () => {
     const user = userEvent.setup();
     show();
-    await user.click((await screen.findAllByRole('link'))[1]);
+    await user.click((await findPersonLinks())[1]);
     expect(screen.getByTestId('where').textContent).toBe('/app/people/vpa%3Asample.friend|{"from":"people"}');
   });
 
@@ -98,7 +105,12 @@ describe('People', () => {
     show();
     expect(await screen.findByText("Couldn't load your people.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(5));
+    await waitFor(() => expect(personLinks()).toHaveLength(5));
     expect(all).toHaveBeenCalledTimes(2);
+  });
+
+  it('linksToEvents: trips and other events are reached from People (people spec Part 16)', async () => {
+    show();
+    expect(await screen.findByRole('link', { name: /events/i })).toHaveAttribute('href', '/app/events');
   });
 });

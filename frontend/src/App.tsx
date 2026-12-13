@@ -64,6 +64,8 @@ const Reports = lazy(() => import('./pages/Reports'));
 const MoneyReview = lazy(() => import('./pages/MoneyReview'));
 const Person = lazy(() => import('./pages/Person'));
 const People = lazy(() => import('./pages/People'));
+const Events = lazy(() => import('./pages/Events'));
+const EventPage = lazy(() => import('./pages/Event'));
 const AdvancedReports = lazy(() => import('./pages/AdvancedReports'));
 const Insights = lazy(() => import('./pages/Insights'));
 const Profile = lazy(() => import('./pages/Profile'));
@@ -219,6 +221,10 @@ export default function App() {
           <Route path="/app/people" element={<Protected><People /></Protected>} />
           {/* One person, from the People list, Insights or the Ledger. */}
           <Route path="/app/people/:personKey" element={<Protected><Person /></Protected>} />
+          {/* Trips and other events (people spec Part 16), from the People page. Not under /app/people/,
+              which is a person's page by key. */}
+          <Route path="/app/events" element={<Protected><Events /></Protected>} />
+          <Route path="/app/events/:eventId" element={<Protected><EventPage /></Protected>} />
           <Route path="/app/reports/advanced" element={<Protected><AdvancedReports /></Protected>} />
           <Route path="/app/insights" element={<Protected><Insights /></Protected>} />
           <Route path="/app/profile" element={<Protected><Profile /></Protected>} />

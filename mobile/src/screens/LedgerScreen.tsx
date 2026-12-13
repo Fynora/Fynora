@@ -911,6 +911,11 @@ export function LedgerScreen() {
             // person is the stack's only screen, with no way back to the menu.
             navigation.navigate('More', { screen: 'Person', params: { personKey }, initial: false });
           }}
+          onOpenEvent={(eventId) => {
+            setViewingDetail(null);
+            // As onOpenPerson: initial: false keeps the More menu underneath.
+            navigation.navigate('More', { screen: 'Event', params: { eventId }, initial: false });
+          }}
         />
       ) : null}
 

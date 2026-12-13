@@ -92,3 +92,8 @@ export const EMPTY_FILE = 'IMPORT_021';
 export const WRONG_FILE_TYPE = 'IMPORT_022';
 export const UPLOAD_MALWARE_DETECTED = 'UPLOAD_001';
 export const RATE_LIMITED = 'RATE_LIMITED';
+
+/** People Part 16: the payment is already in another event; ask before moving it (send move: true). */
+export const PEOPLE_EVENT_BILL_TAKEN = 'TXN_030';
+/** People Part 16: only the user's own plain payments can go in an event. */
+export const PEOPLE_EVENT_NOT_A_BILL = 'TXN_033';

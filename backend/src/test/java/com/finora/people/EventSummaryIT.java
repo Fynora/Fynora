@@ -137,6 +137,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
         assertThat(billOf(dinner.getId())).satisfies(b -> {
             assertThat(b.counted()).isTrue();
             assertThat(b.split()).isFalse();
+            assertThat(b.lent()).isFalse();
             assertThat(b.amount()).isEqualByComparingTo("1200");
             assertThat(b.date()).isEqualTo(month.atDay(3));
         });
@@ -182,6 +183,8 @@ class EventSummaryIT extends AbstractIntegrationTest {
             assertThat(p.theirPart()).isEqualByComparingTo("500");
             assertThat(p.owedToYou()).isEqualByComparingTo("500");
         });
+        // The trip page labels it, so a row adding nothing to "Your share" is not a mystery.
+        assertThat(billOf(toRahul.getId()).lent()).isTrue();
     }
 
     @Test
@@ -271,6 +274,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
         tag(hotel.getId());
 
         assertThat(billOf(hotel.getId()).amount()).isEqualByComparingTo("3000");
+        assertThat(billOf(hotel.getId()).paymentAmount()).isEqualByComparingTo("4000");
         assertThat(summary().figures().total()).isEqualByComparingTo("3000");
         assertThat(summary().figures().yourShare()).isEqualByComparingTo("3000");
         assertThat(summary().figures().yourShare()).isEqualByComparingTo(reportsSpend().subtract(new BigDecimal("30")));

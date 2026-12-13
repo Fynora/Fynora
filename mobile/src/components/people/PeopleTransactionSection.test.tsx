@@ -14,6 +14,14 @@ jest.mock('../../api/endpoints', () => ({
     setEntryDueDate: jest.fn(),
     whose: jest.fn(), choosePerson: jest.fn(), clearPerson: jest.fn(), billSplit: jest.fn(), undoBillSplit: jest.fn() },
 }));
+// The chooser has its own tests; here only where it shows, and what it opens, matter.
+jest.mock('./EventChooser', () => {
+  const { Pressable: MockPressable, Text: MockText } = jest.requireActual('react-native');
+  return { EventChooser: ({ billId, onOpen }: { billId: string; onOpen?: (id: string) => void }) => (
+    <MockPressable testID="event-chooser" accessibilityRole="button" accessibilityLabel={`event chooser ${billId}`}
+      onPress={() => onOpen?.('goa')}><MockText>{onOpen ? 'opens' : 'text only'}</MockText></MockPressable>
+  ) };
+});
 jest.mock('../../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
 
 const billShares = peopleApi.billShares as jest.Mock;
@@ -53,7 +61,7 @@ const share = (overrides: Partial<BillShare> = {}): BillShare => ({
 });
 
 function show(t: Transaction) {
-  const handlers = { onShareOfABill: jest.fn(), onSplit: jest.fn(), onSplitBill: jest.fn(), onOpenPerson: jest.fn() };
+  const handlers = { onShareOfABill: jest.fn(), onSplit: jest.fn(), onSplitBill: jest.fn(), onOpenPerson: jest.fn(), onOpenEvent: jest.fn() };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
@@ -686,5 +694,24 @@ describe('a loan\'s due date (People Part 13)', () => {
     expect(await screen.findByText('Marked as lent · ₹500')).toBeTruthy();
     expect(screen.queryByText('Was due 4 Mar')).toBeNull();
     expect(screen.queryByLabelText('Due date for this loan')).toBeNull();
+  });
+});
+
+describe('PeopleTransactionSection: events (people spec Part 16)', () => {
+  it('billShowsEventChooser, whose trip opens through the host', async () => {
+    const { onOpenEvent } = show(txn());
+    fireEvent.press(await screen.findByTestId('event-chooser'));
+    expect(onOpenEvent).toHaveBeenCalledWith('goa');
+  });
+
+  it('aCreditShowsNoEventChooser', async () => {
+    show(txn({ type: 'INCOME' }));
+    await waitFor(() => expect(paymentPeople).toHaveBeenCalled());
+    expect(screen.queryByTestId('event-chooser')).toBeNull();
+  });
+
+  it('aTransferShowsNoEventChooser', async () => {
+    show(txn({ reconciliationStatus: 'TRANSFER' }));
+    expect(screen.queryByTestId('event-chooser')).toBeNull();
   });
 });

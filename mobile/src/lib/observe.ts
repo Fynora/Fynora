@@ -58,6 +58,7 @@ export const OBSERVE_FILTERED_PARAMS: readonly string[] = [
   'end',
   'month',
   'personKey',
+  'eventId',
   'linkId',
   'sessionId',
   'ticketId',

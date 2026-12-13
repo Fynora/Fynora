@@ -12,6 +12,7 @@ import { reimbursementLine } from '../../lib/reimbursement';
 import { radius, spacing, typography, useTheme } from '../../theme';
 import type { Transaction } from '../../types';
 import { WhosePicker } from './WhosePicker';
+import { EventChooser } from './EventChooser';
 import { DueDateForm } from './DueDateForm';
 import { dueLine, todayLocal } from '../../lib/dueDate';
 
@@ -26,6 +27,8 @@ interface Props {
   onSplitBill: () => void;
   /** The person's page, by their key. */
   onOpenPerson: (personKey: string) => void;
+  /** A trip's screen (people spec Part 16). The host closes its own sheet first. */
+  onOpenEvent: (eventId: string) => void;
 }
 
 function dayMonth(date: string): string {
@@ -43,7 +46,7 @@ const ANSWER_WORDS: Record<string, string> = {
   LENT: 'Marked as lent', PAID_BACK: 'Marked as paid back', BORROWED: 'Marked as borrowed', REPAID: 'Marked as paid back to them',
 };
 
-export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSplit, onSplitBill, onOpenPerson }: Props) {
+export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSplit, onSplitBill, onOpenPerson, onOpenEvent }: Props) {
   const c = useTheme();
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState<string | null>(null);
@@ -189,6 +192,8 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
   return (
     <View style={styles.section}>
       <Text style={[typography.labelS, styles.heading, { color: c.mutedInk }]}>With people</Text>
+      {/* Trips (people spec Part 16): only the user's own plain payments go in an event. */}
+      {isBill ? <EventChooser billId={t.id} onOpen={onOpenEvent} /> : null}
       {split && isSplit ? (
         <View style={[styles.shares, { borderColor: c.border }]}>
           <View style={styles.shareRow}>

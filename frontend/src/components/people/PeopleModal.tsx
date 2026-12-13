@@ -10,6 +10,7 @@ import DueDateForm from './DueDateForm';
 import { exactRupees } from '../../lib/shareAmount';
 import type { Transaction } from '../../types';
 import { SplitBillModal } from './SplitBillModal';
+import { EventChooser } from './EventChooser';
 import { WhosePicker } from './WhosePicker';
 
 interface Props {
@@ -204,6 +205,9 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
           <p className="text-xs text-muted mb-3">
             {t.merchant || t.description} · {t.type === 'INCOME' ? '+' : '-'}{rupees(amount)} · {dayMonth(t.date)}
           </p>
+
+          {/* Trips (people spec Part 16): only the user's own plain payments go in an event. */}
+          {isBill && t.reconciliationStatus === 'OK' && <div className="mb-3"><EventChooser billId={t.id} /></div>}
 
           {split && isSplit && (
             <div className="border border-border rounded-lg p-3 mb-3 space-y-2">

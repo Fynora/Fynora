@@ -1,0 +1,283 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useNavigation, type RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { eventsApi, type EventBill, type EventPerson, type EventRequest, type TripEvent } from '../api/endpoints';
+import { AppRefreshControl } from '../components/AppRefreshControl';
+import { Button } from '../components/Button';
+import { Card } from '../components/Card';
+import { GlassScreen } from '../components/GlassScreen';
+import { BillPickerSheet } from '../components/people/BillPickerSheet';
+import { EventBillPicker } from '../components/people/EventBillPicker';
+import { EventForm } from '../components/people/EventForm';
+import { SplitBillSheet } from '../components/people/SplitBillSheet';
+import { SkeletonCard } from '../components/skeletons/Skeletons';
+import { toUserMessage } from '../lib/apiError';
+import { dateRange, dayMonth, figureRows } from '../lib/events';
+import { fmtCurrency } from '../lib/format';
+import { usePreventScreenCapture } from '../lib/screenCapture';
+import type { MoreStackParamList } from '../navigation/types';
+import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
+import { radius, spacing, typography, useTheme } from '../theme';
+
+const STATUS_WORD = { ACTIVE: 'Active', FINISHED: 'Finished', ARCHIVED: 'Archived' } as const;
+
+/** Whether the server said there is no such event (deleted elsewhere, or someone else's id). */
+function isGone(err: unknown): boolean {
+  return (err as { response?: { status?: number } } | null)?.response?.status === 404;
+}
+
+function personLine(p: EventPerson): { text: string; tone: 'success' | 'danger' | 'muted' } {
+  if (p.owedToYou > 0) return { text: `owes you ${fmtCurrency(p.owedToYou)}`, tone: 'success' };
+  if (p.youOwe > 0) return { text: `you owe ${fmtCurrency(p.youOwe)}`, tone: 'danger' };
+  return { text: 'settled', tone: 'muted' };
+}
+
+export function EventScreen({ route }: { route: RouteProp<MoreStackParamList, 'Event'> }) {
+  // A new event's id is a new screen's worth of state: nothing carries over from the last one.
+  return <EventPage key={route.params.eventId} eventId={route.params.eventId} />;
+}
+
+/**
+ * One event (people spec Part 16, section 7): what the trip cost, the user's share, who owes what,
+ * office money apart, and its payments. Every figure is the server's. Mirrors the web's Event page.
+ */
+function EventPage({ eventId }: { eventId: string }) {
+  // What a trip cost and who owes what: a money screen.
+  usePreventScreenCapture();
+  const c = useTheme();
+  const tabBar = useTabBarSpace();
+  const navigation = useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
+  const queryClient = useQueryClient();
+  const eventQ = useQuery({ queryKey: ['people', 'events', eventId], queryFn: () => eventsApi.get(eventId) });
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [splitting, setSplitting] = useState<EventBill | null>(null);
+  const [linking, setLinking] = useState<EventBill | null>(null);
+  const [picking, setPicking] = useState(false);
+  const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk } as const;
+
+  /** gone: an event just deleted. Its own query is left alone: refetched while the screen slides away,
+   *  it would flash "This event isn't there any more." */
+  const refresh = (gone?: string) => queryClient.invalidateQueries({
+    queryKey: ['people', 'events'],
+    predicate: gone ? (q) => q.queryKey[2] !== gone : undefined,
+  });
+
+  async function write(call: () => Promise<unknown>, after?: () => void, gone?: string) {
+    if (busy) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      await call();
+      after?.();
+      await refresh(gone);
+    } catch (err) {
+      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const e = eventQ.data;
+  let content: React.ReactElement;
+  if (eventQ.isLoading) {
+    content = <SkeletonCard lines={6} />;
+  } else if (!e) {
+    content = (
+      <Card>
+        {isGone(eventQ.error) ? (
+          <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"This event isn't there any more."}</Text>
+        ) : (
+          <>
+            <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"Couldn't load this event."}</Text>
+            <View style={styles.retry}>
+              <Button label="Try again" variant="secondary" onPress={() => void eventQ.refetch()} />
+            </View>
+          </>
+        )}
+      </Card>
+    );
+  } else {
+    content = loaded(e);
+  }
+
+  /** A render function, not a component: a component declared in here would remount, and lose the
+   *  edit form's typing, on every render. */
+  function loaded(e: TripEvent) {
+    const base: EventRequest = { name: e.name, startDate: e.startDate, endDate: e.endDate };
+    // Every payment still in the event, counted or not: the Events list counts the same way.
+    const count = e.bills.length;
+    const header = [dateRange(e.startDate, e.endDate), `${count} ${count === 1 ? 'payment' : 'payments'}`, STATUS_WORD[e.status]]
+      .filter(Boolean).join(' · ');
+    const to = (status: TripEvent['status']) => () => void write(() => eventsApi.edit(e.id, { ...base, status }));
+
+    return (
+      <View style={styles.stack}>
+        {editing ? (
+          <Card>
+            <EventForm initial={base} busy={busy} onCancel={() => setEditing(false)}
+              onSave={(req) => void write(() => eventsApi.edit(e.id, req), () => setEditing(false))} />
+          </Card>
+        ) : (
+          <View style={styles.stackS}>
+            <Text style={[typography.screenTitle, { color: c.ink }]} accessibilityRole="header">{e.name}</Text>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>{header}</Text>
+            <View style={styles.actions}>
+              <Button label="Edit" variant="secondary" disabled={busy} onPress={() => setEditing(true)} />
+              {e.status === 'ACTIVE' ? <Button label="Mark finished" variant="secondary" disabled={busy} onPress={to('FINISHED')} /> : null}
+              {e.status === 'FINISHED' ? <Button label="Mark active" variant="secondary" disabled={busy} onPress={to('ACTIVE')} /> : null}
+              {e.status === 'ARCHIVED'
+                ? <Button label="Unarchive" variant="secondary" disabled={busy} onPress={to('ACTIVE')} />
+                : <Button label="Archive" variant="secondary" disabled={busy} onPress={to('ARCHIVED')} />}
+              <Button label="Delete" variant="secondary" disabled={busy} onPress={() => setDeleting(true)} />
+            </View>
+          </View>
+        )}
+
+        {deleting ? (
+          <Card>
+            <Text style={[typography.bodyM, { color: c.ink }]}>{`Delete ${e.name}? Its payments and splits stay as they are.`}</Text>
+            <View style={[styles.actions, styles.top]}>
+              <Button label="Yes, delete" disabled={busy}
+                onPress={() => void write(() => eventsApi.remove(e.id), () => navigation.goBack(), e.id)} />
+              <Button label="Keep it" variant="secondary" disabled={busy} onPress={() => setDeleting(false)} />
+            </View>
+          </Card>
+        ) : null}
+        {failed ? <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text> : null}
+
+        <Card>
+          <View style={styles.figures}>
+            {figureRows(e.figures).map((r) => (
+              <View key={r.label} testID={`figure-${r.label}`} style={styles.figure}>
+                <Text style={[typography.bodyS, { color: c.mutedInk }]}>{r.label}</Text>
+                <Text testID="figure-amount" style={[typography.numberM, { color: c.ink }]}>{fmtCurrency(r.amount)}</Text>
+              </View>
+            ))}
+          </View>
+          {e.figures.office ? (
+            <View testID="office" style={[styles.office, { borderTopColor: c.border }]}>
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Office will pay back</Text>
+              <Text style={[typography.numberM, { color: c.ink }]}>{fmtCurrency(e.figures.office.total)}</Text>
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>
+                {`received ${fmtCurrency(e.figures.office.received)} · waiting ${fmtCurrency(e.figures.office.waiting)}`}
+              </Text>
+            </View>
+          ) : null}
+        </Card>
+
+        {e.people.length > 0 ? (
+          <Card>
+            <Text style={[typography.cardTitle, { color: c.ink }]}>People</Text>
+            {e.people.map((p) => {
+              const line = personLine(p);
+              return (
+                <Pressable key={p.personKey} onPress={() => navigation.navigate('Person', { personKey: p.personKey })}
+                  accessibilityRole="button"
+                  accessibilityLabel={[p.name, p.family ? 'Family' : null, line.text].filter(Boolean).join(', ')}
+                  style={styles.row}>
+                  <View style={styles.grow}>
+                    <View style={styles.nameLine}>
+                      <Text numberOfLines={1} style={[typography.labelM, styles.shrink, { color: c.ink }]}>{p.name}</Text>
+                      {p.family ? <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>Family</Text> : null}
+                    </View>
+                    <Text style={[typography.bodyS, { color: tone[line.tone] }]}>{line.text}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={c.mutedInk} />
+                </Pressable>
+              );
+            })}
+          </Card>
+        ) : null}
+
+        <Card>
+          <View style={styles.titleLine}>
+            <Text style={[typography.cardTitle, styles.grow, { color: c.ink }]}>Payments</Text>
+            <Button label="Add payments" variant="secondary" disabled={busy} onPress={() => setPicking(true)} />
+          </View>
+          {e.bills.length === 0 ? (
+            <Text style={[typography.bodyM, styles.top, { color: c.mutedInk }]}>No payments in this event yet.</Text>
+          ) : e.bills.map((b) => {
+            const sub = [dayMonth(b.date), b.lent ? 'Lent' : null, b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
+              b.counted && b.split ? `your share ${fmtCurrency(b.yourShare)}` : null].filter(Boolean).join(' · ');
+            return (
+              <View key={b.txnId} testID={`bill-${b.txnId}`} style={styles.row}>
+                <Pressable style={[styles.grow, styles.billMain]} disabled={!b.counted} onPress={() => setSplitting(b)}
+                  accessibilityRole="button" accessibilityState={{ disabled: !b.counted }}
+                  accessibilityLabel={[b.title, b.counted ? null : 'Not counted', sub, fmtCurrency(b.amount)].filter(Boolean).join(', ')}>
+                  <View style={styles.grow}>
+                    <View style={styles.nameLine}>
+                      <Text numberOfLines={1} style={[typography.labelM, styles.shrink, { color: b.counted ? c.ink : c.mutedInk }]}>{b.title}</Text>
+                      {!b.counted ? <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>Not counted</Text> : null}
+                    </View>
+                    <Text style={[typography.bodyS, { color: c.mutedInk }]}>{sub}</Text>
+                  </View>
+                  <Text style={[typography.labelM, b.counted ? { color: c.ink } : { color: c.mutedInk, textDecorationLine: 'line-through' }]}>
+                    {fmtCurrency(b.amount)}
+                  </Text>
+                </Pressable>
+                <Pressable onPress={() => void write(() => eventsApi.removeBill(e.id, b.txnId))} disabled={busy}
+                  accessibilityRole="button" accessibilityLabel={`Remove ${b.title} from event`} hitSlop={8} style={styles.remove}>
+                  <Ionicons name="close" size={18} color={c.mutedInk} />
+                </Pressable>
+              </View>
+            );
+          })}
+        </Card>
+      </View>
+    );
+  }
+
+  return (
+    <GlassScreen style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={padForTabBar(styles.content, tabBar)}
+        scrollIndicatorInsets={{ bottom: tabBar }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<AppRefreshControl refreshing={eventQ.isRefetching} onRefresh={() => void eventQ.refetch()} tintColor={c.primary} />}
+      >
+        {content}
+      </ScrollView>
+      {splitting ? (
+        <SplitBillSheet
+          transaction={{ id: splitting.txnId, amount: splitting.paymentAmount, date: splitting.date,
+            description: splitting.title, merchant: splitting.title }}
+          onClose={() => { setSplitting(null); void refresh(); }}
+          onLinkIt={() => { setLinking(splitting); setSplitting(null); }}
+        />
+      ) : null}
+      {picking && e ? <EventBillPicker event={e} onClose={() => setPicking(false)} /> : null}
+      {linking ? (
+        <BillPickerSheet mode="credit"
+          bill={{ txnId: linking.txnId, label: linking.title, amount: linking.paymentAmount, date: linking.date, category: null }}
+          onClose={() => { setLinking(null); void refresh(); }} />
+      ) : null}
+    </GlassScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  stack: { gap: spacing.md },
+  stackS: { gap: spacing.xs },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
+  top: { marginTop: spacing.sm },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.md },
+  figure: { width: '50%' },
+  office: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56, paddingVertical: spacing.sm },
+  billMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  remove: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  grow: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  tag: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: spacing.xs, overflow: 'hidden' },
+});
