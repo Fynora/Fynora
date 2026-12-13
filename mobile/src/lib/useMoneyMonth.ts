@@ -77,7 +77,8 @@ export function useMoneyMonth(): MoneyMonth {
   }
 
   const [changed, setChanged] = useState(false);
-  const setMonth = useCallback((next: string) => { setChosen(next); setChanged(true); }, []);
+  // Choosing the newest month is choosing to stay on the newest: a later statement moves the page on to its month.
+  const setMonth = useCallback((next: string) => { setChosen(next === reportingMonth ? null : next); setChanged(true); }, [reportingMonth]);
 
   return {
     months: [...new Set(month ? [...known, month] : known)].sort(),

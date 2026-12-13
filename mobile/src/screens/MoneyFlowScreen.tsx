@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type TextInstance,
 } from 'react-native';
@@ -29,7 +29,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { withBypass } from '../lib/changeSync';
 import { monthLabelLong, withSep } from '../lib/format';
-import { reachLine } from '../lib/moneyFlow';
+import { headline, reachLine } from '../lib/moneyFlow';
 import { useMarkInteractive } from '../lib/observe';
 import { seeAllFilters } from '../lib/payeePattern';
 import { visiblePlanCode } from '../lib/planDisplay';
@@ -114,8 +114,19 @@ export function MoneyFlowScreen() {
     withBypass(() => { ON_THE_PAGE.forEach((queryKey) => void queryClient.invalidateQueries({ queryKey })); });
   }
 
+  // A screen reader is told what the month came to, however long it took to load. From here, and not from the
+  // sentence: while a month loads there is no sentence, and the next one could not know it is an answer.
+  const toSay = useRef<string | null>(null);
+  useEffect(() => {
+    if (!flow || flow.month !== toSay.current) return;
+    toSay.current = null;
+    AccessibilityInfo.announceForAccessibilityWithOptions(headline(flow), { queue: true });
+  }, [flow]);
+
   function chooseMonth(next: string) {
     setSelectedKey(null);
+    if (next === month) return;
+    toSay.current = next;
     money.setMonth(next);
   }
   function seeAll(question: QuickSortQuestion) {
@@ -230,7 +241,7 @@ export function MoneyFlowScreen() {
           onSelect={(name) => {
             setChoosingMonth(false);
             const next = newestFirst.find((m) => monthLabelLong(m) === name);
-            if (next && next !== month) chooseMonth(next);
+            if (next) chooseMonth(next);
           }} />
       ) : null}
       {addingTransaction ? (

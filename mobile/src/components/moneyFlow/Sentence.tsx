@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { headline, headlineParts, type HeadlinePart } from '../../lib/moneyFlow';
 import { FLOW_TONES } from '../../lib/heroTones';
@@ -35,13 +35,9 @@ export function Sentence({ flow, count }: { flow: MoneyFlow; count: boolean }) {
   const { fontScale } = useWindowDimensions();
   const said = headline(flow);
   const [first] = useState(said);
-  // Android reads a live region by itself; iOS has none, so a change of month is said here.
-  useEffect(() => {
-    if (said !== first && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(said);
-  }, [said, first]);
 
   return (
-    <View testID="flow-sentence" accessible accessibilityRole="header" accessibilityLabel={said} accessibilityLiveRegion="polite"
+    <View testID="flow-sentence" accessible accessibilityRole="header" accessibilityLabel={said}
       style={[styles.words, { columnGap: 6 * Math.min(fontScale, BIG_TEXT_MAX_SCALE) }]}>
       {wordsOf(headlineParts(flow)).map((word, i) => (
         <View key={i} style={styles.word}>

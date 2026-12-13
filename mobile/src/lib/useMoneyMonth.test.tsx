@@ -134,6 +134,28 @@ describe('useMoneyMonth', () => {
     await waitFor(() => expect(m.current.flow).toBe(october));
   });
 
+  // The tab stays open behind the others, so the page is still here when a newer statement comes in.
+  it('moves on to a newer month after an import, also when the newest one had been chosen', async () => {
+    const december = flowOf({ ...november, month: '2026-12' });
+    const m = await opened();
+    act(() => m.current.setMonth('2026-10'));
+    await waitFor(() => expect(m.current.flow).toBe(october));
+    act(() => m.current.setMonth('2026-11'));
+    summaryApi.mockResolvedValue({ ...summary, reportingMonth: '2026-12', moneyFlow: december });
+    await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
+    await waitFor(() => expect(m.current).toMatchObject({ month: '2026-12', flow: december }));
+  });
+
+  it('stays on an older month that was chosen when a newer statement comes in', async () => {
+    const m = await opened();
+    act(() => m.current.setMonth('2026-10'));
+    await waitFor(() => expect(m.current.flow).toBe(october));
+    summaryApi.mockResolvedValue({ ...summary, reportingMonth: '2026-12' });
+    await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
+    await waitFor(() => expect(m.current.reportingMonth).toBe('2026-12'));
+    expect(m.current.month).toBe('2026-10');
+  });
+
   it('keeps a quiet month between two others, which the list of months leaves out', async () => {
     months.mockResolvedValue(['2026-08', '2026-10', '2026-11']);
     const m = await opened();

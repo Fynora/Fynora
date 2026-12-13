@@ -170,6 +170,26 @@ describe('the money flow dashboard', () => {
     expect(screen.queryByRole('button', { name: 'See payments' })).toBeNull();
   });
 
+  // A month that still has to load takes the sentence away and puts a new one in its place.
+  it('reads the answer out once when the month changes, loaded before or not, and not when figures are refreshed', async () => {
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    show();
+    await sentence();
+    expect(say).not.toHaveBeenCalled();
+    await pick('October 2026');
+    await kept(/₹10,000/);
+    expect(say.mock.calls).toEqual([['You kept ₹10,000 of the ₹1,00,000 that came in.', { queue: true }]]);
+    await pick('November 2026');
+    await kept(/₹66,446/);
+    expect(say).toHaveBeenCalledTimes(2);
+    expect(say).toHaveBeenLastCalledWith('You kept ₹66,446 of the ₹1,45,000 that came in.', { queue: true });
+    summaryApi.mockResolvedValue(summary({ moneyFlow: flowOf({ ...november, shown: { ...november.shown, kept: 66000 } }) }));
+    await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
+    await kept(/₹66,000/);
+    expect(say).toHaveBeenCalledTimes(2);
+    say.mockRestore();
+  });
+
   it('gives the month no button when there is only one', async () => {
     (reportsApi.availableMonths as jest.Mock).mockResolvedValue(['2026-11']);
     show();
