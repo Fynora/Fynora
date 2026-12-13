@@ -18954,6 +18954,9 @@
                     },
                     "counted": {
                         "type": "boolean"
+                    },
+                    "paymentAmount": {
+                        "type": "number"
                     }
                 }
             },

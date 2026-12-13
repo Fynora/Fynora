@@ -188,7 +188,7 @@ public class EventSummary {
             boolean isCounted = r.counted.contains(id);
             bills.add(new PeopleDtos.EventBillDto(id, t.getTxnDate(), PersonNames.label(t, names),
                     isCounted ? r.amount(id) : t.getAmount(), r.yourShare(id), splitBills.contains(id),
-                    officeBills.contains(id), isCounted));
+                    officeBills.contains(id), isCounted, t.getAmount()));
         }
         bills.sort(Comparator.comparing(PeopleDtos.EventBillDto::date, Comparator.nullsLast(Comparator.reverseOrder())));
 

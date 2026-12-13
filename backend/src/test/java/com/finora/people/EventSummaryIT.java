@@ -271,6 +271,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
         tag(hotel.getId());
 
         assertThat(billOf(hotel.getId()).amount()).isEqualByComparingTo("3000");
+        assertThat(billOf(hotel.getId()).paymentAmount()).isEqualByComparingTo("4000");
         assertThat(summary().figures().total()).isEqualByComparingTo("3000");
         assertThat(summary().figures().yourShare()).isEqualByComparingTo("3000");
         assertThat(summary().figures().yourShare()).isEqualByComparingTo(reportsSpend().subtract(new BigDecimal("30")));
