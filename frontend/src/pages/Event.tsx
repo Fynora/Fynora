@@ -1,1 +1,238 @@
-export default function Event() { return null; }
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { eventsApi, type EventBill, type EventRequest, type TripEvent } from '../api/endpoints';
+import { Button, FinoraCard, Skeleton } from '../design-system';
+import { EventForm } from '../components/people/EventForm';
+import { SplitBillModal } from '../components/people/SplitBillModal';
+import { BillPickerModal } from '../components/people/BillPickerModal';
+import { personPath } from '../components/people/WithPeopleCard';
+import { dateRange, figureRows } from '../lib/events';
+import { dayMonth, rupees, serverMessage } from '../lib/people';
+
+const STATUS_WORD = { ACTIVE: 'Active', FINISHED: 'Finished', ARCHIVED: 'Archived' } as const;
+
+/** Whether the server said there is no such event (deleted elsewhere, or someone else's id). */
+function isGone(err: unknown): boolean {
+  return (err as { response?: { status?: number } } | null)?.response?.status === 404;
+}
+
+/**
+ * One event's page (people spec Part 16, section 7): what the trip cost, the user's share, who owes
+ * what, office money apart, and its payments. Every figure is the server's.
+ */
+export default function EventPage() {
+  const { eventId = '' } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const eventQ = useQuery({ queryKey: ['people', 'events', eventId], queryFn: () => eventsApi.get(eventId) });
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [splitting, setSplitting] = useState<EventBill | null>(null);
+  const [linking, setLinking] = useState<EventBill | null>(null);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
+
+  async function write(call: () => Promise<unknown>, after?: () => void) {
+    if (busy) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      await call();
+      after?.();
+      await refresh();
+    } catch (err) {
+      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const e = eventQ.data;
+  if (eventQ.isLoading) {
+    return (
+      <Skeleton.Region label="Loading the event">
+        <Skeleton.Block className="h-48 w-full max-w-2xl" />
+      </Skeleton.Region>
+    );
+  }
+  if (!e) {
+    return (
+      <div className="space-y-4 max-w-2xl">
+        <FinoraCard>
+          {isGone(eventQ.error) ? (
+            <>
+              <p className="text-sm text-muted">This event isn&apos;t there any more.</p>
+              <Link to="/app/events" className="mt-3 inline-block text-sm font-medium text-primary">Events</Link>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-muted">Couldn&apos;t load this event.</p>
+              <Button className="mt-3" size="sm" variant="secondary" onClick={() => void eventQ.refetch()}>Try again</Button>
+            </>
+          )}
+        </FinoraCard>
+      </div>
+    );
+  }
+
+  const base: EventRequest = { name: e.name, startDate: e.startDate, endDate: e.endDate };
+  // Every payment still in the event, counted or not: the Events list counts the same way.
+  const count = e.bills.length;
+  const header = [dateRange(e.startDate, e.endDate), `${count} ${count === 1 ? 'payment' : 'payments'}`, STATUS_WORD[e.status]]
+    .filter(Boolean).join(' · ');
+
+  return (
+    <div className="space-y-6 max-w-2xl">
+      <Link to="/app/events" className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+        <ChevronLeft size={14} aria-hidden /> Events
+      </Link>
+
+      {editing ? (
+        <FinoraCard>
+          <EventForm initial={base} busy={busy} onCancel={() => setEditing(false)}
+            onSave={(req) => void write(() => eventsApi.edit(e.id, req), () => setEditing(false))} />
+        </FinoraCard>
+      ) : (
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-ink font-display break-words">{e.name}</h1>
+          <p className="text-sm text-muted">{header}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
+            <StatusButtons e={e} base={base} busy={busy} write={write} />
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setDeleting(true)}>Delete</Button>
+          </div>
+        </div>
+      )}
+
+      {deleting && (
+        <div role="alertdialog" aria-label="Delete this event?" className="rounded-lg border border-border p-3 space-y-2">
+          <p className="text-sm text-ink">{`Delete ${e.name}? Its payments and splits stay as they are.`}</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="danger" disabled={busy}
+              onClick={() => void write(() => eventsApi.remove(e.id), () => { void navigate('/app/events'); })}>Delete</Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setDeleting(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {failed && <p role="alert" className="text-xs text-danger">{failed}</p>}
+
+      <FinoraCard>
+        <dl className="grid grid-cols-2 gap-3">
+          {figureRows(e.figures).map((r) => (
+            <div key={r.label} data-testid={`figure-${r.label}`}>
+              <dt className="text-xs text-muted">{r.label}</dt>
+              <dd className="text-lg font-semibold text-ink">{rupees(r.amount)}</dd>
+            </div>
+          ))}
+        </dl>
+        {e.figures.office && (
+          <section aria-label="Office will pay back" className="mt-4 border-t border-dashed pt-3">
+            <p className="text-xs text-muted">Office will pay back</p>
+            <p className="text-lg font-semibold text-ink">{rupees(e.figures.office.total)}</p>
+            <p className="text-xs text-muted">
+              {`received ${rupees(e.figures.office.received)} · waiting ${rupees(e.figures.office.waiting)}`}
+            </p>
+          </section>
+        )}
+      </FinoraCard>
+
+      {e.people.length > 0 && (
+        <FinoraCard>
+          <h2 className="text-sm font-semibold text-ink mb-1">People</h2>
+          <ul>
+            {e.people.map((p) => (
+              <li key={p.personKey} className="border-b border-dashed last:border-b-0">
+                <Link to={personPath(p.personKey)} className="flex items-center gap-3 py-2.5 hover:bg-black/[0.02]">
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="truncate text-sm font-medium text-ink">{p.name}</span>
+                      {p.family && <span className="shrink-0 text-2xs px-1.5 py-0.5 rounded bg-black/[0.05] text-muted">Family</span>}
+                    </span>
+                    <PersonLine owedToYou={p.owedToYou} youOwe={p.youOwe} />
+                  </span>
+                  <ChevronRight size={14} className="text-muted" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </FinoraCard>
+      )}
+
+      <FinoraCard>
+        <h2 className="text-sm font-semibold text-ink mb-1">Payments</h2>
+        {e.bills.length === 0 ? (
+          <p className="text-sm text-muted py-2">No payments in this event yet.</p>
+        ) : (
+          <ul>
+            {e.bills.map((b) => (
+              <li key={b.txnId} data-testid={`bill-${b.txnId}`} className="flex items-center gap-2 border-b border-dashed last:border-b-0">
+                <button type="button" disabled={!b.counted} onClick={() => setSplitting(b)}
+                  className="flex-1 min-w-0 flex items-center gap-3 py-2.5 text-left hover:bg-black/[0.02] disabled:cursor-default">
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className={`truncate text-sm ${b.counted ? 'text-ink' : 'text-muted'}`}>{b.title}</span>
+                      {!b.counted && <span className="shrink-0 text-2xs px-1.5 py-0.5 rounded bg-black/[0.05] text-muted">Not counted</span>}
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {[dayMonth(b.date), b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
+                        b.counted && b.split ? `your share ${rupees(b.yourShare)}` : null].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <span className={`text-sm ${b.counted ? 'text-ink' : 'text-muted line-through'}`}>{rupees(b.amount)}</span>
+                </button>
+                <button type="button" aria-label="Remove from event" disabled={busy}
+                  onClick={() => void write(() => eventsApi.removeBill(e.id, b.txnId))}
+                  className="p-1 text-muted hover:text-ink">
+                  <X size={14} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </FinoraCard>
+
+      {splitting && (
+        <SplitBillModal
+          transaction={{ id: splitting.txnId, amount: splitting.paymentAmount, date: splitting.date,
+            description: splitting.title, merchant: splitting.title }}
+          onClose={() => { setSplitting(null); void refresh(); }}
+          onLinkIt={() => { setLinking(splitting); setSplitting(null); }}
+        />
+      )}
+      {linking && (
+        <BillPickerModal mode="credit"
+          bill={{ txnId: linking.txnId, label: linking.title, amount: linking.paymentAmount, date: linking.date, category: null }}
+          onClose={() => { setLinking(null); void refresh(); }} />
+      )}
+    </div>
+  );
+}
+
+function PersonLine({ owedToYou, youOwe }: { owedToYou: number; youOwe: number }) {
+  if (owedToYou > 0) return <span className="block text-xs text-success">{`owes you ${rupees(owedToYou)}`}</span>;
+  if (youOwe > 0) return <span className="block text-xs text-danger">{`you owe ${rupees(youOwe)}`}</span>;
+  return <span className="block text-xs text-muted">settled</span>;
+}
+
+/** Finished and archived are the user's words for a trip that is over; nothing about money changes. */
+function StatusButtons({ e, base, busy, write }: {
+  e: TripEvent;
+  base: EventRequest;
+  busy: boolean;
+  write: (call: () => Promise<unknown>) => Promise<void>;
+}) {
+  const to = (status: TripEvent['status']) => () => void write(() => eventsApi.edit(e.id, { ...base, status }));
+  return (
+    <>
+      {e.status === 'ACTIVE' && <Button size="sm" variant="secondary" disabled={busy} onClick={to('FINISHED')}>Mark finished</Button>}
+      {e.status === 'FINISHED' && <Button size="sm" variant="secondary" disabled={busy} onClick={to('ACTIVE')}>Mark active</Button>}
+      {e.status === 'ARCHIVED'
+        ? <Button size="sm" variant="secondary" disabled={busy} onClick={to('ACTIVE')}>Unarchive</Button>
+        : <Button size="sm" variant="secondary" disabled={busy} onClick={to('ARCHIVED')}>Archive</Button>}
+    </>
+  );
+}
