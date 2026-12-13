@@ -28,8 +28,7 @@ const quickSort = (questions: number) => ({
 }) as never;
 const LIMITED = { statementCount: 1, accountCount: 1, historyMonthCount: 1, limitedHistoryMonthFloor: 3 };
 
-function show({ email = ME, limited = LIMITED as typeof LIMITED | null } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function show({ email = ME, limited = LIMITED as typeof LIMITED | null, client = new QueryClient({ defaultOptions: { queries: { retry: false } } }) } = {}) {
   return render(<QueryClientProvider client={client}><MemoryRouter><NoticeSlot accountEmail={email} limitedHistory={limited} /></MemoryRouter></QueryClientProvider>);
 }
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -154,6 +153,40 @@ describe('NoticeSlot', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(shown()).toEqual(['exitSurvey']);
     expect(exitSurveyApi.shown).toHaveBeenCalledTimes(1);
+  });
+
+  // The plan ends while another notice is being read.
+  it('leaves the notice on screen alone when the exit question turns up later, and asks it after Next', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    show({ client });
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+    vi.mocked(exitSurveyApi.current).mockResolvedValue({ id: 's1', planCode: 'PLUS', showing: 1 });
+    await act(async () => { await client.invalidateQueries({ queryKey: ['entitlements'] }); });
+    expect(await screen.findByText('2 of 4')).toBeInTheDocument();
+    expect(shown()).toEqual(['gettingStarted']);
+    expect(exitSurveyApi.shown).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i += 1) await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(shown()).toEqual(['exitSurvey']);
+  });
+
+  it('does not bring back a notice reached with Next once it has gone and another is being read', async () => {
+    writeSeen(ME, { exitSurvey: ['2026-12-01', '2026-12-05', '2026-12-09'] });
+    const exit = { id: 's1', planCode: 'PLUS', showing: 1 };
+    vi.mocked(exitSurveyApi.current).mockResolvedValue(exit);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ask = (answer: typeof exit | null) => act(async () => {
+      vi.mocked(exitSurveyApi.current).mockResolvedValue(answer);
+      await client.invalidateQueries({ queryKey: ['entitlements'] });
+    });
+    show({ client });
+    await screen.findByText('1 of 4');
+    for (let i = 0; i < 3; i += 1) await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(shown()).toEqual(['exitSurvey']);
+    await ask(null);
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+    await ask({ ...exit, showing: 2 });
+    expect(await screen.findByText('1 of 4')).toBeInTheDocument();
+    expect(shown()).toEqual(['gettingStarted']);
   });
 
   it('keeps a half-written exit comment while the customer looks at another notice', async () => {

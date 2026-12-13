@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Keyboard } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -147,6 +148,55 @@ describe('NoticeSlot', () => {
     for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole('button', { name: 'Next' }));
     expect(shown()).toEqual(['exitSurvey']);
     await waitFor(() => expect(exitApi.shown).toHaveBeenCalledTimes(1));
+  });
+
+  // The plan ends, or the phone reconnects, while another notice is being read.
+  it('leaves the notice on screen alone when the exit question turns up later, and asks it after Next', async () => {
+    show();
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+    exitApi.current.mockResolvedValue(EXIT);
+    await act(async () => { await client.invalidateQueries({ queryKey: ['entitlements'] }); });
+    expect(await screen.findByText('2 of 4')).toBeOnTheScreen();
+    expect(shown()).toEqual(['gettingStarted']);
+    expect(exitApi.shown).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(shown()).toEqual(['exitSurvey']);
+  });
+
+  it('does not bring back a notice reached with Next once it has gone and another is being read', async () => {
+    await writeSeen(ME, { exitSurvey: ['2026-12-01', '2026-12-05', '2026-12-09'] });
+    exitApi.current.mockResolvedValue(EXIT);
+    const ask = (answer: typeof EXIT | null) => act(async () => {
+      exitApi.current.mockResolvedValue(answer);
+      await client.invalidateQueries({ queryKey: ['entitlements'] });
+    });
+    show();
+    await screen.findByText('1 of 4');
+    for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(shown()).toEqual(['exitSurvey']);
+    await ask(null);
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+    await ask({ ...EXIT, showing: 2 });
+    expect(await screen.findByText('1 of 4')).toBeOnTheScreen();
+    expect(shown()).toEqual(['gettingStarted']);
+  });
+
+  it('puts the exit question first on the next visit to the tab', async () => {
+    let visitAgain = () => {};
+    const navigation = jest.requireMock('@react-navigation/native') as { useFocusEffect: (effect: () => void) => void };
+    const focus = jest.spyOn(navigation, 'useFocusEffect').mockImplementation((effect) => {
+      visitAgain = effect;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      useEffect(effect, []);
+    });
+    show();
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+    exitApi.current.mockResolvedValue(EXIT);
+    await act(async () => { await client.invalidateQueries({ queryKey: ['entitlements'] }); });
+    await screen.findByText('2 of 4');
+    act(() => visitAgain());
+    await waitFor(() => expect(shown()).toEqual(['exitSurvey']));
+    focus.mockRestore();
   });
 
   it('does not wait for the exit question without a connection', async () => {

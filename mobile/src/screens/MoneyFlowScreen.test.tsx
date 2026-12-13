@@ -29,6 +29,11 @@ jest.mock('../lib/changeSync', () => {
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
+const mockFocus = { focused: true };
+jest.mock('expo-status-bar', () => {
+  const { View } = jest.requireActual('react-native');
+  return { StatusBar: ({ style }: { style: string }) => <View testID={`clock-${style}`} /> };
+});
 jest.mock('../components/OfferPopup', () => {
   const { Text } = jest.requireActual('react-native');
   return { OfferPopup: ({ suppressed }: { suppressed: boolean }) => <Text>{suppressed ? 'offer held back' : 'offer allowed'}</Text> };
@@ -57,6 +62,7 @@ const navigate = useNavigation().navigate as jest.Mock;
 const nav = jest.requireMock('@react-navigation/native') as { useRoute: () => { params?: object } };
 let ask: object | undefined;
 nav.useRoute = () => ({ params: ask });
+(nav as { useIsFocused?: () => boolean }).useIsFocused = () => mockFocus.focused;
 const summaryApi = dashboardApi.summary as jest.Mock;
 const accounts = accountsApi.list as jest.Mock;
 const forMonth = reportsApi.forMonth as jest.Mock;
@@ -77,9 +83,10 @@ const trendPoint = (month: string, flow: MoneyFlow) => ({
 });
 
 let client: QueryClient;
+const tree = () => <QueryClientProvider client={client}><ToastProvider><MoneyFlowScreen /></ToastProvider></QueryClientProvider>;
 function show() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><ToastProvider><MoneyFlowScreen /></ToastProvider></QueryClientProvider>);
+  return render(tree());
 }
 const sentence = () => screen.findByTestId('flow-sentence');
 const kept = (text: string | RegExp) => waitFor(() => expect(screen.getByTestId('flow-sentence')).toHaveProp('accessibilityLabel', expect.stringMatching(text)));
@@ -188,6 +195,34 @@ describe('the money flow dashboard', () => {
     await kept(/₹66,000/);
     expect(say).toHaveBeenCalledTimes(2);
     say.mockRestore();
+  });
+
+  // The page runs under the phone's clock (47 high here), and the panel is dark in the light theme too.
+  it('turns the clock light while the dark panel is behind it, and only on this tab', async () => {
+    show();
+    await kept(/₹66,446/);
+    const clock = () => screen.queryByTestId('clock-light');
+    const scrollTo = (y: number) => fireEvent.scroll(screen.getByTestId('dashboard-scroll'), { nativeEvent: { contentOffset: { x: 0, y } } });
+    const panel = (y: number, height: number) =>
+      fireEvent(screen.getByTestId('dashboard-hero-place'), 'layout', { nativeEvent: { layout: { x: 0, y, width: 350, height } } });
+    panel(200, 400);
+    expect(clock()).toBeNull();
+    scrollTo(176);
+    expect(clock()).toBeNull();
+    scrollTo(177);
+    expect(clock()).toBeOnTheScreen();
+    scrollTo(576);
+    expect(clock()).toBeOnTheScreen();
+    scrollTo(577);
+    expect(clock()).toBeNull();
+    // A month with more in it makes the panel longer without a scroll.
+    panel(200, 500);
+    expect(clock()).toBeOnTheScreen();
+    mockFocus.focused = false;
+    try {
+      screen.rerender(tree());
+      expect(clock()).toBeNull();
+    } finally { mockFocus.focused = true; }
   });
 
   // The answer is at the top, off the screen when the chart is on it.

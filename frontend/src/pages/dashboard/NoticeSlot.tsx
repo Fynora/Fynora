@@ -22,6 +22,8 @@ const some = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function NoticeSlot({ accountEmail, limitedHistory }: { accountEmail: string | null; limitedHistory: LimitedHistory | null }) {
   const [has, setHas] = useState<Partial<Record<NoticeId, boolean>>>({});
   const [chosen, setChosen] = useState<NoticeId | null>(null);
+  // What is on screen stays there until it is dealt with or the reader asks for the next one.
+  const [kept, setKept] = useState<NoticeId | null>(null);
   // The order is settled when the page opens: being looked at now never moves a notice under the reader.
   const [seenBefore] = useState(() => readSeen(accountEmail));
 
@@ -39,7 +41,9 @@ export function NoticeSlot({ accountEmail, limitedHistory }: { accountEmail: str
   const settled = ASKED.every((id) => has[id] !== undefined);
   const available: NoticeId[] = [...ASKED.filter((id) => has[id]), ...(limitedHistory ? ['limitedHistory' as const] : [])];
   const order = settled ? orderNotices(available, seenBefore) : [];
-  const shown = chosen && order.includes(chosen) ? chosen : order[0] ?? null;
+  const shown = [chosen, kept].find((id) => id && order.includes(id)) ?? order[0] ?? null;
+  if (shown !== kept) setKept(shown);
+  if (settled && chosen && shown !== chosen) setChosen(null);
 
   useEffect(() => {
     if (shown) writeSeen(accountEmail, noteSeen(readSeen(accountEmail), shown, localDateKey(new Date())));
