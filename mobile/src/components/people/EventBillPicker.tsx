@@ -7,7 +7,7 @@ import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
 import { toUserMessage } from '../../lib/apiError';
-import { MAX_BILLS_AT_ONCE, dayMonth, isTaken, toggleChosen } from '../../lib/events';
+import { MAX_BILLS_AT_ONCE, dayMonth, isTaken, moveQuestion, takenOf, toggleChosen, type TakenBill } from '../../lib/events';
 import { fmtCurrency } from '../../lib/format';
 import { rowTitle } from '../../lib/ledgerRows';
 import { radius, spacing, typography, useTheme } from '../../theme';
@@ -29,7 +29,8 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
   const [searchFor, setSearchFor] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
+  /** Set while asking to move: the payments the server found in other events (may be empty). */
+  const [asking, setAsking] = useState<TakenBill[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const inEvent = useMemo(() => new Set(event.bills.map((b) => b.txnId)), [event.bills]);
 
@@ -56,18 +57,34 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
   const payments = paymentsQ.data?.pages.flatMap((p) => p.content) ?? [];
   const full = chosen.length >= MAX_BILLS_AT_ONCE;
 
-  const toggle = (id: string) => setChosen((cur) => toggleChosen(cur, id));
+  // A changed choice drops an open move question: Move must only ever move what the question named.
+  const toggle = (id: string) => {
+    setChosen((cur) => toggleChosen(cur, id));
+    setAsking(null);
+  };
+
+  function titleOf(id: string): string | null {
+    const t = payments.find((p) => p.id === id);
+    return t ? rowTitle(t) : null;
+  }
+
+  /** Unticks the payments that are in other events; the rest stay chosen for Add. */
+  function leaveOut(taken: TakenBill[]) {
+    const out = new Set(taken.map((t) => t.billId));
+    setChosen((cur) => cur.filter((id) => !out.has(id)));
+    setAsking(null);
+  }
 
   async function add(move: boolean) {
     setBusy(true);
     setFailed(null);
-    setAsking(false);
+    setAsking(null);
     try {
       await eventsApi.addBills(event.id, chosen, move);
       await queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
       onClose();
     } catch (err) {
-      if (!move && isTaken(err)) setAsking(true);
+      if (!move && isTaken(err)) setAsking(takenOf(err));
       else setFailed(toUserMessage(err, "Couldn't add those payments. Try again."));
     } finally {
       setBusy(false);
@@ -149,10 +166,14 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
           {full ? <Text style={[typography.bodyS, styles.note, { color: c.mutedInk }]}>Up to 200 at a time.</Text> : null}
           {asking ? (
             <View style={styles.ask}>
-              <Text style={[typography.bodyS, { color: c.ink }]}>One of these is in another event. Move it here?</Text>
+              <Text style={[typography.bodyS, { color: c.ink }]}>{moveQuestion(asking, titleOf)}</Text>
               <View style={styles.buttons}>
                 <Button label="Move" disabled={busy} onPress={() => void add(true)} />
-                <Pressable onPress={() => setAsking(false)} disabled={busy} accessibilityRole="button" accessibilityLabel="Cancel move" hitSlop={8}>
+                {asking.length > 0 ? (
+                  <Button label={asking.length === 1 ? 'Leave it out' : 'Leave them out'} variant="secondary" disabled={busy}
+                    onPress={() => leaveOut(asking)} />
+                ) : null}
+                <Pressable onPress={() => setAsking(null)} disabled={busy} accessibilityRole="button" accessibilityLabel="Cancel move" hitSlop={8}>
                   <Text style={[typography.labelM, { color: c.primary }]}>Cancel</Text>
                 </Pressable>
               </View>
@@ -160,7 +181,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
           ) : null}
           {failed ? <Text accessibilityRole="alert" style={[typography.bodyS, styles.note, { color: c.dangerInk }]}>{failed}</Text> : null}
           <View style={[styles.buttons, styles.note]}>
-            <Button label={chosen.length === 0 ? 'Add' : `Add ${chosen.length}`} disabled={busy || chosen.length === 0 || asking}
+            <Button label={chosen.length === 0 ? 'Add' : `Add ${chosen.length}`} disabled={busy || chosen.length === 0 || asking !== null}
               loading={busy} onPress={() => void add(false)} />
             <Button label="Cancel" variant="secondary" disabled={busy} onPress={onClose} />
           </View>

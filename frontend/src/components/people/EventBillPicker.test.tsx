@@ -102,6 +102,32 @@ describe('EventBillPicker', () => {
     expect(addBills).toHaveBeenLastCalledWith('goa', ['cab'], true);
   });
 
+  it('namesWhereItIs: the question says which payment and which event, and Leave it out unticks it', async () => {
+    addBills.mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'TXN_030',
+      details: { taken: [{ billId: 'cab', eventId: 'pune', eventName: 'Sample Pune weekend' }] } } } });
+    show();
+    const cab = await screen.findByRole('checkbox', { name: /Sample Cab/ });
+    await userEvent.click(cab);
+    await userEvent.click(screen.getByRole('button', { name: 'Add 1' }));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask).toHaveTextContent('Sample Cab is in Sample Pune weekend. Move it here?');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Leave it out' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(cab).not.toBeChecked();
+    expect(addBills).toHaveBeenCalledTimes(1);
+  });
+
+  it('aTickDropsTheQuestion: Move never moves a payment chosen after the question', async () => {
+    addBills.mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'TXN_030' } } });
+    show();
+    const cab = await screen.findByRole('checkbox', { name: /Sample Cab/ });
+    await userEvent.click(cab);
+    await userEvent.click(screen.getByRole('button', { name: 'Add 1' }));
+    await screen.findByRole('alertdialog');
+    await userEvent.click(cab);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('searchByName', async () => {
     show();
     await screen.findByRole('checkbox', { name: /Sample Cab/ });

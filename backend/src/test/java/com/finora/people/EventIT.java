@@ -190,7 +190,11 @@ class EventIT extends AbstractIntegrationTest {
         events.addBills(userId, a.id(), bills(false, hotel));
 
         assertThatThrownBy(() -> events.addBills(userId, b.id(), bills(false, free, hotel)))
-                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_EVENT_BILL_TAKEN));
+                .satisfies(t -> assertThat(codeOf(t)).isEqualTo(ErrorCode.PEOPLE_EVENT_BILL_TAKEN))
+                // Which payment, and where: so the screen can say so and the user can leave it out.
+                .satisfies(t -> assertThat(((ApiException) t).getDetails().get("taken"))
+                        .isEqualTo(java.util.List.of(java.util.Map.of("billId", hotel.toString(), "eventId", a.id().toString(),
+                                "eventName", a.name()))));
         assertThat(listed(b.id()).billCount()).isZero();
         assertThat(events.eventOfBill(userId, hotel).id()).isEqualTo(a.id());
 

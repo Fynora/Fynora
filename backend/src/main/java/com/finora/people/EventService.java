@@ -101,6 +101,26 @@ public class EventService {
 
     /** Puts payments in the event. One already in another event is refused unless {@code move}; then the
      *  whole request changes nothing. One already in this event is left as it is. */
+    /** Which of these payments are in another event, and which: the screen names them so the user can
+     *  leave one out instead of guessing. In the details of the refusal, never its message (a 4xx is not
+     *  logged, and the name is the user's own words). */
+    private List<Map<String, String>> takenElsewhere(UUID userId, UUID eventId, Set<UUID> ids, Map<UUID, EventBill> existing) {
+        Map<UUID, String> names = new HashMap<>();
+        Set<UUID> otherEvents = new LinkedHashSet<>();
+        existing.values().stream().map(EventBill::getEventId).filter(id -> !id.equals(eventId)).forEach(otherEvents::add);
+        for (Event other : events.findAllById(otherEvents)) {
+            if (other.getUserId().equals(userId)) names.put(other.getId(), other.getName());
+        }
+        List<Map<String, String>> taken = new ArrayList<>();
+        for (UUID id : ids) {
+            EventBill b = existing.get(id);
+            if (b == null || b.getEventId().equals(eventId)) continue;
+            taken.add(Map.of("billId", id.toString(), "eventId", b.getEventId().toString(),
+                    "eventName", names.getOrDefault(b.getEventId(), "")));
+        }
+        return taken;
+    }
+
     @Transactional
     public PeopleDtos.EventDto addBills(UUID userId, UUID eventId, PeopleDtos.EventBillsRequest req) {
         people.oneWriteAtATime(userId);
@@ -113,7 +133,8 @@ public class EventService {
         Map<UUID, EventBill> existing = new HashMap<>();
         for (EventBill b : eventBills.findByUserIdAndBillTxnIdIn(userId, ids)) existing.put(b.getBillTxnId(), b);
         if (!req.move() && existing.values().stream().anyMatch(b -> !b.getEventId().equals(eventId))) {
-            throw new ApiException(ErrorCode.PEOPLE_EVENT_BILL_TAKEN);
+            throw new ApiException(ErrorCode.PEOPLE_EVENT_BILL_TAKEN.defaultStatus(), ErrorCode.PEOPLE_EVENT_BILL_TAKEN,
+                    ErrorCode.PEOPLE_EVENT_BILL_TAKEN.defaultMessage(), Map.of("taken", takenElsewhere(userId, eventId, ids, existing)));
         }
         try {
             for (UUID id : ids) {

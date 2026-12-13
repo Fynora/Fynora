@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { eventsApi, transactionsApi, type TripEvent } from '../../api/endpoints';
 import type { Transaction } from '../../types';
 import { Button, useDialogA11y } from '../../design-system';
-import { MAX_BILLS_AT_ONCE, isTaken, toggleChosen } from '../../lib/events';
+import { MAX_BILLS_AT_ONCE, isTaken, moveQuestion, takenOf, toggleChosen, type TakenBill } from '../../lib/events';
 import { dayMonth, rupees, serverMessage } from '../../lib/people';
 
 const PAGE_SIZE = 50;
@@ -21,7 +21,8 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
   const [searchFor, setSearchFor] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
+  /** Set while asking to move: the payments the server found in other events (may be empty). */
+  const [asking, setAsking] = useState<TakenBill[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
   const inEvent = useMemo(() => new Set(event.bills.map((b) => b.txnId)), [event.bills]);
@@ -51,18 +52,34 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
 
   // Stable, so a tick re-renders only its own row (PickRow is memoised); with several pages loaded,
   // re-rendering every row on each tick was the slow part.
-  const toggle = useCallback((id: string) => setChosen((c) => toggleChosen(c, id)), []);
+  // A changed choice drops an open move question: Move must only ever move what the question named.
+  const toggle = useCallback((id: string) => {
+    setChosen((c) => toggleChosen(c, id));
+    setAsking(null);
+  }, []);
+
+  function titleOf(id: string): string | null {
+    const t = payments.find((p) => p.id === id);
+    return t ? t.merchant || t.description : null;
+  }
+
+  /** Unticks the payments that are in other events; the rest stay chosen for Add. */
+  function leaveOut(taken: TakenBill[]) {
+    const out = new Set(taken.map((t) => t.billId));
+    setChosen((c) => c.filter((id) => !out.has(id)));
+    setAsking(null);
+  }
 
   async function add(move: boolean) {
     setBusy(true);
     setFailed(null);
-    setAsking(false);
+    setAsking(null);
     try {
       await eventsApi.addBills(event.id, chosen, move);
       await queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
       onClose();
     } catch (err) {
-      if (!move && isTaken(err)) setAsking(true);
+      if (!move && isTaken(err)) setAsking(takenOf(err));
       else setFailed(serverMessage(err, "Couldn't add those payments. Try again."));
     } finally {
       setBusy(false);
@@ -122,16 +139,21 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
           {full && <p className="mt-2 text-xs text-muted">Up to 200 at a time.</p>}
           {asking && (
             <div role="alertdialog" aria-label="Move it here?" className="mt-2 rounded-lg border border-border p-3 space-y-2">
-              <p className="text-sm text-ink">One of these is in another event. Move it here?</p>
+              <p className="text-sm text-ink">{moveQuestion(asking, titleOf)}</p>
               <div className="flex gap-2">
                 <Button size="sm" disabled={busy} onClick={() => void add(true)}>Move</Button>
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
+                {asking.length > 0 && (
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => leaveOut(asking)}>
+                    {asking.length === 1 ? 'Leave it out' : 'Leave them out'}
+                  </Button>
+                )}
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => setAsking(null)}>Cancel</Button>
               </div>
             </div>
           )}
           {failed && <p role="alert" className="mt-2 text-xs text-danger">{failed}</p>}
           <div className="mt-3 flex gap-2">
-            <Button size="sm" disabled={busy || chosen.length === 0 || asking} onClick={() => void add(false)}>
+            <Button size="sm" disabled={busy || chosen.length === 0 || asking !== null} onClick={() => void add(false)}>
               {chosen.length === 0 ? 'Add' : `Add ${chosen.length}`}
             </Button>
             <Button size="sm" variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>

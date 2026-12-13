@@ -98,6 +98,29 @@ describe('EventBillPicker', () => {
     await waitFor(() => expect(addBills).toHaveBeenLastCalledWith('goa', ['cab'], true));
   });
 
+  it('namesWhereItIs: says which payment and event; Leave it out unticks it', async () => {
+    addBills.mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'TXN_030',
+      details: { taken: [{ billId: 'cab', eventId: 'pune', eventName: 'Sample Pune weekend' }] } } } });
+    show();
+    fireEvent.press(await screen.findByRole('checkbox', { name: /Sample Cab/ }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add 1' }));
+    expect(await screen.findByText('Sample Cab is in Sample Pune weekend. Move it here?')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Leave it out' }));
+    expect(screen.queryByText('Sample Cab is in Sample Pune weekend. Move it here?')).not.toBeOnTheScreen();
+    expect(screen.getByRole('checkbox', { name: /Sample Cab/ })).not.toBeChecked();
+    expect(addBills).toHaveBeenCalledTimes(1);
+  });
+
+  it('aTickDropsTheQuestion', async () => {
+    addBills.mockRejectedValueOnce({ response: { status: 409, data: { errorCode: 'TXN_030' } } });
+    show();
+    fireEvent.press(await screen.findByRole('checkbox', { name: /Sample Cab/ }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add 1' }));
+    expect(await screen.findByText('One of these is in another event. Move it here?')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('checkbox', { name: /Sample Cab/ }));
+    expect(screen.queryByText('One of these is in another event. Move it here?')).not.toBeOnTheScreen();
+  });
+
   it('searchByName', async () => {
     jest.useFakeTimers();
     try {

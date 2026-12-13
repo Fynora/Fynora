@@ -60,3 +60,34 @@ export function toggleChosen(chosen: string[], id: string): string[] {
   if (chosen.includes(id)) return chosen.filter((x) => x !== id);
   return chosen.length < MAX_BILLS_AT_ONCE ? [...chosen, id] : chosen;
 }
+
+/** A payment the server found in another event, with that event's name (may be empty). */
+export interface TakenBill { billId: string; eventId: string; eventName: string }
+
+/** The payments a refusal says are in other events; empty when the server sent no usable list. */
+export function takenOf(err: unknown): TakenBill[] {
+  const raw = (err as { response?: { data?: { details?: { taken?: unknown } } } } | null)?.response?.data?.details?.taken;
+  if (!Array.isArray(raw)) return [];
+  const ok = raw.every((t) => t && typeof t === 'object'
+    && typeof (t as TakenBill).billId === 'string' && typeof (t as TakenBill).eventId === 'string'
+    && typeof (t as TakenBill).eventName === 'string');
+  return ok ? (raw as TakenBill[]) : [];
+}
+
+/** The picker's question before moving payments out of other events: which payment, and from where. */
+export function moveQuestion(taken: TakenBill[], titleOf: (billId: string) => string | null): string {
+  const names = [...new Set(taken.map((t) => t.eventName).filter((n) => n !== ''))];
+  if (taken.length === 1) {
+    const title = titleOf(taken[0].billId);
+    if (title && names.length === 1) return `${title} is in ${names[0]}. Move it here?`;
+    if (names.length === 1) return `One of these is in ${names[0]}. Move it here?`;
+    return 'One of these is in another event. Move it here?';
+  }
+  if (taken.length === 0) return 'One of these is in another event. Move it here?';
+  if (names.length === 1 && taken.every((t) => t.eventName === names[0])) {
+    return `${taken.length} of these are in ${names[0]}. Move them here?`;
+  }
+  return names.length > 0
+    ? `${taken.length} of these are in other events (${names.join(', ')}). Move them here?`
+    : `${taken.length} of these are in other events. Move them here?`;
+}
