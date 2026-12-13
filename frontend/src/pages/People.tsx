@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Search } from 'lucide-react';
+import { CalendarDays, ChevronRight, Search } from 'lucide-react';
 import { peopleApi } from '../api/endpoints';
 import { Button, FinoraCard, Skeleton } from '../design-system';
 import { filterPeople, peopleSubLine } from '../lib/peopleList';
@@ -19,6 +19,14 @@ export default function People() {
   return (
     <div className="space-y-6 max-w-2xl">
       <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">People</h1>
+
+      {/* Trips and other events (people spec Part 16). */}
+      <Link to="/app/events" className="flex items-center gap-3 rounded-xl border border-border px-4 py-3 hover:bg-black/[0.02]">
+        <CalendarDays size={16} className="text-muted" aria-hidden />
+        <span className="flex-1 text-sm font-medium text-ink">Events</span>
+        <span className="text-xs text-muted">Trips and shared outings</span>
+        <ChevronRight size={14} className="text-muted" aria-hidden />
+      </Link>
 
       {peopleQ.isLoading ? (
         <Skeleton.Region label="Loading your people">
