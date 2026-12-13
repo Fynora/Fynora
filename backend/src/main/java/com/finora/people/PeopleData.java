@@ -60,9 +60,15 @@ public class PeopleData {
     }
     /** An event (V376, people spec Part 16) and the payments in it. */
     public record EventExport(String name, java.time.LocalDate startDate, java.time.LocalDate endDate, String status,
-                              Instant createdAt, List<UUID> billTransactionIds) {
-        int rows() { return 1 + billTransactionIds.size(); }
+                              Instant createdAt, List<UUID> billTransactionIds, List<OtherBillExport> otherBills) {
+        int rows() { return 1 + billTransactionIds.size() + otherBills.stream().mapToInt(OtherBillExport::rows).sum(); }
     }
+    /** A bill someone else paid, in an event (V377). A part with no {@code personKey} is the user's own. */
+    public record OtherBillExport(String payerKey, java.time.LocalDate date, BigDecimal total, String note, UUID categoryId,
+                                  String mode, Integer payerParts, Instant createdAt, List<OtherPartExport> parts) {
+        int rows() { return 1 + parts.size(); }
+    }
+    public record OtherPartExport(String personKey, BigDecimal amount, Integer parts) {}
     /** shared_payments.json. */
     public record PeopleExport(List<ShareExport> shares, List<SplitRuleExport> splitRules,
                                List<LoanEntryExport> loanEntries, List<PersonExport> people, String ownUpiId,
@@ -124,11 +130,17 @@ public class PeopleData {
     /** V376; setter-injected for the same reason. */
     private com.finora.repository.EventRepository events;
     private com.finora.repository.EventBillRepository eventBills;
+    private com.finora.repository.EventOtherBillRepository otherBills;
+    private com.finora.repository.EventOtherBillPartRepository otherParts;
 
     @org.springframework.beans.factory.annotation.Autowired
-    void setEvents(com.finora.repository.EventRepository events, com.finora.repository.EventBillRepository eventBills) {
+    void setEvents(com.finora.repository.EventRepository events, com.finora.repository.EventBillRepository eventBills,
+                   com.finora.repository.EventOtherBillRepository otherBills,
+                   com.finora.repository.EventOtherBillPartRepository otherParts) {
         this.events = events;
         this.eventBills = eventBills;
+        this.otherBills = otherBills;
+        this.otherParts = otherParts;
     }
 
     public PeopleData(ShareLinkRepository shares, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
@@ -161,6 +173,8 @@ public class PeopleData {
             repeats.deleteByUserId(userId);
         }
         if (events != null) {
+            otherParts.deleteByUserId(userId);
+            otherBills.deleteByUserId(userId);
             eventBills.deleteByUserId(userId);
             events.deleteByUserId(userId);
         }
@@ -198,9 +212,20 @@ public class PeopleData {
         for (com.finora.entity.EventBill b : eventBills.findByUserId(userId)) {
             billsByEvent.computeIfAbsent(b.getEventId(), k -> new java.util.ArrayList<>()).add(b.getBillTxnId());
         }
+        java.util.Map<UUID, List<OtherPartExport>> partsByBill = new java.util.HashMap<>();
+        otherParts.findByUserId(userId).stream()
+                .sorted(java.util.Comparator.comparingInt(com.finora.entity.EventOtherBillPart::getPosition))
+                .forEach(p -> partsByBill.computeIfAbsent(p.getOtherBillId(), k -> new java.util.ArrayList<>())
+                        .add(new OtherPartExport(p.getPersonKey(), p.getAmount(), p.getParts())));
+        java.util.Map<UUID, List<OtherBillExport>> otherByEvent = new java.util.HashMap<>();
+        for (com.finora.entity.EventOtherBill b : otherBills.findByUserId(userId)) {
+            otherByEvent.computeIfAbsent(b.getEventId(), k -> new java.util.ArrayList<>()).add(new OtherBillExport(
+                    b.getPayerKey(), b.getBillDate(), b.getTotal(), b.getNote(), b.getCategoryId(), b.getMode().name(),
+                    b.getPayerParts(), b.getCreatedAt(), partsByBill.getOrDefault(b.getId(), List.of())));
+        }
         return events.findByUserIdOrderByCreatedAtDesc(userId).stream().map(e -> new EventExport(e.getName(),
                 e.getStartDate(), e.getEndDate(), e.getStatus().name(), e.getCreatedAt(),
-                billsByEvent.getOrDefault(e.getId(), List.of()))).toList();
+                billsByEvent.getOrDefault(e.getId(), List.of()), otherByEvent.getOrDefault(e.getId(), List.of()))).toList();
     }
 
     private List<RepeatExport> repeatsOf(UUID userId) {
