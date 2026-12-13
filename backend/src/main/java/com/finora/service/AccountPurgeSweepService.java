@@ -370,6 +370,14 @@ public class AccountPurgeSweepService {
         this.counterpartyAnswerRepository = repository;
     }
 
+    /** "Why didn't you continue your paid plan?" (V375); setter-injected for the same reason. */
+    private com.finora.repository.SubscriptionExitSurveyStore subscriptionExitSurveyStore;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSubscriptionExitSurveyStore(com.finora.repository.SubscriptionExitSurveyStore repository) {
+        this.subscriptionExitSurveyStore = repository;
+    }
+
     public AccountPurgeSweepService(UserRepository userRepository,
                                      GmailConnectionService gmailConnectionService,
                                      GmailConnectionRepository gmailConnectionRepository,
@@ -1067,6 +1075,8 @@ public class AccountPurgeSweepService {
             // support_ticket_internal_notes off ticket_id, so neither child table needs its own call.
             supportTicketRepository.deleteByUserId(userId);
             feedbackEntryRepository.deleteByUserId(userId);
+            // V375: the exit survey, including the customer's own words. Its ON DELETE CASCADE never fires either.
+            if (subscriptionExitSurveyStore != null) subscriptionExitSurveyStore.deleteByUserId(userId);
 
             // Security-audit sweep (finding F-02): every one of these is a real user-linked table
             // this service never knew about, the same drift pattern as notifications/support

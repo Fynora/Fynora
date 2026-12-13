@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { clearSeen, NOTICES_KEY, noteSeen, orderNotices, readSeen, writeSeen, type NoticeId, type SeenLog } from './noticeQueue';
 
-const ALL: NoticeId[] = ['limitedHistory', 'activationQuestion', 'quickSort', 'gettingStarted'];
+const ALL: NoticeId[] = ['limitedHistory', 'activationQuestion', 'quickSort', 'gettingStarted', 'exitSurvey'];
 
 let stored: Record<string, string> = {};
 beforeEach(() => {
@@ -13,16 +13,16 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('the order of notices', () => {
   it('is fixed, whatever order they become available in', () => {
-    expect(orderNotices(ALL, {})).toEqual(['gettingStarted', 'quickSort', 'activationQuestion', 'limitedHistory']);
+    expect(orderNotices(ALL, {})).toEqual(['exitSurvey', 'gettingStarted', 'quickSort', 'activationQuestion', 'limitedHistory']);
     expect(orderNotices(['limitedHistory'], {})).toEqual(['limitedHistory']);
   });
 
   it('moves a notice left unanswered on three separate days to the back', () => {
     let log: SeenLog = {};
-    for (let i = 0; i < 3; i++) log = noteSeen(log, 'gettingStarted', '2026-12-10');
-    expect(orderNotices(ALL, log)[0]).toBe('gettingStarted');
-    log = noteSeen(noteSeen(log, 'gettingStarted', '2026-12-11'), 'gettingStarted', '2026-12-14');
-    expect(orderNotices(ALL, log)).toEqual(['quickSort', 'activationQuestion', 'limitedHistory', 'gettingStarted']);
+    for (let i = 0; i < 3; i++) log = noteSeen(log, 'exitSurvey', '2026-12-10');
+    expect(orderNotices(ALL, log)[0]).toBe('exitSurvey');
+    log = noteSeen(noteSeen(log, 'exitSurvey', '2026-12-11'), 'exitSurvey', '2026-12-14');
+    expect(orderNotices(ALL, log)).toEqual(['gettingStarted', 'quickSort', 'activationQuestion', 'limitedHistory', 'exitSurvey']);
   });
 
   it('starts the count again once one is answered', () => {

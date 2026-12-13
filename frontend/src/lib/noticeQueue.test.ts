@@ -5,7 +5,7 @@ const ALL: NoticeId[] = ['limitedHistory', 'activationQuestion', 'quickSort', 'g
 
 describe('the order of notices', () => {
   it('is fixed, whatever order they become available in', () => {
-    expect(orderNotices(ALL, {})).toEqual(['gettingStarted', 'quickSort', 'activationQuestion', 'limitedHistory']);
+    expect(orderNotices([...ALL, 'exitSurvey'], {})).toEqual(['exitSurvey', 'gettingStarted', 'quickSort', 'activationQuestion', 'limitedHistory']);
     expect(orderNotices(['limitedHistory'], {})).toEqual(['limitedHistory']);
   });
 

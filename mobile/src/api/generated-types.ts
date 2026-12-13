@@ -1028,6 +1028,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription-exit-survey/{id}/shown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exitSurveyShown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription-exit-survey/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissExitSurvey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription-exit-survey/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerExitSurvey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statement-refresh/apply": {
         parameters: {
             query?: never;
@@ -4372,6 +4420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription-exit-survey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["currentExitSurvey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statement-refresh": {
         parameters: {
             query?: never;
@@ -6916,6 +6980,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/feedback/subscription-exit/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["summary_10"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/feedback/subscription-exit/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["answers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/feedback/subscription-exit/answers/{id}/customer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["customer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/feedback/breakdown": {
         parameters: {
             query?: never;
@@ -9014,6 +9126,15 @@ export interface components {
             /** Format: uuid */
             duplicateOfTicketId?: string;
             duplicateOfTicketNumber?: string;
+        };
+        ExitSurveyShowingRequest: {
+            /** Format: int32 */
+            showing?: number;
+        };
+        ExitSurveyAnswerRequest: {
+            /** @enum {string} */
+            reason: "TOO_EXPENSIVE" | "NOT_USED_ENOUGH" | "MISSING_FEATURE" | "TECHNICAL_ISSUES" | "PAYMENT_FAILED" | "SHORT_TERM_NEED" | "SWITCHED_APP" | "OTHER";
+            comment?: string;
         };
         ApiResponseRefreshAllResult: {
             success?: boolean;
@@ -12178,6 +12299,25 @@ export interface components {
             /** Format: uuid */
             duplicateOfTicketId?: string;
             duplicateOfTicketNumber?: string;
+        };
+        ApiResponseExitSurveyCard: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ExitSurveyCard"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ExitSurveyCard: {
+            /** Format: uuid */
+            id?: string;
+            planCode?: string;
+            /** Format: int32 */
+            showing?: number;
         };
         ApiResponseRefreshOverview: {
             success?: boolean;
@@ -16621,6 +16761,112 @@ export interface components {
             /** Format: int32 */
             totalPages?: number;
         };
+        ApiResponseExitSurveySummary: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ExitSurveySummary"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ExitSurveyEndedReasonCount: {
+            /** @enum {string} */
+            endedReason?: "RENEWAL_TURNED_OFF" | "PAYMENT_FAILED" | "REFUNDED" | "UNKNOWN";
+            /** Format: int64 */
+            total?: number;
+        };
+        ExitSurveyReasonCount: {
+            /** @enum {string} */
+            reason?: "TOO_EXPENSIVE" | "NOT_USED_ENOUGH" | "MISSING_FEATURE" | "TECHNICAL_ISSUES" | "PAYMENT_FAILED" | "SHORT_TERM_NEED" | "SWITCHED_APP" | "OTHER";
+            /** Format: int64 */
+            total?: number;
+        };
+        ExitSurveySummary: {
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            seen?: number;
+            /** Format: int64 */
+            responses?: number;
+            reasons?: components["schemas"]["ExitSurveyReasonCount"][];
+            endedReasons?: components["schemas"]["ExitSurveyEndedReasonCount"][];
+            olderYears?: components["schemas"]["ExitSurveyYearTotals"][];
+        };
+        ExitSurveyYearTotals: {
+            /** Format: int32 */
+            year?: number;
+            /** Format: int64 */
+            eligible?: number;
+            /** Format: int64 */
+            seen?: number;
+            /** Format: int64 */
+            responses?: number;
+            reasons?: components["schemas"]["ExitSurveyReasonCount"][];
+        };
+        ApiResponsePagedResponseExitSurveyAnswerRow: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["PagedResponseExitSurveyAnswerRow"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ExitSurveyAnswerRow: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            answeredAt?: string;
+            /** Format: date */
+            paidUntil?: string;
+            planCode?: string;
+            billingCycle?: string;
+            /** @enum {string} */
+            provider?: "RAZORPAY" | "GOOGLE_PLAY" | "APP_STORE";
+            /** @enum {string} */
+            endedReason?: "RENEWAL_TURNED_OFF" | "PAYMENT_FAILED" | "REFUNDED" | "UNKNOWN";
+            /** @enum {string} */
+            reason?: "TOO_EXPENSIVE" | "NOT_USED_ENOUGH" | "MISSING_FEATURE" | "TECHNICAL_ISSUES" | "PAYMENT_FAILED" | "SHORT_TERM_NEED" | "SWITCHED_APP" | "OTHER";
+            comment?: string;
+            /** @enum {string} */
+            platform?: "WEB" | "MOBILE_ANDROID" | "MOBILE_IOS";
+        };
+        PagedResponseExitSurveyAnswerRow: {
+            content?: components["schemas"]["ExitSurveyAnswerRow"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+            /** Format: int32 */
+            totalPages?: number;
+        };
+        ApiResponseExitSurveyCustomer: {
+            success?: boolean;
+            message?: string;
+            data?: components["schemas"]["ExitSurveyCustomer"];
+            /** Format: date-time */
+            timestamp?: string;
+            errorCode?: string;
+            requestId?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        ExitSurveyCustomer: {
+            /** Format: uuid */
+            userId?: string;
+            name?: string;
+            email?: string;
+        };
         ApiResponseBreakdown: {
             success?: boolean;
             message?: string;
@@ -19656,6 +19902,84 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSupportTicketDetail"];
+                };
+            };
+        };
+    };
+    exitSurveyShown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitSurveyShowingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    dismissExitSurvey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitSurveyShowingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    answerExitSurvey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitSurveyAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
                 };
             };
         };
@@ -25445,6 +25769,26 @@ export interface operations {
             };
         };
     };
+    currentExitSurvey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExitSurveyCard"];
+                };
+            };
+        };
+    };
     statementRefreshOverview: {
         parameters: {
             query?: never;
@@ -28938,6 +29282,85 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponsePagedResponseFeedbackAdminRow"];
+                };
+            };
+        };
+    };
+    summary_10: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                planCode?: string;
+                billingCycle?: string;
+                provider?: "RAZORPAY" | "GOOGLE_PLAY" | "APP_STORE";
+                endedReason?: "RENEWAL_TURNED_OFF" | "PAYMENT_FAILED" | "REFUNDED" | "UNKNOWN";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExitSurveySummary"];
+                };
+            };
+        };
+    };
+    answers: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                planCode?: string;
+                billingCycle?: string;
+                provider?: "RAZORPAY" | "GOOGLE_PLAY" | "APP_STORE";
+                endedReason?: "RENEWAL_TURNED_OFF" | "PAYMENT_FAILED" | "REFUNDED" | "UNKNOWN";
+                reason?: "TOO_EXPENSIVE" | "NOT_USED_ENOUGH" | "MISSING_FEATURE" | "TECHNICAL_ISSUES" | "PAYMENT_FAILED" | "SHORT_TERM_NEED" | "SWITCHED_APP" | "OTHER";
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponsePagedResponseExitSurveyAnswerRow"];
+                };
+            };
+        };
+    };
+    customer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseExitSurveyCustomer"];
                 };
             };
         };

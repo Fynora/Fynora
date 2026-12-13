@@ -8,13 +8,14 @@ import { safeStorage } from './safeStorage';
  * starts with a clean slate. The account is stored as a short code worked out from its email address,
  * never as the address itself: this outlives the sign-in.
  */
-export type NoticeId = 'gettingStarted' | 'quickSort' | 'activationQuestion' | 'limitedHistory';
+export type NoticeId = 'exitSurvey' | 'gettingStarted' | 'quickSort' | 'activationQuestion' | 'limitedHistory';
 /** The days (YYYY-MM-DD) each notice was on screen and left unanswered, up to the number that moves it back. */
 export type SeenLog = Partial<Record<NoticeId, string[]>>;
 
 export const NOTICES_KEY = 'finora_dashboard_notices';
 
-const ORDER: NoticeId[] = ['gettingStarted', 'quickSort', 'activationQuestion', 'limitedHistory'];
+// The exit survey is first because it is the rarest, and the only one that runs out.
+const ORDER: NoticeId[] = ['exitSurvey', 'gettingStarted', 'quickSort', 'activationQuestion', 'limitedHistory'];
 const DAYS_BEFORE_BACK = 3;
 
 const isBehind = (seen: SeenLog, id: NoticeId) => (seen[id]?.length ?? 0) >= DAYS_BEFORE_BACK;

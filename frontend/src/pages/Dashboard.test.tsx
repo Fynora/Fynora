@@ -27,6 +27,7 @@ vi.mock('../api/endpoints', () => ({
   },
   onboardingApi: { getChecklist: vi.fn().mockResolvedValue({ items: [], completedCount: 6, totalCount: 6 }) },
   activationApi: { question: vi.fn().mockResolvedValue(null), answer: vi.fn() },
+  exitSurveyApi: { current: vi.fn().mockResolvedValue(null), shown: vi.fn(), dismiss: vi.fn(), answer: vi.fn() },
 }));
 
 const ACCOUNT = { id: 'a1', name: 'HDFC Savings', accountType: 'SAVINGS', balance: 284650,

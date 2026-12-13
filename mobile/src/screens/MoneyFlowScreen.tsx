@@ -98,6 +98,7 @@ export function MoneyFlowScreen() {
   const list = useRef<TextInstance>(null);
   const [todayAt, setTodayAt] = useState(0);
   const [listAt, setListAt] = useState(0);
+  const [noticeAt, setNoticeAt] = useState(0);
   function jump(to: number, title: TextInstance | null) {
     scroll.current?.scrollTo({ y: to, animated: true });
     if (title) AccessibilityInfo.sendAccessibilityEvent(title, 'focus');
@@ -130,7 +131,9 @@ export function MoneyFlowScreen() {
     <>
       {/* The backdrop stays put while the page scrolls over it. */}
       <GlassScreen style={styles.screen}>
-        <ScrollView ref={scroll} contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.sm }], tabBar)}
+        {/* The keyboard is for the exit question's comment, the one field on this page: leave room to scroll it clear (iOS), and let "Send feedback" take the first tap. */}
+        <ScrollView ref={scroll} testID="dashboard-scroll" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
+          contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.sm }], tabBar)}
           scrollIndicatorInsets={{ bottom: tabBar }}
           refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}>
           <View style={styles.brand}>
@@ -190,8 +193,12 @@ export function MoneyFlowScreen() {
               selectedKey={selectedKey} onSelect={setSelectedKey} onRetry={money.retry} toSort={summary?.categoryReviewTransactionCount ?? 0} />
           )}
 
-          <NoticeSlot accountEmail={email ?? null} limitedHistory={summary?.limitedHistory && !isNew ? summary : null}
-            onOpenFull={go.categoryReview} onSeeAll={seeAll} />
+          <View testID="dashboard-notice-place" onLayout={(e) => setNoticeAt(e.nativeEvent.layout.y)}>
+            <NoticeSlot accountEmail={email ?? null} limitedHistory={summary?.limitedHistory && !isNew ? summary : null}
+              onOpenFull={go.categoryReview} onSeeAll={seeAll}
+              onWriting={(formEnd) => scroll.current?.scrollResponderScrollNativeHandleToKeyboard(formEnd, spacing.md, true)}
+              onSent={() => scroll.current?.scrollTo({ y: noticeAt, animated: true })} />
+          </View>
 
           {month && reportingMonth ? (
             <>

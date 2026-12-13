@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivationQuestionCard } from '../../components/activation/ActivationQuestionCard';
 import { QuickSortCard } from '../../components/QuickSortCard';
+import { SubscriptionExitCard } from '../../components/SubscriptionExitCard';
 import { GlassPanel } from '../../components/GlassPanel';
 import { useLeaving } from '../../hooks/useLeaving';
 import { localDateKey } from '../../lib/dashboardQuickSort';
@@ -11,7 +12,7 @@ export interface LimitedHistory {
   statementCount: number; accountCount: number; historyMonthCount: number; limitedHistoryMonthFloor: number;
 }
 
-const ASKED: NoticeId[] = ['gettingStarted', 'quickSort', 'activationQuestion'];
+const ASKED: NoticeId[] = ['exitSurvey', 'gettingStarted', 'quickSort', 'activationQuestion'];
 const some = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -28,6 +29,7 @@ export function NoticeSlot({ accountEmail, limitedHistory }: { accountEmail: str
     setHas((now) => (now[id] === available ? now : { ...now, [id]: available }));
   }, []);
   const reports = useMemo(() => ({
+    exitSurvey: (available: boolean) => report('exitSurvey', available),
     gettingStarted: (available: boolean) => report('gettingStarted', available),
     quickSort: (available: boolean) => report('quickSort', available),
     activationQuestion: (available: boolean) => report('activationQuestion', available),
@@ -62,6 +64,7 @@ export function NoticeSlot({ accountEmail, limitedHistory }: { accountEmail: str
   const slot = (id: NoticeId) => ({ 'data-notice': id, hidden: shown !== id, className: 'notice-body' });
   return (
     <GlassPanel ref={panel} aria-label="Notice" hidden={!closing} inert={!shown} className={`notice-slot ${closing?.leaving ? 'is-closing' : ''}`}>
+      <div {...slot('exitSurvey')}><SubscriptionExitCard onScreen={shown === 'exitSurvey'} onAvailable={reports.exitSurvey} /></div>
       <div {...slot('gettingStarted')}><ChecklistWidget startCollapsed onAvailable={reports.gettingStarted} /></div>
       <div {...slot('quickSort')}><QuickSortCard variant="dashboard" accountEmail={accountEmail} onAvailable={reports.quickSort} /></div>
       <div {...slot('activationQuestion')}><ActivationQuestionCard onAvailable={reports.activationQuestion} /></div>

@@ -164,6 +164,11 @@ app:
     sweep:
       enabled: false
 
+  # Tests call SubscriptionExitSurveyFinder.sweep() directly.
+  subscription-exit-survey:
+    finder:
+      enabled: false
+
   # Same reasoning as subscription-reconciliation.sweep above -- tests call
   # SubscriptionCancellationDispatchSweepService.sweep() directly.
   subscription-cancellation-dispatch:

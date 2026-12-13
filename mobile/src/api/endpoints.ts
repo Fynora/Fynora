@@ -2771,6 +2771,29 @@ export const feedbackApi = {
     api.post<FeedbackSummary>('/feedback', payload).then((r) => r.data),
 };
 
+// "Why didn't you continue your paid plan?" (SubscriptionExitSurveyController). Who is asked, and how
+// often, is the server's decision; `current` is null when there is nothing to show.
+export type ExitSurveyReason =
+  | 'TOO_EXPENSIVE' | 'NOT_USED_ENOUGH' | 'MISSING_FEATURE' | 'TECHNICAL_ISSUES' | 'PAYMENT_FAILED'
+  | 'SHORT_TERM_NEED' | 'SWITCHED_APP' | 'OTHER';
+
+export interface ExitSurveyCard {
+  id: string;
+  planCode: string | null;
+  // 1 or 2. Goes back with `shown` and `dismiss`, so a second device cannot use up the next showing.
+  showing: number;
+}
+
+export const exitSurveyApi = {
+  current: () => api.get<ExitSurveyCard | null>('/subscription-exit-survey').then((r) => r.data),
+  shown: (id: string, showing: number) =>
+    api.post<void>(`/subscription-exit-survey/${id}/shown`, { showing }).then(() => undefined),
+  dismiss: (id: string, showing: number) =>
+    api.post<void>(`/subscription-exit-survey/${id}/dismiss`, { showing }).then(() => undefined),
+  answer: (id: string, reason: ExitSurveyReason, comment: string | null) =>
+    api.post<void>(`/subscription-exit-survey/${id}/answer`, { reason, comment }).then(() => undefined),
+};
+
 // Referral program -- mirrors backend ReferralDtos exactly, ported from
 // frontend/src/api/endpoints.ts's own copy.
 export interface MyReferralEntry {

@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { activationApi, onboardingApi, transactionsApi } from '../../api/endpoints';
+import { activationApi, exitSurveyApi, onboardingApi, transactionsApi } from '../../api/endpoints';
 import { readSeen, writeSeen } from '../../lib/noticeQueue';
 import { localDateKey } from '../../lib/dashboardQuickSort';
 import { NoticeSlot } from './NoticeSlot';
@@ -12,6 +12,7 @@ vi.mock('../../api/endpoints', async (original) => ({
   ...(await original<typeof import('../../api/endpoints')>()),
   onboardingApi: { getChecklist: vi.fn() },
   activationApi: { question: vi.fn(), answer: vi.fn() },
+  exitSurveyApi: { current: vi.fn(), shown: vi.fn(), dismiss: vi.fn(), answer: vi.fn() },
   transactionsApi: { quickSort: vi.fn() },
   categoriesApi: { list: vi.fn().mockResolvedValue([]) },
 }));
@@ -40,6 +41,9 @@ describe('NoticeSlot', () => {
     vi.mocked(onboardingApi.getChecklist).mockReset().mockResolvedValue(checklist(2));
     vi.mocked(activationApi.question).mockReset().mockResolvedValue(null as never);
     vi.mocked(transactionsApi.quickSort).mockReset().mockResolvedValue(quickSort(2));
+    vi.mocked(exitSurveyApi.current).mockReset().mockResolvedValue(null);
+    vi.mocked(exitSurveyApi.shown).mockReset().mockResolvedValue(undefined);
+    vi.mocked(exitSurveyApi.dismiss).mockReset().mockResolvedValue(undefined);
   });
 
   it('shows one notice with "1 of 3" and Next, which goes round', async () => {
@@ -95,6 +99,7 @@ describe('NoticeSlot', () => {
     vi.mocked(onboardingApi.getChecklist).mockRejectedValue(new Error('down'));
     vi.mocked(transactionsApi.quickSort).mockRejectedValue(new Error('down'));
     vi.mocked(activationApi.question).mockRejectedValue(new Error('down'));
+    vi.mocked(exitSurveyApi.current).mockRejectedValue(new Error('down'));
     show();
     await waitFor(() => expect(shown()).toEqual(['limitedHistory']));
   });
@@ -122,6 +127,43 @@ describe('NoticeSlot', () => {
     cleanup();
     show({ email: 'b@example.com' });
     await waitFor(() => expect(shown()).toEqual(['quickSort']));
+  });
+
+  it('puts the exit question first, counts it as seen, and "Not now" gives the place to the next notice', async () => {
+    vi.mocked(exitSurveyApi.current).mockResolvedValue({ id: 's1', planCode: 'PLUS', showing: 1 });
+    show();
+    await waitFor(() => expect(shown()).toEqual(['exitSurvey']));
+    expect(screen.getByText('1 of 4')).toBeInTheDocument();
+    expect(exitSurveyApi.shown).toHaveBeenCalledWith('s1', 1);
+    await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(exitSurveyApi.dismiss).toHaveBeenCalledWith('s1', 1);
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+  });
+
+  it('does not count the exit question as seen while another notice is in front of it', async () => {
+    writeSeen(ME, { exitSurvey: ['2026-12-01', '2026-12-05', '2026-12-09'] });
+    vi.mocked(exitSurveyApi.current).mockResolvedValue({ id: 's1', planCode: 'PLUS', showing: 1 });
+    show();
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+    await settle();
+    expect(exitSurveyApi.shown).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(shown()).toEqual(['exitSurvey']);
+    expect(exitSurveyApi.shown).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a half-written exit comment while the customer looks at another notice', async () => {
+    vi.mocked(exitSurveyApi.current).mockResolvedValue({ id: 's1', planCode: 'PLUS', showing: 1 });
+    show({ limited: null });
+    await waitFor(() => expect(shown()).toEqual(['exitSurvey']));
+    await userEvent.click(screen.getByLabelText('Other'));
+    await userEvent.type(screen.getByRole('textbox'), 'Half a thou');
+    for (let i = 0; i < 3; i += 1) await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(shown()).toEqual(['exitSurvey']);
+    expect(screen.getByRole('textbox')).toHaveValue('Half a thou');
+    expect(exitSurveyApi.shown).toHaveBeenCalledTimes(1);
   });
 
   it('moves on to the next notice once one is dealt with', async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { localDateKey } from '../../lib/dashboardQuickSort';
 import { clearSeen, noteSeen, orderNotices, readSeen, updateSeen, type NoticeId, type SeenLog } from '../../lib/noticeQueue';
@@ -10,23 +10,26 @@ import type { QuickSortQuestion } from '../../types';
 import { ActivationQuestionCard } from '../activation/ActivationQuestionCard';
 import { DashboardCard } from '../dashboard/DashboardCard';
 import { QuickSortPanel } from '../QuickSortPanel';
+import { SubscriptionExitCard } from '../SubscriptionExitCard';
 import { Leaving, TextLink } from './Section';
 
 export interface LimitedHistory {
   statementCount: number; accountCount: number; historyMonthCount: number; limitedHistoryMonthFloor: number;
 }
 
-const ASKED: NoticeId[] = ['gettingStarted', 'quickSort', 'activationQuestion'];
+const ASKED: NoticeId[] = ['exitSurvey', 'gettingStarted', 'quickSort', 'activationQuestion'];
 const some = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
  * The one notice on the dashboard. Every card that could speak here is on the page and says whether it
  * has something to show; only one is visible, and a card keeps its place while another is read.
  */
-export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll }: {
+export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll, onWriting, onSent }: {
   accountEmail: string | null; limitedHistory: LimitedHistory | null;
   /** Quick sort's ways out: the whole of it, and one payee's payments. */
   onOpenFull: () => void; onSeeAll: (question: QuickSortQuestion) => void;
+  /** The exit question's form, which cannot scroll the page itself: keep its end above the keyboard, and come back once it is sent. */
+  onWriting: (formEnd: HostInstance) => void; onSent: () => void;
 }) {
   const c = useTheme();
   const [has, setHas] = useState<Partial<Record<NoticeId, boolean>>>({});
@@ -47,6 +50,7 @@ export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll 
   }, []);
   const [askedOn, setAskedOn] = useState(0);
   const reports = useMemo(() => ({
+    exitSurvey: (available: boolean) => report('exitSurvey', available),
     gettingStarted: (available: boolean) => report('gettingStarted', available),
     quickSort: (available: boolean) => { report('quickSort', available); setAskedOn(visit); },
     activationQuestion: (available: boolean) => report('activationQuestion', available),
@@ -81,6 +85,9 @@ export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll 
         <View style={styles.slot}>
           <DashboardCard>
             <View style={askingAgain ? { minHeight: height } : undefined} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+              <View {...slot('exitSurvey')}>
+                <SubscriptionExitCard plain onScreen={shown === 'exitSurvey'} onAvailable={reports.exitSurvey} onWriting={onWriting} onSent={onSent} />
+              </View>
               <View {...slot('gettingStarted')}><ChecklistWidget plain onAvailable={reports.gettingStarted} /></View>
               <View {...slot('quickSort')}>
                 {visit > 0 ? (

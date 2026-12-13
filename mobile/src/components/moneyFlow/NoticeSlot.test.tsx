@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { activationApi, onboardingApi, transactionsApi } from '../../api/endpoints';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { activationApi, exitSurveyApi, onboardingApi, transactionsApi } from '../../api/endpoints';
 import { readSeen, writeSeen } from '../../lib/noticeQueue';
 import { localDateKey } from '../../lib/dashboardQuickSort';
 import { NoticeSlot } from './NoticeSlot';
@@ -9,12 +9,14 @@ import { NoticeSlot } from './NoticeSlot';
 jest.mock('../../api/endpoints', () => ({
   onboardingApi: { getChecklist: jest.fn() },
   activationApi: { question: jest.fn(), answer: jest.fn() },
+  exitSurveyApi: { current: jest.fn(), shown: jest.fn(), dismiss: jest.fn(), answer: jest.fn() },
   transactionsApi: { quickSort: jest.fn() },
   categoriesApi: { list: jest.fn().mockResolvedValue([]) },
   peopleApi: {},
 }));
 const checklistApi = onboardingApi.getChecklist as jest.Mock;
 const question = activationApi.question as jest.Mock;
+const exitApi = exitSurveyApi as jest.Mocked<typeof exitSurveyApi>;
 const quickSortApi = transactionsApi.quickSort as jest.Mock;
 
 const ME = 'a@example.com';
@@ -31,7 +33,7 @@ const LIMITED = { statementCount: 1, accountCount: 1, historyMonthCount: 1, limi
 let client: QueryClient;
 const page = (limited: typeof LIMITED | null, email = ME) => (
   <QueryClientProvider client={client}>
-    <NoticeSlot accountEmail={email} limitedHistory={limited} onOpenFull={() => {}} onSeeAll={() => {}} />
+    <NoticeSlot accountEmail={email} limitedHistory={limited} onOpenFull={() => {}} onSeeAll={() => {}} onWriting={() => {}} onSent={() => {}} />
   </QueryClientProvider>
 );
 const show = ({ email = ME, limited = LIMITED as typeof LIMITED | null } = {}) => render(page(limited, email));
@@ -47,6 +49,10 @@ beforeEach(() => {
   checklistApi.mockReset().mockResolvedValue(checklist(2));
   question.mockReset().mockResolvedValue(null);
   quickSortApi.mockReset().mockResolvedValue(quickSort(2));
+  exitApi.current.mockReset().mockResolvedValue(null);
+  exitApi.shown.mockReset().mockResolvedValue(undefined);
+  exitApi.dismiss.mockReset().mockResolvedValue(undefined);
+  exitApi.answer.mockReset().mockResolvedValue(undefined);
 });
 
 describe('NoticeSlot', () => {
@@ -92,6 +98,7 @@ describe('NoticeSlot', () => {
     checklistApi.mockRejectedValue(new Error('down'));
     quickSortApi.mockRejectedValue(new Error('down'));
     question.mockRejectedValue(new Error('down'));
+    exitApi.current.mockRejectedValue(new Error('down'));
     show();
     await waitFor(() => expect(shown()).toEqual(['limitedHistory']));
   });
@@ -114,5 +121,38 @@ describe('NoticeSlot', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
     await waitFor(() => expect(shown()).toEqual(['limitedHistory']));
     await waitFor(async () => expect((await readSeen(ME)).quickSort).toBeUndefined());
+  });
+
+  const EXIT = { id: 's1', planCode: 'PLUS', showing: 1 };
+
+  it('puts the exit question first, counts it as seen, and "Not now" gives the place to the next notice', async () => {
+    exitApi.current.mockResolvedValue(EXIT);
+    show();
+    await waitFor(() => expect(shown()).toEqual(['exitSurvey']));
+    expect(screen.getByText('1 of 4')).toBeOnTheScreen();
+    expect(exitApi.shown).toHaveBeenCalledWith('s1', 1);
+    fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+    expect(exitApi.dismiss).toHaveBeenCalledWith('s1', 1);
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+  });
+
+  it('does not count the exit question as seen until it is the one on screen', async () => {
+    await writeSeen(ME, { exitSurvey: ['2026-12-01', '2026-12-05', '2026-12-09'] });
+    exitApi.current.mockResolvedValue(EXIT);
+    show();
+    await waitFor(() => expect(shown()).toEqual(['gettingStarted']));
+    await settle();
+    expect(exitApi.shown).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(shown()).toEqual(['exitSurvey']);
+    await waitFor(() => expect(exitApi.shown).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not wait for the exit question without a connection', async () => {
+    onlineManager.setOnline(false);
+    try {
+      show();
+      await waitFor(() => expect(shown()).toEqual(['quickSort']));
+    } finally { onlineManager.setOnline(true); }
   });
 });

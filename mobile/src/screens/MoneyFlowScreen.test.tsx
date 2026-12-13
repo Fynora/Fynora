@@ -1,15 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo, Dimensions, RefreshControl, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Dimensions, Keyboard, RefreshControl, StyleSheet } from 'react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useNavigation, useScrollToTop } from '@react-navigation/native';
 import {
-  accountsApi, budgetsApi, dashboardApi, entitlementsApi, goalsApi, reportsApi, transactionsApi,
+  accountsApi, budgetsApi, dashboardApi, entitlementsApi, exitSurveyApi, goalsApi, reportsApi, transactionsApi,
 } from '../api/endpoints';
 import { ToastProvider } from '../context/ToastContext';
 import { withBypass } from '../lib/changeSync';
 import { useMarkInteractive } from '../lib/observe';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { trackNavigation, trackNavSearch } from '../lib/trackNavigation';
+import { spacing } from '../theme';
 import { flowOf, november, october, reachOf } from '../test/moneyFlowData';
 import type { DashboardSummary, MoneyFlow } from '../types';
 import { MoneyFlowScreen } from './MoneyFlowScreen';
@@ -45,6 +46,7 @@ jest.mock('../api/endpoints', () => ({
   },
   onboardingApi: { getChecklist: jest.fn().mockResolvedValue({ items: [], completedCount: 6, totalCount: 6 }) },
   activationApi: { question: jest.fn().mockResolvedValue(null), answer: jest.fn() },
+  exitSurveyApi: { current: jest.fn().mockResolvedValue(null), shown: jest.fn().mockResolvedValue(undefined), dismiss: jest.fn(), answer: jest.fn().mockResolvedValue(undefined) },
 }));
 
 // eslint-disable-next-line react-hooks/rules-of-hooks -- the test setup's stand-in: one plain object, not a hook
@@ -284,6 +286,27 @@ describe('when something cannot be loaded', () => {
     expect(words()).not.toContain('66,446 of');
     act(() => onlineManager.setOnline(true));
     await kept(/^You kept ₹10,000/);
+  });
+
+  it('keeps the exit question\'s form above the keyboard, and goes back to the thank-you once it is sent', async () => {
+    (exitSurveyApi.current as jest.Mock).mockResolvedValueOnce({ id: 's1', planCode: 'PLUS', showing: 1 });
+    const listeners = jest.spyOn(Keyboard, 'addListener');
+    show();
+    fireEvent.press(await screen.findByRole('radio', { name: 'A feature I needed was missing' }));
+    const page = (useScrollToTop as jest.Mock).mock.calls.at(-1)[0].current;
+    const scrollTo = jest.spyOn(page, 'scrollTo').mockImplementation(() => {});
+    page.scrollResponderScrollNativeHandleToKeyboard = jest.fn();
+    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('automaticallyAdjustKeyboardInsets', true);
+    expect(screen.getByTestId('dashboard-scroll')).toHaveProp('keyboardShouldPersistTaps', 'handled');
+    fireEvent(screen.getByTestId('dashboard-notice-place'), 'layout', { nativeEvent: { layout: { x: 0, y: 610, width: 343, height: 400 } } });
+    fireEvent(screen.getByLabelText("Anything else you'd like us to know? Optional"), 'focus');
+    const onShown = listeners.mock.calls.filter(([event]) => event === 'keyboardDidShow').at(-1)![1];
+    act(() => onShown({} as never));
+    expect(page.scrollResponderScrollNativeHandleToKeyboard).toHaveBeenCalledWith(expect.anything(), spacing.md, true);
+    fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    expect(await screen.findByText('Thank you. Your feedback helps us make Fynora better.')).toBeOnTheScreen();
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 610, animated: true });
+    listeners.mockRestore();
   });
 
   it('keeps a long month name whole at very large text, with Today under it', async () => {

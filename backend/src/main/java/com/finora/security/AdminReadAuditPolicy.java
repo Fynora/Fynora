@@ -37,6 +37,8 @@ public final class AdminReadAuditPolicy {
         USER_EMAIL_PARAM,
         ACCOUNT, IMPORT_JOB, HELD_STATEMENT, STATEMENT_IMPORT, ANALYSIS_REFERENCE, TRANSACTION,
         NOTIFICATION, ORIGINAL_VIEW, LEARNING_EVENT, SUPPORT_TICKET,
+        /** One answer to "why didn't you continue your paid plan?". */
+        EXIT_SURVEY,
         /** A stuck-on-an-upload episode's id. */
         STUCK_EPISODE
     }
@@ -79,6 +81,8 @@ public final class AdminReadAuditPolicy {
             entry(A + "/support/tickets/{id}/notes", Rule.oneUser(Owner.SUPPORT_TICKET, "id")),
             // The admin view of one ticket (2026-11-12): the customer's description, name and email.
             entry(A + "/support/tickets/{id}", Rule.oneUser(Owner.SUPPORT_TICKET, "id")),
+            // Who sent one subscription exit answer: name and email.
+            entry(A + "/feedback/subscription-exit/answers/{id}/customer", Rule.oneUser(Owner.EXIT_SURVEY, "id")),
 
             // Listings that show several people's personal fields.
             entry(A + "/users", Rule.manyUsers()),                       // email, name, phone
@@ -97,6 +101,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/subscriptions", Rule.manyUsers()),               // email, name, plan
             entry(A + "/support/tickets", Rule.manyUsers()),             // user id, subject
             entry(A + "/feedback", Rule.manyUsers()),                    // name, email, message
+            entry(A + "/feedback/subscription-exit/answers", Rule.manyUsers()), // customers' own words, no names
 
             // Counts, configuration, health and layout data: no one person's details.
             entry(A + "/app-icon/current", Rule.none()),
@@ -149,6 +154,7 @@ public final class AdminReadAuditPolicy {
             entry(A + "/analytics/activation", Rule.none()),            // counts; deletion reasons are unlinked
             entry(A + "/analytics/activation/markers", Rule.none()),    // release dates and labels
             entry(A + "/feedback/breakdown", Rule.none()),
+            entry(A + "/feedback/subscription-exit/summary", Rule.none()), // counts only
             entry(A + "/analytics/spending-tracking", Rule.none()),
             entry(A + "/permissions", Rule.none()),
             entry(A + "/push-campaigns", Rule.none()),

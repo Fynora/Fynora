@@ -2528,6 +2528,62 @@ export interface FeedbackBreakdown {
   bySource: FeedbackBreakdownCount[];
 }
 
+// "Why didn't you continue your paid plan?" -- mirrors SubscriptionExitSurveyDto and the enums in
+// SubscriptionExitSurvey. endedReason is what our records say; reason is what the customer picked.
+export type ExitSurveyReason =
+  | 'TOO_EXPENSIVE' | 'NOT_USED_ENOUGH' | 'MISSING_FEATURE' | 'TECHNICAL_ISSUES' | 'PAYMENT_FAILED'
+  | 'SHORT_TERM_NEED' | 'SWITCHED_APP' | 'OTHER';
+export type ExitSurveyProvider = 'RAZORPAY' | 'GOOGLE_PLAY' | 'APP_STORE';
+export type ExitSurveyEndedReason = 'RENEWAL_TURNED_OFF' | 'PAYMENT_FAILED' | 'REFUNDED' | 'UNKNOWN';
+
+/** from/to are the day the paid plan ended, both included. */
+export interface ExitSurveyFilter {
+  from?: string;
+  to?: string;
+  planCode?: string;
+  billingCycle?: string;
+  provider?: ExitSurveyProvider;
+  endedReason?: ExitSurveyEndedReason;
+}
+
+export interface ExitSurveySummary {
+  eligible: number;
+  seen: number;
+  responses: number;
+  reasons: { reason: ExitSurveyReason; total: number }[];
+  endedReasons: { endedReason: ExitSurveyEndedReason; total: number }[];
+  /** Counts kept from records deleted after 12 months. No filter applies to them. */
+  olderYears: ExitSurveyYearTotals[];
+}
+
+export interface ExitSurveyYearTotals {
+  year: number;
+  eligible: number;
+  seen: number;
+  responses: number;
+  reasons: { reason: ExitSurveyReason; total: number }[];
+}
+
+/** One answer. It never says who sent it -- see adminExitSurveyApi.customer. */
+export interface ExitSurveyAnswerRow {
+  id: string;
+  answeredAt: string;
+  paidUntil: string;
+  planCode: string | null;
+  billingCycle: string | null;
+  provider: ExitSurveyProvider;
+  endedReason: ExitSurveyEndedReason;
+  reason: ExitSurveyReason;
+  comment: string | null;
+  platform: string;
+}
+
+export interface ExitSurveyCustomer {
+  userId: string;
+  name: string | null;
+  email: string | null;
+}
+
 // ---- Admin push campaigns (backend: PushCampaignDtos, AdminPushCampaignController) ----
 
 export type PushAudienceType = 'ALL_WITH_DEVICE' | 'NO_STATEMENT_UPLOADED';
