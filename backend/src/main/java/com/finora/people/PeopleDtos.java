@@ -332,7 +332,9 @@ public final class PeopleDtos {
     public record EventBillDto(UUID txnId, LocalDate date, String title, BigDecimal amount, BigDecimal yourShare,
                                boolean split, boolean reimbursable, boolean counted,
                                /** The payment's own amount, before refunds or shares: what the Split screen shows. */
-                               BigDecimal paymentAmount) {}
+                               BigDecimal paymentAmount,
+                               /** Marked as money lent: it adds to what a person owes you, not to your share. */
+                               boolean lent) {}
 
     public record EventDto(UUID id, String name, LocalDate startDate, LocalDate endDate,
                            com.finora.entity.Event.Status status, EventFigures figures, List<EventPersonDto> people,

@@ -187,7 +187,7 @@ export default function EventPage() {
                       {!b.counted && <span className="shrink-0 text-2xs px-1.5 py-0.5 rounded bg-black/[0.05] text-muted">Not counted</span>}
                     </span>
                     <span className="block text-xs text-muted">
-                      {[dayMonth(b.date), b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
+                      {[dayMonth(b.date), b.lent ? 'Lent' : null, b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
                         b.counted && b.split ? `your share ${rupees(b.yourShare)}` : null].filter(Boolean).join(' · ')}
                     </span>
                   </span>

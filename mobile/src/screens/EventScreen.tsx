@@ -203,7 +203,7 @@ function EventPage({ eventId }: { eventId: string }) {
           {e.bills.length === 0 ? (
             <Text style={[typography.bodyM, styles.top, { color: c.mutedInk }]}>No payments in this event yet.</Text>
           ) : e.bills.map((b) => {
-            const sub = [dayMonth(b.date), b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
+            const sub = [dayMonth(b.date), b.lent ? 'Lent' : null, b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
               b.counted && b.split ? `your share ${fmtCurrency(b.yourShare)}` : null].filter(Boolean).join(' · ');
             return (
               <View key={b.txnId} testID={`bill-${b.txnId}`} style={styles.row}>

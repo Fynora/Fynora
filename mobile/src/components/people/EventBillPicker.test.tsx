@@ -25,7 +25,7 @@ const GOA: TripEvent = {
   figures: { total: 3000, youPaid: 3000, yourShare: 3000, owedToYou: 0, youOwe: 0, net: 0, office: null },
   people: [],
   bills: [{ txnId: 'hotel', date: '2026-12-04', title: 'Sample Beach Shack', amount: 3000, yourShare: 3000, split: false,
-    reimbursable: false, counted: true, paymentAmount: 3000 }],
+    reimbursable: false, counted: true, paymentAmount: 3000, lent: false }],
 };
 const onClose = jest.fn();
 

@@ -40,9 +40,9 @@ const GOA: TripEvent = {
   ],
   bills: [
     { txnId: 'hotel', date: '2026-12-04', title: 'Sample Beach Shack', amount: 3000, yourShare: 1000, split: true,
-      reimbursable: false, counted: true, paymentAmount: 4000 },
+      reimbursable: false, counted: true, paymentAmount: 4000, lent: false },
     { txnId: 'moved', date: '2026-12-03', title: 'Sample Cab', amount: 1100, yourShare: 0, split: false,
-      reimbursable: false, counted: false, paymentAmount: 1100 },
+      reimbursable: false, counted: false, paymentAmount: 1100, lent: false },
   ],
 };
 
@@ -106,6 +106,14 @@ describe('EventScreen', () => {
     const row = await screen.findByTestId('bill-moved');
     expect(within(row).getByText('Not counted')).toBeOnTheScreen();
     expect(within(row).getByText('₹1,100').props.style).toEqual(expect.arrayContaining([expect.objectContaining({ textDecorationLine: 'line-through' })]));
+  });
+
+  it('lentBillSaysLent: a row adding nothing to Your share says why', async () => {
+    get.mockResolvedValue({ ...GOA, bills: [{ txnId: 'cash', date: '2026-12-05', title: 'Sample Rahul', amount: 2000,
+      yourShare: 0, split: false, reimbursable: false, counted: true, paymentAmount: 2000, lent: true }, ...GOA.bills] });
+    show();
+    expect(within(await screen.findByTestId('bill-cash')).getByText('5 Dec · Lent')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('bill-hotel')).queryByText(/Lent/)).toBeNull();
   });
 
   it('billOpensTheSplitScreen with the payment’s own amount', async () => {

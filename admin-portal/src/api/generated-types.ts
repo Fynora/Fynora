@@ -8083,6 +8083,7 @@ export interface components {
             reimbursable?: boolean;
             counted?: boolean;
             paymentAmount?: number;
+            lent?: boolean;
         };
         EventDto: {
             /** Format: uuid */

@@ -1695,6 +1695,8 @@ export interface EventBill {
   reimbursable: boolean;
   counted: boolean;
   paymentAmount: number;
+  /** Marked as money lent: it adds to what a person owes you, not to your share. */
+  lent: boolean;
 }
 
 /** The trip page. */

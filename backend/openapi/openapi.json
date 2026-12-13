@@ -18957,6 +18957,9 @@
                     },
                     "paymentAmount": {
                         "type": "number"
+                    },
+                    "lent": {
+                        "type": "boolean"
                     }
                 }
             },
