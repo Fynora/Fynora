@@ -890,7 +890,8 @@ public class DataExportService {
                 notifications, notificationPreferences, timeline, transactionLinks, statementExcludedRows,
                 merchantCategoryVotes, statementRefreshRuns, activityDays, spendingTracking, importFunnelDays,
                 activationAnswers, insightAcknowledgements, signupSource, invitePrompt, aiInsights, sharedPayments,
-                termsAcceptances, notificationPreferenceHistory, suspensionOf(user), counterpartyAnswersOf(userId));
+                termsAcceptances, notificationPreferenceHistory, suspensionOf(user), counterpartyAnswersOf(userId),
+                exitSurveysOf(userId));
     }
 
     /** The customer's "who is this?" answers; setter-injected so the unit tests that build this
@@ -908,6 +909,20 @@ public class DataExportService {
                 .map(a -> new com.finora.dto.DataExportDto.CounterpartyAnswerExportDto(a.getId(), a.getCounterpartyKey(),
                         a.getCounterpartyType().name(), a.getCreatedAt(), a.getUpdatedAt()))
                 .toList();
+    }
+
+    /** "Why didn't you continue your paid plan?" (V375); setter-injected for the same reason. Unset exports none. */
+    private com.finora.repository.SubscriptionExitSurveyStore subscriptionExitSurveyStore;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSubscriptionExitSurveyStore(com.finora.repository.SubscriptionExitSurveyStore repository) {
+        this.subscriptionExitSurveyStore = repository;
+    }
+
+    private List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> exitSurveysOf(UUID userId) {
+        if (subscriptionExitSurveyStore == null) return List.of();
+        return subscriptionExitSurveyStore.findByUserId(userId).stream()
+                .map(com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto::from).toList();
     }
 
     /** Privacy workstream 10: a suspended customer may download their data, and the suspension is
@@ -958,6 +973,7 @@ public class DataExportService {
             writeJsonEntry(zos, "plan_changes.json", bundle.planChanges());
             writeJsonEntry(zos, "support_tickets.json", bundle.supportTickets());
             writeJsonEntry(zos, "feedback.json", bundle.feedback());
+            writeJsonEntry(zos, "subscription_exit_feedback.json", bundle.subscriptionExitSurveys());
             // F-03 fix (audit, 2026-09-18) -- see buildBundle's own comment on this same block.
             writeJsonEntry(zos, "fyn_chat_conversations.json", bundle.chatConversations());
             writeJsonEntry(zos, "fyn_chat_messages.json", bundle.chatMessages());
@@ -1116,6 +1132,7 @@ public class DataExportService {
                 new ManifestEntry("plan_changes.json", "Your subscription upgrade/downgrade history.", bundle.planChanges().size()),
                 new ManifestEntry("support_tickets.json", "Your support requests, including attachment filenames (not the files themselves).", bundle.supportTickets().size()),
                 new ManifestEntry("feedback.json", "Feedback you've submitted through the app.", bundle.feedback().size()),
+                new ManifestEntry("subscription_exit_feedback.json", "Paid plans of yours that ended, when Fynora asked why you did not continue, and what you answered.", bundle.subscriptionExitSurveys().size()),
                 // F-03 fix (audit, 2026-09-18): these eight were previously missing from both this
                 // list and the excluded one below -- not exported and not disclosed as excluded.
                 new ManifestEntry("fyn_chat_conversations.json", "Your Fyn AI chat threads.", bundle.chatConversations().size()),
@@ -1281,7 +1298,8 @@ public class DataExportService {
             List<com.finora.dto.DataExportDto.TermsAcceptanceExportDto> termsAcceptances,
             List<com.finora.dto.DataExportDto.NotificationPreferenceChangeExportDto> notificationPreferenceHistory,
             List<com.finora.dto.DataExportDto.SuspensionExportDto> suspension,
-            List<com.finora.dto.DataExportDto.CounterpartyAnswerExportDto> counterpartyAnswers
+            List<com.finora.dto.DataExportDto.CounterpartyAnswerExportDto> counterpartyAnswers,
+            List<com.finora.dto.DataExportDto.SubscriptionExitSurveyExportDto> subscriptionExitSurveys
     ) {}
 
     /** An {@code imports/} entry to write: just enough for {@link #writeZip} to re-fetch the row

@@ -128,6 +128,24 @@ public class SupportAdminAlertService {
         sendToSupportAdmins("New feedback — " + label(type), html);
     }
 
+    /**
+     * A customer said why they did not continue their paid plan. Which reason they picked is left out as well as the
+     * comment: next to the time, it would say a lot about one person.
+     */
+    @Async("supportAlertExecutor")
+    public void alertExitFeedbackReceived(ClientPlatform source, Instant sentAt) {
+        AlertThrottle.Admission admission = admit("subscription exit feedback");
+        if (!admission.send()) return;
+        String html = "<p>A customer told us why they did not continue their paid plan.</p>"
+                + "<ul>"
+                + "<li><strong>From:</strong> " + escape(label(source)) + "</li>"
+                + "<li><strong>Sent at:</strong> " + escape(formatTimestamp(sentAt)) + "</li>"
+                + "</ul>"
+                + "<p><a href=\"" + adminBaseUrl() + "/feedback?tab=subscription-exit\">Open subscription exit feedback</a></p>"
+                + heldBackNote(admission, "answers");
+        sendToSupportAdmins("New subscription exit feedback", html);
+    }
+
     private AlertThrottle.Admission admit(String kind) {
         AlertThrottle.Admission admission = throttle.admit(kind);
         if (!admission.send() && admission.firstHeldBackInWindow()) {

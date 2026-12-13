@@ -360,6 +360,15 @@ export default function Privacy() {
           you sent anything. This record is linked to your account and is deleted if you delete your account.
         </p>
         <p>
+          If your paid plan ends, Fynora may ask why you did not continue. Answering is voluntary, and
+          skipping the question will not affect your account. We record which plan ended, when and why
+          according to our billing records, when we showed you the question, your selected reason and any
+          optional comment. We use this information only to improve Fynora, never for marketing. Comments are
+          deleted after 180 days. The rest of the record is deleted after 12 months, or when you delete your
+          account if that is sooner. After 12 months we keep only yearly totals, such as how many people
+          picked each reason, with nothing that identifies you.
+        </p>
+        <p>
           If you tell us why you are deleting your account, we keep that answer with the month only and no
           link to you or your account, so it is not deleted with your account.
         </p>

@@ -110,6 +110,17 @@ class SupportAdminAlertServiceTest {
     }
 
     @Test
+    void exitFeedback_emailsAdmins_withWhereItCameFromAndALink_andNothingTheCustomerSaid() {
+        holders(admin("a@example.com", User.STATUS_ACTIVE));
+
+        service.alertExitFeedbackReceived(ClientPlatform.MOBILE_IOS, WHEN);
+
+        EmailMessage message = sent(1).get(0);
+        assertThat(message.subject()).isEqualTo("New subscription exit feedback");
+        assertThat(message.html()).contains("Mobile ios").contains("https://admin.example.com/feedback?tab=subscription-exit");
+    }
+
+    @Test
     void suspendedAndDeactivatedAdminsAreSkipped_theBootstrapAdminIsSuspendedAfterSetup() {
         holders(admin("active@example.com", User.STATUS_ACTIVE),
                 admin("suspended@example.com", User.STATUS_SUSPENDED),

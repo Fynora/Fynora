@@ -44,6 +44,7 @@ public class AdminReadOwnerResolver {
             case ORIGINAL_VIEW -> byId("SELECT subject_user_id FROM statement_original_views WHERE id = ?", value);
             case LEARNING_EVENT -> byId("SELECT user_id FROM merchant_learning_events WHERE id = ?", value);
             case SUPPORT_TICKET -> byId("SELECT user_id FROM support_tickets WHERE id = ?", value);
+            case EXIT_SURVEY -> byId("SELECT user_id FROM subscription_exit_surveys WHERE id = ?", value);
             case STUCK_EPISODE -> byId("SELECT user_id FROM stuck_customer_episodes WHERE id = ?", value);
             case HELD_STATEMENT -> first(jdbc.queryForList(
                     "SELECT user_id FROM held_statements WHERE held_id = ?", UUID.class, value));

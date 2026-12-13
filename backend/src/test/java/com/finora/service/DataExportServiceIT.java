@@ -729,6 +729,22 @@ class DataExportServiceIT extends AbstractIntegrationTest {
         rows.forEach(r -> assertThat(r.fieldNames()).toIterable().containsExactlyInAnyOrder("moment", "answer", "date"));
     }
 
+    /** V375: the exit survey leaves whole, the customer's own words included. */
+    @Test
+    void exportIncludesSubscriptionExitSurveys() throws Exception {
+        activationJdbc.update("INSERT INTO subscription_exit_surveys (user_id, paid_until, plan_code, billing_cycle, provider, "
+                + "ended_reason, first_shown_at, shown_count, answered_at, reason, comment, answer_platform) "
+                + "VALUES (?, ?, 'PLUS', 'MONTHLY', 'RAZORPAY', 'PAYMENT_FAILED', now(), 1, now(), 'OTHER', 'My own words', 'WEB')",
+                userId, LocalDate.of(2026, 11, 20));
+
+        JsonNode rows = new ObjectMapper().readTree(export().get("subscription_exit_feedback.json"));
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("paidUntil").asText()).isEqualTo("2026-11-20");
+        assertThat(rows.get(0).get("endedReason").asText()).isEqualTo("PAYMENT_FAILED");
+        assertThat(rows.get(0).get("reason").asText()).isEqualTo("OTHER");
+        assertThat(rows.get(0).get("comment").asText()).isEqualTo("My own words");
+    }
+
     private Map<String, byte[]> export() throws Exception {
         DataExportService.ExportBundle bundle = service.buildBundle(userId, PASSWORD, null, null);
         ByteArrayOutputStream out = new ByteArrayOutputStream();

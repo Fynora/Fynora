@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LoadError } from '../components/LoadError';
 import { useQuery } from '@tanstack/react-query';
 import { AdminLayout } from '../components/AdminLayout';
@@ -7,6 +8,7 @@ import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { Pagination } from '../components/Pagination';
 import { FilterBar } from '../components/FilterBar';
 import { EntityDrawer } from '../components/EntityDrawer';
+import { SubscriptionExitFeedback } from '../components/SubscriptionExitFeedback';
 import { adminFeedbackApi } from '../api/endpoints';
 import { formatWhen } from '../lib/formatWhen';
 import type { FeedbackBreakdownCount, FeedbackContext, FeedbackRow, FeedbackType } from '../types';
@@ -252,11 +254,41 @@ function FeedbackContent() {
   );
 }
 
+const TABS = [
+  { id: 'feedback', label: 'Feedback' },
+  { id: 'subscription-exit', label: 'Subscription exit feedback' },
+] as const;
+
+/** The tab lives in the URL because the alert email links straight to the second one. */
+function FeedbackTabs() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'subscription-exit' ? 'subscription-exit' : 'feedback';
+  return (
+    <div className="space-y-6">
+      <div role="tablist" aria-label="Which feedback" className="inline-flex rounded-lg border border-border p-0.5 text-sm">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setParams(t.id === 'feedback' ? {} : { tab: t.id })}
+            className={`rounded-md px-3 py-1.5 ${tab === t.id ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'feedback' ? <FeedbackContent /> : <SubscriptionExitFeedback />}
+    </div>
+  );
+}
+
 export default function Feedback() {
   return (
-    <AdminLayout title="Feedback" subtitle="What users are telling us, unprompted.">
+    <AdminLayout title="Feedback" subtitle="What users are telling us.">
       <RequirePermission permission="SUPPORT_MANAGE">
-        <FeedbackContent />
+        <FeedbackTabs />
       </RequirePermission>
     </AdminLayout>
   );

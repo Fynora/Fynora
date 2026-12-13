@@ -11,6 +11,7 @@ import type {
   HeldStatementTelemetrySummary, HeldStatementStagedRows,
   HoldWithoutReviewRecordRow, BlankedCopy, OriginalViewOpened,
   SupportTicketRow, SupportTicketQuery, SupportTicketDetail, SupportTicketNote, SupportTicketStatusChange,
+  ExitSurveyAnswerRow, ExitSurveyCustomer, ExitSurveyFilter, ExitSurveyReason, ExitSurveySummary,
   FeedbackRow, FeedbackQuery, FeedbackBreakdown, GrowthDto, ReleaseMarker, RecentAdminAction,
   CreateAccountRequest, CreateBankRequest, CreateMerchantTemplateRequest, CreateRelationshipRequest,
   CreateRuleRequest, CreateTrustedSenderRequest, CreateUserRequest, FeatureFlagDto, GmailMerchantParserStatDto, LearningGrowthPoint, LearningPlatformStatsDto, LearningSummaryDto, SignupSourceCountDto,
@@ -1262,6 +1263,17 @@ export const adminFeedbackApi = {
     api.get<PagedResponse<FeedbackRow>>('/admin/feedback', { params }).then((r) => r.data),
   breakdown: (since?: string) =>
     api.get<FeedbackBreakdown>('/admin/feedback/breakdown', { params: since ? { since } : undefined }).then((r) => r.data),
+};
+
+/** The Feedback page's "Subscription exit feedback" tab. The list never names a customer; `customer` does, for one
+ *  answer, and the server writes that look-up to the audit log. */
+export const adminExitSurveyApi = {
+  summary: (filter: ExitSurveyFilter) =>
+    api.get<ExitSurveySummary>('/admin/feedback/subscription-exit/summary', { params: filter }).then((r) => r.data),
+  answers: (params: ExitSurveyFilter & { reason?: ExitSurveyReason; page: number; size: number }) =>
+    api.get<PagedResponse<ExitSurveyAnswerRow>>('/admin/feedback/subscription-exit/answers', { params }).then((r) => r.data),
+  customer: (id: string) =>
+    api.get<ExitSurveyCustomer>(`/admin/feedback/subscription-exit/answers/${id}/customer`).then((r) => r.data),
 };
 
 /** Mirrors ImportDto.FailureCountDto -- customer imports that failed with one reason since a time.

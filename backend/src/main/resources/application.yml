@@ -588,6 +588,13 @@ app:
       enabled: ${SUBSCRIPTION_RECONCILIATION_SWEEP_ENABLED:true}
       interval-ms: ${SUBSCRIPTION_RECONCILIATION_SWEEP_INTERVAL_MS:3600000}
       initial-delay-ms: ${SUBSCRIPTION_RECONCILIATION_SWEEP_INITIAL_DELAY_MS:300000}
+  # Finds customers whose paid plan has ended, so the apps can ask why (the SUBSCRIPTION_EXIT_SURVEY
+  # switch decides whether it does anything). Reads billing, never changes it.
+  subscription-exit-survey:
+    finder:
+      enabled: ${SUBSCRIPTION_EXIT_SURVEY_FINDER_ENABLED:true}
+      interval-ms: ${SUBSCRIPTION_EXIT_SURVEY_FINDER_INTERVAL_MS:3600000}
+      initial-delay-ms: ${SUBSCRIPTION_EXIT_SURVEY_FINDER_INITIAL_DELAY_MS:420000}
   # Plus is granted by the subscription row's status alone, and only a provider's event ends it. When
   # that event never arrives (RevenueCat or Razorpay gave up delivering it), a paid row stayed ACTIVE
   # forever. This asks the provider about each paid row more than grace-days past its paid-until date

@@ -64,6 +64,7 @@ import type { AppTabParamList } from '../navigation/types';
 import type { QuickSortQuestion } from '../types';
 import { seeAllFilters } from '../lib/payeePattern';
 import { StatementRefreshBanner } from '../components/StatementRefreshBanner';
+import { SubscriptionExitCard } from '../components/SubscriptionExitCard';
 import { RecurringQuestion } from '../components/RecurringQuestion';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 import { useMarkInteractive } from '../lib/observe';
@@ -479,6 +480,10 @@ export function DashboardScreen() {
       ref={scrollRef}
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}
+      // For the one field on this screen, the subscription exit card's comment: leave room to scroll it above the
+      // keyboard (iOS only; `onWriting` below does the scrolling on both), and let "Send feedback" take the first tap.
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
     >
       {/* No persistent in-app header exists on mobile today -- BrandMark only renders on
           AuthScreenLayout (login/register). This mirrors web Sidebar.tsx's brand+badge placement
@@ -535,6 +540,11 @@ export function DashboardScreen() {
       {/* Statement refresh, step 5: nothing unless an improved parser would change some of this
           user's statements, and nothing while refreshing is switched off. */}
       <StatementRefreshBanner />
+      {/* "Why didn't you continue?", only for someone whose paid plan ended and only when the server says so. */}
+      <SubscriptionExitCard
+        onWriting={(formEnd) => scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(formEnd, spacing.md, true)}
+        onSent={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+      />
 
       {/* Track C/C2. InsightsService has always computed this (aggregated across every live
           account, so it needs no per-account plumbing) and said so as one bullet buried in the
