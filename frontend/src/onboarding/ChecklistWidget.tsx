@@ -4,6 +4,7 @@ import { Check, ListChecks, ChevronDown, ChevronRight } from 'lucide-react';
 import { FinoraCard, Skeleton } from '../design-system';
 import { onboardingApi } from '../api/endpoints';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
+import { useReportAvailable } from '../hooks/useReportAvailable';
 import { CHECKLIST_ITEMS } from './checklistItems';
 
 /**
@@ -20,7 +21,11 @@ import { CHECKLIST_ITEMS } from './checklistItems';
  * current account state with no historical "when did this become true" record at all. Showing a
  * real date on 2 items and none on the other 4 would look more broken than showing none.
  */
-export function ChecklistWidget() {
+export function ChecklistWidget({ startCollapsed = false, onAvailable }: {
+  startCollapsed?: boolean;
+  /** Told whether there is anything left to do, once that is known. */
+  onAvailable?: (available: boolean) => void;
+} = {}) {
   // Bug fix: this had no loading state at all -- the widget rendered nothing (not even a
   // skeleton) until the query resolved, so it just silently popped into existence, shifting
   // everything below it down, whenever the fetch took long enough to notice (this request is one
@@ -37,8 +42,9 @@ export function ChecklistWidget() {
   });
   // Expanded by default -- same reasoning FinancialJourney used: this is a primary onboarding
   // widget, the first thing a new user should see, not a detail panel to tuck away by default.
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(!startCollapsed);
   const showSkeleton = useDelayedLoading(isLoading);
+  useReportAvailable(isLoading ? undefined : !!data && data.completedCount < data.totalCount, onAvailable);
 
   if (isLoading) {
     return showSkeleton ? (

@@ -1,0 +1,112 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Text on the dashboard's glass, measured from the colours in index.css themselves. Glass lets some of what is
+ * behind it through, so each surface is laid over every backdrop colour at full strength, and over nothing:
+ * the worst of them has to stay readable.
+ */
+const css = readFileSync('src/index.css', 'utf8');
+type Rgb = [number, number, number];
+
+const hex = (value: string): { rgb: Rgb; alpha: number } => {
+  const digits = value.slice(1).length === 3 ? [...value.slice(1)].map((c) => c + c).join('') : value.slice(1);
+  const part = (i: number) => parseInt(digits.slice(i, i + 2), 16);
+  return { rgb: [part(0), part(2), part(4)], alpha: digits.length === 8 ? part(6) / 255 : 1 };
+};
+const over = (top: string, below: Rgb): Rgb => {
+  const { rgb, alpha } = hex(top);
+  return rgb.map((c, i) => c * alpha + below[i] * (1 - alpha)) as Rgb;
+};
+const luminance = (rgb: Rgb) => {
+  const [r, g, b] = rgb.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: Rgb, b: Rgb) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+};
+
+/** The declarations of the first rule with exactly this selector. */
+function rule(selector: string): string {
+  const lines = css.split('\n');
+  const at = lines.findIndex((line) => line.trimStart().startsWith(`${selector} {`));
+  expect(at, `${selector} is in index.css`).toBeGreaterThan(-1);
+  const from = lines.slice(at).join('\n');
+  return from.slice(from.indexOf('{') + 1, from.indexOf('}'));
+}
+function value(selector: string, name: string): string {
+  const found = new RegExp(`${name}:\\s*([^;]+);`).exec(rule(selector));
+  expect(found, `${name} in ${selector}`).not.toBeNull();
+  return found![1].trim();
+}
+const ink = (selector: string): Rgb => value(selector, '--color-ink').split(' ').map(Number) as Rgb;
+const colours = (text: string) => [...text.matchAll(/#[0-9A-Fa-f]{3,8}\b/g)].map((m) => m[0]);
+
+describe.each([
+  { theme: 'light', root: ':root', page: '.glass-page' },
+  { theme: 'dark', root: '.dark', page: '.dark .glass-page' },
+])('text on glass, $theme', ({ theme, root, page }) => {
+  const ground = hex(value(root, '--color-bg')).rgb;
+  const backdrop = colours(value(page, '--glass-backdrop')).map((c) => hex(c.slice(0, 7)).rgb);
+  const behind = [ground, ...backdrop];
+  const text = {
+    ink: ink(root),
+    muted: hex(value(page, '--color-muted')).rgb,
+    good: hex(value(page, '--color-success')).rgb,
+    warning: hex(value(page, '--color-warning')).rgb,
+    bad: hex(value(root, '--color-danger')).rgb,
+  };
+
+  it('has three backdrop colours', () => {
+    expect(new Set(backdrop.map(String)).size).toBe(3);
+  });
+
+  it.each(Object.entries(text))('%s reads on a panel', (_name, colour) => {
+    for (const under of behind) expect(contrast(colour, over(value(page, '--glass-fill'), under))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The title, the line under it and today's date. Green, red and amber are only ever written on a panel.
+  it.each([['ink', text.ink], ['muted', text.muted]] as const)('%s reads on the backdrop itself', (_name, colour) => {
+    for (const under of behind) expect(contrast(colour, under)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('the top bar and the month list read over the page and over the hero', () => {
+    const hero = over(value(theme === 'light' ? '.flow-hero' : '.dark .flow-hero', 'background'), ground);
+    for (const under of [...behind, hero]) {
+      const bar = over(value(page, '--glass-bar'), under);
+      expect(contrast(text.ink, bar)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(text.muted, bar)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('everything written on the hero reads, and every part of the bar can be told from it', () => {
+    const fill = value(theme === 'light' ? '.flow-hero' : '.dark .flow-hero', 'background');
+    for (const under of behind) {
+      const hero = over(fill, under);
+      for (const written of ['#F4F1EC', '#D3CEC4', '#B5B2A9', '#fbbf24', '#f87171']) {
+        expect(contrast(hex(written).rgb, hero), written).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const part of ['#F4F1EC', '#D3CEC4', '#B5B0A6', '#99958C', '#837F77', '#7A766E', '#8ED3AE', '#3DA870']) {
+        expect(contrast(hex(part).rgb, hero), part).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});
+
+describe('without glass', () => {
+  it('is solid, with no backdrop, for reduced transparency and for a browser that cannot blur', () => {
+    const solid = /--glass-fill: var\(--color-card\); --glass-bar: var\(--color-card\);/;
+    for (const condition of ['@media (prefers-reduced-transparency: reduce)', '@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))']) {
+      const at = css.indexOf(condition);
+      expect(at, condition).toBeGreaterThan(-1);
+      const block = css.slice(at, css.indexOf('\n}', at));
+      expect(block).toMatch(solid);
+      expect(block).toMatch(/\.glass-backdrop \{ display: none; \}/);
+    }
+  });
+
+  it('never blurs the bar itself, which would trap the windows it opens inside it', () => {
+    expect(rule('.glass-bar')).not.toMatch(/backdrop-filter/);
+  });
+});

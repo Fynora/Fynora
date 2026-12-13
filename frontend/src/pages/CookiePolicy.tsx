@@ -60,7 +60,7 @@ export default function CookiePolicy() {
         <p>
           The rest is a device-level preference that deliberately survives sign-out, so it doesn't
           reset every time you sign back in: your light/dark theme; whether the sidebar is collapsed;
-          and, on the pricing page, which billing cycle you were about to choose.
+          which of the dashboard's notices you've been shown or put off, and on which days; and, on the pricing page, which billing cycle you were about to choose.
         </p>
       </PublicSection>
 

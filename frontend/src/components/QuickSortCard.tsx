@@ -15,6 +15,7 @@ import { relationshipLabel, type Relationship } from '../lib/relationships';
 import { QuickSortTagLine } from './QuickSortTagLine';
 import { QuickSortPattern } from './QuickSortPattern';
 import { safeStorage } from '../lib/safeStorage';
+import { useReportAvailable } from '../hooks/useReportAvailable';
 import {
   DASHBOARD_QUESTION_LIMIT, DASHBOARD_QUICK_SORT_KEY, isHiddenToday, notNowValue,
 } from '../lib/dashboardQuickSort';
@@ -71,16 +72,19 @@ function PayoffLine({ text, onUndo, disabled = false }: { text: string | null; o
  * about these": nothing leaves the queue from the Dashboard unless it is answered. "Not now" hides it
  * until tomorrow for accountEmail on this device. Loading, empty and failed all render nothing.
  */
-export function QuickSortCard({ variant = 'full', accountEmail = null }: {
+export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailable }: {
   variant?: 'full' | 'dashboard';
   /** The signed-in account, for the dashboard variant's "Not now". */
   accountEmail?: string | null;
+  /** Told whether the dashboard variant has anything to show, once that is known. */
+  onAvailable?: (available: boolean) => void;
 } = {}) {
   const dashboard = variant === 'dashboard';
   const [hidden, setHidden] = useState(() =>
     dashboard && isHiddenToday(safeStorage.getItem(DASHBOARD_QUICK_SORT_KEY), accountEmail, new Date()));
   const queryClient = useQueryClient();
   const [batch, setBatch] = useState<QuickSortBatch | null>(null);
+  const [unloadable, setUnloadable] = useState(false);
   const [index, setIndex] = useState(0);
   const [startTotal, setStartTotal] = useState<number | null>(null);
   const [answeredInBatch, setAnsweredInBatch] = useState(0);
@@ -120,7 +124,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
       .catch(() => {
         // The first fetch failing leaves the card hidden: the full review lists still work. A
         // later one keeps the card and says so.
-        if (first) setBatch(null);
+        if (first) setUnloadable(true);
         else setError("Couldn't load more questions — please try again.");
       });
   }
@@ -129,12 +133,19 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (!hidden) load(0, true); }, []);
 
+  // The dashboard asks the batch's first few, in the server's order.
+  const asked = !batch ? 0 : dashboard ? Math.min(batch.questions.length, DASHBOARD_QUESTION_LIMIT) : batch.questions.length;
+  // Still waiting once this visit's few are done: the batch's unasked questions, the ones skipped here
+  // (skipping files nothing), and every payee after the batch.
+  const stillWaiting = batch ? batch.questions.length - asked + skipped + batch.rest.questions : 0;
+  // The dashboard's card is kept while a tag's Undo is on offer, even with nothing left to ask.
+  const dashboardDone = index >= asked && stillWaiting === 0 && !tagUndo;
+  useReportAvailable(hidden || unloadable ? false : batch ? !!startTotal && !dashboardDone : undefined, onAvailable);
+
   // Hidden only when the first batch found nothing waiting; a later empty batch (everything left
   // was skipped) still shows the end of the run.
   if (hidden || !batch || !startTotal) return null;
 
-  // The dashboard asks the batch's first few, in the server's order.
-  const asked = dashboard ? Math.min(batch.questions.length, DASHBOARD_QUESTION_LIMIT) : batch.questions.length;
   const current: QuickSortQuestion | undefined = index < asked ? batch.questions[index] : undefined;
   const restOffered = batch.rest.questions > 0 && !restStopped;
   // Nothing left to ask, offer or come back to.
@@ -296,11 +307,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null }: {
   }
 
   if (dashboard) {
-    // Still waiting once this visit's few are done: the batch's unasked questions, the ones skipped
-    // here (skipping files nothing), and every payee after the batch.
-    const stillWaiting = batch.questions.length - asked + skipped + batch.rest.questions;
-    // Kept while a tag's Undo is on offer, even with nothing left to ask.
-    if (!current && stillWaiting === 0 && !tagUndo) return null;
+    if (dashboardDone) return null;
     return (
       <section className="rounded-xl border border-border bg-card p-4 space-y-3" aria-label="Sort a few payments">
         <div className="flex items-center justify-between gap-2">
