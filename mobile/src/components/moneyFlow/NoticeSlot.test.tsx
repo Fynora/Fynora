@@ -1,3 +1,4 @@
+import { Keyboard } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -154,5 +155,18 @@ describe('NoticeSlot', () => {
       show();
       await waitFor(() => expect(shown()).toEqual(['quickSort']));
     } finally { onlineManager.setOnline(true); }
+  });
+
+  it('closes the keyboard when Next hides the form being written in, and keeps the words', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+    exitApi.current.mockResolvedValue(EXIT);
+    show();
+    fireEvent.press(await screen.findByRole('radio', { name: 'Other' }));
+    fireEvent.changeText(screen.getByLabelText("Anything else you'd like us to know? Optional"), 'Test words');
+    for (let i = 0; i < 4; i++) fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(dismiss).toHaveBeenCalled();
+    expect(shown()).toEqual(['exitSurvey']);
+    expect(screen.getByDisplayValue('Test words')).toBeOnTheScreen();
+    dismiss.mockRestore();
   });
 });

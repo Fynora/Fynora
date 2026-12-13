@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { Keyboard, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { localDateKey } from '../../lib/dashboardQuickSort';
 import { clearSeen, noteSeen, orderNotices, readSeen, updateSeen, type NoticeId, type SeenLog } from '../../lib/noticeQueue';
@@ -110,7 +110,11 @@ export function NoticeSlot({ accountEmail, limitedHistory, onOpenFull, onSeeAll,
             {order.length > 1 && shown ? (
               <View style={styles.turn}>
                 <Text style={[typography.bodyS, { color: c.mutedInk }]}>{order.indexOf(shown) + 1} of {order.length}</Text>
-                <TextLink label="Next" onPress={() => setChosen(order[(order.indexOf(shown) + 1) % order.length])} />
+                <TextLink label="Next" onPress={() => {
+                  // The field being written in is about to be hidden, not taken away, so it would keep the keyboard up.
+                  Keyboard.dismiss();
+                  setChosen(order[(order.indexOf(shown) + 1) % order.length]);
+                }} />
               </View>
             ) : null}
           </DashboardCard>
