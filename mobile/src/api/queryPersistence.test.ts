@@ -59,6 +59,10 @@ describe('shouldPersistQuery', () => {
     expect(shouldPersistQuery(successfulQuery(['transactions', filters]))).toBe(false);
   });
 
+  it("allows a dashboard month's few newest payments", () => {
+    expect(shouldPersistQuery(successfulQuery(['transactions', 'month', '2026-10']))).toBe(true);
+  });
+
   it('excludes a transactions query with no filter object', () => {
     expect(shouldPersistQuery(successfulQuery(['transactions']))).toBe(false);
   });
