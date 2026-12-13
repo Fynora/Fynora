@@ -85,12 +85,13 @@ export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eve
           </Pressable>
         ) : (
           <Text numberOfLines={1} style={[typography.labelM, styles.grow, { color: current ? c.ink : c.mutedInk }]}>
-            {current ? `In ${current.name}` : 'Not in an event'}
+            {/* Not knowing is not the same as "Not in an event", and offering to add could move it unasked. */}
+            {current ? `In ${current.name}` : currentQ.isError ? "Couldn't check which event this is in." : 'Not in an event'}
           </Text>
         )}
-        {!open ? (
-          <Pressable onPress={() => setOpen(true)} disabled={busy || currentQ.isError} hitSlop={8}
-            accessibilityRole="button" accessibilityState={{ disabled: busy || currentQ.isError }}>
+        {!open && !currentQ.isError ? (
+          <Pressable onPress={() => setOpen(true)} disabled={busy} hitSlop={8}
+            accessibilityRole="button" accessibilityState={{ disabled: busy }}>
             <Text style={linkStyle}>{current ? 'Change' : 'Add to event'}</Text>
           </Pressable>
         ) : null}

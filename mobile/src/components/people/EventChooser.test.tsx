@@ -99,6 +99,14 @@ describe('EventChooser', () => {
     await waitFor(() => expect(removeBill).toHaveBeenCalledWith('goa', 'bill-1'));
   });
 
+  it('lookupFailedSaysSo: never claims "Not in an event" when it could not check', async () => {
+    ofBill.mockRejectedValue(new Error('offline'));
+    show();
+    expect(await screen.findByText("Couldn't check which event this is in.")).toBeOnTheScreen();
+    expect(screen.queryByText('Not in an event')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add to event' })).toBeNull();
+  });
+
   it('chooserDrawsInsideTheSheet: no modal of its own', async () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Add to event' }));

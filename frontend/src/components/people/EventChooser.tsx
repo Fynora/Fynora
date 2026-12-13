@@ -77,11 +77,14 @@ export function EventChooser({ billId }: { billId: string }) {
         <CalendarDays size={14} className="text-muted" aria-hidden />
         {current ? (
           <Link to={eventPath(current.id)} className="flex-1 truncate text-sm text-ink hover:underline">{`In ${current.name}`}</Link>
+        ) : currentQ.isError ? (
+          // Not knowing is not the same as "Not in an event", and offering to add could move it unasked.
+          <span className="flex-1 text-sm text-muted">Couldn&apos;t check which event this is in.</span>
         ) : (
           <span className="flex-1 text-sm text-muted">Not in an event</span>
         )}
-        {!open && (
-          <button type="button" className={link} disabled={busy || currentQ.isError} onClick={() => setOpen(true)}>
+        {!open && !currentQ.isError && (
+          <button type="button" className={link} disabled={busy} onClick={() => setOpen(true)}>
             {current ? 'Change' : 'Add to event'}
           </button>
         )}
