@@ -115,11 +115,8 @@ const logoDevRejectedDomains = new Set<string>();
  * behaves exactly as it did before any logo CDN existed (local asset, then initials) -- nothing
  * breaks for anyone who hasn't set it up.
  *
- * <b>Attribution.</b> Logo.dev's free tier requires a visible attribution link back to Logo.dev
- * for commercial use (their docs, not verifiable live as of this writing -- see this file's
- * git history / the PR that introduced this for the caveat). Finora is a commercial product, so
- * that link needs to exist somewhere in the shipped app before this goes to production on the
- * free tier; it does not exist yet as of this change. Flagged rather than silently assumed away.
+ * <b>Attribution.</b> Logo.dev's free plan requires a visible link back to them on a public page.
+ * Both public footers carry it (LogoCredit).
  */
 export function BankLogo({ bank, size = 40, className = '' }: BankLogoProps) {
   const isUnknown = bank.id === 'OTHER' || !bank.officialName;

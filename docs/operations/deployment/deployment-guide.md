@@ -805,8 +805,8 @@ into "Add property", is useless).
 | App | Variable | Required in prod? | Purpose |
 |---|---|---|---|
 | `frontend/` | `VITE_API_BASE_URL` | **Yes** | Backend's absolute origin for every API call |
-| `frontend/` | `VITE_LOGODEV_TOKEN` | No | Optional bank- and merchant-logo lookups (BankLogo.tsx, MerchantLogo.tsx) via Logo.dev; unset just skips that step. Free-tier commercial use needs attribution -- see `frontend/.env.example` |
-| `mobile/` | `EXPO_PUBLIC_LOGODEV_TOKEN` | No | Merchant-logo lookups (MerchantLogo.tsx) via Logo.dev; unset just skips that step. Same free-tier attribution requirement as frontend's VITE_LOGODEV_TOKEN -- still unresolved on both platforms. |
+| `frontend/` | `VITE_LOGODEV_TOKEN` | No | Optional bank- and merchant-logo lookups (BankLogo.tsx, MerchantLogo.tsx) via Logo.dev; unset just skips that step. The free plan requires a link back to Logo.dev, shown in the website's public footers (`LogoCredit.tsx`) |
+| `mobile/` | `EXPO_PUBLIC_LOGODEV_TOKEN` | No | Merchant-logo lookups (MerchantLogo.tsx) via Logo.dev; unset just skips that step. The website's footer link covers the free plan's requirement for the app too. |
 | `frontend/` | `VITE_GOOGLE_LOGIN_CLIENT_ID` | No | D-23 "Sign in with Google" web OAuth client id (`GoogleSignInButton.tsx`) — must match one of the backend's `GOOGLE_LOGIN_CLIENT_IDS` above. Unset hides the Google button entirely rather than rendering one that can't work. |
 | `frontend/` | `VITE_GMAIL_SYNC_UI_ENABLED` | No | Gmail sync is paused (`docs/engineering/gmail-sync-paused.md`). **Leave unset**: the web app then hides every way into it. Only the exact value `true` shows it again. Build-time, so a change needs a redeploy; switch the backend's `GMAIL_SYNC_ENABLED` on first. |
 | `frontend/` | `VITE_PREMIUM_PLAN_VISIBLE` | No | Premium plan visibility (`src/lib/premiumVisibility.ts`). **Leave unset**: the web app then hides Premium everywhere. Only the exact value `true` shows it again. Build-time, so a change needs a redeploy. Mobile's own flag (`EXPO_PUBLIC_PREMIUM_PLAN_VISIBLE`) is flipped separately, with a new build/OTA update. |
