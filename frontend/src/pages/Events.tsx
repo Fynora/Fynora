@@ -7,6 +7,7 @@ import { Button, FinoraCard, Skeleton } from '../design-system';
 import { EventForm } from '../components/people/EventForm';
 import { dateRange, eventPath, orderEvents } from '../lib/events';
 import { rupees, serverMessage } from '../lib/people';
+import { trackNavigation } from '../lib/trackNavigation';
 
 const STATUS_WORD = { ACTIVE: null, FINISHED: 'Finished', ARCHIVED: 'Archived' } as const;
 
@@ -37,7 +38,7 @@ export default function Events() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <Link to="/app/people" className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+      <Link to="/app/people" onClick={() => trackNavigation('people', 'contextual')} className="inline-flex items-center gap-1 text-xs font-medium text-primary">
         <ChevronLeft size={14} aria-hidden /> People
       </Link>
       <div className="flex items-center justify-between gap-3">

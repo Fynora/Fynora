@@ -5,11 +5,13 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eventsApi, type EventListItem, type TripEvent } from '../api/endpoints';
 import Events from './Events';
+import { trackNavigation } from '../lib/trackNavigation';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({ eventsApi: { list: vi.fn(), create: vi.fn() } }));
 const list = vi.mocked(eventsApi.list);
 const create = vi.mocked(eventsApi.create);
+vi.mock('../lib/trackNavigation', () => ({ trackNavigation: vi.fn() }));
 
 const item = (over: Partial<EventListItem>): EventListItem => ({
   id: 'e', name: 'E', startDate: null, endDate: null, status: 'ACTIVE', billCount: 0, total: 0, ...over,
@@ -100,6 +102,12 @@ describe('Events', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Show archived' }));
     expect(await screen.findByText('Sample Diwali')).toBeInTheDocument();
     expect(screen.queryByText('All your events are archived.')).not.toBeInTheDocument();
+  });
+
+  it('backToPeopleIsTracked', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('link', { name: 'People' }));
+    expect(trackNavigation).toHaveBeenCalledWith('people', 'contextual');
   });
 
   it('failureWithoutDataShowsTryAgain', async () => {
