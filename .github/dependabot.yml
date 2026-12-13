@@ -283,6 +283,18 @@ updates:
       # arrive through npm-minor-and-patch, and security updates are exempt from `ignore`.
       - dependency-name: "@react-native-firebase/*"
         update-types: ["version-update:semver-major"]
+      # RevenueCat 12 cannot be installed through CocoaPods, which is how the iOS app gets its native
+      # libraries. #2755 moved react-native-purchases 11.1.0 -> 12.1.0 with every check green, because
+      # CI never runs an iOS `pod install`; the next iOS store build would have failed there with "None
+      # of your spec sources contain a spec satisfying the dependency: PurchasesHybridCommon
+      # (= 21.3.0)". RevenueCat stopped publishing that pod to CocoaPods trunk at 21.0.0, and trunk
+      # itself was due to become read-only on 2026-12-02, so the missing version is not coming.
+      # RevenueCat's migration guide says to stay on SDK 11 while iOS uses CocoaPods. The version in
+      # package.json is exact, not a range, for the same reason: an 11.x release whose pod is not on
+      # trunk would fail the same way, so run `pod install` before merging any bump. Revisit when the
+      # iOS app moves to Swift Package Manager (the same question as Firebase 27 above).
+      - dependency-name: "react-native-purchases"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 
