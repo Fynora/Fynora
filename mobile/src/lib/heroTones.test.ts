@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { PNG } from 'pngjs';
 import { dark, light } from '../theme/palette';
-import { HERO_GLASS_ALPHA, heroTones } from './heroTones';
+import { FLOW_TONES, HERO_GLASS_ALPHA, flowSurface, heroTones } from './heroTones';
 
 /**
  * The hero is tinted glass, so what sits under its text is the backdrop seen through the tint.
@@ -61,5 +61,33 @@ describe.each([['light', light], ['dark', dark]] as const)('hero tones in the %s
   it('keeps the track fainter than any gauge colour, so progress is distinguishable from what remains', () => {
     const track = Math.max(...surfaces.map((s) => ratio(seen(t.track, s), s)));
     for (const score of SCORES) expect(worst(t.arc(score))).toBeGreaterThan(track);
+  });
+});
+
+describe.each([['light', light], ['dark', dark]] as const)('money flow hero in the %s theme', (theme, palette) => {
+  const t = flowSurface(palette);
+  const surfaces = [...distinctPixels(theme).map((px) => seen(t.surface, px)), seen(t.solidSurface, [0, 0, 0])];
+  const worst = (colour: string, over = surfaces) => Math.min(...over.map((s) => ratio(seen(colour, s), s)));
+
+  it('is the approved near-black', () => {
+    expect(t.solidSurface).toBe(theme === 'light' ? '#1B1A18' : '#0E0F13');
+    expect(Math.max(...surfaces.flat())).toBeLessThanOrEqual(40);
+  });
+
+  it.each(['text', 'mid', 'soft', 'warn', 'over'] as const)('%s clears 4.5:1 as text', (key) => {
+    expect(worst(FLOW_TONES[key])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(['text', 'soft'] as const)('%s clears 4.5:1 on a chosen part of the list', (key) => {
+    const chosen = surfaces.map((s) => seen(FLOW_TONES.chosen, s));
+    expect(worst(FLOW_TONES[key], chosen)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(FLOW_TONES.parts)('the part %s clears 3:1', (colour) => {
+    expect(worst(colour)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps the words on its button readable', () => {
+    expect(ratio(seen(FLOW_TONES.text, [0, 0, 0]), seen(FLOW_TONES.onText, [0, 0, 0]))).toBeGreaterThanOrEqual(4.5);
   });
 });

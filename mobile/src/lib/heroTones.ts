@@ -57,3 +57,28 @@ export function heroTones(c: Palette): HeroTones {
     },
   };
 }
+
+/**
+ * The money flow hero: near-black in both themes, so one set of colours serves both. The fill is the
+ * only thing that follows the theme.
+ */
+export function flowSurface(c: Palette): { surface: string; solidSurface: string } {
+  const solidSurface = c === dark ? '#0E0F13' : '#1B1A18';
+  return { surface: withAlpha(solidSurface, HERO_GLASS_ALPHA), solidSurface };
+}
+
+export const FLOW_TONES = {
+  text: '#F4F1EC',
+  mid: '#D3CEC4',
+  soft: '#B5B2A9',
+  warn: '#FBBF24',
+  over: '#F87171',
+  /** Words on a button filled with `text`. */
+  onText: '#161513',
+  divider: 'rgba(255,255,255,0.16)',
+  chosen: 'rgba(255,255,255,0.12)',
+  chosenEdge: 'rgba(255,255,255,0.4)',
+  wait: 'rgba(255,255,255,0.11)',
+  /** Five categories from the largest, the rest, invested, left over. Grey to green is the only meaning. */
+  parts: ['#F4F1EC', '#D3CEC4', '#B5B0A6', '#99958C', '#837F77', '#7A766E', '#8ED3AE', '#3DA870'],
+} as const;
