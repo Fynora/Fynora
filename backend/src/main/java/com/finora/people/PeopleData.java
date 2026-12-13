@@ -58,19 +58,25 @@ public class PeopleData {
                                List<RepeatPartExport> parts, List<RepeatBillExport> billsLookedAt, boolean reimburse) {
         int rows() { return 1 + parts.size() + billsLookedAt.size(); }
     }
+    /** An event (V376, people spec Part 16) and the payments in it. */
+    public record EventExport(String name, java.time.LocalDate startDate, java.time.LocalDate endDate, String status,
+                              Instant createdAt, List<UUID> billTransactionIds) {
+        int rows() { return 1 + billTransactionIds.size(); }
+    }
     /** shared_payments.json. */
     public record PeopleExport(List<ShareExport> shares, List<SplitRuleExport> splitRules,
                                List<LoanEntryExport> loanEntries, List<PersonExport> people, String ownUpiId,
                                List<JoinExport> joins, List<PaymentPersonExport> paymentPeople, List<SplitExport> splits,
-                               List<RepeatExport> repeats) {
+                               List<RepeatExport> repeats, List<EventExport> events) {
         public static final PeopleExport EMPTY = new PeopleExport(List.of(), List.of(), List.of(), List.of(), null, List.of(),
-                List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of());
 
         /** The manifest's row count. */
         public int size() {
             return shares.size() + splitRules.size() + loanEntries.size() + people.size() + (ownUpiId == null ? 0 : 1)
                     + joins.size() + paymentPeople.size() + splits.stream().mapToInt(SplitExport::rows).sum()
-                    + repeats.stream().mapToInt(RepeatExport::rows).sum();
+                    + repeats.stream().mapToInt(RepeatExport::rows).sum()
+                    + events.stream().mapToInt(EventExport::rows).sum();
         }
     }
 
@@ -115,6 +121,16 @@ public class PeopleData {
         this.jdbc = jdbc;
     }
 
+    /** V376; setter-injected for the same reason. */
+    private com.finora.repository.EventRepository events;
+    private com.finora.repository.EventBillRepository eventBills;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setEvents(com.finora.repository.EventRepository events, com.finora.repository.EventBillRepository eventBills) {
+        this.events = events;
+        this.eventBills = eventBills;
+    }
+
     public PeopleData(ShareLinkRepository shares, SplitRuleRepository splitRules, LoanEntryRepository loanEntries,
                             PersonSettingRepository personSettings, PeoplePreferenceRepository preferences,
                             com.finora.repository.PayeeJoinRepository joins) {
@@ -144,6 +160,10 @@ public class PeopleData {
             repeatParts.deleteByUserId(userId);
             repeats.deleteByUserId(userId);
         }
+        if (events != null) {
+            eventBills.deleteByUserId(userId);
+            events.deleteByUserId(userId);
+        }
         // V368: which day a People push went out. Deleting an account anonymizes the user row instead
         // of deleting it, so the ON DELETE CASCADE on this table never fires; it has to be cleared here.
         if (jdbc != null) {
@@ -169,7 +189,18 @@ public class PeopleData {
                                 j.getWhoType() == null ? null : j.getWhoType().name(), j.getCreatedAt())).toList(),
                 paymentPeople == null ? List.of() : paymentPeople.findByUserId(userId).stream()
                         .map(p -> new PaymentPersonExport(p.getTxnId(), p.getPersonKey(), p.getCreatedAt())).toList(),
-                splitsOf(userId), repeatsOf(userId));
+                splitsOf(userId), repeatsOf(userId), eventsOf(userId));
+    }
+
+    private List<EventExport> eventsOf(UUID userId) {
+        if (events == null) return List.of();
+        java.util.Map<UUID, List<UUID>> billsByEvent = new java.util.HashMap<>();
+        for (com.finora.entity.EventBill b : eventBills.findByUserId(userId)) {
+            billsByEvent.computeIfAbsent(b.getEventId(), k -> new java.util.ArrayList<>()).add(b.getBillTxnId());
+        }
+        return events.findByUserIdOrderByCreatedAtDesc(userId).stream().map(e -> new EventExport(e.getName(),
+                e.getStartDate(), e.getEndDate(), e.getStatus().name(), e.getCreatedAt(),
+                billsByEvent.getOrDefault(e.getId(), List.of()))).toList();
     }
 
     private List<RepeatExport> repeatsOf(UUID userId) {

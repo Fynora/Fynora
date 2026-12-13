@@ -76,6 +76,33 @@ class PeopleControllerIT extends AbstractIntegrationTest {
         return restTemplate.exchange("/api/v1/people" + path, HttpMethod.POST, new HttpEntity<>(body, bearerFor(user)), String.class);
     }
 
+    /** Part 16: an event over HTTP -- create, tag a payment, read it back, find it from the payment. */
+    @Test
+    void eventsOverHttp() throws Exception {
+        User user = createUser();
+        Transaction hotel = txn(user, Transaction.Type.EXPENSE, 6000, "vpa:beach.shack");
+        ResponseEntity<String> made = post(user, "/events", "{\"name\":\"Goa trip\"}");
+        assertThat(made.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String eventId = mapper.readTree(made.getBody()).get("data").get("id").asText();
+
+        ResponseEntity<String> tagged = restTemplate.exchange("/api/v1/people/events/" + eventId + "/bills", HttpMethod.PUT,
+                new HttpEntity<>("{\"billIds\":[\"" + hotel.getId() + "\"],\"move\":false}", bearerFor(user)), String.class);
+        assertThat(tagged.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JsonNode ref = mapper.readTree(get(user, "/events/of-bill/" + hotel.getId()).getBody()).get("data");
+        assertThat(ref.get("id").asText()).isEqualTo(eventId);
+        assertThat(ref.get("name").asText()).isEqualTo("Goa trip");
+        JsonNode list = mapper.readTree(get(user, "/events").getBody()).get("data");
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).get("billCount").asInt()).isEqualTo(1);
+
+        // No name, and an empty list of payments, are refused before anything is saved.
+        assertThat(post(user, "/events", "{}").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(restTemplate.exchange("/api/v1/people/events/" + eventId + "/bills", HttpMethod.PUT,
+                new HttpEntity<>("{\"billIds\":[],\"move\":false}", bearerFor(user)), String.class).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
     @Test
     void linkAShareAndSeeItOnTheBill() throws Exception {
         User user = createUser();

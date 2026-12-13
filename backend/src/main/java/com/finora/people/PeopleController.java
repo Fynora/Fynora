@@ -47,6 +47,14 @@ public class PeopleController {
         this.repeats = repeats;
     }
 
+    /** Part 16; setter-injected for the same reason. */
+    private EventService events;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setEvents(EventService events) {
+        this.events = events;
+    }
+
     public PeopleController(PeopleService people, CurrentUser currentUser) {
         this.people = people;
         this.currentUser = currentUser;
@@ -223,6 +231,56 @@ public class PeopleController {
     public ApiResponse<List<PeopleDtos.WhoseCandidate>> peopleSplitCandidates(
             @RequestParam(required = false) @jakarta.validation.constraints.Size(max = 60) String q) {
         return ApiResponse.ok(people.splitCandidates(currentUser.id(), q));
+    }
+
+    // ---- events (Part 16) ----
+
+    /** The user's events: active and finished first, archived last. */
+    @GetMapping("/events")
+    public ApiResponse<List<PeopleDtos.EventListItemDto>> peopleEvents() {
+        return ApiResponse.ok(events.list(currentUser.id()));
+    }
+
+    @PostMapping("/events")
+    public ApiResponse<PeopleDtos.EventDto> peopleCreateEvent(@Valid @RequestBody PeopleDtos.EventRequest request) {
+        return ApiResponse.ok(events.create(currentUser.id(), request));
+    }
+
+    /** The event's figures, people and payments. */
+    @GetMapping("/events/{eventId}")
+    public ApiResponse<PeopleDtos.EventDto> peopleEvent(@PathVariable UUID eventId) {
+        return ApiResponse.ok(events.summary(currentUser.id(), eventId));
+    }
+
+    @PutMapping("/events/{eventId}")
+    public ApiResponse<PeopleDtos.EventDto> peopleEditEvent(@PathVariable UUID eventId,
+                                                          @Valid @RequestBody PeopleDtos.EventRequest request) {
+        return ApiResponse.ok(events.edit(currentUser.id(), eventId, request));
+    }
+
+    /** Takes the grouping away; the payments and every figure stay as they are. */
+    @DeleteMapping("/events/{eventId}")
+    public ApiResponse<Void> peopleDeleteEvent(@PathVariable UUID eventId) {
+        events.delete(currentUser.id(), eventId);
+        return ApiResponse.ok(null, "Removed");
+    }
+
+    /** Puts payments in the event; {@code move} takes one out of another event first. */
+    @PutMapping("/events/{eventId}/bills")
+    public ApiResponse<PeopleDtos.EventDto> peopleAddEventBills(@PathVariable UUID eventId,
+                                                              @Valid @RequestBody PeopleDtos.EventBillsRequest request) {
+        return ApiResponse.ok(events.addBills(currentUser.id(), eventId, request));
+    }
+
+    @DeleteMapping("/events/{eventId}/bills/{billId}")
+    public ApiResponse<PeopleDtos.EventDto> peopleRemoveEventBill(@PathVariable UUID eventId, @PathVariable UUID billId) {
+        return ApiResponse.ok(events.removeBill(currentUser.id(), eventId, billId));
+    }
+
+    /** The event a payment is in; null when it is in none. */
+    @GetMapping("/events/of-bill/{billId}")
+    public ApiResponse<PeopleDtos.EventRefDto> peopleEventOfBill(@PathVariable UUID billId) {
+        return ApiResponse.ok(events.eventOfBill(currentUser.id(), billId));
     }
 
     /** "Who pays you back?" for an office reimbursement (Part 12): everyone who has sent the user money. */

@@ -17,6 +17,9 @@ public interface LoanEntryRepository extends JpaRepository<LoanEntry, UUID> {
 
     List<LoanEntry> findByUserIdAndTxnId(UUID userId, UUID txnId);
 
+    /** An event's payments' loan lines (people spec Part 16). */
+    List<LoanEntry> findByUserIdAndTxnIdIn(UUID userId, java.util.Collection<UUID> txnIds);
+
     /** Which of these payments carry a People answer (lent, paid back, let go...): a relationship tag
      *  leaves those in the category they have (PersonRelationshipFilingService). */
     @Query("SELECT DISTINCT e.txnId FROM LoanEntry e WHERE e.userId = :userId AND e.txnId IN :txnIds")

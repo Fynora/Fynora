@@ -78,6 +78,9 @@ public enum ErrorCode {
     PEOPLE_DUE_BEFORE_LOAN("TXN_027", HttpStatus.UNPROCESSABLE_ENTITY, "A due date can't be before the loan."),
     PEOPLE_DUE_TOO_FAR("TXN_028", HttpStatus.UNPROCESSABLE_ENTITY, "A due date can be at most 10 years away."),
     PEOPLE_DUE_NOT_A_LOAN("TXN_029", HttpStatus.UNPROCESSABLE_ENTITY, "Only money lent or borrowed can have a due date."),
+    /** Events (people spec Part 16). */
+    PEOPLE_EVENT_BILL_TAKEN("TXN_030", HttpStatus.CONFLICT, "This payment is already in another event."),
+    PEOPLE_EVENT_NOT_A_BILL("TXN_033", HttpStatus.UNPROCESSABLE_ENTITY, "Only your own payments can go in an event."),
     /** Payee joins (2026-12-01). TXN_031 on, clear of the People parts still being built. */
     PAYEE_JOIN_SAME_PAYEE("TXN_031", HttpStatus.UNPROCESSABLE_ENTITY, "That's the same payee."),
     PAYEE_JOINS_OFF("TXN_032", HttpStatus.CONFLICT, "Joining payees isn't available yet."),

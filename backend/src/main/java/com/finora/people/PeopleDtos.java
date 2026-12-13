@@ -301,4 +301,38 @@ public final class PeopleDtos {
 
     /** People Part 17 PR 2: the person a tapped reminder is about. */
     public record PushTargetDto(String personKey) {}
+
+    // ---- events (Part 16) ----
+
+    /** Create or edit an event. {@code status} null: ACTIVE on create, unchanged on edit. */
+    public record EventRequest(@NotNull @Size(max = 200) String name, LocalDate startDate, LocalDate endDate,
+                               com.finora.entity.Event.Status status) {}
+
+    /** Payments to put in an event; {@code move} takes one out of another event first. */
+    public record EventBillsRequest(@NotNull @Size(min = 1, max = EventService.MAX_BILLS_AT_ONCE) List<@NotNull UUID> billIds,
+                                    boolean move) {}
+
+    public record EventRefDto(UUID id, String name, com.finora.entity.Event.Status status) {}
+
+    public record EventListItemDto(UUID id, String name, LocalDate startDate, LocalDate endDate,
+                                   com.finora.entity.Event.Status status, int billCount, BigDecimal total) {}
+
+    /** Office money on the event's reimbursable bills; null with none. */
+    public record EventOffice(BigDecimal total, BigDecimal received, BigDecimal waiting) {}
+
+    /** {@code total}: the bills, net of refunds linked to them. {@code yourShare}: what Reports counts as your
+     *  spending for them. {@code owedToYou} / {@code youOwe}: what is open with people on these bills. */
+    public record EventFigures(BigDecimal total, BigDecimal youPaid, BigDecimal yourShare, BigDecimal owedToYou,
+                               BigDecimal youOwe, BigDecimal net, EventOffice office) {}
+
+    public record EventPersonDto(String personKey, String name, BigDecimal theirPart, BigDecimal paid, BigDecimal letGo,
+                                 BigDecimal owedToYou, BigDecimal youOwe, boolean family) {}
+
+    /** {@code counted} false: deleted, or no longer a plain payment (a transfer, say); it adds nothing. */
+    public record EventBillDto(UUID txnId, LocalDate date, String title, BigDecimal amount, BigDecimal yourShare,
+                               boolean split, boolean reimbursable, boolean counted) {}
+
+    public record EventDto(UUID id, String name, LocalDate startDate, LocalDate endDate,
+                           com.finora.entity.Event.Status status, EventFigures figures, List<EventPersonDto> people,
+                           List<EventBillDto> bills) {}
 }
