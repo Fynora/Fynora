@@ -190,6 +190,20 @@ describe('the money flow dashboard', () => {
     say.mockRestore();
   });
 
+  // The answer is at the top, off the screen when the chart is on it.
+  it('goes up to the answer when a month is tapped in the chart, also the one already open', async () => {
+    show();
+    const october = await screen.findByRole('button', { name: /^October 2026: income/ });
+    const scrollTo = jest.spyOn((useScrollToTop as jest.Mock).mock.calls.at(-1)[0].current, 'scrollTo').mockImplementation(() => {});
+    fireEvent.press(october);
+    expect(scrollTo.mock.calls).toEqual([[{ y: 0, animated: true }]]);
+    await kept(/₹10,000/);
+    fireEvent.press(screen.getByRole('button', { name: /^October 2026: income/ }));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    await pick('November 2026');
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
   it('gives the month no button when there is only one', async () => {
     (reportsApi.availableMonths as jest.Mock).mockResolvedValue(['2026-11']);
     show();

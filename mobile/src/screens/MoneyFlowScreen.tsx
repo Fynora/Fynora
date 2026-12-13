@@ -216,7 +216,8 @@ export function MoneyFlowScreen() {
           {month && reportingMonth ? (
             <>
               <MonthTransactions month={month} {...money.transactions} />
-              <SixMonths newest={reportingMonth} month={month} onPick={chooseMonth} />
+              {/* Its answer is at the top of the page, off the screen by the time the chart is on it. */}
+              <SixMonths newest={reportingMonth} month={month} onPick={(next) => { chooseMonth(next); bringUp(0); }} />
             </>
           ) : status === 'loading' ? <SkeletonGroup>{[0, 1].map((i) => <View key={i} style={styles.waiting}><SkeletonCard /></View>)}</SkeletonGroup> : null}
 
