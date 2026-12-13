@@ -153,6 +153,19 @@ class AdminPlusGiftIT extends AbstractIntegrationTest {
         }
         assertThat(seen).isTrue();
 
+        // And the Subscriptions list agrees with it: own plan Free, the gift of Plus beside it.
+        // Newest first, so this just-created customer is on the first page.
+        boolean onSubscriptions = false;
+        for (JsonNode row : get(admin, "/api/v1/admin/subscriptions?size=100").get("content")) {
+            if (row.get("userId").asText().equals(target.getId().toString())) {
+                assertThat(row.get("planCode").asText()).isEqualTo("FREE");
+                assertThat(row.get("freeGrant").get("planCode").asText()).isEqualTo("PLUS");
+                assertThat(row.get("freeGrant").get("source").asText()).isEqualTo("ADMIN_GIFT");
+                onSubscriptions = true;
+            }
+        }
+        assertThat(onSubscriptions).isTrue();
+
         List<Map<String, Object>> audit = jdbc.queryForList(
                 "select action, entity_id, metadata::text as metadata from audit_logs where user_id = ? and action = 'PLUS_GIFT_GRANTED'",
                 target.getId());

@@ -310,6 +310,16 @@ export interface SubscriptionSummaryDto {
   startDate: string;
   endDate: string | null;
   renewalDate: string | null;
+  /** A running gift or referral reward that ranks above the subscription's own plan (planCode). */
+  freeGrant?: FreePlanGrantDto | null;
+}
+
+/** Mirrors backend BillingDtos.FreePlanGrantDto. endsAt is null only for a grant with no end date. */
+export interface FreePlanGrantDto {
+  planCode: string;
+  planName: string;
+  endsAt: string | null;
+  source: 'REFERRAL' | 'ADMIN_GIFT';
 }
 
 /** Plan 3 review. Mirrors backend BillingDtos.SubscriptionHealthDto exactly -- see that record's

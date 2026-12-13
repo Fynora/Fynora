@@ -24,11 +24,15 @@ public class BillingDtos {
      *  paymentProvider (Plan 3) is what the admin UI reads to know whether the plain FREE/PLUS/
      *  PREMIUM dropdown is safe to fire directly, or whether it must go through the
      *  cancel-paid-subscription confirm flow first (design spec §6.6) -- "RAZORPAY" means a live
-     *  Razorpay mandate exists, "ADMIN_GRANT" or null means it doesn't. */
+     *  Razorpay mandate exists, "ADMIN_GRANT" or null means it doesn't.
+     *  planCode/planName are the subscription's own, which is what the dropdown changes. freeGrant
+     *  is a running gift or referral reward that ranks above it, null otherwise: without it a
+     *  customer gifted Plus read as Free here while the Users list said Plus. */
     public record SubscriptionSummaryDto(
             UUID subscriptionId, UUID userId, String userEmail, String userFullName,
             String planCode, String planName, String status, String paymentProvider,
-            LocalDate startDate, LocalDate endDate, LocalDate renewalDate
+            LocalDate startDate, LocalDate endDate, LocalDate renewalDate,
+            FreePlanGrantDto freeGrant
     ) {}
 
     /** Manually change a user's plan -- the only way to grant Plus/Premium today, since no payment
@@ -89,7 +93,8 @@ public class BillingDtos {
             FreePlanGrantDto freeGrant
     ) {}
 
-    /** See {@link MySubscriptionDto#freeGrant}. {@code source}: REFERRAL or ADMIN_GIFT. */
+    /** See {@link MySubscriptionDto#freeGrant} and {@link SubscriptionSummaryDto#freeGrant}.
+     *  {@code source}: REFERRAL or ADMIN_GIFT. */
     public record FreePlanGrantDto(String planCode, String planName, Instant endsAt, String source) {}
 
     /** Payment Method card (Billing page). Non-null only when {@code paymentProvider == "RAZORPAY"}

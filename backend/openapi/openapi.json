@@ -37341,6 +37341,9 @@
                     "renewalDate": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "freeGrant": {
+                        "$ref": "#/components/schemas/FreePlanGrantDto"
                     }
                 }
             },

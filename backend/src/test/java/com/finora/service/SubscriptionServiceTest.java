@@ -4,6 +4,7 @@ import com.finora.dto.BillingDtos.SubscriptionSummaryDto;
 import com.finora.dto.PagedResponse;
 import com.finora.entity.Plan;
 import com.finora.entity.PlanChange;
+import com.finora.entity.ReferralGrant;
 import com.finora.entity.Subscription;
 import com.finora.entity.SubscriptionEvent;
 import com.finora.entity.User;
@@ -11,6 +12,7 @@ import com.finora.exception.ApiException;
 import com.finora.integrations.razorpay.RazorpaySubscriptionGateway;
 import com.finora.repository.PlanChangeRepository;
 import com.finora.repository.PlanRepository;
+import com.finora.repository.ReferralGrantRepository;
 import com.finora.repository.SubscriptionEventRepository;
 import com.finora.repository.SubscriptionOrderRepository;
 import com.finora.repository.SubscriptionRepository;
@@ -24,6 +26,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,6 +55,7 @@ class SubscriptionServiceTest {
     private RazorpaySubscriptionGateway gateway;
     private SubscriptionOrderRepository subscriptionOrderRepository;
     private TransactionTemplate transactionTemplate;
+    private ReferralGrantRepository referralGrantRepository;
     private SubscriptionService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -67,6 +72,7 @@ class SubscriptionServiceTest {
         gateway = mock(RazorpaySubscriptionGateway.class);
         subscriptionOrderRepository = mock(SubscriptionOrderRepository.class);
         transactionTemplate = mock(TransactionTemplate.class);
+        referralGrantRepository = mock(ReferralGrantRepository.class);
         // cancelPaidSubscription() calls the Razorpay gateway with no transaction open, then
         // persists via a short TransactionTemplate-scoped block -- make the mock actually run the
         // lambda, same pattern GmailAccessTokenServiceTest/AccountPurgeSweepServiceTest use.
@@ -77,7 +83,7 @@ class SubscriptionServiceTest {
         }).when(transactionTemplate).executeWithoutResult(any());
         service = new SubscriptionService(subscriptionRepository, subscriptionEventRepository,
                 planChangeRepository, planRepository, userRepository, auditService, gateway,
-                subscriptionOrderRepository, transactionTemplate);
+                subscriptionOrderRepository, transactionTemplate, referralGrantRepository);
         when(subscriptionRepository.save(any(Subscription.class))).thenAnswer(inv -> {
             Subscription s = inv.getArgument(0);
             if (s.getId() == null) ReflectionTestUtils.setField(s, "id", UUID.randomUUID());
@@ -235,6 +241,61 @@ class SubscriptionServiceTest {
 
         assertThat(result.content()).hasSize(1);
         assertThat(result.content().get(0).paymentProvider()).isEqualTo("RAZORPAY");
+    }
+
+    private SubscriptionSummaryDto rowWithGrant(String planCode, String status, String tier, Instant expiresAt) {
+        UUID planId = UUID.randomUUID();
+        Subscription sub = new Subscription();
+        ReflectionTestUtils.setField(sub, "id", UUID.randomUUID());
+        sub.setUserId(userId);
+        sub.setPlanId(planId);
+        sub.setStatus(status);
+        when(subscriptionRepository.findForCustomerAccountsOrderByCreatedAtDesc(PageRequest.of(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(sub)));
+        when(planRepository.findAll()).thenReturn(List.of(planWith(planCode, planId)));
+        when(userRepository.findAllById(any())).thenReturn(List.of());
+        ReferralGrant grant = new ReferralGrant();
+        grant.setUserId(userId);
+        grant.setTier(tier);
+        grant.setStatus(ReferralGrant.STATUS_ACTIVE);
+        grant.setSource(ReferralGrant.SOURCE_ADMIN_GIFT);
+        grant.setExpiresAt(expiresAt);
+        when(referralGrantRepository.findByUserIdInAndStatus(List.of(userId), ReferralGrant.STATUS_ACTIVE))
+                .thenReturn(List.of(grant));
+        return service.listAll(0, 20).content().get(0);
+    }
+
+    @Test
+    void listAll_namesARunningGiftAboveTheSubscriptionsOwnPlan() {
+        Instant end = Instant.now().plus(90, ChronoUnit.DAYS);
+
+        SubscriptionSummaryDto row = rowWithGrant("FREE", Subscription.STATUS_ACTIVE, "PLUS", end);
+
+        assertThat(row.planCode()).isEqualTo("FREE");
+        assertThat(row.freeGrant().planCode()).isEqualTo("PLUS");
+        assertThat(row.freeGrant().planName()).isEqualTo("Plus");
+        assertThat(row.freeGrant().endsAt()).isEqualTo(end);
+        assertThat(row.freeGrant().source()).isEqualTo("ADMIN_GIFT");
+    }
+
+    @Test
+    void listAll_leavesOutAGiftPastItsEndDate_evenBeforeTheSweepExpiresIt() {
+        assertThat(rowWithGrant("FREE", Subscription.STATUS_ACTIVE, "PLUS", Instant.now().minusSeconds(1)).freeGrant())
+                .isNull();
+    }
+
+    @Test
+    void listAll_leavesOutAGiftThatAddsNothingToTheSubscription() {
+        Instant end = Instant.now().plus(90, ChronoUnit.DAYS);
+        assertThat(rowWithGrant("PLUS", Subscription.STATUS_ACTIVE, "PLUS", end).freeGrant()).isNull();
+        assertThat(rowWithGrant("PREMIUM", Subscription.STATUS_TRIAL, "PLUS", end).freeGrant()).isNull();
+    }
+
+    /** EntitlementService gives nothing for a CANCELLED or PAUSED subscription, so the gift is the plan. */
+    @Test
+    void listAll_namesTheGift_whenTheSubscriptionWithTheSamePlanIsNotActive() {
+        Instant end = Instant.now().plus(90, ChronoUnit.DAYS);
+        assertThat(rowWithGrant("PLUS", Subscription.STATUS_CANCELLED, "PLUS", end).freeGrant()).isNotNull();
     }
 
     /** PageBounds.safePage/safeSize clamp before the query -- a negative page or an oversized

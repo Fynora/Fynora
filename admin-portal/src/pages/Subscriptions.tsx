@@ -11,7 +11,8 @@ import { StatCard } from '../components/StatCard';
 import { useNotify } from '../context/NotificationContext';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { adminSubscriptionsApi } from '../api/endpoints';
-import type { SubscriptionSummaryDto } from '../types';
+import { giftDate } from './user-detail/PlusGiftSection';
+import type { FreePlanGrantDto, SubscriptionSummaryDto } from '../types';
 
 function errorMessage(err: any, fallback: string) {
   return err?.response?.data?.message ?? fallback;
@@ -22,6 +23,11 @@ function errorMessage(err: any, fallback: string) {
 const PLAN_CODES = ['FREE', 'PLUS', 'PREMIUM'];
 
 const PAGE_SIZE = 20;
+
+/** "until 13 Mar 2027", India time: the same day the customer's page and email name. */
+function grantEnd(grant: FreePlanGrantDto): string {
+  return grant.endsAt ? `until ${giftDate(grant.endsAt)}` : 'with no end date';
+}
 
 function SubscriptionsContent() {
   const [page, setPage] = useState(0);
@@ -73,6 +79,62 @@ function SubscriptionsContent() {
     },
   });
 
+  // The subscription's own plan, and the control that changes it. A running gift is shown above it
+  // (see the Plan column) and is not touched by any of these.
+  function renderOwnPlan(s: SubscriptionSummaryDto) {
+    if (!canManage) return <span className="text-xs text-ink">{s.planCode ?? '—'}</span>;
+    // Apple/Google own these mandates and offer no cancel to third parties, so the backend
+    // refuses every manual change; a dropdown here could only ever fail.
+    // The server changes only the user's ACTIVE or TRIAL subscription (findActiveOrTrial) and
+    // answers "no active subscription" for any other status, so offer no control there.
+    if (s.paymentProvider !== 'RAZORPAY' && s.status !== 'ACTIVE' && s.status !== 'TRIAL') {
+      return (
+        <div>
+          <span className="text-xs text-ink">{s.planCode ?? '—'}</span>
+          <p className="text-[11px] text-muted">Not active, so there is no plan to change.</p>
+        </div>
+      );
+    }
+    if (s.paymentProvider === 'REVENUECAT') {
+      return (
+        <div>
+          <span className="text-xs text-ink">{s.planCode}</span>
+          <p className="text-[11px] text-muted">Billed by Apple/Google. The user cancels in the store.</p>
+        </div>
+      );
+    }
+    return s.paymentProvider === 'RAZORPAY' ? (
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-ink">{s.planCode}</span>
+        {/* cancelPaidSubscription 404s for a PAUSED row (same findActiveOrTrial lookup as the
+            user-facing cancel), so the user must resume it first. */}
+        {s.status === 'PAUSED' ? (
+          <span className="text-[11px] text-muted">Paused — resume to manage</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmingCancelFor(s)}
+            className="text-[11px] font-semibold text-danger hover:underline"
+          >
+            Cancel paid subscription
+          </button>
+        )}
+      </div>
+    ) : (
+      <select
+        aria-label={`Plan for ${s.userEmail ?? s.userFullName ?? 'this user'}`}
+        value={s.planCode ?? ''}
+        disabled={changePlanMutation.isPending}
+        onChange={(e) => { if (e.target.value !== s.planCode) setPendingPlan({ row: s, planCode: e.target.value }); }}
+        className="text-xs border border-border rounded-lg px-2 py-1.5 bg-card text-ink"
+      >
+        {PLAN_CODES.map((code) => (
+          <option key={code} value={code}>{code}</option>
+        ))}
+      </select>
+    );
+  }
+
   const columns: DataTableColumn<SubscriptionSummaryDto>[] = [
     {
       header: 'User',
@@ -90,59 +152,20 @@ function SubscriptionsContent() {
     },
     {
       header: 'Plan',
-      render: (s) => {
-        if (!canManage) return <span className="text-xs text-ink">{s.planCode ?? '—'}</span>;
-        // Apple/Google own these mandates and offer no cancel to third parties, so the backend
-        // refuses every manual change; a dropdown here could only ever fail.
-        // The server changes only the user's ACTIVE or TRIAL subscription (findActiveOrTrial) and
-        // answers "no active subscription" for any other status, so offer no control there.
-        if (s.paymentProvider !== 'RAZORPAY' && s.status !== 'ACTIVE' && s.status !== 'TRIAL') {
-          return (
-            <div>
-              <span className="text-xs text-ink">{s.planCode ?? '—'}</span>
-              <p className="text-[11px] text-muted">Not active, so there is no plan to change.</p>
-            </div>
-          );
-        }
-        if (s.paymentProvider === 'REVENUECAT') {
-          return (
-            <div>
-              <span className="text-xs text-ink">{s.planCode}</span>
-              <p className="text-[11px] text-muted">Billed by Apple/Google. The user cancels in the store.</p>
-            </div>
-          );
-        }
-        return s.paymentProvider === 'RAZORPAY' ? (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-ink">{s.planCode}</span>
-            {/* cancelPaidSubscription 404s for a PAUSED row (same findActiveOrTrial lookup as the
-                user-facing cancel), so the user must resume it first. */}
-            {s.status === 'PAUSED' ? (
-              <span className="text-[11px] text-muted">Paused — resume to manage</span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmingCancelFor(s)}
-                className="text-[11px] font-semibold text-danger hover:underline"
-              >
-                Cancel paid subscription
-              </button>
-            )}
+      render: (s) => s.freeGrant ? (
+        <div className="space-y-1.5" data-testid="free-grant">
+          <div>
+            <p className="text-xs font-semibold text-ink">
+              {s.freeGrant.planName} ({s.freeGrant.source === 'ADMIN_GIFT' ? 'gift' : 'referral reward'})
+            </p>
+            <p className="text-[11px] text-muted">Free {grantEnd(s.freeGrant)}</p>
           </div>
-        ) : (
-          <select
-            aria-label={`Plan for ${s.userEmail ?? s.userFullName ?? 'this user'}`}
-            value={s.planCode ?? ''}
-            disabled={changePlanMutation.isPending}
-            onChange={(e) => { if (e.target.value !== s.planCode) setPendingPlan({ row: s, planCode: e.target.value }); }}
-            className="text-xs border border-border rounded-lg px-2 py-1.5 bg-card text-ink"
-          >
-            {PLAN_CODES.map((code) => (
-              <option key={code} value={code}>{code}</option>
-            ))}
-          </select>
-        );
-      },
+          <div>
+            <p className="text-[11px] text-muted mb-0.5">Own subscription</p>
+            {renderOwnPlan(s)}
+          </div>
+        </div>
+      ) : renderOwnPlan(s),
     },
     { header: 'Status', render: (s) => s.status, cellClassName: 'text-muted' },
     { header: 'Start date', render: (s) => s.startDate, cellClassName: 'text-muted' },
@@ -161,8 +184,8 @@ function SubscriptionsContent() {
         <StatCard icon={PauseCircle} label="Paused" value={healthLoading ? '…' : health?.pausedCount ?? '—'} tone="warning" />
       </div>
       <p className="text-sm text-muted max-w-xl">
-        Every user's current plan. A Razorpay-backed subscription must be cancelled here before its
-        plan can be changed manually -- see design spec §6.6.
+        Every user's plan. A gift or referral reward shows above the user's own subscription and ends on
+        its own. Cancel a Razorpay subscription here before changing its plan.
       </p>
       <DataTable
         columns={columns}
@@ -184,7 +207,10 @@ function SubscriptionsContent() {
       {pendingPlan && (
         <ConfirmDialog
           title={`Change this plan to ${pendingPlan.planCode}?`}
-          message={`${pendingPlan.row.userEmail ?? 'This user'} moves from ${pendingPlan.row.planCode ?? 'no plan'} to ${pendingPlan.planCode} immediately.`}
+          message={`${pendingPlan.row.userEmail ?? 'This user'} moves from ${pendingPlan.row.planCode ?? 'no plan'} to ${pendingPlan.planCode} immediately.${
+            pendingPlan.row.freeGrant
+              ? ` This is their own subscription and has no end date. Their free ${pendingPlan.row.freeGrant.planName} ${grantEnd(pendingPlan.row.freeGrant)} is separate and does not change.`
+              : ''}`}
           confirmLabel="Change plan"
           busy={changePlanMutation.isPending}
           onConfirm={() => changePlanMutation.mutate({

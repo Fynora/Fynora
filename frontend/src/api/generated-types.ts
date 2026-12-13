@@ -14940,6 +14940,7 @@ export interface components {
             endDate?: string;
             /** Format: date */
             renewalDate?: string;
+            freeGrant?: components["schemas"]["FreePlanGrantDto"];
         };
         ApiResponseSubscriptionHealthDto: {
             success?: boolean;

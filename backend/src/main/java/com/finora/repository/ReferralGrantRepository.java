@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +16,9 @@ public interface ReferralGrantRepository extends JpaRepository<ReferralGrant, UU
 
     /** At most one row can ever match -- idx_referral_grants_one_active_per_user (V207). */
     Optional<ReferralGrant> findByUserIdAndStatus(UUID userId, String status);
+
+    /** SubscriptionService.listAll -- one page of customers at once. At most one row per user. */
+    List<ReferralGrant> findByUserIdInAndStatus(Collection<UUID> userIds, String status);
 
     /** ReferralGrantSweepService's FIFO activation order. */
     Optional<ReferralGrant> findFirstByUserIdAndStatusOrderByCreatedAtAsc(UUID userId, String status);

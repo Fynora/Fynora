@@ -1,10 +1,12 @@
 package com.finora.service;
 
+import com.finora.dto.BillingDtos.FreePlanGrantDto;
 import com.finora.dto.BillingDtos.SubscriptionHealthDto;
 import com.finora.dto.BillingDtos.SubscriptionSummaryDto;
 import com.finora.dto.PagedResponse;
 import com.finora.entity.Plan;
 import com.finora.entity.PlanChange;
+import com.finora.entity.ReferralGrant;
 import com.finora.entity.Subscription;
 import com.finora.entity.SubscriptionEvent;
 import com.finora.entity.SubscriptionOrder;
@@ -13,6 +15,7 @@ import com.finora.exception.ApiException;
 import com.finora.integrations.razorpay.RazorpaySubscriptionGateway;
 import com.finora.repository.PlanChangeRepository;
 import com.finora.repository.PlanRepository;
+import com.finora.repository.ReferralGrantRepository;
 import com.finora.repository.SubscriptionEventRepository;
 import com.finora.repository.SubscriptionOrderRepository;
 import com.finora.repository.SubscriptionRepository;
@@ -52,6 +55,7 @@ public class SubscriptionService {
     private final RazorpaySubscriptionGateway gateway;
     private final SubscriptionOrderRepository subscriptionOrderRepository;
     private final TransactionTemplate transactionTemplate;
+    private final ReferralGrantRepository referralGrantRepository;
 
     public SubscriptionService(SubscriptionRepository subscriptionRepository,
                                 SubscriptionEventRepository subscriptionEventRepository,
@@ -59,7 +63,8 @@ public class SubscriptionService {
                                 PlanRepository planRepository, UserRepository userRepository,
                                 AuditService auditService, RazorpaySubscriptionGateway gateway,
                                 SubscriptionOrderRepository subscriptionOrderRepository,
-                                TransactionTemplate transactionTemplate) {
+                                TransactionTemplate transactionTemplate,
+                                ReferralGrantRepository referralGrantRepository) {
         this.subscriptionRepository = subscriptionRepository;
         this.subscriptionEventRepository = subscriptionEventRepository;
         this.planChangeRepository = planChangeRepository;
@@ -69,6 +74,7 @@ public class SubscriptionService {
         this.gateway = gateway;
         this.subscriptionOrderRepository = subscriptionOrderRepository;
         this.transactionTemplate = transactionTemplate;
+        this.referralGrantRepository = referralGrantRepository;
     }
 
     /** Called from every account-creation path (AuthService.createUserRecord and
@@ -105,9 +111,16 @@ public class SubscriptionService {
                 PageRequest.of(PageBounds.safePage(page), PageBounds.safeSize(size)));
         Map<UUID, Plan> plansById = planRepository.findAll().stream()
                 .collect(Collectors.toMap(Plan::getId, p -> p));
-        Map<UUID, User> usersById = userRepository.findAllById(
-                subscriptions.getContent().stream().map(Subscription::getUserId).distinct().toList()
-        ).stream().collect(Collectors.toMap(User::getId, u -> u));
+        List<UUID> userIds = subscriptions.getContent().stream().map(Subscription::getUserId).distinct().toList();
+        Map<UUID, User> usersById = userRepository.findAllById(userIds)
+                .stream().collect(Collectors.toMap(User::getId, u -> u));
+        // Same "still running" rule as EntitlementService: past its end date a grant gives nothing,
+        // even before the hourly sweep marks it EXPIRED.
+        Instant now = Instant.now();
+        Map<UUID, ReferralGrant> grantsByUserId = referralGrantRepository
+                .findByUserIdInAndStatus(userIds, ReferralGrant.STATUS_ACTIVE).stream()
+                .filter(g -> g.getExpiresAt() == null || g.getExpiresAt().isAfter(now))
+                .collect(Collectors.toMap(ReferralGrant::getUserId, g -> g));
 
         return PagedResponse.of(subscriptions.map(s -> {
             Plan plan = plansById.get(s.getPlanId());
@@ -116,8 +129,21 @@ public class SubscriptionService {
                     s.getId(), s.getUserId(),
                     user != null ? user.getEmail() : null, user != null ? user.getFullName() : null,
                     plan != null ? plan.getCode() : null, plan != null ? plan.getName() : null,
-                    s.getStatus(), s.getPaymentProvider(), s.getStartDate(), s.getEndDate(), s.getRenewalDate());
+                    s.getStatus(), s.getPaymentProvider(), s.getStartDate(), s.getEndDate(), s.getRenewalDate(),
+                    freeGrantAbove(s, plan, grantsByUserId.get(s.getUserId())));
         }));
+    }
+
+    /** The grant, when it ranks above what the subscription itself gives -- and only an ACTIVE or
+     *  TRIAL subscription gives anything, as in EntitlementService. Null otherwise. */
+    private static FreePlanGrantDto freeGrantAbove(Subscription s, Plan plan, ReferralGrant grant) {
+        if (grant == null) return null;
+        boolean givesItsPlan = Subscription.STATUS_ACTIVE.equals(s.getStatus())
+                || Subscription.STATUS_TRIAL.equals(s.getStatus());
+        int ownRank = givesItsPlan && plan != null ? ReferralGrant.tierRank(plan.getCode()) : 0;
+        if (ReferralGrant.tierRank(grant.getTier()) <= ownRank) return null;
+        return new FreePlanGrantDto(grant.getTier(), ReferralGrantSweepService.tierDisplayName(grant.getTier()),
+                grant.getExpiresAt(), grant.getSource());
     }
 
     /** Admin-only, manual (proposal §10: upgrade/downgrade timing and refund policy are still
