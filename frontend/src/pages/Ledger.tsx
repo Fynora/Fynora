@@ -43,6 +43,7 @@ import { CountsAsSection } from '../components/inflow/CountsAsSection';
 import { BillPickerModal } from '../components/people/BillPickerModal';
 import { PeopleModal, qualifiesForPeople } from '../components/people/PeopleModal';
 import { personPath } from '../components/people/WithPeopleCard';
+import { FriendBillsNote } from '../components/people/FriendBillsNote';
 import { latestTransactionDate, withSep } from '../utils/date';
 
 // Money that left the account but was not spent: a transfer between the user's own accounts, an
@@ -705,6 +706,9 @@ export default function Ledger() {
           /budgets happened to resolve slower than /transactions. Also held while a linked
           category waits for the categories, like the list: until then the cards would be the
           whole range's totals, not the category's. */}
+      {/* Part 16 PR 3: a category over a whole month (as Reports opens it) can count friends' bills this list has
+          no payment for; say so rather than let the totals silently disagree. */}
+      {!waitingForUrlCategory && <FriendBillsNote categoryId={filters.categoryId} from={filters.dateFrom} to={filters.dateTo} />}
       {(kpiLoading && !kpiPage) || (budgetsLoading && !budgets) || waitingForUrlCategory
         || (!!filters.categoryId && kpiIsPlaceholder) ? (
         <Skeleton.Region label="Loading transaction summary" className="grid grid-cols-2 lg:grid-cols-4 gap-4">

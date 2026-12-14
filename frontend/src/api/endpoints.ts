@@ -1409,6 +1409,9 @@ export interface PersonTimelineItem {
   dueDate?: string | null;
   /** The split part a part's LENT line shows, whose due date it changes. */
   partId?: string | null;
+  /** Part 16 PR 3: on a BORROWED line, the bill a friend paid that this is the user's part of; it has no
+   *  entry to undo and no due date. Null otherwise, missing from an older server. */
+  otherBillId?: string | null;
 }
 export interface SplitRule {
   id: string;
@@ -2077,6 +2080,9 @@ export interface WithPeople {
   cameBack: PeopleLine[];
   letGo: PeopleLine | null;
   settledInCash: PeopleLine | null;
+  /** Part 16 PR 3: the user's part of bills friends paid, covered this month -- spending with no bank payment.
+   *  Null with none; missing from an older server. */
+  friendBills?: PeopleLine | null;
 }
 export interface PeopleLine {
   /** LENT, REPAID, SHARE_OF_BILL, SPLIT_SETTLED, SPLIT_OWED, OFFICE_PART, PAID_BACK, PART_PAID,
@@ -2095,6 +2101,8 @@ export interface PeopleItem {
   amount: number;
   /** For cash: the user paid them. */
   fromUser: boolean | null;
+  /** On a friend's bill (FRIEND_BILL): the category it counts in; null otherwise, missing from an older server. */
+  categoryId?: string | null;
 }
 export interface PaymentMethodAmount {
   /** UPI, CARD, BANK_TRANSFER, CASH, CHEQUE, AUTO_DEBIT, WALLET or UNIDENTIFIED; a newer server may

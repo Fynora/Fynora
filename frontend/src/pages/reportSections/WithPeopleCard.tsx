@@ -32,6 +32,7 @@ export function WithPeopleCard({ section }: { section: WithPeople | null | undef
       <div className="space-y-4">
         <Group title="Not your spending" hint="Taken off this month's spending." lines={section.notSpending} />
         <Group title="Came back from people" hint="Not counted as income." lines={section.cameBack} />
+        {section.friendBills && <FriendBills line={section.friendBills} />}
         {extras.length > 0 && (
           <ul className="divide-y divide-border border-t border-border">
             {extras.map((l) => <Line key={l.kind} line={l} small />)}
@@ -39,6 +40,32 @@ export function WithPeopleCard({ section }: { section: WithPeople | null | undef
         )}
       </div>
     </FinoraCard>
+  );
+}
+
+/** Part 16 PR 3: the user's part of bills friends paid, counted in this month's spending (the month it was
+ *  covered) with no bank payment behind it -- so nothing to open. */
+function FriendBills({ line }: { line: PeopleLine }) {
+  const id = 'with-people-friend-bills';
+  return (
+    <section aria-labelledby={id}>
+      <div className="flex items-baseline justify-between">
+        <h4 id={id} className="text-sm font-semibold text-ink">Your part of bills friends paid</h4>
+        <span className="text-sm font-semibold tabular-nums text-ink">{fmt(line.amount)}</span>
+      </div>
+      <p className="text-xs text-muted">Counted as spending this month, though no bank payment was made this month.</p>
+      <ul className="mt-1 divide-y divide-border">
+        {line.items.map((i, n) => (
+          <li key={`${i.date}-${n}`} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0">
+              <span className="block truncate text-sm text-ink">{i.label}</span>
+              <span className="block truncate text-xs text-muted">{shortDate(i.date)}</span>
+            </span>
+            <span className="flex-shrink-0 text-sm tabular-nums text-ink">{fmt(i.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

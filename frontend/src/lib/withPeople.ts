@@ -17,6 +17,7 @@ const LABELS: Record<string, string> = {
   NOT_ANSWERED: 'Not answered yet',
   LET_GO: 'Let go (counted in your spending)',
   CASH: 'Settled in cash (not bank money)',
+  FRIEND_BILL: 'Bills friends paid',
 };
 
 /** The line's name; a kind this app does not know yet reads "Other". */
