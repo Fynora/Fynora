@@ -561,6 +561,19 @@ class TransactionNormalizerTest {
     }
 
     @Test
+    void normalize_leavesReferenceNumberNull_whenTheReferenceIsOnlyZeros() {
+        // A headerless SBI savings statement fills its cheque-number cell with "000000" on every
+        // payment made without a cheque. Kept, every such payment would share one "reference".
+        for (String placeholder : List.of("000000", "0", "0000000000000000", "000000 000000")) {
+            Map<String, String> row = rowOf(
+                    "Date", "01/07/2026", "Description", "UPI/SAMPLE", "Cheque No", placeholder,
+                    "Debit", "100.00", "Balance", "900.00");
+
+            assertThat(normalizer.normalize(userId, row).referenceNumber()).as(placeholder).isNull();
+        }
+    }
+
+    @Test
     void normalize_fallsBackToTheTransactionIdColumn_whenNoRealDescriptionColumnHasAnyValue() {
         // Bug fix: verified against a real Union Bank of India statement. Its header row detects
         // a "Remarks" column, but PdfTableLocator's column-anchor bucketing never actually
