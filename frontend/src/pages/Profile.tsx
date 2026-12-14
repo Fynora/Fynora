@@ -154,7 +154,7 @@ export default function Profile() {
             {emailVerified === false && (
               <div className="mt-2 text-xs">
                 <p className="text-muted">
-                  Not verified. Verify it to get security alerts and to turn on two-step sign-in.
+                  Not verified. Verify it to get security alerts.
                 </p>
                 <button
                   type="button"

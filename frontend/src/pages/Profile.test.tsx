@@ -128,6 +128,14 @@ describe('Profile', () => {
       expect(screen.getByRole('button', { name: /send again/i })).toBeEnabled();
     });
 
+    // Customers cannot turn two-step sign-in on yet (CUSTOMER_MFA_ENROLLMENT_ENABLED is off).
+    it('gives security alerts as the only reason to verify', async () => {
+      vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings({ emailVerified: false }));
+      renderProfile();
+      expect(await screen.findByText('Not verified. Verify it to get security alerts.')).toBeInTheDocument();
+      expect(screen.queryByText(/two-step/i)).not.toBeInTheDocument();
+    });
+
     it('offers nothing when the email is verified', async () => {
       vi.mocked(userApi.get).mockReset().mockResolvedValue(userSettings({ emailVerified: true }));
       renderProfile();
