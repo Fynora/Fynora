@@ -173,9 +173,11 @@ class AppIconControllerIT extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = data(response);
-        assertThat(data).hasSize(1);
+        assertThat(data).hasSize(2);
         assertThat(data.get(0).get("key").asText()).isEqualTo("diwali");
         assertThat(data.get(0).get("label").asText()).isEqualTo("Diwali");
+        assertThat(data.get(1).get("key").asText()).isEqualTo("christmas");
+        assertThat(data.get(1).get("label").asText()).isEqualTo("Christmas");
     }
 
     // --- the full lifecycle, through the cache ---

@@ -172,6 +172,6 @@ class AppIconServiceTest {
 
     @Test
     void theAdminSeesOnlyTheFestivalIcons() {
-        assertThat(serviceAt(DIWALI_START).icons()).extracting(o -> o.key()).containsExactly("diwali");
+        assertThat(serviceAt(DIWALI_START).icons()).extracting(o -> o.key()).containsExactly("diwali", "christmas");
     }
 }

@@ -52,6 +52,7 @@ export function resetAlternateIconsModuleForTests(): void {
 /** Server key to the icon name bundled in this build. The standard icon is `null`. */
 export const BUNDLED_ICONS: Readonly<Record<string, string>> = {
   diwali: 'Diwali',
+  christmas: 'Christmas',
 };
 
 interface AppIconAnswer {
