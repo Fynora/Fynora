@@ -1699,7 +1699,48 @@ export interface EventBill {
   lent: boolean;
 }
 
-/** The trip page. */
+/** One part of a friend's bill. personKey null: the user's own part. parts: BY PARTS only. */
+export interface OtherBillPart { personKey: string | null; name: string; amount: number; parts: number | null }
+
+/** A bill someone else paid, on the trip (Part 16 PR 3). yourPart: the user's part (0 when left out). youOwe:
+ *  that part less money already paid to the payer for it. editable false: money went to them for it, so the
+ *  server refuses a change (TXN_034). */
+export interface OtherBill {
+  id: string;
+  date: string;
+  note: string;
+  payerKey: string;
+  payerName: string;
+  total: number;
+  yourPart: number;
+  youOwe: number;
+  categoryId: string | null;
+  category: string | null;
+  mode: SplitMode;
+  payerParts: number | null;
+  parts: OtherBillPart[];
+  editable: boolean;
+}
+
+/** Add or change a bill a friend paid. Exactly one of payerKey / payerNewName. includeMe false: the user is
+ *  not on the bill. EQUAL needs no amounts; PARTS sends payerParts, myParts and each part's parts; AMOUNT sends
+ *  myAmount and each part's amount. The payer's own part is what is left and is never sent. */
+export interface OtherBillRequest {
+  payerKey?: string;
+  payerNewName?: string;
+  date: string;
+  total: number;
+  note: string;
+  categoryId?: string;
+  mode: SplitMode;
+  payerParts?: number;
+  includeMe: boolean;
+  myParts?: number;
+  myAmount?: number;
+  parts: SplitPartRequest[];
+}
+
+/** The trip page. otherBills: bills friends paid, newest first (absent from an older server). */
 export interface TripEvent {
   id: string;
   name: string;
@@ -1709,6 +1750,7 @@ export interface TripEvent {
   figures: EventFigures;
   people: EventPerson[];
   bills: EventBill[];
+  otherBills?: OtherBill[];
 }
 
 export interface EventRef { id: string; name: string; status: EventStatus }
@@ -1729,7 +1771,10 @@ const _eventShapesMatchTheServer: [
   FieldsOf<TripEvent, GeneratedSchemas['EventDto']>,
   FieldsOf<EventRef, GeneratedSchemas['EventRefDto']>,
   FieldsOf<EventRequest, GeneratedSchemas['EventRequest']>,
-] = [true, true, true, true, true, true, true, true];
+  FieldsOf<OtherBill, GeneratedSchemas['OtherBillDto']>,
+  FieldsOf<OtherBillPart, GeneratedSchemas['OtherPartDto']>,
+  FieldsOf<OtherBillRequest, GeneratedSchemas['OtherBillRequest']>,
+] = [true, true, true, true, true, true, true, true, true, true, true];
 void _eventShapesMatchTheServer;
 
 export const eventsApi = {
@@ -1746,6 +1791,13 @@ export const eventsApi = {
     api.delete<TripEvent>(`/people/events/${id}/bills/${billId}`).then((r) => r.data),
   /** The event a payment is in; null when none. */
   ofBill: (billId: string) => api.get<EventRef | null>(`/people/events/of-bill/${billId}`).then((r) => r.data ?? null),
+  /** A bill a friend paid (Part 16 PR 3). Change and remove are refused with TXN_034 once money went to the payer. */
+  addOtherBill: (id: string, req: OtherBillRequest) =>
+    api.post<TripEvent>(`/people/events/${id}/other-bills`, req).then((r) => r.data),
+  updateOtherBill: (id: string, otherBillId: string, req: OtherBillRequest) =>
+    api.put<TripEvent>(`/people/events/${id}/other-bills/${otherBillId}`, req).then((r) => r.data),
+  deleteOtherBill: (id: string, otherBillId: string) =>
+    api.delete<TripEvent>(`/people/events/${id}/other-bills/${otherBillId}`).then((r) => r.data),
 };
 
 // ---- Payee joins (design 2026-12-01): "Same person as…" / "Same payee as…" ----

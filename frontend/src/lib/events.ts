@@ -1,4 +1,5 @@
-import type { EventFigures, EventListItem } from '../api/endpoints';
+import type { EventFigures, EventListItem, OtherBillRequest, SplitMode, SplitPartRequest } from '../api/endpoints';
+import { divideByParts, partsFit } from './splitMath';
 import { PEOPLE_EVENT_BILL_TAKEN } from '../api/errorCodes';
 import { formatDate } from '../utils/date';
 
@@ -90,4 +91,61 @@ export function moveQuestion(taken: TakenBill[], titleOf: (billId: string) => st
   return names.length > 0
     ? `${taken.length} of these are in other events (${names.join(', ')}). Move them here?`
     : `${taken.length} of these are in other events. Move them here?`;
+}
+
+// ---- Bills a friend paid (Part 16 PR 3) ----
+
+/** The form's state for a bill someone else paid. others: everyone on it but the payer and the user. */
+export interface FriendBillForm {
+  payer: { key: string } | { newName: string };
+  date: string;
+  total: number;
+  note: string;
+  categoryId: string | null;
+  mode: SplitMode;
+  payerParts: number;
+  includeMe: boolean;
+  myParts: number;
+  myAmount: number;
+  others: { key?: string; newName?: string; amount: number; parts: number }[];
+}
+
+/**
+ * Each listed person's part of a friend's bill and the payer's, the way the server divides it
+ * (FriendBillService): EQUAL one part each and the payer one; PARTS as given, the payer's beside them; AMOUNT
+ * as typed. Rupees round down to the paisa per person, so the leftover is the payer's -- the payer sits in the
+ * {@code yours} slot of {@link divideByParts}. {@code entries}: the user's first when on the bill, then the
+ * others -- parts for PARTS, amounts for AMOUNT, anything for EQUAL.
+ */
+export function friendBillParts(total: number, mode: SplitMode, entries: number[], payerParts: number): { each: number[]; payer: number } {
+  if (mode === 'AMOUNT') return { each: entries, payer: partsFit(total, entries).yours };
+  const parts = mode === 'EQUAL' ? entries.map(() => 1) : entries;
+  const { each, yours } = divideByParts(total, parts, mode === 'EQUAL' ? 1 : payerParts);
+  return { each, payer: yours };
+}
+
+/** The request for {@code form}: only what its mode needs, the note trimmed, no category when none. */
+export function otherBillRequest(form: FriendBillForm): OtherBillRequest {
+  const req: OtherBillRequest = {
+    ...('key' in form.payer ? { payerKey: form.payer.key } : { payerNewName: form.payer.newName.trim() }),
+    date: form.date,
+    total: form.total,
+    note: form.note.trim(),
+    ...(form.categoryId ? { categoryId: form.categoryId } : {}),
+    mode: form.mode,
+    includeMe: form.includeMe,
+    parts: [],
+  };
+  if (form.mode === 'PARTS') {
+    req.payerParts = form.payerParts;
+    if (form.includeMe) req.myParts = form.myParts;
+  }
+  if (form.mode === 'AMOUNT' && form.includeMe) req.myAmount = form.myAmount;
+  req.parts = form.others.map((o) => {
+    const p: SplitPartRequest = o.key ? { personKey: o.key } : { newName: (o.newName ?? '').trim() };
+    if (form.mode === 'PARTS') p.parts = o.parts;
+    if (form.mode === 'AMOUNT') p.amount = o.amount;
+    return p;
+  });
+  return req;
 }
