@@ -68,12 +68,22 @@ final class WithPeopleSection {
             cash.add(new ReportDto.PeopleItem(null, c.date(), personName.apply(c.personKey()),
                     c.amount(), c.fromUser()));
         }
+        // Part 16 (D5): the user's part of a bill a friend paid, covered this month -- spending with no bank row.
+        List<ReportDto.PeopleItem> friendBills = new ArrayList<>();
+        for (PeopleLedger.FriendSpend f : ledger.friendSpending()) {
+            if (!YearMonth.from(f.date()).equals(month)) continue;
+            PeopleLedger.OtherBillView bill = ledger.otherBill(f.otherBillId());
+            String who = bill == null ? "Unknown" : personName.apply(ledger.personOf(bill.payerKey()));
+            String label = bill == null || bill.note() == null ? who : who + ": " + bill.note();
+            friendBills.add(new ReportDto.PeopleItem(null, f.date(), label, f.amount(), null));
+        }
         List<ReportDto.PeopleLine> notSpending = lines(NOT_SPENDING, byLine);
         List<ReportDto.PeopleLine> cameBack = lines(CAME_BACK, byLine);
         ReportDto.PeopleLine letGoLine = line("LET_GO", letGo);
         ReportDto.PeopleLine cashLine = line("CASH", cash);
-        if (notSpending.isEmpty() && cameBack.isEmpty() && letGoLine == null && cashLine == null) return null;
-        return new ReportDto.WithPeople(notSpending, cameBack, letGoLine, cashLine);
+        ReportDto.PeopleLine friendLine = line("FRIEND_BILL", friendBills);
+        if (notSpending.isEmpty() && cameBack.isEmpty() && letGoLine == null && cashLine == null && friendLine == null) return null;
+        return new ReportDto.WithPeople(notSpending, cameBack, letGoLine, cashLine, friendLine);
     }
 
     private static List<ReportDto.PeopleLine> lines(List<PeopleLedger.Line> order,

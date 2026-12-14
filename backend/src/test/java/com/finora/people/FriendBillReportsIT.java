@@ -186,4 +186,59 @@ class FriendBillReportsIT extends AbstractIntegrationTest {
         assertThat(r.paymentMethods().stream().map(ReportDto.PaymentMethodAmount::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("300");
     }
+
+    // ---- "With people" (Task 5): a line lists exactly the spending above, so the section still ties.
+
+    @Test
+    void friendBillLineListsCover() {
+        friendDinner(month.atDay(6), 2000);
+        repaid(debit(2000, month.atDay(10), PRIYA, transfers.getId(), CounterpartyType.PERSON));
+
+        ReportDto.WithPeople section = reportService.forMonth(userId, month.toString()).withPeople();
+
+        assertThat(section.friendBills().kind()).isEqualTo("FRIEND_BILL");
+        assertThat(section.friendBills().amount()).isEqualByComparingTo("2000");
+        assertThat(section.friendBills().items()).singleElement().satisfies(i -> {
+            assertThat(i.txnId()).isNull();
+            assertThat(i.date()).isEqualTo(month.atDay(10));
+            assertThat(i.label()).endsWith(": Sample dinner");
+            assertThat(i.amount()).isEqualByComparingTo("2000");
+        });
+    }
+
+    @Test
+    void coveredMonthTies() {
+        YearMonth earlier = month.minusMonths(1);
+        Transaction lent = debit(5000, earlier.atDay(20), PRIYA, transfers.getId(), CounterpartyType.PERSON);
+        loanEntries.save(new LoanEntry(userId, PRIYA, lent.getId(), LoanEntry.Direction.LENT, lent.getAmount()));
+        friendDinner(month.atDay(6), 2000);
+
+        ReportDto r = reportService.forMonth(userId, month.toString());
+        // No bank spending this month, nothing taken off it, and the covered dinner part on top.
+        BigDecimal base = BigDecimal.ZERO;
+        BigDecimal taken = r.withPeople().notSpending().stream().map(ReportDto.PeopleLine::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(r.withPeople().friendBills().amount()).isEqualByComparingTo("2000");
+        assertThat(r.expense()).isEqualByComparingTo(base.subtract(taken).add(r.withPeople().friendBills().amount()));
+        assertThat(r.expense()).isEqualByComparingTo("2000");
+        // The month the money went out is unchanged: lent, so in no figure.
+        assertThat(reportService.forMonth(userId, earlier.toString()).expense()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void tieHoldsWithRepaid() {
+        Transaction back = debit(2000, month.atDay(10), PRIYA, transfers.getId(), CounterpartyType.PERSON);
+        debit(300, month.atDay(12), "vpa:sample.grocer", dining.getId(), CounterpartyType.BUSINESS);
+        BigDecimal base = reportService.forMonth(userId, month.toString()).expense();
+        friendDinner(month.atDay(6), 2000);
+        repaid(back);
+
+        ReportDto r = reportService.forMonth(userId, month.toString());
+        BigDecimal taken = r.withPeople().notSpending().stream().map(ReportDto.PeopleLine::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertThat(base).isEqualByComparingTo("2300");
+        assertThat(taken).isEqualByComparingTo("2000");
+        assertThat(r.expense()).isEqualByComparingTo(base.subtract(taken).add(r.withPeople().friendBills().amount()));
+    }
 }
