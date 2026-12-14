@@ -18,9 +18,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -211,7 +214,10 @@ class BackgroundJobAlertCheckerIT extends AbstractIntegrationTest {
 
     @Test
     void emailBody_namesTheJob_whatHappened_sinceWhenInIst_andLinksToThePage() {
-        crashedRow(Instant.parse("2026-11-13T08:35:00Z"));
+        // Two days ago at 08:35 UTC, which is 14:05 in India. A fixed date went stale: once it was more
+        // than BackgroundJobsService.FAILURE_HISTORY (30 days) old, the email rightly dropped the error line.
+        LocalDate day = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+        crashedRow(day.atTime(8, 35).toInstant(ZoneOffset.UTC));
 
         checker.check();
 
@@ -222,7 +228,7 @@ class BackgroundJobAlertCheckerIT extends AbstractIntegrationTest {
                 .contains("Re-decides shared categories")
                 .contains("crashed")
                 .contains("IllegalStateException at SharedCorpusRevalidationSweepService:88")
-                .contains("13 Nov 2026, 14:05 IST")
+                .contains(day.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)) + ", 14:05 IST")
                 .contains(emailProperties.getAdminAppBaseUrl() + "/background-jobs?job=" + DAILY_JOB);
     }
 }
