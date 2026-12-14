@@ -107,6 +107,14 @@ describe('email verification', () => {
     expect(screen.getByRole('button', { name: 'Send again' })).toBeTruthy();
   });
 
+  // Customers cannot turn two-step sign-in on yet (CUSTOMER_MFA_ENROLLMENT_ENABLED is off).
+  it('gives security alerts as the only reason to verify', async () => {
+    jest.mocked(userApi.get).mockResolvedValue({ ...base, emailVerified: false } as never);
+    renderScreen();
+    expect(await screen.findByText('Verify your email to get security alerts.')).toBeTruthy();
+    expect(screen.queryByText(/two-step/i)).toBeNull();
+  });
+
   it('offers nothing when the email is verified', async () => {
     jest.mocked(userApi.get).mockResolvedValue({ ...base, emailVerified: true } as never);
     renderScreen();

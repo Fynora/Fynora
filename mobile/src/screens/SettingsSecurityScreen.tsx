@@ -91,7 +91,7 @@ export function SettingsSecurityScreen() {
       {user.emailVerified === false ? (
         <View style={styles.verifyEmail}>
           <Text style={[styles.rowMeta, { color: c.mutedInk }]}>
-            Verify your email to get security alerts and to turn on two-step sign-in.
+            Verify your email to get security alerts.
           </Text>
           <Button
             variant="link"
