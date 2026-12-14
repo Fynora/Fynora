@@ -63,7 +63,7 @@ describe('TripSettle (Part 16 PR 4)', () => {
     expect(within(panel).getByText('On this trip: owes you ₹2,000')).toBeInTheDocument();
     expect(await within(panel).findByText('Owes you ₹2,500 in all')).toBeInTheDocument();
     expect(within(panel).getByText('Settles everything with Sample Priya: ₹2,500.')).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Ask' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Ask for ₹2,500' })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Let it go' })).toBeInTheDocument();
   });
 
@@ -85,7 +85,7 @@ describe('TripSettle (Part 16 PR 4)', () => {
     expect(screen.getByText('On this trip: you owe ₹300')).toBeInTheDocument();
     expect(await screen.findByText('You owe ₹300 in all')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Paid them in cash' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Ask' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Ask for/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Let it go' })).not.toBeInTheDocument();
   });
 
@@ -93,7 +93,7 @@ describe('TripSettle (Part 16 PR 4)', () => {
     person.mockResolvedValue(detail({ owedToUser: 0, openItems: [] }));
     show();
     expect(await screen.findByText('All settled')).toBeInTheDocument();
-    for (const name of ['Ask', 'Share summary', 'Paid in cash', 'Paid them in cash', 'Let it go']) {
+    for (const name of ['Ask for ₹2,500', 'Share summary', 'Paid in cash', 'Paid them in cash', 'Let it go']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
@@ -131,7 +131,7 @@ describe('TripSettle (Part 16 PR 4)', () => {
   it('Ask never settles', async () => {
     preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for ₹2,500' }));
     expect(await screen.findByRole('dialog', { name: 'Ask Sample Priya' })).toBeInTheDocument();
     expect(settle).not.toHaveBeenCalled();
   });
@@ -147,11 +147,11 @@ describe('TripSettle (Part 16 PR 4)', () => {
   it('keeps focus on Ask once its prompt closes', async () => {
     preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for ₹2,500' }));
     await screen.findByRole('dialog', { name: 'Ask Sample Priya' });
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Ask Sample Priya' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ask' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Ask for ₹2,500' })).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
   });
 

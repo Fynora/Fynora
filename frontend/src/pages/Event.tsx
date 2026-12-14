@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Archive, ArchiveArrowUp, CheckCheck, ChevronLeft, ChevronRight, CirclePlus, HandCoins, Pencil, RotateCcw, Trash, Users, X } from 'lucide-react';
 import { eventsApi, type EventBill, type EventPerson, type EventRequest, type OtherBill, type TripEvent } from '../api/endpoints';
 import { Button, FinoraCard, Skeleton } from '../design-system';
 import { EventForm } from '../components/people/EventForm';
@@ -10,6 +10,7 @@ import { BillPickerModal } from '../components/people/BillPickerModal';
 import { EventBillPicker } from '../components/people/EventBillPicker';
 import { FriendBillForm } from '../components/people/FriendBillForm';
 import { TripSettle } from '../components/people/TripSettle';
+import { ActionTile, ActionTiles } from '../components/people/ActionTile';
 import { personPath } from '../components/people/WithPeopleCard';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { dateRange, figureRows } from '../lib/events';
@@ -117,11 +118,11 @@ export default function EventPage() {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-ink font-display break-words">{e.name}</h1>
           <p className="text-sm text-muted">{header}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
+          <ActionTiles className="mt-3 max-w-lg">
+            <ActionTile icon={Pencil} label="Edit" disabled={busy} onClick={() => setEditing(true)} />
             <StatusButtons e={e} base={base} busy={busy} write={write} />
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setDeleting(true)}>Delete</Button>
-          </div>
+            <ActionTile icon={Trash} label="Delete" danger disabled={busy} onClick={() => setDeleting(true)} />
+          </ActionTiles>
         </div>
       )}
 
@@ -175,9 +176,15 @@ export default function EventPage() {
                 </Link>
                 {/* PR 4: settle with them from here, on their whole balance (R6: shown while the trip side is open). */}
                 {(p.owedToYou > 0 || p.youOwe > 0) && (
-                  <Button size="sm" variant="secondary" aria-label={`Settle with ${p.name}`} onClick={() => setSettling(p)}>
+                  <button
+                    type="button"
+                    aria-label={`Settle with ${p.name}`}
+                    onClick={() => setSettling(p)}
+                    className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-primary-light px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <HandCoins size={14} aria-hidden="true" />
                     Settle
-                  </Button>
+                  </button>
                 )}
               </li>
             ))}
@@ -186,13 +193,11 @@ export default function EventPage() {
       )}
 
       <FinoraCard>
-        <div className="flex items-center justify-between mb-1">
-          <h2 className="text-sm font-semibold text-ink">Payments</h2>
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setFriendBill('new')}>Someone else paid</Button>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPicking(true)}>Add payments</Button>
-          </div>
-        </div>
+        <h2 className="text-sm font-semibold text-ink">Payments</h2>
+        <ActionTiles className="mt-2 mb-2">
+          <ActionTile icon={Users} label="Someone else paid" disabled={busy} onClick={() => setFriendBill('new')} />
+          <ActionTile icon={CirclePlus} label="Add payments" disabled={busy} onClick={() => setPicking(true)} />
+        </ActionTiles>
         {added && (
           <p role="status" className="flex items-center gap-2 text-xs text-ink py-1">
             <span className="flex-1 min-w-0 truncate">{`Added ${added.note}.`}</span>
@@ -310,11 +315,11 @@ function StatusButtons({ e, base, busy, write }: {
   const to = (status: TripEvent['status']) => () => void write(() => eventsApi.edit(e.id, { ...base, status }));
   return (
     <>
-      {e.status === 'ACTIVE' && <Button size="sm" variant="secondary" disabled={busy} onClick={to('FINISHED')}>Mark finished</Button>}
-      {e.status === 'FINISHED' && <Button size="sm" variant="secondary" disabled={busy} onClick={to('ACTIVE')}>Mark active</Button>}
+      {e.status === 'ACTIVE' && <ActionTile icon={CheckCheck} label="Mark finished" disabled={busy} onClick={to('FINISHED')} />}
+      {e.status === 'FINISHED' && <ActionTile icon={RotateCcw} label="Mark active" disabled={busy} onClick={to('ACTIVE')} />}
       {e.status === 'ARCHIVED'
-        ? <Button size="sm" variant="secondary" disabled={busy} onClick={to('ACTIVE')}>Unarchive</Button>
-        : <Button size="sm" variant="secondary" disabled={busy} onClick={to('ARCHIVED')}>Archive</Button>}
+        ? <ActionTile icon={ArchiveArrowUp} label="Unarchive" disabled={busy} onClick={to('ACTIVE')} />
+        : <ActionTile icon={Archive} label="Archive" disabled={busy} onClick={to('ARCHIVED')} />}
     </>
   );
 }

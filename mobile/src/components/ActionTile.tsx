@@ -5,28 +5,24 @@ import { radius, spacing, typography, useTheme } from '../theme';
 
 /**
  * An icon over a short label, in an even row of its siblings: the trip page's own actions, and the
- * settle sheet's. `primary` fills the tile as the screen's main action (the shared Button's colours);
- * `danger` tints it for a delete. A long label wraps to `lines` lines, then shrinks a little.
+ * settle sheet's. `danger` tints it for a delete. A long label wraps to `lines` lines, then shrinks a little.
  */
-export function ActionTile({ icon, label, onPress, disabled, danger, primary, lines = 1 }: {
+export function ActionTile({ icon, label, onPress, disabled, danger, lines = 1 }: {
   icon: ComponentProps<typeof Ionicons>['name'];
   label: string;
   onPress: () => void;
   disabled?: boolean;
   danger?: boolean;
-  primary?: boolean;
   lines?: 1 | 2;
 }) {
   const c = useTheme();
-  const tint = primary ? c.onPrimary : danger ? c.dangerInk : c.ink;
+  const tint = danger ? c.dangerInk : c.ink;
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         styles.tile,
-        primary
-          ? { backgroundColor: pressed ? c.primaryDark : c.primary, borderColor: c.primary }
-          : { backgroundColor: pressed ? c.border : c.primaryLight, borderColor: c.border },
+        { backgroundColor: pressed ? c.border : c.primaryLight, borderColor: c.border },
         disabled && styles.off,
       ]}>
       <Ionicons name={icon} size={20} color={tint} />

@@ -211,7 +211,9 @@ function EventPage({ eventId }: { eventId: string }) {
                   {/* PR 4: settle with them from here, on their whole balance (R6: while the trip side is open). */}
                   {p.owedToYou > 0 || p.youOwe > 0 ? (
                     <Pressable onPress={() => setSettling(p)} accessibilityRole="button" accessibilityLabel={`Settle with ${p.name}`}
-                      style={({ pressed }) => [styles.settle, { borderColor: c.border, backgroundColor: pressed ? c.border : c.primaryLight }]}>
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.settle, { backgroundColor: pressed ? c.border : c.primaryLight }]}>
+                      <Ionicons name="cash-outline" size={16} color={c.ink} />
                       <Text style={[typography.labelS, { color: c.ink }]}>Settle</Text>
                     </Pressable>
                   ) : null}
@@ -340,8 +342,8 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.md },
   stackS: { gap: spacing.xs },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  // 44pt minimum touch target (Apple HIG).
-  settle: { minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  // A pill 36pt tall; hitSlop brings the touch target past Apple's 44pt minimum.
+  settle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: spacing.md, borderRadius: 18 },
   pair: { flexDirection: 'row', gap: spacing.sm },
   top: { marginTop: spacing.sm },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

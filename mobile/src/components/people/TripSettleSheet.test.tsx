@@ -64,7 +64,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
     expect(screen.getByText('On this trip: owes you ₹2,000')).toBeOnTheScreen();
     expect(await screen.findByText('Owes you ₹2,500 in all')).toBeOnTheScreen();
     expect(screen.getByText('Settles everything with Sample Priya: ₹2,500.')).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Ask' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Ask for ₹2,500' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Let it go' })).toBeOnTheScreen();
   });
 
@@ -85,7 +85,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
     expect(screen.getByText('On this trip: you owe ₹300')).toBeOnTheScreen();
     expect(await screen.findByText('You owe ₹300 in all')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Paid them in cash' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Ask' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /^Ask for/ })).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Let it go' })).not.toBeOnTheScreen();
   });
 
@@ -93,7 +93,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
     person.mockResolvedValue(detail({ owedToUser: 0, openItems: [] }));
     show();
     expect(await screen.findByText('All settled')).toBeOnTheScreen();
-    for (const name of ['Ask', 'Share summary', 'Paid in cash', 'Paid them in cash', 'Let it go']) {
+    for (const name of ['Ask for ₹2,500', 'Share summary', 'Paid in cash', 'Paid them in cash', 'Let it go']) {
       expect(screen.queryByRole('button', { name })).not.toBeOnTheScreen();
     }
   });
@@ -131,7 +131,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
   it('Ask never settles', async () => {
     preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
     show();
-    fireEvent.press(await screen.findByRole('button', { name: 'Ask' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Ask for ₹2,500' }));
     expect(await screen.findByText('Ask Sample Priya')).toBeOnTheScreen();
     expect(settle).not.toHaveBeenCalled();
   });

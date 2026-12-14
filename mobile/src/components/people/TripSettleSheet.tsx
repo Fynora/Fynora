@@ -130,11 +130,10 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
                 </Text>
                 {p.owedToUser !== 0 ? (
                   <View style={styles.actions}>
+                    {p.owedToUser > 0 ? (
+                      <Button label={`Ask for ${fmtCurrency(p.owedToUser)}`} onPress={() => ask({ label: p.label, owed: p.owedToUser })} />
+                    ) : null}
                     <ActionTiles>
-                      {p.owedToUser > 0 ? (
-                        <ActionTile icon="qr-code-outline" label="Ask" primary lines={2}
-                          onPress={() => ask({ label: p.label, owed: p.owedToUser })} />
-                      ) : null}
                       {tripSummaryText(p, trip, null) ? (
                         <ActionTile icon="share-outline" label="Share summary" lines={2} onPress={() => void openSummary()} />
                       ) : null}
