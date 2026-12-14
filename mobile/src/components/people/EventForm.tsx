@@ -55,5 +55,5 @@ export function EventForm({ initial, busy, onSave, onCancel }: {
 const styles = StyleSheet.create({
   form: { gap: spacing.sm },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: spacing.md, minHeight: 44 },
-  buttons: { flexDirection: 'row', gap: spacing.sm },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

@@ -116,7 +116,7 @@ export function EventsScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.titleLine}>
-              <Text style={[typography.screenTitle, styles.grow, { color: c.ink }]} accessibilityRole="header">Events</Text>
+              <Text style={[typography.screenTitle, styles.title, { color: c.ink }]} accessibilityRole="header">Events</Text>
               {!adding ? <Button label="New event" variant="secondary" onPress={() => setAdding(true)} /> : null}
             </View>
             {adding ? (
@@ -143,10 +143,11 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   header: { gap: spacing.md, marginBottom: spacing.sm },
-  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  titleLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56, paddingVertical: spacing.sm },
   divider: { height: StyleSheet.hairlineWidth },
+  title: { flexGrow: 1 },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

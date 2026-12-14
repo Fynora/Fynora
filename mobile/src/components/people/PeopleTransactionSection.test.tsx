@@ -7,6 +7,7 @@ import { peopleApi, type BillShare, type BillSplit } from '../../api/endpoints';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import type { Transaction } from '../../types';
 import { PeopleTransactionSection } from './PeopleTransactionSection';
+import { rowOf } from '../../test/rowOf';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
@@ -521,6 +522,8 @@ describe('PeopleTransactionSection: whose payment is this (Part 5)', () => {
     press('Save');
     expect(await screen.findByText('You already have someone called Flatmate C. Is it them?')).toBeOnTheScreen();
     expect(choosePerson).not.toHaveBeenCalled();
+    // Larger text must move a button to the next line, not off the screen.
+    expect(rowOf(screen.getByRole('button', { name: 'Save as someone new' }))).toHaveStyle({ flexWrap: 'wrap' });
     press('Save as someone new');
     await waitFor(() => expect(choosePerson).toHaveBeenCalledWith('b-oct', { newName: 'Flatmate C' }));
   });
