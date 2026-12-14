@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type EventPerson } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -40,7 +40,8 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const inFlight = useRef(false);
   const opening = useRef(false);
-  const panelRef = useDialogA11y({ onClose });
+  // Not while a settle is saving: closing would hide whether it landed (Escape, backdrop and Close alike).
+  const panelRef = useDialogA11y({ onClose, closeDisabled: busy });
 
   const p = personQ.data;
 
@@ -86,11 +87,12 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
     }
   }
 
-  // Ask and the summary each open their own dialog; the panel steps aside while one is up.
-  if (askPrompt) return <>{askPrompt}</>;
-  if (preview && p) {
+  // Ask and the summary each open their own dialog on top of the panel, which stays mounted under them:
+  // Escape reaches only the topmost one, and focus goes back to the button that opened it.
+  let overlay: ReactNode = askPrompt;
+  if (!overlay && preview && p) {
     const shown = tripItems(p, trip);
-    return (
+    overlay = (
       <SummaryPreview
         to={p.label}
         text={preview}
@@ -111,7 +113,7 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/40 z-30" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/40 z-30" onClick={busy ? undefined : onClose} />
       <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
         <div
           ref={panelRef}
@@ -164,10 +166,11 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
           {shareNotice && <p role="status" className="text-xs text-success break-all">{shareNotice}</p>}
           {failed && <p role="alert" className="text-xs text-danger">{failed}</p>}
           <div className="flex justify-end">
-            <Button size="sm" variant="secondary" onClick={onClose}>Close</Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={onClose}>Close</Button>
           </div>
         </div>
       </div>
+      {overlay}
     </>
   );
 }

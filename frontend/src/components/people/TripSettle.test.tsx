@@ -143,4 +143,29 @@ describe('TripSettle (Part 16 PR 4)', () => {
     expect(within(preview).getByText(/from Sample Goa trip: ₹2,000 Sample hotel on 5 Dec\. ₹2,000 for the trip, ₹2,500 in all\./)).toBeInTheDocument();
     expect(within(preview).queryByText(/Sample lunch/)).not.toBeInTheDocument();
   });
+
+  it('keeps focus on Ask once its prompt closes', async () => {
+    preferences.mockResolvedValue({ ownUpiId: 'user.sample@okbank' });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask' }));
+    await screen.findByRole('dialog', { name: 'Ask Sample Priya' });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Ask Sample Priya' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask' })).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('cannot be closed while a settle is saving', async () => {
+    let finish: () => void = () => {};
+    settle.mockImplementation(() => new Promise<undefined>((resolve) => { finish = () => resolve(undefined); }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Paid in cash' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+    finish();
+    expect(await screen.findByText('Settled in cash.')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
