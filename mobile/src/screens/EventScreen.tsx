@@ -5,6 +5,7 @@ import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { eventsApi, type EventBill, type EventPerson, type EventRequest, type OtherBill, type TripEvent } from '../api/endpoints';
+import { ActionTile, ActionTiles } from '../components/ActionTile';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -13,6 +14,7 @@ import { BillPickerSheet } from '../components/people/BillPickerSheet';
 import { EventBillPicker } from '../components/people/EventBillPicker';
 import { EventForm } from '../components/people/EventForm';
 import { FriendBillSheet } from '../components/people/FriendBillSheet';
+import { TripSettleSheet } from '../components/people/TripSettleSheet';
 import { SplitBillSheet } from '../components/people/SplitBillSheet';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
 import { toUserMessage } from '../lib/apiError';
@@ -66,6 +68,8 @@ function EventPage({ eventId }: { eventId: string }) {
   // Part 16 PR 3: a bill someone else paid -- 'new' to add one, or the one being looked at.
   const [friendBill, setFriendBill] = useState<OtherBill | 'new' | null>(null);
   const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
+  // Kept by key: the sheet shows the trip's latest row for them once the trip is read again after a settle.
+  const [settling, setSettling] = useState<EventPerson | null>(null);
   const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk, ink: c.ink } as const;
 
   /** gone: an event just deleted. Its own query is left alone: refetched while the screen slides away,
@@ -136,7 +140,7 @@ function EventPage({ eventId }: { eventId: string }) {
           <View style={styles.stackS}>
             <Text style={[typography.screenTitle, { color: c.ink }]} accessibilityRole="header">{e.name}</Text>
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>{header}</Text>
-            <View style={styles.tiles}>
+            <ActionTiles>
               <ActionTile icon="create-outline" label="Edit" disabled={busy} onPress={() => setEditing(true)} />
               {e.status === 'ACTIVE' ? <ActionTile icon="checkmark-done-outline" label="Mark finished" disabled={busy} onPress={to('FINISHED')} /> : null}
               {e.status === 'FINISHED' ? <ActionTile icon="refresh-outline" label="Mark active" disabled={busy} onPress={to('ACTIVE')} /> : null}
@@ -144,7 +148,7 @@ function EventPage({ eventId }: { eventId: string }) {
                 ? <ActionTile icon="arrow-undo-outline" label="Unarchive" disabled={busy} onPress={to('ACTIVE')} />
                 : <ActionTile icon="archive-outline" label="Archive" disabled={busy} onPress={to('ARCHIVED')} />}
               <ActionTile icon="trash-outline" label="Delete" danger disabled={busy} onPress={() => setDeleting(true)} />
-            </View>
+            </ActionTiles>
           </View>
         )}
 
@@ -190,19 +194,30 @@ function EventPage({ eventId }: { eventId: string }) {
             {e.people.map((p) => {
               const line = personLine(p);
               return (
-                <Pressable key={p.personKey} onPress={() => navigation.navigate('Person', { personKey: p.personKey })}
-                  accessibilityRole="button"
-                  accessibilityLabel={[p.name, p.family ? 'Family' : null, line.text].filter(Boolean).join(', ')}
-                  style={styles.row}>
-                  <View style={styles.grow}>
-                    <View style={styles.nameLine}>
-                      <Text numberOfLines={1} style={[typography.labelM, styles.shrink, { color: c.ink }]}>{p.name}</Text>
-                      {p.family ? <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>Family</Text> : null}
+                <View key={p.personKey} style={styles.personRow}>
+                  <Pressable onPress={() => navigation.navigate('Person', { personKey: p.personKey })}
+                    accessibilityRole="button"
+                    accessibilityLabel={[p.name, p.family ? 'Family' : null, line.text].filter(Boolean).join(', ')}
+                    style={[styles.row, styles.grow]}>
+                    <View style={styles.grow}>
+                      <View style={styles.nameLine}>
+                        <Text numberOfLines={1} style={[typography.labelM, styles.shrink, { color: c.ink }]}>{p.name}</Text>
+                        {p.family ? <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>Family</Text> : null}
+                      </View>
+                      <Text style={[typography.bodyS, { color: tone[line.tone] }]}>{line.text}</Text>
                     </View>
-                    <Text style={[typography.bodyS, { color: tone[line.tone] }]}>{line.text}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={c.mutedInk} />
-                </Pressable>
+                    <Ionicons name="chevron-forward" size={16} color={c.mutedInk} />
+                  </Pressable>
+                  {/* PR 4: settle with them from here, on their whole balance (R6: while the trip side is open). */}
+                  {p.owedToYou > 0 || p.youOwe > 0 ? (
+                    <Pressable onPress={() => setSettling(p)} accessibilityRole="button" accessibilityLabel={`Settle with ${p.name}`}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.settle, { backgroundColor: pressed ? c.border : c.primaryLight }]}>
+                      <Ionicons name="cash-outline" size={16} color={c.ink} />
+                      <Text style={[typography.labelS, { color: c.ink }]}>Settle</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               );
             })}
           </Card>
@@ -212,10 +227,10 @@ function EventPage({ eventId }: { eventId: string }) {
           <View style={styles.titleLine}>
             <Text style={[typography.cardTitle, styles.grow, { color: c.ink }]}>Payments</Text>
           </View>
-          <View style={styles.tiles}>
+          <ActionTiles>
             <ActionTile icon="people-outline" label="Someone else paid" disabled={busy} onPress={() => setFriendBill('new')} />
             <ActionTile icon="add-circle-outline" label="Add payments" disabled={busy} onPress={() => setPicking(true)} />
-          </View>
+          </ActionTiles>
           {added ? (
             <View style={styles.row}>
               <Text numberOfLines={1} style={[typography.bodyS, styles.grow, { color: c.ink }]}>{`Added ${added.note}.`}</Text>
@@ -294,6 +309,13 @@ function EventPage({ eventId }: { eventId: string }) {
         />
       ) : null}
       {picking && e ? <EventBillPicker event={e} onClose={() => setPicking(false)} /> : null}
+      {settling && e ? (
+        <TripSettleSheet
+          person={e.people.find((x) => x.personKey === settling.personKey) ?? settling}
+          trip={{ name: e.name, billIds: new Set(e.bills.map((b) => b.txnId)), otherBillIds: new Set((e.otherBills ?? []).map((b) => b.id)) }}
+          onClose={() => setSettling(null)}
+        />
+      ) : null}
       {friendBill && e ? (
         <FriendBillSheet eventId={e.id} bill={friendBill === 'new' ? undefined : friendBill}
           onClose={() => setFriendBill(null)}
@@ -314,42 +336,14 @@ function EventPage({ eventId }: { eventId: string }) {
   );
 }
 
-/**
- * One of the trip's actions: an icon over a short label in an even row, so the row reads as one set and
- * no label is squeezed against its edge. The shared Button fills its width and has no side padding, which
- * left these packed in a wrapping row with their text touching the border.
- */
-function ActionTile({ icon, label, onPress, disabled, danger }: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-}) {
-  const c = useTheme();
-  const tint = danger ? c.dangerInk : c.ink;
-  return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
-      style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? c.border : c.primaryLight, borderColor: c.border },
-        disabled && styles.tileOff]}>
-      <Ionicons name={icon} size={20} color={tint} />
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[typography.labelS, { color: tint }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   stack: { gap: spacing.md },
   stackS: { gap: spacing.xs },
-  tiles: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  tile: {
-    flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 64,
-    paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth,
-  },
-  tileOff: { opacity: 0.5 },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // A pill 36pt tall; hitSlop brings the touch target past Apple's 44pt minimum.
+  settle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: spacing.md, borderRadius: 18 },
   pair: { flexDirection: 'row', gap: spacing.sm },
   top: { marginTop: spacing.sm },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

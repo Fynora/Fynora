@@ -33,6 +33,16 @@ vi.mock('../components/people/FriendBillForm', () => ({
     </div>
   ),
 }));
+// The settle panel has its own tests; here only whom and which trip it is opened with.
+vi.mock('../components/people/TripSettle', () => ({
+  TripSettle: ({ person, trip, onClose }: { person: { name: string; owedToYou: number }; trip: { name: string; billIds: Set<string>; otherBillIds: Set<string> }; onClose: () => void }) => (
+    <div role="dialog" aria-label={`Settle with ${person.name}`}>
+      <p>{`${trip.name}: ${[...trip.billIds].join(',')} / ${[...trip.otherBillIds].join(',') || 'none'}`}</p>
+      <p>{`trip owes ${person.owedToYou}`}</p>
+      <button type="button" onClick={onClose}>Fake close</button>
+    </div>
+  ),
+}));
 const get = vi.mocked(eventsApi.get);
 const deleteOtherBill = vi.mocked(eventsApi.deleteOtherBill);
 const edit = vi.mocked(eventsApi.edit);
@@ -71,6 +81,7 @@ function show() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const figure = (label: string) => screen.getByTestId(`figure-${label}`).textContent;
@@ -298,5 +309,33 @@ describe('Event page', () => {
     get.mockResolvedValue({ ...GOA, people: [{ ...GOA.people[0], owedToYou: 600, youOwe: 1000 }] });
     show();
     expect(await screen.findByText('owes you ₹600 · you owe ₹1,000')).toBeInTheDocument();
+  });
+});
+
+describe('EventPage: settle from the trip (Part 16 PR 4)', () => {
+  it('a person with something open has Settle, opening the panel for this trip', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Settle with Sample Rahul' }));
+    const panel = screen.getByRole('dialog', { name: 'Settle with Sample Rahul' });
+    expect(within(panel).getByText('Sample Goa trip: hotel,moved / none')).toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Fake close' }));
+    expect(screen.queryByRole('dialog', { name: 'Settle with Sample Rahul' })).not.toBeInTheDocument();
+  });
+
+  it('a settled person has none, and the row still opens their page', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Settle with Sample Rahul' });
+    expect(screen.queryByRole('button', { name: 'Settle with Sample Meena' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: /Sample Meena/ }));
+    expect(screen.getByTestId('where').textContent).toBe('/app/people/vpa%3Asample.meena');
+  });
+
+  it('follows the trip once it is read again (after a settle)', async () => {
+    const client = show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Settle with Sample Rahul' }));
+    expect(screen.getByText('trip owes 600')).toBeInTheDocument();
+    get.mockResolvedValue({ ...GOA, people: [{ ...GOA.people[0], paid: 1000, owedToYou: 0 }, GOA.people[1]] });
+    await client.invalidateQueries({ queryKey: ['people', 'events'] });
+    expect(await screen.findByText('trip owes 0')).toBeInTheDocument();
   });
 });

@@ -54,3 +54,43 @@ export function summaryText(
   if (p.owedToUser < 0) return `${hi}here's what I owe you: ${lines}.${total}`;
   return `${hi}here's what's open between us: ${lines}.${total}${payUrl ? `\nPay here: ${payUrl}` : ''}`;
 }
+
+/** A trip as its settle panel sees it: its name, and the bills on it (People Part 16, PR 4). */
+export interface TripScope {
+  name: string;
+  /** The user's own payments tagged to the trip. */
+  billIds: ReadonlySet<string>;
+  /** The bills friends paid on the trip. */
+  otherBillIds: ReadonlySet<string>;
+}
+
+/** The open items that come from this trip's bills: an older server names no bill, and gives none. */
+export function tripItems(p: Pick<PersonDetail, 'openItems'>, trip: TripScope): OpenItem[] {
+  return (p.openItems ?? []).filter((i) => (i.txnId != null && trip.billIds.has(i.txnId))
+    || (i.otherBillId != null && trip.otherBillIds.has(i.otherBillId)));
+}
+
+/**
+ * The summary shared from a trip page: only the trip's own lines, then what that comes to and, when the
+ * person's whole balance differs, the whole too -- the pay link and "Paid in cash" act on the whole
+ * balance (Sid 2026-12-14). With nothing of the trip still open, the person page's own summary.
+ */
+export function tripSummaryText(
+  p: Pick<PersonDetail, 'label' | 'bankLabel' | 'owedToUser' | 'openItems'>,
+  trip: TripScope,
+  payUrl: string | null,
+): string | null {
+  if (p.owedToUser === 0) return null;
+  const items = tripItems(p, trip);
+  if (items.length === 0) return summaryText(p, payUrl);
+  const name = greetingName(p.label, p.bankLabel);
+  const hi = name ? `Hi ${name}, ` : 'Hi, ';
+  const lines = items.map(line).join(', ');
+  const tripPaise = items.reduce((sum, i) => sum + Math.round(i.left * 100), 0);
+  const allPaise = Math.round(Math.abs(p.owedToUser) * 100);
+  const total = tripPaise === allPaise
+    ? (items.length > 1 ? ` ${summaryRupees(p.owedToUser)} in all.` : '')
+    : ` ${summaryRupees(tripPaise / 100)} for the trip, ${summaryRupees(p.owedToUser)} in all.`;
+  if (p.owedToUser < 0) return `${hi}here's what I owe you from ${trip.name}: ${lines}.${total}`;
+  return `${hi}here's what's open between us from ${trip.name}: ${lines}.${total}${payUrl ? `\nPay here: ${payUrl}` : ''}`;
+}

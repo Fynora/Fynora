@@ -88,6 +88,9 @@ jest.mock('../screens/CategoryReviewScreen', () => ({ CategoryReviewScreen: () =
 jest.mock('../screens/MoneyReviewScreen', () => ({ MoneyReviewScreen: () => null }));
 jest.mock('../screens/WhoIsThisScreen', () => ({ WhoIsThisScreen: () => null }));
 jest.mock('../screens/PersonScreen', () => ({ PersonScreen: () => null }));
+// Part 16 PR 4: EventScreen's settle sheet reads the real AuthContext (the user's name for the summary),
+// which loads revenueCat.ts -> react-native-purchases (ESM-only under Jest). Stubbed for the same reason as PersonScreen.
+jest.mock('../screens/EventScreen', () => ({ EventScreen: () => null }));
 jest.mock('../screens/GmailReviewScreen', () => ({ GmailReviewScreen: () => null }));
 jest.mock('../screens/AdvancedReportsScreen', () => ({ AdvancedReportsScreen: () => null }));
 jest.mock('../screens/BudgetsScreen', () => ({ BudgetsScreen: () => null }));

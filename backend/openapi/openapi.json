@@ -33298,6 +33298,14 @@
                     "dueDate": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "txnId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "otherBillId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },
