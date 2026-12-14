@@ -37,6 +37,8 @@ class PayeeKeyCarryGuardIT extends AbstractIntegrationTest {
             Map.entry("split_parts.person_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
             Map.entry("split_repeat_parts.person_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
             Map.entry("split_repeats.bill_payee_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
+            Map.entry("event_other_bills.payer_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
+            Map.entry("event_other_bill_parts.person_key", "carried: PayeeKeyCarry.theRestOnceEmpty"),
             Map.entry("transactions.counterparty_key", "exempt: the row the sweep re-keys"),
             Map.entry("counterparty_category_observation.counterparty_key", "exempt: a vote in the corpus all customers share, under the key the bank's narration gave")));
 
@@ -48,7 +50,8 @@ class PayeeKeyCarryGuardIT extends AbstractIntegrationTest {
                 SELECT c.table_name || '.' || c.column_name FROM information_schema.columns c
                 WHERE c.table_schema = current_schema()
                   AND (c.column_name LIKE '%counterparty_key' OR c.column_name LIKE '%person_key'
-                       OR c.column_name LIKE '%payee_key' OR c.column_name LIKE '%sender_key' OR c.column_name = 'main_key')
+                       OR c.column_name LIKE '%payee_key' OR c.column_name LIKE '%sender_key' OR c.column_name = 'main_key'
+                       OR c.column_name LIKE '%payer_key')
                   AND EXISTS (SELECT 1 FROM information_schema.columns u
                               WHERE u.table_schema = c.table_schema AND u.table_name = c.table_name AND u.column_name = 'user_id')""",
                 String.class);

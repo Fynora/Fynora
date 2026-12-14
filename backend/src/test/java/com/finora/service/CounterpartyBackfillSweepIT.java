@@ -593,6 +593,46 @@ class CounterpartyBackfillSweepIT extends AbstractIntegrationTest {
                 .isEqualTo("vpa:sampleuser");
     }
 
+    /** People spec Part 16 (PR 3): a bill a friend paid follows its payer's key change, and so does a part. */
+    @Test
+    void aFriendBillFollowsItsPersonsKeyChange() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF122", "name:old sunil");
+        UUID event = jdbcTemplate.queryForObject("INSERT INTO events (user_id, name) VALUES (?, 'Sample trip') RETURNING id",
+                UUID.class, userId);
+        UUID paidBySunil = friendBill(event, "name:old sunil");
+        UUID paidByCafe = friendBill(event, "vpa:cafe.x");
+        UUID part = jdbcTemplate.queryForObject("INSERT INTO event_other_bill_parts (other_bill_id, user_id, person_key, position, amount) "
+                + "VALUES (?, ?, 'name:old sunil', 1, 100) RETURNING id", UUID.class, paidByCafe, userId);
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT payer_key FROM event_other_bills WHERE id = ?", String.class, paidBySunil))
+                .isEqualTo("vpa:sampleuser");
+        assertThat(jdbcTemplate.queryForObject("SELECT person_key FROM event_other_bill_parts WHERE id = ?", String.class, part))
+                .isEqualTo("vpa:sampleuser");
+    }
+
+    /** Two people on one friend's bill whom the new key rule makes one: both parts move, and the sweep goes on. */
+    @Test
+    void twoFriendBillPartsTheNewKeyMakesOneBothMove() {
+        seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF123", "name:old sunil");
+        UUID event = jdbcTemplate.queryForObject("INSERT INTO events (user_id, name) VALUES (?, 'Sample trip') RETURNING id",
+                UUID.class, userId);
+        UUID bill = friendBill(event, "vpa:cafe.x");
+        jdbcTemplate.update("INSERT INTO event_other_bill_parts (other_bill_id, user_id, person_key, position, amount) "
+                + "VALUES (?, ?, 'name:old sunil', 1, 100), (?, ?, 'vpa:sampleuser', 2, 50)", bill, userId, bill, userId);
+
+        drain();
+
+        assertThat(jdbcTemplate.queryForList("SELECT person_key FROM event_other_bill_parts WHERE other_bill_id = ?",
+                String.class, bill)).containsExactly("vpa:sampleuser", "vpa:sampleuser");
+    }
+
+    private UUID friendBill(UUID event, String payer) {
+        return jdbcTemplate.queryForObject("INSERT INTO event_other_bills (event_id, user_id, payer_key, bill_date, total, note, mode) "
+                + "VALUES (?, ?, ?, CURRENT_DATE, 300, 'Sample dinner', 'EQUAL') RETURNING id", UUID.class, event, userId, payer);
+    }
+
     @Test
     void aJoinThatTheNewKeysMakeOneIsDroppedAndItsAnswerKept() {
         seedTypedWithOldKey("UPI-SUNIL VERMA-sampleuser@ybl-REF117", "name:old sunil");

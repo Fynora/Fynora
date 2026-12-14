@@ -127,6 +127,9 @@ public class PayeeKeyCarry {
         // A repeated split (people spec Part 7c): who it splits each month's bill with, and whose bill it is.
         jdbc.update("UPDATE split_repeat_parts SET person_key = ? WHERE user_id = ? AND person_key = ?", winner, userId, oldKey);
         jdbc.update("UPDATE split_repeats SET bill_payee_key = ? WHERE user_id = ? AND bill_payee_key = ?", winner, userId, oldKey);
+        // A bill a friend paid (people spec Part 16, PR 3): who paid it, and each person's part of it.
+        jdbc.update("UPDATE event_other_bills SET payer_key = ? WHERE user_id = ? AND payer_key = ?", winner, userId, oldKey);
+        jdbc.update("UPDATE event_other_bill_parts SET person_key = ? WHERE user_id = ? AND person_key = ?", winner, userId, oldKey);
         joins(userId, oldKey, winner);
     }
 

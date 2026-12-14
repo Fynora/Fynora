@@ -26,8 +26,9 @@ CREATE TABLE event_other_bill_parts (
     person_key    VARCHAR(200),
     position      INT NOT NULL,
     amount        NUMERIC(15, 2) NOT NULL CHECK (amount > 0),
-    parts         INT CHECK (parts IS NULL OR parts > 0),
-    CONSTRAINT uq_event_other_bill_parts_person UNIQUE (other_bill_id, person_key)
+    -- No unique (bill, person), as split_parts has none: a payee key change (PayeeKeyCarry) can make two
+    -- people on one bill the same person, and the carry must not fail. The service refuses one person twice.
+    parts         INT CHECK (parts IS NULL OR parts > 0)
 );
 CREATE UNIQUE INDEX uq_event_other_bill_parts_user_part ON event_other_bill_parts (other_bill_id) WHERE person_key IS NULL;
 CREATE INDEX idx_event_other_bill_parts_bill ON event_other_bill_parts (other_bill_id);
