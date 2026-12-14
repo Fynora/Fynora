@@ -39,6 +39,17 @@ jest.mock('../components/people/FriendBillSheet', () => {
     </View>
   ) };
 });
+// The settle sheet has its own tests; here only whom and which trip it is opened with.
+jest.mock('../components/people/TripSettleSheet', () => {
+  const { Pressable, Text, View } = jest.requireActual('react-native');
+  return { TripSettleSheet: ({ person, trip, onClose }: { person: { name: string }; trip: { name: string; billIds: Set<string>; otherBillIds: Set<string> }; onClose: () => void }) => (
+    <View testID="settle-sheet">
+      <Text>{`Settle with ${person.name}`}</Text>
+      <Text>{`${trip.name}: ${[...trip.billIds].join(',')} / ${[...trip.otherBillIds].join(',') || 'none'}`}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Fake close" onPress={onClose} />
+    </View>
+  ) };
+});
 const refreshed = jest.requireMock('../lib/invalidateFinancialData').invalidateFinancialData as jest.Mock;
 const get = eventsApi.get as jest.Mock;
 const deleteOtherBill = eventsApi.deleteOtherBill as jest.Mock;
@@ -284,5 +295,23 @@ describe('EventScreen', () => {
     get.mockResolvedValue({ ...GOA, people: [{ ...GOA.people[0], owedToYou: 600, youOwe: 1000 }] });
     show();
     expect(await screen.findByText('owes you ₹600 · you owe ₹1,000')).toBeOnTheScreen();
+  });
+});
+
+describe('EventScreen: settle from the trip (Part 16 PR 4)', () => {
+  it('a person with something open has Settle, opening the sheet for this trip', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Settle with Sample Rahul' }));
+    expect(screen.getByText('Sample Goa trip: hotel,moved / none')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Fake close' }));
+    expect(screen.queryByTestId('settle-sheet')).not.toBeOnTheScreen();
+  });
+
+  it('a settled person has none, and the row still opens their page', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Settle with Sample Rahul' });
+    expect(screen.queryByRole('button', { name: 'Settle with Sample Meena' })).not.toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Sample Meena, Family, settled' }));
+    expect(mockNavigate).toHaveBeenCalledWith('Person', { personKey: 'vpa:sample.meena' });
   });
 });

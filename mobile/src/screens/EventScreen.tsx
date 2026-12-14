@@ -13,6 +13,7 @@ import { BillPickerSheet } from '../components/people/BillPickerSheet';
 import { EventBillPicker } from '../components/people/EventBillPicker';
 import { EventForm } from '../components/people/EventForm';
 import { FriendBillSheet } from '../components/people/FriendBillSheet';
+import { TripSettleSheet } from '../components/people/TripSettleSheet';
 import { SplitBillSheet } from '../components/people/SplitBillSheet';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
 import { toUserMessage } from '../lib/apiError';
@@ -66,6 +67,7 @@ function EventPage({ eventId }: { eventId: string }) {
   // Part 16 PR 3: a bill someone else paid -- 'new' to add one, or the one being looked at.
   const [friendBill, setFriendBill] = useState<OtherBill | 'new' | null>(null);
   const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
+  const [settling, setSettling] = useState<EventPerson | null>(null);
   const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk, ink: c.ink } as const;
 
   /** gone: an event just deleted. Its own query is left alone: refetched while the screen slides away,
@@ -190,19 +192,28 @@ function EventPage({ eventId }: { eventId: string }) {
             {e.people.map((p) => {
               const line = personLine(p);
               return (
-                <Pressable key={p.personKey} onPress={() => navigation.navigate('Person', { personKey: p.personKey })}
-                  accessibilityRole="button"
-                  accessibilityLabel={[p.name, p.family ? 'Family' : null, line.text].filter(Boolean).join(', ')}
-                  style={styles.row}>
-                  <View style={styles.grow}>
-                    <View style={styles.nameLine}>
-                      <Text numberOfLines={1} style={[typography.labelM, styles.shrink, { color: c.ink }]}>{p.name}</Text>
-                      {p.family ? <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>Family</Text> : null}
+                <View key={p.personKey} style={styles.personRow}>
+                  <Pressable onPress={() => navigation.navigate('Person', { personKey: p.personKey })}
+                    accessibilityRole="button"
+                    accessibilityLabel={[p.name, p.family ? 'Family' : null, line.text].filter(Boolean).join(', ')}
+                    style={[styles.row, styles.grow]}>
+                    <View style={styles.grow}>
+                      <View style={styles.nameLine}>
+                        <Text numberOfLines={1} style={[typography.labelM, styles.shrink, { color: c.ink }]}>{p.name}</Text>
+                        {p.family ? <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>Family</Text> : null}
+                      </View>
+                      <Text style={[typography.bodyS, { color: tone[line.tone] }]}>{line.text}</Text>
                     </View>
-                    <Text style={[typography.bodyS, { color: tone[line.tone] }]}>{line.text}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={c.mutedInk} />
-                </Pressable>
+                    <Ionicons name="chevron-forward" size={16} color={c.mutedInk} />
+                  </Pressable>
+                  {/* PR 4: settle with them from here, on their whole balance (R6: while the trip side is open). */}
+                  {p.owedToYou > 0 || p.youOwe > 0 ? (
+                    <Pressable onPress={() => setSettling(p)} accessibilityRole="button" accessibilityLabel={`Settle with ${p.name}`}
+                      style={({ pressed }) => [styles.settle, { borderColor: c.border, backgroundColor: pressed ? c.border : c.primaryLight }]}>
+                      <Text style={[typography.labelS, { color: c.ink }]}>Settle</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               );
             })}
           </Card>
@@ -294,6 +305,13 @@ function EventPage({ eventId }: { eventId: string }) {
         />
       ) : null}
       {picking && e ? <EventBillPicker event={e} onClose={() => setPicking(false)} /> : null}
+      {settling && e ? (
+        <TripSettleSheet
+          person={settling}
+          trip={{ name: e.name, billIds: new Set(e.bills.map((b) => b.txnId)), otherBillIds: new Set((e.otherBills ?? []).map((b) => b.id)) }}
+          onClose={() => setSettling(null)}
+        />
+      ) : null}
       {friendBill && e ? (
         <FriendBillSheet eventId={e.id} bill={friendBill === 'new' ? undefined : friendBill}
           onClose={() => setFriendBill(null)}
@@ -350,6 +368,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth,
   },
   tileOff: { opacity: 0.5 },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // 44pt minimum touch target (Apple HIG).
+  settle: { minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: spacing.sm },
   top: { marginTop: spacing.sm },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
