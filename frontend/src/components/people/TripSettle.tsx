@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Banknote, Hand, QrCode, Share2, type LucideIcon } from 'lucide-react';
 import { peopleApi, type EventPerson } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { Button, useDialogA11y } from '../../design-system';
@@ -17,6 +18,24 @@ function tripLine(p: EventPerson): string {
     p.youOwe > 0 ? `you owe ${rupees(p.youOwe)}` : null,
   ].filter(Boolean);
   return `On this trip: ${sides.length ? sides.join(', ') : 'settled'}`;
+}
+
+/** An icon over its label, sharing the row evenly with its siblings (as the phone sheet has them). */
+function ActionTile({ icon: Icon, label, onClick, disabled, primary }: {
+  icon: LucideIcon; label: string; onClick: () => void; disabled?: boolean; primary?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex flex-col items-center justify-center gap-1 min-h-16 px-2 py-2.5 rounded-lg text-xs font-medium text-center leading-tight transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        primary ? 'bg-primary text-on-primary hover:bg-primary-dark' : 'border border-border text-ink hover:bg-bg'}`}
+    >
+      <Icon aria-hidden="true" className="h-5 w-5" />
+      <span>{label}</span>
+    </button>
+  );
 }
 
 /**
@@ -139,20 +158,17 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
               </p>
               {p.owedToUser !== 0 && (
                 <>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-flow-col auto-cols-fr gap-2">
                     {p.owedToUser > 0 && (
-                      <Button size="sm" onClick={() => ask({ label: p.label, owed: p.owedToUser })}>Ask</Button>
+                      <ActionTile icon={QrCode} label="Ask" primary onClick={() => ask({ label: p.label, owed: p.owedToUser })} />
                     )}
                     {tripSummaryText(p, trip, null) && (
-                      <Button size="sm" variant="secondary" onClick={() => void openSummary()}>Share summary</Button>
+                      <ActionTile icon={Share2} label="Share summary" onClick={() => void openSummary()} />
                     )}
-                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => void settle('CASH', 'Settled in cash.')}>
-                      {p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'}
-                    </Button>
+                    <ActionTile icon={Banknote} label={p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'} disabled={busy}
+                      onClick={() => void settle('CASH', 'Settled in cash.')} />
                     {p.owedToUser > 0 && (
-                      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void settle('LET_GO', 'Let go.')}>
-                        Let it go
-                      </Button>
+                      <ActionTile icon={Hand} label="Let it go" disabled={busy} onClick={() => void settle('LET_GO', 'Let go.')} />
                     )}
                   </div>
                   {whole !== net && (

@@ -11,6 +11,7 @@ import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import { tripItems, tripSummaryText, type TripScope } from '../../lib/personSummary';
 import { upiPayUrl, UPI_PAYMENT_LIMIT_PAISE } from '../../lib/upiPay';
 import { radius, spacing, typography, useTheme } from '../../theme';
+import { ActionTile, ActionTiles } from '../ActionTile';
 import { AppModal } from '../AppModal';
 import { Button } from '../Button';
 import { GlassSurface } from '../GlassSurface';
@@ -129,15 +130,21 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
                 </Text>
                 {p.owedToUser !== 0 ? (
                   <View style={styles.actions}>
-                    {p.owedToUser > 0 ? <Button label="Ask" onPress={() => ask({ label: p.label, owed: p.owedToUser })} /> : null}
-                    {tripSummaryText(p, trip, null) ? (
-                      <Button label="Share summary" variant="secondary" onPress={() => void openSummary()} />
-                    ) : null}
-                    <Button label={p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'} variant="secondary" disabled={busy}
-                      onPress={() => void settle('CASH', 'Settled in cash.')} />
-                    {p.owedToUser > 0 ? (
-                      <Button label="Let it go" variant="secondary" disabled={busy} onPress={() => void settle('LET_GO', 'Let go.')} />
-                    ) : null}
+                    <ActionTiles>
+                      {p.owedToUser > 0 ? (
+                        <ActionTile icon="qr-code-outline" label="Ask" primary lines={2}
+                          onPress={() => ask({ label: p.label, owed: p.owedToUser })} />
+                      ) : null}
+                      {tripSummaryText(p, trip, null) ? (
+                        <ActionTile icon="share-outline" label="Share summary" lines={2} onPress={() => void openSummary()} />
+                      ) : null}
+                      <ActionTile icon="cash-outline" label={p.owedToUser > 0 ? 'Paid in cash' : 'Paid them in cash'} lines={2}
+                        disabled={busy} onPress={() => void settle('CASH', 'Settled in cash.')} />
+                      {p.owedToUser > 0 ? (
+                        <ActionTile icon="hand-left-outline" label="Let it go" lines={2} disabled={busy}
+                          onPress={() => void settle('LET_GO', 'Let go.')} />
+                      ) : null}
+                    </ActionTiles>
                     {whole !== net ? (
                       <Text style={[typography.bodyS, { color: c.mutedInk }]}>
                         {`Settles everything with ${person.name}: ${fmtCurrency(Math.abs(p.owedToUser))}.`}
