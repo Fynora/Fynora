@@ -14,7 +14,8 @@ import java.util.Optional;
 public enum AppIcon {
 
     DEFAULT("default", "Standard Fynora icon"),
-    DIWALI("diwali", "Diwali");
+    DIWALI("diwali", "Diwali"),
+    CHRISTMAS("christmas", "Christmas");
 
     private final String key;
     private final String label;

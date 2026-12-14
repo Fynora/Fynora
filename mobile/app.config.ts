@@ -396,6 +396,10 @@ const config: ExpoConfig = {
     // own flat graphite (the set's background PNG is that one colour throughout, so a colour
     // resource does the same job without another bitmap per density). The themed (monochrome)
     // icon is the rangoli silhouette at the same 0.70 scale.
+    //
+    // Christmas art: Sid's wreath around the brand F, made for this (2026-12-09). Its foreground
+    // already sits inside that circle (measured 0.290 of the width from the centre; the circle is
+    // 0.306), and its graphite is the standard icon's own.
     // Keeps app.fynora.net links on MainActivity only; see the plugin file. Listed BEFORE the
     // icon plugin on purpose: manifest mods run in reverse list order, so this runs after it.
     './plugins/withFestivalIconLinkFilters',
@@ -409,6 +413,15 @@ const config: ExpoConfig = {
             foregroundImage: './assets/festival-icons/diwali-android-foreground.png',
             backgroundColor: '#232832',
             monochromeImage: './assets/festival-icons/diwali-android-monochrome.png',
+          },
+        },
+        {
+          name: 'Christmas',
+          ios: './assets/festival-icons/christmas-ios.png',
+          android: {
+            foregroundImage: './assets/festival-icons/christmas-android-foreground.png',
+            backgroundColor: '#262A33',
+            monochromeImage: './assets/festival-icons/christmas-android-monochrome.png',
           },
         },
       ],

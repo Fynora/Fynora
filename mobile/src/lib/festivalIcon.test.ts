@@ -1,8 +1,10 @@
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { rawApi } from '../api/client';
 import { reportHandledEvent } from './monitoring';
 import { requireOptionalNativeModule } from 'expo';
-import { applyIcon, fetchWantedIcon, resetAlternateIconsModuleForTests, startFestivalIcon } from './festivalIcon';
+import { applyIcon, BUNDLED_ICONS, fetchWantedIcon, resetAlternateIconsModuleForTests, startFestivalIcon } from './festivalIcon';
 
 const icons = {
   supportsAlternateIcons: true,
@@ -57,6 +59,11 @@ describe('fetchWantedIcon', () => {
     expect(get).toHaveBeenCalledWith('/app/icon', expect.objectContaining({ timeout: 10_000 }));
   });
 
+  it('maps the Christmas key to the bundled Christmas icon', async () => {
+    answer('christmas');
+    await expect(fetchWantedIcon()).resolves.toBe('Christmas');
+  });
+
   it('treats "default" as the standard icon', async () => {
     answer('default');
     await expect(fetchWantedIcon()).resolves.toBeNull();
@@ -76,6 +83,40 @@ describe('fetchWantedIcon', () => {
     await expect(fetchWantedIcon()).resolves.toBeUndefined();
     answer(42);
     await expect(fetchWantedIcon()).resolves.toBeUndefined();
+  });
+});
+
+// An icon has to be in three places at once: the server's list, this file's map and the build. A key
+// missing from the last two would be scheduled in the admin portal and change nothing on any phone.
+describe('the icons this build carries', () => {
+  const mobile = join(__dirname, '..', '..');
+  const appConfig = readFileSync(join(mobile, 'app.config.ts'), 'utf8');
+  const serverIcons = readFileSync(
+    join(mobile, '..', 'backend', 'src', 'main', 'java', 'com', 'finora', 'entity', 'AppIcon.java'), 'utf8');
+
+  /** Width, height and PNG colour type (2 = no alpha channel, 6 = alpha), from the file's header. */
+  function png(path: string) {
+    const bytes = readFileSync(join(mobile, path));
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), colourType: bytes[25] };
+  }
+
+  it('are exactly the ones the server can schedule', () => {
+    const keys = [...serverIcons.matchAll(/^ {4}[A-Z_]+\("([a-z_]+)", "/gm)].map((m) => m[1]);
+    expect(keys).toContain('default');
+    expect(Object.keys(BUNDLED_ICONS).sort()).toEqual(keys.filter((key) => key !== 'default').sort());
+  });
+
+  it.each(Object.entries(BUNDLED_ICONS))('%s is listed in app.config.ts with all its artwork', (key, name) => {
+    expect(appConfig).toContain(`name: '${name}',`);
+    const art = ['ios', 'android-foreground', 'android-monochrome']
+      .map((part) => `./assets/festival-icons/${key}-${part}.png`);
+    for (const path of art) {
+      expect(appConfig).toContain(`'${path}'`);
+      expect(existsSync(join(mobile, path))).toBe(true);
+    }
+    expect(png(art[0]!)).toEqual({ width: 1024, height: 1024, colourType: 2 });
+    expect(png(art[1]!)).toEqual({ width: 512, height: 512, colourType: 6 });
+    expect(png(art[2]!)).toEqual({ width: 432, height: 432, colourType: 6 });
   });
 });
 
