@@ -213,6 +213,6 @@ const styles = StyleSheet.create({
   empty: { paddingVertical: spacing.md },
   more: { alignSelf: 'flex-start', marginVertical: spacing.sm },
   ask: { gap: spacing.sm, marginTop: spacing.sm },
-  buttons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   note: { marginTop: spacing.sm },
 });

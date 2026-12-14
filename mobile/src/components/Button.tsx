@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { radius, useTheme } from '../theme';
+import { radius, spacing, useTheme } from '../theme';
 import { withAlpha } from '../theme/glass';
 
 interface Props {
@@ -95,6 +95,10 @@ const styles = StyleSheet.create({
   button: {
     borderRadius: radius.md,
     paddingVertical: 14,
+    // In a row, or aligned to one side, the button is only as wide as its content: the padding
+    // keeps the label off the edge, and the minimum keeps a short label at touch-target size.
+    paddingHorizontal: spacing.md,
+    minWidth: 48,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
@@ -102,6 +106,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 15,
     fontWeight: '600',
+    textAlign: 'center',
   },
   linkLabel: {
     fontSize: 13,

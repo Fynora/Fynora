@@ -126,7 +126,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose, find }: {
             ))}
           </View>
         ) : null}
-        <View style={styles.row}>
+        <View style={styles.buttons}>
           <Button label={sameName.length > 0 ? 'Save as someone new' : 'Save'} disabled={disabled || !trimmed || checking} onPress={() => { void saveNew(); }} />
           <Button label="Back" variant="secondary" onPress={() => setTyping(false)} />
         </View>
@@ -206,6 +206,7 @@ function whenLine(p: { latest: string | null; typed: boolean }): string {
 const styles = StyleSheet.create({
   picker: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.sm, gap: spacing.xs, marginBottom: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: spacing.sm, minHeight: 44 },
   // 44pt minimum touch target (Apple HIG).

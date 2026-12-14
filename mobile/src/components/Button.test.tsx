@@ -36,6 +36,23 @@ describe('Button variants', () => {
     expect(screen.getByTestId('p')).toHaveStyle({ backgroundColor: '#15171C' });
   });
 
+  // In a row, or aligned to one side, a button is only as wide as its content. Without side padding
+  // the label touches the border and a short one ("Add") is narrower than the 44pt touch target.
+  it.each(['primary', 'secondary'] as const)('%s keeps its label clear of its sides', (variant) => {
+    render(<ThemeProvider><Button label="Add" variant={variant} onPress={() => {}} testID="b" /></ThemeProvider>);
+    expect(screen.getByTestId('b')).toHaveStyle({ paddingHorizontal: 16, minWidth: 48 });
+  });
+
+  it('centres a label that wraps onto a second line', () => {
+    render(<ThemeProvider><Button label="Save as someone new" onPress={() => {}} testID="b" /></ThemeProvider>);
+    expect(screen.getByText('Save as someone new')).toHaveStyle({ textAlign: 'center' });
+  });
+
+  it('leaves the link variant without padding, so it still lines up with the text beside it', () => {
+    render(<ThemeProvider><Button label="Close" variant="link" onPress={() => {}} testID="b" /></ThemeProvider>);
+    expect(screen.getByTestId('b')).not.toHaveStyle({ paddingHorizontal: 16 });
+  });
+
   it('secondary reports disabled and busy the same way primary does', () => {
     render(<ThemeProvider><Button label="Continue" variant="secondary" onPress={() => {}} loading testID="b" /></ThemeProvider>);
     expect(screen.getByTestId('b')).toBeDisabled();

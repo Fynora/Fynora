@@ -6,6 +6,7 @@ import { peopleApi, type BillSplit, type SplitPart } from '../../api/endpoints';
 import { invalidateFinancialData } from '../../lib/invalidateFinancialData';
 import type { Transaction } from '../../types';
 import { SplitBillSheet } from './SplitBillSheet';
+import { rowOf } from '../../test/rowOf';
 
 // Hoisted above the imports by babel-jest. Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
@@ -370,6 +371,8 @@ describe('SplitBillSheet', () => {
     fireEvent.press(within(row('Friend A')).getByRole('button', { name: 'Mark paid' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Paid in cash' }));
     expect(screen.getByLabelText('Cash from Friend A').props.value).toBe('400');
+    // Larger text must move a button to the next line, not off the screen.
+    expect(rowOf(screen.getByRole('button', { name: 'Save cash' }))).toHaveStyle({ flexWrap: 'wrap' });
     press('Save cash');
     await waitFor(() => expect(payPart).toHaveBeenCalledWith('p-a', { creditId: null, amount: 400 }));
   });

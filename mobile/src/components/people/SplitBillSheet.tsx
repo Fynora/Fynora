@@ -718,7 +718,7 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, link, on
         </View>
       ) : null}
       {paying && cash !== null ? (
-        <View style={styles.row}>
+        <View style={[styles.row, styles.wrap]}>
           <TextInput
             accessibilityLabel={`Cash from ${part.label}`}
             keyboardType="decimal-pad"
@@ -758,6 +758,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.sm },
   tab: { flex: 1, minHeight: 44, borderWidth: 1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  wrap: { flexWrap: 'wrap' },
   rowName: { flex: 1 },
   rowAmount: { minWidth: 88, textAlign: 'right' },
   person: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.xs },

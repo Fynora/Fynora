@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eventsApi, transactionsApi, type TripEvent } from '../../api/endpoints';
 import type { Transaction } from '../../types';
 import { EventBillPicker } from './EventBillPicker';
+import { rowOf } from '../../test/rowOf';
 
 // Every name and amount here is invented.
 jest.mock('../../api/endpoints', () => ({
@@ -105,6 +106,8 @@ describe('EventBillPicker', () => {
     fireEvent.press(await screen.findByRole('checkbox', { name: /Sample Cab/ }));
     fireEvent.press(screen.getByRole('button', { name: 'Add 1' }));
     expect(await screen.findByText('Sample Cab is in Sample Pune weekend. Move it here?')).toBeOnTheScreen();
+    // Larger text must move a button to the next line, not off the screen.
+    expect(rowOf(screen.getByRole('button', { name: 'Move' }))).toHaveStyle({ flexWrap: 'wrap' });
     fireEvent.press(screen.getByRole('button', { name: 'Leave it out' }));
     expect(screen.queryByText('Sample Cab is in Sample Pune weekend. Move it here?')).not.toBeOnTheScreen();
     expect(screen.getByRole('checkbox', { name: /Sample Cab/ })).not.toBeChecked();

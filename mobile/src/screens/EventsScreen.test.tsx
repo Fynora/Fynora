@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eventsApi, type EventListItem, type TripEvent } from '../api/endpoints';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import { EventsScreen } from './EventsScreen';
+import { rowOf } from '../test/rowOf';
 
 // Every name and amount here is invented.
 const mockNavigate = jest.fn();
@@ -64,6 +65,15 @@ describe('EventsScreen', () => {
     expect(create).toHaveBeenCalledWith({ name: 'Sample Goa trip', startDate: null, endDate: null });
   });
 
+  it('dropsTheButtonBelowTheTitle: large text moves the button down rather than splitting the title mid-word', async () => {
+    show();
+    const button = await screen.findByRole('button', { name: 'New event' });
+    expect(rowOf(button)).toHaveStyle({ flexWrap: 'wrap' });
+    // A title with a zero basis (flex: 1) never asks for its own width, so the row would never wrap.
+    expect(screen.getByRole('header', { name: 'Events' })).toHaveStyle({ flexGrow: 1 });
+    expect(screen.getByRole('header', { name: 'Events' })).not.toHaveStyle({ flex: 1 });
+  });
+
   it('blankNameCannotSave', async () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'New event' }));
@@ -71,6 +81,8 @@ describe('EventsScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Event name'), '   ');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByLabelText('Event name').props.maxLength).toBe(60);
+    // Larger text must move a button to the next line, not off the screen.
+    expect(rowOf(screen.getByRole('button', { name: 'Save' }))).toHaveStyle({ flexWrap: 'wrap' });
   });
 
   it('emptyStateSaysWhatEventsAreFor', async () => {
