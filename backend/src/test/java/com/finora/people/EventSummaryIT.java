@@ -539,6 +539,10 @@ class EventSummaryIT extends AbstractIntegrationTest {
             assertThat(i.open()).isTrue();
             assertThat(i.date()).isEqualTo(month.atDay(4));
         });
-        assertThat(priya.openItems()).singleElement().satisfies(o -> assertThat(o.kind()).isEqualTo("BORROWED"));
+        assertThat(priya.openItems()).singleElement().satisfies(o -> {
+            assertThat(o.kind()).isEqualTo("BORROWED");
+            // The summary shared with them names the bill, not only "borrowed": there is no payment to take a note from.
+            assertThat(o.note()).isEqualTo("Sample dinner");
+        });
     }
 }
