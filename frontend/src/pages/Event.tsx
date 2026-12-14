@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { eventsApi, type EventBill, type EventRequest, type OtherBill, type TripEvent } from '../api/endpoints';
+import { eventsApi, type EventBill, type EventPerson, type EventRequest, type OtherBill, type TripEvent } from '../api/endpoints';
 import { Button, FinoraCard, Skeleton } from '../design-system';
 import { EventForm } from '../components/people/EventForm';
 import { SplitBillModal } from '../components/people/SplitBillModal';
 import { BillPickerModal } from '../components/people/BillPickerModal';
 import { EventBillPicker } from '../components/people/EventBillPicker';
 import { FriendBillForm } from '../components/people/FriendBillForm';
+import { TripSettle } from '../components/people/TripSettle';
 import { personPath } from '../components/people/WithPeopleCard';
 import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { dateRange, figureRows } from '../lib/events';
@@ -41,6 +42,7 @@ export default function EventPage() {
   // Part 16 PR 3: a bill someone else paid -- 'new' to add one, or the one being looked at.
   const [friendBill, setFriendBill] = useState<OtherBill | 'new' | null>(null);
   const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
+  const [settling, setSettling] = useState<EventPerson | null>(null);
 
   /** gone: an event just deleted. Its own query is left alone: refetching it would only answer 404. */
   const refresh = (gone?: string) => queryClient.invalidateQueries({
@@ -159,8 +161,8 @@ export default function EventPage() {
           <h2 className="text-sm font-semibold text-ink mb-1">People</h2>
           <ul>
             {e.people.map((p) => (
-              <li key={p.personKey} className="border-b border-dashed last:border-b-0">
-                <Link to={personPath(p.personKey)} className="flex items-center gap-3 py-2.5 hover:bg-black/[0.02]">
+              <li key={p.personKey} className="flex items-center gap-2 border-b border-dashed last:border-b-0">
+                <Link to={personPath(p.personKey)} className="flex flex-1 min-w-0 items-center gap-3 py-2.5 hover:bg-black/[0.02]">
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="truncate text-sm font-medium text-ink">{p.name}</span>
@@ -170,6 +172,12 @@ export default function EventPage() {
                   </span>
                   <ChevronRight size={14} className="text-muted" aria-hidden />
                 </Link>
+                {/* PR 4: settle with them from here, on their whole balance (R6: shown while the trip side is open). */}
+                {(p.owedToYou > 0 || p.youOwe > 0) && (
+                  <Button size="sm" variant="secondary" aria-label={`Settle with ${p.name}`} onClick={() => setSettling(p)}>
+                    Settle
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -254,6 +262,13 @@ export default function EventPage() {
         />
       )}
       {picking && <EventBillPicker event={e} onClose={() => setPicking(false)} />}
+      {settling && (
+        <TripSettle
+          person={settling}
+          trip={{ name: e.name, billIds: new Set(e.bills.map((b) => b.txnId)), otherBillIds: new Set(otherBills.map((b) => b.id)) }}
+          onClose={() => setSettling(null)}
+        />
+      )}
       {friendBill && (
         <FriendBillForm eventId={e.id} bill={friendBill === 'new' ? undefined : friendBill}
           onClose={() => setFriendBill(null)}
