@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/events/{eventId}/other-bills/{otherBillId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["peopleEditFriendBill"];
+        post?: never;
+        delete: operations["peopleRemoveFriendBill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/events/{eventId}/bills": {
         parameters: {
             query?: never;
@@ -1438,6 +1454,22 @@ export interface paths {
         get: operations["peopleEvents"];
         put?: never;
         post: operations["peopleCreateEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/events/{eventId}/other-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["peopleAddFriendBill"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8098,6 +8130,7 @@ export interface components {
             figures?: components["schemas"]["EventFigures"];
             people?: components["schemas"]["EventPersonDto"][];
             bills?: components["schemas"]["EventBillDto"][];
+            otherBills?: components["schemas"]["OtherBillDto"][];
         };
         EventFigures: {
             total?: number;
@@ -8123,6 +8156,61 @@ export interface components {
             youOwe?: number;
             family?: boolean;
         };
+        OtherBillDto: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date */
+            date?: string;
+            note?: string;
+            payerKey?: string;
+            payerName?: string;
+            total?: number;
+            yourPart?: number;
+            youOwe?: number;
+            /** Format: uuid */
+            categoryId?: string;
+            category?: string;
+            mode?: string;
+            /** Format: int32 */
+            payerParts?: number;
+            parts?: components["schemas"]["OtherPartDto"][];
+            editable?: boolean;
+        };
+        OtherPartDto: {
+            personKey?: string;
+            name?: string;
+            amount?: number;
+            /** Format: int32 */
+            parts?: number;
+        };
+        OtherBillRequest: {
+            payerKey?: string;
+            payerNewName?: string;
+            /** Format: date */
+            date: string;
+            total: number;
+            note: string;
+            /** Format: uuid */
+            categoryId?: string;
+            /** @enum {string} */
+            mode: "EQUAL" | "AMOUNT" | "PARTS";
+            /** Format: int32 */
+            payerParts?: number;
+            includeMe?: boolean;
+            /** Format: int32 */
+            myParts?: number;
+            myAmount?: number;
+            parts: components["schemas"]["PartRequest"][];
+        };
+        PartRequest: {
+            /** Format: uuid */
+            partId?: string;
+            personKey?: string;
+            newName?: string;
+            amount?: number;
+            /** Format: int32 */
+            parts?: number;
+        };
         EventBillsRequest: {
             billIds: string[];
             move?: boolean;
@@ -8138,15 +8226,6 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
-        };
-        PartRequest: {
-            /** Format: uuid */
-            partId?: string;
-            personKey?: string;
-            newName?: string;
-            amount?: number;
-            /** Format: int32 */
-            parts?: number;
         };
         SplitRequest: {
             /** @enum {string} */
@@ -12807,6 +12886,7 @@ export interface components {
             cameBack?: components["schemas"]["PeopleLine"][];
             letGo?: components["schemas"]["PeopleLine"];
             settledInCash?: components["schemas"]["PeopleLine"];
+            friendBills?: components["schemas"]["PeopleLine"];
         };
         ApiResponseListReportTrendPoint: {
             success?: boolean;
@@ -13264,6 +13344,8 @@ export interface components {
             dueDate?: string;
             /** Format: uuid */
             partId?: string;
+            /** Format: uuid */
+            otherBillId?: string;
         };
         ApiResponseRelationshipPreviewDto: {
             success?: boolean;
@@ -18368,6 +18450,56 @@ export interface operations {
             };
         };
     };
+    peopleEditFriendBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+                otherBillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtherBillRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
+                };
+            };
+        };
+    };
+    peopleRemoveFriendBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+                otherBillId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
+                };
+            };
+        };
+    };
     peopleAddEventBills: {
         parameters: {
             query?: never;
@@ -20852,6 +20984,32 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseEventDto"];
+                };
+            };
+        };
+    };
+    peopleAddFriendBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtherBillRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
