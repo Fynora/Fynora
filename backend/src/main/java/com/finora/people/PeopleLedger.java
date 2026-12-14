@@ -40,7 +40,25 @@ public final class PeopleLedger {
     static final int RULE_WINDOW_DAYS = 14;
 
     public static final PeopleLedger EMPTY = new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(),
-            com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), List.of(), Map.of(), List.of(), MonthLines.NONE);
+            com.finora.util.PayeeJoins.NONE, Map.of(), Map.of(), List.of(), Map.of(), List.of(), MonthLines.NONE, FriendBills.NONE);
+
+    /** A bill someone else paid (V377, Part 16 §6), as the ledger reads it: only {@code userPart}, the user's
+     *  own part, moves a balance -- money the user owes {@code payerKey}, on the bill's day. */
+    public record OtherBillView(UUID otherBillId, String payerKey, LocalDate date, UUID categoryId, BigDecimal userPart) {}
+
+    /** What closed part of a friend-paid bill: the user paying the payer back from the bank, in cash, or
+     *  money the payer already owed the user cancelling it out (D3). */
+    public enum CoverKind { REPAID, CASH, COVERED }
+
+    /** Part of the user's share of a friend-paid bill that is now covered, so their spending, in the bill's
+     *  category, on {@code date} -- the day it was covered (D5). {@code sourceId}: the REPAID debit, the cash
+     *  entry, or for COVERED the split part, lent payment or entry whose money the payer owed. */
+    public record FriendSpend(UUID otherBillId, UUID categoryId, LocalDate date, BigDecimal amount, CoverKind via,
+                              UUID sourceId) {}
+
+    private record FriendBills(List<FriendSpend> spending, Map<UUID, BigDecimal> left, Map<UUID, BigDecimal> paidWithMoney) {
+        static final FriendBills NONE = new FriendBills(List.of(), Map.of(), Map.of());
+    }
 
     /**
      * A line of "With people" in Reports (spec Part 14). The first six say why part of a payment out is not
@@ -100,9 +118,15 @@ public final class PeopleLedger {
      *  {@code paidBackOnPersonPage}: money in answered "paid back", or filed so by the always-paid-back
      *  rule, that closed it the same way (Sid 2026-12-04, Part 7b). */
     public record PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
-                             BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {
+                             BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage, BigDecimal coveredByFriendBill) {
         PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left) {
-            this(counted, paid, left, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+            this(counted, paid, left, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+        /** {@code coveredByFriendBill} (Part 16, D3): what of it a bill the person paid for the user cancelled
+         *  out. Not in {@code paid} -- no money moved -- and not in {@code left}. */
+        public PartStatus(BigDecimal counted, BigDecimal paid, BigDecimal left, BigDecimal cashOnPersonPage,
+                          BigDecimal letGoOnPersonPage, BigDecimal paidBackOnPersonPage) {
+            this(counted, paid, left, cashOnPersonPage, letGoOnPersonPage, paidBackOnPersonPage, BigDecimal.ZERO);
         }
     }
 
@@ -120,9 +144,13 @@ public final class PeopleLedger {
      *  {@code dueDate} (Part 13): when the loan entry or split part that made it is due; null with none.
      *  {@code entryId} / {@code partId}: that entry or part; null for what neither made. */
     public record OpenItem(LocalDate date, BigDecimal left, BigDecimal original, UUID txnId, String kind,
-                           LocalDate dueDate, UUID entryId, UUID partId) {
+                           LocalDate dueDate, UUID entryId, UUID partId, UUID otherBillId) {
         public OpenItem(LocalDate date, BigDecimal left, BigDecimal original, UUID txnId, String kind) {
-            this(date, left, original, txnId, kind, null, null, null);
+            this(date, left, original, txnId, kind, null, null, null, null);
+        }
+        public OpenItem(LocalDate date, BigDecimal left, BigDecimal original, UUID txnId, String kind,
+                        LocalDate dueDate, UUID entryId, UUID partId) {
+            this(date, left, original, txnId, kind, dueDate, entryId, partId, null);
         }
     }
 
@@ -151,8 +179,9 @@ public final class PeopleLedger {
                          Map<String, List<OpenItem>> openItems, com.finora.util.PayeeJoins joins,
                          Map<UUID, PartStatus> partStatus, Map<UUID, BigDecimal> splitPaidByCredit,
                          List<OpenPart> openParts, Map<UUID, BigDecimal> incomeTakenByCredit,
-                         List<Waiting> waitingReimbursements, MonthLines monthLines) {
+                         List<Waiting> waitingReimbursements, MonthLines monthLines, FriendBills friendBills) {
         this.monthLines = monthLines;
+        this.friendBills = friendBills;
         this.openParts = openParts;
         this.incomeTakenByCredit = incomeTakenByCredit;
         this.waitingReimbursements = waitingReimbursements;
@@ -169,6 +198,17 @@ public final class PeopleLedger {
 
     private final com.finora.util.PayeeJoins joins;
     private final MonthLines monthLines;
+    private final FriendBills friendBills;
+
+    /** Part 16 (D5): the user's parts of bills friends paid that are now covered, oldest first. Each is the
+     *  user's spending in its bill's category on its date; no bank row carries it. */
+    public List<FriendSpend> friendSpending() { return friendBills.spending(); }
+
+    /** Friend-paid bill id -> what of the user's part is still owed; absent once nothing is. */
+    public Map<UUID, BigDecimal> otherBillLeft() { return friendBills.left(); }
+
+    /** Friend-paid bill id -> what money (a repayment or cash) paid of the user's part; absent for none. */
+    public Map<UUID, BigDecimal> otherBillPaidWithMoney() { return friendBills.paidWithMoney(); }
 
     /** Per bill, what of it is not the user's spending and why; the amounts add up to exactly what the
      *  figures leave out of it: the whole bill when it is dropped, else {@link #sharedByBillId}'s amount. */
@@ -188,7 +228,7 @@ public final class PeopleLedger {
     /** Nothing linked or answered yet, read with {@code joins}: a question still compares spellings. */
     public static PeopleLedger empty(com.finora.util.PayeeJoins joins) {
         return joins.isEmpty() ? EMPTY : new PeopleLedger(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), joins,
-                Map.of(), Map.of(), List.of(), Map.of(), List.of(), MonthLines.NONE);
+                Map.of(), Map.of(), List.of(), Map.of(), List.of(), MonthLines.NONE, FriendBills.NONE);
     }
 
     /** The person a payee key is read as: its group's main key once joined (payee joins), else itself.
@@ -298,6 +338,19 @@ public final class PeopleLedger {
                                      Collection<SplitRule> rules, Collection<LoanEntry> entries,
                                      Collection<SplitView> splits, Set<String> repaymentSenderKeys,
                                      java.time.ZoneId zone, com.finora.util.PayeeJoins joins) {
+        return build(rows, links, rules, entries, splits, List.of(), repaymentSenderKeys, zone, joins);
+    }
+
+    /**
+     * {@code otherBills}: bills someone else paid (Part 16 §6). The user's part is money they owe the payer from
+     * the bill's day, read like a borrowing; whatever closes it -- money back, cash, or what the payer owes the
+     * user (D3) -- is a {@link FriendSpend}.
+     */
+    public static PeopleLedger build(Collection<Transaction> rows, Collection<ShareLink> links,
+                                     Collection<SplitRule> rules, Collection<LoanEntry> entries,
+                                     Collection<SplitView> splits, Collection<OtherBillView> otherBills,
+                                     Set<String> repaymentSenderKeys, java.time.ZoneId zone,
+                                     com.finora.util.PayeeJoins joins) {
         Set<String> repaymentMains = new HashSet<>();
         for (String k : repaymentSenderKeys) repaymentMains.add(joins.mainOf(k));
         Map<UUID, Transaction> live = new HashMap<>();
@@ -521,11 +574,22 @@ public final class PeopleLedger {
             alwaysPaidBack.add(t.getId());
         }
 
+        // 5. Bills a friend paid (Part 16): the user's part, owed to the payer from the bill's day.
+        Map<UUID, OtherBillView> otherById = new HashMap<>();
+        for (OtherBillView b : otherBills) {
+            if (b.userPart() == null || b.userPart().signum() <= 0) continue;
+            otherById.put(b.otherBillId(), b);
+            events.add(new Event(joins.mainOf(b.payerKey()), b.date(), b.userPart().negate(), Cap.NONE, false, null,
+                    LoanEntry.Direction.BORROWED.name(), null, null, null, b.otherBillId()));
+        }
+
         Map<UUID, BigDecimal> reclaimed = new HashMap<>();
         Map<String, List<OpenItem>> openItems = new HashMap<>();
         Map<Event, BigDecimal[]> closedOnPersonPage = new IdentityHashMap<>();
-        partEvents.values().forEach(ev -> closedOnPersonPage.put(ev, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO}));
-        Map<String, Balance> balances = balances(events, reclaimed, openItems, closedOnPersonPage, partPayments);
+        partEvents.values().forEach(ev -> closedOnPersonPage.put(ev,
+                new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO}));
+        List<FriendSpend> covers = new ArrayList<>();
+        Map<String, Balance> balances = balances(events, reclaimed, openItems, closedOnPersonPage, partPayments, otherById, covers);
         // A part's own payments come first; what person-page cash, paid-back money and let-go reached of it
         // closes the rest.
         partEvents.forEach((partId, ev) -> {
@@ -533,10 +597,11 @@ public final class PeopleLedger {
             BigDecimal[] closed = closedOnPersonPage.get(ev);
             BigDecimal cash = closed[0].min(own.left()).max(BigDecimal.ZERO);
             BigDecimal back = closed[2].min(own.left().subtract(cash)).max(BigDecimal.ZERO);
-            BigDecimal letGo = closed[1].min(own.left().subtract(cash).subtract(back)).max(BigDecimal.ZERO);
-            if (cash.signum() == 0 && letGo.signum() == 0 && back.signum() == 0) return;
+            BigDecimal covered = closed[3].min(own.left().subtract(cash).subtract(back)).max(BigDecimal.ZERO);
+            BigDecimal letGo = closed[1].min(own.left().subtract(cash).subtract(back).subtract(covered)).max(BigDecimal.ZERO);
+            if (cash.signum() == 0 && letGo.signum() == 0 && back.signum() == 0 && covered.signum() == 0) return;
             partStatus.put(partId, new PartStatus(own.counted(), own.paid().add(cash).add(back),
-                    own.left().subtract(cash).subtract(back).subtract(letGo), cash, letGo, back));
+                    own.left().subtract(cash).subtract(back).subtract(covered).subtract(letGo), cash, letGo, back, covered));
         });
         List<OpenPart> openParts = new ArrayList<>();
         partEvents.forEach((partId, ev) -> {
@@ -581,7 +646,26 @@ public final class PeopleLedger {
 
         return new PeopleLedger(Map.copyOf(shared), Map.copyOf(sharesByBill), Set.copyOf(dropped),
                 Map.copyOf(decisions), balances, Map.copyOf(openItems), joins, Map.copyOf(partStatus),
-                Map.copyOf(splitPaidByCredit), List.copyOf(openParts), Map.copyOf(incomeTaken), List.copyOf(waiting), monthLines);
+                Map.copyOf(splitPaidByCredit), List.copyOf(openParts), Map.copyOf(incomeTaken), List.copyOf(waiting), monthLines,
+                friendBills(covers, openItems));
+    }
+
+    /** Part 16: the covers oldest first, and per friend-paid bill what is still owed and what money paid. */
+    private static FriendBills friendBills(List<FriendSpend> covers, Map<String, List<OpenItem>> openItems) {
+        if (covers.isEmpty() && openItems.values().stream().flatMap(List::stream).noneMatch(i -> i.otherBillId() != null)) {
+            return FriendBills.NONE;
+        }
+        List<FriendSpend> sorted = covers.stream().sorted(Comparator.comparing(FriendSpend::date)
+                .thenComparing(FriendSpend::otherBillId).thenComparing(s -> s.via().ordinal())).toList();
+        Map<UUID, BigDecimal> left = new HashMap<>();
+        openItems.values().forEach(list -> list.forEach(i -> {
+            if (i.otherBillId() != null) left.merge(i.otherBillId(), i.left(), BigDecimal::add);
+        }));
+        Map<UUID, BigDecimal> money = new HashMap<>();
+        for (FriendSpend s : sorted) {
+            if (s.via() != CoverKind.COVERED) money.merge(s.otherBillId(), s.amount(), BigDecimal::add);
+        }
+        return new FriendBills(sorted, Map.copyOf(left), Map.copyOf(money));
     }
 
     /** Part 14: each bill's and credit's lines (see {@link #offSpending}, {@link #offIncome}). */
@@ -696,10 +780,15 @@ public final class PeopleLedger {
      *  (null for the part no lent payment carries). {@code kind}: the direction that made it. */
     /** {@code entryId} / {@code partId}: the loan entry or split part that made it; {@code dueDate} (Part 13):
      *  when that LENT or BORROWED entry, or part, is due. */
+    /** {@code otherBillId} (Part 16): the friend-paid bill whose user part this is; null for every other. */
     private record Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind,
-                         UUID entryId, UUID partId, LocalDate dueDate) {
+                         UUID entryId, UUID partId, LocalDate dueDate, UUID otherBillId) {
         Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind) {
-            this(personKey, date, amount, cap, letGo, txnId, kind, null, null, null);
+            this(personKey, date, amount, cap, letGo, txnId, kind, null, null, null, null);
+        }
+        Event(String personKey, LocalDate date, BigDecimal amount, Cap cap, boolean letGo, UUID txnId, String kind,
+              UUID entryId, UUID partId, LocalDate dueDate) {
+            this(personKey, date, amount, cap, letGo, txnId, kind, entryId, partId, dueDate, null);
         }
     }
 
@@ -720,7 +809,8 @@ public final class PeopleLedger {
     private static Map<String, Balance> balances(List<Event> events, Map<UUID, BigDecimal> reclaimed,
                                                  Map<String, List<OpenItem>> openItems,
                                                  Map<Event, BigDecimal[]> closedOnPersonPage,
-                                                 Set<Event> partPayments) {
+                                                 Set<Event> partPayments, Map<UUID, OtherBillView> otherBills,
+                                                 List<FriendSpend> covers) {
         Map<String, List<Event>> byPerson = new LinkedHashMap<>();
         for (Event e : events) byPerson.computeIfAbsent(e.personKey(), k -> new ArrayList<>()).add(e);
         Map<String, Balance> out = new LinkedHashMap<>();
@@ -766,7 +856,9 @@ public final class PeopleLedger {
                         else if (LoanEntry.Direction.CASH_SETTLED.name().equals(e.kind())) watched[0] = watched[0].add(take);
                         else if (LoanEntry.Direction.PAID_BACK.name().equals(e.kind()) && !partPayments.contains(e))
                             watched[2] = watched[2].add(take);
+                        else if (e.otherBillId() != null) watched[3] = watched[3].add(take);
                     }
+                    cover((Event) head[2], e, headAmt.abs().min(rest.abs()), closedOnPersonPage, otherBills, covers);
                     BigDecimal sum = headAmt.add(rest);
                     if (sum.signum() == headAmt.signum()) { head[1] = sum; rest = BigDecimal.ZERO; }
                     else { open.pollFirst(); rest = sum; }
@@ -778,7 +870,7 @@ public final class PeopleLedger {
                 out.put(person, new Balance(person, total, since));
                 openItems.put(person, open.stream().map(o -> new OpenItem((LocalDate) o[0], ((BigDecimal) o[1]).abs(),
                         ((BigDecimal) o[3]).abs(), ((Event) o[2]).txnId(), ((Event) o[2]).kind(), ((Event) o[2]).dueDate(),
-                        ((Event) o[2]).entryId(), ((Event) o[2]).partId())).toList());
+                        ((Event) o[2]).entryId(), ((Event) o[2]).partId(), ((Event) o[2]).otherBillId())).toList());
             }
         });
         return Map.copyOf(out);
@@ -801,6 +893,39 @@ public final class PeopleLedger {
             if (txnId != null) reclaimed.merge(txnId, take, BigDecimal::add);
         }
         return amount.subtract(want);
+    }
+
+    /**
+     * Part 16 (D3, D5): {@code take} of an open movement {@code head} met {@code e} going the other way. When
+     * exactly one of them is a friend-paid bill's user part, that much of it is covered, on {@code e}'s date --
+     * the later of the two -- by what the other one is: a repayment, cash from the user, or else money the
+     * payer owed the user. A split part a friend-paid bill closes counts it as covered.
+     */
+    private static void cover(Event head, Event e, BigDecimal take, Map<Event, BigDecimal[]> closedOnPersonPage,
+                              Map<UUID, OtherBillView> otherBills, List<FriendSpend> covers) {
+        if (take.signum() <= 0 || (head.otherBillId() == null) == (e.otherBillId() == null)) return;
+        Event friend = head.otherBillId() != null ? head : e;
+        Event other = friend == head ? e : head;
+        // The friend-paid bill came first and a split part arrives to meet it: the part is covered that much.
+        // (A part already open when a friend-paid bill closes it is counted where the walk watches it.)
+        if (friend == head) {
+            BigDecimal[] watched = closedOnPersonPage.get(e);
+            if (watched != null) watched[3] = watched[3].add(take);
+        }
+        CoverKind via;
+        UUID source;
+        if (LoanEntry.Direction.REPAID.name().equals(other.kind())) {
+            via = CoverKind.REPAID;
+            source = other.txnId() != null ? other.txnId() : other.entryId();
+        } else if (LoanEntry.Direction.CASH_SETTLED.name().equals(other.kind())) {
+            via = CoverKind.CASH;
+            source = other.entryId();
+        } else {
+            via = CoverKind.COVERED;
+            source = other.partId() != null ? other.partId() : other.txnId() != null ? other.txnId() : other.entryId();
+        }
+        OtherBillView bill = otherBills.get(friend.otherBillId());
+        covers.add(new FriendSpend(friend.otherBillId(), bill == null ? null : bill.categoryId(), e.date(), take, via, source));
     }
 
     /** Bills a rule may fill for this credit: same identity, within the window, the ones before the
