@@ -35,6 +35,7 @@ import java.time.YearMonth;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Part 16 D5: the user's part of a bill a friend paid is spending in that bill's category, in the month it
  *  was covered -- and never a payment in any list, since no bank row carries it. */
@@ -51,6 +52,8 @@ class FriendBillReportsIT extends AbstractIntegrationTest {
     @Autowired private ReportService reportService;
     @Autowired private BudgetService budgetService;
     @Autowired private DashboardService dashboardService;
+    @Autowired private com.finora.service.InsightsService insightsService;
+    @Autowired private com.finora.service.CategoryService categoryService;
 
     private static final String PRIYA = "vpa:priya.sample";
     private UUID userId;
@@ -187,6 +190,61 @@ class FriendBillReportsIT extends AbstractIntegrationTest {
                 .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("300");
     }
 
+    @Test
+    void whoYouPaidCountsThePerson() {
+        // The user's money went to the friend who paid: a person, never "Not sure", which "Tell us who" could
+        // not shrink -- there is no payment to ask about.
+        friendDinner(month.atDay(6), 2000);
+        repaid(debit(2000, month.atDay(10), PRIYA, transfers.getId(), CounterpartyType.PERSON));
+        debit(300, month.atDay(12), "vpa:sample.grocer", dining.getId(), CounterpartyType.BUSINESS);
+
+        ReportDto r = reportService.forMonth(userId, month.toString());
+
+        assertThat(r.whoYouPaid()).extracting(ReportDto.WhoAmount::type).containsExactly("PERSON", "BUSINESS");
+        assertThat(r.whoYouPaid().get(0).amount()).isEqualByComparingTo("2000");
+    }
+
+    @Test
+    void insightsTopMerchantIsNeverAFriendsBill() {
+        // A friend's bill is not a purchase from a merchant: its note must never be named as one.
+        friendDinner(month.atDay(6), 2000);
+        repaid(debit(2000, month.atDay(10), PRIYA, transfers.getId(), CounterpartyType.PERSON));
+        Transaction grocer = debit(300, month.atDay(12), "vpa:sample.grocer", dining.getId(), CounterpartyType.BUSINESS);
+        grocer.setMerchant("Sample Grocer");
+        transactionRepository.save(grocer);
+
+        var insights = insightsService.build(userId, month.toString());
+
+        assertThat(insights.topMerchant()).isNotNull();
+        assertThat(insights.topMerchant().name()).isEqualTo("Sample Grocer");
+        assertThat(insights.topMerchant().amount()).isEqualByComparingTo("300");
+    }
+
+    @Test
+    void deletingACategoryMovesItsFriendBills() {
+        // Like its bank payments, a friend's bill moves to the category the user picks -- never to Uncategorized.
+        friendDinner(month.atDay(6), 2000);
+        repaid(debit(2000, month.atDay(10), PRIYA, transfers.getId(), CounterpartyType.PERSON));
+        Category food = category("Sample Food");
+
+        categoryService.delete(userId, dining.getId(), food.getId());
+
+        assertThat(otherBills.findByUserId(userId)).singleElement()
+                .satisfies(b -> assertThat(b.getCategoryId()).isEqualTo(food.getId()));
+        assertThat(categoryAmount(reportService.forMonth(userId, month.toString()), "Sample Food")).isEqualByComparingTo("2000");
+    }
+
+    @Test
+    void aCategoryOnlyAFriendBillUsesIsInUse() {
+        // With no bank payment in it, a friend's bill still uses it: the user is asked where to move it.
+        friendDinner(month.atDay(6), 2000);
+
+        assertThatThrownBy(() -> categoryService.delete(userId, dining.getId(), null))
+                .isInstanceOf(com.finora.exception.ApiException.class)
+                .hasMessageContaining("in use");
+        assertThat(categoryRepository.findById(dining.getId())).isPresent();
+    }
+
     // ---- "With people" (Task 5): a line lists exactly the spending above, so the section still ties.
 
     @Test
@@ -203,6 +261,8 @@ class FriendBillReportsIT extends AbstractIntegrationTest {
             assertThat(i.date()).isEqualTo(month.atDay(10));
             assertThat(i.label()).endsWith(": Sample dinner");
             assertThat(i.amount()).isEqualByComparingTo("2000");
+            // Which category it counts in, so an app can say so where that category's payments are listed.
+            assertThat(i.categoryId()).isEqualTo(dining.getId());
         });
     }
 

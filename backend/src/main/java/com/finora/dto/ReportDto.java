@@ -127,8 +127,15 @@ public record ReportDto(
     /** @param txnId  the payment, or null for cash (no payment to open)
      *  @param label  what to call it: the person, or for a bill the payee, by the name the user gave
      *  @param amount what of the payment this line counts
-     *  @param fromUser for cash: the user paid them; null otherwise */
-    public record PeopleItem(UUID txnId, LocalDate date, String label, BigDecimal amount, Boolean fromUser) {}
+     *  @param fromUser for cash: the user paid them; null otherwise
+     *  @param categoryId for a friend's bill (FRIEND_BILL): the category it counts in, null when it has none;
+     *                    null for every other line */
+    public record PeopleItem(UUID txnId, LocalDate date, String label, BigDecimal amount, Boolean fromUser,
+                             UUID categoryId) {
+        public PeopleItem(UUID txnId, LocalDate date, String label, BigDecimal amount, Boolean fromUser) {
+            this(txnId, date, label, amount, fromUser, null);
+        }
+    }
 
     public record CategoryAmount(String category, BigDecimal amount) {}
     /** @param type a CounterpartyType name. A client shows a type it does not know under "Not sure". */

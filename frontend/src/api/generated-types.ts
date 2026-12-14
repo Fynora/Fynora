@@ -12847,6 +12847,8 @@ export interface components {
             label?: string;
             amount?: number;
             fromUser?: boolean;
+            /** Format: uuid */
+            categoryId?: string;
         };
         PeopleLine: {
             kind?: string;

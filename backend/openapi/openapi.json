@@ -32034,6 +32034,10 @@
                     },
                     "fromUser": {
                         "type": "boolean"
+                    },
+                    "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },

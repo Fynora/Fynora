@@ -627,6 +627,9 @@ public class Transaction extends BaseEntity {
         t.setTxnDate(date);
         t.setCategoryId(categoryId);
         t.setCounterpartyKey(counterpartyKey);
+        // The user's money went to the friend who paid (repaid, cash, or what they owed cancelled): a person.
+        // Never UNKNOWN -- "Not sure" in Who you paid is what "Tell us who" shrinks, and no payment is here to ask about.
+        t.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
         t.setDescription(description);
         t.setSource(Source.MANUAL);
         t.madeByLedger = true;

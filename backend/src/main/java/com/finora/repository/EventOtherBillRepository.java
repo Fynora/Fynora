@@ -21,6 +21,15 @@ public interface EventOtherBillRepository extends JpaRepository<EventOtherBill, 
 
     boolean existsByEventId(UUID eventId);
 
+    /** CategoryService.delete: a category a friend's bill is in is in use. */
+    long countByUserIdAndCategoryId(UUID userId, UUID categoryId);
+
+    /** CategoryService.delete: a deleted category's friend bills move where its payments go. No version to
+     *  bump -- the change stamp hashes these rows whole. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE EventOtherBill x SET x.categoryId = :to WHERE x.userId = :userId AND x.categoryId = :from")
+    int reassignCategory(@Param("userId") UUID userId, @Param("from") UUID from, @Param("to") UUID to);
+
     /** AccountPurgeSweepService, through PeopleData: the users row is anonymized, not deleted. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM EventOtherBill x WHERE x.userId = :userId")

@@ -75,7 +75,7 @@ final class WithPeopleSection {
             PeopleLedger.OtherBillView bill = ledger.otherBill(f.otherBillId());
             String who = bill == null ? "Unknown" : personName.apply(ledger.personOf(bill.payerKey()));
             String label = bill == null || bill.note() == null ? who : who + ": " + bill.note();
-            friendBills.add(new ReportDto.PeopleItem(null, f.date(), label, f.amount(), null));
+            friendBills.add(new ReportDto.PeopleItem(null, f.date(), label, f.amount(), null, f.categoryId()));
         }
         List<ReportDto.PeopleLine> notSpending = lines(NOT_SPENDING, byLine);
         List<ReportDto.PeopleLine> cameBack = lines(CAME_BACK, byLine);

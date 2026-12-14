@@ -334,10 +334,12 @@ Each app task follows the same TDD shape: write the component test, watch it fai
 
 - In the timeline, a `BORROWED` item with `otherBillId` reads "Your part of a bill they paid ₹X".
 - With people shows `friendBills` under the heading "Your part of bills friends paid", with an explanation: spending that month that is not a bank payment that month. The CSV/PDF export includes it.
+- Opening a category's payments from Reports (the drill-through to Transactions): when that month's `friendBills` items carry that category (`categoryId`, added in PR 3a's bug pass), say so above the list -- "Also counts ₹X, your part of bills friends paid" -- so the category total and the list it opens never silently disagree.
 - Tests:
   - `friendBillTimelineText`.
   - `withPeopleShowsFriendBills`.
   - `exportIncludesFriendBills`.
+  - `categoryDrillNamesFriendBills`.
 
 ### Task 13: Phone, same as Tasks 10-12
 

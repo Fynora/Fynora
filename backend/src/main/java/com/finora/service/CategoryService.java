@@ -39,6 +39,12 @@ public class CategoryService {
     private final UserMerchantCategoryResolutionRepository resolutionRepository;
     private final ReconciliationService reconciliationService;
 
+    /** Bills a friend paid (V377); setter-injected so nothing that builds this service by hand changes. */
+    private com.finora.repository.EventOtherBillRepository friendBills;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFriendBills(com.finora.repository.EventOtherBillRepository friendBills) { this.friendBills = friendBills; }
+
     public CategoryService(CategoryRepository categoryRepository,
                             CategoryRuleRepository categoryRuleRepository,
                             TransactionRepository transactionRepository,
@@ -185,8 +191,11 @@ public class CategoryService {
         // other three dependents get applies here.
         long learningRowCount = merchantLearningService.learningRowCount(userId, categoryId);
         long resolutionRowCount = resolutionRepository.countByUserIdAndCategoryId(userId, categoryId);
+        // A bill a friend paid (people Part 16) counts as spending in its category, so it is a dependent too:
+        // left out, V377's ON DELETE SET NULL would quietly move that spending to Uncategorized.
+        long friendBillCount = friendBills == null ? 0 : friendBills.countByUserIdAndCategoryId(userId, categoryId);
         boolean hasDependents = transactionCount > 0 || existingBudget.isPresent()
-                || !affectedRules.isEmpty() || learningRowCount > 0 || resolutionRowCount > 0;
+                || !affectedRules.isEmpty() || learningRowCount > 0 || resolutionRowCount > 0 || friendBillCount > 0;
 
         if (hasDependents && reassignTo == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -211,6 +220,7 @@ public class CategoryService {
             Category reassignTarget = Objects.requireNonNull(target,
                     "reassignTo is required whenever a category has dependents");
             transactionRepository.reassignCategory(userId, categoryId, reassignTarget.getId());
+            if (friendBillCount > 0) friendBills.reassignCategory(userId, categoryId, reassignTarget.getId());
             // Whether an outflow is excluded from spend as an investment transfer follows its category
             // (ReconciliationService), and this bulk UPDATE bypasses every per-row edit path that
             // re-runs reconciliation. Moving a deleted category's rows INTO Investments would
