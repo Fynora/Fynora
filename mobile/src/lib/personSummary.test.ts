@@ -1,5 +1,5 @@
 import type { OpenItem } from '../api/endpoints';
-import { greetingName, summaryRupees, summaryText } from './personSummary';
+import { greetingName, summaryRupees, summaryText, tripSummaryText, type TripScope } from './personSummary';
 
 // Every name, id and amount here is invented.
 const PAY = 'upi://pay?pa=me@okbank&pn=Me&am=1200.00&cu=INR';
@@ -93,5 +93,40 @@ describe('greetingName', () => {
   it('greets without a name then', () => {
     expect(summaryText({ label: 'Unknown', bankLabel: null, owedToUser: 100, openItems: [item('2026-11-02', 100, 100, 'LENT')] }, null))
       .toBe("Hi, here's what's open between us: ₹100 on 2 Nov.");
+  });
+});
+
+describe('tripSummaryText (Part 16)', () => {
+  const trip: TripScope = { name: 'Sample Goa trip', billIds: new Set(['t-hotel']), otherBillIds: new Set(['ob-cab']) };
+  const nov: OpenItem = { date: '2026-11-20', left: 500, original: 500, kind: 'LENT', note: 'Sample lunch', txnId: 't-nov' };
+  const hotel: OpenItem = { date: '2026-12-05', left: 2000, original: 2000, kind: 'LENT', note: 'Sample hotel', txnId: 't-hotel' };
+  const who = { label: 'Priya Sample', bankLabel: null };
+
+  it("lists only the trip's lines, then both totals", () => {
+    expect(tripSummaryText({ ...who, owedToUser: 2500, openItems: [nov, hotel] }, trip, 'upi://pay?pa=x')).toBe(
+      "Hi Priya, here's what's open between us from Sample Goa trip: ₹2,000 Sample hotel on 5 Dec. ₹2,000 for the trip, ₹2,500 in all.\nPay here: upi://pay?pa=x",
+    );
+  });
+
+  it('part-paid trip item reads as what is left', () => {
+    expect(tripSummaryText({ ...who, owedToUser: 500, openItems: [{ ...hotel, left: 500 }] }, trip, null)).toBe(
+      "Hi Priya, here's what's open between us from Sample Goa trip: ₹500 left of ₹2,000 Sample hotel on 5 Dec.",
+    );
+  });
+
+  it("what the user owes, from a friend's bill, no link", () => {
+    const cab: OpenItem = { date: '2026-12-06', left: 300, original: 300, kind: 'BORROWED', note: 'Sample cab', txnId: null, otherBillId: 'ob-cab' };
+    expect(tripSummaryText({ ...who, owedToUser: -300, openItems: [cab] }, trip, 'upi://pay?pa=x')).toBe(
+      "Hi Priya, here's what I owe you from Sample Goa trip: ₹300 Sample cab on 6 Dec.",
+    );
+  });
+
+  it('no trip item open falls back to the person summary', () => {
+    const p = { ...who, owedToUser: 500, openItems: [nov] };
+    expect(tripSummaryText(p, trip, null)).toBe(summaryText(p, null));
+  });
+
+  it('settled says nothing', () => {
+    expect(tripSummaryText({ ...who, owedToUser: 0, openItems: [] }, trip, null)).toBeNull();
   });
 });
