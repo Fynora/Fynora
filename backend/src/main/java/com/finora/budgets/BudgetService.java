@@ -105,7 +105,7 @@ public class BudgetService {
         LocalDate recordedThrough = spendRecordedThrough(userId, liveAccountIds, today);
         List<Transaction> monthTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        List<Transaction> reportable = reportRows.reportable(userId, monthTxns);
+        List<Transaction> reportable = reportRows.reportable(userId, monthTxns, com.finora.people.ReportRows.Window.of(from, to));
         RefundNetting spend = withUnlinkedOffsets(userId, refunds, reportable);
         Map<UUID, BigDecimal> spendByCategory = RefundNetting.withSpendLeft(reportable.stream()
                 .filter(t -> spend.countsAsSpend(t) && t.getCategoryId() != null)
@@ -196,7 +196,7 @@ public class BudgetService {
         List<UUID> liveAccountIds = liveAccountIds(userId);
         List<Transaction> monthTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        List<Transaction> reportable = reportRows.reportable(userId, monthTxns);
+        List<Transaction> reportable = reportRows.reportable(userId, monthTxns, com.finora.people.ReportRows.Window.of(from, to));
         RefundNetting spend = withUnlinkedOffsets(userId, refunds, reportable);
         return RefundNetting.floorAtZero(reportable.stream()
                 .filter(t -> spend.countsAsSpend(t) && categoryId.equals(t.getCategoryId()))

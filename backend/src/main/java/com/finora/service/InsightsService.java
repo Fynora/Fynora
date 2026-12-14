@@ -495,7 +495,7 @@ public class InsightsService {
         // category" or a spend-trend mover would contradict the very point of this exclusion. See
         // RefundNetting.excludingInvestmentTransfers's own comment on the narrower, budget-safe cut.
         List<Transaction> reportable = RefundNetting.excludingInvestmentTransfers(
-                reportRows.reportable(userId, all));
+                reportRows.reportable(userId, all, com.finora.people.ReportRows.Window.ALL));
         // Spend rows: every purchase plus the refunds and card adjustments reconciliation could
         // not link to one, which give spend back in their own month and category -- the same rule
         // the dashboard and reports use (RefundNetting.withUnlinkedOffsets). Price with

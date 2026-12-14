@@ -107,7 +107,7 @@ public class DashboardService {
         List<Transaction> all = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds);
         RefundNetting refunds = reportRows.netting(userId, all);
-        List<Transaction> active = reportRows.reportable(userId, all);
+        List<Transaction> active = reportRows.reportable(userId, all, com.finora.people.ReportRows.Window.ALL);
         // A further, narrower cut ON TOP of `active` -- for cross-category totals (income,
         // expense, savings rate, health score) only. Deliberately not folded into `active` itself:
         // `active` also feeds every category-level map below (spendByCategory, spendByCategoryId,

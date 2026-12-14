@@ -87,7 +87,7 @@ public class EventSummary {
             List<Transaction> candidates = rows.values().stream()
                     .filter(t -> t.getDeletedAt() == null && live.contains(t.getAccountId()) && PeopleLedger.isBill(t))
                     .toList();
-            forUser.reportable(candidates).forEach(t -> reportable.add(t.getId()));
+            forUser.reportable(candidates, ReportRows.Window.NONE).forEach(t -> reportable.add(t.getId()));
             Set<UUID> dropped = ledger.droppedIds();
             for (Transaction t : candidates) {
                 // Money lent is in no report but is still trip money; a card-bill payment or a future row is not.

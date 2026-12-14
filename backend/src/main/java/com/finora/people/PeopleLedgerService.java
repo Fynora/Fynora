@@ -114,7 +114,7 @@ public class PeopleLedgerService {
             if (p.isUsers()) userPart.put(p.getOtherBillId(), p.getAmount());
         }
         return bills.stream().map(b -> new PeopleLedger.OtherBillView(b.getId(), b.getPayerKey(), b.getBillDate(),
-                b.getCategoryId(), userPart.getOrDefault(b.getId(), java.math.BigDecimal.ZERO))).toList();
+                b.getCategoryId(), userPart.getOrDefault(b.getId(), java.math.BigDecimal.ZERO), b.getNote())).toList();
     }
 
     /** Payee joins; setter-injected so nothing that builds this service changes. Unset reads none. */

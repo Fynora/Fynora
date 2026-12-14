@@ -80,6 +80,7 @@ class PayeeKeyReadersGuardTest {
             Map.entry("entity/SenderInflowRule.java", Side.BANK_KEY),
             Map.entry("entity/SplitRule.java", Side.BANK_KEY),
             Map.entry("entity/SplitPart.java", Side.BANK_KEY),
+            Map.entry("entity/EventOtherBillPart.java", Side.BANK_KEY),
             Map.entry("entity/SplitRepeat.java", Side.BANK_KEY),
             Map.entry("entity/SplitRepeatPart.java", Side.BANK_KEY),
             Map.entry("entity/UserCounterpartyAnswer.java", Side.BANK_KEY),

@@ -60,18 +60,74 @@ public class ReportRows {
         return reportableDates.latestFor(userId);
     }
 
-    /** {@link RefundNetting#reportable(Collection, Set)}, also leaving out every credit linked as a
-     *  share, every lent or repaid-a-borrowing payment not let go, and every row dated after
-     *  {@link #latestDate}. */
-    public List<Transaction> reportable(UUID userId, Collection<Transaction> rows) {
-        return reportable(userId, ledger(userId), rows);
+    /**
+     * The dates a caller's rows cover, so the spending the People ledger makes (Part 16, D5: the user's part
+     * of a bill a friend paid, once covered) is added for the same dates. Every caller says which: a row a
+     * query did not fetch for a date range must not be added past it. {@link #ALL}: every date (the caller
+     * read every row). {@link #NONE}: add nothing (a reader that is not a spending figure, as a trip).
+     */
+    public record Window(LocalDate from, LocalDate to, boolean ledgerRows) {
+        public static final Window ALL = new Window(null, null, true);
+        public static final Window NONE = new Window(null, null, false);
+
+        /** {@code from} to {@code to}, both included. */
+        public static Window of(LocalDate from, LocalDate to) { return new Window(from, to, true); }
+
+        boolean holds(LocalDate d) {
+            return ledgerRows && d != null && (from == null || !d.isBefore(from)) && (to == null || !d.isAfter(to));
+        }
     }
 
-    private List<Transaction> reportable(UUID userId, PeopleLedger ledger, Collection<Transaction> rows) {
-        List<Transaction> dated = notInTheFuture(userId, rows);
+    /** {@link RefundNetting#reportable(Collection, Set)}, also leaving out every credit linked as a
+     *  share, every lent or repaid-a-borrowing payment not let go, and every row dated after
+     *  {@link #latestDate} -- plus, for {@code window}, the spending the People ledger makes, which no
+     *  bank row carries (see {@link Transaction#madeByLedger}). */
+    public List<Transaction> reportable(UUID userId, Collection<Transaction> rows, Window window) {
+        return reportable(userId, ledger(userId), rows, window);
+    }
+
+    private List<Transaction> reportable(UUID userId, PeopleLedger ledger, Collection<Transaction> rows, Window window) {
+        LocalDate latest = latestDate(userId);
+        // Rows already through here keep only their bank rows: the ledger's are added once, below.
+        List<Transaction> dated = rows.stream()
+                .filter(t -> !t.isMadeByLedger() && !ReportableDates.isAfter(t.getTxnDate(), latest)).toList();
         Set<UUID> excluded = new HashSet<>(transactionGraphService.ccPaymentFromTransactionIds(dated));
         excluded.addAll(ledger.droppedIds());
-        return RefundNetting.reportable(dated, excluded);
+        List<Transaction> out = RefundNetting.reportable(dated, excluded);
+        List<Transaction> made = ledgerRows(userId, ledger, window, latest);
+        if (made.isEmpty()) return out;
+        List<Transaction> all = new java.util.ArrayList<>(out);
+        all.addAll(made);
+        return all;
+    }
+
+    /** Part 16 (D5): each covered part of a friend-paid bill in {@code window}, as a report row. Its id is
+     *  the same on every read, so a screen that keys on it stays steady. */
+    private static List<Transaction> ledgerRows(UUID userId, PeopleLedger ledger, Window window, LocalDate latest) {
+        if (!window.ledgerRows() || ledger.friendSpending().isEmpty()) return List.of();
+        List<Transaction> out = new java.util.ArrayList<>();
+        for (PeopleLedger.FriendSpend s : ledger.friendSpending()) {
+            if (!window.holds(s.date()) || ReportableDates.isAfter(s.date(), latest)) continue;
+            PeopleLedger.OtherBillView bill = ledger.otherBill(s.otherBillId());
+            UUID id = UUID.nameUUIDFromBytes(("friend-spend:" + s.otherBillId() + ":" + s.via() + ":" + s.sourceId()
+                    + ":" + s.date()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.add(Transaction.madeByLedger(id, userId, s.date(), s.amount(), s.categoryId(),
+                    bill == null ? null : bill.payerKey(), bill == null ? null : bill.note()));
+        }
+        return out;
+    }
+
+    /** The months ({@code yyyy-MM}) holding spending the People ledger made (Part 16), none in the future:
+     *  a month with only that still has a report. */
+    public Set<String> monthsWithLedgerSpending(UUID userId) {
+        PeopleLedger ledger = ledger(userId);
+        if (ledger.friendSpending().isEmpty()) return Set.of();
+        LocalDate latest = latestDate(userId);
+        Set<String> out = new java.util.TreeSet<>();
+        for (PeopleLedger.FriendSpend s : ledger.friendSpending()) {
+            if (!ReportableDates.isAfter(s.date(), latest)) out.add(java.time.YearMonth.from(s.date()).toString());
+        }
+        return out;
     }
 
     /** The newest month ({@code yyyy-MM}) holding a payment out that the user answered as money with
@@ -140,7 +196,9 @@ public class ReportRows {
             this.ledger = ledger;
         }
 
-        public List<Transaction> reportable(Collection<Transaction> rows) { return ReportRows.this.reportable(userId, ledger, rows); }
+        public List<Transaction> reportable(Collection<Transaction> rows, Window window) {
+            return ReportRows.this.reportable(userId, ledger, rows, window);
+        }
 
         /** The ledger these rows and this netting read (events, people spec Part 16). */
         public PeopleLedger ledger() { return ledger; }

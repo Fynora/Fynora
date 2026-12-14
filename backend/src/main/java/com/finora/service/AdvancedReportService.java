@@ -302,9 +302,9 @@ public class AdvancedReportService {
     // ------------------------------------------------------------------ rows
 
     private List<Transaction> reportableRows(UUID userId, List<UUID> liveAccountIds, LocalDate from, LocalDate to) {
-        if (liveAccountIds.isEmpty()) return List.of();
-        return reportRows.reportable(userId,
-                transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds));
+        return reportRows.reportable(userId, liveAccountIds.isEmpty() ? List.of()
+                : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds),
+                com.finora.people.ReportRows.Window.of(from, to));
     }
 
     /** One window's rows, and what they are worth: the totals, the rows spending is read from, and the
@@ -514,7 +514,8 @@ public class AdvancedReportService {
         BigDecimal floor = expense.multiply(BigDecimal.valueOf(UNUSUAL_MIN_SHARE_PCT / 100.0));
         List<AdvancedUnusualSpend> out = new ArrayList<>();
         for (Transaction t : now.forTotals()) {
-            if (!isPurchase(t, refunds)) continue;
+            // A single payment: never the People ledger's own row (a friend's bill, Part 16).
+            if (!isPurchase(t, refunds) || t.isMadeByLedger()) continue;
             String category = categoryName.apply(t);
             if (UNCATEGORIZED.equals(category)) continue;
             BigDecimal amount = refunds.reportableAmount(t);

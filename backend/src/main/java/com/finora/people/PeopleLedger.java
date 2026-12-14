@@ -44,7 +44,12 @@ public final class PeopleLedger {
 
     /** A bill someone else paid (V377, Part 16 §6), as the ledger reads it: only {@code userPart}, the user's
      *  own part, moves a balance -- money the user owes {@code payerKey}, on the bill's day. */
-    public record OtherBillView(UUID otherBillId, String payerKey, LocalDate date, UUID categoryId, BigDecimal userPart) {}
+    public record OtherBillView(UUID otherBillId, String payerKey, LocalDate date, UUID categoryId, BigDecimal userPart,
+                                String note) {
+        public OtherBillView(UUID otherBillId, String payerKey, LocalDate date, UUID categoryId, BigDecimal userPart) {
+            this(otherBillId, payerKey, date, categoryId, userPart, null);
+        }
+    }
 
     /** What closed part of a friend-paid bill: the user paying the payer back from the bank, in cash, or
      *  money the payer already owed the user cancelling it out (D3). */
@@ -56,8 +61,9 @@ public final class PeopleLedger {
     public record FriendSpend(UUID otherBillId, UUID categoryId, LocalDate date, BigDecimal amount, CoverKind via,
                               UUID sourceId) {}
 
-    private record FriendBills(List<FriendSpend> spending, Map<UUID, BigDecimal> left, Map<UUID, BigDecimal> paidWithMoney) {
-        static final FriendBills NONE = new FriendBills(List.of(), Map.of(), Map.of());
+    private record FriendBills(List<FriendSpend> spending, Map<UUID, BigDecimal> left, Map<UUID, BigDecimal> paidWithMoney,
+                               Map<UUID, OtherBillView> views) {
+        static final FriendBills NONE = new FriendBills(List.of(), Map.of(), Map.of(), Map.of());
     }
 
     /**
@@ -209,6 +215,10 @@ public final class PeopleLedger {
 
     /** Friend-paid bill id -> what money (a repayment or cash) paid of the user's part; absent for none. */
     public Map<UUID, BigDecimal> otherBillPaidWithMoney() { return friendBills.paidWithMoney(); }
+
+    /** The friend-paid bill as this ledger read it (its payer, note, category); null for one it did not
+     *  read -- a bill the user was left out of. */
+    public OtherBillView otherBill(UUID otherBillId) { return friendBills.views().get(otherBillId); }
 
     /** Per bill, what of it is not the user's spending and why; the amounts add up to exactly what the
      *  figures leave out of it: the whole bill when it is dropped, else {@link #sharedByBillId}'s amount. */
@@ -647,14 +657,13 @@ public final class PeopleLedger {
         return new PeopleLedger(Map.copyOf(shared), Map.copyOf(sharesByBill), Set.copyOf(dropped),
                 Map.copyOf(decisions), balances, Map.copyOf(openItems), joins, Map.copyOf(partStatus),
                 Map.copyOf(splitPaidByCredit), List.copyOf(openParts), Map.copyOf(incomeTaken), List.copyOf(waiting), monthLines,
-                friendBills(covers, openItems));
+                friendBills(covers, openItems, otherById));
     }
 
     /** Part 16: the covers oldest first, and per friend-paid bill what is still owed and what money paid. */
-    private static FriendBills friendBills(List<FriendSpend> covers, Map<String, List<OpenItem>> openItems) {
-        if (covers.isEmpty() && openItems.values().stream().flatMap(List::stream).noneMatch(i -> i.otherBillId() != null)) {
-            return FriendBills.NONE;
-        }
+    private static FriendBills friendBills(List<FriendSpend> covers, Map<String, List<OpenItem>> openItems,
+                                           Map<UUID, OtherBillView> views) {
+        if (views.isEmpty()) return FriendBills.NONE;
         List<FriendSpend> sorted = covers.stream().sorted(Comparator.comparing(FriendSpend::date)
                 .thenComparing(FriendSpend::otherBillId).thenComparing(s -> s.via().ordinal())).toList();
         Map<UUID, BigDecimal> left = new HashMap<>();
@@ -665,7 +674,7 @@ public final class PeopleLedger {
         for (FriendSpend s : sorted) {
             if (s.via() != CoverKind.COVERED) money.merge(s.otherBillId(), s.amount(), BigDecimal::add);
         }
-        return new FriendBills(sorted, Map.copyOf(left), Map.copyOf(money));
+        return new FriendBills(sorted, Map.copyOf(left), Map.copyOf(money), Map.copyOf(views));
     }
 
     /** Part 14: each bill's and credit's lines (see {@link #offSpending}, {@link #offIncome}). */
