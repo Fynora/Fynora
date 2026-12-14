@@ -136,14 +136,14 @@ function EventPage({ eventId }: { eventId: string }) {
           <View style={styles.stackS}>
             <Text style={[typography.screenTitle, { color: c.ink }]} accessibilityRole="header">{e.name}</Text>
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>{header}</Text>
-            <View style={styles.actions}>
-              <Button label="Edit" variant="secondary" disabled={busy} onPress={() => setEditing(true)} />
-              {e.status === 'ACTIVE' ? <Button label="Mark finished" variant="secondary" disabled={busy} onPress={to('FINISHED')} /> : null}
-              {e.status === 'FINISHED' ? <Button label="Mark active" variant="secondary" disabled={busy} onPress={to('ACTIVE')} /> : null}
+            <View style={styles.tiles}>
+              <ActionTile icon="create-outline" label="Edit" disabled={busy} onPress={() => setEditing(true)} />
+              {e.status === 'ACTIVE' ? <ActionTile icon="checkmark-done-outline" label="Mark finished" disabled={busy} onPress={to('FINISHED')} /> : null}
+              {e.status === 'FINISHED' ? <ActionTile icon="refresh-outline" label="Mark active" disabled={busy} onPress={to('ACTIVE')} /> : null}
               {e.status === 'ARCHIVED'
-                ? <Button label="Unarchive" variant="secondary" disabled={busy} onPress={to('ACTIVE')} />
-                : <Button label="Archive" variant="secondary" disabled={busy} onPress={to('ARCHIVED')} />}
-              <Button label="Delete" variant="secondary" disabled={busy} onPress={() => setDeleting(true)} />
+                ? <ActionTile icon="arrow-undo-outline" label="Unarchive" disabled={busy} onPress={to('ACTIVE')} />
+                : <ActionTile icon="archive-outline" label="Archive" disabled={busy} onPress={to('ARCHIVED')} />}
+              <ActionTile icon="trash-outline" label="Delete" danger disabled={busy} onPress={() => setDeleting(true)} />
             </View>
           </View>
         )}
@@ -151,10 +151,14 @@ function EventPage({ eventId }: { eventId: string }) {
         {deleting ? (
           <Card>
             <Text style={[typography.bodyM, { color: c.ink }]}>{`Delete ${e.name}? Its payments and splits stay as they are.`}</Text>
-            <View style={[styles.actions, styles.top]}>
-              <Button label="Yes, delete" disabled={busy}
-                onPress={() => void write(() => eventsApi.remove(e.id), () => navigation.goBack(), e.id)} />
-              <Button label="Keep it" variant="secondary" disabled={busy} onPress={() => setDeleting(false)} />
+            <View style={[styles.pair, styles.top]}>
+              <View style={styles.grow}>
+                <Button label="Yes, delete" disabled={busy}
+                  onPress={() => void write(() => eventsApi.remove(e.id), () => navigation.goBack(), e.id)} />
+              </View>
+              <View style={styles.grow}>
+                <Button label="Keep it" variant="secondary" disabled={busy} onPress={() => setDeleting(false)} />
+              </View>
             </View>
           </Card>
         ) : null}
@@ -208,14 +212,14 @@ function EventPage({ eventId }: { eventId: string }) {
           <View style={styles.titleLine}>
             <Text style={[typography.cardTitle, styles.grow, { color: c.ink }]}>Payments</Text>
           </View>
-          <View style={styles.actions}>
-            <Button label="Someone else paid" variant="secondary" disabled={busy} onPress={() => setFriendBill('new')} />
-            <Button label="Add payments" variant="secondary" disabled={busy} onPress={() => setPicking(true)} />
+          <View style={styles.tiles}>
+            <ActionTile icon="people-outline" label="Someone else paid" disabled={busy} onPress={() => setFriendBill('new')} />
+            <ActionTile icon="add-circle-outline" label="Add payments" disabled={busy} onPress={() => setPicking(true)} />
           </View>
           {added ? (
             <View style={styles.row}>
               <Text numberOfLines={1} style={[typography.bodyS, styles.grow, { color: c.ink }]}>{`Added ${added.note}.`}</Text>
-              <Button label="Undo" variant="secondary" disabled={busy}
+              <Button label="Undo" variant="link" disabled={busy}
                 onPress={() => void write(() => eventsApi.deleteOtherBill(e.id, added.id), () => { setAdded(null); invalidateFinancialData(queryClient); })} />
             </View>
           ) : null}
@@ -310,12 +314,43 @@ function EventPage({ eventId }: { eventId: string }) {
   );
 }
 
+/**
+ * One of the trip's actions: an icon over a short label in an even row, so the row reads as one set and
+ * no label is squeezed against its edge. The shared Button fills its width and has no side padding, which
+ * left these packed in a wrapping row with their text touching the border.
+ */
+function ActionTile({ icon, label, onPress, disabled, danger }: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}) {
+  const c = useTheme();
+  const tint = danger ? c.dangerInk : c.ink;
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? c.border : c.primaryLight, borderColor: c.border },
+        disabled && styles.tileOff]}>
+      <Ionicons name={icon} size={20} color={tint} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[typography.labelS, { color: tint }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   stack: { gap: spacing.md },
   stackS: { gap: spacing.xs },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
+  tiles: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  tile: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 64,
+    paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth,
+  },
+  tileOff: { opacity: 0.5 },
+  pair: { flexDirection: 'row', gap: spacing.sm },
   top: { marginTop: spacing.sm },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   retry: { marginTop: spacing.md, alignSelf: 'flex-start' },
