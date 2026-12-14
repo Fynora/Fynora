@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { eventsApi, type EventBill, type EventPerson, type EventRequest, type TripEvent } from '../api/endpoints';
+import { eventsApi, type EventBill, type EventPerson, type EventRequest, type OtherBill, type TripEvent } from '../api/endpoints';
 import { AppRefreshControl } from '../components/AppRefreshControl';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -12,11 +12,13 @@ import { GlassScreen } from '../components/GlassScreen';
 import { BillPickerSheet } from '../components/people/BillPickerSheet';
 import { EventBillPicker } from '../components/people/EventBillPicker';
 import { EventForm } from '../components/people/EventForm';
+import { FriendBillSheet } from '../components/people/FriendBillSheet';
 import { SplitBillSheet } from '../components/people/SplitBillSheet';
 import { SkeletonCard } from '../components/skeletons/Skeletons';
 import { toUserMessage } from '../lib/apiError';
 import { dateRange, dayMonth, figureRows } from '../lib/events';
 import { fmtCurrency } from '../lib/format';
+import { invalidateFinancialData } from '../lib/invalidateFinancialData';
 import { usePreventScreenCapture } from '../lib/screenCapture';
 import type { MoreStackParamList } from '../navigation/types';
 import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
@@ -29,7 +31,9 @@ function isGone(err: unknown): boolean {
   return (err as { response?: { status?: number } } | null)?.response?.status === 404;
 }
 
-function personLine(p: EventPerson): { text: string; tone: 'success' | 'danger' | 'muted' } {
+/** R3: both sides when both are owed, so the trip shows what nets out. */
+function personLine(p: EventPerson): { text: string; tone: 'success' | 'danger' | 'muted' | 'ink' } {
+  if (p.owedToYou > 0 && p.youOwe > 0) return { text: `owes you ${fmtCurrency(p.owedToYou)} · you owe ${fmtCurrency(p.youOwe)}`, tone: 'ink' };
   if (p.owedToYou > 0) return { text: `owes you ${fmtCurrency(p.owedToYou)}`, tone: 'success' };
   if (p.youOwe > 0) return { text: `you owe ${fmtCurrency(p.youOwe)}`, tone: 'danger' };
   return { text: 'settled', tone: 'muted' };
@@ -59,7 +63,10 @@ function EventPage({ eventId }: { eventId: string }) {
   const [splitting, setSplitting] = useState<EventBill | null>(null);
   const [linking, setLinking] = useState<EventBill | null>(null);
   const [picking, setPicking] = useState(false);
-  const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk } as const;
+  // Part 16 PR 3: a bill someone else paid -- 'new' to add one, or the one being looked at.
+  const [friendBill, setFriendBill] = useState<OtherBill | 'new' | null>(null);
+  const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
+  const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk, ink: c.ink } as const;
 
   /** gone: an event just deleted. Its own query is left alone: refetched while the screen slides away,
    *  it would flash "This event isn't there any more." */
@@ -110,8 +117,10 @@ function EventPage({ eventId }: { eventId: string }) {
    *  edit form's typing, on every render. */
   function loaded(e: TripEvent) {
     const base: EventRequest = { name: e.name, startDate: e.startDate, endDate: e.endDate };
-    // Every payment still in the event, counted or not: the Events list counts the same way.
-    const count = e.bills.length;
+    const otherBills = e.otherBills ?? [];
+    // Every payment still in the event, counted or not, and each bill a friend paid: the Events list counts
+    // the same way.
+    const count = e.bills.length + otherBills.length;
     const header = [dateRange(e.startDate, e.endDate), `${count} ${count === 1 ? 'payment' : 'payments'}`, STATUS_WORD[e.status]]
       .filter(Boolean).join(' · ');
     const to = (status: TripEvent['status']) => () => void write(() => eventsApi.edit(e.id, { ...base, status }));
@@ -198,9 +207,34 @@ function EventPage({ eventId }: { eventId: string }) {
         <Card>
           <View style={styles.titleLine}>
             <Text style={[typography.cardTitle, styles.grow, { color: c.ink }]}>Payments</Text>
+          </View>
+          <View style={styles.actions}>
+            <Button label="Someone else paid" variant="secondary" disabled={busy} onPress={() => setFriendBill('new')} />
             <Button label="Add payments" variant="secondary" disabled={busy} onPress={() => setPicking(true)} />
           </View>
-          {e.bills.length === 0 ? (
+          {added ? (
+            <View style={styles.row}>
+              <Text numberOfLines={1} style={[typography.bodyS, styles.grow, { color: c.ink }]}>{`Added ${added.note}.`}</Text>
+              <Button label="Undo" variant="secondary" disabled={busy}
+                onPress={() => void write(() => eventsApi.deleteOtherBill(e.id, added.id), () => { setAdded(null); invalidateFinancialData(queryClient); })} />
+            </View>
+          ) : null}
+          {otherBills.map((b) => {
+            const sub = [dayMonth(b.date), `Paid by ${b.payerName}`, b.yourPart > 0 ? `your part ${fmtCurrency(b.yourPart)}` : 'not your part'].join(' · ');
+            return (
+              <View key={b.id} testID={`other-bill-${b.id}`}>
+                <Pressable style={[styles.row, styles.billMain]} onPress={() => setFriendBill(b)}
+                  accessibilityRole="button" accessibilityLabel={[b.note, sub, fmtCurrency(b.total)].join(', ')}>
+                  <View style={styles.grow}>
+                    <Text numberOfLines={1} style={[typography.labelM, { color: c.ink }]}>{b.note}</Text>
+                    <Text style={[typography.bodyS, { color: c.mutedInk }]}>{sub}</Text>
+                  </View>
+                  <Text style={[typography.labelM, { color: c.ink }]}>{fmtCurrency(b.total)}</Text>
+                </Pressable>
+              </View>
+            );
+          })}
+          {e.bills.length === 0 && otherBills.length === 0 ? (
             <Text style={[typography.bodyM, styles.top, { color: c.mutedInk }]}>No payments in this event yet.</Text>
           ) : e.bills.map((b) => {
             const sub = [dayMonth(b.date), b.lent ? 'Lent' : null, b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
@@ -209,11 +243,15 @@ function EventPage({ eventId }: { eventId: string }) {
               <View key={b.txnId} testID={`bill-${b.txnId}`} style={styles.row}>
                 <Pressable style={[styles.grow, styles.billMain]} disabled={!b.counted} onPress={() => setSplitting(b)}
                   accessibilityRole="button" accessibilityState={{ disabled: !b.counted }}
-                  accessibilityLabel={[b.title, b.counted ? null : 'Not counted', sub, fmtCurrency(b.amount)].filter(Boolean).join(', ')}>
+                  accessibilityLabel={[b.title, b.counted ? null : b.payingBack ? 'Paying back' : 'Not counted', sub, fmtCurrency(b.amount)].filter(Boolean).join(', ')}>
                   <View style={styles.grow}>
                     <View style={styles.nameLine}>
                       <Text numberOfLines={1} style={[typography.labelM, styles.shrink, { color: b.counted ? c.ink : c.mutedInk }]}>{b.title}</Text>
-                      {!b.counted ? <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>Not counted</Text> : null}
+                      {!b.counted ? (
+                        <Text style={[typography.labelS, styles.tag, { color: c.mutedInk, borderColor: c.border }]}>
+                          {b.payingBack ? 'Paying back' : 'Not counted'}
+                        </Text>
+                      ) : null}
                     </View>
                     <Text style={[typography.bodyS, { color: c.mutedInk }]}>{sub}</Text>
                   </View>
@@ -252,6 +290,17 @@ function EventPage({ eventId }: { eventId: string }) {
         />
       ) : null}
       {picking && e ? <EventBillPicker event={e} onClose={() => setPicking(false)} /> : null}
+      {friendBill && e ? (
+        <FriendBillSheet eventId={e.id} bill={friendBill === 'new' ? undefined : friendBill}
+          onClose={() => setFriendBill(null)}
+          onSaved={(trip) => {
+            const before = new Set((e.otherBills ?? []).map((b) => b.id));
+            const fresh = friendBill === 'new' ? (trip.otherBills ?? []).find((b) => !before.has(b.id)) : undefined;
+            setAdded(fresh ? { id: fresh.id, note: fresh.note } : null);
+            setFriendBill(null);
+            void refresh();
+          }} />
+      ) : null}
       {linking ? (
         <BillPickerSheet mode="credit"
           bill={{ txnId: linking.txnId, label: linking.title, amount: linking.paymentAmount, date: linking.date, category: null }}

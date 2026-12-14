@@ -4,6 +4,7 @@ import {
   type NativeScrollEvent, type NativeSyntheticEvent, type TextInputInstance,
 } from 'react-native';
 import { AppRefreshControl } from '../components/AppRefreshControl';
+import { FriendBillsNote } from '../components/people/FriendBillsNote';
 import { AppAlert } from '../lib/appAlert';
 import { askCategoryScope } from '../lib/askCategoryScope';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -707,6 +708,9 @@ export function LedgerScreen() {
               chips={chips}
               stacked={largeText}
             />
+            {!waitingForCategory ? (
+              <FriendBillsNote categoryId={filters.categoryId} from={filters.dateFrom} to={filters.dateTo} />
+            ) : null}
           </View>
         }
         ListEmptyComponent={

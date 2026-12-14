@@ -69,4 +69,24 @@ describe('WithPeopleCard (phone)', () => {
     renderCard({ ...SECTION, cameBack: [{ kind: 'SOMETHING_NEW', amount: 50, items: [] }] });
     expect(screen.getByRole('button', { name: 'Other, ₹50' })).toBeOnTheScreen();
   });
+
+  it('withPeopleShowsFriendBills: its own group, explained, each item with nothing to open', () => {
+    const onOpen = renderCard({ ...SECTION, friendBills: { kind: 'FRIEND_BILL', amount: 1500, items: [
+      { txnId: null, date: '2026-11-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null, categoryId: 'c-food' },
+      { txnId: null, date: '2026-11-20', label: 'Sample Rahul: Sample cab', amount: 500, fromUser: null, categoryId: null },
+    ] } });
+    expect(screen.getByLabelText('Your part of bills friends paid, ₹1,500')).toBeOnTheScreen();
+    expect(screen.getByText('Counted as spending this month, though no bank payment was made this month.')).toBeOnTheScreen();
+    expect(screen.getByText('Sample Priya: Sample dinner')).toBeOnTheScreen();
+    expect(screen.getByText('Sample Rahul: Sample cab')).toBeOnTheScreen();
+    expect(screen.queryByText(/paid you|paid them/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sample Priya: Sample dinner/ })).toBeNull();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('friendBillsOnlyMonth: a month with only a friend\'s bill still shows the card', () => {
+    renderCard({ notSpending: [], cameBack: [], letGo: null, settledInCash: null,
+      friendBills: { kind: 'FRIEND_BILL', amount: 1000, items: [{ txnId: null, date: '2026-11-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null }] } });
+    expect(screen.getByLabelText('Your part of bills friends paid, ₹1,000')).toBeOnTheScreen();
+  });
 });

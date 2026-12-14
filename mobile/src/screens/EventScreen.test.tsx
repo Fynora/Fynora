@@ -12,7 +12,7 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate, goBack: mockGoBack }),
 }));
 jest.mock('../api/endpoints', () => ({
-  eventsApi: { get: jest.fn(), edit: jest.fn(), remove: jest.fn(), removeBill: jest.fn(), addBills: jest.fn() },
+  eventsApi: { get: jest.fn(), edit: jest.fn(), remove: jest.fn(), removeBill: jest.fn(), addBills: jest.fn(), deleteOtherBill: jest.fn() },
 }));
 jest.mock('../lib/screenCapture', () => ({ usePreventScreenCapture: jest.fn() }));
 jest.mock('../lib/useReduceTransparency', () => ({ useReduceTransparency: jest.fn(() => null) }));
@@ -26,7 +26,22 @@ jest.mock('../components/people/EventBillPicker', () => {
   const { Text } = jest.requireActual('react-native');
   return { EventBillPicker: ({ event }: { event: { name: string } }) => <Text testID="bill-picker">{event.name}</Text> };
 });
+jest.mock('../lib/invalidateFinancialData', () => ({ invalidateFinancialData: jest.fn() }));
+// The sheet has its own tests; here only what it is opened with, and what it hands back.
+let mockSavedTrip: unknown = null;
+jest.mock('../components/people/FriendBillSheet', () => {
+  const { Pressable, Text, View } = jest.requireActual('react-native');
+  return { FriendBillSheet: ({ bill, onSaved, onClose }: { bill?: { id: string }; onSaved: (t: unknown) => void; onClose: () => void }) => (
+    <View testID="friend-sheet">
+      <Text>{bill ? `editing ${bill.id}` : 'new'}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Fake save" onPress={() => mockSavedTrip && onSaved(mockSavedTrip)} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Fake close" onPress={onClose} />
+    </View>
+  ) };
+});
+const refreshed = jest.requireMock('../lib/invalidateFinancialData').invalidateFinancialData as jest.Mock;
 const get = eventsApi.get as jest.Mock;
+const deleteOtherBill = eventsApi.deleteOtherBill as jest.Mock;
 const edit = eventsApi.edit as jest.Mock;
 const remove = eventsApi.remove as jest.Mock;
 const removeBill = eventsApi.removeBill as jest.Mock;
@@ -60,6 +75,9 @@ beforeEach(() => {
   edit.mockReset().mockResolvedValue(GOA);
   remove.mockReset().mockResolvedValue(undefined);
   removeBill.mockReset().mockResolvedValue(GOA);
+  deleteOtherBill.mockReset().mockResolvedValue(GOA);
+  mockSavedTrip = null;
+  refreshed.mockReset();
   mockNavigate.mockReset();
   mockGoBack.mockReset();
   (usePreventScreenCapture as jest.Mock).mockClear();
@@ -190,5 +208,81 @@ describe('EventScreen', () => {
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Add payments' }));
     expect(screen.getByTestId('bill-picker').props.children).toBe('Sample Goa trip');
+  });
+
+  const DINNER = {
+    id: 'ob-1', date: '2026-12-05', note: 'Sample dinner', payerKey: 'vpa:sample.priya', payerName: 'Sample Priya',
+    total: 3000, yourPart: 1000, youOwe: 1000, categoryId: null, category: null, mode: 'EQUAL' as const, payerParts: null,
+    parts: [{ personKey: null, name: 'You', amount: 1000, parts: null }], editable: true,
+  };
+
+  it('someoneElsePaidOpensTheForm', async () => {
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Someone else paid' }));
+    expect(within(screen.getByTestId('friend-sheet')).getByText('new')).toBeOnTheScreen();
+  });
+
+  it('undoDeletes: a bill just added can be taken back', async () => {
+    show();
+    mockSavedTrip = { ...GOA, otherBills: [DINNER] };
+    fireEvent.press(await screen.findByRole('button', { name: 'Someone else paid' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Fake save' }));
+    expect(screen.queryByTestId('friend-sheet')).toBeNull();
+    expect(screen.getByText('Added Sample dinner.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(deleteOtherBill).toHaveBeenCalledWith('goa', 'ob-1'));
+    await waitFor(() => expect(screen.queryByText('Added Sample dinner.')).toBeNull());
+    expect(refreshed).toHaveBeenCalled();
+  });
+
+  it('editSaveShowsNoUndo', async () => {
+    get.mockResolvedValue({ ...GOA, otherBills: [DINNER] });
+    show();
+    mockSavedTrip = { ...GOA, otherBills: [DINNER] };
+    fireEvent.press(await screen.findByRole('button', { name: /^Sample dinner/ }));
+    fireEvent.press(screen.getByRole('button', { name: 'Fake save' }));
+    expect(screen.queryByText(/^Added /)).toBeNull();
+  });
+
+  it('friendBillRowOpensForm, and the header counts it as a payment, as the Events list does', async () => {
+    get.mockResolvedValue({ ...GOA, otherBills: [DINNER] });
+    show();
+    await screen.findByText('Sample Goa trip');
+    expect(screen.getByText('3 Dec – 7 Dec 2026 · 3 payments · Active')).toBeOnTheScreen();
+    const row = screen.getByTestId('other-bill-ob-1');
+    expect(within(row).getByText('Sample dinner')).toBeOnTheScreen();
+    expect(within(row).getByText('5 Dec · Paid by Sample Priya · your part ₹1,000')).toBeOnTheScreen();
+    expect(within(row).getByText('₹3,000')).toBeOnTheScreen();
+    fireEvent.press(within(row).getByRole('button'));
+    expect(within(screen.getByTestId('friend-sheet')).getByText('editing ob-1')).toBeOnTheScreen();
+  });
+
+  it('friendBillLeftOutSaysSo', async () => {
+    get.mockResolvedValue({ ...GOA, otherBills: [{ ...DINNER, yourPart: 0, youOwe: 0, parts: [] }] });
+    show();
+    expect(within(await screen.findByTestId('other-bill-ob-1')).getByText('5 Dec · Paid by Sample Priya · not your part')).toBeOnTheScreen();
+  });
+
+  it('deleteRefusedSaysWhy', async () => {
+    const message = 'This event has bills friends paid. Remove those first, or archive it.';
+    remove.mockRejectedValue(Object.assign(new Error(message), { isAxiosError: true, response: { status: 409, data: { errorCode: 'TXN_035', message } } }));
+    show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Yes, delete' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
+  it('payingBackIsGreyed: a repayment says so instead of Not counted', async () => {
+    get.mockResolvedValue({ ...GOA, bills: [{ ...GOA.bills[1], txnId: 'back', title: 'Sample Priya', payingBack: true }] });
+    show();
+    const row = await screen.findByTestId('bill-back');
+    expect(within(row).getByText('Paying back')).toBeOnTheScreen();
+    expect(within(row).queryByText('Not counted')).toBeNull();
+  });
+
+  it('personRowShowsBothSides', async () => {
+    get.mockResolvedValue({ ...GOA, people: [{ ...GOA.people[0], owedToYou: 600, youOwe: 1000 }] });
+    show();
+    expect(await screen.findByText('owes you ₹600 · you owe ₹1,000')).toBeOnTheScreen();
   });
 });

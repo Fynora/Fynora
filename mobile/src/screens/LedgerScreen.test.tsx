@@ -9,7 +9,7 @@ import {
   getLedgerNextPageParam, groupTransactionsByDay, ledgerPageRequest,
 } from './LedgerScreen';
 import * as titleBar from '../components/ledger/LedgerTitleBar';
-import { categoriesApi, dashboardApi, onboardingApi, peopleApi, transactionsApi } from '../api/endpoints';
+import { categoriesApi, dashboardApi, onboardingApi, peopleApi, reportsApi, transactionsApi } from '../api/endpoints';
 import { expectHaptics } from '../test/haptics';
 import { dayHeading } from '../lib/ledgerRows';
 import { invalidateFinancialData } from '../lib/invalidateFinancialData';
@@ -59,6 +59,8 @@ jest.mock('../api/endpoints', () => ({
   accountsApi: { list: jest.fn().mockResolvedValue([{ id: 'a-1', name: 'HDFC Savings' }]) },
   categoriesApi: { list: jest.fn(), options: jest.fn().mockResolvedValue({ icons: [], colors: [] }) },
   dashboardApi: { summary: jest.fn() },
+  // Part 16 PR 3: a month with no bills friends paid unless a test says so.
+  reportsApi: { forMonth: jest.fn().mockResolvedValue({ month: '2026-08', withPeople: null }) },
   // Getting-started checklist dwell timer (D-onboarding) -- default to "no REVIEW_TRANSACTIONS
   // item in the response" so it never fires in tests that don't care about it.
   onboardingApi: {
@@ -1024,6 +1026,21 @@ describe('drill-through filters (Track C/C4)', () => {
 
     await waitFor(() => expect(transactions.search).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'c-2' })));
     expect(monthWithoutCategory()).toHaveLength(0);
+  });
+
+  it('categoryDrillNamesFriendBills: a category opened from Reports says what of its total no payment here shows', async () => {
+    (reportsApi.forMonth as jest.Mock).mockResolvedValueOnce({ month: '2026-08', withPeople: { notSpending: [], cameBack: [], letGo: null, settledInCash: null,
+      friendBills: { kind: 'FRIEND_BILL', amount: 1500, items: [
+        { txnId: null, date: '2026-08-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null, categoryId: 'c-2' },
+        { txnId: null, date: '2026-08-09', label: 'Sample Rahul: Sample lunch', amount: 500, fromUser: null, categoryId: 'c-9' },
+      ] } } });
+    mockRouteParams = { filters: filters({ categoryName: 'Travel', dateFrom: '2026-08-01', dateTo: '2026-08-31' }) };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    queryClient.setQueryData(['categories'], [{ id: 'c-2', name: 'Travel', isSystem: true, icon: 'plane', color: 'blue' }]);
+    const result = render(<QueryClientProvider client={queryClient}><ToastProvider><LedgerScreen /></ToastProvider></QueryClientProvider>);
+    activeScreens.push(result);
+    expect(await screen.findByText('Also counts ₹1,000, your part of bills friends paid.')).toBeTruthy();
+    expect(reportsApi.forMonth).toHaveBeenCalledWith('2026-08');
   });
 
   it('holds the list, showing none of the month, until the category list arrives', async () => {

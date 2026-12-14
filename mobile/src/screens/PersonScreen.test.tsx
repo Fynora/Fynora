@@ -101,6 +101,18 @@ describe('PersonScreen', () => {
     expect(screen.queryByText(/Open since/)).toBeNull();
   });
 
+  it('friendBillTimelineText: their bill reads as your part of it, with no due date or Undo', async () => {
+    person.mockResolvedValue(detail({
+      owedToUser: -1000,
+      timeline: [{ date: '2026-12-05', kind: 'BORROWED', amount: 1000, txnId: null, entryId: null, open: true, otherBillId: 'ob-1' }],
+    }));
+    show();
+    expect(await screen.findByText('Your part of a bill they paid ₹1,000')).toBeTruthy();
+    expect(screen.queryByText(/You borrowed/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Due date for|^Add a due date|^Change the due date/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+  });
+
   it('names every kind of entry in the history', async () => {
     person.mockResolvedValueOnce(detail({
       owedToUser: 0,
