@@ -168,6 +168,9 @@ describe('FriendBillForm', () => {
     expect(screen.getByText(/paid Sample Priya for this, so it can't be changed or deleted/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    // The category can't be changed either: shown as text, with no picker to open.
+    expect(screen.queryByLabelText('Category')).not.toBeInTheDocument();
+    expect(screen.getByText('Dining')).toBeInTheDocument();
   });
 
   it('editOpensWithSavedParts', async () => {

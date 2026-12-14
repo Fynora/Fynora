@@ -140,6 +140,10 @@ describe('FriendBillSheet', () => {
     expect(screen.getByText(/paid Sample Priya for this, so it can't be changed or deleted/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    // Nor can its category or split be changed.
+    expect(screen.getByRole('button', { name: 'Category, Dining' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'More parts for you' })).toBeDisabled();
+    expect(screen.getByLabelText('What for').props.editable).toBe(false);
   });
 
   it('editOpensWithSavedParts', async () => {

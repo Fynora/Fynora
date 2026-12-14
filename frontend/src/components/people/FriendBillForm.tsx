@@ -229,10 +229,19 @@ export function FriendBillForm({ eventId, bill, onClose, onSaved }: {
             </label>
           </div>
           <div>
-            <label htmlFor="friend-bill-category" className="block text-xs text-muted">Category (optional)</label>
-            <CategoryCombobox inputId="friend-bill-category" value={categoryName}
-              onChange={(name) => edit(() => { setCategoryName(name); setCategoryId(null); })}
-              onSelect={(c) => setCategoryId(c.id)} />
+            {locked ? (
+              <>
+                <p className="block text-xs text-muted">Category (optional)</p>
+                <p className="text-sm text-ink">{categoryName || 'None'}</p>
+              </>
+            ) : (
+              <>
+                <label htmlFor="friend-bill-category" className="block text-xs text-muted">Category (optional)</label>
+                <CategoryCombobox inputId="friend-bill-category" value={categoryName}
+                  onChange={(name) => edit(() => { setCategoryName(name); setCategoryId(null); })}
+                  onSelect={(c) => setCategoryId(c.id)} />
+              </>
+            )}
           </div>
 
           <div role="tablist" aria-label="How to split" className="flex gap-1">
