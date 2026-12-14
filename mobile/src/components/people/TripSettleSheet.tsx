@@ -118,12 +118,12 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text>
             ) : !p ? (
               <>
-                <Text style={[typography.bodyS, { color: c.danger }]}>Couldn&apos;t load this.</Text>
+                <Text style={[typography.bodyS, { color: c.dangerInk }]}>Couldn&apos;t load this.</Text>
                 <Button label="Try again" variant="secondary" onPress={() => void personQ.refetch()} />
               </>
             ) : (
               <>
-                <Text style={[typography.cardTitle, { color: p.owedToUser > 0 ? c.success : p.owedToUser < 0 ? c.danger : c.ink }]}>
+                <Text style={[typography.cardTitle, { color: p.owedToUser > 0 ? c.successInk : p.owedToUser < 0 ? c.dangerInk : c.ink }]}>
                   {p.owedToUser > 0 ? `Owes you ${fmtCurrency(p.owedToUser)} in all`
                     : p.owedToUser < 0 ? `You owe ${fmtCurrency(-p.owedToUser)} in all` : 'All settled'}
                 </Text>
@@ -147,8 +147,8 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
                 ) : null}
               </>
             )}
-            {saved ? <Text style={[typography.bodyS, { color: c.success }]}>{saved}</Text> : null}
-            {failed ? <Text style={[typography.bodyS, { color: c.danger }]}>{failed}</Text> : null}
+            {saved ? <Text style={[typography.bodyS, { color: c.successInk }]}>{saved}</Text> : null}
+            {failed ? <Text style={[typography.bodyS, { color: c.dangerInk }]}>{failed}</Text> : null}
             <Button label="Close" variant="link" onPress={onClose} disabled={busy} />
           </GlassSurface>
         )}

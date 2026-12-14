@@ -42,6 +42,7 @@ export default function EventPage() {
   // Part 16 PR 3: a bill someone else paid -- 'new' to add one, or the one being looked at.
   const [friendBill, setFriendBill] = useState<OtherBill | 'new' | null>(null);
   const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
+  // Kept by key: the panel shows the trip's latest row for them once the trip is read again after a settle.
   const [settling, setSettling] = useState<EventPerson | null>(null);
 
   /** gone: an event just deleted. Its own query is left alone: refetching it would only answer 404. */
@@ -264,7 +265,7 @@ export default function EventPage() {
       {picking && <EventBillPicker event={e} onClose={() => setPicking(false)} />}
       {settling && (
         <TripSettle
-          person={settling}
+          person={e.people.find((x) => x.personKey === settling.personKey) ?? settling}
           trip={{ name: e.name, billIds: new Set(e.bills.map((b) => b.txnId)), otherBillIds: new Set(otherBills.map((b) => b.id)) }}
           onClose={() => setSettling(null)}
         />

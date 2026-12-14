@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eventsApi, type TripEvent } from '../api/endpoints';
 import { usePreventScreenCapture } from '../lib/screenCapture';
@@ -42,10 +42,11 @@ jest.mock('../components/people/FriendBillSheet', () => {
 // The settle sheet has its own tests; here only whom and which trip it is opened with.
 jest.mock('../components/people/TripSettleSheet', () => {
   const { Pressable, Text, View } = jest.requireActual('react-native');
-  return { TripSettleSheet: ({ person, trip, onClose }: { person: { name: string }; trip: { name: string; billIds: Set<string>; otherBillIds: Set<string> }; onClose: () => void }) => (
+  return { TripSettleSheet: ({ person, trip, onClose }: { person: { name: string; owedToYou: number }; trip: { name: string; billIds: Set<string>; otherBillIds: Set<string> }; onClose: () => void }) => (
     <View testID="settle-sheet">
       <Text>{`Settle with ${person.name}`}</Text>
       <Text>{`${trip.name}: ${[...trip.billIds].join(',')} / ${[...trip.otherBillIds].join(',') || 'none'}`}</Text>
+      <Text>{`trip owes ${person.owedToYou}`}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Fake close" onPress={onClose} />
     </View>
   ) };
@@ -73,11 +74,13 @@ const GOA: TripEvent = {
 };
 
 function show() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
+    <QueryClientProvider client={client}>
       <EventScreen route={{ key: 'k', name: 'Event', params: { eventId: 'goa' } }} />
     </QueryClientProvider>,
   );
+  return client;
 }
 const figure = (label: string) => within(screen.getByTestId(`figure-${label}`)).getByTestId('figure-amount').props.children;
 
@@ -313,5 +316,14 @@ describe('EventScreen: settle from the trip (Part 16 PR 4)', () => {
     expect(screen.queryByRole('button', { name: 'Settle with Sample Meena' })).not.toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Sample Meena, Family, settled' }));
     expect(mockNavigate).toHaveBeenCalledWith('Person', { personKey: 'vpa:sample.meena' });
+  });
+
+  it('follows the trip once it is read again (after a settle)', async () => {
+    const client = show();
+    fireEvent.press(await screen.findByRole('button', { name: 'Settle with Sample Rahul' }));
+    expect(screen.getByText('trip owes 600')).toBeOnTheScreen();
+    get.mockResolvedValue({ ...GOA, people: [{ ...GOA.people[0], paid: 1000, owedToYou: 0 }, GOA.people[1]] });
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByText('trip owes 0')).toBeOnTheScreen();
   });
 });

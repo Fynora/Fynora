@@ -67,6 +67,7 @@ function EventPage({ eventId }: { eventId: string }) {
   // Part 16 PR 3: a bill someone else paid -- 'new' to add one, or the one being looked at.
   const [friendBill, setFriendBill] = useState<OtherBill | 'new' | null>(null);
   const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
+  // Kept by key: the sheet shows the trip's latest row for them once the trip is read again after a settle.
   const [settling, setSettling] = useState<EventPerson | null>(null);
   const tone = { success: c.successInk, danger: c.dangerInk, muted: c.mutedInk, ink: c.ink } as const;
 
@@ -307,7 +308,7 @@ function EventPage({ eventId }: { eventId: string }) {
       {picking && e ? <EventBillPicker event={e} onClose={() => setPicking(false)} /> : null}
       {settling && e ? (
         <TripSettleSheet
-          person={settling}
+          person={e.people.find((x) => x.personKey === settling.personKey) ?? settling}
           trip={{ name: e.name, billIds: new Set(e.bills.map((b) => b.txnId)), otherBillIds: new Set((e.otherBills ?? []).map((b) => b.id)) }}
           onClose={() => setSettling(null)}
         />
