@@ -1,8 +1,13 @@
 package com.finora.people;
 
 import com.finora.entity.Event;
+import com.finora.entity.EventOtherBill;
+import com.finora.entity.EventOtherBillPart;
 import com.finora.entity.LoanEntry;
 import com.finora.entity.Transaction;
+import com.finora.repository.CategoryRepository;
+import com.finora.repository.EventOtherBillPartRepository;
+import com.finora.repository.EventOtherBillRepository;
 import com.finora.repository.LoanEntryRepository;
 import com.finora.repository.TransactionRepository;
 import com.finora.service.RefundNetting;
@@ -33,6 +38,11 @@ import java.util.UUID;
  *   <li>{@code yourShare}: what Reports count as the user's spending for it (0 for money lent);</li>
  *   <li>people: their split parts and money lent on these payments, as the ledger reads them; an office
  *       reimbursement's part is the employer's, shown apart.</li>
+ *   <li>bills friends paid (PR 3): their totals join {@code total}, the user's parts join {@code yourShare},
+ *       and what the user owes the payer shows as {@code youOwe}. R3: a person's {@code owedToYou} is what
+ *       they owe before cancel-outs and {@code youOwe} what the user owes them less money paid, so the
+ *       trip shows both sides; {@code net} is the difference. R2: paying a person back is not trip
+ *       spending -- the bill it repays is already here.</li>
  * </ul>
  */
 @Component
@@ -44,9 +54,17 @@ public class EventSummary {
     private final PeopleLedgerService ledgers;
     private final PeopleService people;
     private final PersonNames personNames;
+    private final EventOtherBillRepository otherBills;
+    private final EventOtherBillPartRepository otherParts;
+    private final CategoryRepository categories;
 
     public EventSummary(TransactionRepository transactions, LoanEntryRepository loanEntries, ReportRows reportRows,
-                        PeopleLedgerService ledgers, PeopleService people, PersonNames personNames) {
+                        PeopleLedgerService ledgers, PeopleService people, PersonNames personNames,
+                        EventOtherBillRepository otherBills, EventOtherBillPartRepository otherParts,
+                        CategoryRepository categories) {
+        this.otherBills = otherBills;
+        this.otherParts = otherParts;
+        this.categories = categories;
         this.transactions = transactions;
         this.loanEntries = loanEntries;
         this.reportRows = reportRows;
@@ -89,9 +107,17 @@ public class EventSummary {
                     .toList();
             forUser.reportable(candidates, ReportRows.Window.NONE).forEach(t -> reportable.add(t.getId()));
             Set<UUID> dropped = ledger.droppedIds();
+            // R2: paying a person back is not trip money; the bill it repays (a friend's, say) is already counted.
+            Set<UUID> repaid = new HashSet<>();
+            if (!candidates.isEmpty()) {
+                for (LoanEntry le : loanEntries.findByUserIdAndTxnIdIn(userId, candidates.stream().map(Transaction::getId).toList())) {
+                    if (le.getDirection() == LoanEntry.Direction.REPAID) repaid.add(le.getTxnId());
+                }
+            }
             for (Transaction t : candidates) {
                 // Money lent is in no report but is still trip money; a card-bill payment or a future row is not.
-                boolean lentOut = dropped.contains(t.getId()) && !ReportableDates.isAfter(t.getTxnDate(), latest);
+                boolean lentOut = dropped.contains(t.getId()) && !repaid.contains(t.getId())
+                        && !ReportableDates.isAfter(t.getTxnDate(), latest);
                 if (reportable.contains(t.getId()) || lentOut) counted.add(t.getId());
             }
         }
@@ -106,28 +132,39 @@ public class EventSummary {
     /** An event on the list: its payments still there, and its trip total. */
     record ListFigures(int billCount, BigDecimal total) {}
 
-    /** Each event's list figures; an event with no payment left has none here. */
+    /** Each event's list figures, a friend's bill counted as one bill at its total (as on the event page);
+     *  an event with no payment left and no friend's bill has none here. */
     Map<UUID, ListFigures> totals(UUID userId, Map<UUID, List<UUID>> billsByEvent) {
-        if (billsByEvent.isEmpty()) return Map.of();
-        List<UUID> all = billsByEvent.values().stream().flatMap(List::stream).toList();
-        Reading r = new Reading(userId, all);
         Map<UUID, ListFigures> out = new HashMap<>();
-        billsByEvent.forEach((eventId, ids) -> out.put(eventId, new ListFigures(
-                (int) ids.stream().filter(r.rows::containsKey).count(),
-                ids.stream().map(r::amount).reduce(BigDecimal.ZERO, BigDecimal::add))));
+        if (!billsByEvent.isEmpty()) {
+            List<UUID> all = billsByEvent.values().stream().flatMap(List::stream).toList();
+            Reading r = new Reading(userId, all);
+            billsByEvent.forEach((eventId, ids) -> out.put(eventId, new ListFigures(
+                    (int) ids.stream().filter(r.rows::containsKey).count(),
+                    ids.stream().map(r::amount).reduce(BigDecimal.ZERO, BigDecimal::add))));
+        }
+        for (EventOtherBill b : otherBills.findByUserId(userId)) {
+            ListFigures f = out.getOrDefault(b.getEventId(), new ListFigures(0, BigDecimal.ZERO));
+            out.put(b.getEventId(), new ListFigures(f.billCount() + 1, f.total().add(b.getTotal())));
+        }
         return out;
     }
 
     PeopleDtos.EventDto of(UUID userId, Event e, Collection<UUID> billIds) {
         BigDecimal zero = BigDecimal.ZERO;
-        if (billIds.isEmpty()) {
+        List<EventOtherBill> friendBills = otherBills.findByEventId(e.getId()).stream()
+                .filter(b -> b.getUserId().equals(userId))
+                .sorted(Comparator.comparing(EventOtherBill::getBillDate).thenComparing(EventOtherBill::getCreatedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())).reversed())
+                .toList();
+        if (billIds.isEmpty() && friendBills.isEmpty()) {
             return new PeopleDtos.EventDto(e.getId(), e.getName(), e.getStartDate(), e.getEndDate(), e.getStatus(),
-                    new PeopleDtos.EventFigures(zero, zero, zero, zero, zero, zero, null), List.of(), List.of());
+                    new PeopleDtos.EventFigures(zero, zero, zero, zero, zero, zero, null), List.of(), List.of(), List.of());
         }
         Reading r = new Reading(userId, billIds);
         PeopleLedger ledger = r.ledger;
 
-        Map<String, BigDecimal[]> byPerson = new LinkedHashMap<>(); // theirPart, paid, letGo, owedToYou
+        Map<String, BigDecimal[]> byPerson = new LinkedHashMap<>(); // theirPart, paid, letGo, owedToYou, youOwe
         BigDecimal[] office = null;
         Set<UUID> splitBills = new HashSet<>();
         Set<UUID> officeBills = new HashSet<>();
@@ -148,7 +185,9 @@ public class EventSummary {
                     continue;
                 }
                 BigDecimal letGo = (p.letGo() ? p.amount().subtract(st.counted()).max(zero) : zero).add(st.letGoOnPersonPage());
-                add(byPerson, ledger.personOf(p.personKey()), st.counted(), st.paid(), letGo, st.left());
+                // R3: still owed before cancel-outs -- what is left, and what a bill they paid covered.
+                add(byPerson, ledger.personOf(p.personKey()), st.counted(), st.paid(), letGo,
+                        st.left().add(st.coveredByFriendBill()));
             }
         }
 
@@ -169,15 +208,40 @@ public class EventSummary {
                     .map(PeopleLedger.OpenItem::left).reduce(zero, BigDecimal::add);
             // What the ledger counts as let go: less any money that came back after it was let go.
             BigDecimal letGo = ledger.letGoSpent().getOrDefault(txnId, zero).min(amount);
-            BigDecimal paid = amount.subtract(letGo).subtract(left).max(zero);
-            add(byPerson, key, amount, paid, letGo, left);
+            // R3: what a bill they paid covered of it is still owed here (the trip shows both sides), not paid.
+            BigDecimal covered = ledger.friendSpending().stream()
+                    .filter(f -> f.via() == PeopleLedger.CoverKind.COVERED && txnId.equals(f.sourceId()))
+                    .map(PeopleLedger.FriendSpend::amount).reduce(zero, BigDecimal::add);
+            BigDecimal paid = amount.subtract(letGo).subtract(left).subtract(covered).max(zero);
+            add(byPerson, key, amount, paid, letGo, left.add(covered));
         });
 
-        Map<String, String> labels = byPerson.isEmpty() ? Map.of() : people.labels(userId, byPerson.keySet());
+        // Bills friends paid: the user's part, less money paid to the payer for it, is what the user owes them.
+        Map<UUID, List<EventOtherBillPart>> partsOf = new HashMap<>();
+        Map<UUID, BigDecimal> yourPartOf = new HashMap<>();
+        Map<UUID, BigDecimal> youOweOn = new HashMap<>();
+        Set<String> otherKeys = new HashSet<>();
+        for (EventOtherBill b : friendBills) {
+            List<EventOtherBillPart> parts = otherParts.findByOtherBillIdOrderByPositionAsc(b.getId());
+            partsOf.put(b.getId(), parts);
+            BigDecimal yours = parts.stream().filter(EventOtherBillPart::isUsers).map(EventOtherBillPart::getAmount)
+                    .findFirst().orElse(zero);
+            BigDecimal owe = yours.subtract(ledger.otherBillPaidWithMoney().getOrDefault(b.getId(), zero)).max(zero);
+            yourPartOf.put(b.getId(), yours);
+            youOweOn.put(b.getId(), owe);
+            String payer = ledger.personOf(b.getPayerKey());
+            otherKeys.add(payer);
+            parts.stream().filter(p -> !p.isUsers()).forEach(p -> otherKeys.add(ledger.personOf(p.getPersonKey())));
+            if (yours.signum() > 0) addOwe(byPerson, payer, owe);
+        }
+
+        Set<String> named = new HashSet<>(byPerson.keySet());
+        named.addAll(otherKeys);
+        Map<String, String> labels = named.isEmpty() ? Map.of() : people.labels(userId, named);
         Set<String> family = byPerson.isEmpty() ? Set.of() : people.familyKeys(userId);
         List<PeopleDtos.EventPersonDto> persons = new ArrayList<>();
         byPerson.forEach((key, v) -> persons.add(new PeopleDtos.EventPersonDto(key, labels.getOrDefault(key, "Unknown"),
-                v[0], v[1], v[2], v[3], zero, family.contains(key))));
+                v[0], v[1], v[2], v[3], v[4], family.contains(key))));
         persons.sort(Comparator.comparing(PeopleDtos.EventPersonDto::owedToYou).reversed()
                 .thenComparing(PeopleDtos.EventPersonDto::name));
 
@@ -192,20 +256,51 @@ public class EventSummary {
         }
         bills.sort(Comparator.comparing(PeopleDtos.EventBillDto::date, Comparator.nullsLast(Comparator.reverseOrder())));
 
-        BigDecimal total = r.counted.stream().map(r::amount).reduce(zero, BigDecimal::add);
-        BigDecimal yourShare = r.counted.stream().map(r::yourShare).reduce(zero, BigDecimal::add);
+        Map<UUID, String> categoryNames = new HashMap<>();
+        Set<UUID> categoryIds = new HashSet<>();
+        friendBills.forEach(b -> { if (b.getCategoryId() != null) categoryIds.add(b.getCategoryId()); });
+        if (!categoryIds.isEmpty()) categories.findAllById(categoryIds).forEach(c -> categoryNames.put(c.getId(), c.getName()));
+        List<PeopleDtos.OtherBillDto> otherBillDtos = new ArrayList<>();
+        for (EventOtherBill b : friendBills) {
+            String payer = ledger.personOf(b.getPayerKey());
+            List<PeopleDtos.OtherPartDto> parts = partsOf.get(b.getId()).stream().map(p -> {
+                String key = p.isUsers() ? null : ledger.personOf(p.getPersonKey());
+                return new PeopleDtos.OtherPartDto(key, key == null ? "You" : labels.getOrDefault(key, "Unknown"),
+                        p.getAmount(), p.getParts());
+            }).toList();
+            boolean moneyPaid = ledger.otherBillPaidWithMoney().getOrDefault(b.getId(), zero).signum() > 0;
+            otherBillDtos.add(new PeopleDtos.OtherBillDto(b.getId(), b.getBillDate(), b.getNote(), payer,
+                    labels.getOrDefault(payer, "Unknown"), b.getTotal(), yourPartOf.get(b.getId()), youOweOn.get(b.getId()),
+                    b.getCategoryId(), categoryNames.get(b.getCategoryId()), b.getMode().name(), b.getPayerParts(), parts,
+                    !moneyPaid));
+        }
+
+        BigDecimal bankTotal = r.counted.stream().map(r::amount).reduce(zero, BigDecimal::add);
+        BigDecimal friendTotal = friendBills.stream().map(EventOtherBill::getTotal).reduce(zero, BigDecimal::add);
+        BigDecimal friendParts = yourPartOf.values().stream().reduce(zero, BigDecimal::add);
+        BigDecimal total = bankTotal.add(friendTotal);
+        BigDecimal yourShare = r.counted.stream().map(r::yourShare).reduce(zero, BigDecimal::add).add(friendParts);
         BigDecimal owedToYou = persons.stream().map(PeopleDtos.EventPersonDto::owedToYou).reduce(zero, BigDecimal::add);
-        BigDecimal youOwe = zero;
+        BigDecimal youOwe = persons.stream().map(PeopleDtos.EventPersonDto::youOwe).reduce(zero, BigDecimal::add);
         PeopleDtos.EventOffice officeDto = office == null ? null : new PeopleDtos.EventOffice(office[0], office[1], office[2]);
         return new PeopleDtos.EventDto(e.getId(), e.getName(), e.getStartDate(), e.getEndDate(), e.getStatus(),
-                new PeopleDtos.EventFigures(total, total, yourShare, owedToYou, youOwe, owedToYou.subtract(youOwe), officeDto),
-                persons, bills);
+                new PeopleDtos.EventFigures(total, bankTotal, yourShare, owedToYou, youOwe, owedToYou.subtract(youOwe), officeDto),
+                persons, bills, otherBillDtos);
+    }
+
+    private static BigDecimal[] row(Map<String, BigDecimal[]> byPerson, String key) {
+        return byPerson.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+    }
+
+    private static void addOwe(Map<String, BigDecimal[]> byPerson, String key, BigDecimal youOwe) {
+        BigDecimal[] v = row(byPerson, key);
+        v[4] = v[4].add(youOwe);
     }
 
     private static void add(Map<String, BigDecimal[]> byPerson, String key, BigDecimal theirPart, BigDecimal paid,
                             BigDecimal letGo, BigDecimal owed) {
-        BigDecimal[] v = byPerson.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO,
-                BigDecimal.ZERO, BigDecimal.ZERO});
+        BigDecimal[] v = row(byPerson, key);
         v[0] = v[0].add(theirPart);
         v[1] = v[1].add(paid);
         v[2] = v[2].add(letGo);

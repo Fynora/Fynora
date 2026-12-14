@@ -94,13 +94,19 @@ public final class PeopleDtos {
      *  (undone on its bill). Part 13: {@code open} -- on a LENT or BORROWED row (a loan entry's or a split
      *  part's), whether any of it is still open; null on every other row. {@code dueDate}: its due date while
      *  it is open, null otherwise. {@code partId}: the split part a part's LENT row shows. */
+    /** {@code otherBillId} (Part 16, PR 3): the user's part of a bill a friend paid, kind BORROWED with no
+     *  entry or part (an older app shows it as money borrowed); null otherwise. */
     public record TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId, UUID splitBillId,
-                               Boolean open, LocalDate dueDate, UUID partId) {
+                               Boolean open, LocalDate dueDate, UUID partId, UUID otherBillId) {
+        public TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId, UUID splitBillId,
+                            Boolean open, LocalDate dueDate, UUID partId) {
+            this(date, kind, amount, txnId, entryId, splitBillId, open, dueDate, partId, null);
+        }
         public TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId) {
-            this(date, kind, amount, txnId, entryId, null, null, null, null);
+            this(date, kind, amount, txnId, entryId, null, null, null, null, null);
         }
         public TimelineItem(LocalDate date, String kind, BigDecimal amount, UUID txnId, UUID entryId, UUID splitBillId) {
-            this(date, kind, amount, txnId, entryId, splitBillId, null, null, null);
+            this(date, kind, amount, txnId, entryId, splitBillId, null, null, null, null);
         }
     }
 
@@ -360,7 +366,21 @@ public final class PeopleDtos {
                                    @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal myAmount,
                                    @NotNull @Size(max = 20) List<@NotNull @jakarta.validation.Valid PartRequest> parts) {}
 
+    /**
+     * A bill a friend paid, on the event (Part 16, PR 3). {@code yourPart}: the user's part (0 when they are
+     * not on it). {@code youOwe}: that part less the money already paid to the payer for it (a cancel-out
+     * against what they owed the user is not money, so it still shows here, as on the trip's people).
+     * {@code editable}: no money has gone to the payer for it yet (R1). {@code mode}: EQUAL, PARTS or AMOUNT.
+     */
+    public record OtherBillDto(UUID id, LocalDate date, String note, String payerKey, String payerName, BigDecimal total,
+                               BigDecimal yourPart, BigDecimal youOwe, UUID categoryId, String category, String mode,
+                               Integer payerParts, List<OtherPartDto> parts, boolean editable) {}
+
+    /** One part of a friend's bill. {@code personKey} null: the user's own part. */
+    public record OtherPartDto(String personKey, String name, BigDecimal amount, Integer parts) {}
+
+    /** {@code otherBills} (Part 16, PR 3): bills friends paid on this event, newest first. */
     public record EventDto(UUID id, String name, LocalDate startDate, LocalDate endDate,
                            com.finora.entity.Event.Status status, EventFigures figures, List<EventPersonDto> people,
-                           List<EventBillDto> bills) {}
+                           List<EventBillDto> bills, List<OtherBillDto> otherBills) {}
 }

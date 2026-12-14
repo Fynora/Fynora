@@ -37,6 +37,8 @@ class EventSummaryIT extends AbstractIntegrationTest {
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private FriendBillService friendBills;
+    @Autowired private com.finora.repository.LoanEntryRepository loanEntries;
 
     private static final String RAHUL = "vpa:rahul.k";
     private static final String RAHUL_OTHER = "vpa:rahul.k2";
@@ -419,5 +421,122 @@ class EventSummaryIT extends AbstractIntegrationTest {
                 people.people(userId).stream().map(p -> p.personKey() + "=" + p.owedToUser().stripTrailingZeros().toPlainString())
                         .sorted().toList(),
                 people.spendingAdjustments(userId).toString());
+    }
+
+    // ---- Bills a friend paid (Part 16, PR 3) ----
+
+    /** {@code payer} paid {@code total}; the user's part is {@code mine}. */
+    private UUID friendBill(String payer, int total, int mine, int day) {
+        PeopleDtos.EventDto after = friendBills.add(userId, eventId, new PeopleDtos.OtherBillRequest(payer, null,
+                month.atDay(day), BigDecimal.valueOf(total), "Sample dinner", food.getId(), BillSplit.Mode.AMOUNT, null,
+                true, null, BigDecimal.valueOf(mine), List.of()));
+        return after.otherBills().getFirst().id();
+    }
+
+    @Test
+    void tripCountsFriendBill() {
+        Transaction hotel = shopBill(6000, 3);
+        splitEqually(hotel, RAHUL);
+        tag(hotel.getId());
+        UUID dinner = friendBill(PRIYA, 3000, 1000, 4);
+
+        PeopleDtos.EventDto e = summary();
+        PeopleDtos.EventFigures f = e.figures();
+        assertThat(f.total()).isEqualByComparingTo("9000");
+        assertThat(f.youPaid()).isEqualByComparingTo("6000");
+        assertThat(f.yourShare()).isEqualByComparingTo("4000");
+        assertThat(f.owedToYou()).isEqualByComparingTo("3000");
+        assertThat(f.youOwe()).isEqualByComparingTo("1000");
+        assertThat(f.net()).isEqualByComparingTo("2000");
+        assertThat(person(PRIYA).youOwe()).isEqualByComparingTo("1000");
+        assertThat(e.otherBills()).singleElement().satisfies(b -> {
+            assertThat(b.id()).isEqualTo(dinner);
+            assertThat(b.payerKey()).isEqualTo(PRIYA);
+            assertThat(b.total()).isEqualByComparingTo("3000");
+            assertThat(b.yourPart()).isEqualByComparingTo("1000");
+            assertThat(b.youOwe()).isEqualByComparingTo("1000");
+            assertThat(b.category()).isEqualTo("Food and Dining");
+            assertThat(b.mode()).isEqualTo("AMOUNT");
+            assertThat(b.editable()).isTrue();
+            assertThat(b.parts()).singleElement().satisfies(p -> {
+                assertThat(p.personKey()).isNull();
+                assertThat(p.amount()).isEqualByComparingTo("1000");
+            });
+        });
+        // The events list shows the same trip total.
+        assertThat(events.list(userId)).singleElement().satisfies(i -> assertThat(i.total()).isEqualByComparingTo("9000"));
+    }
+
+    @Test
+    void cancelOutShowsBothSides() {
+        Transaction hotel = shopBill(6000, 3);
+        splitEqually(hotel, RAHUL);
+        tag(hotel.getId());
+        friendBill(RAHUL, 4000, 2000, 5);
+
+        assertThat(person(RAHUL)).satisfies(p -> {
+            assertThat(p.owedToYou()).isEqualByComparingTo("3000");
+            assertThat(p.youOwe()).isEqualByComparingTo("2000");
+            assertThat(p.paid()).isEqualByComparingTo("0");
+        });
+        PeopleDtos.EventFigures f = summary().figures();
+        assertThat(f.owedToYou()).isEqualByComparingTo("3000");
+        assertThat(f.youOwe()).isEqualByComparingTo("2000");
+        assertThat(f.net()).isEqualByComparingTo("1000");
+        // The balance agrees: Rahul owes the user what is left after the cancel-out.
+        assertThat(people.person(userId, RAHUL).owedToUser()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void cancelOutOnLentPaymentShowsBothSides() {
+        Transaction cab = txn(Transaction.Type.EXPENSE, 3000, RAHUL, CounterpartyType.PERSON, 3);
+        loanEntries.save(new LoanEntry(userId, RAHUL, cab.getId(), LoanEntry.Direction.LENT, cab.getAmount()));
+        tag(cab.getId());
+        friendBill(RAHUL, 4000, 2000, 5);
+
+        assertThat(person(RAHUL)).satisfies(p -> {
+            assertThat(p.owedToYou()).isEqualByComparingTo("3000");
+            assertThat(p.youOwe()).isEqualByComparingTo("2000");
+            assertThat(p.paid()).isEqualByComparingTo("0");
+        });
+        assertThat(summary().figures().net()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void repaidDebitNotCounted() {
+        UUID dinner = friendBill(PRIYA, 3000, 1000, 4);
+        Transaction back = txn(Transaction.Type.EXPENSE, 1000, PRIYA, CounterpartyType.PERSON, 8);
+        loanEntries.save(new LoanEntry(userId, PRIYA, back.getId(), LoanEntry.Direction.REPAID, back.getAmount()));
+        tag(back.getId());
+
+        PeopleDtos.EventDto e = summary();
+        assertThat(billOf(back.getId()).counted()).isFalse();
+        assertThat(e.figures().total()).isEqualByComparingTo("3000");
+        assertThat(e.figures().youPaid()).isEqualByComparingTo("0");
+        assertThat(e.figures().yourShare()).isEqualByComparingTo("1000");
+        assertThat(e.figures().youOwe()).isEqualByComparingTo("0");
+        assertThat(e.otherBills()).singleElement().satisfies(b -> {
+            assertThat(b.id()).isEqualTo(dinner);
+            assertThat(b.youOwe()).isEqualByComparingTo("0");
+            assertThat(b.editable()).isFalse();
+        });
+    }
+
+    @Test
+    void friendPartReachesOldAppsAsBorrowed() {
+        UUID dinner = friendBill(PRIYA, 3000, 1000, 4);
+
+        PeopleDtos.PersonDetailDto priya = people.person(userId, PRIYA);
+
+        assertThat(priya.owedToUser()).isEqualByComparingTo("-1000");
+        assertThat(priya.timeline()).filteredOn(i -> dinner.equals(i.otherBillId())).singleElement().satisfies(i -> {
+            assertThat(i.kind()).isEqualTo("BORROWED");
+            assertThat(i.amount()).isEqualByComparingTo("1000");
+            assertThat(i.entryId()).isNull();
+            assertThat(i.partId()).isNull();
+            assertThat(i.open()).isTrue();
+            assertThat(i.date()).isEqualTo(month.atDay(4));
+        });
+        assertThat(priya.openItems()).singleElement().satisfies(o -> assertThat(o.kind()).isEqualTo("BORROWED"));
     }
 }
