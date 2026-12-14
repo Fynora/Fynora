@@ -7614,6 +7614,10 @@ public class PdfTableLocator {
     private static final float HEADERLESS_DATE_FRACTION_THRESHOLD = 0.8f;
     private static final float HEADERLESS_MIN_COLUMN_PRESENCE = 0.2f;
     private static final float HEADERLESS_NUMERIC_PURITY_THRESHOLD = 0.8f;
+    // The name given to an inferred cheque-number column. One TransactionNormalizer already reads as
+    // a reference, like every other name this capability assigns.
+    private static final String HEADERLESS_CHEQUE_COLUMN = "Cheque No";
+    private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d+");
     // Balance is the one numeric column that must be populated on essentially every transaction
     // row (there is always a resulting balance); Debit and Credit are each populated on a subset.
     // This is the signal that tells them apart -- deliberately NOT applied as a presence gate to
@@ -8139,7 +8143,7 @@ public class PdfTableLocator {
      *  reference-number column with real (but non-decimal) values can never look enough like an
      *  amount column to enter the Debit/Credit candidate pool. */
     private record ColumnStats(float repLeft, float repRight, int nonBlankCount, int dateCount,
-                                int amountLikeCount, long wordSum) {
+                                int amountLikeCount, int wholeNumberCount, long wordSum) {
         float presence(int totalRows) {
             return totalRows == 0 ? 0f : (float) nonBlankCount / totalRows;
         }
@@ -8150,6 +8154,10 @@ public class PdfTableLocator {
 
         float numericPurity() {
             return nonBlankCount == 0 ? 0f : (float) amountLikeCount / nonBlankCount;
+        }
+
+        float wholeNumberPurity() {
+            return nonBlankCount == 0 ? 0f : (float) wholeNumberCount / nonBlankCount;
         }
 
         float avgWordCount() {
@@ -8200,6 +8208,7 @@ public class PdfTableLocator {
             boolean anyNumeric = false;
             int dateCount = 0;
             int amountLikeCount = 0;
+            int wholeNumberCount = 0;
             long wordSum = 0;
             for (PositionedText cell : group) {
                 String text = cell.text().trim();
@@ -8213,10 +8222,12 @@ public class PdfTableLocator {
                 if (CsvParser.parseDate(text) != null || resolveYearlessDate(text, pageYears) != null) {
                     dateCount++;
                 }
+                if (WHOLE_NUMBER.matcher(text).matches()) wholeNumberCount++;
                 wordSum += text.split("\\s+").length;
             }
             if (!anyNumeric) repRight = repLeft;
-            stats.add(new ColumnStats(repLeft, repRight, group.size(), dateCount, amountLikeCount, wordSum));
+            stats.add(new ColumnStats(repLeft, repRight, group.size(), dateCount, amountLikeCount,
+                    wholeNumberCount, wordSum));
         }
         return stats;
     }
@@ -8323,6 +8334,52 @@ public class PdfTableLocator {
         return best;
     }
 
+    /**
+     * The cheque-number column, or -1: the one column no role claimed whose values are whole numbers
+     * and whose digits would otherwise be filed in an amount column.
+     *
+     * <p>{@link ColumnStats#numericPurity()} keeps such a column out of the Debit/Credit choice, but
+     * until this existed nothing then gave it a name, and {@link #bucketRow} files every cell under
+     * the nearest NAMED column. Verified against a real headerless SBI savings statement that prints
+     * six digits just left of the debit amount: every debit cell read as two numbers. The amounts
+     * still came out right only because those digits were all zeros, which vanish once
+     * {@link CsvParser#parseNumeric} drops the space between them. A real cheque number there is read
+     * as the leading digits of the amount.
+     *
+     * <p>Either edge counts: bucketRow first places a run by its left edge, then moves a number to the
+     * amount column its right edge is nearest. A column starting where a named one starts is that
+     * column's own text (a narration that is all digits on some row), not a cheque number.
+     *
+     * <p>No minimum presence: one cheque in a whole statement is the case that misreads an amount.
+     * Two such columns are left unnamed, because which of them is the cheque number is not
+     * established; their rows stay ambiguous and {@code ColumnAmbiguityValidator} reports them.
+     */
+    private int chequeNumberColumn(List<ColumnStats> columns, Map<Integer, String> roleByIndex) {
+        int found = -1;
+        for (int i = 0; i < columns.size(); i++) {
+            if (roleByIndex.containsKey(i)) continue;
+            ColumnStats candidate = columns.get(i);
+            if (candidate.wholeNumberPurity() < HEADERLESS_NUMERIC_PURITY_THRESHOLD) continue;
+            boolean startsWhereANamedColumnDoes = false;
+            int nearestByLeft = -1;
+            int nearestByRight = -1;
+            for (int named : roleByIndex.keySet()) {
+                float left = Math.abs(columns.get(named).repLeft() - candidate.repLeft());
+                float right = Math.abs(columns.get(named).repRight() - candidate.repRight());
+                if (left <= HEADERLESS_COLUMN_CLUSTER_TOLERANCE) startsWhereANamedColumnDoes = true;
+                if (nearestByLeft < 0
+                        || left < Math.abs(columns.get(nearestByLeft).repLeft() - candidate.repLeft())) nearestByLeft = named;
+                if (nearestByRight < 0
+                        || right < Math.abs(columns.get(nearestByRight).repRight() - candidate.repRight())) nearestByRight = named;
+            }
+            if (startsWhereANamedColumnDoes) continue;
+            if (!isAmountColumn(roleByIndex.get(nearestByLeft)) && !isAmountColumn(roleByIndex.get(nearestByRight))) continue;
+            if (found >= 0) return -1;
+            found = i;
+        }
+        return found;
+    }
+
     /** Rows, non-transaction text, and row-accounting evidence collected in the same pass -- see
      *  {@link #inferHeaderlessSection} for why the auxiliary text matters as much as the rows (it
      *  feeds product/identity classification downstream, exactly as the header-based path's own
@@ -8397,6 +8454,24 @@ public class PdfTableLocator {
         return result != null ? result : row;
     }
 
+    /** {@link #bucketRow}, except that words nearest the inferred cheque-number column are filed under
+     *  Description. A narration printed in two pieces can start its second piece closer to that column
+     *  than to the narration's own left edge, and a cheque number has no letters in it. */
+    private Map<String, String> bucketHeaderlessRow(List<PositionedText> row, List<String> headerNames,
+            List<Float> headerAnchors, List<Float> headerEnds, DocumentContext ctx, PageDateEvidence rowYears) {
+        int cheque = headerNames.indexOf(HEADERLESS_CHEQUE_COLUMN);
+        if (cheque < 0) return bucketRow(row, headerNames, headerAnchors, headerEnds, ctx, rowYears);
+        float narrationStart = headerAnchors.get(headerNames.indexOf("Description"));
+        List<PositionedText> placed = new ArrayList<>(row.size());
+        for (PositionedText cell : row) {
+            boolean words = cell.text().chars().anyMatch(Character::isLetter)
+                    && nearestColumn(cell.x(), headerAnchors) == cheque;
+            placed.add(!words ? cell : new PositionedText(cell.text(), narrationStart, cell.y(), cell.pageIndex(),
+                    cell.width(), cell.height(), cell.confidence(), cell.source()));
+        }
+        return bucketRow(placed, headerNames, headerAnchors, headerEnds, ctx, rowYears);
+    }
+
     private HeaderlessBucketResult bucketHeaderlessRowsWithContinuation(List<List<PositionedText>> allRows,
             List<String> headerNames, List<Float> headerAnchors, List<Float> headerEnds, DocumentContext ctx,
             Map<Integer, PageDateEvidence> yearsByPage, RowProvenance provenance) {
@@ -8447,7 +8522,7 @@ public class PdfTableLocator {
                     if (ctx != null) ctx.record("PHYSICAL_ROW_DEDUP_EVIDENCE");
                     continue;
                 }
-                Map<String, String> bucketed = lineGeometry.decorate(bucketRow(resolvedRow, headerNames,
+                Map<String, String> bucketed = lineGeometry.decorate(bucketHeaderlessRow(resolvedRow, headerNames,
                         headerAnchors, headerEnds, ctx, rowYears), resolvedRow,
                         column -> !isAmountColumn(column));
                 provenance.record(bucketed, row);
@@ -8458,7 +8533,7 @@ public class PdfTableLocator {
                 continuationCount = 0;
                 previousTransactionLine = rowLine;
             } else if (currentAnchor != null && continuationCount < MAX_BLOCK_CONTINUATION_ROWS) {
-                Map<String, String> bucketed = lineGeometry.decorate(bucketRow(resolvedRow, headerNames,
+                Map<String, String> bucketed = lineGeometry.decorate(bucketHeaderlessRow(resolvedRow, headerNames,
                         headerAnchors, headerEnds, ctx, rowYears), resolvedRow,
                         column -> !isAmountColumn(column));
                 provenance.record(bucketed, row);
@@ -8476,7 +8551,7 @@ public class PdfTableLocator {
                         PageDateEvidence adjacentYears = adjacent.isEmpty() ? PageDateEvidence.NONE
                                 : yearsByPage.getOrDefault(adjacent.get(0).pageIndex(), PageDateEvidence.NONE);
                         List<PositionedText> resolvedAdjacent = substituteYearlessDates(adjacent, adjacentYears);
-                        Map<String, String> adjacentBucketed = bucketRow(resolvedAdjacent, headerNames, headerAnchors,
+                        Map<String, String> adjacentBucketed = bucketHeaderlessRow(resolvedAdjacent, headerNames, headerAnchors,
                                 headerEnds, null, adjacentYears);
                         if (!isTransactionShapedRow(resolvedAdjacent, adjacentYears) && pairsAsOneTotalsLine(
                                 part, row, bucketed, totalsLinePart(adjacentBucketed, headerNames), adjacent,
@@ -9068,6 +9143,8 @@ public class PdfTableLocator {
         roleByIndex.put(balanceColumn, "Balance");
         roleByIndex.put(assignment.debitIndex(), "Debit");
         roleByIndex.put(assignment.creditIndex(), "Credit");
+        int chequeColumn = chequeNumberColumn(columns, roleByIndex);
+        if (chequeColumn >= 0) roleByIndex.put(chequeColumn, HEADERLESS_CHEQUE_COLUMN);
 
         // Sorted by left edge -- bucketRow's own OFFSET_COLUMN_ANCHORS redirects (nextAmountColumn,
         // nextNonNumericColumn) search FORWARD from an index assuming headerNames is already in

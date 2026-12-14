@@ -262,4 +262,130 @@ class HeaderlessLayoutInferenceTest {
         assertThat(doc.sections()).hasSize(1);
         assertThat(doc.sections().get(0).rows()).hasSize(3);
     }
+
+    /** {@link #transaction} with a cheque-number cell between the narration and the debit column,
+     *  which is where a headerless SBI savings statement prints it: six digits on a debit row
+     *  ("000000" when there was no cheque) and a dash on a credit row. */
+    private static List<PositionedText> transactionWithCheque(String date, String narration, String cheque,
+                                                               String debitText, String creditText, String balanceText,
+                                                               float y) {
+        List<PositionedText> row = new ArrayList<>(transaction(date, narration, debitText, creditText, balanceText, y));
+        row.add(3, run(cheque, "-".equals(cheque) ? 301f : 290f, "-".equals(cheque) ? 3f : 27f, y));
+        return row;
+    }
+
+    private static PdfTableLocator.LocatedSection onlySectionOf(List<List<PositionedText>> rows) {
+        List<PositionedText> positioned = new ArrayList<>();
+        for (List<PositionedText> row : rows) positioned.addAll(row);
+        PdfTableLocator.LocatedDocument doc =
+                new PdfTableLocator().locateAll(positioned, new DocumentContext("PDF", "test"));
+        assertThat(doc.sections()).hasSize(1);
+        return doc.sections().get(0);
+    }
+
+    @Test
+    void chequeNumberPlaceholder_getsItsOwnColumn_notTheDebitCell() {
+        // "000000 500.00" in the debit cell still read as 500.00, because leading zeros vanish once
+        // the space is dropped. So the amounts were right by luck, and every debit row was reported
+        // as holding two amounts, which held a correct statement for review.
+        List<java.util.Map<String, String>> staged = onlySectionOf(List.of(
+                transactionWithCheque("01/01/2026", "GROCERY STORE", "000000", "500.00", "-", "9500.00", 300f),
+                transactionWithCheque("02/01/2026", "SALARY CREDIT", "-", "-", "20000.00", "29500.00", 320f),
+                transactionWithCheque("03/01/2026", "ELECTRICITY BILL", "000000", "1500.00", "-", "28000.00", 340f),
+                transactionWithCheque("04/01/2026", "MOBILE RECHARGE", "000000", "300.00", "-", "27700.00", 360f)))
+                .rows();
+
+        assertThat(staged).extracting(r -> r.get("Debit")).containsExactly("500.00", "-", "1500.00", "300.00");
+        assertThat(staged).extracting(r -> r.get("Credit")).containsExactly("-", "20000.00", "-", "-");
+        assertThat(staged).extracting(r -> r.get("Cheque No")).containsExactly("000000", "-", "000000", "000000");
+        assertThat(staged).extracting(r -> r.get("Description"))
+                .containsExactly("GROCERY STORE", "SALARY CREDIT", "ELECTRICITY BILL", "MOBILE RECHARGE");
+        assertThat(new com.finora.imports.ColumnAmbiguityValidator().check(staged).outcome()).isEqualTo("VERIFIED");
+    }
+
+    @Test
+    void oneRealChequeNumber_isNotReadAsPartOfTheAmount() {
+        // The case the placeholder was hiding: a real number in front of the amount was read as
+        // 100001500.00 rupees. A single cheque in the whole statement is enough to need the column.
+        List<java.util.Map<String, String>> staged = onlySectionOf(List.of(
+                transactionWithCheque("01/01/2026", "GROCERY STORE", "-", "500.00", "-", "9500.00", 300f),
+                transactionWithCheque("02/01/2026", "SALARY CREDIT", "-", "-", "20000.00", "29500.00", 320f),
+                transactionWithCheque("03/01/2026", "CHEQUE PAID", "100001", "1500.00", "-", "28000.00", 340f),
+                transactionWithCheque("04/01/2026", "MOBILE RECHARGE", "-", "300.00", "-", "27700.00", 360f)))
+                .rows();
+
+        assertThat(staged.get(2)).containsEntry("Debit", "1500.00").containsEntry("Cheque No", "100001");
+        assertThat(staged).extracting(r -> r.get("Debit")).containsExactly("500.00", "-", "1500.00", "300.00");
+    }
+
+    @Test
+    void twoWholeNumberColumns_areNotGuessedBetween() {
+        // Which of the two is the cheque number is not established, so neither is named and the row
+        // stays reported as ambiguous, which holds it for a person.
+        List<List<PositionedText>> rows = new ArrayList<>();
+        for (List<PositionedText> row : List.of(
+                transactionWithCheque("01/01/2026", "STORE", "100001", "500.00", "-", "9500.00", 300f),
+                transactionWithCheque("02/01/2026", "SALARY", "100002", "-", "20000.00", "29500.00", 320f),
+                transactionWithCheque("03/01/2026", "BILL", "100003", "1500.00", "-", "28000.00", 340f))) {
+            List<PositionedText> withBranch = new ArrayList<>(row);
+            withBranch.add(3, run("1001", 262f, 18f, row.get(0).y()));
+            rows.add(withBranch);
+        }
+        List<java.util.Map<String, String>> staged = onlySectionOf(rows).rows();
+
+        assertThat(staged.get(0)).doesNotContainKey("Cheque No");
+        assertThat(new com.finora.imports.ColumnAmbiguityValidator().check(staged).outcome()).isEqualTo("WARNING");
+    }
+
+    @Test
+    void statementWithNoChequeColumn_keepsItsColumns() {
+        assertThat(onlySectionOf(baselineTransactions()).rows().get(0).keySet())
+                .containsExactlyInAnyOrder("Date", "Value Date", "Description", "Debit", "Credit", "Balance");
+    }
+
+    @Test
+    void chequeNumberPrintedCloserToTheNarration_isStillKeptOutOfTheAmount() {
+        // Its left edge is nearest the narration, but a number is placed by its right edge, and that
+        // one is nearest the debit column.
+        List<List<PositionedText>> rows = new ArrayList<>();
+        rows.add(transaction("01/01/2026", "STORE", "500.00", "-", "9500.00", 300f));
+        rows.add(transaction("02/01/2026", "SALARY", "-", "20000.00", "29500.00", 320f));
+        rows.add(transaction("03/01/2026", "CHEQUE", "1500.00", "-", "28000.00", 340f));
+        rows.add(transaction("04/01/2026", "RECHARGE", "300.00", "-", "27700.00", 360f));
+        rows.get(2).add(3, run("100001", 250f, 45f, 340f));
+
+        List<java.util.Map<String, String>> staged = onlySectionOf(rows).rows();
+
+        assertThat(staged.get(2)).containsEntry("Debit", "1500.00").containsEntry("Cheque No", "100001");
+    }
+
+    @Test
+    void narrationPrintedInTwoPieces_staysInTheDescription_besideAChequeColumn() {
+        List<List<PositionedText>> rows = new ArrayList<>();
+        rows.add(transactionWithCheque("01/01/2026", "STORE", "000000", "500.00", "-", "9500.00", 300f));
+        rows.add(transactionWithCheque("02/01/2026", "SALARY", "-", "-", "20000.00", "29500.00", 320f));
+        rows.add(transactionWithCheque("03/01/2026", "BILL", "000000", "1500.00", "-", "28000.00", 340f));
+        rows.add(transactionWithCheque("04/01/2026", "RECHARGE", "000000", "300.00", "-", "27700.00", 360f));
+        rows.get(2).add(3, run("ONLINE", 235f, 35f, 340f));
+        rows.add(3, List.of(run("REF ABC", 165f, 40f, 348f), run("BRANCH", 235f, 35f, 348f)));
+
+        List<java.util.Map<String, String>> staged = onlySectionOf(rows).rows();
+
+        assertThat(staged.get(2)).containsEntry("Description", "BILL ONLINE REF ABC BRANCH")
+                .containsEntry("Cheque No", "000000").containsEntry("Debit", "1500.00");
+    }
+
+    @Test
+    void narrationMadeOnlyOfDigits_isNotTakenForAChequeNumber() {
+        List<List<PositionedText>> rows = new ArrayList<>();
+        rows.add(transaction("01/01/2026", "STORE", "500.00", "-", "9500.00", 300f));
+        rows.add(transaction("02/01/2026", "SALARY", "-", "20000.00", "29500.00", 320f));
+        rows.add(transaction("03/01/2026", "100000000001", "1500.00", "-", "28000.00", 340f));
+        rows.add(transaction("04/01/2026", "RECHARGE", "300.00", "-", "27700.00", 360f));
+
+        List<java.util.Map<String, String>> staged = onlySectionOf(rows).rows();
+
+        assertThat(staged).allSatisfy(r -> assertThat(r).doesNotContainKey("Cheque No"));
+        assertThat(staged.get(2)).containsEntry("Description", "100000000001").containsEntry("Debit", "1500.00");
+    }
 }

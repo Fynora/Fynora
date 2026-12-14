@@ -185,7 +185,9 @@ public class TransactionNormalizer {
      * real HDFC statement (854 of them) because "chq./ref.no" was one spelling nobody had listed --
      * the same miss Kotak's "Chq/Ref. No." caused before it got a literal entry of its own. A value
      * with no digit in it is not a reference (a real Bank of Baroda "CHQ.NO." cell held a fragment of
-     * page text) and is left out rather than stored.
+     * page text) and is left out rather than stored. So is a value whose digits are all zeros: a real
+     * SBI savings statement fills the cell with "000000" on every payment made without a cheque, and
+     * stored, all of them would share one reference.
      *
      * <p>A reference can wrap inside its own column and arrive with a space in it (a real HDFC
      * 22-character reference printed as 16 characters, then 6 on the next line). When the row's own
@@ -198,6 +200,7 @@ public class TransactionNormalizer {
                 if (e.getKey() == null || !lettersOf(CsvParser.normalizeHeaderCell(e.getKey())).equals(wanted)) continue;
                 String v = e.getValue();
                 if (v == null || v.isBlank() || v.chars().noneMatch(Character::isDigit)) continue;
+                if (ALL_ZEROS.matcher(v).matches()) continue;
                 String joined = v.replaceAll("\\s+", "");
                 if (!joined.equals(v.trim()) && description != null && description.contains(joined)) return joined;
                 return v;
@@ -226,6 +229,7 @@ public class TransactionNormalizer {
         return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
     }
 
+    private static final java.util.regex.Pattern ALL_ZEROS = java.util.regex.Pattern.compile("[0\\s]+");
     private static final String[] REFERENCE_HINTS =
             {"reference number", "ref no", "reference no", "cheque no", "chq no", "chq/ref no",
                     "chq/ref. no", "instrument id", "reference", "reference / cheque no",
