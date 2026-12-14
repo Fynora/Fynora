@@ -27,6 +27,13 @@ how much did the trip cost, how much did I pay, what was my share, who still owe
   trip page still shows both sides and the net.
 - **D4. A friend-paid bill is stored in its own tables** (the typed bill plus one part per person, a split
   mirrored), read by the same ledger. No pretend bank payment, and no new loan kind.
+- **D5 (Sid, 2026-12-13, PR 3 planning). Your part of a friend-paid bill counts in the month it was
+  covered** -- paid back, paid in cash, or cancelled out -- in that bill's category. Reports' "With people"
+  gets a line, "Your part of bills friends paid", listing exactly that spending, so the section still ties
+  to the month's figures: spending with no People answers, less Not your spending, plus this line, is the
+  month's spending. Spending can then be above bank money out that month (cash, or a cancel-out against
+  money from an earlier month), and the line says why. This replaces D2's "Reports stay bank money only"
+  for these two cases.
 
 ## 3. Goals, non-goals, anti-goals
 

@@ -978,6 +978,7 @@ public class PeopleService {
         for (PeopleLedger.OpenItem o : ledger.openItems(personKey)) {
             if (o.entryId() != null) openIds.add(o.entryId());
             if (o.partId() != null) openIds.add(o.partId());
+            if (o.otherBillId() != null) openIds.add(o.otherBillId());
         }
         for (LoanEntry e : entries) {
             Transaction t = e.getTxnId() == null ? null : rows.get(e.getTxnId());
@@ -999,6 +1000,13 @@ public class PeopleService {
             }
         }
         timeline.addAll(splitTimeline(userId, personKey, ledger, joins, openIds));
+        // Part 16 PR 3: the user's part of each bill this person paid, as money borrowed -- what an older app
+        // reads it as. Money that paid it is already here, as the repaid payment or the cash.
+        for (PeopleLedger.OtherBillView b : ledgers.otherBillsOf(userId)) {
+            if (b.userPart().signum() <= 0 || !personKey.equals(joins.mainOf(b.payerKey()))) continue;
+            timeline.add(new PeopleDtos.TimelineItem(b.date(), LoanEntry.Direction.BORROWED.name(), b.userPart(), null, null,
+                    null, openIds.contains(b.otherBillId()), null, null, b.otherBillId()));
+        }
         timeline.sort(Comparator.comparing(PeopleDtos.TimelineItem::date));
         List<PeopleDtos.SplitRuleDto> rules = splitRules.findByUserId(userId).stream()
                 .filter(r -> r.isActive() && joins.same(r.getSenderKey(), personKey)).map(this::ruleDto).toList();

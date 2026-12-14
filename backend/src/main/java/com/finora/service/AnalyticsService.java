@@ -300,7 +300,7 @@ public class AnalyticsService {
         List<UUID> liveAccountIds = liveAccountIds(userId);
         List<Transaction> all = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds);
-        List<Transaction> reportable = reportRows.reportable(userId, all);
+        List<Transaction> reportable = reportRows.reportable(userId, all, com.finora.people.ReportRows.Window.ALL);
         return ReportingPeriod.resolve(ReportingPeriod.monthsWithData(reportable), UserZone.forUser(userRepository, userId));
     }
 
@@ -508,7 +508,7 @@ public class AnalyticsService {
         List<Transaction> rangeTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
         // Flow-classified income, the same rule the dashboard and reports use -- see FlowTotals.
-        return reportRows.reportable(userId, rangeTxns).stream()
+        return reportRows.reportable(userId, rangeTxns, com.finora.people.ReportRows.Window.of(from, to)).stream()
                 .filter(t -> FlowTotals.countsAsIncome(t, flow))
                 .toList();
     }
@@ -688,7 +688,7 @@ public class AnalyticsService {
         List<UUID> liveAccountIds = liveAccountIds(userId);
         List<Transaction> all = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds);
-        return reportRows.reportable(userId, all).stream()
+        return reportRows.reportable(userId, all, com.finora.people.ReportRows.Window.ALL).stream()
                 .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE)
                 .toList();
     }
@@ -705,7 +705,7 @@ public class AnalyticsService {
         List<UUID> liveAccountIds = liveAccountIds(userId);
         List<Transaction> rangeTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        return reportRows.reportable(userId, rangeTxns).stream()
+        return reportRows.reportable(userId, rangeTxns, com.finora.people.ReportRows.Window.of(from, to)).stream()
                 .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE)
                 .toList();
     }
@@ -738,11 +738,10 @@ public class AnalyticsService {
      *  accounts, in [from, to] -- or all time when both are null. */
     private List<Transaction> reportableRows(UUID userId, LocalDate from, LocalDate to) {
         List<UUID> liveAccountIds = liveAccountIds(userId);
-        if (liveAccountIds.isEmpty()) return List.of();
-        List<Transaction> rows = from == null
+        List<Transaction> rows = liveAccountIds.isEmpty() ? List.of() : from == null
                 ? transactionRepository.findByUserIdAndAccountIdIn(userId, liveAccountIds)
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        return reportRows.reportable(userId, rows);
+        return reportRows.reportable(userId, rows, from == null ? com.finora.people.ReportRows.Window.ALL : com.finora.people.ReportRows.Window.of(from, to));
     }
 
     /**

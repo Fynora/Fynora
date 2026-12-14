@@ -618,6 +618,94 @@
                 }
             }
         },
+        "/api/v1/people/events/{eventId}/other-bills/{otherBillId}": {
+            "put": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleEditFriendBill",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "otherBillId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OtherBillRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleRemoveFriendBill",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "otherBillId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/people/events/{eventId}/bills": {
             "put": {
                 "tags": [
@@ -4228,6 +4316,47 @@
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseEventDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/events/{eventId}/other-bills": {
+            "post": {
+                "tags": [
+                    "people-controller"
+                ],
+                "operationId": "peopleAddFriendBill",
+                "parameters": [
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OtherBillRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
                         "content": {
                             "*/*": {
                                 "schema": {
@@ -19003,6 +19132,12 @@
                         "items": {
                             "$ref": "#/components/schemas/EventBillDto"
                         }
+                    },
+                    "otherBills": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OtherBillDto"
+                        }
                     }
                 }
             },
@@ -19075,6 +19210,184 @@
                     }
                 }
             },
+            "OtherBillDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "payerKey": {
+                        "type": "string"
+                    },
+                    "payerName": {
+                        "type": "string"
+                    },
+                    "total": {
+                        "type": "number"
+                    },
+                    "yourPart": {
+                        "type": "number"
+                    },
+                    "youOwe": {
+                        "type": "number"
+                    },
+                    "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "mode": {
+                        "type": "string"
+                    },
+                    "payerParts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OtherPartDto"
+                        }
+                    },
+                    "editable": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "OtherPartDto": {
+                "type": "object",
+                "properties": {
+                    "personKey": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number"
+                    },
+                    "parts": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                }
+            },
+            "OtherBillRequest": {
+                "type": "object",
+                "properties": {
+                    "payerKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "payerNewName": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "total": {
+                        "type": "number",
+                        "maximum": 999999999999.99,
+                        "minimum": 0.01
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "minLength": 0
+                    },
+                    "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "EQUAL",
+                            "AMOUNT",
+                            "PARTS"
+                        ]
+                    },
+                    "payerParts": {
+                        "type": "integer",
+                        "format": "int32",
+                        "maximum": 100,
+                        "minimum": 0
+                    },
+                    "includeMe": {
+                        "type": "boolean"
+                    },
+                    "myParts": {
+                        "type": "integer",
+                        "format": "int32",
+                        "maximum": 100,
+                        "minimum": 1
+                    },
+                    "myAmount": {
+                        "type": "number",
+                        "maximum": 999999999999.99,
+                        "minimum": 0.01
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PartRequest"
+                        },
+                        "maxItems": 20,
+                        "minItems": 0
+                    }
+                },
+                "required": [
+                    "date",
+                    "mode",
+                    "note",
+                    "parts",
+                    "total"
+                ]
+            },
+            "PartRequest": {
+                "type": "object",
+                "properties": {
+                    "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "personKey": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "newName": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 0
+                    },
+                    "amount": {
+                        "type": "number",
+                        "maximum": 999999999999.99,
+                        "minimum": 0.01
+                    },
+                    "parts": {
+                        "type": "integer",
+                        "format": "int32",
+                        "maximum": 100,
+                        "minimum": 1
+                    }
+                }
+            },
             "EventBillsRequest": {
                 "type": "object",
                 "properties": {
@@ -19120,36 +19433,6 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
-                    }
-                }
-            },
-            "PartRequest": {
-                "type": "object",
-                "properties": {
-                    "partId": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
-                    "personKey": {
-                        "type": "string",
-                        "maxLength": 200,
-                        "minLength": 0
-                    },
-                    "newName": {
-                        "type": "string",
-                        "maxLength": 200,
-                        "minLength": 0
-                    },
-                    "amount": {
-                        "type": "number",
-                        "maximum": 999999999999.99,
-                        "minimum": 0.01
-                    },
-                    "parts": {
-                        "type": "integer",
-                        "format": "int32",
-                        "maximum": 100,
-                        "minimum": 1
                     }
                 }
             },
@@ -31751,6 +32034,10 @@
                     },
                     "fromUser": {
                         "type": "boolean"
+                    },
+                    "categoryId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 }
             },
@@ -31884,6 +32171,9 @@
                         "$ref": "#/components/schemas/PeopleLine"
                     },
                     "settledInCash": {
+                        "$ref": "#/components/schemas/PeopleLine"
+                    },
+                    "friendBills": {
                         "$ref": "#/components/schemas/PeopleLine"
                     }
                 }
@@ -33110,6 +33400,10 @@
                         "format": "date"
                     },
                     "partId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "otherBillId": {
                         "type": "string",
                         "format": "uuid"
                     }

@@ -108,21 +108,34 @@ public record ReportDto(
      * {@code expense}, outside both groups). {@code settledInCash}: cash marked as settled this month, in no
      * bank figure. Either is null when there is none.
      *
+     * <p>{@code friendBills} (people spec Part 16, D5): the user's parts of bills friends paid that were
+     * covered this month -- paid back, paid in cash, or cancelled out by what the friend owed -- counted as
+     * spending in each bill's category on the day it was covered. No bank row carries it, so with it the
+     * section still ties: this month's spending with no People answers, less the sum of {@code notSpending},
+     * plus {@code friendBills}, is {@code expense}. Its items have no {@code txnId}. Null when there is none.
+     *
      * @param notSpending kinds in order: LENT, REPAID, SHARE_OF_BILL, SPLIT_SETTLED, SPLIT_OWED, OFFICE_PART
      * @param cameBack    kinds in order: PAID_BACK, PART_PAID, SHARE_RECEIVED, OFFICE_PAID, BORROWED, NOT_ANSWERED
      */
     public record WithPeople(List<PeopleLine> notSpending, List<PeopleLine> cameBack, PeopleLine letGo,
-                             PeopleLine settledInCash) {}
+                             PeopleLine settledInCash, PeopleLine friendBills) {}
 
-    /** @param kind  a PeopleLedger.Line name, or LET_GO / CASH; a client shows a kind it does not know generically
+    /** @param kind  a PeopleLedger.Line name, or LET_GO / CASH / FRIEND_BILL; a client shows a kind it does not know generically
      *  @param items the payments behind the line, oldest first; their amounts add up to {@code amount} */
     public record PeopleLine(String kind, BigDecimal amount, List<PeopleItem> items) {}
 
     /** @param txnId  the payment, or null for cash (no payment to open)
      *  @param label  what to call it: the person, or for a bill the payee, by the name the user gave
      *  @param amount what of the payment this line counts
-     *  @param fromUser for cash: the user paid them; null otherwise */
-    public record PeopleItem(UUID txnId, LocalDate date, String label, BigDecimal amount, Boolean fromUser) {}
+     *  @param fromUser for cash: the user paid them; null otherwise
+     *  @param categoryId for a friend's bill (FRIEND_BILL): the category it counts in, null when it has none;
+     *                    null for every other line */
+    public record PeopleItem(UUID txnId, LocalDate date, String label, BigDecimal amount, Boolean fromUser,
+                             UUID categoryId) {
+        public PeopleItem(UUID txnId, LocalDate date, String label, BigDecimal amount, Boolean fromUser) {
+            this(txnId, date, label, amount, fromUser, null);
+        }
+    }
 
     public record CategoryAmount(String category, BigDecimal amount) {}
     /** @param type a CounterpartyType name. A client shows a type it does not know under "Not sure". */

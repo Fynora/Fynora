@@ -81,6 +81,9 @@ public enum ErrorCode {
     /** Events (people spec Part 16). */
     PEOPLE_EVENT_BILL_TAKEN("TXN_030", HttpStatus.CONFLICT, "This payment is already in another event."),
     PEOPLE_EVENT_NOT_A_BILL("TXN_033", HttpStatus.UNPROCESSABLE_ENTITY, "Only your own payments can go in an event."),
+    /** Part 16 (PR 3): money already went to the friend for this bill; its message names who and how much. */
+    PEOPLE_FRIEND_BILL_PAID("TXN_034", HttpStatus.CONFLICT, "You've already paid some of this back, so it can't be changed or deleted."),
+    PEOPLE_EVENT_HAS_FRIEND_BILLS("TXN_035", HttpStatus.CONFLICT, "This event has bills friends paid. Remove those first, or archive it."),
     /** Payee joins (2026-12-01). TXN_031 on, clear of the People parts still being built. */
     PAYEE_JOIN_SAME_PAYEE("TXN_031", HttpStatus.UNPROCESSABLE_ENTITY, "That's the same payee."),
     PAYEE_JOINS_OFF("TXN_032", HttpStatus.CONFLICT, "Joining payees isn't available yet."),

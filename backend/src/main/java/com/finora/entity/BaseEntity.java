@@ -54,6 +54,9 @@ public abstract class BaseEntity {
     private Long version = 0L;
 
     public UUID getId() { return id; }
+    /** Only for a row that is never saved: a report row the People ledger makes (see
+     *  {@link Transaction#madeByLedger}). A saved entity's id is the database's. */
+    protected void assignId(UUID id) { this.id = id; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

@@ -99,7 +99,7 @@ public class ReportService {
                         liveAccountIds));
         List<Transaction> monthTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        List<Transaction> txns = rows.reportable(monthTxns);
+        List<Transaction> txns = rows.reportable(monthTxns, com.finora.people.ReportRows.Window.of(from, to));
         // Narrower than `txns` -- see RefundNetting.excludingInvestmentTransfers's own comment.
         // Only the cross-category income/expense totals below use this; `byCategory` keeps reading
         // `txns` so an Investments line still shows up in the report's own category table.
@@ -131,7 +131,9 @@ public class ReportService {
         List<Transaction> spendRows = txns.stream().filter(spend::countsAsSpend).toList();
         // People Part 8: a purchase from a person the user renamed is listed under that name.
         Map<String, String> givenNames = com.finora.people.PersonNames.namesOrNone(personNames, userId);
+        // A single payment the bank made: never the People ledger's own row (a friend's bill, Part 16).
         List<ReportDto.BiggestSpend> biggestSpends = spendRows.stream()
+                .filter(t -> !t.isMadeByLedger())
                 .filter(t -> t.getTxnType() == Transaction.Type.EXPENSE && spend.spendAmount(t).signum() > 0)
                 // Amount, then the later date, then id: a total order, so a tie cannot reshuffle
                 // between two requests.
@@ -268,7 +270,9 @@ public class ReportService {
      */
     static List<ReportDto.PaymentMethodAmount> paymentMethodsOf(List<Transaction> spendRows, RefundNetting spend,
                                                                Map<UUID, com.finora.entity.Account.Type> accountTypes) {
+        // How a payment was made: the People ledger's own rows (a friend's bill, Part 16) were not.
         return RefundNetting.withSpendLeft(spendRows.stream()
+                        .filter(t -> !t.isMadeByLedger())
                         .collect(Collectors.groupingBy(
                                 t -> PaymentMethodClassifier.classify(t, accountTypes.get(t.getAccountId())).name(),
                                 Collectors.reducing(BigDecimal.ZERO, spend::spendAmount, BigDecimal::add))))
@@ -463,7 +467,7 @@ public class ReportService {
     private List<Transaction> reportableIn(RangeReader reader, LocalDate from, LocalDate to) {
         return reader.rows().reportable(reader.liveAccountIds().isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(
-                        reader.userId(), from, to, reader.liveAccountIds()));
+                        reader.userId(), from, to, reader.liveAccountIds()), com.finora.people.ReportRows.Window.of(from, to));
     }
 
     /**
@@ -500,7 +504,7 @@ public class ReportService {
         FlowTotals.Context flow = inflowChoices.contextFor(userId, accounts, categoryRepository.findByUserId(userId));
         List<Transaction> rangeTxns = liveAccountIds.isEmpty() ? List.of()
                 : transactionRepository.findByUserIdAndTxnDateBetweenAndAccountIdIn(userId, from, to, liveAccountIds);
-        List<Transaction> txnsForTotals = RefundNetting.excludingInvestmentTransfers(reportRows.reportable(userId, rangeTxns));
+        List<Transaction> txnsForTotals = RefundNetting.excludingInvestmentTransfers(reportRows.reportable(userId, rangeTxns, com.finora.people.ReportRows.Window.of(from, to)));
         return new UnresolvedRows(txnsForTotals.stream().filter(t -> FlowTotals.isUnresolvedInflow(t, flow)).toList(), accounts);
     }
 
@@ -544,10 +548,13 @@ public class ReportService {
         // dropdown forever.
         List<UUID> liveAccountIds = accountRepository.findByUserId(userId).stream()
                 .map(com.finora.entity.Account::getId).toList();
-        if (liveAccountIds.isEmpty()) return List.of();
-        return transactionRepository.findDistinctTransactionDates(userId, liveAccountIds, reportRows.latestDate(userId)).stream()
-                .map(date -> YearMonth.from(date).toString())
-                .distinct().sorted().toList();
+        // A month with only a friend's bill covered (Part 16) has spending, so a report, with no bank row.
+        java.util.Set<String> months = new java.util.TreeSet<>(reportRows.monthsWithLedgerSpending(userId));
+        if (!liveAccountIds.isEmpty()) {
+            transactionRepository.findDistinctTransactionDates(userId, liveAccountIds, reportRows.latestDate(userId))
+                    .forEach(date -> months.add(YearMonth.from(date).toString()));
+        }
+        return List.copyOf(months);
     }
 
     private static final int INCOME_TREND_MONTHS = 6;

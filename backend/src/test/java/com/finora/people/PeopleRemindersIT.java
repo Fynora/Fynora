@@ -37,6 +37,8 @@ class PeopleRemindersIT extends AbstractIntegrationTest {
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private TransactionRepository transactionRepository;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private FriendBillService friendBills;
+    @Autowired private EventService events;
 
     private static final String ASHA = "vpa:asha.verma.test";
     private static final String RAVI = "vpa:ravi.menon.test";
@@ -133,6 +135,25 @@ class PeopleRemindersIT extends AbstractIntegrationTest {
             assertThat(r.personKey()).isEqualTo(RAVI);
             assertThat(r.outboxKey()).startsWith("PEOPLE_REPAY_DUE_PASSED_");
         });
+    }
+
+    /** Part 16 PR 3: the user's part of a bill a friend paid is money the user owes them. With no due date it
+     *  is asked about as "you owe" (SETTLE_OWED) once it has been open a while, and never pushed -- as money
+     *  borrowed with no due date. */
+    @Test
+    void friendBillPartAsksYouOweButNeverPushes() {
+        txn(Transaction.Type.EXPENSE, 10, RAVI, today.minusDays(90));
+        UUID trip = events.create(userId, new PeopleDtos.EventRequest("Sample trip", null, null, null)).id();
+        friendBills.add(userId, trip, new PeopleDtos.OtherBillRequest(RAVI, null, today.minusDays(70),
+                BigDecimal.valueOf(1600), "Sample dinner", null, com.finora.entity.BillSplit.Mode.EQUAL, null, true, null,
+                null, List.of()));
+
+        assertThat(on(today)).isEmpty();
+        assertThat(people.suggestions(userId, java.util.Set.of("SETTLE_OWED")).items())
+                .filteredOn(q -> "SETTLE_OWED".equals(q.kind())).singleElement().satisfies(q -> {
+                    assertThat(q.personKey()).isEqualTo(RAVI);
+                    assertThat(q.owed()).isEqualByComparingTo("800");
+                });
     }
 
     @Test

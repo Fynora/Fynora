@@ -611,6 +611,43 @@ public class Transaction extends BaseEntity {
     public void setRowOrdinal(Integer rowOrdinal) { this.rowOrdinal = rowOrdinal; }
     public Integer getSourceRowPosition() { return sourceRowPosition; }
     public void setSourceRowPosition(Integer sourceRowPosition) { this.sourceRowPosition = sourceRowPosition; }
+    /**
+     * Part 16 (D5): the user's part of a bill a friend paid, now covered, as the spending row a report
+     * counts -- in that bill's category, on the day it was covered. No bank row is behind it and it is
+     * never saved ({@link #refuseLedgerRow}); {@code ReportRows} adds it to the rows every report reads,
+     * and every list of single payments leaves it out ({@link #isMadeByLedger}).
+     */
+    public static Transaction madeByLedger(UUID id, UUID userId, java.time.LocalDate date, BigDecimal amount,
+                                           UUID categoryId, String counterpartyKey, String description) {
+        Transaction t = new Transaction();
+        t.assignId(id);
+        t.setUserId(userId);
+        t.setTxnType(Type.EXPENSE);
+        t.setAmount(amount);
+        t.setTxnDate(date);
+        t.setCategoryId(categoryId);
+        t.setCounterpartyKey(counterpartyKey);
+        // The user's money went to the friend who paid (repaid, cash, or what they owed cancelled): a person.
+        // Never UNKNOWN -- "Not sure" in Who you paid is what "Tell us who" shrinks, and no payment is here to ask about.
+        t.setCounterpartyType(com.finora.util.CounterpartyType.PERSON);
+        t.setDescription(description);
+        t.setSource(Source.MANUAL);
+        t.madeByLedger = true;
+        return t;
+    }
+
+    /** A row made by the People ledger for reports, not a payment: see {@link #madeByLedger}. */
+    @Transient
+    private boolean madeByLedger;
+
+    public boolean isMadeByLedger() { return madeByLedger; }
+
+    @PrePersist
+    @PreUpdate
+    void refuseLedgerRow() {
+        if (madeByLedger) throw new IllegalStateException("A report row made by the People ledger is never saved");
+    }
+
     public boolean isInternational() { return international; }
     public void setInternational(boolean international) { this.international = international; }
     public String getForeignCurrency() { return foreignCurrency; }
