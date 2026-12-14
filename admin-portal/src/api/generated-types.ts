@@ -13314,6 +13314,10 @@ export interface components {
             note?: string;
             /** Format: date */
             dueDate?: string;
+            /** Format: uuid */
+            txnId?: string;
+            /** Format: uuid */
+            otherBillId?: string;
         };
         PersonDetailDto: {
             personKey?: string;
