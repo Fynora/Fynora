@@ -19089,6 +19089,9 @@
                     },
                     "lent": {
                         "type": "boolean"
+                    },
+                    "payingBack": {
+                        "type": "boolean"
                     }
                 }
             },

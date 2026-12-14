@@ -187,6 +187,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
         });
         // The trip page labels it, so a row adding nothing to "Your share" is not a mystery.
         assertThat(billOf(toRahul.getId()).lent()).isTrue();
+        assertThat(billOf(toRahul.getId()).payingBack()).isFalse();
     }
 
     @Test
@@ -511,6 +512,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
 
         PeopleDtos.EventDto e = summary();
         assertThat(billOf(back.getId()).counted()).isFalse();
+        assertThat(billOf(back.getId()).payingBack()).isTrue();
         assertThat(e.figures().total()).isEqualByComparingTo("3000");
         assertThat(e.figures().youPaid()).isEqualByComparingTo("0");
         assertThat(e.figures().yourShare()).isEqualByComparingTo("1000");
