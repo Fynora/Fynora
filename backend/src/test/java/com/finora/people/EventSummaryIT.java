@@ -545,4 +545,21 @@ class EventSummaryIT extends AbstractIntegrationTest {
             assertThat(o.note()).isEqualTo("Sample dinner");
         });
     }
+
+    @Test
+    void openItemsNameTheirBill() {
+        Transaction hotel = shopBill(6000, 3);
+        splitEqually(hotel, PRIYA);
+        UUID dinner = friendBill(RAHUL, 4000, 2000, 5);
+
+        // PR 4: the trip page's summary lists only the trip's own lines, so each open item names its bill.
+        assertThat(people.person(userId, PRIYA).openItems()).singleElement().satisfies(o -> {
+            assertThat(o.txnId()).isEqualTo(hotel.getId());
+            assertThat(o.otherBillId()).isNull();
+        });
+        assertThat(people.person(userId, RAHUL).openItems()).singleElement().satisfies(o -> {
+            assertThat(o.txnId()).isNull();
+            assertThat(o.otherBillId()).isEqualTo(dinner);
+        });
+    }
 }

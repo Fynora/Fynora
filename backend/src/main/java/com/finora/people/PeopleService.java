@@ -1067,7 +1067,8 @@ public class PeopleService {
         return open.stream().map(i -> {
             Transaction t = i.txnId() == null ? null : rows.get(i.txnId());
             String note = i.otherBillId() != null ? friendNotes.get(i.otherBillId()) : t == null ? null : t.getNotes();
-            return new PeopleDtos.OpenItemDto(i.date(), i.left(), i.original(), i.kind(), summaryNote(note), i.dueDate());
+            return new PeopleDtos.OpenItemDto(i.date(), i.left(), i.original(), i.kind(), summaryNote(note), i.dueDate(),
+                    i.txnId(), i.otherBillId());
         }).toList();
     }
 

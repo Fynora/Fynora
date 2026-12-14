@@ -1584,6 +1584,11 @@ export interface OpenItem {
   note: string | null;
   /** People Part 13: when it is due; null with none. An older server leaves it out. */
   dueDate?: string | null;
+  /** Part 16: the user's payment it comes from (a split bill, money lent or paid); null for a bill a
+   *  friend paid. An older server leaves it out. */
+  txnId?: string | null;
+  /** Part 16: the bill a friend paid it comes from; null otherwise. An older server leaves it out. */
+  otherBillId?: string | null;
 }
 export interface BillShare {
   creditId: string;
