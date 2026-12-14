@@ -45,6 +45,15 @@ public class EventService {
         this.summaries = summaries;
     }
 
+    /** Part 16 PR 3: an event holding a bill a friend paid is not deleted (the bill is the record of what is
+     *  owed). */
+    private com.finora.repository.EventOtherBillRepository otherBills;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOtherBills(com.finora.repository.EventOtherBillRepository otherBills) {
+        this.otherBills = otherBills;
+    }
+
     /** Active and finished first, newest first; archived last. */
     @Transactional(readOnly = true)
     public List<PeopleDtos.EventListItemDto> list(UUID userId) {
@@ -90,11 +99,15 @@ public class EventService {
         return summaries.of(userId, e, billIdsOf(userId, eventId));
     }
 
-    /** Takes the grouping away; the payments, their splits and every figure stay as they are. */
+    /** Takes the grouping away; the payments, their splits and every figure stay as they are. Refused while
+     *  the event holds a bill a friend paid (archive it instead). */
     @Transactional
     public void delete(UUID userId, UUID eventId) {
         people.oneWriteAtATime(userId);
         Event e = owned(userId, eventId);
+        if (otherBills.existsByEventId(e.getId())) {
+            throw new ApiException(ErrorCode.PEOPLE_EVENT_HAS_FRIEND_BILLS);
+        }
         eventBills.deleteAll(eventBills.findByUserIdAndEventId(userId, eventId));
         events.delete(e);
     }

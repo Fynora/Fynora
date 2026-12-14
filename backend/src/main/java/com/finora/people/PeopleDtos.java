@@ -336,6 +336,30 @@ public final class PeopleDtos {
                                /** Marked as money lent: it adds to what a person owes you, not to your share. */
                                boolean lent) {}
 
+    /**
+     * A bill a friend paid on an event (Part 16, PR 3). The payer is one of the user's people ({@code payerKey})
+     * or someone new by name ({@code payerNewName}): exactly one. {@code parts}: the others on the bill, as on a
+     * split (by key or a new name; no part ids); the payer is never one of them. {@code includeMe} (default
+     * true): the user is on the bill. EQUAL: one part each, the payer included, the payer keeping the paisa left
+     * over. PARTS: {@code payerParts}, {@code myParts} and each part's {@code parts}. AMOUNT: {@code myAmount} and
+     * each part's {@code amount}; the payer's is what is left. Together they come to at most {@code total}.
+     */
+    public record OtherBillRequest(@Size(max = 200) String payerKey, @Size(max = 200) String payerNewName,
+                                   @NotNull LocalDate date,
+                                   @NotNull @DecimalMin("0.01")
+                                   @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Total" + MoneyLimits.TOO_LARGE)
+                                   @WholePaise(message = "Total" + MoneyLimits.FINER_THAN_PAISA) BigDecimal total,
+                                   @NotBlank @Size(max = 60) String note,
+                                   UUID categoryId,
+                                   @NotNull com.finora.entity.BillSplit.Mode mode,
+                                   @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer payerParts,
+                                   Boolean includeMe,
+                                   @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100) Integer myParts,
+                                   @DecimalMin("0.01")
+                                   @DecimalMax(value = MoneyLimits.MAX_AMOUNT_TEXT, message = "Amount" + MoneyLimits.TOO_LARGE)
+                                   @WholePaise(message = "Amount" + MoneyLimits.FINER_THAN_PAISA) BigDecimal myAmount,
+                                   @NotNull @Size(max = 20) List<@NotNull @jakarta.validation.Valid PartRequest> parts) {}
+
     public record EventDto(UUID id, String name, LocalDate startDate, LocalDate endDate,
                            com.finora.entity.Event.Status status, EventFigures figures, List<EventPersonDto> people,
                            List<EventBillDto> bills) {}

@@ -55,6 +55,14 @@ public class PeopleController {
         this.events = events;
     }
 
+    /** Part 16 PR 3; setter-injected for the same reason. */
+    private FriendBillService friendBills;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFriendBills(FriendBillService friendBills) {
+        this.friendBills = friendBills;
+    }
+
     public PeopleController(PeopleService people, CurrentUser currentUser) {
         this.people = people;
         this.currentUser = currentUser;
@@ -263,6 +271,27 @@ public class PeopleController {
     public ApiResponse<Void> peopleDeleteEvent(@PathVariable UUID eventId) {
         events.delete(currentUser.id(), eventId);
         return ApiResponse.ok(null, "Removed");
+    }
+
+    /** A bill a friend paid, on this event (Part 16, PR 3): what the user owes the payer for it. */
+    @PostMapping("/events/{eventId}/other-bills")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public ApiResponse<PeopleDtos.EventDto> peopleAddFriendBill(@PathVariable UUID eventId,
+                                                              @Valid @RequestBody PeopleDtos.OtherBillRequest request) {
+        return ApiResponse.ok(friendBills.add(currentUser.id(), eventId, request));
+    }
+
+    /** Changes a friend's bill; refused once money has gone to them for it. */
+    @PutMapping("/events/{eventId}/other-bills/{otherBillId}")
+    public ApiResponse<PeopleDtos.EventDto> peopleEditFriendBill(@PathVariable UUID eventId, @PathVariable UUID otherBillId,
+                                                               @Valid @RequestBody PeopleDtos.OtherBillRequest request) {
+        return ApiResponse.ok(friendBills.edit(currentUser.id(), eventId, otherBillId, request));
+    }
+
+    /** Removes a friend's bill (also the Undo after adding one); refused once money has gone to them for it. */
+    @DeleteMapping("/events/{eventId}/other-bills/{otherBillId}")
+    public ApiResponse<PeopleDtos.EventDto> peopleRemoveFriendBill(@PathVariable UUID eventId, @PathVariable UUID otherBillId) {
+        return ApiResponse.ok(friendBills.delete(currentUser.id(), eventId, otherBillId));
     }
 
     /** Puts payments in the event; {@code move} takes one out of another event first. */
