@@ -50,6 +50,10 @@ class PeopleFiguresIT extends AbstractIntegrationTest {
     @Autowired private InsightsService insightsService;
     @Autowired private BudgetService budgetService;
     @Autowired private com.finora.service.RecurringService recurringService;
+    @Autowired private PeopleLedgerService ledgers;
+    @Autowired private com.finora.repository.EventRepository events;
+    @Autowired private com.finora.repository.EventOtherBillRepository otherBills;
+    @Autowired private com.finora.repository.EventOtherBillPartRepository otherParts;
 
     private UUID userId;
     private UUID accountId;
@@ -99,6 +103,25 @@ class PeopleFiguresIT extends AbstractIntegrationTest {
         }
         Transaction lent = txn(Transaction.Type.EXPENSE, 2000, billMonth.atDay(1), "vpa:friend.k", null);
         loanEntryRepository.save(new LoanEntry(userId, "vpa:friend.k", lent.getId(), LoanEntry.Direction.LENT, BigDecimal.valueOf(2000)));
+    }
+
+    /** Part 16 PR 3: a bill a friend paid, with nothing else to the user's name, still opens what they owe. */
+    @Test
+    void friendBillMovesBalance() {
+        com.finora.entity.Event trip = events.save(new com.finora.entity.Event(userId, "Sample trip", null, null));
+        com.finora.entity.EventOtherBill dinner = otherBills.save(new com.finora.entity.EventOtherBill(trip.getId(), userId,
+                "vpa:priya.sample", month.atDay(2), new BigDecimal("6000.00"), "Sample dinner", rent.getId(),
+                com.finora.entity.BillSplit.Mode.EQUAL, null));
+        otherParts.save(new com.finora.entity.EventOtherBillPart(dinner.getId(), userId, null, 0, new BigDecimal("2000.00"), null));
+        otherParts.save(new com.finora.entity.EventOtherBillPart(dinner.getId(), userId, "vpa:rahul.sample", 1,
+                new BigDecimal("2000.00"), null));
+
+        PeopleLedger l = ledgers.forUser(userId);
+
+        assertThat(l.balances().get("vpa:priya.sample").owedToUser()).isEqualByComparingTo("-2000.00");
+        assertThat(l.balances()).doesNotContainKey("vpa:rahul.sample");
+        assertThat(l.openItems("vpa:priya.sample")).singleElement()
+                .satisfies(i -> assertThat(i.otherBillId()).isEqualTo(dinner.getId()));
     }
 
     @Test

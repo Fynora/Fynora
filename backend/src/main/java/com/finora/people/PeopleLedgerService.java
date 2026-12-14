@@ -91,6 +91,32 @@ public class PeopleLedgerService {
                 .toList();
     }
 
+    /** Bills someone else paid (V377, Part 16 §6); setter-injected like the splits. Unset reads none. */
+    private com.finora.repository.EventOtherBillRepository otherBills;
+    private com.finora.repository.EventOtherBillPartRepository otherParts;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOtherBills(com.finora.repository.EventOtherBillRepository otherBills,
+                       com.finora.repository.EventOtherBillPartRepository otherParts) {
+        this.otherBills = otherBills;
+        this.otherParts = otherParts;
+    }
+
+    /** The user's friend-paid bills as the ledger reads them: the user's own part (the part with no person),
+     *  zero when they were left out. */
+    @Transactional(readOnly = true)
+    public List<PeopleLedger.OtherBillView> otherBillsOf(UUID userId) {
+        if (otherBills == null) return List.of();
+        List<com.finora.entity.EventOtherBill> bills = otherBills.findByUserId(userId);
+        if (bills.isEmpty()) return List.of();
+        Map<UUID, java.math.BigDecimal> userPart = new java.util.HashMap<>();
+        for (com.finora.entity.EventOtherBillPart p : otherParts.findByUserId(userId)) {
+            if (p.isUsers()) userPart.put(p.getOtherBillId(), p.getAmount());
+        }
+        return bills.stream().map(b -> new PeopleLedger.OtherBillView(b.getId(), b.getPayerKey(), b.getBillDate(),
+                b.getCategoryId(), userPart.getOrDefault(b.getId(), java.math.BigDecimal.ZERO))).toList();
+    }
+
     /** Payee joins; setter-injected so nothing that builds this service changes. Unset reads none. */
     private PayeeJoinReader joinReader;
 
@@ -114,7 +140,10 @@ public class PeopleLedgerService {
         List<LoanEntry> entries = loanEntries.findByUserId(userId);
         java.time.ZoneId zone = com.finora.util.UserZone.forUser(users, userId);
         List<PeopleLedger.SplitView> splits = splitsOf(userId, zone);
-        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty() && splits.isEmpty()) return PeopleLedger.empty(joins);
+        List<PeopleLedger.OtherBillView> friendBills = otherBillsOf(userId);
+        if (links.isEmpty() && rules.isEmpty() && entries.isEmpty() && splits.isEmpty() && friendBills.isEmpty()) {
+            return PeopleLedger.empty(joins);
+        }
 
         Set<String> repaymentKeys = repaymentSenderKeys(userId);
         Set<UUID> ids = new HashSet<>();
@@ -143,7 +172,7 @@ public class PeopleLedgerService {
         List<Transaction> live = rows.values().stream()
                 .filter(t -> userId.equals(t.getUserId()) && liveAccounts.contains(t.getAccountId())).toList();
         // "Paid in cash" has no payment: it counts on the day the user saved it, in their own zone.
-        return PeopleLedger.build(live, links, rules, entries, splits, repaymentKeys, zone, joins);
+        return PeopleLedger.build(live, links, rules, entries, splits, friendBills, repaymentKeys, zone, joins);
     }
 
     /** Every sender the user gave a kind (any kind): what their money is, the user already said. */
