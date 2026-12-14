@@ -1887,6 +1887,8 @@ export interface EventBill {
   paymentAmount: number;
   /** Marked as money lent: it adds to what a person owes you, not to your share. */
   lent: boolean;
+  /** Paying a person back (R2): in no trip figure, since the bill it repays is counted. Absent from an older server. */
+  payingBack?: boolean;
 }
 
 /** The trip page. */

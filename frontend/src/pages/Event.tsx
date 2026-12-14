@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { eventsApi, type EventBill, type EventRequest, type TripEvent } from '../api/endpoints';
+import { eventsApi, type EventBill, type EventRequest, type OtherBill, type TripEvent } from '../api/endpoints';
 import { Button, FinoraCard, Skeleton } from '../design-system';
 import { EventForm } from '../components/people/EventForm';
 import { SplitBillModal } from '../components/people/SplitBillModal';
 import { BillPickerModal } from '../components/people/BillPickerModal';
 import { EventBillPicker } from '../components/people/EventBillPicker';
+import { FriendBillForm } from '../components/people/FriendBillForm';
 import { personPath } from '../components/people/WithPeopleCard';
+import { useInvalidateMoneyFigures } from '../lib/invalidateMoneyFigures';
 import { dateRange, figureRows } from '../lib/events';
 import { dayMonth, rupees, serverMessage } from '../lib/people';
 
@@ -27,6 +29,7 @@ export default function EventPage() {
   const { eventId = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const refreshFigures = useInvalidateMoneyFigures();
   const eventQ = useQuery({ queryKey: ['people', 'events', eventId], queryFn: () => eventsApi.get(eventId) });
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -35,6 +38,9 @@ export default function EventPage() {
   const [splitting, setSplitting] = useState<EventBill | null>(null);
   const [linking, setLinking] = useState<EventBill | null>(null);
   const [picking, setPicking] = useState(false);
+  // Part 16 PR 3: a bill someone else paid -- 'new' to add one, or the one being looked at.
+  const [friendBill, setFriendBill] = useState<OtherBill | 'new' | null>(null);
+  const [added, setAdded] = useState<{ id: string; note: string } | null>(null);
 
   /** gone: an event just deleted. Its own query is left alone: refetching it would only answer 404. */
   const refresh = (gone?: string) => queryClient.invalidateQueries({
@@ -86,8 +92,10 @@ export default function EventPage() {
   }
 
   const base: EventRequest = { name: e.name, startDate: e.startDate, endDate: e.endDate };
-  // Every payment still in the event, counted or not: the Events list counts the same way.
-  const count = e.bills.length;
+  const otherBills = e.otherBills ?? [];
+  // Every payment still in the event, counted or not, and each bill a friend paid: the Events list counts
+  // the same way.
+  const count = e.bills.length + otherBills.length;
   const header = [dateRange(e.startDate, e.endDate), `${count} ${count === 1 ? 'payment' : 'payments'}`, STATUS_WORD[e.status]]
     .filter(Boolean).join(' · ');
 
@@ -171,9 +179,38 @@ export default function EventPage() {
       <FinoraCard>
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-sm font-semibold text-ink">Payments</h2>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPicking(true)}>Add payments</Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setFriendBill('new')}>Someone else paid</Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPicking(true)}>Add payments</Button>
+          </div>
         </div>
-        {e.bills.length === 0 ? (
+        {added && (
+          <p role="status" className="flex items-center gap-2 text-xs text-ink py-1">
+            <span className="flex-1 min-w-0 truncate">{`Added ${added.note}.`}</span>
+            <Button size="sm" variant="secondary" disabled={busy}
+              onClick={() => void write(() => eventsApi.deleteOtherBill(e.id, added.id), () => { setAdded(null); refreshFigures(); })}>Undo</Button>
+          </p>
+        )}
+        {otherBills.length > 0 && (
+          <ul aria-label="Bills someone else paid">
+            {otherBills.map((b) => (
+              <li key={b.id} data-testid={`other-bill-${b.id}`} className="border-b border-dashed">
+                <button type="button" onClick={() => setFriendBill(b)}
+                  className="w-full flex items-center gap-3 py-2.5 text-left hover:bg-black/[0.02]">
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate text-sm text-ink">{b.note}</span>
+                    <span className="block text-xs text-muted">
+                      {[dayMonth(b.date), `Paid by ${b.payerName}`, b.yourPart > 0 ? `your part ${rupees(b.yourPart)}` : 'not your part']
+                        .join(' · ')}
+                    </span>
+                  </span>
+                  <span className="text-sm text-ink">{rupees(b.total)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {e.bills.length === 0 && otherBills.length === 0 ? (
           <p className="text-sm text-muted py-2">No payments in this event yet.</p>
         ) : (
           <ul>
@@ -184,7 +221,11 @@ export default function EventPage() {
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-2 min-w-0">
                       <span className={`truncate text-sm ${b.counted ? 'text-ink' : 'text-muted'}`}>{b.title}</span>
-                      {!b.counted && <span className="shrink-0 text-2xs px-1.5 py-0.5 rounded bg-black/[0.05] text-muted">Not counted</span>}
+                      {!b.counted && (
+                        <span className="shrink-0 text-2xs px-1.5 py-0.5 rounded bg-black/[0.05] text-muted">
+                          {b.payingBack ? 'Paying back' : 'Not counted'}
+                        </span>
+                      )}
                     </span>
                     <span className="block text-xs text-muted">
                       {[dayMonth(b.date), b.lent ? 'Lent' : null, b.split ? 'Split' : null, b.reimbursable ? 'Office' : null,
@@ -213,6 +254,17 @@ export default function EventPage() {
         />
       )}
       {picking && <EventBillPicker event={e} onClose={() => setPicking(false)} />}
+      {friendBill && (
+        <FriendBillForm eventId={e.id} bill={friendBill === 'new' ? undefined : friendBill}
+          onClose={() => setFriendBill(null)}
+          onSaved={(trip) => {
+            const before = new Set(otherBills.map((b) => b.id));
+            const fresh = friendBill === 'new' ? (trip.otherBills ?? []).find((b) => !before.has(b.id)) : undefined;
+            setAdded(fresh ? { id: fresh.id, note: fresh.note } : null);
+            setFriendBill(null);
+            void refresh();
+          }} />
+      )}
       {linking && (
         <BillPickerModal mode="credit"
           bill={{ txnId: linking.txnId, label: linking.title, amount: linking.paymentAmount, date: linking.date, category: null }}
@@ -222,7 +274,11 @@ export default function EventPage() {
   );
 }
 
+/** R3: both sides when both are owed, so the trip shows what nets out. */
 function PersonLine({ owedToYou, youOwe }: { owedToYou: number; youOwe: number }) {
+  if (owedToYou > 0 && youOwe > 0) {
+    return <span className="block text-xs text-ink">{`owes you ${rupees(owedToYou)} · you owe ${rupees(youOwe)}`}</span>;
+  }
   if (owedToYou > 0) return <span className="block text-xs text-success">{`owes you ${rupees(owedToYou)}`}</span>;
   if (youOwe > 0) return <span className="block text-xs text-danger">{`you owe ${rupees(youOwe)}`}</span>;
   return <span className="block text-xs text-muted">settled</span>;
