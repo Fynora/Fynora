@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { reportsApi, type ReportData } from '../../api/endpoints';
 import { FriendBillsNote, wholeMonth } from './FriendBillsNote';
+import { MONEY_FIGURE_KEYS } from '../../lib/invalidateMoneyFigures';
 
 // Every name and amount here is invented.
 vi.mock('../../api/endpoints', () => ({ reportsApi: { forMonth: vi.fn() } }));
@@ -33,6 +34,21 @@ describe('FriendBillsNote', () => {
     show('c-food', '2026-11-01', '2026-11-30');
     expect(await screen.findByText('Also counts ₹1,250.50, your part of bills friends paid.')).toBeInTheDocument();
     expect(forMonth).toHaveBeenCalledWith('2026-11');
+  });
+
+  it('refreshedWhenAFriendBillChanges: a save refreshes money figures, and the note with them', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    forMonth.mockResolvedValue(report([item(1000, 'c-food')]));
+    render(
+      <QueryClientProvider client={client}>
+        <FriendBillsNote categoryId="c-food" from="2026-11-01" to="2026-11-30" />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Also counts ₹1,000, your part of bills friends paid.')).toBeInTheDocument();
+
+    forMonth.mockResolvedValue(report([item(750, 'c-food')]));
+    MONEY_FIGURE_KEYS.forEach((key) => { void client.invalidateQueries({ queryKey: [key] }); });
+    expect(await screen.findByText('Also counts ₹750, your part of bills friends paid.')).toBeInTheDocument();
   });
 
   it('saysNothingWithNoneInTheCategory', async () => {

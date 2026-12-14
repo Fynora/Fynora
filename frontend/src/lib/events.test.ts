@@ -112,6 +112,13 @@ describe('bills a friend paid (Part 16 PR 3)', () => {
     expect(friendBillParts(1000, 'AMOUNT', [400, 100], 0)).toEqual({ each: [400, 100], payer: 500 });
   });
 
+  it('friendBillPartsMatchTheServer: what the server stored for the same bills', () => {
+    // Read back from the server: 1000.01 by parts, payer 1, me 2, a friend 3.
+    expect(friendBillParts(1000.01, 'PARTS', [2, 3], 1)).toEqual({ each: [333.33, 500], payer: 166.68 });
+    // A payer with no parts keeps only what is left over (nothing here).
+    expect(friendBillParts(1000, 'PARTS', [1, 1], 0)).toEqual({ each: [500, 500], payer: 0 });
+  });
+
   it('requestMapsLeftOut', () => {
     const req = otherBillRequest({
       payer: { key: 'vpa:priya.sample' }, date: '2026-12-05', total: 3000, note: ' Sample dinner ', categoryId: null,

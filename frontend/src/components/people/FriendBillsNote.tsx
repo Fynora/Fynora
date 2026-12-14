@@ -19,7 +19,8 @@ export function wholeMonth(from: string | undefined, to: string | undefined): st
 export function FriendBillsNote({ categoryId, from, to }: { categoryId: string | undefined; from: string | undefined; to: string | undefined }) {
   const month = categoryId ? wholeMonth(from, to) : null;
   const reportQ = useQuery({
-    queryKey: ['reports', 'month', month],
+    // The key the Dashboard reads the same report under, so a money change (a friend bill saved) refreshes it.
+    queryKey: ['report', month],
     queryFn: () => reportsApi.forMonth(month as string),
     enabled: month != null,
     retry: false,
