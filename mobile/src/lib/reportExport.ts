@@ -132,6 +132,8 @@ function withPeopleGroups(report: ReportData): [string, PeopleLine[]][] {
     ['Not your spending', wp.notSpending],
     ['Came back from people', wp.cameBack],
     ['Also', [wp.letGo, wp.settledInCash].filter((l): l is PeopleLine => l != null)],
+    // Part 16 PR 3: spending this month with no bank payment behind it.
+    ['Your part of bills friends paid', wp.friendBills ? [wp.friendBills] : []],
   ];
   return groups.filter(([, lines]) => lines.length > 0);
 }

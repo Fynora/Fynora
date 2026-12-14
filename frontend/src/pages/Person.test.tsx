@@ -204,6 +204,18 @@ describe('Person: undoing a history line', () => {
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
+  it('friendBillTimelineText: their bill reads as your part of it, with no due date or Undo', async () => {
+    person.mockResolvedValue(detail({
+      owedToUser: -1000,
+      timeline: [{ date: '2026-12-05', kind: 'BORROWED', amount: 1000, txnId: null, entryId: null, open: true, otherBillId: 'ob-1' }],
+    }));
+    show();
+    expect(await screen.findByText('Your part of a bill they paid ₹1,000')).toBeInTheDocument();
+    expect(screen.queryByText(/You borrowed/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Due date for/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Undo / })).not.toBeInTheDocument();
+  });
+
   it('an older server sends no open flag: no due date action', async () => {
     person.mockResolvedValue(detail({ timeline: [{ date: '2026-09-03', kind: 'LENT', amount: 2000, txnId: 't1', entryId: 'e1' }] }));
     show();

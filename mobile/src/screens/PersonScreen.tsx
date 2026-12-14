@@ -56,7 +56,8 @@ function describe(item: PersonTimelineItem): string {
     // Their part of a bill the user split (people Part 7) comes as a loan they owe.
     case 'LENT': return item.splitBillId ? `Their part of a split bill ${amount}` : `You lent ${amount}`;
     case 'PAID_BACK': return `Paid back ${amount}`;
-    case 'BORROWED': return `You borrowed ${amount}`;
+    // The user's part of a bill a friend paid (Part 16 PR 3) comes as money borrowed.
+    case 'BORROWED': return item.otherBillId ? `Your part of a bill they paid ${amount}` : `You borrowed ${amount}`;
     case 'REPAID': return `You paid back ${amount}`;
     case 'CASH_SETTLED': return `Settled in cash ${amount}`;
     case 'LET_GO': return `Let go ${amount}`;

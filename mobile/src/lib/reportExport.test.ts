@@ -418,6 +418,19 @@ describe('With people in the export (people Part 14)', () => {
     expect(html).toContain('Settled in cash (not bank money)');
   });
 
+  it('exportIncludesFriendBills, in the CSV and the PDF', () => {
+    const friends: ReportData = { ...report, withPeople: { notSpending: [], cameBack: [], letGo: null, settledInCash: null,
+      friendBills: { kind: 'FRIEND_BILL', amount: 1000, items: [
+        { txnId: null, date: '2026-07-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null, categoryId: 'c-food' },
+      ] } } };
+    const csv = toCsv(friends);
+    expect(csv).toContain('"Your part of bills friends paid","Bills friends paid","","","1000"');
+    expect(csv).toContain('"Your part of bills friends paid","Bills friends paid","2026-07-08","Sample Priya: Sample dinner","1000"');
+    const html = toPrintableHtml(friends);
+    expect(html).toContain('<h2>With people</h2>');
+    expect(html).toContain('Bills friends paid');
+  });
+
   it('leaves the section out when the month has none', () => {
     expect(toCsv(report)).not.toContain('With people');
     expect(toPrintableHtml(report)).not.toContain('With people');

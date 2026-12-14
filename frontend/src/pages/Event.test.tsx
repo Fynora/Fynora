@@ -8,7 +8,7 @@ import EventPage from './Event';
 
 // Every name and amount here is invented.
 vi.mock('../api/endpoints', () => ({
-  eventsApi: { get: vi.fn(), edit: vi.fn(), remove: vi.fn(), removeBill: vi.fn(), addBills: vi.fn() },
+  eventsApi: { get: vi.fn(), edit: vi.fn(), remove: vi.fn(), removeBill: vi.fn(), addBills: vi.fn(), deleteOtherBill: vi.fn() },
   transactionsApi: { search: vi.fn() },
 }));
 // The Split screen has its own tests; here only what it is opened with matters.
@@ -20,7 +20,21 @@ vi.mock('../components/people/SplitBillModal', () => ({
 vi.mock('../components/people/EventBillPicker', () => ({
   EventBillPicker: ({ event }: { event: { name: string } }) => <div role="dialog" aria-label="Add payments">{event.name}</div>,
 }));
+const refreshed = vi.fn();
+vi.mock('../lib/invalidateMoneyFigures', () => ({ useInvalidateMoneyFigures: () => refreshed }));
+// The form has its own tests; here only what it is opened with, and what it hands back.
+let savedTrip: TripEvent | null = null;
+vi.mock('../components/people/FriendBillForm', () => ({
+  FriendBillForm: ({ bill, onSaved, onClose }: { bill?: { id: string }; onSaved: (t: TripEvent) => void; onClose: () => void }) => (
+    <div role="dialog" aria-label="Someone else paid">
+      <p>{bill ? `editing ${bill.id}` : 'new'}</p>
+      <button type="button" onClick={() => savedTrip && onSaved(savedTrip)}>Fake save</button>
+      <button type="button" onClick={onClose}>Fake close</button>
+    </div>
+  ),
+}));
 const get = vi.mocked(eventsApi.get);
+const deleteOtherBill = vi.mocked(eventsApi.deleteOtherBill);
 const edit = vi.mocked(eventsApi.edit);
 const remove = vi.mocked(eventsApi.remove);
 const removeBill = vi.mocked(eventsApi.removeBill);
@@ -66,7 +80,16 @@ beforeEach(() => {
   edit.mockReset().mockResolvedValue(GOA);
   remove.mockReset().mockResolvedValue(undefined);
   removeBill.mockReset().mockResolvedValue(GOA);
+  deleteOtherBill.mockReset().mockResolvedValue(GOA);
+  savedTrip = null;
+  refreshed.mockReset();
 });
+
+const DINNER = {
+  id: 'ob-1', date: '2026-12-05', note: 'Sample dinner', payerKey: 'vpa:sample.priya', payerName: 'Sample Priya',
+  total: 3000, yourPart: 1000, youOwe: 1000, categoryId: null, category: null, mode: 'EQUAL' as const, payerParts: null,
+  parts: [{ personKey: null, name: 'You', amount: 1000, parts: null }], editable: true,
+};
 
 describe('Event page', () => {
   it('showsTheFigures: the four figures, and You owe and Net only once the user owes', async () => {
@@ -204,5 +227,76 @@ describe('Event page', () => {
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Add payments' }));
     expect(screen.getByRole('dialog', { name: 'Add payments' })).toHaveTextContent('Sample Goa trip');
+  });
+
+  it('someoneElsePaidOpensTheForm', async () => {
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Someone else paid' }));
+    expect(within(screen.getByRole('dialog', { name: 'Someone else paid' })).getByText('new')).toBeInTheDocument();
+  });
+
+  it('undoDeletes: a bill just added can be taken back', async () => {
+    show();
+    savedTrip = { ...GOA, otherBills: [DINNER] };
+    await userEvent.click(await screen.findByRole('button', { name: 'Someone else paid' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Fake save' }));
+    expect(screen.queryByRole('dialog', { name: 'Someone else paid' })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Added Sample dinner.');
+    await userEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
+    expect(deleteOtherBill).toHaveBeenCalledWith('goa', 'ob-1');
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    // Balances and Reports move with it, not only this page.
+    expect(refreshed).toHaveBeenCalled();
+  });
+
+  it('editSaveShowsNoUndo', async () => {
+    get.mockResolvedValue({ ...GOA, otherBills: [DINNER] });
+    show();
+    savedTrip = { ...GOA, otherBills: [DINNER] };
+    await userEvent.click(await screen.findByRole('button', { name: /Sample dinner/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Fake save' }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('friendBillRowOpensForm, and the header counts it as a payment, as the Events list does', async () => {
+    get.mockResolvedValue({ ...GOA, otherBills: [DINNER] });
+    show();
+    await screen.findByRole('heading', { name: 'Sample Goa trip' });
+    expect(screen.getByText('3 Dec – 7 Dec 2026 · 3 payments · Active')).toBeInTheDocument();
+    const row = screen.getByTestId('other-bill-ob-1');
+    expect(row).toHaveTextContent('Sample dinner');
+    expect(row).toHaveTextContent('5 Dec · Paid by Sample Priya · your part ₹1,000');
+    expect(row).toHaveTextContent('₹3,000');
+    await userEvent.click(within(row).getByRole('button'));
+    expect(within(screen.getByRole('dialog', { name: 'Someone else paid' })).getByText('editing ob-1')).toBeInTheDocument();
+  });
+
+  it('friendBillLeftOutSaysSo: a bill the user was not on has no part of theirs', async () => {
+    get.mockResolvedValue({ ...GOA, otherBills: [{ ...DINNER, yourPart: 0, youOwe: 0, parts: [] }] });
+    show();
+    expect(await screen.findByTestId('other-bill-ob-1')).toHaveTextContent('Paid by Sample Priya · not your part');
+  });
+
+  it('deleteRefusedSaysWhy', async () => {
+    const message = 'This event has bills friends paid. Remove those first, or archive it.';
+    remove.mockRejectedValue(Object.assign(new Error(message), { response: { status: 409, data: { errorCode: 'TXN_035', message } } }));
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
+  it('payingBackIsGreyed: a repayment says so instead of Not counted', async () => {
+    get.mockResolvedValue({ ...GOA, bills: [{ ...GOA.bills[1], txnId: 'back', title: 'Sample Priya', payingBack: true }] });
+    show();
+    const row = await screen.findByTestId('bill-back');
+    expect(row).toHaveTextContent('Paying back');
+    expect(row).not.toHaveTextContent('Not counted');
+  });
+
+  it('personRowShowsBothSides: owes you and you owe, as R3 sets out', async () => {
+    get.mockResolvedValue({ ...GOA, people: [{ ...GOA.people[0], owedToYou: 600, youOwe: 1000 }] });
+    show();
+    expect(await screen.findByText('owes you ₹600 · you owe ₹1,000')).toBeInTheDocument();
   });
 });

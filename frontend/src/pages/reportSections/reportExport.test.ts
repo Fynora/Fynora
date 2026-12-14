@@ -34,6 +34,17 @@ describe('reportCsvRows', () => {
     expect(rows.some((r) => r.startsWith('Came back from people'))).toBe(false);
   });
 
+  it('exportIncludesFriendBills', () => {
+    const rows = flat({ ...base, withPeople: {
+      notSpending: [], cameBack: [], letGo: null, settledInCash: null,
+      friendBills: { kind: 'FRIEND_BILL', amount: 1000, items: [
+        { txnId: null, date: '2026-09-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null, categoryId: 'c-food' },
+      ] },
+    } });
+    expect(rows).toContain('Your part of bills friends paid|Bills friends paid|||1000');
+    expect(rows).toContain('Your part of bills friends paid|Bills friends paid|2026-09-08|Sample Priya: Sample dinner|1000');
+  });
+
   it('writes the savings rate to one decimal', () => {
     expect(flat({ ...base, savingsRatePct: 60.04 })).toContain('Savings rate (%)|60');
     expect(flat({ ...base, savingsRatePct: 33.349 })).toContain('Savings rate (%)|33.3');

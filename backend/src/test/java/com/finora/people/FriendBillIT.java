@@ -136,6 +136,22 @@ class FriendBillIT extends AbstractIntegrationTest {
         assertThat(owedToUser(PRIYA)).isEqualByComparingTo("-333.33");
     }
 
+    /** The payer can take no part of it (Priya paid but didn't eat), as the Split screen lets the user. */
+    @Test
+    void payerWithNoParts() {
+        PeopleDtos.OtherBillRequest req = new PeopleDtos.OtherBillRequest(PRIYA, null, day, new BigDecimal("1000.00"),
+                "Sample dinner", dining, BillSplit.Mode.PARTS, 0, true, 1, null,
+                List.of(new PeopleDtos.PartRequest(null, RAHUL, null, null, 1)));
+
+        friendBills.add(userId, tripId, req);
+
+        UUID id = onlyBill();
+        assertThat(otherBills.findById(id).orElseThrow().getPayerParts()).isZero();
+        assertThat(otherParts.findByOtherBillIdOrderByPositionAsc(id)).extracting(EventOtherBillPart::getAmount)
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(new BigDecimal("500.00"), new BigDecimal("500.00"));
+        assertThat(owedToUser(PRIYA)).isEqualByComparingTo("-500.00");
+    }
+
     @Test
     void amountsMustFit() {
         PeopleDtos.OtherBillRequest tooMuch = new PeopleDtos.OtherBillRequest(PRIYA, null, day, new BigDecimal("1000.00"),

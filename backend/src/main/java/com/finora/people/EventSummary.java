@@ -78,6 +78,8 @@ public class EventSummary {
         final Map<UUID, Transaction> rows = new LinkedHashMap<>();
         final Set<UUID> counted = new HashSet<>();
         final Set<UUID> reportable = new HashSet<>();
+        /** R2: debits marked as paying a person back. */
+        final Set<UUID> repaid = new HashSet<>();
         final RefundNetting plain;
         final RefundNetting netting;
         final PeopleLedger ledger;
@@ -108,7 +110,6 @@ public class EventSummary {
             forUser.reportable(candidates, ReportRows.Window.NONE).forEach(t -> reportable.add(t.getId()));
             Set<UUID> dropped = ledger.droppedIds();
             // R2: paying a person back is not trip money; the bill it repays (a friend's, say) is already counted.
-            Set<UUID> repaid = new HashSet<>();
             if (!candidates.isEmpty()) {
                 for (LoanEntry le : loanEntries.findByUserIdAndTxnIdIn(userId, candidates.stream().map(Transaction::getId).toList())) {
                     if (le.getDirection() == LoanEntry.Direction.REPAID) repaid.add(le.getTxnId());
@@ -252,7 +253,7 @@ public class EventSummary {
             boolean isCounted = r.counted.contains(id);
             bills.add(new PeopleDtos.EventBillDto(id, t.getTxnDate(), PersonNames.label(t, names),
                     isCounted ? r.amount(id) : t.getAmount(), r.yourShare(id), splitBills.contains(id),
-                    officeBills.contains(id), isCounted, t.getAmount(), lent.containsKey(id)));
+                    officeBills.contains(id), isCounted, t.getAmount(), lent.containsKey(id), r.repaid.contains(id)));
         }
         bills.sort(Comparator.comparing(PeopleDtos.EventBillDto::date, Comparator.nullsLast(Comparator.reverseOrder())));
 

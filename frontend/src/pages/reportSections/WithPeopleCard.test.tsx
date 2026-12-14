@@ -76,4 +76,27 @@ describe('WithPeopleCard', () => {
     show({ ...SECTION, cameBack: [{ kind: 'SOMETHING_NEW', amount: 50, items: [] }] });
     expect(screen.getByRole('button', { name: /Other, ₹50/ })).toBeInTheDocument();
   });
+
+  it('withPeopleShowsFriendBills: its own group, explained, each item with no payment to open', () => {
+    show({
+      ...SECTION,
+      friendBills: { kind: 'FRIEND_BILL', amount: 1500, items: [
+        { txnId: null, date: '2026-11-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null, categoryId: 'c-food' },
+        { txnId: null, date: '2026-11-20', label: 'Sample Rahul: Sample cab', amount: 500, fromUser: null, categoryId: null },
+      ] },
+    });
+    const group = screen.getByRole('region', { name: 'Your part of bills friends paid' });
+    expect(group.textContent).toContain('₹1,500');
+    expect(group.textContent).toContain('Counted as spending this month, though no bank payment was made this month.');
+    expect(within(group).getByText('Sample Priya: Sample dinner')).toBeInTheDocument();
+    expect(within(group).getByText('Sample Rahul: Sample cab')).toBeInTheDocument();
+    expect(within(group).queryByRole('link')).toBeNull();
+    expect(group.textContent).not.toMatch(/paid you|paid them/);
+  });
+
+  it('friendBillsOnlyMonth: a month with only a friend\'s bill still shows the card', () => {
+    show({ notSpending: [], cameBack: [], letGo: null, settledInCash: null,
+      friendBills: { kind: 'FRIEND_BILL', amount: 1000, items: [{ txnId: null, date: '2026-11-08', label: 'Sample Priya: Sample dinner', amount: 1000, fromUser: null }] } });
+    expect(screen.getByRole('region', { name: 'Your part of bills friends paid' })).toBeInTheDocument();
+  });
 });

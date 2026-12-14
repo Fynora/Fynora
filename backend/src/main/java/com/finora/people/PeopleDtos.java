@@ -340,7 +340,9 @@ public final class PeopleDtos {
                                /** The payment's own amount, before refunds or shares: what the Split screen shows. */
                                BigDecimal paymentAmount,
                                /** Marked as money lent: it adds to what a person owes you, not to your share. */
-                               boolean lent) {}
+                               boolean lent,
+                               /** Paying a person back (R2): in no trip figure, since the bill it repays is counted. */
+                               boolean payingBack) {}
 
     /**
      * A bill a friend paid on an event (Part 16, PR 3). The payer is one of the user's people ({@code payerKey})

@@ -187,6 +187,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
         });
         // The trip page labels it, so a row adding nothing to "Your share" is not a mystery.
         assertThat(billOf(toRahul.getId()).lent()).isTrue();
+        assertThat(billOf(toRahul.getId()).payingBack()).isFalse();
     }
 
     @Test
@@ -511,6 +512,7 @@ class EventSummaryIT extends AbstractIntegrationTest {
 
         PeopleDtos.EventDto e = summary();
         assertThat(billOf(back.getId()).counted()).isFalse();
+        assertThat(billOf(back.getId()).payingBack()).isTrue();
         assertThat(e.figures().total()).isEqualByComparingTo("3000");
         assertThat(e.figures().youPaid()).isEqualByComparingTo("0");
         assertThat(e.figures().yourShare()).isEqualByComparingTo("1000");
@@ -537,6 +539,10 @@ class EventSummaryIT extends AbstractIntegrationTest {
             assertThat(i.open()).isTrue();
             assertThat(i.date()).isEqualTo(month.atDay(4));
         });
-        assertThat(priya.openItems()).singleElement().satisfies(o -> assertThat(o.kind()).isEqualTo("BORROWED"));
+        assertThat(priya.openItems()).singleElement().satisfies(o -> {
+            assertThat(o.kind()).isEqualTo("BORROWED");
+            // The summary shared with them names the bill, not only "borrowed": there is no payment to take a note from.
+            assertThat(o.note()).isEqualTo("Sample dinner");
+        });
     }
 }

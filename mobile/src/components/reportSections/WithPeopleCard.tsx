@@ -24,12 +24,39 @@ export function WithPeopleCard({ section, onOpen }: { section: WithPeople | null
       <SectionHeading title="With people" />
       <Group title="Not your spending" hint="Taken off this month's spending." lines={section.notSpending} onOpen={onOpen} />
       <Group title="Came back from people" hint="Not counted as income." lines={section.cameBack} onOpen={onOpen} />
+      {section.friendBills ? <FriendBills line={section.friendBills} /> : null}
       {extras.length > 0 ? (
         <View style={[styles.extras, { borderTopColor: c.border }]}>
           {extras.map((l) => <Line key={l.kind} line={l} small onOpen={onOpen} />)}
         </View>
       ) : null}
     </DashboardCard>
+  );
+}
+
+/** Part 16 PR 3: the user's part of bills friends paid, counted in this month's spending (the month it was
+ *  covered) with no bank payment behind it -- so nothing to open. */
+function FriendBills({ line }: { line: PeopleLine }) {
+  const c = useTheme();
+  const title = 'Your part of bills friends paid';
+  const sum = fmtCurrency(line.amount);
+  return (
+    <View style={styles.group}>
+      <View style={styles.groupHead} accessible accessibilityRole="header" accessibilityLabel={`${title}, ${sum}`}>
+        <Text style={[typography.bodyM, styles.bold, styles.main, { color: c.ink }]}>{title}</Text>
+        <Text style={[typography.bodyM, styles.bold, { color: c.ink }]}>{sum}</Text>
+      </View>
+      <Text style={[typography.caption, { color: c.mutedInk }]}>Counted as spending this month, though no bank payment was made this month.</Text>
+      {line.items.map((i, n) => (
+        <View key={`${i.date}-${n}`} style={[styles.row, { borderTopColor: c.border }]}>
+          <View style={styles.main}>
+            <Text style={[typography.bodyM, { color: c.ink }]} numberOfLines={1}>{i.label}</Text>
+            <Text style={[typography.caption, { color: c.mutedInk }]} numberOfLines={1}>{shortDate(i.date)}</Text>
+          </View>
+          <Text style={[typography.bodyM, { color: c.ink }]}>{fmtCurrency(i.amount)}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { EventFigures, EventListItem } from '../api/endpoints';
-import { MAX_BILLS_AT_ONCE, dateRange, eventPath, figureRows, isTaken, moveQuestion, orderEvents, takenOf, toggleChosen } from './events';
+import { MAX_BILLS_AT_ONCE, dateRange, eventPath, figureRows, friendBillParts, isTaken, moveQuestion, orderEvents, otherBillRequest, takenOf, toggleChosen } from './events';
+import type { FriendBillForm } from './events';
 
 const figures = (over: Partial<EventFigures> = {}): EventFigures => ({
   total: 4200, youPaid: 4200, yourShare: 2600, owedToYou: 1600, youOwe: 0, net: 1600, office: null, ...over,
@@ -100,5 +101,49 @@ describe('takenOf and moveQuestion', () => {
       .toBe('One of these is in another event. Move it here?');
     expect(moveQuestion([{ billId: 'gone', eventId: 'e1', eventName: 'Sample Goa trip' }], titleOf))
       .toBe('One of these is in Sample Goa trip. Move it here?');
+  });
+});
+
+describe('bills a friend paid (Part 16 PR 3)', () => {
+  it('friendBillPartsPayerKeepsPaise', () => {
+    // 1000 among three equally (me, one friend, and the payer): the payer keeps the leftover paisa.
+    expect(friendBillParts(1000, 'EQUAL', [1, 1], 1)).toEqual({ each: [333.33, 333.33], payer: 333.34 });
+    expect(friendBillParts(1000, 'PARTS', [2, 1], 1)).toEqual({ each: [500, 250], payer: 250 });
+    expect(friendBillParts(1000, 'AMOUNT', [400, 100], 0)).toEqual({ each: [400, 100], payer: 500 });
+  });
+
+  it('friendBillPartsMatchTheServer: what the server stored for the same bills', () => {
+    // Read back from the server: 1000.01 by parts, payer 1, me 2, a friend 3.
+    expect(friendBillParts(1000.01, 'PARTS', [2, 3], 1)).toEqual({ each: [333.33, 500], payer: 166.68 });
+    // A payer with no parts keeps only what is left over (nothing here).
+    expect(friendBillParts(1000, 'PARTS', [1, 1], 0)).toEqual({ each: [500, 500], payer: 0 });
+  });
+
+  it('requestMapsLeftOut', () => {
+    const req = otherBillRequest({
+      payer: { key: 'vpa:priya.sample' }, date: '2026-12-05', total: 3000, note: ' Sample dinner ', categoryId: null,
+      mode: 'EQUAL', payerParts: 1, includeMe: false, myParts: 1, myAmount: 0,
+      others: [{ newName: 'Sample Rahul', amount: 0, parts: 1 }],
+    });
+    expect(req).toEqual({
+      payerKey: 'vpa:priya.sample', date: '2026-12-05', total: 3000, note: 'Sample dinner', mode: 'EQUAL',
+      includeMe: false, parts: [{ newName: 'Sample Rahul' }],
+    });
+  });
+
+  it('requestSendsPartsAndAmountsByMode', () => {
+    const base: Omit<FriendBillForm, 'mode'> = {
+      payer: { newName: 'Sample Priya' }, date: '2026-12-05', total: 3000, note: 'Sample dinner', categoryId: 'c1',
+      payerParts: 1, includeMe: true, myParts: 2, myAmount: 1000,
+      others: [{ key: 'vpa:rahul.sample', amount: 500, parts: 1 }],
+    };
+    expect(otherBillRequest({ ...base, mode: 'PARTS' })).toEqual({
+      payerNewName: 'Sample Priya', date: '2026-12-05', total: 3000, note: 'Sample dinner', categoryId: 'c1',
+      mode: 'PARTS', includeMe: true, payerParts: 1, myParts: 2, parts: [{ personKey: 'vpa:rahul.sample', parts: 1 }],
+    });
+    expect(otherBillRequest({ ...base, mode: 'AMOUNT' })).toEqual({
+      payerNewName: 'Sample Priya', date: '2026-12-05', total: 3000, note: 'Sample dinner', categoryId: 'c1',
+      mode: 'AMOUNT', includeMe: true, myAmount: 1000, parts: [{ personKey: 'vpa:rahul.sample', amount: 500 }],
+    });
   });
 });
