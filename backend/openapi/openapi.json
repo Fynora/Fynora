@@ -5513,6 +5513,47 @@
                 }
             }
         },
+        "/api/v1/import/jobs/{jobId}/password": {
+            "post": {
+                "tags": [
+                    "import-job-controller"
+                ],
+                "operationId": "addHeldPassword",
+                "parameters": [
+                    {
+                        "name": "jobId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HeldPasswordRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiResponseProgress"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/jobs/{jobId}/dismiss": {
             "post": {
                 "tags": [
@@ -25519,6 +25560,14 @@
                     }
                 }
             },
+            "HeldPasswordRequest": {
+                "type": "object",
+                "properties": {
+                    "password": {
+                        "type": "string"
+                    }
+                }
+            },
             "ApiResponseProgress": {
                 "type": "object",
                 "properties": {
@@ -25544,6 +25593,25 @@
                     "details": {
                         "type": "object",
                         "additionalProperties": {}
+                    }
+                }
+            },
+            "LockedHold": {
+                "type": "object",
+                "properties": {
+                    "lockedWithoutPassword": {
+                        "type": "boolean"
+                    },
+                    "canAddPassword": {
+                        "type": "boolean"
+                    },
+                    "passwordNeededBy": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "reviewDueAt": {
+                        "type": "string",
+                        "format": "date-time"
                     }
                 }
             },
@@ -25611,6 +25679,9 @@
                             "IMPORTED",
                             "EXPIRED"
                         ]
+                    },
+                    "lockedHold": {
+                        "$ref": "#/components/schemas/LockedHold"
                     }
                 }
             },

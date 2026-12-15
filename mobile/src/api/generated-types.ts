@@ -2020,6 +2020,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/import/jobs/{jobId}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addHeldPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/import/jobs/{jobId}/dismiss": {
         parameters: {
             query?: never;
@@ -10402,6 +10418,9 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        HeldPasswordRequest: {
+            password?: string;
+        };
         ApiResponseProgress: {
             success?: boolean;
             message?: string;
@@ -10413,6 +10432,14 @@ export interface components {
             details?: {
                 [key: string]: unknown;
             };
+        };
+        LockedHold: {
+            lockedWithoutPassword?: boolean;
+            canAddPassword?: boolean;
+            /** Format: date-time */
+            passwordNeededBy?: string;
+            /** Format: date-time */
+            reviewDueAt?: string;
         };
         Progress: {
             /** Format: uuid */
@@ -10438,6 +10465,7 @@ export interface components {
             holdOverdue?: boolean;
             /** @enum {string} */
             reviewState?: "OPEN" | "IMPORTED" | "EXPIRED";
+            lockedHold?: components["schemas"]["LockedHold"];
         };
         ApiResponseStagingSessionResponse: {
             success?: boolean;
@@ -21935,6 +21963,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseAccepted"];
+                };
+            };
+        };
+    };
+    addHeldPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeldPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProgress"];
                 };
             };
         };

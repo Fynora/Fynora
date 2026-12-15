@@ -92,15 +92,31 @@ public final class ImportJobDto {
             // Appended for the same reason. Where a COMPLETED job's review stands -- see
             // ReviewState. Null for any other status, and wherever it was not looked up (the data
             // export, which records the job and not the screen's state).
-            ReviewState reviewState
+            ReviewState reviewState,
+            // Appended for the same reason. A statement held for review that was a locked PDF with
+            // no password kept (V258, V379): whether it is still locked and whether its password
+            // can be added. Null for every other job, and wherever it was not looked up.
+            LockedHold lockedHold
     ) {
         /** Without the review state: for callers that have no use for it (the data export) and for
          *  a job that is not COMPLETED, where it is always null. */
         public static Progress of(ImportJob job) {
-            return of(job, null);
+            return of(job, null, null);
         }
 
         public static Progress of(ImportJob job, ReviewState reviewState) {
+            return of(job, reviewState, null);
+        }
+
+        public static Progress of(ImportJob job, ReviewState reviewState, LockedHold lockedHold) {
+            // A locked hold's 48 hours start when its password arrives (owner's decision,
+            // 2026-12-15): until then nothing is overdue, and after it the promise is the review's
+            // (reviewDueAt) -- also for an upload riding that review, whose own hold time is older.
+            Instant now = Instant.now();
+            boolean overdue = lockedHold == null
+                    ? job.isHoldOverdue(now)
+                    : job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW
+                            && lockedHold.reviewDueAt() != null && now.isAfter(lockedHold.reviewDueAt());
             return new Progress(
                     job.getId(),
                     job.getFileName(),
@@ -118,8 +134,9 @@ public final class ImportJobDto {
                     // together the worker's logs, its audit rows and any Sentry event.
                     job.getCorrelationId(),
                     UserFacingImportStatus.of(job.getStatus(), job.getFailureCode()),
-                    job.isHoldOverdue(Instant.now()),
-                    job.getStatus() == ImportJob.Status.COMPLETED ? reviewState : null);
+                    overdue,
+                    job.getStatus() == ImportJob.Status.COMPLETED ? reviewState : null,
+                    lockedHold);
         }
 
         /**
@@ -140,6 +157,20 @@ public final class ImportJobDto {
             return curated != null ? curated : FAILED_WITHOUT_CURATED_REASON;
         }
     }
+
+    /**
+     * A held statement that was a locked PDF with no password kept, as the import screen shows it.
+     * All decided on the server's clock.
+     *
+     * @param lockedWithoutPassword no working password is kept: the team cannot open the statement
+     * @param canAddPassword        {@code POST /api/v1/import/jobs/{jobId}/password} would take one now
+     * @param passwordNeededBy      when the 7-day wait for the password ends; null once it is added
+     *                              or the review is over
+     * @param reviewDueAt           the 48-hour promise, counted from the password; null while waiting
+     *                              for it or once the review is over
+     */
+    public record LockedHold(boolean lockedWithoutPassword, boolean canAddPassword,
+                             Instant passwordNeededBy, Instant reviewDueAt) {}
 
     /**
      * Where a COMPLETED import's review stands (Gate 1: every import ends somewhere the user can

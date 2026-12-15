@@ -49,6 +49,11 @@ public class StatementPassword {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** V379. Given for one held review only, and deleted when that review ends (owner's decision,
+     *  2026-12-15); never carried onto a statement. False under the ordinary keep-password consent. */
+    @Column(name = "review_only", nullable = false)
+    private boolean reviewOnly;
+
     protected StatementPassword() {}
 
     private StatementPassword(UUID userId, UUID importJobId, UUID statementImportId, EncryptedValue value,
@@ -67,6 +72,14 @@ public class StatementPassword {
         return new StatementPassword(userId, importJobId, null, value, consentVersion, consentedAt);
     }
 
+    /** A password the customer gave a held review, for that review only. */
+    public static StatementPassword forHeldReview(UUID userId, UUID importJobId, EncryptedValue value,
+                                                  String consentVersion, Instant consentedAt) {
+        StatementPassword row = forJob(userId, importJobId, value, consentVersion, consentedAt);
+        row.reviewOnly = true;
+        return row;
+    }
+
     public static StatementPassword forStatement(UUID userId, UUID statementImportId, EncryptedValue value,
                                                  String consentVersion, Instant consentedAt) {
         return new StatementPassword(userId, null, statementImportId, value, consentVersion, consentedAt);
@@ -78,13 +91,22 @@ public class StatementPassword {
         return new StatementPassword(userId, null, otherStatementImportId, credential(), consentVersion, consentedAt);
     }
 
-    /** Replaces the password (a user re-entering it with consent). */
+    /** Replaces the password (a user re-entering it with consent), under the ordinary
+     *  keep-password consent: a review-only row given that consent stops being review-only. */
     public void replace(EncryptedValue value, String consentVersion, Instant consentedAt) {
+        replace(value, consentVersion, consentedAt, false);
+    }
+
+    /** As above, choosing whether the row is kept for one held review only. */
+    public void replace(EncryptedValue value, String consentVersion, Instant consentedAt, boolean reviewOnly) {
         this.encryptedPassword = value.ciphertext();
         this.encryptionKeyId = value.keyId();
         this.consentVersion = consentVersion;
         this.consentedAt = consentedAt;
+        this.reviewOnly = reviewOnly;
     }
+
+    public boolean isReviewOnly() { return reviewOnly; }
 
     public EncryptedValue credential() {
         return new EncryptedValue(encryptionKeyId, encryptedPassword);

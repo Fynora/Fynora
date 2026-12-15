@@ -257,6 +257,34 @@ class HeldItemAdminAlertServiceTest {
     }
 
     @Test
+    void alertHeldPasswordAdded_namesTheHoldAndCountsTheDeadlineFromThePassword() {
+        HeldStatement held = heldStatement("HELD-00006", "HDFC Bank");
+        held.markLockedWithoutPassword();
+        held.recordPasswordAdded(Instant.parse("2026-11-12T18:45:00Z"));
+        when(heldStatementRepository.findByHeldId("HELD-00006")).thenReturn(Optional.of(held));
+        when(userRepository.findByPermissionNameAndAccountScope("TRUST_REVIEW_MANAGE", User.SCOPE_ADMIN))
+                .thenReturn(List.of(adminUser("trust-review-admin@example.com")));
+
+        service.alertHeldPasswordAdded("HELD-00006");
+
+        EmailMessage sent = onlyEmailSent();
+        assertThat(sent.subject()).contains("Password added").contains("HELD-00006");
+        assertThat(sent.html()).contains("https://admin.example.com/held-statements/HELD-00006");
+        // From the password, not the hold (owner's decision, 2026-12-15): 00:15 IST on the 13th + 48h.
+        assertThat(sent.html())
+                .contains("<strong>Customer told to expect an answer by:</strong> 15 Nov 2026, 00:15 IST");
+    }
+
+    @Test
+    void alertHeldPasswordAdded_sendsNothingWhenTheHeldStatementNoLongerExists() {
+        when(heldStatementRepository.findByHeldId("HELD-00007")).thenReturn(Optional.empty());
+
+        service.alertHeldPasswordAdded("HELD-00007");
+
+        org.mockito.Mockito.verifyNoInteractions(emailProvider);
+    }
+
+    @Test
     void alertTrustReviewHeld_sendsNothingWhenTheHeldStatementNoLongerExists() {
         when(heldStatementRepository.findByHeldId("HELD-00004")).thenReturn(Optional.empty());
 

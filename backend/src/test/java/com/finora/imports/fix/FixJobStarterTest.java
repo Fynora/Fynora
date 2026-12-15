@@ -307,6 +307,33 @@ class FixJobStarterTest {
     }
 
     @Test
+    void aPasswordAddedClearsAFailedStartAndTriesAgain() {
+        ImportJob job = importHold("PDF");
+        ClaudeFixJob failed = ClaudeFixJob.notStarted(job.getId(), ClaudeFixJob.Reason.ERROR, NOW);
+        when(jobs.findById(job.getId())).thenReturn(Optional.of(failed));
+        copyChecks(BlankedCopy.Check.DIFFERS);
+
+        starter.retryAfterPasswordAdded(job.getId());
+
+        verify(jobs).delete(failed);
+        assertThat(onlySaved().getReason()).as("decided afresh").isEqualTo(ClaudeFixJob.Reason.DIFFERS);
+    }
+
+    @Test
+    void aPasswordAddedLeavesADecisionThatWasNotAFailure() {
+        ImportJob job = importHold("PDF");
+        ClaudeFixJob off = ClaudeFixJob.notStarted(job.getId(), ClaudeFixJob.Reason.OFF, NOW);
+        when(jobs.findById(job.getId())).thenReturn(Optional.of(off));
+        when(jobs.existsById(job.getId())).thenReturn(true);
+
+        starter.retryAfterPasswordAdded(job.getId());
+
+        verify(jobs, never()).delete(any());
+        assertThat(saved).isEmpty();
+        verifyNoInteractions(copies, channel);
+    }
+
+    @Test
     void anyExceptionRecordsErrorAndNeverThrows() {
         ImportJob job = importHold("PDF");
         when(copies.make(any())).thenThrow(new IllegalStateException("boom"));

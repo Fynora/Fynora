@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -65,10 +66,14 @@ public class ImportJobController {
     private final com.finora.imports.jobs.QueuedUploadChecks queuedUploadChecks;
     private final com.finora.imports.analysis.UploadRefusalLog uploadRefusalLog;
 
+    private final com.finora.imports.passwords.HeldStatementPasswordService heldStatementPasswordService;
+
     public ImportJobController(ImportJobService importJobService, CurrentUser currentUser,
                                com.finora.uploads.UploadScanGate uploadScanGate,
                                com.finora.imports.jobs.QueuedUploadChecks queuedUploadChecks,
-                               com.finora.imports.analysis.UploadRefusalLog uploadRefusalLog) {
+                               com.finora.imports.analysis.UploadRefusalLog uploadRefusalLog,
+                               com.finora.imports.passwords.HeldStatementPasswordService heldStatementPasswordService) {
+        this.heldStatementPasswordService = heldStatementPasswordService;
         this.importJobService = importJobService;
         this.currentUser = currentUser;
         this.uploadScanGate = uploadScanGate;
@@ -188,6 +193,33 @@ public class ImportJobController {
     @PostMapping("/{jobId}/cancel")
     public ApiResponse<ImportJobDto.Progress> cancel(@PathVariable UUID jobId) {
         return ApiResponse.ok(importJobService.cancel(currentUser.id(), jobId), "Import cancelled");
+    }
+
+    /** The password of a locked statement held for review, in the body (never the URL). */
+    public record HeldPasswordRequest(String password) {
+        /** Never printed, so a logged request cannot carry it. */
+        @Override public String toString() { return "HeldPasswordRequest[password=<hidden>]"; }
+    }
+
+    /**
+     * Adds the password of a locked statement held for review, so the team can open it (owner's
+     * decisions, 2026-12-15): kept for that review only and deleted when it ends; the 48-hour
+     * promise starts now. Answers with the job's progress, which then says the statement is no
+     * longer locked. 422 IMPORT_009 when the password does not open the file, 429 IMPORT_027 after
+     * too many that did not, 409 when the statement is not waiting for a password, 404 for a job
+     * that is not the caller's. Sending the same working password again changes nothing.
+     */
+    @PostMapping("/{jobId}/password")
+    public ApiResponse<ImportJobDto.Progress> addHeldPassword(@PathVariable UUID jobId,
+                                                              @RequestBody HeldPasswordRequest body) {
+        UUID userId = currentUser.id();
+        var outcome = heldStatementPasswordService.add(userId, jobId, body == null ? null : body.password());
+        String message = switch (outcome) {
+            case ADDED -> "Password added";
+            case REOPENED -> "Password added. The review has started again";
+            case UNCHANGED -> "This password is already added";
+        };
+        return ApiResponse.ok(importJobService.progress(userId, jobId), message);
     }
 
     /**

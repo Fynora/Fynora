@@ -32,6 +32,7 @@ import static org.mockito.Mockito.verify;
  * rule for uploads riding on another job's review. The email itself is
  * {@code HeldItemAdminAlertServiceTest}'s concern; here it is counted.
  */
+@org.springframework.test.context.TestPropertySource(properties = "app.locked-hold.ask-customer.enabled=true")
 class HoldOverdueEscalationServiceIT extends AbstractIntegrationTest {
 
     @Autowired private HoldOverdueEscalationService service;
@@ -81,6 +82,41 @@ class HoldOverdueEscalationServiceIT extends AbstractIntegrationTest {
         ImportJob job = queued(owner);
         job.holdForTrustReview(sessionId, null, NOW.minus(ago));
         return jobs.save(job);
+    }
+
+    @Autowired private com.finora.repository.StatementPasswordRepository passwords;
+    @Autowired private com.finora.security.crypto.EncryptionService encryption;
+
+    /** A trust hold created as a locked PDF with no password kept (V258, V379). */
+    private ImportJob lockedTrustHold(Duration ago) {
+        ImportJob job = trustHold(owner(), UUID.randomUUID(), ago);
+        HeldStatement held = heldStatements.findById(job.getHeldStatementId()).orElseThrow();
+        held.markLockedWithoutPassword();
+        held.recordPasswordRequested(NOW.minus(ago));
+        heldStatements.save(held);
+        return job;
+    }
+
+    @Test
+    void aLockedHoldWaitingForItsPasswordIsMarkedButNotEscalated() {
+        // Its 48 hours start when the password arrives (owner's decision, 2026-12-15).
+        ImportJob job = lockedTrustHold(Duration.ofHours(100));
+
+        service.escalate(NOW);
+
+        verify(alerts, never()).alertHoldOverdue(job.getId());
+        assertThat(reload(job).getOverdueAlertedAt()).as("marked, so it leaves the batch").isEqualTo(NOW);
+    }
+
+    @Test
+    void aLockedHoldWhosePasswordIsKeptIsEscalatedLikeAnyOther() {
+        ImportJob job = lockedTrustHold(Duration.ofHours(100));
+        passwords.save(com.finora.entity.StatementPassword.forHeldReview(job.getUserId(), job.getId(),
+                encryption.encrypt("SYNTH-ESCALATION-PW"), "test", NOW));
+
+        service.escalate(NOW);
+
+        verify(alerts).alertHoldOverdue(job.getId());
     }
 
     private ImportJob reload(ImportJob job) {

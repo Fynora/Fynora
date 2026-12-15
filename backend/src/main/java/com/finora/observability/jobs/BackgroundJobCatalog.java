@@ -66,6 +66,8 @@ public final class BackgroundJobCatalog {
                 "Picks up statement imports a nudge missed, retries, and abandoned ones.");
         put("HoldOverdueEscalationService.scheduled", "Overdue held statement alert",
                 "Emails admins when a held statement passes the 48-hour promise.");
+        put("LockedHoldPasswordWaitService.scheduled", "Locked statement password wait",
+                "Closes a locked held statement whose password was not added within 7 days.");
         put("FixJobFollowUp.scheduled", "Claude fix follow-up",
                 "Checks GitHub for each open Claude fix job: PRs, second attempt or giving up.");
         put("StatementPasswordService.sweepUnusablePasswords", "Statement password cleanup",

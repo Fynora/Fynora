@@ -160,6 +160,29 @@ public class HeldStatement {
     @Column(name = "locked_without_password", nullable = false)
     private boolean lockedWithoutPassword;
 
+    // V379. When the customer was first asked for the password of a locked hold: the 7-day wait
+    // counts from here. Null until they are asked (app.locked-hold.ask-customer.enabled).
+    @Column(name = "password_requested_at")
+    private Instant passwordRequestedAt;
+
+    // V379. The first working password the customer added to a locked hold. The 48-hour review
+    // promise of a locked hold counts from here (owner's decision, 2026-12-15). Never moved by a
+    // repeat.
+    @Column(name = "password_added_at")
+    private Instant passwordAddedAt;
+
+    // V379. Why a rejection was made, when the product acts on it; null for an ordinary rejection.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "rejection_cause", length = 32)
+    private RejectionCause rejectionCause;
+
+    /** A rejection's cause, when something follows from it. */
+    public enum RejectionCause {
+        /** A locked hold closed because its password never arrived. A working password added
+         *  afterwards reopens it ({@code HeldStatementService}). */
+        PASSWORD_NOT_PROVIDED
+    }
+
     protected HeldStatement() {}
 
     public HeldStatement(String heldId, UUID importJobId, UUID userId, String statementObjectKey,
@@ -196,7 +219,29 @@ public class HeldStatement {
 
     /** Set once, when the hold is opened: the stored file is a password-protected PDF and no
      *  password was kept with it at that moment. See V258 and {@link #wasLockedWithoutPasswordWhenHeld}. */
-    public void markLockedWithoutPassword() { this.lockedWithoutPassword = true; }
+    public void markLockedWithoutPassword() {
+        this.lockedWithoutPassword = true;
+    }
+
+    /** The customer was asked for the password: the 7-day wait starts. The first ask only. */
+    public void recordPasswordRequested(Instant now) {
+        if (passwordRequestedAt == null) this.passwordRequestedAt = now;
+    }
+
+    /**
+     * The customer added a working password. Records the first one only, so a repeat or a
+     * replacement never moves the review promise that counts from it. Returns whether this was the
+     * first.
+     */
+    public boolean recordPasswordAdded(Instant now) {
+        if (passwordAddedAt != null) return false;
+        this.passwordAddedAt = now;
+        return true;
+    }
+
+    public Instant getPasswordRequestedAt() { return passwordRequestedAt; }
+    public Instant getPasswordAddedAt() { return passwordAddedAt; }
+    public RejectionCause getRejectionCause() { return rejectionCause; }
 
     public void assign(UUID engineerId, Instant now) {
         refuseIfResolved("assigned");
@@ -262,10 +307,16 @@ public class HeldStatement {
      * belongs in {@code held_statement_events}, which exists to record who did what and why.
      */
     public void reject(UUID adminId, Instant now) {
+        reject(adminId, now, null);
+    }
+
+    /** As {@link #reject(UUID, Instant)}, recording a cause the product acts on (null for none). */
+    public void reject(UUID adminId, Instant now, RejectionCause cause) {
         refuseIfResolved("rejected");
         this.status = Status.REJECTED;
         this.resolvedBy = adminId;
         this.resolvedAt = now;
+        this.rejectionCause = cause;
     }
 
     /**
@@ -282,6 +333,7 @@ public class HeldStatement {
         this.status = Status.INVESTIGATING;
         this.resolvedBy = null;
         this.resolvedAt = null;
+        this.rejectionCause = null;
     }
 
     /** Replaces wholesale, same shape as {@link #addNotes} -- an engineer re-requesting a

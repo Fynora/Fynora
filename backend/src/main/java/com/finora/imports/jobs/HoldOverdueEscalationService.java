@@ -51,7 +51,7 @@ public class HoldOverdueEscalationService {
     private static final Set<ImportJob.Status> HELD =
             EnumSet.of(ImportJob.Status.HELD_FOR_REVIEW, ImportJob.Status.HELD_FOR_TRUST_REVIEW);
 
-    private enum Outcome { ESCALATE, COVERED, SKIP }
+    private enum Outcome { ESCALATE, COVERED, WAITING_FOR_PASSWORD, SKIP }
 
     private final ImportJobRepository jobs;
     private final HeldItemAdminAlertService alerts;
@@ -135,11 +135,18 @@ public class HoldOverdueEscalationService {
         if (job == null || !job.isHoldOverdue(now) || job.getOverdueAlertedAt() != null) {
             return Outcome.SKIP;
         }
-        boolean covered = job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW
+        // A locked hold waiting for its password has no 48 hours running yet (V379): marked, so it
+        // does not come back in every batch and crowd out holds that are overdue; the marker is
+        // cleared when the password arrives and the promise starts (ImportJob.restartHoldClock).
+        boolean waiting = job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW
+                && heldStatements.isWaitingForPassword(job);
+        boolean covered = !waiting
+                && job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW
                 && job.getHeldStatementId() == null
                 && heldStatements.isCoveredByOpenReview(job);
         job.markOverdueAlerted(now);
         jobs.save(job);
+        if (waiting) return Outcome.WAITING_FOR_PASSWORD;
         return covered ? Outcome.COVERED : Outcome.ESCALATE;
     }
 }

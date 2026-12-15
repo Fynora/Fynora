@@ -1015,6 +1015,29 @@ public class ImportJob implements com.finora.imports.storage.StoredStatement {
         return held && finishedAt != null && now.isAfter(finishedAt.plus(HOLD_PROMISE));
     }
 
+    /**
+     * The customer added the password of a locked trust hold (V379): the 48-hour promise starts now
+     * (owner's decision, 2026-12-15), as on any entry into a hold -- a fresh clock and a fresh
+     * overdue escalation.
+     */
+    public void restartHoldClock(Instant now) {
+        if (status != Status.HELD_FOR_TRUST_REVIEW) {
+            throw new IllegalStateException("Import job " + id + " is at " + status
+                    + "; only a job held for trust review has a hold clock to restart.");
+        }
+        this.finishedAt = now;
+        this.overdueAlertedAt = null;
+    }
+
+    /**
+     * A locked hold's password was added again after being removed: its promise keeps the time the
+     * first one arrived, but a marker the escalation set while it waited without one is cleared, so
+     * it is checked again -- and alerted at once if that promise has passed.
+     */
+    public void recheckHoldOverdue() {
+        if (status == Status.HELD_FOR_TRUST_REVIEW) this.overdueAlertedAt = null;
+    }
+
     public Instant getOverdueAlertedAt() { return overdueAlertedAt; }
 
     /** Records that the overdue escalation has dealt with this hold -- emailed (even if the email

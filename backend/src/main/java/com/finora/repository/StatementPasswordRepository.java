@@ -48,6 +48,20 @@ public interface StatementPasswordRepository extends JpaRepository<StatementPass
     @Query("DELETE FROM StatementPassword p WHERE p.userId = :userId")
     int deleteByUserId(@Param("userId") UUID userId);
 
+    /** A password given for one held review: deleted when that review ends (V379). */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM StatementPassword p WHERE p.importJobId = :importJobId AND p.reviewOnly = true")
+    int deleteReviewOnlyByImportJobId(@Param("importJobId") UUID importJobId);
+
+    /**
+     * Serialises one user's password saves against "Remove all" until the calling transaction ends
+     * (a Postgres transaction-scoped advisory lock on {@code key}), so a save that started before a
+     * removal cannot put a password back after it.
+     */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))) AS locked",
+            nativeQuery = true)
+    int lockUserPasswords(@Param("key") String key);
+
     /** Every statement of one account -- the account was deleted, and its statements with it. */
     @Modifying(flushAutomatically = true)
     @Query(value = """

@@ -165,6 +165,35 @@ class LockedHoldPasswordKeptLaterIT extends AbstractIntegrationTest {
                 .isInstanceOf(ApiException.class).hasMessageContaining("password was not kept");
     }
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /**
+     * Customers are not asked for the password here ({@code app.locked-hold.ask-customer.enabled}
+     * off, as in production until the screens and emails ship): a locked hold must behave exactly
+     * as before -- no waiting state on the screen, overdue after 48 hours from the hold, and
+     * escalated -- or it would sit silently with nobody asked.
+     */
+    @Test
+    void untilCustomersAreAskedALockedHoldIsOverdueAndEscalatedAsBefore() throws Exception {
+        User owner = user();
+        byte[] locked = PdfFixtureBuilder.encrypt(PdfFixtureBuilder.buildFuturePeriodLedgerSample(), PASSWORD);
+        UUID jobId = heldDirectly(owner, locked);
+        assertThat(heldStatementService.asksCustomerForPassword()).isFalse();
+        // Nobody asked, so no 7-day wait is running: switching asking on later cannot close it at once.
+        assertThat(holdOf(jobId).getPasswordRequestedAt()).isNull();
+        jdbc.update("UPDATE import_jobs SET finished_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(java.time.Instant.parse("2001-01-01T00:00:00Z")), jobId);
+
+        HttpHeaders headers = bearer(owner);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> r = restTemplate.exchange("/api/v1/import/jobs/" + jobId, HttpMethod.GET,
+                new HttpEntity<>(headers), String.class);
+        JsonNode p = mapper.readTree(r.getBody()).get("data");
+        assertThat(p.get("holdOverdue").asBoolean()).as("overdue as before").isTrue();
+        assertThat(p.get("lockedHold").isNull()).as("no waiting state shown").isTrue();
+        assertThat(heldStatementService.isWaitingForPassword(jobRepository.findById(jobId).orElseThrow())).isFalse();
+    }
+
     @Test
     void aKeptPasswordThatDoesNotOpenTheFileIsReportedAsSuch_notAsAMissingPassword() throws Exception {
         User owner = user();

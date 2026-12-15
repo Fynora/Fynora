@@ -121,6 +121,25 @@ public class FixJobStarter {
         }
     }
 
+    /**
+     * The customer added the password of a locked held statement (V379), so a start that failed
+     * because the file could not be opened can now succeed. Clears only a start that failed
+     * ({@code NOT_STARTED}, {@code ERROR}) -- a decision such as OFF, CAP_REACHED or a job already
+     * sent stays as it is -- and starts again as {@link #onHeld} does. Never throws.
+     */
+    public void retryAfterPasswordAdded(UUID jobId) {
+        try {
+            jobs.findById(jobId)
+                    .filter(row -> row.getState() == ClaudeFixJob.State.NOT_STARTED
+                            && row.getReason() == ClaudeFixJob.Reason.ERROR)
+                    .ifPresent(jobs::delete);
+        } catch (RuntimeException e) {
+            log.warn("Claude fix for held job {}: the failed start could not be cleared ({})", jobId, typeName(e));
+            return;
+        }
+        onHeld(jobId);
+    }
+
     /** As {@link #onHeld}, on the caller's thread: the follow-up's catch-up, already on the fix
      *  job's own thread. Never throws. */
     public void startNow(UUID jobId) {
