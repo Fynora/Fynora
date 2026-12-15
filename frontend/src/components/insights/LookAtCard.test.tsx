@@ -189,7 +189,7 @@ describe('LookAtCard states', () => {
 
   it('offers to try again when the list failed to load', async () => {
     const { onRetry } = renderCard({ status: 'error', rows: [] });
-    expect(screen.getByText("Couldn't load what needs a look.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't load what needs a look.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

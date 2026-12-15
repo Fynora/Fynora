@@ -399,7 +399,7 @@ describe('QuickSortCard', () => {
     vi.mocked(transactionsApi.quickSortAnswer).mockRejectedValue(new Error('boom'));
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeInTheDocument();
     expect(screen.getByText('SAMPLE STORE')).toBeInTheDocument();
   });
 
@@ -451,7 +451,7 @@ describe('QuickSortCard', () => {
     vi.mocked(transactionsApi.quickSortAnswer).mockRejectedValue(new Error('boom'));
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
@@ -897,7 +897,7 @@ describe('QuickSortCard "Who is X to you?"', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
 
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Who is Sample Cook to you?' })).toBeInTheDocument();
   });
 });

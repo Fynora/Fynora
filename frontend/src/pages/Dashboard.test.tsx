@@ -211,7 +211,7 @@ describe('when something cannot be loaded', () => {
   it('says so in the hero, and the accounts still load on their own', async () => {
     vi.mocked(dashboardApi.summary).mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your money flow.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your money flow.")).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Your money' })).toBeInTheDocument();
     expect(await screen.findByText('HDFC Savings')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('Net worth');
@@ -227,7 +227,7 @@ describe('when something cannot be loaded', () => {
       await sentence();
       vi.mocked(dashboardApi.summary).mockRejectedValueOnce(new Error('down'));
       await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
-      const line = await screen.findByText("Couldn't refresh. Showing figures from 10:42.");
+      const line = await screen.findByText("We couldn't refresh. Showing figures from 10:42.");
       expect(await sentence()).toHaveTextContent('You kept ₹66,446');
       await userEvent.click(within(line.parentElement!).getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(screen.queryByText(/Couldn't refresh/)).toBeNull());
@@ -240,8 +240,8 @@ describe('when something cannot be loaded', () => {
     vi.mocked(reportsApi.trend).mockRejectedValue(new Error('down'));
     vi.mocked(goalsApi.list).mockRejectedValue(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your months.")).toBeInTheDocument();
-    expect(await screen.findByText("Couldn't load your goals.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your months.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your goals.")).toBeInTheDocument();
     expect(await sentence()).toHaveTextContent('You kept ₹66,446');
     expect(await screen.findByText('₹5,200 of ₹5,000')).toBeInTheDocument();
   });

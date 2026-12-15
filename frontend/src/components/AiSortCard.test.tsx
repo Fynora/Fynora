@@ -241,7 +241,7 @@ describe('AiSortCard', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Sort with AI' }));
 
-    expect(await screen.findByText("Couldn't start sorting. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't start sorting. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sort with AI' })).toBeEnabled();
   });
 

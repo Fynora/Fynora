@@ -69,7 +69,7 @@ export function MoneyFlowHero(props: Props) {
   if (figures) return shell(<Figures income={figures.income} expense={figures.expense} />);
   return shell(
     <div role="alert">
-      <p className="font-display text-2xl font-semibold tracking-[-0.02em]">Couldn't load your money flow.</p>{' '}
+      <p className="font-display text-2xl font-semibold tracking-[-0.02em]">We couldn't load your money flow.</p>{' '}
       <p className="mt-2 text-sm text-[#B5B2A9]">Your saved data isn't affected. Check your connection and try again.</p>
       <button type="button" onClick={onRetry} className="flow-button mt-5">Try again</button>
     </div>);

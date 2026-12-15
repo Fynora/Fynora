@@ -137,7 +137,7 @@ describe('NeedsYou', () => {
     show([action('DUPLICATES', { count: 2 })]);
     await userEvent.click(screen.getByRole('button', { name: 'Review' }));
     await userEvent.click(screen.getByRole('button', { name: 'Not a duplicate: Fresh Basket, ₹99' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't update this transaction. Please try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't update this transaction. Please try again.");
   });
 
   it('adds the old-statement refresh to the statement row, as one thing', async () => {

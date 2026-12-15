@@ -82,7 +82,7 @@ export default function Goals() {
     // Not parseFloat, which reads "1e400" as Infinity -- sent over the wire as null.
     const targetAmount = parsePositiveAmount(target);
     if (targetAmount === null) {
-      setError('Target amount must be a number greater than zero.');
+      setError('Enter a target amount above ₹0.');
       return;
     }
     const currentAmount = current.trim() ? parseNonNegativeAmount(current) : 0;
@@ -111,7 +111,7 @@ export default function Goals() {
     // contribution of 1 and "12abc" one of 12, with nothing on screen to say so.
     const amt = parsePositiveAmount(raw);
     if (amt === null) {
-      setError('Enter the contribution as a number greater than zero, without commas -- for example 1500 or 1500.50.');
+      setError('Enter a contribution above ₹0, without commas -- for example 1500 or 1500.50.');
       return;
     }
     setError(null);

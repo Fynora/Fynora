@@ -251,7 +251,7 @@ export function LookAtCard({ status, rows, month, firstMonth, onAck, onRetry, on
         </Skeleton.Region>
       ) : status === 'error' ? (
         <div className="space-y-2">
-          <p className="text-sm text-muted">Couldn't load what needs a look.</p>
+          <p className="text-sm text-muted">We couldn't load what needs a look.</p>
           <Button size="sm" variant="secondary" onClick={onRetry}>Try again</Button>
         </div>
       ) : rows.length === 0 ? (

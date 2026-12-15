@@ -76,7 +76,7 @@ export function VerifiedBadge() {
 // "please try again" would be actively misleading -- retrying identical bad input won't help.
 export function SaveStatus({ dirty, saving, justSaved, error, errorMessage }: { dirty: boolean; saving: boolean; justSaved: boolean; error: boolean; errorMessage?: string | null }) {
   if (errorMessage) return <span className="text-danger text-xs">{errorMessage}</span>;
-  if (error) return <span className="text-danger text-xs">Couldn't save — please try again.</span>;
+  if (error) return <span className="text-danger text-xs">We couldn't save. Please try again.</span>;
   if (saving) return <span className="text-muted text-xs">Saving…</span>;
   if (justSaved) return (
     <span className="text-success text-xs inline-flex items-center gap-1"><CheckCircle2 size={12} /> Saved</span>

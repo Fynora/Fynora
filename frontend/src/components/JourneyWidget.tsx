@@ -45,7 +45,7 @@ export function JourneyWidget() {
         <div className="w-8 h-8 rounded-full bg-primary-light flex items-center justify-center">
           <Sparkles size={15} className="text-primary" />
         </div>
-        <h2 className="font-semibold text-ink">Your Journey</h2>
+        <h2 className="font-semibold text-ink">Your journey</h2>
       </div>
       <p className="text-sm text-ink">{highlight.title}</p>
       {momentum && momentum.activeMonths > 0 && (

@@ -46,7 +46,7 @@ describe('MonthTransactions', () => {
     expect(screen.queryByText('No transactions in November.')).toBeNull();
     cleanup();
     const retry = show({ rows: undefined, status: 'failed' });
-    expect(screen.getByText("Couldn't load these transactions.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't load these transactions.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalledOnce();
   });

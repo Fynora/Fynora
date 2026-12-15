@@ -294,7 +294,7 @@ function AdvancedReportsContent() {
           showSkeleton ? <BodySkeleton /> : null
         ) : reportQ.isError && !report ? (
           <FinoraCard padding="lg" className="text-center">
-            <p className="text-sm text-muted">Couldn’t load Advanced Reports — please try again.</p>
+            <p className="text-sm text-muted">We couldn't load Advanced Reports.</p>
             <Button variant="secondary" onClick={() => void reportQ.refetch()} className="mt-3">Try again</Button>
           </FinoraCard>
         ) : report && copy ? (
@@ -303,7 +303,7 @@ function AdvancedReportsContent() {
               icon={BarChart3} iconBg="bg-surface" iconColor="text-ink" title={copy.title} desc={copy.desc}
               cta={report.period.noDataReason === 'NO_TRANSACTIONS' ? (
                 <Link to="/app/import" onClick={() => trackNavigation('import-statement', 'contextual')} className="inline-flex items-center gap-1.5 bg-primary text-on-primary hover:bg-primary-dark rounded-lg px-4 py-2 text-xs font-semibold">
-                  Import Statement
+                  Import statement
                 </Link>
               ) : undefined}
             />

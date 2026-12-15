@@ -69,7 +69,7 @@ describe('TodayPart', () => {
   it('one section failing leaves the others, with its own Try again', async () => {
     vi.mocked(budgetsApi.list).mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your budgets.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your budgets.")).toBeInTheDocument();
     expect(await screen.findByText('Account 1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Dining')).toBeInTheDocument();

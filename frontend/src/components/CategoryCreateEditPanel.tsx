@@ -112,7 +112,7 @@ export function CategoryCreateEditPanel({
 
       {optionsQ.isError && (
         <div className="flex items-center justify-between gap-2 bg-warning-bg text-warning text-2xs rounded-lg px-2.5 py-2">
-          <span>Couldn't load icons and colors.</span>
+          <span>We couldn't load icons and colors.</span>
           <button
             type="button"
             onClick={() => void optionsQ.refetch()}

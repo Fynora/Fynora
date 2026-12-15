@@ -77,7 +77,7 @@ export function CategoryDeleteDialog({ category, onDeleted, onCancel }: Category
       )}
       {usageFailed && (
         <p className="text-2xs text-warning">
-          Couldn't check what this category is used for — please try again.
+          We couldn't check what this category is used for. Please try again.
         </p>
       )}
       {hasDependents && (

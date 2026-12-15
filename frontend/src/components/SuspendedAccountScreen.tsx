@@ -44,7 +44,7 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
     },
     onError: (err: any) => setError(err.response?.status === 401
       ? TIMED_OUT
-      : err.response?.data?.message ?? 'Could not send that. Please try again.'),
+      : err.response?.data?.message ?? "We couldn't send that. Please try again."),
   });
 
   const status = statusQ.data;

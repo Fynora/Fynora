@@ -1515,7 +1515,7 @@ function BankCorrectionModal({
           {isLoading ? (
             <p className="text-muted text-xs">Loading…</p>
           ) : isError ? (
-            <p className="text-danger text-xs">Couldn't load this correction's history — please try again.</p>
+            <p className="text-danger text-xs">We couldn't load this correction's history. Please try again.</p>
           ) : (
             <ul className="space-y-3 mb-4">
               {(history ?? []).map((entry, i) => (

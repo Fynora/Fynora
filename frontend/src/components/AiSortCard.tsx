@@ -76,7 +76,7 @@ export function AiSortCard({ statementImportIds, onSorted }: {
       if (choice === 'NO_THANKS' || !started) setGone(true);
       else setRun(started);
     } catch {
-      setError("Couldn't start sorting. Try again.");
+      setError("We couldn't start sorting. Please try again.");
     } finally {
       setBusy(false);
     }

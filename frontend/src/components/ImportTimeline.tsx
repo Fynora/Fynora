@@ -93,7 +93,7 @@ export function ImportTimeline({
         setPollError(
           autoRefresh
             ? 'We lost connection to Fynora and are trying again.'
-            : "Couldn't load the timeline. Try Refresh above."
+            : "We couldn't load the timeline. Use Refresh above to try again."
         );
         schedule();
       }

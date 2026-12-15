@@ -86,7 +86,7 @@ export function UpdateValueDialog({ holding, money, onClose, onSave }: {
     try {
       await onSave(value);
     } catch (e) {
-      setError(serverMessage(e, 'Could not save this value. Try again.'));
+      setError(serverMessage(e, "We couldn't save this value. Please try again."));
       inFlight.current = false;
       setSaving(false);
     }

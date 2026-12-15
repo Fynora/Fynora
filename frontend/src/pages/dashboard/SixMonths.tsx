@@ -38,7 +38,7 @@ export function SixMonths({ newest, month, onPick }: { newest: string; month: st
   let body;
   if (!points) {
     body = trend.isError
-      ? <SectionFailed text="Couldn't load your months." onRetry={() => void trend.refetch()} />
+      ? <SectionFailed text="We couldn't load your months." onRetry={() => void trend.refetch()} />
       : (
         <Skeleton.Region label="Loading your months">
           <div className="space-y-5 py-4">{Array.from({ length: span }, (_, i) => <Skeleton.Block key={i} className="h-3.5 w-full" />)}</div>

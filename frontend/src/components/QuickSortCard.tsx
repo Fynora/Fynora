@@ -125,7 +125,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
         // The first fetch failing leaves the card hidden: the full review lists still work. A
         // later one keeps the card and says so.
         if (first) setUnloadable(true);
-        else setError("Couldn't load more questions — please try again.");
+        else setError("We couldn't load more questions. Please try again.");
       });
   }
   // One fetch per mount; "Not now" earlier today skips it. Mount-only on purpose: "Not now" pressed
@@ -205,7 +205,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       }
       refreshViews();
     } catch {
-      setError("Couldn't save that answer — please try again.");
+      setError("We couldn't save that answer. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -228,7 +228,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       setTagUndo(null);
       refreshViews();
     } catch {
-      setError("Couldn't undo that — please try again.");
+      setError("We couldn't undo that. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -254,7 +254,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       setCreating(null);
       refreshViews();
     } catch {
-      setError("Couldn't save that answer — please try again.");
+      setError("We couldn't save that answer. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -295,7 +295,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       setRestStopped(true);
       refreshViews();
     } catch {
-      setError("Couldn't stop asking — please try again.");
+      setError("We couldn't stop these questions. Please try again.");
     } finally {
       setSaving(false);
     }

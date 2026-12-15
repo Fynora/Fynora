@@ -72,7 +72,7 @@ export function MerchantGroupReviewCard() {
       void queryClient.invalidateQueries({ queryKey: ['insights'] });
       void queryClient.invalidateQueries({ queryKey: ['budgets'] });
     } catch {
-      setError("Couldn't apply that category — please try again.");
+      setError("We couldn't apply that category. Please try again.");
     } finally {
       setApplying(null);
     }

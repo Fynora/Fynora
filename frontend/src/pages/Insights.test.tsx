@@ -235,7 +235,7 @@ describe('Insights — section-scoped loading', () => {
 
     renderInsights();
 
-    expect(await screen.findByText("Couldn't load what needs a look.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load what needs a look.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Nothing new to look at.')).toBeInTheDocument();
   });
