@@ -167,7 +167,7 @@ public class HeldStatementService {
             openReviewCovering(staged.sessionId(), job.getId()).ifPresent(covering -> {
                 throw new HoldCoveredException(covering.getHeldId());
             });
-            return openHold(job, staged, decision, parserVersion);
+            return openHold(job, staged, decision, parserVersion, true);
         });
     }
 
@@ -329,7 +329,10 @@ public class HeldStatementService {
                 parserVersion);
         importJobRepository.saveAndFlush(job);
 
-        HeldStatement held = openHold(job, staged, decision, parserVersion);
+        // A locked hold, once customers are asked for its password, is not told "there's nothing
+        // you need to do": LockedHoldPasswordNoticeService asks for the password instead (V381).
+        boolean asksForPassword = lockedWithoutPassword && askCustomerForPassword;
+        HeldStatement held = openHold(job, staged, decision, parserVersion, !asksForPassword);
         if (lockedWithoutPassword) {
             held.markLockedWithoutPassword();
             // Asked right at the hold (owner's decision, 2026-12-15) -- when customers are asked.
@@ -476,7 +479,7 @@ public class HeldStatementService {
         reasons.addAll(evaluated.reasons());
         HoldDecision decision = new HoldDecision(true, reasons, evaluated.categories());
 
-        HeldStatement held = openHold(job, staged, decision, job.getParserVersion());
+        HeldStatement held = openHold(job, staged, decision, job.getParserVersion(), true);
         job.attachReviewRecord(held.getId());
         importJobRepository.save(job);
         startClaudeFixAfterCommit(job.getId());
@@ -492,8 +495,9 @@ public class HeldStatementService {
         return dto(held);
     }
 
+    /** @param announce tell the customer their statement is being checked (the held notice) */
     private HeldStatement openHold(ImportJob job, StagedForJob staged, HoldDecision decision,
-                                   String parserVersion) {
+                                   String parserVersion, boolean announce) {
         VerificationTelemetry telemetry = VerificationTelemetry.from(staged.verificationReports());
 
         HeldStatement held = new HeldStatement(idGenerator.next(), job.getId(), job.getUserId(),
@@ -523,7 +527,7 @@ public class HeldStatementService {
         // shape covers both hold reasons, and why a job cannot double-notify through this path --
         // createHold's own findByImportJobId short-circuit above means openHold, and this call,
         // only ever run once per job to begin with.
-        statementStatusNotifier.notifyHeld(job);
+        if (announce) statementStatusNotifier.notifyHeld(job);
         // Deferred until createHold's own REQUIRES_NEW transaction commits -- openHold is a plain
         // internal call from within that same method, not a separately-proxied one, so the
         // transaction is still active here and AfterCommit genuinely defers rather than running
@@ -1033,7 +1037,10 @@ public class HeldStatementService {
         // that rolls back tells nobody. Not when the user has uploaded the statement again: "your
         // statement wasn't imported, nothing was added" would be wrong about the copy they have
         // imported or are importing now.
-        if (uploadedAgain == null) {
+        if (uploadedAgain == null && cause == HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED) {
+            // Nobody opened it: "we couldn't confirm it was read correctly" would be untrue (V381).
+            statementStatusNotifier.notifyClosedForWantOfPassword(job, reopenedByPassword(held));
+        } else if (uploadedAgain == null) {
             statementStatusNotifier.notifyRejected(job, reopenedByPassword(held));
         }
         return dto(held);
@@ -1468,6 +1475,112 @@ public class HeldStatementService {
     /** Whether a customer can add a locked hold's password at all: saving statement passwords is
      *  switched on. While it is off nobody can, so no review may be closed for want of one. */
     public boolean customersCanAddPasswords() { return statementPasswordService.enabled(); }
+
+    // --- asking for a locked hold's password (V381; LockedHoldPasswordNoticeService) ---------------
+
+    /** The "password needed" notice waits this long after the ask: the phone offers to keep the
+     *  password at the hold itself, and an email arriving after that would be noise. */
+    public static final java.time.Duration PASSWORD_NOTICE_DELAY = java.time.Duration.ofMinutes(30);
+
+    /** The one reminder goes this long after the ask (owner's decision, 2026-12-15). */
+    public static final java.time.Duration PASSWORD_REMINDER_AFTER = java.time.Duration.ofDays(2);
+
+    /** A gap in saving passwords at least this long gives a waiting hold a fresh 7 days; a shorter
+     *  one gives back the time it cost (owner's decision, 2026-12-15). */
+    public static final java.time.Duration LONG_SAVING_GAP = java.time.Duration.ofHours(24);
+
+    /** Whether a hold is waiting for its password now, read under the review lock. */
+    private boolean waitingForPassword(HeldStatement held) {
+        return !held.getStatus().isResolved() && held.getPasswordRequestedAt() != null
+                && isLockedWithoutPassword(held);
+    }
+
+    /**
+     * Asks for the password of a locked hold opened before customers were asked: its 7 days start
+     * now, and its notice follows {@link #PASSWORD_NOTICE_DELAY} later. Nothing when it has its
+     * password, is decided, or was asked already.
+     *
+     * @return whether it was asked now
+     */
+    @Transactional
+    public boolean askForPasswordIfNotAsked(String heldId, Instant now) {
+        if (!askCustomerForPassword || !customersCanAddPasswords()) return false;
+        HeldStatement held = require(heldId);
+        ImportJob job = requireJob(held);
+        importSessionService.lockForReview(job.getImportSessionId());
+        readAgainUnderTheLock(held, job);
+        if (held.getStatus().isResolved() || held.getPasswordRequestedAt() != null
+                || !isLockedWithoutPassword(held)) {
+            return false;
+        }
+        held.recordPasswordRequested(now);
+        repository.save(held);
+        return true;
+    }
+
+    /**
+     * Sends this round's "password needed" notice ({@code reminder = false}) or its one reminder,
+     * when due and the hold is still waiting for its password: decided again under the review lock,
+     * so a password that arrived since sends nothing. The outbox write and the record of it commit
+     * together. Never while saving passwords is off: the customer could not act on it.
+     *
+     * @return whether it was queued now
+     */
+    @Transactional
+    public boolean sendPasswordNoticeIfDue(String heldId, boolean reminder, Instant now) {
+        if (!askCustomerForPassword || !customersCanAddPasswords()) return false;
+        HeldStatement held = require(heldId);
+        ImportJob job = requireJob(held);
+        importSessionService.lockForReview(job.getImportSessionId());
+        readAgainUnderTheLock(held, job);
+        if (!waitingForPassword(held)) return false;
+        Instant asked = held.getPasswordRequestedAt();
+        Instant deadline = asked.plus(PASSWORD_WAIT);
+        if (!now.isBefore(deadline)) return false; // closing, not asking, is what is left
+        if (reminder) {
+            if (held.getPasswordRequestSentAt() == null || held.getPasswordReminderSentAt() != null
+                    || now.isBefore(asked.plus(PASSWORD_REMINDER_AFTER))) {
+                return false;
+            }
+            held.recordPasswordReminderSent(now);
+        } else {
+            if (held.getPasswordRequestSentAt() != null || now.isBefore(asked.plus(PASSWORD_NOTICE_DELAY))) {
+                return false;
+            }
+            held.recordPasswordRequestSent(now);
+        }
+        repository.save(held);
+        statementStatusNotifier.notifyPasswordNeeded(job, held.getPasswordAskRound(),
+                held.isPasswordAskResumed(), reminder, deadline);
+        return true;
+    }
+
+    /**
+     * Gives a waiting hold back what a gap in saving passwords cost it, the gap having run from
+     * {@code savingOffSince} to {@code now}: a fresh 7 days after a {@link #LONG_SAVING_GAP} or
+     * longer, else the time lost since it was asked or the gap began, whichever was later.
+     *
+     * <p>Applied again after a crash part-way through a run, it can only give more time, never less.
+     *
+     * @return whether the hold was waiting and was given time
+     */
+    @Transactional
+    public boolean giveBackSavingGap(String heldId, Instant savingOffSince, Instant now) {
+        HeldStatement held = require(heldId);
+        ImportJob job = requireJob(held);
+        importSessionService.lockForReview(job.getImportSessionId());
+        readAgainUnderTheLock(held, job);
+        if (!waitingForPassword(held)) return false;
+        if (!java.time.Duration.between(savingOffSince, now).minus(LONG_SAVING_GAP).isNegative()) {
+            held.restartPasswordWait(now);
+        } else {
+            Instant from = held.getPasswordRequestedAt().isAfter(savingOffSince)
+                    ? held.getPasswordRequestedAt() : savingOffSince;
+            held.extendPasswordWait(java.time.Duration.between(from, now));
+        }
+        repository.save(held);
+        return true;
+    }
 
     /**
      * What the customer's import screen is told about a hold that was created locked. All from the

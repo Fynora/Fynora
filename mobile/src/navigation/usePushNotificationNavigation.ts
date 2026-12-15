@@ -84,6 +84,12 @@ const TYPE_ROUTE: Record<string, PushRoute> = {
   IMPORT_STATEMENT_HELD: 'Statements',
   IMPORT_STATEMENT_RESOLVED: 'Statements',
   IMPORT_STATEMENT_REJECTED: 'Statements',
+  // A locked statement held for review: its password is added on the Statements screen. A build
+  // from before these opens the app without routing (and has no password field to add it with).
+  IMPORT_STATEMENT_PASSWORD_NEEDED: 'Statements',
+  IMPORT_STATEMENT_PASSWORD_REMINDER: 'Statements',
+  IMPORT_STATEMENT_PASSWORD_RESUMED: 'Statements',
+  IMPORT_STATEMENT_CLOSED_NO_PASSWORD: 'Statements',
   // The confirm step lives on the Import tab's unfinished-imports list, not on Statements.
   IMPORT_STATEMENT_CONFIRM_REMINDER: 'Import',
   // Statement refresh, step 5: the banner that updates them is on the Statements screen.

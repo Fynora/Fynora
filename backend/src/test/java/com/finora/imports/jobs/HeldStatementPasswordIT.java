@@ -90,6 +90,7 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
     @Autowired private AuditLogRepository auditLogRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private LockedHoldPasswordWaitService waitService;
+    @Autowired private LockedHoldPasswordWaitState waitState;
     @Autowired private HoldOverdueEscalationService escalationService;
     @Autowired private JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -701,5 +702,210 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
                 .allSatisfy(e -> assertThat(String.valueOf(e.getNotes())).doesNotContain(PASSWORD));
         assertThat(jdbc.queryForList("SELECT encrypted_password FROM statement_passwords WHERE import_job_id = ?",
                 String.class, jobId)).allSatisfy(stored -> assertThat(stored).doesNotContain(PASSWORD));
+    }
+
+    // --- the emails and pushes that ask for the password (V381) -----------------------------------
+
+    private List<com.finora.notification.domain.Notification> noticesOf(User owner) {
+        return notificationRepository.findByUserIdOrderByCreatedAtDesc(owner.getId());
+    }
+
+    private static String key(String prefix, UUID jobId, int round, String channel) {
+        return prefix + jobId + "_" + round + ":" + channel;
+    }
+
+    @Test
+    void aLockedHoldIsNotToldThereIsNothingToDo_itIsAskedForThePassword_thirtyMinutesLater_withItsDeadline()
+            throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+
+        assertThat(notificationRepository.findByNotificationKey("IMPORT_HELD_" + jobId + ":EMAIL"))
+                .as("no \"there's nothing you need to do\"").isEmpty();
+        Instant asked = held.getPasswordRequestedAt();
+        assertThat(asked).isNotNull();
+
+        // Not before the 30 minutes: the phone may keep the password at the hold itself.
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false, asked.plusSeconds(29 * 60)))
+                .isFalse();
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false,
+                asked.plus(HeldStatementService.PASSWORD_NOTICE_DELAY))).isTrue();
+        // Once per round, however often the job runs.
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false, asked.plusSeconds(3600)))
+                .isFalse();
+
+        var email = notificationRepository.findByNotificationKey(key("IMPORT_PASSWORD_NEEDED_", jobId, 1, "EMAIL"))
+                .orElseThrow();
+        assertThat(email.getType()).isEqualTo(com.finora.notification.domain.NotificationType.IMPORT_STATEMENT_PASSWORD_NEEDED);
+        assertThat(email.getTitle()).isEqualTo("Action needed on your statement");
+        String deadline = email.getParams().get("deadline");
+        assertThat(deadline).endsWith(" IST");
+        assertThat(email.getMessage()).contains("by " + deadline + ".")
+                .contains("Never send it by email")
+                .doesNotContain("{{").doesNotContain("http");
+        var push = notificationRepository.findByNotificationKey(key("IMPORT_PASSWORD_NEEDED_", jobId, 1, "PUSH"))
+                .orElseThrow();
+        assertThat(push.getTitle() + " " + push.getMessage()).as("a lock screen never says password")
+                .doesNotContainIgnoringCase("password");
+    }
+
+    @Test
+    void theOneReminder_goesAfterTwoDays_onlyAfterTheNotice_andNeverOnceThePasswordIsThere() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        Instant asked = held.getPasswordRequestedAt();
+
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true, asked.plus(Duration.ofDays(3))))
+                .as("no reminder of a notice that never went").isFalse();
+        heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false, asked.plus(Duration.ofHours(1)));
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true,
+                asked.plus(Duration.ofDays(2)).minusSeconds(1))).isFalse();
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true,
+                asked.plus(HeldStatementService.PASSWORD_REMINDER_AFTER))).isTrue();
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true, asked.plus(Duration.ofDays(3))))
+                .isFalse();
+        assertThat(notificationRepository.findByNotificationKey(key("IMPORT_PASSWORD_REMINDER_", jobId, 1, "EMAIL")))
+                .get().extracting(com.finora.notification.domain.Notification::getType)
+                .isEqualTo(com.finora.notification.domain.NotificationType.IMPORT_STATEMENT_PASSWORD_REMINDER);
+
+        // A second hold whose password arrives before its reminder: no reminder.
+        User other = user();
+        UUID otherJob = lockedHold(other);
+        HeldStatement otherHeld = holdOf(otherJob);
+        Instant otherAsked = otherHeld.getPasswordRequestedAt();
+        heldStatementService.sendPasswordNoticeIfDue(otherHeld.getHeldId(), false, otherAsked.plus(Duration.ofHours(1)));
+        assertThat(addPassword(other, otherJob, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(otherHeld.getHeldId(), true,
+                otherAsked.plus(Duration.ofDays(2)))).isFalse();
+        assertThat(noticesOf(other)).extracting(com.finora.notification.domain.Notification::getType)
+                .doesNotContain(com.finora.notification.domain.NotificationType.IMPORT_STATEMENT_PASSWORD_REMINDER);
+    }
+
+    @Test
+    void noNoticeOnceTheSevenDaysAreUp_closingIsWhatIsLeft() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        Instant end = held.getPasswordRequestedAt().plus(HeldStatementService.PASSWORD_WAIT);
+
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false, end)).isFalse();
+        assertThat(noticesOf(owner)).isEmpty();
+    }
+
+    @Test
+    void closingForWantOfThePassword_sendsItsOwnNotice_notTheCouldNotReadItRejection() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+
+        heldStatementService.reject(null, held.getHeldId(), LockedHoldPasswordWaitService.REASON,
+                HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED);
+
+        var email = notificationRepository.findByNotificationKey("IMPORT_CLOSED_NO_PASSWORD_" + jobId + ":EMAIL")
+                .orElseThrow();
+        assertThat(email.getTitle()).isEqualTo("We closed the check on your statement");
+        assertThat(email.getMessage()).doesNotContain("read correctly");
+        assertThat(notificationRepository.findByNotificationKey("IMPORT_REJECTED_" + jobId + ":EMAIL")).isEmpty();
+    }
+
+    @Test
+    void aHoldOpenedBeforeCustomersWereAsked_isAskedOnce_andItsSevenDaysStartThen() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        jdbc.update("UPDATE held_statements SET password_requested_at = NULL WHERE id = ?", held.getId());
+        Instant now = Instant.now().plusSeconds(5);
+
+        assertThat(heldStatementService.askForPasswordIfNotAsked(held.getHeldId(), now)).isTrue();
+        assertThat(holdOf(jobId).getPasswordRequestedAt()).isEqualTo(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        assertThat(heldStatementService.askForPasswordIfNotAsked(held.getHeldId(), now.plusSeconds(60))).isFalse();
+        assertThat(holdOf(jobId).getPasswordRequestedAt()).isEqualTo(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+
+        // One with its password is not asked.
+        User other = user();
+        UUID otherJob = lockedHold(other);
+        assertThat(addPassword(other, otherJob, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        jdbc.update("UPDATE held_statements SET password_requested_at = NULL WHERE id = ?", holdOf(otherJob).getId());
+        assertThat(heldStatementService.askForPasswordIfNotAsked(holdOf(otherJob).getHeldId(), now)).isFalse();
+    }
+
+    @Test
+    void aLongGapInSavingPasswords_givesAFreshSevenDays_andANewRoundWithItsOwnNotice() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        Instant asked = held.getPasswordRequestedAt();
+        heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false, asked.plus(Duration.ofHours(1)));
+        heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true, asked.plus(Duration.ofDays(2)));
+
+        Instant gapStart = asked.plus(Duration.ofDays(3));
+        Instant back = gapStart.plus(HeldStatementService.LONG_SAVING_GAP);
+        assertThat(heldStatementService.giveBackSavingGap(held.getHeldId(), gapStart, back)).isTrue();
+
+        HeldStatement restarted = holdOf(jobId);
+        assertThat(restarted.getPasswordRequestedAt()).isEqualTo(back.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        assertThat(restarted.getPasswordAskRound()).isEqualTo(2);
+        assertThat(restarted.getPasswordRequestSentAt()).isNull();
+        assertThat(restarted.getPasswordReminderSentAt()).isNull();
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false,
+                back.plus(HeldStatementService.PASSWORD_NOTICE_DELAY))).isTrue();
+        var resumed = notificationRepository.findByNotificationKey(key("IMPORT_PASSWORD_NEEDED_", jobId, 2, "EMAIL"))
+                .orElseThrow();
+        assertThat(resumed.getType()).isEqualTo(com.finora.notification.domain.NotificationType.IMPORT_STATEMENT_PASSWORD_RESUMED);
+        assertThat(resumed.getParams().get("deadline"))
+                .isEqualTo(com.finora.service.StatementStatusNotifier.deadline(back.plus(Duration.ofDays(7))));
+    }
+
+    @Test
+    void aShortGap_givesBackOnlyTheTimeItCost_fromWhenTheHoldWasAskedIfThatWasLater() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        Instant asked = held.getPasswordRequestedAt();
+
+        // The gap began before the hold was asked: only the time since the ask is given back.
+        Instant back = asked.plus(Duration.ofHours(5));
+        assertThat(heldStatementService.giveBackSavingGap(held.getHeldId(), asked.minus(Duration.ofHours(10)), back))
+                .isTrue();
+        HeldStatement moved = holdOf(jobId);
+        assertThat(moved.getPasswordRequestedAt())
+                .isEqualTo(asked.plus(Duration.ofHours(5)).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        assertThat(moved.getPasswordAskRound()).isEqualTo(1);
+
+        // A hold that has its password is given nothing.
+        User other = user();
+        UUID otherJob = lockedHold(other);
+        assertThat(addPassword(other, otherJob, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        Instant otherAsked = holdOf(otherJob).getPasswordRequestedAt();
+        assertThat(heldStatementService.giveBackSavingGap(holdOf(otherJob).getHeldId(), otherAsked, otherAsked.plusSeconds(60)))
+                .isFalse();
+    }
+
+    @Test
+    void whileAGapHasNotBeenGivenBack_theSevenDayCloseClosesNothing() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        jdbc.update("UPDATE held_statements SET password_requested_at = ? WHERE id = ?",
+                Timestamp.from(Instant.parse("2001-01-01T00:00:00Z")), held.getId());
+        Instant gap = Instant.parse("2026-12-01T00:00:00Z");
+        try {
+            waitState.savingSeenOff(gap);
+            waitState.savingSeenOff(gap.plusSeconds(3600));
+            assertThat(waitState.savingOffSince()).as("the gap began when it was first seen").isEqualTo(gap);
+
+            assertThat(waitService.closeExpired(Instant.now())).isZero();
+            assertThat(holdOf(jobId).getStatus()).isNotEqualTo(HeldStatement.Status.REJECTED);
+
+            waitState.gapGivenBack(gap.plusSeconds(1));
+            assertThat(waitState.savingOffSince()).as("a later gap's clear leaves this one").isEqualTo(gap);
+        } finally {
+            waitState.gapGivenBack(gap);
+        }
+        assertThat(waitState.savingOffSince()).isNull();
+        waitService.closeExpired(Instant.now());
+        assertThat(holdOf(jobId).getStatus()).isEqualTo(HeldStatement.Status.REJECTED);
     }
 }

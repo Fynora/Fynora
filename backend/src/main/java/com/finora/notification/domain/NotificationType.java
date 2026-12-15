@@ -39,6 +39,19 @@ public enum NotificationType {
     // HeldStatementService.reject. The trust-review counterpart of IMPORT_STATEMENT_RESOLVED, with
     // fixed copy (V257): the reviewer's reason is internal. Keyed "IMPORT_REJECTED_" + job id.
     IMPORT_STATEMENT_REJECTED,
+    // A locked held statement (a password-protected PDF whose password was not kept) once customers
+    // are asked for the password -- see LockedHoldPasswordNoticeService and V381. FINANCIAL, PUSH +
+    // EMAIL, default sender (a password request never invites a reply). Param: deadline.
+    // NEEDED 30 minutes after the ask, keyed "IMPORT_PASSWORD_NEEDED_" + job id + "_" + ask round;
+    // REMINDER 2 days after it, "IMPORT_PASSWORD_REMINDER_" + the same; RESUMED in place of NEEDED
+    // after saving passwords was off for 24 hours or more, under the NEEDED key of its new round.
+    IMPORT_STATEMENT_PASSWORD_NEEDED,
+    IMPORT_STATEMENT_PASSWORD_REMINDER,
+    IMPORT_STATEMENT_PASSWORD_RESUMED,
+    // In place of IMPORT_STATEMENT_REJECTED when the 7-day wait closed a locked hold for want of its
+    // password: nobody opened the file, so "we couldn't confirm it was read correctly" is untrue.
+    // Keyed "IMPORT_CLOSED_NO_PASSWORD_" + job id (+ "_" + reopens by password, as REJECTED).
+    IMPORT_STATEMENT_CLOSED_NO_PASSWORD,
     // Sent when a statement the user can confirm has less than a day before the session sweep
     // removes it -- see UnconfirmedImportReminder. One per user per check, however many of their
     // statements are waiting ({{waiting}} carries the count). Template rows in V269. Keyed

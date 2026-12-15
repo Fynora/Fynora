@@ -259,6 +259,23 @@ describe('usePushNotificationNavigation', () => {
     expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
   });
 
+  // V381: a locked statement's password is added on the Statements screen.
+  it.each([
+    'IMPORT_STATEMENT_PASSWORD_NEEDED',
+    'IMPORT_STATEMENT_PASSWORD_REMINDER',
+    'IMPORT_STATEMENT_PASSWORD_RESUMED',
+    'IMPORT_STATEMENT_CLOSED_NO_PASSWORD',
+  ])('navigates to Statements for %s, where the password is added', async (type) => {
+    const navigationRef = fakeNavigationRef();
+    const messaging = fakeMessaging();
+    renderHook(() => usePushNotificationNavigation(navigationRef, true, true, { messaging }));
+    await Promise.resolve();
+
+    messaging.__emitOpened(readyMessage(type));
+
+    expect(navigationRef.navigate).toHaveBeenCalledWith('More', { screen: 'Statements', initial: false });
+  });
+
   it('navigates to the Import tab for IMPORT_STATEMENT_CONFIRM_REMINDER, where unfinished imports are confirmed', async () => {
     const navigationRef = fakeNavigationRef();
     const messaging = fakeMessaging();

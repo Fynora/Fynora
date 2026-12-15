@@ -24,7 +24,8 @@ class LockedHoldPasswordWaitServiceTest {
 
     private final HeldStatementRepository holds = mock(HeldStatementRepository.class);
     private final HeldStatementService heldStatementService = mock(HeldStatementService.class);
-    private final LockedHoldPasswordWaitService service = new LockedHoldPasswordWaitService(holds, heldStatementService);
+    private final LockedHoldPasswordWaitState state = mock(LockedHoldPasswordWaitState.class);
+    private final LockedHoldPasswordWaitService service = new LockedHoldPasswordWaitService(holds, heldStatementService, state);
 
     @Test
     void whileSavingPasswordsIsSwitchedOff_nothingIsClosed() {
@@ -57,5 +58,15 @@ class LockedHoldPasswordWaitServiceTest {
         assertThat(service.closeExpired(Instant.now())).isEqualTo(1);
         verify(heldStatementService).reject(eq(null), eq("HLD-2026-900001"), anyString(),
                 eq(HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED));
+    }
+
+    @Test
+    void whileHoldsHaveNotHadTheTimeAGapInSavingCostThem_nothingIsClosed() {
+        when(heldStatementService.asksCustomerForPassword()).thenReturn(true);
+        when(heldStatementService.customersCanAddPasswords()).thenReturn(true);
+        when(state.savingOffSince()).thenReturn(Instant.parse("2026-12-10T00:00:00Z"));
+
+        assertThat(service.closeExpired(Instant.now())).isZero();
+        verifyNoInteractions(holds);
     }
 }

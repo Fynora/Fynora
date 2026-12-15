@@ -100,6 +100,14 @@ app:
     escalation:
       enabled: false
 
+  # Same reasoning again: the locked-hold password notices (LockedHoldPasswordNoticeService) run
+  # whenever customers are asked for the password, which some ITs switch on; a background run would
+  # queue other tests' notices and stamp their holds mid-test. Tests call run() or the per-hold
+  # HeldStatementService steps directly, which do not consult this flag.
+  locked-hold:
+    password-notice:
+      enabled: false
+
   # Bug 14. Same reasoning as import.session-cleanup above: a background thread deleting
   # refresh_tokens rows mid-run is exactly the cross-test pollution BH-058 was about. Tests that
   # exercise the sweep call RefreshTokenService.sweepExpiredTokens() directly, which deliberately

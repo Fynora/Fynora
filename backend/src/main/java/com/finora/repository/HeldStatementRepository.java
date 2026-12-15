@@ -182,4 +182,55 @@ public interface HeldStatementRepository extends JpaRepository<HeldStatement, UU
     java.util.List<HeldStatement> findLockedHoldsPastPasswordWait(
             @org.springframework.data.repository.query.Param("cutoff") java.time.Instant cutoff,
             org.springframework.data.domain.Pageable page);
+
+    /**
+     * Open holds created locked, password never given, never asked for it: holds opened before
+     * customers were asked ({@code LockedHoldPasswordNoticeService} asks them once it is on).
+     * Oldest first.
+     */
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT h.heldId FROM HeldStatement h
+            WHERE h.lockedWithoutPassword = true
+              AND h.passwordAddedAt IS NULL
+              AND h.status NOT IN (com.finora.entity.HeldStatement.Status.IMPORTED,
+                                   com.finora.entity.HeldStatement.Status.REJECTED)
+              AND h.passwordRequestedAt IS NULL
+            ORDER BY h.createdAt ASC
+           """)
+    java.util.List<String> findLockedHoldsNotAskedForPassword(org.springframework.data.domain.Pageable page);
+
+    /**
+     * Open holds created locked, password never given, asked at or before {@code askedBy}, whose
+     * notice of this round has not gone yet ({@code reminder = false}) or whose reminder has not
+     * gone yet after the notice did ({@code reminder = true}). Candidates only: the sender decides
+     * again under the review lock. Oldest ask first.
+     */
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT h.heldId FROM HeldStatement h
+            WHERE h.lockedWithoutPassword = true
+              AND h.passwordAddedAt IS NULL
+              AND h.status NOT IN (com.finora.entity.HeldStatement.Status.IMPORTED,
+                                   com.finora.entity.HeldStatement.Status.REJECTED)
+              AND h.passwordRequestedAt <= :askedBy
+              AND ((:reminder = false AND h.passwordRequestSentAt IS NULL)
+                OR (:reminder = true AND h.passwordRequestSentAt IS NOT NULL
+                                     AND h.passwordReminderSentAt IS NULL))
+            ORDER BY h.passwordRequestedAt ASC
+           """)
+    java.util.List<String> findLockedHoldsDuePasswordNotice(
+            @org.springframework.data.repository.query.Param("askedBy") java.time.Instant askedBy,
+            @org.springframework.data.repository.query.Param("reminder") boolean reminder,
+            org.springframework.data.domain.Pageable page);
+
+    /** Every open hold created locked that is waiting for its password: the ones a gap in saving
+     *  passwords cost time. A handful at most; not paged. */
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT h.heldId FROM HeldStatement h
+            WHERE h.lockedWithoutPassword = true
+              AND h.passwordAddedAt IS NULL
+              AND h.status NOT IN (com.finora.entity.HeldStatement.Status.IMPORTED,
+                                   com.finora.entity.HeldStatement.Status.REJECTED)
+              AND h.passwordRequestedAt IS NOT NULL
+           """)
+    java.util.List<String> findLockedHoldsWaitingForPassword();
 }
