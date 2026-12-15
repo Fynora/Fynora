@@ -69,7 +69,7 @@ function ErrorFallback({ onReset }: { onReset: () => void }) {
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border } /* glass-exempt: crash screen must render with no dependency on glass */]} accessibilityRole="alert">
           <Text style={[styles.title, { color: c.ink }]}>This screen didn&apos;t load correctly</Text>
           <Text style={[styles.body, { color: c.muted }]}>
-            Nothing has been lost — your accounts and transactions are unaffected. Try again.
+            Your saved accounts and transactions aren't affected. Try again.
           </Text>
           <View style={styles.action}>
             <Button label="Try again" onPress={onReset} />

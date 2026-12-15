@@ -69,7 +69,7 @@ export function FinancialNoteCard({
         style={[styles.cta, { backgroundColor: c.primary }]}
         accessibilityRole="button"
       >
-        <Text style={[typography.labelS, { color: c.onPrimary }]}>Create Goal</Text>
+        <Text style={[typography.labelS, { color: c.onPrimary }]}>Create goal</Text>
       </Pressable>
     </GlassSurface>
   );

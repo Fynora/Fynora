@@ -105,8 +105,8 @@ export function MoneyFlowHero(props: Props) {
   }
   return (
     <HeroPanel>
-      <HeroText accessibilityRole="alert" type="numberM" tone="text">{"Couldn't load your money flow."}</HeroText>
-      <HeroText>Your data is safe. This is usually a connection problem.</HeroText>
+      <HeroText accessibilityRole="alert" type="numberM" tone="text">{"We couldn't load your money flow."}</HeroText>
+      <HeroText>Your saved data isn't affected. Check your connection and try again.</HeroText>
       <HeroButton label="Try again" onPress={onRetry} />
     </HeroPanel>
   );

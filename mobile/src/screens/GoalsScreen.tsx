@@ -83,7 +83,7 @@ export function GoalsScreen() {
     }
     if (targetAmount === null) {
       hapticWarning();
-      setError('Target amount must be a number greater than zero.');
+      setError('Enter a target amount above ₹0.');
       return;
     }
     // Starting amount is optional, so blank means zero -- but a typed value that isn't a number
@@ -91,7 +91,7 @@ export function GoalsScreen() {
     const startingAmount = starting.trim() ? parsePositiveAmount(starting) : 0;
     if (startingAmount === null) {
       hapticWarning();
-      setError('Starting amount must be a number greater than zero, or left blank.');
+      setError('Enter a starting amount above ₹0, or leave it blank.');
       return;
     }
 
@@ -113,7 +113,7 @@ export function GoalsScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'goals:create', startedAt);
-        setError(toUserMessage(e, 'Could not create this goal. Try again.'));
+        setError(toUserMessage(e, "We couldn't create this goal. Please try again."));
       } finally {
         setSaving(false);
       }
@@ -138,7 +138,7 @@ export function GoalsScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'goals:contribute', startedAt);
-        setContributionError(toUserMessage(e, 'Could not record this contribution. Try again.'));
+        setContributionError(toUserMessage(e, "We couldn't record this contribution. Please try again."));
       } finally {
         setContributing(false);
       }
@@ -164,7 +164,7 @@ export function GoalsScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'goals:delete', startedAt);
-        setError(toUserMessage(e, 'Could not delete this goal. Try again.'));
+        setError(toUserMessage(e, "We couldn't delete this goal. Please try again."));
       }
     });
   }
@@ -240,7 +240,7 @@ export function GoalsScreen() {
       <View style={styles.list}>
         {isError ? (
           <Card>
-            <Text style={[styles.error, { color: c.dangerInk }]}>Could not load goals.</Text>
+            <Text style={[styles.error, { color: c.dangerInk }]}>We couldn&apos;t load goals. Please try again.</Text>
           </Card>
         ) : goals.length === 0 ? (
           <Card>

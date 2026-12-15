@@ -98,7 +98,7 @@ export function AddTransactionSheet({ onClose, onSaved }: Props) {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'add-transaction:save', startedAt);
-        setError(toUserMessage(e, 'Could not add this transaction.'));
+        setError(toUserMessage(e, "We couldn't add this transaction. Please try again."));
       } finally {
         setSaving(false);
       }

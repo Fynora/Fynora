@@ -130,7 +130,7 @@ describe('rowTags', () => {
       reconciliationStatus: 'TRANSFER', pendingBankCorrection: true, needsCategoryReview: true,
       recurring: true, international: true, cardInstalment: true,
     }));
-    expect(tags.map((t) => t.label)).toEqual(['Transfer', 'Bank Correction', 'Needs Review', 'Recurring', 'International', 'EMI instalment']);
+    expect(tags.map((t) => t.label)).toEqual(['Transfer', 'Bank correction', 'Needs Review', 'Recurring', 'International', 'EMI instalment']);
     expect(tags.map((t) => t.key)).toEqual(['match', 'bank-correction', 'needs-review', 'recurring', 'international', 'card-instalment']);
   });
 
@@ -146,7 +146,7 @@ describe('rowTags', () => {
     ['REFUND', 'Refund', 'success'],
     ['REVERSAL', 'Reversed', 'warning'],
     ['INVESTMENT_TRANSFER', 'Investment', 'neutral'],
-    ['SUPERSEDED', 'Superseded', 'neutral'],
+    ['SUPERSEDED', 'Replaced', 'neutral'],
   ] as const)('colours the %s match tag', (status, label, tone) => {
     expect(rowTags(txn({ reconciliationStatus: status }))).toEqual([{ key: 'match', label, tone }]);
   });

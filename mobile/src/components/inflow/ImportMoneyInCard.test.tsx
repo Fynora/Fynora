@@ -148,7 +148,7 @@ describe('ImportMoneyInCard', () => {
 
     expect(await screen.findByText('NEHA RAO')).toBeOnTheScreen();
     await waitFor(() => expect(inflow.kinds).toHaveBeenCalled());
-    expect(screen.queryByText(/Couldn't load the choices/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/couldn['’]t load the choices/i)).not.toBeOnTheScreen();
   });
 
   it('says so when the choices cannot be loaded, instead of rows that cannot be answered', async () => {
@@ -156,7 +156,7 @@ describe('ImportMoneyInCard', () => {
     inflow.kinds.mockRejectedValue(new Error('down'));
     renderCard(['imp-1']);
 
-    expect(await screen.findByText("Couldn't load the choices. See all on the Money not counted page.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load the choices. See all on the Money not counted page.")).toBeOnTheScreen();
   });
 
   it('merges several imports into one question', async () => {

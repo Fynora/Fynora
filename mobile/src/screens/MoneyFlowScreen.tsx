@@ -264,7 +264,7 @@ export function MoneyFlowScreen() {
       {addingTransaction ? (
         <AddTransactionSheet onClose={() => setAddingTransaction(false)} onSaved={() => {
           setAddingTransaction(false);
-          showToast('Transaction Added', 'Your new transaction is now in your ledger.');
+          showToast('Transaction added');
         }} />
       ) : null}
       {/* Announced once to a Free customer, and never on top of a sheet. */}

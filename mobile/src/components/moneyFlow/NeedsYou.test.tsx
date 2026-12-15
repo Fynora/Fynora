@@ -165,7 +165,7 @@ describe('NeedsYou', () => {
     await show([action('DUPLICATES', { count: 2 })]);
     fireEvent.press(screen.getByRole('button', { name: 'Review' }));
     fireEvent.press(screen.getByRole('button', { name: 'Not a duplicate: Fresh Basket, ₹99' }));
-    expect(await screen.findByText("Couldn't update this transaction. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't update this transaction. Please try again.")).toBeOnTheScreen();
     expectHaptics({ error: 1 });
   });
 

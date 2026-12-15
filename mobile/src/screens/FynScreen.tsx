@@ -157,7 +157,7 @@ function FynChat() {
         setAttachedImage(file);
       }
     } catch (err) {
-      setError(err instanceof ScreenshotTooLargeError ? err.message : toUserMessage(err, 'Could not attach that screenshot.'));
+      setError(err instanceof ScreenshotTooLargeError ? err.message : toUserMessage(err, "We couldn't attach that screenshot. Please try again."));
     }
   }
 

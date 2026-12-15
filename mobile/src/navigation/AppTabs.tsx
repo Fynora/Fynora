@@ -133,7 +133,7 @@ export function MoreNavigator() {
           title nor a back affordance of its own, relying on the native header for both -- same
           pattern as Budgets/Subscription/Reports/Investments/Profile/Settings. */}
       <MoreStack.Screen name="SupportTickets" component={SupportTicketsScreen} options={{ headerShown: false, title: 'My Tickets' }} />
-      <MoreStack.Screen name="SupportTicketDetail" component={SupportTicketDetailScreen} options={{ title: 'Support Ticket' }} />
+      <MoreStack.Screen name="SupportTicketDetail" component={SupportTicketDetailScreen} options={{ title: 'Support ticket' }} />
     </MoreStack.Navigator>
   );
 }

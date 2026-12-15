@@ -124,7 +124,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
           setUnloadable(true);
           onLoaded?.(0);
         } else {
-          setError("Couldn't load more questions — please try again.");
+          setError("We couldn't load more questions. Please try again.");
         }
       });
   }
@@ -231,7 +231,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       invalidateFinancialData(queryClient);
     } catch {
       hapticError();
-      setError("Couldn't save that answer — please try again.");
+      setError("We couldn't save that answer. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -252,14 +252,14 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
         setSkipped((n) => n + 1);
       }
       hapticSuccess();
-      const text = restored > 0 ? 'Undone.' : 'Nothing to undo: who they are was changed since.';
+      const text = restored > 0 ? 'Undone.' : "This can't be undone: who they are has changed since.";
       setSaved({ question, line: () => text });
       setTagUndo(null);
       AccessibilityInfo.announceForAccessibility(text);
       invalidateFinancialData(queryClient);
     } catch {
       hapticError();
-      setError("Couldn't undo that — please try again.");
+      setError("We couldn't undo that. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -289,7 +289,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       invalidateFinancialData(queryClient);
     } catch {
       hapticError();
-      setError("Couldn't save that answer — please try again.");
+      setError("We couldn't save that answer. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -333,7 +333,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       invalidateFinancialData(queryClient);
     } catch {
       hapticError();
-      setError("Couldn't stop asking — please try again.");
+      setError("We couldn't stop these questions. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -428,7 +428,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
         ) : stillWaiting > 0 ? (
           <View>
             <Text style={[styles.body, { color: c.ink }]}>
-              {stillWaiting} {stillWaiting === 1 ? 'payee' : 'payees'} still waiting
+              {stillWaiting} {stillWaiting === 1 ? 'person or business' : 'people or businesses'} still to sort
             </Text>
             <View style={styles.chips}>{chip('Open Quick sort', () => onOpenFull?.())}</View>
           </View>
@@ -464,13 +464,13 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
       />
       <ProgressBar percent={sortedPct} color={c.primary} testID="quick-sort-progress" />
       <Text style={[styles.progress, { color: c.mutedInk }]}>
-        You've sorted {sortedPct}% of your waiting money
+        You've sorted {sortedPct}% of the money waiting for a category
       </Text>
 
       {lastSaved ? payoff(lastSaved) : null}
 
       {allSorted ? (
-        <Text style={[styles.body, { color: c.ink }]}>All sorted. You can change any category later from the Ledger.</Text>
+        <Text style={[styles.body, { color: c.ink }]}>That's all for now. You can change any category later in Transactions.</Text>
       ) : current ? (
         <View>
           <Text style={[styles.payee, { color: c.ink }]}>{current.payee}</Text>
@@ -508,7 +508,7 @@ export function QuickSortPanel({ onLoaded, variant = 'full', accountEmail = null
             {chip('Stop asking about these', () => void stopAsking())}
           </View>
           <Text style={[styles.meta, { color: c.mutedInk }]}>
-            {batch.rest.payments} {batch.rest.payments === 1 ? 'payment' : 'payments'} ({fmtCurrency(batch.rest.amount)}) stay as Personal Transfer or Other. You can change any of them later from the Ledger.
+            {batch.rest.payments} {batch.rest.payments === 1 ? 'payment' : 'payments'} ({fmtCurrency(batch.rest.amount)}) stay as Personal Transfer or Other. You can change any of them later in Transactions.
           </Text>
         </View>
       ) : (

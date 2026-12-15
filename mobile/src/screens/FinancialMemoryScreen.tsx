@@ -65,7 +65,7 @@ export function FinancialMemoryScreen() {
         {
           label: 'Completeness',
           value: data.completenessPercent != null ? `${data.completenessPercent}%` : DASH,
-          caption: 'months covered, no gaps',
+          caption: 'of your history covered by statements',
         },
         { label: 'Accounts connected', value: String(data.totalAccounts) },
         { label: 'Transactions processed', value: data.totalTransactions.toLocaleString('en-IN') },
@@ -106,14 +106,14 @@ export function FinancialMemoryScreen() {
         A factual record of how much of your financial history Fynora has built up so far.
       </Text>
       {refreshFailed ? (
-        <Text style={[styles.intro, { color: c.muted }]}>Couldn't refresh. Showing what was last loaded.</Text>
+        <Text style={[styles.intro, { color: c.muted }]}>We couldn&apos;t refresh. Showing what was last loaded.</Text>
       ) : null}
 
       {/* A failed fetch must not fall through to a grid of false zeros, which would read the same
           as a brand-new account with nothing imported. */}
       {!data ? (
         <Text style={[styles.intro, { color: c.muted }]}>
-          {toUserMessage(summaryQ.error, "Couldn't load your financial memory. Try again later.")}
+          {toUserMessage(summaryQ.error, "We couldn't load your financial memory. Please try again.")}
         </Text>
       ) : (
         <View style={styles.grid}>

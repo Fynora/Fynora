@@ -119,7 +119,7 @@ describe('TransactionSourceModal (Track C/C7)', () => {
 
     renderModal('t-1');
 
-    expect(await screen.findByText("Couldn't load where this came from.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load where this came from.")).toBeTruthy();
   });
 
   it('calls onClose when Close is pressed', async () => {
@@ -194,7 +194,7 @@ describe('TransactionSourceModal loading states', () => {
   it('after a failed load, Try again refetches', async () => {
     jest.mocked(transactionsApi.source).mockRejectedValueOnce(new Error('down'));
     renderModal('t-1');
-    expect(await screen.findByText(/Couldn't load where this came from/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load where this came from/i)).toBeTruthy();
     jest.mocked(transactionsApi.source).mockResolvedValueOnce(source());
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Bank statement')).toBeTruthy();

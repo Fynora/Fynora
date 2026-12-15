@@ -68,15 +68,15 @@ describe('HealthHero', () => {
     expect(screen.queryByText(/vs last score/)).toBeNull();
   });
 
-  it('renders the onboarding branch, with a Continue Setup CTA, when not available', () => {
+  it('renders the onboarding branch, with a Continue setup CTA, when not available', () => {
     const onImportPress = jest.fn();
     renderHero({ available: false, healthScoreTransactionCount: 4, healthScoreMinTransactions: 10, onImportPress });
 
-    expect(screen.getByText('Getting Started')).toBeTruthy();
+    expect(screen.getByText('Getting started')).toBeTruthy();
     expect(screen.getByText('4 / 10 transactions')).toBeTruthy();
     expect(screen.getByText('40%')).toBeTruthy();
 
-    fireEvent.press(screen.getByText('Continue Setup'));
+    fireEvent.press(screen.getByText('Continue setup'));
     expect(onImportPress).toHaveBeenCalled();
   });
 

@@ -36,7 +36,7 @@ export async function pickFynScreenshot(): Promise<RNFile | null> {
 
   const asset = result.assets[0];
   if (asset.size != null && asset.size > MAX_SCREENSHOT_BYTES) {
-    throw new ScreenshotTooLargeError('Screenshots are limited to 8 MB.');
+    throw new ScreenshotTooLargeError('This screenshot is too large. Choose one under 8 MB.');
   }
 
   return {

@@ -21,8 +21,8 @@ const account = (id: string, over: object = {}) =>
   ({ id, name: `Account ${id}`, accountType: 'SAVINGS', balance: 1000, bank, accountNumberMasked: 'XX1234', ...over });
 const summary = {
   netWorth: 358790.4, cardsWithUnknownAmountOwed: 0, healthScoreAvailable: true, healthScore: 76, healthLabel: 'Good', healthScoreDeltaVsLastMonth: 3,
-  healthSparkline: [], healthBreakdown: { 'Savings Rate': 90, 'Debt Score': 80, 'Emergency Fund': 40, 'Spend Consistency': 70, 'Cash Flow Stability': null },
-  healthBreakdownDetail: { 'Savings Rate': 'You keep 30%.', 'Debt Score': 'Low.', 'Emergency Fund': '2 months.', 'Spend Consistency': 'Steady.', 'Cash Flow Stability': 'Needs 3 months.' },
+  healthSparkline: [], healthBreakdown: { 'Savings rate': 90, 'Debt Score': 80, 'Emergency Fund': 40, 'Spend Consistency': 70, 'Cash Flow Stability': null },
+  healthBreakdownDetail: { 'Savings rate': 'You keep 30%.', 'Debt Score': 'Low.', 'Emergency Fund': '2 months.', 'Spend Consistency': 'Steady.', 'Cash Flow Stability': 'Needs 3 months.' },
   healthTopOpportunityFactor: 'Emergency Fund', healthTopOpportunityPotentialGain: 8, healthScoreTransactionCount: 40, healthScoreMinTransactions: 10,
 } as unknown as DashboardSummary;
 

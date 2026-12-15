@@ -129,7 +129,7 @@ describe('MarkTransferModal (Phase 6)', () => {
     fireEvent.changeText(screen.getByPlaceholderText(SEARCH_PLACEHOLDER), 'rent');
     fireEvent.press(await screen.findByTestId('transfer-candidate-c-1'));
 
-    expect(await screen.findByText('Could not mark these as a transfer.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't mark these as a transfer. Please try again.")).toBeTruthy();
     expect(onMarked).not.toHaveBeenCalled();
   });
 
@@ -175,7 +175,7 @@ describe('MarkTransferModal loading states', () => {
     transactions.search.mockRejectedValueOnce(new Error('down'));
     renderModal(txn());
     fireEvent.changeText(screen.getByPlaceholderText(SEARCH_PLACEHOLDER), 'rent');
-    expect(await screen.findByText("Couldn't search your transactions.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't search your transactions.")).toBeTruthy();
     expect(screen.queryByText('No matching transactions found.')).toBeNull();
     transactions.search.mockResolvedValueOnce(page([]));
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));

@@ -69,7 +69,7 @@ export function MoneyGoingInCard({ today, onSeePayments }: {
         </SkeletonGroup>
       ) : !summary ? (
         // Not the empty state: "nothing found" would be a false claim to someone whose fetch failed.
-        <Text style={[typography.bodyS, { color: c.dangerInk }]}>Could not load your investment payments.</Text>
+        <Text style={[typography.bodyS, { color: c.dangerInk }]}>We couldn't load your investment payments. Please try again.</Text>
       ) : summary.count === 0 ? (
         <Text style={[typography.bodyS, { color: c.mutedInk }]}>No SIPs or broker payments found in your statements yet.</Text>
       ) : (

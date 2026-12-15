@@ -13,7 +13,7 @@ export function NetWorthCard({ netWorth, failed, money }: { netWorth: NetWorthDa
     return (
       <Card testID="net-worth-card" style={styles.card}>
         <Text style={[typography.labelS, { color: c.mutedInk }]}>Net worth</Text>
-        <Text style={[typography.bodyS, { color: c.dangerInk }]}>Could not load your net worth.</Text>
+        <Text style={[typography.bodyS, { color: c.dangerInk }]}>We couldn't load your net worth. Please try again.</Text>
       </Card>
     );
   }
@@ -34,7 +34,7 @@ export function NetWorthCard({ netWorth, failed, money }: { netWorth: NetWorthDa
       {netWorth.history.length >= 2 ? (
         <TrendChart points={netWorth.history.map((h) => ({ date: h.date, value: h.netWorth }))} width={width - spacing.md * 4} />
       ) : (
-        <Text style={[typography.bodyS, { color: c.mutedInk }]}>Building your net worth trend. Check back in a day or two.</Text>
+        <Text style={[typography.bodyS, { color: c.mutedInk }]}>Your net worth trend appears once Fynora has two days of balances.</Text>
       )}
     </Card>
   );

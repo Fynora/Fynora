@@ -71,7 +71,7 @@ export function AiSortCard({ statementImportIds, onOpenQuickSort }: {
       if (choice === 'NO_THANKS' || !started) setGone(true);
       else setRun(started);
     } catch {
-      setError("Couldn't start sorting. Try again.");
+      setError("We couldn't start sorting. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -80,8 +80,8 @@ export function AiSortCard({ statementImportIds, onOpenQuickSort }: {
   if (gone || !offer?.show || !offer.mode) return null;
 
   const line = offer.payments === 1
-    ? `AI can sort 1 shop payment (${rupees(offer.amount)})`
-    : `AI can sort ${offer.payments} shop payments (${rupees(offer.amount)})`;
+    ? `AI can help sort 1 shop payment (${rupees(offer.amount)})`
+    : `AI can help sort ${offer.payments} shop payments (${rupees(offer.amount)})`;
 
   return (
     <View style={styles.wrap} testID="ai-sort-card">

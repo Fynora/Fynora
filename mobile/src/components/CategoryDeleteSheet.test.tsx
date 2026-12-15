@@ -70,7 +70,7 @@ describe('CategoryDeleteSheet', () => {
     expect(await screen.findByText('12 transactions')).toBeTruthy();
     expect(screen.getByText('1 budget')).toBeTruthy();
     expect(screen.getByText('2 rules')).toBeTruthy();
-    expect(screen.getByText('5 learned merchants')).toBeTruthy();
+    expect(screen.getByText('5 saved merchant rules')).toBeTruthy();
   });
 
   it('requires a reassignment target before Delete is enabled when anything depends on it', async () => {

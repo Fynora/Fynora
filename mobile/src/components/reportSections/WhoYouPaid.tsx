@@ -79,7 +79,7 @@ export function WhoYouPaid({ report, onTellUsWho }: { report: ReportData; onTell
           {unknownPayees > 0 ? (
             <>
               <Text style={[typography.caption, { color: c.mutedInk }]}>
-                {payees(unknownPayees)} you pay often aren't known. It takes about a minute.
+                {payees(unknownPayees)} you pay often aren't known yet. You can tell us who they are.
               </Text>
               {button('Tell us who they are')}
             </>

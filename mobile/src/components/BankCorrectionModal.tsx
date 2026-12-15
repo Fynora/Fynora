@@ -61,7 +61,7 @@ export function BankCorrectionModal({
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'bank-correction:acknowledge', startedAt);
-      setError(toUserMessage(e, 'Could not acknowledge this correction.'));
+      setError(toUserMessage(e, "We couldn't mark this correction as seen. Please try again."));
     } finally {
       // Reset on both outcomes, not just failure -- see the useEffect above for why leaving this
       // stuck true after success would have made the button appear already-loading the next time
@@ -89,7 +89,7 @@ export function BankCorrectionModal({
               ))}
             </SkeletonGroup>
           ) : isError ? (
-            <LoadFailed message="Couldn't load this correction's history." onRetry={() => void refetch()} />
+            <LoadFailed message="We couldn't load this correction's history." onRetry={() => void refetch()} />
           ) : (
             <View style={styles.body}>
               {(history ?? []).map((entry, i) => (

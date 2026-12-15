@@ -106,13 +106,13 @@ describe('NewTicketSheet', () => {
   });
 
   it('shows a size error from the picker and does not attach a file', async () => {
-    picker.mockRejectedValue(new AttachmentTooLargeError('Attachments are limited to 5 MB.'));
+    picker.mockRejectedValue(new AttachmentTooLargeError('This file is too large. Attach one of 5 MB or smaller.'));
     renderSheet();
 
     fireEvent.press(screen.getByLabelText('Choose an attachment'));
     await settle();
 
-    expect(screen.getByText('Attachments are limited to 5 MB.')).toBeTruthy();
+    expect(screen.getByText('This file is too large. Attach one of 5 MB or smaller.')).toBeTruthy();
     expect(screen.getByText(/choose a file/i)).toBeTruthy();
   });
 

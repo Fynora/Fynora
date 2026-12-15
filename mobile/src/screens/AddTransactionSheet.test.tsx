@@ -176,7 +176,7 @@ describe('AddTransactionSheet', () => {
     fireEvent.changeText(screen.getByLabelText('Amount'), '500');
     fireEvent.press(screen.getByRole('button', { name: /^Add Transaction$/ }));
     await settle();
-    expect(await screen.findByText('Could not add this transaction.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't add this transaction. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
 
     fireEvent.press(screen.getByRole('button', { name: /^Add Transaction$/ }));

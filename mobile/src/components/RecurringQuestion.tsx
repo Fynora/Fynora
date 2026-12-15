@@ -82,7 +82,7 @@ export function RecurringQuestion({ merchant, state, answer, amount, label = 'Mo
             <Text style={[styles.linkText, { color: c.primary }]}>Change</Text>
           </Pressable>
         </View>
-        {save.isError ? <Text style={[styles.text, { color: c.dangerInk }]}>Couldn't save — try again.</Text> : null}
+        {save.isError ? <Text style={[styles.text, { color: c.dangerInk }]}>We couldn&apos;t save. Please try again.</Text> : null}
       </View>
     );
   }
@@ -121,7 +121,7 @@ export function RecurringQuestion({ merchant, state, answer, amount, label = 'Mo
           </Pressable>
         ) : null}
       </View>
-      {save.isError ? <Text style={[styles.text, { color: c.dangerInk }]}>Couldn't save — try again.</Text> : null}
+      {save.isError ? <Text style={[styles.text, { color: c.dangerInk }]}>We couldn&apos;t save. Please try again.</Text> : null}
       <CategoryPickerModal
         visible={picking}
         // The pick saves at once; the save's success or error is its one haptic.

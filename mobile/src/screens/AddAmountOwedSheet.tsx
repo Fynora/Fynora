@@ -77,7 +77,7 @@ export function AddAmountOwedSheet({
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'account-amount-owed:update', startedAt);
-        setError(toUserMessage(e, 'Could not save the amount. Try again.'));
+        setError(toUserMessage(e, "We couldn't save the amount. Please try again."));
       } finally {
         setSaving(false);
       }

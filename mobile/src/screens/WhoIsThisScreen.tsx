@@ -60,7 +60,7 @@ export function WhoIsThisScreen({ route, navigation }: {
         invalidateFinancialData(queryClient);
       } catch (e) {
         hapticError();
-        setError(toUserMessage(e, "Couldn't save that. Try again."));
+        setError(toUserMessage(e, "We couldn't save that. Please try again."));
         return;
       } finally {
         setSaving(false);
@@ -74,7 +74,7 @@ export function WhoIsThisScreen({ route, navigation }: {
       <ScrollView
         contentContainerStyle={padForTabBar([styles.content, { paddingTop: spacing.md, paddingBottom: spacing.lg }], tabBar)}
         scrollIndicatorInsets={{ bottom: tabBar }}>
-        {whoQ.isError ? <EmptyState message={toUserMessage(whoQ.error, "Couldn't load the payees.")} /> : null}
+        {whoQ.isError ? <EmptyState message={toUserMessage(whoQ.error, "We couldn't load the payees. Please try again.")} /> : null}
         {current ? (
           <Card>
             <Text style={[styles.small, { color: c.mutedInk }]}>{index + 1} of {questions!.length}</Text>

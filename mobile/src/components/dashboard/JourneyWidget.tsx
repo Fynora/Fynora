@@ -22,7 +22,7 @@ export function JourneyWidget({ onViewJourney }: { onViewJourney: () => void }) 
 
   return (
     <DashboardCard style={styles.card}>
-      <DashboardSectionHeader title="Your Journey" />
+      <DashboardSectionHeader title="Your journey" />
       <Text style={[typography.labelM, { color: c.ink }]}>{highlight.title}</Text>
       {momentum && momentum.activeMonths > 0 ? (
         <Text style={[typography.bodyS, { color: c.mutedInk }]}>

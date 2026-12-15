@@ -74,7 +74,7 @@ export function FeedbackSheet({ onClose }: { onClose: () => void }) {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'feedback:save', startedAt);
-        setError(toUserMessage(e, 'Could not send this feedback.'));
+        setError(toUserMessage(e, "We couldn't send this feedback. Please try again."));
       } finally {
         setSaving(false);
       }

@@ -61,7 +61,7 @@ describe('FeedbackSheet', () => {
     fireEvent.press(screen.getByRole('button', { name: /send feedback/i }));
     await settle();
 
-    expect(screen.getByText('Could not send this feedback.')).toBeTruthy();
+    expect(screen.getByText("We couldn't send this feedback. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 

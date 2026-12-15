@@ -5,7 +5,7 @@ import type { KpiItem } from '../dashboard/LedgerSnapshotCard';
 
 const kpi = (label: string, value: number, delta: number | null, invert: boolean): KpiItem =>
   ({ label, value, delta, invert, caption: null, isPercent: false });
-const KPIS = [kpi('Income', 145000, 12, false), kpi('Expenses', 18672, 8, true), kpi('Net Savings', 126328, 15, false)];
+const KPIS = [kpi('Income', 145000, 12, false), kpi('Expenses', 18672, 8, true), kpi('Net savings', 126328, 15, false)];
 
 function show(over: Partial<Parameters<typeof LedgerMonthCard>[0]> = {}) {
   return render(
@@ -29,7 +29,7 @@ describe('LedgerMonthCard', () => {
     expect(screen.getByText('vs the month before Aug 26')).toBeTruthy();
     expect(screen.getByTestId('kpi-Income')).toBeTruthy();
     expect(screen.getByTestId('kpi-Expenses')).toBeTruthy();
-    expect(screen.queryByText('Net Savings')).toBeNull();
+    expect(screen.queryByText('Net savings')).toBeNull();
   });
 
   it('speaks a change with the comparison in words, and a rise in expenses as a rise', () => {

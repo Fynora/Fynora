@@ -103,7 +103,7 @@ export function noDataCopy(p: AdvancedPeriodInfo): { title: string; desc: string
     case 'ONLY_PARTIAL_MONTH':
       return {
         title: 'Your first month is still in progress',
-        desc: 'Advanced Reports looks at whole months. Once a month is complete in your data it appears here.',
+        desc: 'Advanced Reports looks at whole months. A month appears here once your statements cover all of it.',
       };
     case 'NO_MONTHS_IN_PERIOD':
       return {

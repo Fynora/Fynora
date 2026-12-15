@@ -49,7 +49,7 @@ describe('AccountsCard', () => {
     expect(screen.getByText('As of today')).toBeTruthy();
     expect(screen.getByText(' · 2\u00A0accounts · 2\u00A0banks', AS_WRITTEN)).toBeTruthy();
     expect(screen.queryByTestId('accounts-card-footer')).toBeNull();
-    expect(screen.queryByText('View Accounts')).toBeNull();
+    expect(screen.queryByText('View accounts')).toBeNull();
   });
 
   // A count and its noun stay together when the line wraps (a no-break space between them):
@@ -67,7 +67,7 @@ describe('AccountsCard', () => {
   // The counts sit inside the balance's one accessible node, so they have to be in its label.
   it('reads the balance, the date and the counts as one item', () => {
     render(<ThemeProvider><AccountsCard accounts={twoAccounts} totalBalance={1248320} caption="As of today" onViewAll={jest.fn()} /></ThemeProvider>);
-    expect(screen.getByLabelText('Total Balance: ₹12,48,320, As of today, 2 accounts, 2 banks')).toBeTruthy();
+    expect(screen.getByLabelText('Total balance: ₹12,48,320, As of today, 2 accounts, 2 banks')).toBeTruthy();
   });
 
   // Same simulator run: the initials grew with the text size and the circle did not, so "BB",
@@ -105,16 +105,16 @@ describe('AccountsCard', () => {
     expect(screen.getByText('SB')).toBeTruthy();
   });
 
-  it('navigates on View Accounts', () => {
+  it('navigates on View accounts', () => {
     const onViewAll = jest.fn();
     render(<ThemeProvider><AccountsCard accounts={[]} totalBalance={0} caption="As of today" onViewAll={onViewAll} /></ThemeProvider>);
-    fireEvent.press(screen.getByRole('button', { name: 'View Accounts' }));
+    fireEvent.press(screen.getByRole('button', { name: 'View accounts' }));
     expect(onViewAll).toHaveBeenCalled();
   });
 
-  it('gives View Accounts a 44 point target', () => {
+  it('gives View accounts a 44 point target', () => {
     render(<ThemeProvider><AccountsCard accounts={[]} totalBalance={0} caption="As of today" onViewAll={jest.fn()} /></ThemeProvider>);
-    const target = StyleSheet.flatten(screen.getByLabelText('View Accounts').props.style);
+    const target = StyleSheet.flatten(screen.getByLabelText('View accounts').props.style);
     expect(target.minHeight).toBe(44);
     expect(target.minWidth).toBe(44);
   });

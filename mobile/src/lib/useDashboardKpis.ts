@@ -23,7 +23,7 @@ export function useDashboardKpis(summary: DashboardSummary | undefined) {
     // Names the days the figures cover ("1–8 Nov") when the server says how far they reach, so a
     // month whose statements stop on the 8th is not read as the whole month.
     const periodTitle = monthCardLabel(summary?.reportingMonth, summary?.figuresThrough,
-      periodIsCurrent ? 'This Month' : monthYearLabel(summary!.reportingMonth!), !periodIsCurrent, summary?.figuresFrom);
+      periodIsCurrent ? 'This month' : monthYearLabel(summary!.reportingMonth!), !periodIsCurrent, summary?.figuresFrom);
     const deltaLabel = periodIsCurrent
       ? 'vs last month'
       : `vs the month before ${monthYearLabel(summary!.reportingMonth!)}`;
@@ -35,7 +35,7 @@ export function useDashboardKpis(summary: DashboardSummary | undefined) {
     // Insights, whose own month picker already spells months out. priorMonth comes from the
     // server (the calendar month before reportingMonth -- see ReportingPeriod); when it is absent
     // the comparison is still named relative to the month actually shown, never as "last month".
-    const periodTitleLong = periodIsCurrent ? 'This Month' : monthLabelLong(summary!.reportingMonth!);
+    const periodTitleLong = periodIsCurrent ? 'This month' : monthLabelLong(summary!.reportingMonth!);
     const priorPeriodLabel = periodIsCurrent
       ? 'last month'
       : summary!.priorMonth
@@ -45,7 +45,7 @@ export function useDashboardKpis(summary: DashboardSummary | undefined) {
     const kpis: KpiItem[] = summary
       ? [
           {
-            label: 'Total Balance', value: summary.currentBalance, delta: null as number | null, invert: false,
+            label: 'Total balance', value: summary.currentBalance, delta: null as number | null, invert: false,
             // Track C/C5. Total Balance is a STOCK (Account.balance right now), not a flow this
             // reporting period describes, so it has no month-over-month % to put in the same slot
             // the other three KPIs use -- what belongs there instead is when the number was last
@@ -58,7 +58,7 @@ export function useDashboardKpis(summary: DashboardSummary | undefined) {
           },
           { label: 'Income', value: summary.monthlyIncome, delta: summary.incomeDeltaPct, invert: false, caption: null as string | null, isPercent: false },
           { label: 'Expenses', value: summary.monthlyExpense, delta: summary.expenseDeltaPct, invert: true, caption: null as string | null, isPercent: false },
-          { label: 'Net Savings', value: summary.netCashFlow, delta: summary.netDeltaPct, invert: false, caption: null as string | null, isPercent: false },
+          { label: 'Net savings', value: summary.netCashFlow, delta: summary.netDeltaPct, invert: false, caption: null as string | null, isPercent: false },
           // Web's identical 5th KPI (Dashboard.tsx:382) -- a stock-like ratio, not a currency amount,
           // so it skips AnimatedNumber (hard-wired to fmtCurrency -- see that component's own
           // worklet) the same way Total Balance skips a month-over-month delta: not every KPI on
@@ -73,7 +73,7 @@ export function useDashboardKpis(summary: DashboardSummary | undefined) {
           // unclassified than was counted as income -- the caption says which, instead of a
           // six-figure negative percentage.
           {
-            label: 'Savings Rate', value: summary.savingsRatePct ?? null, delta: null as number | null, invert: false,
+            label: 'Savings rate', value: summary.savingsRatePct ?? null, delta: null as number | null, invert: false,
             caption: summary.savingsRatePct != null ? 'Share of income kept'
               : summary.savingsRateGateReason === 'NO_INCOME' ? 'No income counted yet'
                 : 'Classify money received to see this',
@@ -85,8 +85,8 @@ export function useDashboardKpis(summary: DashboardSummary | undefined) {
     // Monthly Snapshot (2x2) gets 4 of the 5 KPIs; Total Balance moves into its own card,
     // matching the redesign mockup -- same figure, same "As of today"/"As of <month>" caption,
     // just a different card.
-    const balanceKpi = kpis.find((k) => k.label === 'Total Balance') ?? null;
-    const snapshotKpis = kpis.filter((k) => k.label !== 'Total Balance');
+    const balanceKpi = kpis.find((k) => k.label === 'Total balance') ?? null;
+    const snapshotKpis = kpis.filter((k) => k.label !== 'Total balance');
 
     // "So far": an account's latest data ends before the reporting month does. The KPIs above
     // stay as they are -- this is the one line that says what they describe. The month comes from

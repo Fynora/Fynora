@@ -69,7 +69,7 @@ export function CategoryEditSheet({ mode, initialName, category, onClose, onSave
       } catch (e) {
         hapticError();
         reportTransportFailure(e, mode === 'create' ? 'category-edit:create' : 'category-edit:update', startedAt);
-        setError(toUserMessage(e, 'Could not save this category.'));
+        setError(toUserMessage(e, "We couldn't save this category. Please try again."));
       } finally {
         setSaving(false);
       }
@@ -88,7 +88,7 @@ export function CategoryEditSheet({ mode, initialName, category, onClose, onSave
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
             <Text style={[styles.title, { color: c.ink }]}>
-              {mode === 'create' ? 'New Category' : 'Edit Category'}
+              {mode === 'create' ? 'New category' : 'Edit category'}
             </Text>
 
             <TextField
@@ -110,7 +110,7 @@ export function CategoryEditSheet({ mode, initialName, category, onClose, onSave
 
             {optionsQ.isError ? (
               <View style={[styles.notice, { backgroundColor: c.warningBg }]}>
-                <Text style={[styles.noticeText, { color: c.warningInk }]}>Couldn&apos;t load icons and colors.</Text>
+                <Text style={[styles.noticeText, { color: c.warningInk }]}>We couldn&apos;t load icons and colors.</Text>
                 <Button label="Retry" variant="link" onPress={() => void optionsQ.refetch()} />
               </View>
             ) : null}

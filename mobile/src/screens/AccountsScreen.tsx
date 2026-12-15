@@ -117,7 +117,7 @@ export function AccountsScreen() {
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'accounts:delete', startedAt);
-      setError(toUserMessage(e, 'Could not delete this account.'));
+      setError(toUserMessage(e, "We couldn't delete this account. Please try again."));
     } finally {
       setDeletingId(null);
     }
@@ -325,8 +325,8 @@ export function AccountsScreen() {
           screen -- Fynora detects its details automatically, which a manual entry never has.
           This note flags the manual path as the fallback it is, not an equal alternative. */}
       <Text style={[styles.note, { color: c.muted }]}>
-        Importing a statement creates and fills in an account automatically. Add one manually only
-        for accounts you don&apos;t plan to import statements for.
+        When you confirm an import, Fynora adds its transactions to an account, creating one if
+        needed. Add one manually only for accounts you don&apos;t plan to import statements for.
       </Text>
 
       {formTarget ? (

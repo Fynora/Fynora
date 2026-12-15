@@ -92,7 +92,7 @@ describe('JourneyScreen', () => {
 
     expect(queryClient.getQueryState(['timeline'])?.status).toBe('error');
     expect(screen.getByText('Imported your first statement')).toBeTruthy();
-    expect(screen.getByText(/Couldn't refresh/)).toBeTruthy();
+    expect(screen.getByText(/couldn['’]t refresh/i)).toBeTruthy();
     expect(screen.queryByText(/Couldn't load your journey/)).toBeNull();
   });
 

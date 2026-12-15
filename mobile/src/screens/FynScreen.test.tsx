@@ -382,14 +382,14 @@ describe('FynScreen', () => {
 
     it('shows a size error from the picker and does not attach', async () => {
       entitlements.mine.mockResolvedValue(granted());
-      picker.mockRejectedValue(new ScreenshotTooLargeError('Screenshots are limited to 8 MB.'));
+      picker.mockRejectedValue(new ScreenshotTooLargeError('This screenshot is too large. Choose one under 8 MB.'));
       renderScreen();
       await screen.findByPlaceholderText(/ask about your balance/i);
 
       fireEvent.press(screen.getByLabelText('Attach a screenshot'));
       await settle();
 
-      expect(await screen.findByText('Screenshots are limited to 8 MB.')).toBeTruthy();
+      expect(await screen.findByText('This screenshot is too large. Choose one under 8 MB.')).toBeTruthy();
       expect(screen.queryByLabelText('Remove attachment')).toBeNull();
     });
   });

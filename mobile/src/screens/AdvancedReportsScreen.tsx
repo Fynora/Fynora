@@ -247,7 +247,7 @@ function AdvancedReportsContent() {
       ) : reportQ.isLoading ? (
         <BodySkeleton />
       ) : reportQ.isError && !report ? (
-        <LoadFailed message="Couldn't load Advanced Reports." tone="danger" onRetry={() => void reportQ.refetch()} />
+        <LoadFailed message="We couldn't load Advanced Reports." tone="danger" onRetry={() => void reportQ.refetch()} />
       ) : report && copy ? (
         <Card style={styles.section}>
           <Text style={[typography.cardTitle, { color: c.ink }]}>{copy.title}</Text>

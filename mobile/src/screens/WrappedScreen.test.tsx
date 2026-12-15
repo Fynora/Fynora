@@ -66,14 +66,14 @@ describe('WrappedScreen', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(queryClient.getQueryState(['wrapped', new Date().getFullYear()])?.status).toBe('error');
     expect(screen.getByText('Completed Emergency Fund')).toBeTruthy();
-    expect(screen.queryByText(/Couldn't load your year in review/)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your year in review/i)).toBeNull();
   });
 
   it('shows a load failure rather than a blank screen', async () => {
     api.wrapped.mockRejectedValue(new Error('boom'));
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your year in review/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your year in review/i)).toBeTruthy();
   });
 });
 
@@ -90,7 +90,7 @@ describe('WrappedScreen first load', () => {
   it('after a failed first load, Try again refetches and shows the year', async () => {
     api.wrapped.mockRejectedValueOnce(new Error('down'));
     renderScreen();
-    expect(await screen.findByText("Couldn't load your year in review. Try again later.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your year in review.")).toBeTruthy();
 
     api.wrapped.mockResolvedValueOnce({ year: 2026, landmarksReached: 0, goalContributions: 0, landmarkTitles: [] });
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));

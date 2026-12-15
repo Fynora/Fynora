@@ -152,7 +152,7 @@ describe('MoneyGoingInCard', () => {
     transactions.search.mockRejectedValue(new Error('down'));
     renderCard();
 
-    expect(await screen.findByText('Could not load your investment payments.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your investment payments. Please try again.")).toBeTruthy();
     expect(screen.queryByText('No SIPs or broker payments found in your statements yet.')).toBeNull();
   });
 });
@@ -188,7 +188,7 @@ describe('NetWorthCard', () => {
   it('explains a trend with too few points', () => {
     render(<NetWorthCard netWorth={netWorth({ history: [] })} failed={false} money={money} />);
 
-    expect(screen.getByText('Building your net worth trend. Check back in a day or two.')).toBeTruthy();
+    expect(screen.getByText('Your net worth trend appears once Fynora has two days of balances.')).toBeTruthy();
   });
 
   it('paints a negative net worth as a loss', () => {
@@ -207,7 +207,7 @@ describe('NetWorthCard', () => {
     render(<NetWorthCard netWorth={null} failed money={money} />);
 
     const card = screen.getByTestId('net-worth-card');
-    expect(within(card).getByText('Could not load your net worth.')).toBeTruthy();
+    expect(within(card).getByText("We couldn't load your net worth. Please try again.")).toBeTruthy();
     expect(within(card).queryByText(/₹/)).toBeNull();
   });
 });

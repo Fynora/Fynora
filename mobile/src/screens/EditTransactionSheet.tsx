@@ -111,7 +111,7 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'edit-transaction:save', startedAt);
-        setError(toUserMessage(e, 'Could not save these changes.'));
+        setError(toUserMessage(e, "We couldn't save these changes. Please try again."));
       } finally {
         setSaving(false);
       }

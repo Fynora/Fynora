@@ -93,7 +93,7 @@ describe('SixMonths', () => {
   it('says so when the months cannot be loaded, and tries again', async () => {
     trend.mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your months.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load your months.")).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     await loaded();
   });

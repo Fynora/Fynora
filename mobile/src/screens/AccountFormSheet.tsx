@@ -142,7 +142,7 @@ export function AccountFormSheet({ account, focusBank, onClose, onSaved }: Props
       } catch (e) {
         hapticError();
         reportTransportFailure(e, isEdit ? 'account-form:update' : 'account-form:create', startedAt);
-        setError(toUserMessage(e, isEdit ? 'Could not update this account.' : 'Could not add this account.'));
+        setError(toUserMessage(e, isEdit ? "We couldn't update this account. Please try again." : "We couldn't add this account. Please try again."));
       } finally {
         setSaving(false);
       }

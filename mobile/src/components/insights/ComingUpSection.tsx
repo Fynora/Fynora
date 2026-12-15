@@ -77,7 +77,7 @@ export function ComingUpSection({ rows, stillToGoOut, latestStatementEnd, expect
         ))}
         {rows.length > 0 ? (
           <View style={[styles.total, { borderTopColor: c.border }]}>
-            <Text style={[typography.bodyM, styles.text, { color: c.mutedInk }]}>Still to go out this month</Text>
+            <Text style={[typography.bodyM, styles.text, { color: c.mutedInk }]}>Expected later this month</Text>
             <Text style={[typography.numberS, { color: c.ink }]}>{fmtCurrency(stillToGoOut)}</Text>
           </View>
         ) : null}

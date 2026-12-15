@@ -264,7 +264,7 @@ describe('MoneyFlowHero', () => {
   it('says so when nothing could be loaded, and tries again', () => {
     const onRetry = jest.fn();
     show({ status: 'failed', flow: null, onRetry });
-    expect(screen.getByText("Couldn't load your money flow.")).toBeOnTheScreen();
+    expect(screen.getByText("We couldn't load your money flow.")).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

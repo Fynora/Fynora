@@ -42,7 +42,7 @@ export function NewBudgetSheet({ budgets, onClose, onSave }: {
       }
       const amount = parseLimit(limit);
       if (amount === null) {
-        setLimitError(limitProblem(limit) ?? 'Monthly limit must be a number greater than zero.');
+        setLimitError(limitProblem(limit) ?? 'Enter a monthly limit above ₹0.');
         hapticWarning();
         return;
       }
@@ -50,7 +50,7 @@ export function NewBudgetSheet({ budgets, onClose, onSave }: {
       try {
         await onSave(category, amount);
       } catch (e) {
-        setFormError(toUserMessage(e, 'Could not save this budget. Try again.'));
+        setFormError(toUserMessage(e, "We couldn't save this budget. Please try again."));
         setSaving(false);
       }
     });

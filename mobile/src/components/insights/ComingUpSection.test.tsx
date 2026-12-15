@@ -36,7 +36,7 @@ describe('ComingUpSection', () => {
       />,
     );
     expect(screen.getByText("Flatmate A's share")).toBeTruthy();
-    expect(screen.queryByText('Still to go out this month')).toBeNull();
+    expect(screen.queryByText('Expected later this month')).toBeNull();
   });
 
   it('shows what is ahead, what may already be paid, and what is still to go out', () => {
@@ -50,7 +50,7 @@ describe('ComingUpSection', () => {
     expect(screen.getByText('Coming up')).toBeTruthy();
     expect(screen.getByText('expected around 5 Oct')).toBeTruthy();
     expect(screen.getByText('around 20 Oct')).toBeTruthy();
-    expect(screen.getByText('Still to go out this month')).toBeTruthy();
+    expect(screen.getByText('Expected later this month')).toBeTruthy();
     expect(screen.getAllByText('₹649').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Your latest statement ends 30 Sep. Upload October's to see if these were paid.")).toBeTruthy();
     expect(screen.getByLabelText('rent, ₹15,000, expected around 5 Oct, may already be paid')).toBeTruthy();

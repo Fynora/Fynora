@@ -39,7 +39,7 @@ describe('FinancialMemoryScreen', () => {
     renderScreen();
 
     expect(await screen.findByLabelText('History: 1y 2m, since your first statement')).toBeTruthy();
-    expect(screen.getByLabelText('Completeness: 92%, months covered, no gaps')).toBeTruthy();
+    expect(screen.getByLabelText('Completeness: 92%, of your history covered by statements')).toBeTruthy();
     expect(screen.getByLabelText('Accounts connected: 3')).toBeTruthy();
     expect(screen.getByLabelText('Transactions processed: 12,450')).toBeTruthy();
     // 52 identified from the user's own activity -- not the 88 merchant rows (starter brands included).
@@ -87,7 +87,7 @@ describe('FinancialMemoryScreen', () => {
     workspace.dashboard.mockRejectedValue(new Error('boom'));
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your financial memory/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your financial memory/i)).toBeTruthy();
     expect(screen.queryByLabelText(/^Accounts connected/)).toBeNull();
   });
 
@@ -153,8 +153,8 @@ describe('FinancialMemoryScreen', () => {
     expect(queryClient.getQueryState(['recurring'])?.status).toBe('error');
     expect(screen.getByLabelText('Accounts connected: 3')).toBeTruthy();
     expect(screen.getByText('netflix')).toBeTruthy();
-    expect(screen.getByText(/Couldn't refresh/)).toBeTruthy();
-    expect(screen.queryByText(/Couldn't load your financial memory/)).toBeNull();
+    expect(screen.getByText(/couldn['’]t refresh/i)).toBeTruthy();
+    expect(screen.queryByText(/couldn['’]t load your financial memory/i)).toBeNull();
     expect(screen.queryByText(/Couldn't load your recurring payments/)).toBeNull();
   });
 

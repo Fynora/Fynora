@@ -43,9 +43,9 @@ export function AccountsCard({
         <View
           style={styles.balance}
           accessible
-          accessibilityLabel={[`Total Balance: ${fmtCurrency(totalBalance)}`, caption, ...counts].filter(Boolean).join(', ')}
+          accessibilityLabel={[`Total balance: ${fmtCurrency(totalBalance)}`, caption, ...counts].filter(Boolean).join(', ')}
         >
-          <Text style={[typography.eyebrow, { color: c.mutedInk }]}>Total Balance</Text>
+          <Text style={[typography.eyebrow, { color: c.mutedInk }]}>Total balance</Text>
           <Text style={[typography.numberL, { color: c.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {fmtCurrency(totalBalance)}
           </Text>
@@ -70,7 +70,7 @@ export function AccountsCard({
             </View>
           ) : null}
         </View>
-        <Pressable onPress={onViewAll} style={styles.cta} accessibilityRole="button" accessibilityLabel="View Accounts">
+        <Pressable onPress={onViewAll} style={styles.cta} accessibilityRole="button" accessibilityLabel="View accounts">
           <Ionicons name="chevron-forward" size={18} color={c.mutedInk} />
         </Pressable>
       </View>

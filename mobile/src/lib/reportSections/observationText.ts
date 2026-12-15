@@ -51,7 +51,7 @@ export function buildObservations(
     if (newest) {
       out.push({
         key: `new-${newest.category}`,
-        text: `New: ${newest.category}, ${fmt(newest.current)} in ${monthName}, with nothing in the months before.`,
+        text: `New: ${newest.category}, ${fmt(newest.current)} in ${monthName}, with none recorded in the earlier months.`,
       });
     }
   }

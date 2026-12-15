@@ -39,7 +39,7 @@ type RunningHigh = Extract<LookAtRow, { kind: 'running-high' }>;
 type WhyState = { status: 'loading' } | { status: 'failed' } | { status: 'done'; answer: AiWhy };
 
 /** The line an exhausted Free allowance shows (AI insights spec §6), the only message about limits. */
-const FREE_USED_UP = "You've used this month's 5 AI explanations. Plus explains every row.";
+const FREE_USED_UP = "You've used this month's 5 AI explanations. Plus has no monthly limit.";
 const NO_ANSWER: AiWhy = {
   status: 'none', id: null, text: null, writtenByAi: false, basis: null, freeLeftThisMonth: null, rating: null,
   ratingReason: null,
@@ -130,7 +130,7 @@ export function LookAtSection({
     if (state.status === 'failed') {
       return (
         <View>
-          <Text style={[typography.bodyS, { color: c.mutedInk }]}>Couldn't load the explanation.</Text>
+          <Text style={[typography.bodyS, { color: c.mutedInk }]}>We couldn't load the explanation.</Text>
           {retry(row, key)}
         </View>
       );
@@ -229,7 +229,7 @@ export function LookAtSection({
                 <Ionicons name="document-text-outline" size={16} color={c.warningInk} />
               </View>
               <Text style={[typography.bodyM, styles.text, { color: c.ink }]}>
-                {`You paid ${fmtCurrency(row.total)} toward ${cardPhrase(row)} in ${month} with no card statement uploaded for it. Upload it to see what you bought.`}
+                {`You paid ${fmtCurrency(row.total)} toward ${cardPhrase(row)} in ${month} with no card statement uploaded for it. Upload it to see what you spent it on.`}
               </Text>
             </View>
             <View style={styles.actions}>

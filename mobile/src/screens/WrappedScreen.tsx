@@ -37,7 +37,7 @@ export function WrappedScreen() {
       {/* No data is the only failure worth reporting: React Query keeps the previous data when a
           refetch fails, and a failed refetch must not replace a year in review that is already here. */}
       {!data ? (
-        <LoadFailed message="Couldn't load your year in review. Try again later." onRetry={() => void refetch()} />
+        <LoadFailed message="We couldn't load your year in review." onRetry={() => void refetch()} />
       ) : (
         <View style={[styles.card, { backgroundColor: c.ink }]}>
           <Text style={[styles.eyebrow, { color: c.onPrimary }]}>Your Financial Journey</Text>

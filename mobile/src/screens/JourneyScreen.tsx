@@ -57,7 +57,7 @@ export function JourneyScreen({ navigation }: Props) {
       }
     >
       {refreshFailed ? (
-        <Text style={[styles.note, { color: c.muted }]}>Couldn't refresh. Showing what was last loaded.</Text>
+        <Text style={[styles.note, { color: c.muted }]}>We couldn&apos;t refresh. Showing what was last loaded.</Text>
       ) : null}
       {loadFailed ? (
         <Text style={[styles.note, { color: c.muted }]}>

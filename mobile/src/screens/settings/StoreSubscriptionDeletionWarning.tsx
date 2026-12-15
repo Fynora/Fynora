@@ -53,7 +53,7 @@ export function StoreSubscriptionDeletionWarning() {
     try {
       await Linking.openURL(apple ? IOS_MANAGE_SUBSCRIPTIONS_URL : ANDROID_MANAGE_SUBSCRIPTIONS_URL);
     } catch {
-      setOpenError('Could not open your subscription settings. Try again.');
+      setOpenError("We couldn't open your subscription settings. Please try again.");
     }
   }
 

@@ -39,7 +39,7 @@ export function SixMonths({ newest, month, onPick }: { newest: string; month: st
   if (!points) {
     // Held back because the phone is offline, it would otherwise load for ever.
     body = trend.isError || trend.fetchStatus === 'paused'
-      ? <SectionFailed text="Couldn't load your months." onRetry={() => void trend.refetch()} />
+      ? <SectionFailed text="We couldn't load your months." onRetry={() => void trend.refetch()} />
       : <RowsLoading label="Loading your months" count={span} />;
   } else {
     body = (

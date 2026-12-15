@@ -50,7 +50,7 @@ export function ReferralCodePrompt() {
     },
     onError: (err) => {
       hapticError();
-      setError(toUserMessage(err, 'Could not add this code. Try again.'));
+      setError(toUserMessage(err, "We couldn't add this code. Please try again."));
     },
   });
 

@@ -214,7 +214,7 @@ export function CategoryReviewScreen() {
           next.delete(id);
           return next;
         });
-        showToast(toUserMessage(e, 'Could not save that category.'), undefined, 'error');
+        showToast(toUserMessage(e, "We couldn't save that category. Please try again."), undefined, 'error');
         hapticError();
       }
       return;
@@ -238,7 +238,7 @@ export function CategoryReviewScreen() {
           return next;
         });
         setGroupAnswered(`m:${merchantId}`, null);
-        showToast(toUserMessage(e, 'Could not apply that category.'), undefined, 'error');
+        showToast(toUserMessage(e, "We couldn't apply that category. Please try again."), undefined, 'error');
         hapticError();
       }
       return;
@@ -263,7 +263,7 @@ export function CategoryReviewScreen() {
         return next;
       });
       setGroupAnswered(`c:${counterpartyKey}`, null);
-      showToast(toUserMessage(e, 'Could not apply that category.'), undefined, 'error');
+      showToast(toUserMessage(e, "We couldn't apply that category. Please try again."), undefined, 'error');
       hapticError();
     }
   }
@@ -361,7 +361,7 @@ export function CategoryReviewScreen() {
     >
       <Text style={[styles.title, { color: c.ink }]}>Review categories</Text>
       <Text style={[styles.subtitle, { color: c.muted }]}>
-        Pick a category once — Fynora remembers it for every future transaction from the same
+        Pick a category once — Fynora uses it for future transactions from the same
         merchant.
       </Text>
 
@@ -388,7 +388,7 @@ export function CategoryReviewScreen() {
         </Card>
       ) : failed ? (
         <Card style={styles.section}>
-          <Text style={[styles.error, { color: c.dangerInk }]}>Couldn’t load your review queue.</Text>
+          <Text style={[styles.error, { color: c.dangerInk }]}>We couldn&apos;t load your review queue.</Text>
           <Pressable onPress={refresh} hitSlop={12} accessibilityRole="button">
             <Text style={[styles.retry, { color: c.primary }]}>Try again</Text>
           </Pressable>
@@ -481,7 +481,7 @@ export function CategoryReviewScreen() {
                             key), but is visibly marked probable rather than confirmed. */}
                         {!g.identityIsStrong ? (
                           <Text style={[styles.counterpartyTypeBadge, { color: c.warningInk, backgroundColor: c.warningBg }]}>
-                            Probable
+                            Possible match
                           </Text>
                         ) : null}
                       </View>

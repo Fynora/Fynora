@@ -54,13 +54,13 @@ export function CounterpartyChangeRow({ transactionId, direction, counterpartyTy
       setType(result.type ?? next ?? type);
       setByCustomerState(next !== null);
       setMessage(next
-        ? (result.remembered && result.changed > 1 ? `Changed for ${result.changed} payments to this payee.` : 'Changed for this payment only.')
-        : (result.changed > 1 ? `Back to the automatic answer for ${result.changed} payments.` : 'Back to the automatic answer.'));
+        ? (result.remembered && result.changed > 1 ? `Changed for ${result.changed} payments to this person or business.` : 'Changed for this payment only.')
+        : (result.changed > 1 ? `Back to Fynora's own choice for ${result.changed} payments.` : "Back to Fynora's own choice."));
       setOpen(false);
       invalidateFinancialData(queryClient);
     } catch {
       hapticError();
-      setError("Couldn't save that. Try again.");
+      setError("We couldn't save that. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -94,7 +94,7 @@ export function CounterpartyChangeRow({ transactionId, direction, counterpartyTy
       {open ? (
         <View style={styles.chips}>
           {CHOICES.map((o) => chip(o.label, () => void choose(o.value)))}
-          {byCustomer ? chip('Use automatic', () => void choose(null), true) : null}
+          {byCustomer ? chip("Use Fynora's choice", () => void choose(null), true) : null}
         </View>
       ) : null}
       {message ? <Text style={[styles.note, { color: c.mutedInk }]} accessibilityLiveRegion="polite">{message}</Text> : null}

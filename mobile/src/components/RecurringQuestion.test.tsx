@@ -81,7 +81,7 @@ describe('RecurringQuestion', () => {
 
     fireEvent.press(await screen.findByRole('button', { name: 'Rent' }));
 
-    expect(await screen.findByText("Couldn't save — try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't save. Please try again.")).toBeOnTheScreen();
     expectHaptics({ error: 1 });
   });
 
@@ -121,7 +121,7 @@ describe('RecurringQuestion', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Pick Dining' }));
 
     expect(screen.queryByRole('button', { name: 'Pick Dining' })).not.toBeOnTheScreen();
-    expect(await screen.findByText("Couldn't save — try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't save. Please try again.")).toBeOnTheScreen();
   });
 
   it('Change can be cancelled, back to the saved answer', async () => {

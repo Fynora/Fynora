@@ -137,7 +137,7 @@ describe.each(['full', 'dashboard'] as const)('QuickSortPanel tag line (%s)', (v
     renderPanel(variant);
     fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText('Nothing to undo: who they are was changed since.')).toBeOnTheScreen();
+    expect(await screen.findByText("This can't be undone: who they are has changed since.")).toBeOnTheScreen();
   });
 
   it('a failed tag says so and stays on the question', async () => {
@@ -145,7 +145,7 @@ describe.each(['full', 'dashboard'] as const)('QuickSortPanel tag line (%s)', (v
     tx.quickSort.mockResolvedValue(batch([question(), NEXT]));
     renderPanel(variant);
     fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeOnTheScreen();
     expect(screen.getByText('Who is Sample Cook to you?')).toBeOnTheScreen();
   });
 
@@ -184,10 +184,10 @@ describe('QuickSortPanel tag line, Undo of a tag that answered', () => {
     tx.quickSort.mockResolvedValue(batch([question({ total: 5000 })]));
     renderPanel('full');
     fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
-    expect(await screen.findByText(/All sorted/)).toBeOnTheScreen();
+    expect(await screen.findByText(/That's all for now/)).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText(/You skipped 1 question/)).toBeOnTheScreen();
-    expect(screen.getByText("You've sorted 0% of your waiting money")).toBeOnTheScreen();
+    expect(screen.getByText("You've sorted 0% of the money waiting for a category")).toBeOnTheScreen();
   });
 
   it('Dashboard: a tag on the last question keeps the card for its Undo, then says the payee is waiting', async () => {
@@ -195,7 +195,7 @@ describe('QuickSortPanel tag line, Undo of a tag that answered', () => {
     renderPanel('dashboard');
     fireEvent.press(await screen.findByRole('button', { name: 'Cook' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText(/1 payee still waiting/)).toBeOnTheScreen();
+    expect(await screen.findByText(/1 person or business still to sort/)).toBeOnTheScreen();
   });
 });
 

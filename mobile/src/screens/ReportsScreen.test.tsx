@@ -751,7 +751,7 @@ describe('the last months', () => {
     api.trend.mockResolvedValue([point('2026-05', 1000, 400), point('2026-06', 1000, 600), point('2026-07', 1000, 50, false)]);
     renderScreen();
 
-    expect(await screen.findByTestId('trend-partial-note')).toHaveTextContent(/Only part of the month is in/);
+    expect(await screen.findByTestId('trend-partial-note')).toHaveTextContent(/Only part of this month is in/);
     expect(screen.getByTestId('trend-average-note')).toHaveTextContent(/₹500/);
   });
 

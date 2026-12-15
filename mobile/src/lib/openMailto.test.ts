@@ -62,14 +62,14 @@ describe('openMailto', () => {
     expect(message).toContain(ADDRESS);
   });
 
-  it('puts the address on the clipboard when the person taps Copy Address', async () => {
+  it('puts the address on the clipboard when the person taps Copy address', async () => {
     jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('boom'));
     const alertSpy = jest.spyOn(AppAlert, 'alert').mockImplementation(() => {});
 
     openMailto(MAILTO, ADDRESS);
     await new Promise((resolve) => setImmediate(resolve));
 
-    const copy = alertSpy.mock.calls[0][2]?.find((b) => b.text === 'Copy Address');
+    const copy = alertSpy.mock.calls[0][2]?.find((b) => b.text === 'Copy address');
     expect(copy).toBeDefined();
     copy?.onPress?.();
 

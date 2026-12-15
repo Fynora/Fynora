@@ -120,7 +120,7 @@ describe('SupportTicketsScreen', () => {
     api.list.mockRejectedValue(new Error('network down'));
     renderScreen();
 
-    expect(await screen.findByText("Couldn't load your tickets.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your tickets.")).toBeTruthy();
     expect(screen.queryByText('No support tickets yet')).toBeNull();
   });
 

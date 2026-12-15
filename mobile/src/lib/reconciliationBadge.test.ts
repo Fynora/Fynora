@@ -15,7 +15,7 @@ describe('reconciliationBadge', () => {
     ['REFUND', 'Refund', 'success'],
     ['REVERSAL', 'Reversed', 'warning'],
     ['INVESTMENT_TRANSFER', 'Investment', 'primary'],
-    ['SUPERSEDED', 'Superseded', 'muted'],
+    ['SUPERSEDED', 'Replaced', 'muted'],
   ] as const)('maps %s to label %s and tone %s', (status, label, tone) => {
     const badge = reconciliationBadge(status);
     expect(badge?.label).toBe(label);

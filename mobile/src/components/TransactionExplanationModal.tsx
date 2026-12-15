@@ -71,7 +71,7 @@ export function TransactionExplanationModal({
           {isLoading ? (
             <SkeletonGroup style={styles.loading}><SkeletonLines count={3} size="body" /></SkeletonGroup>
           ) : isError ? (
-            <LoadFailed message={toUserMessage(error, "Couldn't load this explanation.")} onRetry={() => void refetch()} />
+            <LoadFailed message={toUserMessage(error, "We couldn't load this explanation.")} onRetry={() => void refetch()} />
           ) : !data ? null : (
             <View style={styles.body}>
               {/* This is what makes the Status column's badge (reconciliationBadge,

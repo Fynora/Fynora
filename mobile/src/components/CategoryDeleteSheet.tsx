@@ -69,7 +69,7 @@ export function CategoryDeleteSheet({ category, onClose, onDeleted }: Props) {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'category-delete:confirm', startedAt);
-        setError(toUserMessage(e, 'Could not delete this category.'));
+        setError(toUserMessage(e, "We couldn't delete this category. Please try again."));
       } finally {
         setDeleting(false);
       }
@@ -104,7 +104,7 @@ export function CategoryDeleteSheet({ category, onClose, onDeleted }: Props) {
                 ) : null}
                 {usage.learningRowCount > 0 ? (
                   <Text style={[styles.usageItem, { color: c.muted }]}>
-                    {usage.learningRowCount} learned merchant{usage.learningRowCount === 1 ? '' : 's'}
+                    {usage.learningRowCount} saved merchant rule{usage.learningRowCount === 1 ? '' : 's'}
                   </Text>
                 ) : null}
               </View>

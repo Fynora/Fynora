@@ -277,7 +277,7 @@ describe('rendering both halves of the backlog', () => {
     renderScreen();
 
     expect(await screen.findByText('Bank transfer to a person')).toBeTruthy();
-    expect(screen.queryByText(/Couldn’t load your review queue/i)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your review queue/i)).toBeNull();
   });
 
   it('reports a total failure instead of claiming the queue is empty', async () => {
@@ -287,7 +287,7 @@ describe('rendering both halves of the backlog', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/Couldn’t load your review queue/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your review queue/i)).toBeTruthy();
     // A failed load is not a clear queue, and must never congratulate the user for one.
     expect(screen.queryByText(/Nothing to review/i)).toBeNull();
   });
@@ -326,7 +326,7 @@ describe('resolving a one-off transaction', () => {
     fireEvent.press(await screen.findByText('Bank transfer to a person'));
     fireEvent.press(await screen.findByText('Food'));
 
-    expect(await screen.findByText(/Could not save that category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t save that category/i)).toBeTruthy();
     expect(screen.getByText('Bank transfer to a person')).toBeTruthy();
     expect(invalidateFinancialData).not.toHaveBeenCalled();
   });
@@ -365,7 +365,7 @@ describe('resolving a merchant group', () => {
     fireEvent.press(await screen.findByText('Swiggy'));
     fireEvent.press(await screen.findByText('Food'));
 
-    expect(await screen.findByText(/Could not apply that category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t apply that category/i)).toBeTruthy();
     expect(screen.getByText('Swiggy')).toBeTruthy();
   });
 
@@ -397,7 +397,7 @@ describe('resolving a counterparty group', () => {
 
     await screen.findByText('Ravi Kumar');
     expect(screen.getByText('Person')).toBeTruthy();
-    expect(screen.queryByText('Probable')).toBeNull();
+    expect(screen.queryByText('Possible match')).toBeNull();
   });
 
   // A name: key is a guess, not a confirmed payment handle -- CounterpartyIdentity's own contract
@@ -410,7 +410,7 @@ describe('resolving a counterparty group', () => {
 
     renderScreen();
 
-    expect(await screen.findByText('Probable')).toBeTruthy();
+    expect(await screen.findByText('Possible match')).toBeTruthy();
   });
 
   it('names the stakes in the picker before anything is applied', async () => {
@@ -486,7 +486,7 @@ describe('resolving a counterparty group', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('One-off copy of a Ravi payment'));
     fireEvent.press(await screen.findByText('Food'));
-    expect(await screen.findByText(/Could not save that category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t save that category/i)).toBeTruthy();
 
     fireEvent.press(screen.getByText('Ravi Kumar'));
     expect(await screen.findByText('Apply to 2 transactions')).toBeTruthy();
@@ -501,7 +501,7 @@ describe('resolving a counterparty group', () => {
     fireEvent.press(await screen.findByText('Ravi Kumar'));
     fireEvent.press(await screen.findByText('Food'));
 
-    expect(await screen.findByText(/Could not apply that category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t apply that category/i)).toBeTruthy();
     expect(screen.getByText('One-off copy of a Ravi payment')).toBeTruthy();
   });
 
@@ -536,7 +536,7 @@ describe('resolving a counterparty group', () => {
     fireEvent.press(await screen.findByText('Ravi Kumar'));
     fireEvent.press(await screen.findByText('Food'));
 
-    expect(await screen.findByText(/Could not apply that category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t apply that category/i)).toBeTruthy();
     expect(screen.getByText('Ravi Kumar')).toBeTruthy();
   });
 
@@ -643,7 +643,7 @@ describe('corrections to different rows do not block each other', () => {
 
     failFirst(new Error('nope'));
 
-    expect(await screen.findByText(/Could not save that category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t save that category/i)).toBeTruthy();
     expect(screen.getByText('First row')).toBeTruthy();
     expect(screen.queryByText('Second row')).toBeNull();
   });
@@ -717,7 +717,7 @@ describe('the queue survives its own refetches', () => {
 
     expect(screen.getByText('Still actionable')).toBeTruthy();
     expect(screen.getByText('Swiggy')).toBeTruthy();
-    expect(screen.queryByText(/Couldn’t load your review queue/i)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your review queue/i)).toBeNull();
   });
 
   it('rolls a failed save back to the row’s original position', async () => {
@@ -733,7 +733,7 @@ describe('the queue survives its own refetches', () => {
     fireEvent.press(await screen.findByText('Beta'));
     fireEvent.press(await screen.findByText('Food'));
 
-    expect(await screen.findByText(/Could not save that category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t save that category/i)).toBeTruthy();
     const rows = screen.getAllByText(/Alpha|Beta|Gamma/).map((n) => n.props.children);
     expect(rows).toEqual(['Alpha', 'Beta', 'Gamma']);
   });
@@ -888,7 +888,7 @@ describe('rows written the way the Ledger writes them', () => {
   it('writes the person and probable badges at a readable size', async () => {
     transactions.needsReviewByCounterparty.mockResolvedValue([counterpartyGroup({ identityIsStrong: false })]);
     renderScreen();
-    for (const badge of [await screen.findByText('Person'), screen.getByText('Probable')]) {
+    for (const badge of [await screen.findByText('Person'), screen.getByText('Possible match')]) {
       expect(StyleSheet.flatten(badge.props.style).fontSize).toBe(11);
     }
   });
@@ -941,7 +941,7 @@ describe('what a save says', () => {
     fireEvent.press(await screen.findByText('Swiggy'));
     fireEvent.press(await screen.findByText('Food'));
     const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/Could not apply that category/i)).toBeTruthy();
+    expect(within(toast).getByText(/couldn['’]t apply that category/i)).toBeTruthy();
     expect(within(toast).queryByText(/✓/)).toBeNull();
   });
 });
