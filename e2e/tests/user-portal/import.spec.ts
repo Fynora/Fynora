@@ -20,7 +20,7 @@ test.describe('Phase 1 — statement upload', () => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
 
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
     await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeVisible();
   });
 
@@ -69,7 +69,7 @@ test.describe('Phase 1 — statement upload', () => {
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'empty.csv', 'text/csv', emptyStatement());
 
-      await expect(userPage.getByText(/no transaction|could not|rejected|empty/i).first())
+      await expect(userPage.getByText(/no transaction|could not|couldn.t|rejected|empty/i).first())
         .toBeVisible({ timeout: 20_000 });
       expect(await transactionsFor(user.id)).toHaveLength(0);
     });
@@ -90,7 +90,7 @@ test.describe('Phase 1 — statement upload', () => {
       await uploadStatement(userPage, 'statement.pdf', 'application/pdf', corruptedPdf());
 
       await expect(userPage.getByText(/damaged or incomplete/i)).toBeVisible({ timeout: 30_000 });
-      await expect(userPage.getByText(/downloading it again/i)).toBeVisible();
+      await expect(userPage.getByText(/download a fresh copy/i)).toBeVisible();
       // No library internals across the boundary.
       await expect(userPage.getByText(/root object|trailer|Unexpected error/i)).toHaveCount(0);
       await expect(userPage.locator('body')).not.toBeEmpty();
@@ -109,7 +109,7 @@ test.describe('Phase 1 — statement upload', () => {
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'renamed.pdf', 'application/pdf', notAPdf());
 
-      await expect(userPage.getByText(/contents don.t match its name/i)).toBeVisible({ timeout: 30_000 });
+      await expect(userPage.getByText(/contents don.t match its file type/i)).toBeVisible({ timeout: 30_000 });
       await expect(userPage.getByText(/download the statement again/i)).toBeVisible();
     });
 
@@ -136,11 +136,11 @@ test.describe('Phase 1 — statement upload', () => {
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'wrapped-header.pdf', 'application/pdf', wrappedHeaderPdf());
 
-      await expect(userPage.getByText(/4 row\(s\) parsed/i)).toBeVisible({ timeout: 30_000 });
+      await expect(userPage.getByText(/4 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
       await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeVisible();
 
       // The silent-success shape this capability exists to prevent.
-      await expect(userPage.getByText(/no transaction table|nothing to import|0 row/i)).toHaveCount(0);
+      await expect(userPage.getByText(/no transaction table|no transaction list|nothing to import|\b0 transaction/i)).toHaveCount(0);
 
       // Anchored on the merged heading: the dates and amounts land in the right columns, which
       // they only can if the columns came from both lines. Read one line at a time, this table is
@@ -157,7 +157,7 @@ test.describe('Phase 1 — statement upload', () => {
       // and the description resolves instead of silently going blank.
       // Cells: include checkbox, row number, date, description.
       const firstDescription = review.getByRole('row').nth(1).getByRole('cell').nth(3);
-      await expect(firstDescription).toHaveText(/^UPI PAYMENT GROCER\s*(low confidence)?\s*$/i);
+      await expect(firstDescription).toHaveText(/^UPI PAYMENT GROCER\s*(check category)?\s*$/i);
     });
 });
 
@@ -211,7 +211,7 @@ test.describe('Phase 2 — verification engine', () => {
       await userPage.goto('/app/import');
       await uploadStatement(userPage, 'broken.csv', 'text/csv', csv(CHAIN_BREAK_STATEMENT));
 
-      await expect(userPage.getByText(/12 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+      await expect(userPage.getByText(/12 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
       // The panel is present and the page still works -- the Phase 17 console guard on this fixture
       // is what catches a rule the UI has no renderer for.
       await expect(userPage.getByRole('button', { name: /confirm import/i })).toBeVisible();
@@ -261,7 +261,7 @@ test.describe('Phase 4 — import completion', () => {
   test('the summary reports what actually happened, row by row', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
 
     await chooseOtherBank(userPage);
     await userPage.getByRole('button', { name: /confirm import/i }).click();
@@ -279,7 +279,7 @@ test.describe('Phase 4 — import completion', () => {
   test('rows the user excluded are reported as excluded', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
 
     await userPage.locator('table input[type=checkbox]').first().uncheck();
     await chooseOtherBank(userPage);
@@ -293,7 +293,7 @@ test.describe('Phase 4 — import completion', () => {
   test('offers a way onward rather than leaving the user on a terminal screen', async ({ userPage }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
     await chooseOtherBank(userPage);
     await userPage.getByRole('button', { name: /confirm import/i }).click();
     await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
@@ -316,7 +316,7 @@ test.describe('Phase 13 — behaviour at size', () => {
     await userPage.goto('/app/import');
     const startedAt = Date.now();
     await uploadStatement(userPage, 'large.csv', 'text/csv', csv(rows));
-    await expect(userPage.getByText(/300 row\(s\) parsed/i)).toBeVisible({ timeout: 60_000 });
+    await expect(userPage.getByText(/300 transaction\(s\) read/i)).toBeVisible({ timeout: 60_000 });
     const stagedIn = Date.now() - startedAt;
 
     // The page is still interactive, which is the thing a user actually notices.

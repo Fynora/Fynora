@@ -47,7 +47,7 @@ test.describe('@smoke — the product works end to end', () => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(STATEMENT));
 
-    await expect(userPage.getByText(/3 row\(s\) parsed/i)).toBeVisible({ timeout: 30_000 });
+    await expect(userPage.getByText(/3 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
     // A first upload of these bytes has nothing earlier to name (F-33 notice).
     await expect(userPage.getByTestId('previous-import-notice')).toHaveCount(0);
     // The statement names no bank: Import waits for one, or "Other bank".

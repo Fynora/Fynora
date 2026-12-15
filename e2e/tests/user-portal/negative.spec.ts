@@ -20,7 +20,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
   test('double-clicking Confirm imports once, not twice', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
 
     await chooseOtherBank(userPage);
     const confirm = userPage.getByRole('button', { name: /confirm import/i });
@@ -67,7 +67,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
   test('refreshing mid-review loses the review and nothing else', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
 
     await userPage.reload();
 
@@ -80,7 +80,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
   test('an abandoned review can still be found afterwards', async ({ userPage, api }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
 
     await userPage.goto('/app');
 
@@ -93,7 +93,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
   test('the back button after a completed import does not re-run it', async ({ userPage, user }) => {
     await userPage.goto('/app/import');
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 20_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 20_000 });
     await chooseOtherBank(userPage);
     await userPage.getByRole('button', { name: /confirm import/i }).click();
     await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
@@ -136,7 +136,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
 
     await expect(userPage.getByText(/uploading|processing|%|please wait/i).first())
       .toBeVisible({ timeout: 10_000 });
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 30_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
   });
 
   /** A failed upload must be retryable without re-picking the file — otherwise a transient blip
@@ -157,7 +157,7 @@ test.describe('Phase 12 — negative and interruption cases', () => {
     });
 
     await uploadStatement(userPage, 'statement.csv', 'text/csv', csv(FIVE_ROW_STATEMENT));
-    await expect(userPage.getByText(/5 row\(s\) parsed/i)).toBeVisible({ timeout: 30_000 });
+    await expect(userPage.getByText(/5 transaction\(s\) read/i)).toBeVisible({ timeout: 30_000 });
   });
 
   test('an expired or unknown session is refused with an explanation, not a stack trace',

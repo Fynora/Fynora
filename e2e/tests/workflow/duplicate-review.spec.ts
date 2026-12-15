@@ -85,7 +85,7 @@ test.describe('Phase 3 — duplicate review', () => {
 
       await pair(userPage, 0).getByRole('button', { name: 'Import anyway' }).click();
 
-      await expect(review(userPage)).toContainText('All duplicates resolved.');
+      await expect(review(userPage)).toContainText("You've reviewed every possible duplicate.");
       await expect(confirmButton(userPage)).toBeEnabled();
       await confirmButton(userPage).click();
 
@@ -97,13 +97,13 @@ test.describe('Phase 3 — duplicate review', () => {
   // cannot be confirmed, so a statement whose only row is the skipped duplicate has nothing left to
   // confirm -- that case is the next test. Here the question is the one this test was written for:
   // skipping the duplicate releases the gate, and the rest of the statement still imports.
-  test('"Skip this row" releases the gate and the row does not land',
+  test('"Skip this transaction" releases the gate and the row does not land',
     async ({ userPage, api, user }) => {
       await api.importStatement([FARE], { accountName: 'Primary' });
       await stageInBrowser(userPage, [FARE, COFFEE]);
       await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
 
-      await pair(userPage, 0).getByRole('button', { name: 'Skip this row' }).click();
+      await pair(userPage, 0).getByRole('button', { name: 'Skip this transaction' }).click();
       await expect(confirmButton(userPage)).toBeEnabled();
       await confirmButton(userPage).click();
 
@@ -124,7 +124,7 @@ test.describe('Phase 3 — duplicate review', () => {
       await stageInBrowser(userPage, [FARE]);
       await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
 
-      await pair(userPage, 0).getByRole('button', { name: 'Skip this row' }).click();
+      await pair(userPage, 0).getByRole('button', { name: 'Skip this transaction' }).click();
 
       await expect(userPage.getByTestId('nothing-selected-gate')).toContainText(/nothing to import/i);
       await expect(confirmButton(userPage)).toBeDisabled();
@@ -145,12 +145,12 @@ test.describe('Phase 3 — duplicate review', () => {
       await expect(panel).toContainText(/2 still need a decision/);
       await expect(confirmButton(userPage)).toBeDisabled();
 
-      await pair(userPage, 1).getByRole('button', { name: 'Skip this row' }).click();
+      await pair(userPage, 1).getByRole('button', { name: 'Skip this transaction' }).click();
       await expect(panel).toContainText(/1 still needs a decision/);
       await expect(confirmButton(userPage)).toBeDisabled();
 
       await pair(userPage, 2).getByRole('button', { name: 'Import anyway' }).click();
-      await expect(panel).toContainText('All duplicates resolved.');
+      await expect(panel).toContainText("You've reviewed every possible duplicate.");
       await expect(confirmButton(userPage)).toBeEnabled();
     });
 
@@ -165,7 +165,7 @@ test.describe('Phase 3 — duplicate review', () => {
     await expect(review(userPage)).toBeVisible({ timeout: 20_000 });
 
     await pair(userPage, 0).getByRole('button', { name: 'Import anyway' }).click();  // FARE
-    await pair(userPage, 1).getByRole('button', { name: 'Skip this row' }).click();  // LUNCH
+    await pair(userPage, 1).getByRole('button', { name: 'Skip this transaction' }).click();  // LUNCH
     await pair(userPage, 2).getByRole('button', { name: 'Import anyway' }).click();  // COFFEE
     await confirmButton(userPage).click();
 
@@ -222,7 +222,7 @@ test.describe('Phase 3 — duplicate review', () => {
       await expect(panel).toContainText('4 possible duplicates');
 
       // Answer the third fare by hand FIRST, so the bulk action has something it must not touch.
-      await pair(userPage, 2).getByRole('button', { name: 'Skip this row' }).click();
+      await pair(userPage, 2).getByRole('button', { name: 'Skip this transaction' }).click();
 
       await pair(userPage, 0).getByRole('button', { name: 'Import anyway' }).click();
       await pair(userPage, 0).getByRole('button', { name: /Apply to 1 similar/ }).click();
@@ -232,7 +232,7 @@ test.describe('Phase 3 — duplicate review', () => {
       await expect(confirmButton(userPage)).toBeDisabled();
       await expect(pair(userPage, 3)).toContainText('Needs a decision');
 
-      await pair(userPage, 3).getByRole('button', { name: 'Skip this row' }).click();
+      await pair(userPage, 3).getByRole('button', { name: 'Skip this transaction' }).click();
       await confirmButton(userPage).click();
       await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
 

@@ -74,7 +74,7 @@ test.describe('Phase 7 — what the ledger holds and what the product counts', (
       await expect(userPage.getByTestId('duplicate-review')).toBeVisible({ timeout: 20_000 });
 
       await importIntoExisting(userPage, 'Primary');
-      await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Skip this row' }).click();
+      await userPage.getByTestId('duplicate-0').getByRole('button', { name: 'Skip this transaction' }).click();
       await userPage.getByRole('button', { name: /confirm import/i }).click();
       await expect(userPage.getByText('Import complete')).toBeVisible({ timeout: 30_000 });
 
