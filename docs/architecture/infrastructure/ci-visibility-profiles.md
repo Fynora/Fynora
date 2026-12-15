@@ -101,9 +101,17 @@ included minutes have run out.
 A labelled PR run is an ordinary pull_request run, so it is path-filtered. Its ~19 minutes is the
 measured week's average, 5,737 job-minutes over 302 PR runs.
 
-There is one difference from a public PR run. When the PR touches the backend, the labelled run
-also runs the backend's integration tests (`./mvnw verify`, not `./mvnw test`). In the private
-profile a push to main runs only repo-hygiene, so otherwise the integration tests would never run.
+When the PR touches the backend, the labelled run also runs the backend's integration tests, as
+a public PR run does. In the private profile a push to main runs only repo-hygiene, so otherwise
+the integration tests would never run.
+
+Until 2026-12-15 this was a difference from a public PR run: public PRs ran the backend's unit
+tests only and left the integration tests to the push to main after merge (RFC-CI-02 in
+[ci-cd-deferred-work.md](ci-cd-deferred-work.md)). That let #2860 merge with four failing
+integration tests, and main's run 7303 went red. Public PRs now run them too. They cost nothing
+there (standard runners are free in a public repository), but they add wall-clock time: on main on
+2026-12-15 the slowest shard took 11.5 to 13 minutes over three runs, against 3 to 3.5 for the unit-test
+job.
 
 The integration tests run in three parallel shards (`backend-integration`) plus a summary job.
 Measured on 2026-10-04, on the first full run of the split:
@@ -149,9 +157,9 @@ in the org's billing page early in any private spell.
     more pushes.
   - **The run covers the whole PR**, not just the empty commit: `changes` diffs the PR's
     base..head. The empty commit disappears in the squash merge.
-  - **It includes the backend's integration tests,** which a public PR run skips because main
-    runs them after merge. In the private profile, main doesn't run them, so the labelled run is
-    the only place they run.
+  - **It includes the backend's integration tests,** as a public PR run does. In the private
+    profile, main doesn't run them, so the labelled run is the only place they run before the
+    weekly run of main.
   - **Draft PRs still skip the heavy jobs**, the same as in public. Mark the PR ready for review.
   - **Read the result on the PR.** A green check is real only if its job actually ran. In GitHub's
     UI a skipped job shows a grey "skipped" icon, not a green tick.

@@ -80,7 +80,11 @@ one new job plus four `if:` conditions.
 
 ## RFC-CI-02: PR vs. merge/nightly test strategy redesign
 
-**Status:** Implemented 2026-09-02.
+**Status:** Implemented 2026-09-02. PR-path half reversed 2026-12-15: since the integration tests
+were sharded across three runners (2026-10-04), running them on a public PR costs wall-clock time,
+not minutes, and skipping them let #2860 merge with four failing integration tests. A public PR
+that touches the backend now runs them; see
+[ci-visibility-profiles.md](ci-visibility-profiles.md).
 
 **Outcome:** Investigating why the backend job had grown to 7+ minutes (up from the ~2m20s–2m56s
 baseline below) found the ArchUnit fix below (11 classes independently re-scanning the same
