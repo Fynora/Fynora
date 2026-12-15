@@ -588,6 +588,9 @@ export default function Billing() {
   // app-side cancel/change-plan button for an IAP subscription, so every billing action below
   // gates on this the same way the pre-redesign Billing.tsx already did.
   const isRevenueCat = subscription.paymentProvider === 'REVENUECAT';
+  // A renewal payment failed and the provider is retrying it. Paid features stay on meanwhile
+  // (EntitlementService); the provider's final event ends them if the retries fail.
+  const isPastDue = subscription.status === 'PAST_DUE';
 
   const featureKeys = Object.keys(entitlements?.features ?? {});
   const unlockedCount = featureKeys.filter((k) => entitlements!.features[k]).length;
@@ -656,9 +659,9 @@ export default function Billing() {
                     correctly said "Paused" -- two elements on the same page disagreeing about the
                     same subscription's status. */}
                 <span className={`text-2xs uppercase font-semibold rounded px-1.5 py-0.5 ${
-                  isFree && !freeGrant ? 'text-muted bg-bg' : subscription.status === 'PAUSED' ? 'text-warning bg-warning-bg' : 'text-success bg-success-bg'
+                  isFree && !freeGrant ? 'text-muted bg-bg' : subscription.status === 'PAUSED' || isPastDue ? 'text-warning bg-warning-bg' : 'text-success bg-success-bg'
                 }`}>
-                  {isFree && !freeGrant ? 'Free' : subscription.status === 'PAUSED' ? 'Paused' : 'Active'}
+                  {isFree && !freeGrant ? 'Free' : subscription.status === 'PAUSED' ? 'Paused' : isPastDue ? 'Payment due' : 'Active'}
                 </span>
               </div>
             }
@@ -669,7 +672,7 @@ export default function Billing() {
             label="Next Renewal"
             // Razorpay's charge_at goes null while paused -- renewalDate is stale until resume, so
             // this KPI must not present it as a real upcoming date.
-            value={subscription.status === 'PAUSED' ? 'Paused' : subscription.renewalDate ? formatDate(subscription.renewalDate) : '—'}
+            value={subscription.status === 'PAUSED' ? 'Paused' : isPastDue ? 'Payment due' : subscription.renewalDate ? formatDate(subscription.renewalDate) : '—'}
             icon={Receipt}
             iconBg="bg-accent-blue-bg"
             iconColor="text-accent-blue"
@@ -677,6 +680,8 @@ export default function Billing() {
               <p className="text-xs text-muted mt-3 pt-3 border-t border-border">
                 {subscription.status === 'PAUSED'
                   ? 'Billing on hold'
+                  : isPastDue
+                    ? "Your last payment didn't go through"
                   : !subscription.hasBillingSubscription
                     ? 'No active subscription'
                     : subscription.autoRenew
@@ -800,8 +805,8 @@ export default function Billing() {
                 </div>
                 <div>
                   <p className="font-semibold text-ink">{shownPlanName} Membership</p>
-                  <span className={`text-2xs uppercase font-semibold rounded px-1.5 py-0.5 ${subscription.status === 'PAUSED' ? 'text-warning bg-warning-bg' : 'text-success bg-success-bg'}`}>
-                    {subscription.status === 'PAUSED' ? 'Paused' : 'Active'}
+                  <span className={`text-2xs uppercase font-semibold rounded px-1.5 py-0.5 ${subscription.status === 'PAUSED' || isPastDue ? 'text-warning bg-warning-bg' : 'text-success bg-success-bg'}`}>
+                    {subscription.status === 'PAUSED' ? 'Paused' : isPastDue ? 'Payment due' : 'Active'}
                   </span>
                 </div>
               </div>
@@ -816,6 +821,12 @@ export default function Billing() {
                   <div className="flex justify-between">
                     <dt className="text-muted">Billing</dt>
                     <dd className="text-warning font-medium">Paused — on hold</dd>
+                  </div>
+                ) : isPastDue ? (
+                  // The renewal date is the one that went unpaid, so "Renews <date>" would be false.
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Billing</dt>
+                    <dd className="text-warning font-medium">Payment due — retrying</dd>
                   </div>
                 ) : subscription.renewalDate && (
                   // Cancelling only flips autoRenew -- status/renewalDate stay untouched until the
@@ -887,6 +898,18 @@ export default function Billing() {
         )}
         {subscription.status === 'PAUSED' && (
           <p className="text-xs text-muted mb-3">Resume your subscription to change plans.</p>
+        )}
+        {isPastDue && (
+          <div role="status" className="text-xs text-warning bg-warning-bg rounded-lg px-3 py-2 mb-3">
+            Your last payment didn&apos;t go through. It will be tried again, and you keep your{' '}
+            {shownPlanName} features meanwhile.{' '}
+            {isRevenueCat
+              ? 'Check your payment details in the App Store or Google Play.'
+              : subscription.paymentMethod?.cardLast4
+                ? 'Check that your card can be charged, or update it below.'
+                : 'Check that the bank account or UPI app you pay from can be charged.'}{' '}
+            You can change plans once the payment goes through.
+          </div>
         )}
         <div className="flex items-center justify-between mb-3 flex-wrap gap-3">
           <h2 className="text-sm font-semibold text-ink">Choose the plan that's right for you</h2>
@@ -990,7 +1013,7 @@ export default function Billing() {
                 <Button
                   variant={isCurrent ? 'secondary' : 'primary'}
                   hoverScale={!isCurrent}
-                  disabled={isCurrent || isSubmitting || !!activatingPlanCode || isRevenueCat || subscription.status === 'PAUSED' || downgradeBlockedByPendingCancel}
+                  disabled={isCurrent || isSubmitting || !!activatingPlanCode || isRevenueCat || subscription.status === 'PAUSED' || isPastDue || downgradeBlockedByPendingCancel}
                   onClick={() => {
                     if (code === 'FREE' && subscription.hasBillingSubscription) { setConfirmingCancel(true); return; }
                     void subscribeToPlan(code, targetCycle);

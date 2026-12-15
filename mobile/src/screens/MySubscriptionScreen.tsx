@@ -171,6 +171,15 @@ export function MySubscriptionScreen() {
         <Text style={[styles.note, { color: c.warningInk }]}>
           Paused — billing on hold. Resume anytime to pick up where you left off.
         </Text>
+      ) : subscription.status === 'PAST_DUE' ? (
+        // A renewal payment failed and is being retried; the renewal date is the unpaid one.
+        <Text style={[styles.note, { color: c.warningInk }]} testID="past-due-note">
+          Your last payment didn&apos;t go through. It will be tried again, and you keep your plan&apos;s
+          features meanwhile.{' '}
+          {subscription.paymentProvider === 'REVENUECAT'
+            ? 'Check your payment details in the App Store or Google Play.'
+            : 'Check your payment method on the Billing page on the Fynora website.'}
+        </Text>
       ) : subscription.renewalDate && (
         <Text style={[styles.note, { color: c.muted }]}>
           {subscription.hasBillingSubscription && !subscription.autoRenew

@@ -246,8 +246,10 @@ public class PlusGiftService {
         // PAUSED counts here though EntitlementService treats it as Free: a paused Plus customer
         // keeps their subscription, and a gift on top would show their Billing page as "Paused"
         // while they in fact have Plus, then charge them on resume while the gift still runs.
+        // PAST_DUE counts too: it keeps Plus while its payment is retried (EntitlementService).
         Subscription sub = subscriptionRepository.findByUserIdAndStatusIn(user.getId(),
-                List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL, Subscription.STATUS_PAUSED))
+                List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL, Subscription.STATUS_PAUSED,
+                        Subscription.STATUS_PAST_DUE))
                 .orElse(null);
         String realPlan = sub == null ? null : planRepository.findById(sub.getPlanId()).map(Plan::getCode).orElse(null);
         if (ReferralGrant.tierRank(realPlan) >= ReferralGrant.tierRank(ReferralGrant.TIER_PLUS)) {

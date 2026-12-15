@@ -57,6 +57,29 @@ describe('MySubscriptionScreen', () => {
     expect(screen.queryByText('Resume subscription')).toBeNull();
   });
 
+  it('tells a past-due customer their last payment failed, that they keep their features, and where to fix it', async () => {
+    mockedBillingApi.mySubscription.mockResolvedValue({
+      planCode: 'PLUS', planName: 'Plus', status: 'PAST_DUE', autoRenew: true, renewalDate: '2026-11-01',
+      hasBillingSubscription: true, paymentProvider: 'RAZORPAY',
+    } as any);
+    renderScreen();
+
+    expect(await screen.findByTestId('past-due-note')).toBeTruthy();
+    expect(screen.getByText(/your last payment didn't go through/i)).toBeTruthy();
+    expect(screen.getByText(/billing page on the fynora website/i)).toBeTruthy();
+    expect(screen.queryByText(/renews/i)).toBeNull();
+  });
+
+  it('points a past-due store subscription to the App Store or Google Play', async () => {
+    mockedBillingApi.mySubscription.mockResolvedValue({
+      planCode: 'PLUS', planName: 'Plus', status: 'PAST_DUE', autoRenew: true, renewalDate: '2026-11-01',
+      hasBillingSubscription: true, paymentProvider: 'REVENUECAT',
+    } as any);
+    renderScreen();
+
+    expect(await screen.findByText(/check your payment details in the app store or google play/i)).toBeTruthy();
+  });
+
   it('shows a Pause button for an active Razorpay-owned subscription and pauses on confirm', async () => {
     mockedBillingApi.mySubscription.mockResolvedValue({
       planCode: 'PLUS', planName: 'Plus', status: 'ACTIVE', autoRenew: true,
