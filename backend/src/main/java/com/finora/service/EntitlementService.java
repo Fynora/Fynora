@@ -57,6 +57,14 @@ public class EntitlementService {
                 .flatMap(sub -> planRepository.findById(sub.getPlanId()))
                 .map(Plan::getCode)
                 .orElse(null);
+        // The Free plan is the floor for every customer. A subscription that gives no paid access
+        // right now (a paused one, for example) gives no paid features, but it used to give nothing
+        // at all: a paused Plus customer lost Ask Fyn, which the Free plan has (V205). An account
+        // with no subscription row at all (never a customer; every sign-up gets a Free row) still
+        // gets null.
+        if (realPlanCode == null && subscriptionRepository.existsByUserId(userId)) {
+            realPlanCode = "FREE";
+        }
         // A grant past its end date gives nothing, even while the row still says ACTIVE: only the
         // hourly ReferralGrantSweepService moves it to EXPIRED. A null end date (activation always
         // sets one) is left counted, as the sweep also never expires such a row.
@@ -70,7 +78,7 @@ public class EntitlementService {
         return ReferralGrant.tierRank(grantTier) > ReferralGrant.tierRank(realPlanCode) ? grantTier : realPlanCode;
     }
 
-    /** @return false if the user has no active/trial subscription or referral grant, the
+    /** @return false if the user has no subscription row at all and no referral grant, the
      *  effective plan has no row for this feature key, or the row is explicitly disabled -- every
      *  failure mode resolves to "no access", never "everyone gets it free." */
     @Transactional(readOnly = true)
@@ -84,8 +92,8 @@ public class EntitlementService {
     }
 
     /** @return the user's current effective plan code (e.g. "FREE", "PLUS", "PREMIUM") -- the
-     *  higher of their real subscription's tier and any ACTIVE referral grant's tier -- or
-     *  {@code null} if they have neither. Callers that gate on plan tier rather than a single
+     *  higher of their real subscription's tier (FREE while a paid one gives no access, e.g. paused) and
+     *  any ACTIVE referral grant's tier -- or {@code null} if they have neither. Callers that gate on plan tier rather than a single
      *  feature key (e.g. FynChatOrchestrationService's Free-tier daily question cap) should treat
      *  {@code null} the same as an unrecognized code -- fail toward the more restrictive tier, not
      *  toward "unlimited." */
