@@ -74,7 +74,7 @@ test('while Bank Sync is closed an existing link can still be disconnected', asy
 test('a load failure shows an error, not the empty-state copy', async () => {
   (accountAggregatorApi.list as jest.Mock).mockRejectedValue(new Error('network down'));
   renderScreen();
-  expect(await screen.findByText("Couldn't load your linked bank accounts — please try again later.")).toBeTruthy();
+  expect(await screen.findByText("We couldn't load your linked bank accounts.")).toBeTruthy();
   expect(screen.queryByText('No bank accounts linked yet.')).toBeNull();
 });
 
@@ -97,7 +97,7 @@ test('refuses to open a redirectUrl with an unsafe scheme, and surfaces an error
   renderScreen();
   await screen.findByText('Connect a Bank Account');
   fireEvent.press(screen.getByText('Connect a Bank Account'));
-  expect(await screen.findByText("Couldn't start connecting your bank.")).toBeTruthy();
+  expect(await screen.findByText("We couldn't start connecting your bank. Please try again.")).toBeTruthy();
   expect(openURL).not.toHaveBeenCalled();
 });
 
@@ -141,7 +141,7 @@ describe('SettingsBankSyncScreen loading states', () => {
   it('after a failed load, Try again refetches the links', async () => {
     jest.mocked(accountAggregatorApi.list).mockRejectedValueOnce(new Error('down'));
     renderScreen();
-    expect(await screen.findByText(/Couldn't load your linked bank accounts/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't load your linked bank accounts/)).toBeTruthy();
     jest.mocked(accountAggregatorApi.list).mockResolvedValueOnce([]);
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No bank accounts linked yet.')).toBeTruthy();

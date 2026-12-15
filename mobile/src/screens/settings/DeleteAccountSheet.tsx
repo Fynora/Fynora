@@ -87,7 +87,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
         setStep('otp');
       } catch (e) {
         reportTransportFailure(e, 'delete-account:start', startedAt);
-        setError(toUserMessage(e, 'Could not start account deletion. Please try again.'));
+        setError(toUserMessage(e, "We couldn't start account deletion. Please try again."));
       } finally {
         setSubmitting(false);
       }
@@ -106,7 +106,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
         setStep('confirm');
       } catch (e) {
         reportTransportFailure(e, 'delete-account:verify-otp', startedAt);
-        setError(toUserMessage(e, 'Could not verify that code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that code. Please try again."));
         setOtp('');
       } finally {
         setSubmitting(false);
@@ -135,7 +135,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
         onDeleted();
       } catch (e) {
         reportTransportFailure(e, 'delete-account:submit', startedAt);
-        setError(toUserMessage(e, 'Could not delete your account. Please try again.'));
+        setError(toUserMessage(e, "We couldn't delete your account. Please try again."));
         setSubmitting(false);
       }
     });

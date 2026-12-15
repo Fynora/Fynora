@@ -27,7 +27,7 @@ export function ReactivateAccountPrompt({ token, onCancel, onReactivated }: {
       // Most likely cause: the link expired (15 min) or was already used in another tab --
       // either way, the fix is the same one every other stale-token failure in this app uses:
       // go back and try again.
-      setError(err.response?.data?.message ?? 'Could not reactivate your account. Please try signing in again.');
+      setError(err.response?.data?.message ?? "We couldn't reactivate your account. Please try signing in again.");
     } finally {
       setLoading(false);
     }

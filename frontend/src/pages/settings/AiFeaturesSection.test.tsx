@@ -87,7 +87,7 @@ describe('AiFeaturesSection', () => {
 
     fireEvent.click(await loadedSwitch());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save that/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't save that/);
     expect(screen.getByRole('switch', { checked: false })).toBeInTheDocument();
   });
 

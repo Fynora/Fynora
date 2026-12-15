@@ -75,7 +75,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         setStep('code');
       } catch (e) {
         reportTransportFailure(e, 'reset-password:verify-phone', startedAt);
-        setError(toUserMessage(e, 'Could not verify that number. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that number. Please try again."));
       } finally {
         setBusy(false);
       }
@@ -94,7 +94,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         setStep('password');
       } catch (e) {
         reportTransportFailure(e, 'reset-password:verify-code', startedAt);
-        setError(toUserMessage(e, 'Could not verify that code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that code. Please try again."));
         setCode('');
       } finally {
         setBusy(false);
@@ -113,7 +113,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         setNotice('We sent a new code.');
       } catch (e) {
         reportTransportFailure(e, 'reset-password:resend-code', startedAt);
-        setError(toUserMessage(e, 'Could not send a new code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't send a new code. Please try again."));
       } finally {
         setBusy(false);
       }
@@ -142,7 +142,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         goToSignIn(SUCCESS_MESSAGE);
       } catch (e) {
         reportTransportFailure(e, 'reset-password:submit', startedAt);
-        setError(toUserMessage(e, 'Could not reset your password. Please try again.'));
+        setError(toUserMessage(e, "We couldn't reset your password. Please try again."));
       } finally {
         setBusy(false);
       }

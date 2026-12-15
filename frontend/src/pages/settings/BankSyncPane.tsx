@@ -84,7 +84,7 @@ export function BankSyncPane() {
     } catch (err) {
       setAaConnecting(false);
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setAaActionError(message || "Couldn't start connecting your bank -- please try again.");
+      setAaActionError(message || "We couldn't start connecting your bank. Please try again.");
     }
   }
 
@@ -112,7 +112,7 @@ export function BankSyncPane() {
           <AaSkeletonFields />
         </Skeleton.Region>
       ) : aaError ? (
-        <p className="text-xs text-danger">Couldn't load your linked bank accounts — please try again later.</p>
+        <p className="text-xs text-danger">We couldn't load your linked bank accounts. Refresh the page to try again.</p>
       ) : (
         <div>
           {aaLinks.length === 0 ? (

@@ -39,7 +39,7 @@ export function ExportDataModal({ onClose, signInMethod, exportData = accountLif
       await exportData(currentPasswordArg, googleIdToken, appleIdToken);
       onClose();
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Could not prepare your export. Please try again.');
+      setError(err.response?.data?.message ?? "We couldn't prepare your export. Please try again.");
       setSubmitting(false);
     }
   }

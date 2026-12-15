@@ -193,7 +193,7 @@ describe('ChangePasswordSheet', () => {
     fireEvent.changeText(screen.getByLabelText('Confirm new password'), 'BrandNewPw1!');
     fireEvent.press(screen.getByRole('button', { name: /Update Password/ }));
 
-    expect(await screen.findByText('Could not update your password. Please try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't update your password. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 

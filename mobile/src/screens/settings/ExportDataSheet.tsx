@@ -58,7 +58,7 @@ export function ExportDataSheet({ onClose, signInMethod, exportData = accountLif
         reportTransportFailure(e, 'export-data:submit', startedAt);
         // The server's own message wins when there is one ("We couldn't verify your Google
         // account..." for a token that does not match this account); this is only the fallback.
-        setError(toUserMessage(e, 'Could not prepare your export. Please try again.'));
+        setError(toUserMessage(e, "We couldn't prepare your export. Please try again."));
       } finally {
         setSubmitting(false);
       }

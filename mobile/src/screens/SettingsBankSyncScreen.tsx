@@ -66,13 +66,13 @@ export function SettingsBankSyncScreen() {
           // backend -- but Linking.openURL() had no scheme check at all before this, so a bad
           // value here (backend bug, misbehaving third party) would have been opened unchecked.
           // See safeUrl.ts's own doc comment.
-          setActionError("Couldn't start connecting your bank.");
+          setActionError("We couldn't start connecting your bank. Please try again.");
         } else {
           await Linking.openURL(redirectUrl);
         }
       } catch (e) {
         reportTransportFailure(e, 'bank-sync:connect', startedAt);
-        setActionError(toUserMessage(e, "Couldn't start connecting your bank."));
+        setActionError(toUserMessage(e, "We couldn't start connecting your bank. Please try again."));
       } finally {
         setConnecting(false);
       }
@@ -111,7 +111,7 @@ export function SettingsBankSyncScreen() {
         // (`aaError ? <p>Couldn't load...</p> : ...`); this screen is new mobile code, so it had
         // never had the chance to inherit that from an existing monolith the way the other
         // screens' bugs did.
-        <LoadFailed message="Couldn't load your linked bank accounts — please try again later." tone="danger" onRetry={() => void linksQ.refetch()} />
+        <LoadFailed message="We couldn't load your linked bank accounts." tone="danger" onRetry={() => void linksQ.refetch()} />
       ) : (
         <View>
           {links.length === 0 ? (
@@ -130,7 +130,7 @@ export function SettingsBankSyncScreen() {
                 {confirmingDisconnectId === link.id && (
                   <View style={styles.confirmBlock}>
                     <Text style={[styles.hint, { color: c.mutedInk }]}>
-                      This does not cancel your consent at your banking app -- it only stops Fynora from syncing this account.
+                      Disconnecting stops Fynora syncing this account. To withdraw your consent, do that in your Account Aggregator app.
                     </Text>
                     <Button label="Confirm Disconnect" loading={disconnectingId === link.id} onPress={() => void handleDisconnect(link.id)} />
                     <Button label="Cancel" variant="link" onPress={() => setConfirmingDisconnectId(null)} />

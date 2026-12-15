@@ -30,7 +30,7 @@ export function PinSetup({ onDone, offerBiometrics = true }: { onDone: () => voi
       await pinLock.setPin(pin);
     } catch (error) {
       reportHandledError(error, 'pin-setup-save');
-      setStep({ kind: 'enter', error: "Couldn't save your PIN. Try again." });
+      setStep({ kind: 'enter', error: "We couldn't save your PIN. Please try again." });
       return;
     } finally {
       setBusy(false);

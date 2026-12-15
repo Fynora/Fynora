@@ -53,7 +53,7 @@ test('saving the threshold gives one success, and a refused save one error', asy
 test('shows an error message, not a silent 90% default, when workspace settings fail to load', async () => {
   (workspaceApi.getSettings as jest.Mock).mockRejectedValue(new Error('network down'));
   renderScreen();
-  expect(await screen.findByText("Couldn't load your settings — please try again later.")).toBeTruthy();
+  expect(await screen.findByText("We couldn't load your settings.")).toBeTruthy();
   expect(screen.queryByText('90%')).toBeNull();
 });
 
@@ -70,7 +70,7 @@ describe('SettingsCategorizationScreen first load', () => {
   it('after a failed first load, Try again refetches', async () => {
     jest.mocked(workspaceApi.getSettings).mockRejectedValueOnce(new Error('down'));
     renderScreen();
-    expect(await screen.findByText(/Couldn.t load your settings/)).toBeTruthy();
+    expect(await screen.findByText(/couldn.t load your settings/)).toBeTruthy();
 
     jest.mocked(workspaceApi.getSettings).mockReturnValueOnce(never());
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));

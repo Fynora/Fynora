@@ -66,7 +66,7 @@ export function CategorizationPane() {
             <AISkeletonFields />
           </Skeleton.Region>
         ) : intelLoadError ? (
-          <p className="text-muted text-sm">Couldn't load your settings — please try again later.</p>
+          <p className="text-muted text-sm">We couldn't load your settings. Refresh the page to try again.</p>
         ) : (
           <>
             <div className="max-w-md">

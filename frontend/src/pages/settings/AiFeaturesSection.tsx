@@ -30,7 +30,7 @@ export function AiFeaturesSection() {
       queryClient.setQueryData(queryKey, updated);
       setConfirmOff(false);
     } catch {
-      setError("Couldn't save that just now — please try again.");
+      setError("We couldn't save that. Please try again.");
       setConfirmOff(false);
     } finally {
       setSaving(false);

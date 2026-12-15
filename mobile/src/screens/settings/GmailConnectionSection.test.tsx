@@ -99,7 +99,7 @@ describe('GmailConnectionSection', () => {
     await act(async () => fireEvent.press(screen.getByText('Connect Gmail')));
 
     expect(screen.queryByText('Gmail connected.')).toBeNull();
-    expect(screen.queryByText(/Couldn.t connect Gmail/)).toBeNull();
+    expect(screen.queryByText(/couldn.t connect Gmail/)).toBeNull();
   });
 
   it('shows an error when the flow fails', async () => {
@@ -110,7 +110,7 @@ describe('GmailConnectionSection', () => {
 
     await act(async () => fireEvent.press(screen.getByText('Connect Gmail')));
 
-    expect(await screen.findByText(/Couldn.t connect Gmail/)).toBeTruthy();
+    expect(await screen.findByText(/couldn.t connect Gmail/)).toBeTruthy();
   });
 
   it('offers Reconnect Gmail when the connection needs reauth', async () => {
@@ -247,7 +247,7 @@ describe('GmailConnectionSection loading states', () => {
   it('after a failed load, Try again refetches the connection', async () => {
     jest.mocked(gmailApi.status).mockRejectedValueOnce(new Error('down'));
     renderSection();
-    expect(await screen.findByText(/Couldn.t load your Gmail connection/)).toBeTruthy();
+    expect(await screen.findByText(/couldn.t load your Gmail connection/)).toBeTruthy();
     jest.mocked(gmailApi.status).mockReturnValueOnce(never());
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     // The refetch's state update lands a tick after the press.

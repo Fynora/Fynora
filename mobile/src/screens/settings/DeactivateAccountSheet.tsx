@@ -71,7 +71,7 @@ export function DeactivateAccountSheet({ onClose, onDeactivated, signInMethod }:
         onDeactivated();
       } catch (e) {
         reportTransportFailure(e, 'deactivate-account:submit', startedAt);
-        setError(toUserMessage(e, 'Could not deactivate your account. Please try again.'));
+        setError(toUserMessage(e, "We couldn't deactivate your account. Please try again."));
       } finally {
         setSubmitting(false);
       }

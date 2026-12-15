@@ -89,7 +89,7 @@ export function ChangeEmailSheet({ onClose, signInMethod }: {
         reportTransportFailure(e, 'change-email:start', startedAt);
         setErrorCode(apiErrorCode(e));
         setError(toUserMessage(e, signInMethod === 'PASSWORD'
-          ? 'Could not start the email change. Please try again.'
+          ? "We couldn't start the email change. Please try again."
           : `We couldn't verify your ${signInMethod === 'GOOGLE' ? 'Google' : 'Apple'} account. Please try again.`
         ));
       } finally {

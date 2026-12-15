@@ -18,7 +18,7 @@ function friendlyFirebaseError(err: any): string {
     case 'auth/code-expired':
       return 'This code has expired. Start over to get a new one.';
     default:
-      return 'Could not verify that code. Please try again.';
+      return "We couldn't verify that code. Please try again.";
   }
 }
 
@@ -84,7 +84,7 @@ export function DeleteAccountModal({ onClose, onDeleted, signInMethod }: {
       console.error('DeleteAccountModal: startWithCredential failed', e);
       // See ChangePasswordModal's identical call for why this is unconditional on any failure here.
       resetPhoneVerification();
-      setError(e.response?.data?.message ?? 'Could not start account deletion. Please try again.');
+      setError(e.response?.data?.message ?? "We couldn't start account deletion. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -131,7 +131,7 @@ export function DeleteAccountModal({ onClose, onDeleted, signInMethod }: {
       onDeleted();
     } catch (e: any) {
       console.error('DeleteAccountModal: submitDelete failed', e);
-      setError(e.response?.data?.message ?? 'Could not delete your account. Please try again.');
+      setError(e.response?.data?.message ?? "We couldn't delete your account. Please try again.");
       setSubmitting(false);
     }
   }

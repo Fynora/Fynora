@@ -36,7 +36,7 @@ export function DataPane({
       </div>
       {importStatsFailed && (
         <p className="text-xs text-warning mt-3">
-          Couldn't load these statistics just now — they're unavailable, not zero.
+          We couldn't load these statistics. They're unavailable, not zero.
         </p>
       )}
       <div className="pt-4 mt-4 border-t border-border">

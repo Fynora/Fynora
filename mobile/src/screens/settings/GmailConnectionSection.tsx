@@ -101,14 +101,14 @@ export function GmailConnectionSection() {
         } else if (outcome === 'declined') {
           setActionNotice('Gmail connection was cancelled.');
         } else if (outcome === 'failed') {
-          setActionError("Couldn't connect Gmail -- please try again.");
+          setActionError("We couldn't connect Gmail. Please try again.");
         }
         // 'cancelled' (the auth session itself was dismissed before reaching Google) gets neither
         // -- the user closed a browser tab, which needs no message of its own.
         refresh();
       } catch (e) {
         reportTransportFailure(e, 'gmail-connection:connect', startedAt);
-        setActionError(toUserMessage(e, "Couldn't start the Gmail connection -- please try again."));
+        setActionError(toUserMessage(e, "We couldn't start the Gmail connection. Please try again."));
       } finally {
         setConnecting(false);
       }
@@ -161,7 +161,7 @@ export function GmailConnectionSection() {
   }
   if (isError && !status) {
     return (
-      <LoadFailed message="Couldn't load your Gmail connection — please try again later." tone="danger" onRetry={() => void refetch()} />
+      <LoadFailed message="We couldn't load your Gmail connection." tone="danger" onRetry={() => void refetch()} />
     );
   }
   if (!status?.available) {
@@ -248,7 +248,7 @@ export function GmailConnectionSection() {
 
       <View style={styles.metrics}>
         <MetricTile label="Transactions found" value={status.transactionsFound.toLocaleString('en-IN')} />
-        <MetricTile label="Needs Review" value={status.needsReview.toLocaleString('en-IN')} />
+        <MetricTile label="Needs review" value={status.needsReview.toLocaleString('en-IN')} />
       </View>
 
       {syncError ? <Text style={[styles.error, { color: c.dangerInk }]}>{syncError}</Text> : null}

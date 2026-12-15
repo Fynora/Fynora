@@ -25,7 +25,7 @@ function gmailCallbackMessage(gmail: string | null): GmailNotice | null {
     case 'declined': return { text: 'Gmail connection was cancelled.', isError: false };
     case 'invalid':
     case 'failed':
-      return { text: "Couldn't connect Gmail -- please try again.", isError: true };
+      return { text: "We couldn't connect Gmail. Please try again.", isError: true };
     default: return null;
   }
 }
@@ -103,14 +103,14 @@ export function ConnectedAppsPane() {
         .catch((err) => {
           const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
           setGmailCallbackNotice({
-            text: message || "Couldn't connect Gmail -- please try again.",
+            text: message || "We couldn't connect Gmail. Please try again.",
             isError: true,
           });
         })
         .finally(loadGmailStatus);
     } else if (!ticket) {
       if (searchParams.get('gmail') === 'confirm') {
-        setGmailCallbackNotice({ text: "Couldn't connect Gmail -- please try again.", isError: true });
+        setGmailCallbackNotice({ text: "We couldn't connect Gmail. Please try again.", isError: true });
       }
       loadGmailStatus();
     }
@@ -138,7 +138,7 @@ export function ConnectedAppsPane() {
     } catch (err) {
       setGmailConnecting(false);
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setGmailActionError(message || "Couldn't start the Gmail connection -- please try again.");
+      setGmailActionError(message || "We couldn't start the Gmail connection. Please try again.");
     }
   }
 
@@ -186,7 +186,7 @@ export function ConnectedAppsPane() {
           <GmailSkeletonFields />
         </Skeleton.Region>
       ) : gmailError && !gmailStatus ? (
-        <p className="text-xs text-danger">Couldn't load your Gmail connection — please try again later.</p>
+        <p className="text-xs text-danger">We couldn't load your Gmail connection. Refresh the page to try again.</p>
       ) : !gmailStatus?.available ? (
         <p className="text-xs text-muted italic">Gmail sync isn't available right now.</p>
       ) : !gmailStatus.connected && gmailStatus.needsReconnect ? (
@@ -263,7 +263,7 @@ export function ConnectedAppsPane() {
 
           <div className="grid grid-cols-2 gap-3 mt-3">
             <MetricTile label="Transactions found" value={gmailStatus.transactionsFound.toLocaleString('en-IN')} />
-            <MetricTile label="Needs Review" value={gmailStatus.needsReview.toLocaleString('en-IN')} />
+            <MetricTile label="Needs review" value={gmailStatus.needsReview.toLocaleString('en-IN')} />
           </div>
 
           {gmailSyncError && <p className="text-xs text-danger mt-2">{gmailSyncError}</p>}

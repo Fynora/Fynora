@@ -59,7 +59,7 @@ test('a confirmation the server refuses gives one error, for either choice', asy
   expectHaptics({ error: 1 });
 
   fireEvent.press(screen.getByText('This is a different/new account'));
-  expect(await screen.findByText("Couldn't set this up as a new account.")).toBeTruthy();
+  expect(await screen.findByText("We couldn't set this up as a new account. Please try again.")).toBeTruthy();
   expectHaptics({ error: 2 });
 });
 

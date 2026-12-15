@@ -105,7 +105,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
         hapticError();
         reportTransportFailure(e, 'change-password:start', startedAt);
         setError(toUserMessage(e, signInMethod === 'PASSWORD'
-          ? 'Could not start the password change. Please try again.'
+          ? "We couldn't start the password change. Please try again."
           : `We couldn't verify your ${signInMethod === 'GOOGLE' ? 'Google' : 'Apple'} account. Please try again.`
         ));
       } finally {
@@ -128,7 +128,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
         // Covers Firebase (confirm) and the backend (verifyOtp) alike -- toUserMessage maps both.
         hapticError();
         reportTransportFailure(e, 'change-password:verify-otp', startedAt);
-        setError(toUserMessage(e, 'Could not verify that code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that code. Please try again."));
         setOtp('');
       } finally {
         setSubmitting(false);
@@ -168,7 +168,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'change-password:complete', startedAt);
-        setError(toUserMessage(e, 'Could not update your password. Please try again.'));
+        setError(toUserMessage(e, "We couldn't update your password. Please try again."));
       } finally {
         setSubmitting(false);
       }

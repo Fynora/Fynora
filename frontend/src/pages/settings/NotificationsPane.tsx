@@ -72,7 +72,7 @@ export function NotificationsPane() {
       setPrefs(await notificationPreferencesApi.set(pref.category, pref.channel, !pref.enabled,
         PREF_COPY[keyOf(pref)]?.noticeVersion));
     } catch {
-      setSaveError("Couldn't save that change. Please try again.");
+      setSaveError("We couldn't save that change. Please try again.");
     } finally {
       setSaving(null);
     }

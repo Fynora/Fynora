@@ -190,7 +190,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
         setOtpError(
           err.response?.data?.errorCode === AUTH_OTP_INVALID_OR_EXPIRED
             ? "We couldn't send a code to that address. Check the email and try again."
-            : err.response?.data?.message ?? 'Could not send a code right now. Please try again.'
+            : err.response?.data?.message ?? "We couldn't send a code right now. Please try again."
         );
       } else {
         resetPhoneVerification();

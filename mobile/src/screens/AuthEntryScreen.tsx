@@ -139,7 +139,7 @@ export function AuthEntryScreen({ navigation }: Props) {
       await reactivate(reactivationToken);
     } catch (err) {
       reportTransportFailure(err, 'auth-entry:reactivate', startedAt);
-      setError(toUserMessage(err, 'Could not reactivate your account. Please try signing in again.'));
+      setError(toUserMessage(err, "We couldn't reactivate your account. Please try signing in again."));
     } finally {
       setLoading(false);
     }

@@ -551,7 +551,7 @@ describe('AppLockGate', () => {
       try {
         await typePin(PIN);
 
-        expect(await screen.findByText("Couldn't check your PIN. Try again.")).toBeTruthy();
+        expect(await screen.findByText("We couldn't check your PIN. Please try again.")).toBeTruthy();
         expect(screen.getByText(LOCK_TEXT)).toBeTruthy();
       } finally {
         (SecureStore.getItemAsync as jest.Mock).mockImplementation(real);

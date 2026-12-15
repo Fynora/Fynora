@@ -110,7 +110,7 @@ export default function ResetPassword() {
       setPhoneConfirmed(true);
       await sendOtp(fullPhoneNumber);
     } catch (err: any) {
-      setPhoneError(err.response?.data?.message ?? 'Could not verify that phone number. Please try again.');
+      setPhoneError(err.response?.data?.message ?? "We couldn't verify that phone number. Please try again.");
     } finally {
       setVerifyingPhone(false);
     }

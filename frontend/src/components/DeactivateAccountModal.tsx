@@ -52,7 +52,7 @@ export function DeactivateAccountModal({ onClose, onDeactivated, signInMethod }:
         currentPasswordArg, googleIdToken, appleIdToken, reason, note.trim() || undefined);
       onDeactivated();
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Could not deactivate your account. Please try again.');
+      setError(err.response?.data?.message ?? "We couldn't deactivate your account. Please try again.");
       setSubmitting(false);
     }
   }

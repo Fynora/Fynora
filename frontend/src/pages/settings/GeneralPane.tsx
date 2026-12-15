@@ -88,7 +88,7 @@ export function GeneralPane({
       setOnboardingCompleted(false);
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setRetakeTourError(message || "Couldn't restart the tour -- please try again.");
+      setRetakeTourError(message || "We couldn't restart the tour. Please try again.");
     } finally {
       setRetakingTour(false);
     }
@@ -103,7 +103,7 @@ export function GeneralPane({
           <GeneralSkeletonFields />
         </Skeleton.Region>
       ) : loadError ? (
-        <p className="text-muted text-sm">Couldn't load your settings — please try again later.</p>
+        <p className="text-muted text-sm">We couldn't load your settings. Refresh the page to try again.</p>
       ) : (
         <>
           <div className="grid md:grid-cols-3 gap-4">

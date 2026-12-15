@@ -31,7 +31,7 @@ function renderScreen() {
 test('shows an error message, not a blank screen, when the account fails to load', async () => {
   user.get.mockRejectedValue(new Error('network down'));
   renderScreen();
-  expect(await screen.findByText("Couldn't load your settings — please try again later.")).toBeTruthy();
+  expect(await screen.findByText("We couldn't load your settings.")).toBeTruthy();
 });
 
 test('saves the low balance threshold', async () => {
@@ -102,7 +102,7 @@ describe('SettingsGeneralScreen first load', () => {
   it('after a failed first load, Try again refetches the settings', async () => {
     user.get.mockRejectedValueOnce(new Error('down'));
     renderScreen();
-    expect(await screen.findByText(/Couldn.t load your settings/)).toBeTruthy();
+    expect(await screen.findByText(/couldn.t load your settings/)).toBeTruthy();
 
     user.get.mockReturnValueOnce(never());
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -124,7 +124,7 @@ test('a failed refetch keeps showing the preferences already loaded', async () =
   await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
   expect(queryClient.getQueryState(['user-settings'])?.status).toBe('error');
   expect(screen.getByText('Low balance alert')).toBeTruthy();
-  expect(screen.queryByText(/Couldn.t load your settings/)).toBeNull();
+  expect(screen.queryByText(/couldn.t load your settings/)).toBeNull();
 });
 
 function loaded() {

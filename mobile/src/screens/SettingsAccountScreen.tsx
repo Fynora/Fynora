@@ -53,7 +53,7 @@ export function SettingsAccountScreen(_props: Props) {
   if (!userQ.data) {
     return (
       <GlassScreen style={styles.centered}>
-        <LoadFailed variant="screen" message="Couldn't load your settings — please try again later." onRetry={() => void userQ.refetch()} />
+        <LoadFailed variant="screen" message="We couldn't load your settings." onRetry={() => void userQ.refetch()} />
       </GlassScreen>
     );
   }

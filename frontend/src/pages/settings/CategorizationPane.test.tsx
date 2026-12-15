@@ -32,7 +32,7 @@ describe('CategorizationPane', () => {
   it('shows an error message, not a silent 90% default, when the workspace settings fail to load', async () => {
     vi.mocked(workspaceApi.getSettings).mockRejectedValue(new Error('network down'));
     renderQ(<CategorizationPane />);
-    expect(await screen.findByText("Couldn't load your settings — please try again later.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your settings. Refresh the page to try again.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/auto-categorize threshold/i)).toBeNull();
   });
 });

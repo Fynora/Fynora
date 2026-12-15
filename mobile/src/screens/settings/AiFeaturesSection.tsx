@@ -29,7 +29,7 @@ export function AiFeaturesSection() {
       const updated = await userApi.consent({ aiProcessing: next });
       queryClient.setQueryData(['user-settings'], updated);
     } catch {
-      setError("Couldn't save that just now — please try again.");
+      setError("We couldn't save that. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -61,7 +61,7 @@ export function AiFeaturesSection() {
           (Claude), with names and account numbers Fynora recognises hidden first.
         </Text>
         {userQ.isError ? (
-          <Text style={[styles.hint, { color: c.warningInk }]}>Couldn&apos;t load this setting just now.</Text>
+          <Text style={[styles.hint, { color: c.warningInk }]}>We couldn&apos;t load this setting. Please try again.</Text>
         ) : null}
         {error ? <Text accessibilityRole="alert" style={[styles.hint, { color: c.dangerInk }]}>{error}</Text> : null}
       </View>

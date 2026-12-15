@@ -197,7 +197,7 @@ export function LoginScreen({ navigation, route }: Props) {
       setOtpError(
         isEmailIdentifier && apiErrorCode(err) === AUTH_OTP_INVALID_OR_EXPIRED
           ? "We couldn't send a code to that address. Check the email and try again."
-          : toUserMessage(err, 'Could not send a code right now. Please try again.')
+          : toUserMessage(err, "We couldn't send a code right now. Please try again.")
       );
       if (isResend && !isEmailIdentifier) setOtpResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
     } finally {
@@ -284,7 +284,7 @@ export function LoginScreen({ navigation, route }: Props) {
       // Most likely cause: the link expired (15 min) or was already used elsewhere -- either way,
       // the fix is the same one every other stale-token failure in this app uses: go back and try
       // again.
-      setError(toUserMessage(err, 'Could not reactivate your account. Please try signing in again.'));
+      setError(toUserMessage(err, "We couldn't reactivate your account. Please try signing in again."));
     } finally {
       setLoading(false);
     }

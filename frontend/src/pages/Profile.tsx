@@ -89,7 +89,7 @@ export default function Profile() {
       setResendNote({ text: result.message, isError: false });
     } catch (e: any) {
       setResendNote({
-        text: e.response?.data?.message ?? 'Could not send the email. Please try again.',
+        text: e.response?.data?.message ?? "We couldn't send the email. Please try again.",
         isError: true,
       });
     } finally {
@@ -100,7 +100,7 @@ export default function Profile() {
   if (loading) return <p className="text-muted">Loading…</p>;
 
   if (loadError) {
-    return <p className="text-muted">Couldn’t load your profile — please try again later.</p>;
+    return <p className="text-muted">We couldn't load your profile. Refresh the page to try again.</p>;
   }
 
   return (

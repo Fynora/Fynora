@@ -130,7 +130,7 @@ export function AppLockSection() {
         <View style={styles.rowMain}>
           <Text style={[styles.rowTitle, { color: c.ink }]}>Face ID or fingerprint</Text>
           <Text style={[styles.rowMeta, { color: c.dangerInk }]}>
-            Couldn&apos;t check whether Face ID or fingerprint unlock is on. Try reopening Settings.
+            We couldn&apos;t check whether Face ID or fingerprint unlock is on. Try reopening Settings.
           </Text>
         </View>
       </View>

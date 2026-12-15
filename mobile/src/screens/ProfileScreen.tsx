@@ -88,7 +88,7 @@ export function ProfileScreen({ navigation }: Props) {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'profile:save-name', startedAt);
-        setError(toUserMessage(e, 'Could not save your name. Try again.'));
+        setError(toUserMessage(e, "We couldn't save your name. Please try again."));
       } finally {
         setSaving(false);
       }
@@ -110,7 +110,7 @@ export function ProfileScreen({ navigation }: Props) {
   if (!user) {
     return (
       <GlassScreen style={styles.centered}>
-        <LoadFailed variant="screen" message="Couldn't load your profile — please try again later." onRetry={() => void refetch()} />
+        <LoadFailed variant="screen" message="We couldn't load your profile." onRetry={() => void refetch()} />
       </GlassScreen>
     );
   }

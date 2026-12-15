@@ -23,7 +23,7 @@ function friendlyFirebaseError(err: any): string {
     case 'auth/code-expired':
       return 'This code has expired. Start over to get a new one.';
     default:
-      return 'Could not verify that code. Please try again.';
+      return "We couldn't verify that code. Please try again.";
   }
 }
 
@@ -200,7 +200,7 @@ export function ChangePasswordModal({ onClose, onSuccess, signInMethod }: {
       onSuccess?.();
     } catch (e: any) {
       console.error('ChangePasswordModal: submitNewPassword failed', e);
-      setError(e.response?.data?.message ?? 'Could not update your password. Please try again.');
+      setError(e.response?.data?.message ?? "We couldn't update your password. Please try again.");
     } finally {
       setSubmitting(false);
     }
