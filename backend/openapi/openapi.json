@@ -28989,6 +28989,9 @@
                     "customerAsked": {
                         "type": "boolean"
                     },
+                    "passwordsAccepted": {
+                        "type": "boolean"
+                    },
                     "requestedAt": {
                         "type": "string",
                         "format": "date-time"

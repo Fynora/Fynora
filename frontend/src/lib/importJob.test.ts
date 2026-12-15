@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HELD_DETAIL, HELD_LABEL, HELD_OVERDUE_DETAIL, LOCKED_CANNOT_ADD_DETAIL, LOCKED_DETAIL, LOCKED_LABEL, canAddHeldPassword, isWaitingForPassword, lockedDeadline, REVIEW_EXPIRED_DETAIL, REVIEW_EXPIRED_LABEL, detail, failureReason, heldDetail,isCancellable, isDismissable, isReviewExpired, isReviewable, isSettled, label, listedRecentImports, percent, recentImportsRefetchIntervalMs } from './importJob';
+import { HELD_DETAIL, HELD_LABEL, HELD_OVERDUE_DETAIL, LOCKED_CANNOT_ADD_DETAIL, LOCKED_CANNOT_ADD_LABEL, LOCKED_DETAIL, LOCKED_LABEL, canAddHeldPassword, isWaitingForPassword, lockedDeadline, REVIEW_EXPIRED_DETAIL, REVIEW_EXPIRED_LABEL, detail, failureReason, heldDetail,isCancellable, isDismissable, isReviewExpired, isReviewable, isSettled, label, listedRecentImports, percent, recentImportsRefetchIntervalMs } from './importJob';
 import type { ImportJobProgress } from '../api/endpoints';
 
 /**
@@ -388,6 +388,8 @@ describe('importJob — a locked statement waiting for its password (V379)', () 
   it('says plainly when the password cannot be taken right now', () => {
     const cannot = waiting({ lockedHold: { ...lockedHold, canAddPassword: false, passwordNeededBy: null } });
     expect(detail(cannot)).toBe(LOCKED_CANNOT_ADD_DETAIL);
+    expect(label(cannot)).toBe(LOCKED_CANNOT_ADD_LABEL);
+    expect(detail(cannot)).not.toMatch(/48 hours|notify|let you know/);
     expect(canAddHeldPassword(cannot)).toBe(false);
   });
 

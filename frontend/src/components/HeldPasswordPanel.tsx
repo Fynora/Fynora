@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import { importJobsApi, type ImportJobProgress } from '../api/endpoints';
 import { PDF_PASSWORD_INVALID } from '../api/errorCodes';
 import { PDF_PASSWORD_HINT } from '../api/importFailureMessages';
-import { LOCKED_CLOSED_DETAIL, canAddHeldPassword } from '../lib/importJob';
+import { LOCKED_CLOSED_DETAIL, canAddHeldPassword, isWaitingForPassword } from '../lib/importJob';
 import { PasswordInput } from './PasswordInput';
 
 /**
@@ -35,22 +35,35 @@ export const HELD_PASSWORD_INVALID = "That password didn't open this statement â
 export const HELD_PASSWORD_OFFLINE = "Couldn't reach Fynora. If the password went through, this page "
   + 'will show it in a moment.';
 export const HELD_PASSWORD_FAILED = "Couldn't add the password. Please try again.";
+export const HELD_PASSWORD_ADDED = 'Password added. Our team can open the statement now.';
 
 export function HeldPasswordPanel({ job, rememberedPassword, onForget, onJob }: Props) {
   const [password, setPassword] = useState('');
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The panel goes once the password is in; this line says why, rather than leave it to vanish.
+  const [added, setAdded] = useState(false);
   // The remembered password is offered as a single tap; once it fails (it cannot normally -- it
   // opened the file a moment ago -- but saving may have been switched off since) the field takes over.
   const offerRemembered = !!rememberedPassword;
+  // "Not now" removes the button that had focus: hand it to the one that takes its place, so a
+  // keyboard or screen-reader user is not dropped back at the top of the page.
+  const reopenRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (hidden) reopenRef.current?.focus();
+  }, [hidden]);
 
+  if (added && !isWaitingForPassword(job)) {
+    return <p className="mt-3 text-sm text-success" role="status" data-testid="held-password-added">{HELD_PASSWORD_ADDED}</p>;
+  }
   if (!canAddHeldPassword(job)) return null;
   // "Not now" folds the panel to one button rather than removing it: the hold's own sentence still
   // says to add the password below, and that has to stay true.
   if (hidden) {
     return (
       <button
+        ref={reopenRef}
         type="button"
         onClick={() => setHidden(false)}
         className="mt-3 text-sm font-medium text-primary hover:underline"
@@ -68,6 +81,7 @@ export function HeldPasswordPanel({ job, rememberedPassword, onForget, onJob }: 
       const next = await importJobsApi.addHeldPassword(job.jobId, value);
       setPassword('');
       onForget?.();
+      setAdded(true);
       onJob(next);
     } catch (e: any) {
       const code = e.response?.data?.errorCode;
@@ -77,6 +91,10 @@ export function HeldPasswordPanel({ job, rememberedPassword, onForget, onJob }: 
         setError(HELD_PASSWORD_OFFLINE);
         try {
           const now = await importJobsApi.progress(job.jobId);
+          if (!isWaitingForPassword(now)) {
+            setError(null);
+            setAdded(true);
+          }
           onJob(now);
           if (!canAddHeldPassword(now)) onForget?.();
         } catch {

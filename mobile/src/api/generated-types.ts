@@ -11678,6 +11678,7 @@ export interface components {
         };
         HeldPasswordView: {
             customerAsked?: boolean;
+            passwordsAccepted?: boolean;
             /** Format: date-time */
             requestedAt?: string;
             /** Format: date-time */

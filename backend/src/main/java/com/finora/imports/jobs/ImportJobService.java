@@ -570,8 +570,13 @@ public class ImportJobService {
             return ImportJobDto.Progress.of(job);
         }
         if (!job.isCancellable()) {
-            throw new ApiException(HttpStatus.CONFLICT,
-                    uncancellableReason(job.getStatus(), job.isHoldOverdue(Instant.now())));
+            // A locked hold waiting for its password (V379) is not being checked by hand, and its 48
+            // hours have not started: the held sentence below would be untrue twice over.
+            boolean held = job.getStatus() == ImportJob.Status.HELD_FOR_REVIEW
+                    || job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW;
+            throw new ApiException(HttpStatus.CONFLICT, held && heldStatementService.isWaitingForPassword(job)
+                    ? WAITING_FOR_PASSWORD_REASON
+                    : uncancellableReason(job.getStatus(), job.isHoldOverdue(Instant.now())));
         }
 
         job.cancel(Instant.now());
@@ -595,6 +600,11 @@ public class ImportJobService {
      * and its seven collaborators to assert one string --
      * {@code ImportJobCancelReasonTest} is what holds the rules above.
      */
+    /** Why a locked hold waiting for its password cannot be cancelled -- see {@link #cancel}. */
+    public static final String WAITING_FOR_PASSWORD_REASON = "We need this statement's password before "
+            + "our team can check it, so there's nothing to cancel. You can add the password on this "
+            + "import's page in Statement History.";
+
     static String uncancellableReason(ImportJob.Status status) {
         return uncancellableReason(status, false);
     }

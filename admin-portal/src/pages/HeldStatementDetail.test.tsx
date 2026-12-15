@@ -790,7 +790,35 @@ describe('HeldStatementDetail', () => {
       expect(banner).toHaveTextContent("Waiting for the customer's password");
       expect(banner).toHaveTextContent(formatWhen('2026-12-15T04:30:00Z'));
       expect(banner).toHaveTextContent(formatWhen('2099-12-22T04:30:00Z'));
+      expect(banner).toHaveTextContent('If it doesn\'t arrive by the date above');
       expect(screen.queryByTestId('locked-without-password')).not.toBeInTheDocument();
+    });
+
+    it('while saving passwords is off, says the customer cannot add it and offers no no-password reject', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue({
+        ...asked, password: { ...asked.password!, passwordsAccepted: false },
+      });
+      renderPage();
+
+      const banner = await screen.findByTestId('locked-waiting-for-password');
+      expect(banner).toHaveTextContent("the customer can't add it");
+      expect(banner).not.toHaveTextContent('the date above');
+      expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reject: no password' })).not.toBeInTheDocument();
+    });
+
+    it('with no closing date yet, does not point at a date that is not there', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue({
+        ...asked, password: { ...asked.password!, requestedAt: null, neededBy: null },
+      });
+      renderPage();
+
+      const banner = await screen.findByTestId('locked-waiting-for-password');
+      expect(banner).toHaveTextContent('No closing date runs for this hold yet');
+      expect(banner).not.toHaveTextContent('the date above');
+      expect(banner).not.toHaveTextContent(", asked");
     });
 
     it('rejects for no password only after a confirm that names the time the customer still has', async () => {
