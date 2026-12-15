@@ -2054,7 +2054,7 @@ export default function Import() {
                   <p className="text-xs text-muted">
                     Into <span className="text-ink font-medium">{reimportState.accountName}</span> — the account this
                     statement was originally imported into. We check for duplicates against the transactions already in
-                    this account, including those from the earlier import.
+                    all your accounts, including those from the earlier import.
                   </p>
                 </div>
               ) : (

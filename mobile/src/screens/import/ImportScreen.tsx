@@ -2089,7 +2089,7 @@ export function ImportScreen() {
                 <Text style={[styles.body, { color: c.ink }]}>{reimport.accountName}</Text>
                 <Text style={[styles.body, { color: c.muted }]}>
                   The account this statement was originally imported into. We check for duplicates
-                  against the transactions already in this account, including those from the earlier
+                  against the transactions already in all your accounts, including those from the earlier
                   import.
                 </Text>
               </Card>
@@ -2365,7 +2365,7 @@ export function ImportScreen() {
             <Card style={styles.section} testID="look-fine">
               <View style={styles.fileIntoLine}>
                 <Text style={[styles.rowsTitle, styles.fileIntoText, { color: c.ink }]}>
-                  {`No issues found in ${lookFine}`}
+                  {`No issues found in ${lookFine} transaction${lookFine === 1 ? '' : 's'}`}
                 </Text>
                 <Pressable
                   onPress={() => setShowAllRows((open) => !open)}

@@ -181,7 +181,7 @@ export function ImportTimeline({
         <ul className={`space-y-1 ${timeline.stages.length > 0 ? 'mt-4' : ''}`} data-testid="import-timeline-opened">
           {openedForFixOn.map((day) => (
             <li key={day} className="text-xs text-muted">
-              Opened by our team on {formatOpenedDay(day)} to look into a reading problem.
+              Opened by our team on {formatOpenedDay(day)} to fix a reading problem.
             </li>
           ))}
         </ul>

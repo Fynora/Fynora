@@ -182,7 +182,7 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 15 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 15 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
   });
 
   it('lists one line per day, keeping the India date as sent rather than shifting it', async () => {
@@ -191,8 +191,8 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 14 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
-    expect(screen.getByText('Opened by our team on 15 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 14 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 15 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
   });
 
   it('writes the month the way the email and push do, "Sep" not "Sept"', async () => {
@@ -201,7 +201,7 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 5 Sep 2026 to look into a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 5 Sep 2026 to fix a reading problem.')).toBeInTheDocument();
   });
 
   it('says nothing about an opening when there was none, or from an older server that does not say', async () => {
@@ -224,7 +224,7 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 15 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 15 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
   });
 
   it('lists every stage once the first poll lands', async () => {

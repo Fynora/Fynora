@@ -162,7 +162,7 @@ export function StatementHistoryScreen() {
   function confirmDelete(statement: StatementSummary) {
     AppAlert.alert(
       'Delete this import?',
-      `This deletes "${statement.fileName}" and the ${statement.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions aren't touched.`,
+      `This deletes "${statement.fileName}" and the ${statement.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void handleDelete(statement) },

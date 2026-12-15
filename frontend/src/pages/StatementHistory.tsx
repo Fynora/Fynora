@@ -530,7 +530,7 @@ export default function StatementHistory() {
       {confirmDelete && (
         <ConfirmDialog
           title={`Delete "${confirmDelete.fileName}"?`}
-          message={`This deletes the statement and the ${confirmDelete.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions aren't touched.`}
+          message={`This deletes the statement and the ${confirmDelete.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`}
           confirmLabel="Delete"
           danger
           onConfirm={() => {

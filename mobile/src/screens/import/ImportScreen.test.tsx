@@ -2179,7 +2179,7 @@ describe('check step, idea B', () => {
     expect(screen.getByText('Row B')).toBeOnTheScreen();
     expect(screen.getByText('Row D')).toBeOnTheScreen();
     expect(screen.queryByText('Row A')).toBeNull();
-    expect(screen.getByText('No issues found in 3')).toBeOnTheScreen();
+    expect(screen.getByText('No issues found in 3 transactions')).toBeOnTheScreen();
   });
 
   it('answering a duplicate removes its card', async () => {
