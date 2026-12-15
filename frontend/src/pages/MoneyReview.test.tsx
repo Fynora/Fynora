@@ -52,7 +52,7 @@ describe('MoneyReview', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Family support/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Every payment from ASHA VERMA (5)' }));
     await waitFor(() => expect(inflowApi.setChoice).toHaveBeenCalledWith('t1', 'k2', 'SENDER'));
-    expect(await screen.findByText("Everything's sorted")).toBeInTheDocument();
+    expect(await screen.findByText("No payments waiting for review")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(inflowApi.clearChoice).toHaveBeenCalledWith('t1', 'SENDER'));
   });

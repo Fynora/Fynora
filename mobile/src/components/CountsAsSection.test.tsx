@@ -61,7 +61,7 @@ describe('CountsAsSection', () => {
     fireEvent.press(screen.getByText('Change'));
     fireEvent.press(await screen.findByText('Family support'));
     fireEvent.press(screen.getByText('Every payment from ASHA VERMA (3)'));
-    expect(await screen.findByText('Could not save this choice.')).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't save this choice. Please try again.")).toBeOnTheScreen();
     expectHaptics({ selection: 1, error: 1 });
   });
 

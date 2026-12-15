@@ -72,14 +72,14 @@ describe('StagedRowCard — duplicate review', () => {
     renderCard();
 
     // Exact, not a regex: the reason sentence below also ends "...already in your ledger."
-    expect(screen.getByText('Already in your ledger')).toBeTruthy();
+    expect(screen.getByText('Matches a transaction you already have')).toBeTruthy();
     // The evidence, not just the claim: what it is being compared against.
     expect(screen.getByText(match().reason)).toBeTruthy();
     // Twice on purpose: the staged row and the transaction it is being compared against. Seeing
     // both at once is the comparison -- one of them alone is just an assertion the user must trust.
     expect(screen.getAllByText('METRO FARE')).toHaveLength(2);
     expect(screen.getByLabelText(/import anyway/i)).toBeTruthy();
-    expect(screen.getByLabelText(/skip this row/i)).toBeTruthy();
+    expect(screen.getByLabelText(/skip this transaction/i)).toBeTruthy();
   });
 
   it('reports the answer the user gave', () => {
@@ -90,7 +90,7 @@ describe('StagedRowCard — duplicate review', () => {
 
   it('reports a skip as a skip', () => {
     const { onDecide } = renderCard();
-    fireEvent.press(screen.getByLabelText(/skip this row/i));
+    fireEvent.press(screen.getByLabelText(/skip this transaction/i));
     expect(onDecide).toHaveBeenCalledWith('skip');
   });
 
@@ -122,12 +122,12 @@ describe('StagedRowCard — duplicate review', () => {
   describe('apply to similar', () => {
     it('is not offered while this row is itself unanswered', () => {
       renderCard({ similarUnresolved: 3 });
-      expect(screen.queryByText(/apply to 3 identical rows/i)).toBeNull();
+      expect(screen.queryByText(/apply to 3 matching transactions/i)).toBeNull();
     });
 
     it('is offered once this row has an answer to apply', () => {
       renderCard({ decision: 'skip', similarUnresolved: 3 });
-      expect(screen.getByText(/apply to 3 identical rows/i)).toBeTruthy();
+      expect(screen.getByText(/apply to 3 matching transactions/i)).toBeTruthy();
     });
 
     it('is not offered when nothing identical is still outstanding', () => {
@@ -137,13 +137,13 @@ describe('StagedRowCard — duplicate review', () => {
 
     it('reads as singular for one row', () => {
       renderCard({ decision: 'import', similarUnresolved: 1 });
-      expect(screen.getByText('Apply to 1 identical row')).toBeTruthy();
+      expect(screen.getByText('Apply to 1 matching transaction')).toBeTruthy();
     });
   });
 });
 
 /**
- * Track C/C3: isUnconfirmedGuess already surfaces the LOW-confidence sources ("Needs a look").
+ * Track C/C3: isUnconfirmedGuess already surfaces the LOW-confidence sources ("Needs review").
  * This is the other half -- naming the source for the ones with real evidence behind them, so a
  * confident suggestion doesn't read as indistinguishable from a lucky keyword match.
  */
@@ -171,10 +171,10 @@ describe('StagedRowCard — confident-source provenance (Track C/C3)', () => {
   // Mutually exclusive by construction (categorySource is one value) -- pinned explicitly so a
   // future categorySource added to both functions can't silently render both badges on one row.
   it.each(['default', 'structural_p2p'] as const)(
-    'shows "Needs a look" rather than a provenance badge for %s',
+    'shows "Needs review" rather than a provenance badge for %s',
     (categorySource) => {
       renderCard({ row: row({ categorySource }) });
-      expect(screen.getByText('Needs a look')).toBeTruthy();
+      expect(screen.getByText('Needs review')).toBeTruthy();
       expect(screen.queryByText('Learned from you')).toBeNull();
       expect(screen.queryByText('Your rule')).toBeNull();
       expect(screen.queryByText('Community rule')).toBeNull();

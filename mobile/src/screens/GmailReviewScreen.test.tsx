@@ -60,7 +60,7 @@ describe('GmailReviewScreen', () => {
     api.reviewQueue.mockRejectedValue(new Error('network'));
     renderScreen();
 
-    expect(await screen.findByText("Couldn't load your Gmail receipts — please try again later.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your Gmail receipts. Please try again later.")).toBeTruthy();
   });
 
   it('lists a receipt with its amount, confidence, and reasoning', async () => {
@@ -69,7 +69,7 @@ describe('GmailReviewScreen', () => {
 
     expect(await screen.findByText('Swiggy')).toBeTruthy();
     expect(screen.getByText('₹450')).toBeTruthy();
-    expect(screen.getByText('92% confidence')).toBeTruthy();
+    expect(screen.getByText('Read with 92% confidence — check the details')).toBeTruthy();
     expect(screen.getByText('Matched a known food-delivery merchant template.')).toBeTruthy();
     expect(screen.getByText('Food')).toBeTruthy();
   });
@@ -134,7 +134,7 @@ describe('GmailReviewScreen', () => {
 
     await act(async () => fireEvent.press(screen.getByLabelText('Approve Swiggy')));
 
-    expect(await screen.findByText("Couldn't approve this receipt -- try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't approve this receipt. Please try again.")).toBeTruthy();
     expect(screen.getByText('Swiggy')).toBeTruthy();
   });
 
@@ -144,7 +144,7 @@ describe('GmailReviewScreen', () => {
     renderScreen();
     await screen.findByText('Swiggy');
 
-    await act(async () => fireEvent.press(screen.getByLabelText('Reject Swiggy')));
+    await act(async () => fireEvent.press(screen.getByLabelText('Discard Swiggy')));
 
     expect(api.reject).toHaveBeenCalledWith('sess-1');
     expect(invalidateFinancialData).not.toHaveBeenCalled();
@@ -169,12 +169,12 @@ describe('GmailReviewScreen', () => {
     // Row A (Swiggy) starts approving and never resolves yet.
     fireEvent.press(screen.getByLabelText('Approve Swiggy'));
     // Row B (Ola) resolves fully while row A is still pending.
-    await act(async () => fireEvent.press(screen.getByLabelText('Reject Ola')));
+    await act(async () => fireEvent.press(screen.getByLabelText('Discard Ola')));
 
     // Row A must still be showing as busy -- its own Approve/Reject controls gone -- not
     // reappeared just because an unrelated row finished.
     expect(screen.queryByLabelText('Approve Swiggy')).toBeNull();
-    expect(screen.queryByLabelText('Reject Swiggy')).toBeNull();
+    expect(screen.queryByLabelText('Discard Swiggy')).toBeNull();
     expect(api.approve).toHaveBeenCalledTimes(1);
 
     resolveApproveA?.();
@@ -206,9 +206,9 @@ describe('GmailReviewScreen', () => {
     renderScreen();
     await screen.findByText('Swiggy');
 
-    await act(async () => fireEvent.press(screen.getByLabelText('Reject Swiggy')));
+    await act(async () => fireEvent.press(screen.getByLabelText('Discard Swiggy')));
 
-    expect(await screen.findByText("Couldn't discard this receipt -- try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't discard this receipt. Please try again.")).toBeTruthy();
     expect(screen.getByText('Swiggy')).toBeTruthy();
   });
 });

@@ -50,7 +50,7 @@ describe('VerificationPanel', () => {
   it('summarises a clean result without needing to be expanded', () => {
     render(<VerificationPanel verification={verified} />);
 
-    expect(screen.getByText(/Running balance verified/)).toBeInTheDocument();
+    expect(screen.getByText(/Running balances add up/)).toBeInTheDocument();
     // Collapsed by default: the per-row detail is noise on an import that reconciles.
     expect(screen.queryByText(/54,220/)).not.toBeInTheDocument();
   });
@@ -69,7 +69,7 @@ describe('VerificationPanel', () => {
     const user = userEvent.setup();
     render(<VerificationPanel verification={withFindings} />);
 
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
     expect(screen.getByText(/54,220\.00/)).toBeInTheDocument();
     expect(screen.getByText(/54,656\.00/)).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('VerificationPanel', () => {
       const view = render(rowCount === null
         ? <VerificationPanel verification={verification} />
         : <VerificationPanel verification={verification} flagged={flaggedRows(verification, rowCount)} />);
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
       return view;
     };
 
@@ -161,7 +161,7 @@ describe('VerificationPanel', () => {
     const expand = async (verification: VerificationReport) => {
       const user = userEvent.setup();
       const view = render(<VerificationPanel verification={verification} />);
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
       return view;
     };
 
@@ -183,7 +183,7 @@ describe('VerificationPanel', () => {
     it('says a row is not in the list rather than giving it a number', async () => {
       await expand(ambiguity({ rowIndexBasis: 'ROWS_SHOWN', ambiguities: [entry] }));
 
-      expect(screen.getByRole('cell', { name: 'Not in the list' })).toBeInTheDocument();
+      expect(screen.getByRole('cell', { name: 'Not in the transaction list' })).toBeInTheDocument();
     });
 
     it('prints no row number for any other marker', async () => {
@@ -196,7 +196,7 @@ describe('VerificationPanel', () => {
   it('collapses again on a second click', async () => {
     const user = userEvent.setup();
     render(<VerificationPanel verification={withFindings} />);
-    const toggle = screen.getByRole('button', { name: /Statement verification/ });
+    const toggle = screen.getByRole('button', { name: /Statement checks/ });
 
     await user.click(toggle);
     expect(screen.getByText(/54,220\.00/)).toBeInTheDocument();
@@ -212,9 +212,9 @@ describe('VerificationPanel', () => {
     const user = userEvent.setup();
     render(<VerificationPanel verification={withFindings} />);
 
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
-    expect(screen.getByText(/first transaction could not be checked/)).toBeInTheDocument();
+    expect(screen.getByText(/first transaction couldn't be checked/)).toBeInTheDocument();
   });
 
   it('numbers an ambiguous row by its place in the list, and gives no number to a row that is not in it', async () => {
@@ -234,11 +234,11 @@ describe('VerificationPanel', () => {
       },
     }])} />);
 
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
     const [, listed, unlisted] = screen.getAllByRole('row');
     expect(listed).toHaveTextContent(/^12Deposit \/ Withdrawal50\.00 \/ 300\.00$/);
-    expect(unlisted).toHaveTextContent(/^Not in the listDeposit0\.00 25\.00$/);
+    expect(unlisted).toHaveTextContent(/^Not in the transaction listDeposit0\.00 25\.00$/);
     expect(screen.queryByText('NaN')).not.toBeInTheDocument();
   });
 
@@ -252,10 +252,10 @@ describe('VerificationPanel', () => {
       [{ rule: 'CURRENCY_CONSISTENCY', outcome: 'FAILED', details: { row: 17 } }],
     )} />);
 
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
     expect(screen.getByText(/CURRENCY_CONSISTENCY/)).toBeInTheDocument();
-    expect(screen.getByText(/doesn't know how to display yet/)).toBeInTheDocument();
+    expect(screen.getByText(/couldn't show the result of this check/)).toBeInTheDocument();
     expect(screen.queryByText(/\{/)).not.toBeInTheDocument();
   });
 
@@ -283,7 +283,7 @@ describe('VerificationPanel', () => {
       },
     }])} />);
 
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
     expect(screen.getByText(/The bank's own totals/)).toBeInTheDocument();
     expect(screen.getByText(/wrong way/)).toBeInTheDocument();
@@ -292,7 +292,7 @@ describe('VerificationPanel', () => {
 
   it('shows the server-computed status badge, not the client-side fallback, when one is present', () => {
     // findings are all VERIFIED here -- if the panel were still computing its own badge, this
-    // would render "Running balance verified" too, and the test wouldn't distinguish the two
+    // would render "Running balances add up" too, and the test wouldn't distinguish the two
     // code paths. NEEDS_ATTENTION with clean findings only happens via header-reconstruction/OCR
     // provenance, which is exactly the case a client-side findings-only heuristic cannot see.
     render(<VerificationPanel verification={{
@@ -304,7 +304,7 @@ describe('VerificationPanel', () => {
     }} />);
 
     expect(screen.getByText(/Import needs attention/)).toBeInTheDocument();
-    expect(screen.queryByText(/Running balance verified/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Running balances add up/)).not.toBeInTheDocument();
   });
 
   it('explains an OCR-driven review status with a visible reason, not just the badge', async () => {
@@ -318,10 +318,10 @@ describe('VerificationPanel', () => {
     }} />);
 
     expect(screen.getByText(/Imported with notes/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
     // Without this line, an OCR-only REVIEW_RECOMMENDED would show a badge with every finding
     // below it VERIFIED -- inexplicable, since OCR provenance isn't a finding at all.
-    expect(screen.getByText(/read using OCR/)).toBeInTheDocument();
+    expect(screen.getByText(/from images of its pages/)).toBeInTheDocument();
   });
 
   // A partially unreadable file is the one finding that must not hide behind a click: rows may be
@@ -342,7 +342,7 @@ describe('VerificationPanel', () => {
     it('says which page and what to do, in plain words', () => {
       render(<VerificationPanel verification={damaged()} />);
 
-      expect(screen.getByText('File integrity')).toBeInTheDocument();
+      expect(screen.getByText('File check')).toBeInTheDocument();
       expect(screen.getByText(/some transactions may be missing/i)).toBeInTheDocument();
       expect(screen.getByText(/Download the statement again from your bank/i)).toBeInTheDocument();
       expect(screen.getByText(/page 2/i)).toBeInTheDocument();
@@ -362,7 +362,7 @@ describe('VerificationPanel', () => {
   });
 
   // Both card checks reach every import, and until they had renderers each showed its rule id over
-  // "doesn't know how to display yet". The fixtures carry the details each backend validator sends
+  // "couldn't show the result of this check". The fixtures carry the details each backend validator sends
   // for that outcome, the server's own sentences included, so a test can prove those stay unseen.
   describe('credit card checks', () => {
     const SUMMARY = 'CREDIT_CARD_STATEMENT_TOTALS';
@@ -433,7 +433,7 @@ describe('VerificationPanel', () => {
         },
         label: 'Card statement summary', tag: /· needs review/,
         body: /figures read from this statement's summary do not add up to its total amount due/,
-        note: /one of the summary figures was read incorrectly.*not at your transactions/,
+        note: /One of the summary figures may have been read incorrectly.*not at your transactions/,
       },
       {
         name: 'summary does not add up to the outstanding balance',
@@ -527,8 +527,8 @@ describe('VerificationPanel', () => {
           },
         },
         label: 'Card purchases and payments', tag: /· needs review/,
-        body: /Payments and credits match this statement's summary, but the purchases and charges read from it add up to more than the summary counts\. The 2 instalment \(EMI\) transactions found on it do not account for the difference exactly\./,
-        note: /cannot tell which side is off\. Compare the transactions with your statement/,
+        body: /Payments and credits match this statement's summary, but the purchases and charges we read add up to more than the amount shown in the summary\. The 2 instalment \(EMI\) transactions found on it do not account for the difference exactly\./,
+        note: /can't tell whether the difference is in the transactions or in the summary\. Compare the transactions with your statement/,
       },
       {
         name: 'payments match but purchases are over, with one instalment that does not explain it',
@@ -541,7 +541,7 @@ describe('VerificationPanel', () => {
         },
         label: 'Card purchases and payments', tag: /· needs review/,
         body: /The one instalment \(EMI\) transaction found on it does not account for the difference exactly\./,
-        note: /cannot tell which side is off/,
+        note: /can't tell whether the difference is in the transactions or in the summary/,
       },
       {
         name: 'payments match but purchases are over, with no instalment found',
@@ -553,8 +553,8 @@ describe('VerificationPanel', () => {
           },
         },
         label: 'Card purchases and payments', tag: /· needs review/,
-        body: /purchases and charges read from it add up to more than the summary counts\.$/,
-        note: /cannot tell which side is off/,
+        body: /purchases and charges we read add up to more than the amount shown in the summary\.$/,
+        note: /can't tell whether the difference is in the transactions or in the summary/,
       },
       {
         name: 'rows carry the opening balance to the outstanding balance',
@@ -567,7 +567,7 @@ describe('VerificationPanel', () => {
           },
         },
         label: 'Card purchases and payments', tag: /· verified/,
-        body: /^The transactions read from this statement take its opening balance exactly to its outstanding balance\.$/,
+        body: /^The opening balance and the transactions we read add up exactly to the statement's outstanding balance\.$/,
       },
       {
         name: 'rows miss the outstanding balance',
@@ -580,8 +580,8 @@ describe('VerificationPanel', () => {
           },
         },
         label: 'Card purchases and payments', tag: /· needs review/,
-        body: /do not take its opening balance to its outstanding balance\. A transaction may be missing or misread\.$/,
-        note: /cannot tell which side is off/,
+        body: /don't add up to the statement's outstanding balance\. A transaction may be missing or misread\.$/,
+        note: /can't tell whether the difference is in the transactions or in the summary/,
       },
       {
         name: 'no card summary on the statement',
@@ -639,7 +639,7 @@ describe('VerificationPanel', () => {
         },
         label: 'Card purchases and payments', tag: /· needs review/,
         body: /do not add up to the purchases and payments totals in its summary/,
-        note: /cannot tell which side is off\. Compare the transactions with your statement/,
+        note: /can't tell whether the difference is in the transactions or in the summary\. Compare the transactions with your statement/,
       },
       // A summary printed as its own equation that leaves a refund out of its payments and credits
       // (CardSummaryEquationReader, a real Axis card): the rows are checked against the balances.
@@ -653,7 +653,7 @@ describe('VerificationPanel', () => {
           },
         },
         label: 'Card purchases and payments', tag: /· verified/,
-        body: /^Purchases match this statement's summary\. Its payments and credits figure leaves out a credit, such as a refund, that its total due includes\. Counting that credit, the transactions read from it take the previous balance exactly to the total due\.$/,
+        body: /^Purchases match this statement's summary\. Its payments and credits figure leaves out a credit, such as a refund, that its total due includes\. Counting that credit, the previous balance and the transactions we read add up exactly to the total due\.$/,
       },
       // The summary rule re-read in light of the row above: its gap is that credit, not a misread.
       {
@@ -667,7 +667,7 @@ describe('VerificationPanel', () => {
           },
         },
         label: 'Card statement summary', tag: /· not applicable/,
-        body: /^The figures in this statement's summary do not add up to its total amount due, because its payments and credits leave out a credit, such as a refund, that the total includes\. The transactions read from it account for that credit exactly, so nothing was misread\.$/,
+        body: /^The figures in this statement's summary do not add up to its total amount due, because its payments and credits leave out a credit, such as a refund, that the total includes\. The transactions we read account for that difference exactly\.$/,
       },
       {
         // Set aside for a reason this build does not know, with the summary's figures still on it.
@@ -681,7 +681,7 @@ describe('VerificationPanel', () => {
       {
         name: 'a failed summary check from a later backend',
         finding: { rule: SUMMARY, outcome: 'FAILED', details: { ...amountDue, totalAmountDue: 9100.5, difference: 600 } },
-        label: 'Card statement summary', tag: /· did not reconcile/,
+        label: 'Card statement summary', tag: /· did not add up/,
         body: /figures read from this statement's summary do not add up to its total amount due/,
         note: /not at your transactions/,
       },
@@ -691,16 +691,16 @@ describe('VerificationPanel', () => {
           rule: FLOW, outcome: 'FAILED',
           details: { ...flowAmounts, observedExpenseAmount: 7300.5, differenceExpenseAmount: -1200 },
         },
-        label: 'Card purchases and payments', tag: /· did not reconcile/,
+        label: 'Card purchases and payments', tag: /· did not add up/,
         body: /do not add up to the purchases and payments totals in its summary/,
-        note: /cannot tell which side is off/,
+        note: /can't tell whether the difference is in the transactions or in the summary/,
       },
     ];
 
     const expand = async (finding: VerificationFinding) => {
       const user = userEvent.setup();
       const view = render(<VerificationPanel verification={report([finding])} />);
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
       return view;
     };
 
@@ -784,7 +784,7 @@ describe('VerificationPanel', () => {
         ({ rule, outcome: 'VERIFIED', details: null } as unknown as VerificationFinding);
       const user = userEvent.setup();
       render(<VerificationPanel verification={report([bare(SUMMARY), bare(FLOW)])} />);
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
       expect(screen.getByText('Card statement summary')).toBeInTheDocument();
       expect(screen.getByText('Card purchases and payments')).toBeInTheDocument();
@@ -815,7 +815,7 @@ describe('VerificationPanel', () => {
       {
         name: 'every row accounted for',
         finding: { rule: ROWS, outcome: 'VERIFIED', details: { ...counts, explanation: allAccounted } },
-        label: 'Rows accounted for', tag: /· verified/,
+        label: 'Lines outside the transaction table', tag: /· verified/,
         body: /^42 transactions were read\. This check found no line outside the transaction table that looks like a missed transaction\.$/,
       },
       {
@@ -824,7 +824,7 @@ describe('VerificationPanel', () => {
           rule: ROWS, outcome: 'VERIFIED',
           details: { ...counts, stagedTransactionCount: 1, locatedRowCount: 1, explanation: allAccounted },
         },
-        label: 'Rows accounted for', tag: /· verified/,
+        label: 'Lines outside the transaction table', tag: /· verified/,
         body: /^1 transaction was read\. This check found no line/,
       },
       {
@@ -837,7 +837,7 @@ describe('VerificationPanel', () => {
             droppedTransactionCandidateReasons: { PAGE_LEGEND_BLOCK_SUPPRESSED: 1 }, explanation: allAccounted,
           },
         },
-        label: 'Rows accounted for', tag: /· verified/,
+        label: 'Lines outside the transaction table', tag: /· verified/,
         body: /^42 transactions were read\. Rows in the table that could not be read are counted separately on this screen and will not be imported\. This check found no line/,
       },
       {
@@ -852,8 +852,8 @@ describe('VerificationPanel', () => {
               + 'transactions -- only that they were never explained, and require review.',
           },
         },
-        label: 'Rows accounted for', tag: /· needs review/,
-        body: /^42 transactions were read\. At least one line outside the transaction table has both a date and an amount, and was left out\. It may not be a transaction, but nothing confirmed that\.$/,
+        label: 'Lines outside the transaction table', tag: /· needs review/,
+        body: /^42 transactions were read\. We found at least one line outside the transaction table with a date and an amount\. We left it out because we couldn't tell whether it was a transaction\.$/,
         note: /Compare this import with your statement for any transaction that is missing\./,
       },
       {
@@ -865,21 +865,21 @@ describe('VerificationPanel', () => {
             reason: 'No transaction table was located, so there is nothing to account for.',
           },
         },
-        label: 'Rows accounted for', tag: /· not applicable/,
-        body: /^No transaction table was found, so there were no rows to account for\.$/,
+        label: 'Lines outside the transaction table', tag: /· not applicable/,
+        body: /^We couldn't find a transaction table, so this check couldn't be run\.$/,
       },
       {
         name: 'a failed row check from a later backend',
         finding: { rule: ROWS, outcome: 'FAILED', details: { ...counts, droppedTransactionCandidateCount: 1 } },
-        label: 'Rows accounted for', tag: /· did not reconcile/,
-        body: /At least one line outside the transaction table/,
+        label: 'Lines outside the transaction table', tag: /· did not add up/,
+        body: /We found at least one line outside the transaction table/,
         note: /Compare this import with your statement/,
       },
       {
         name: 'descriptions all look like descriptions',
         finding: { rule: DESCRIPTIONS, outcome: 'VERIFIED', details: { rowsChecked: 42, sectionMedianLength: 47 } },
         label: 'Transaction descriptions', tag: /· verified/,
-        body: /^The descriptions of 42 transactions were checked\. None looks like it picked up text from elsewhere on the page, such as a footer\.$/,
+        body: /^The descriptions of 42 transactions were checked\. None seems to include extra text from elsewhere on the page, such as a footer\.$/,
       },
       {
         name: 'too few transactions to judge descriptions',
@@ -900,7 +900,7 @@ describe('VerificationPanel', () => {
           details: { rowsChecked: 42, sectionMedianLength: 47, outliers: [outlier(13)], explanation: absorbed },
         },
         label: 'Transaction descriptions', tag: /· needs review/,
-        body: /^One transaction has a description much longer than the others here, and it reads like more than one sentence\. It may have picked up text that is not part of the transaction, such as a page footer\. It is 412 characters long, where a typical one here is about 47\.$/,
+        body: /^One transaction has a description much longer than the others here, and it reads like more than one sentence\. It may have included extra text from the page, such as a footer\. It is 412 characters long; most in this statement are about 47\.$/,
         note: /Find that description in the list and read it before you import\./,
       },
       {
@@ -914,7 +914,7 @@ describe('VerificationPanel', () => {
         },
         label: 'Transaction descriptions', tag: /· needs review/,
         // The shortest of the three, so "at least" is true of each.
-        body: /^3 transactions have descriptions much longer than the others here, and they read like more than one sentence\. They may have picked up text that is not part of the transaction, such as a page footer\. Each is at least 300 characters long, where a typical one here is about 47\.$/,
+        body: /^3 transactions have descriptions much longer than the others here, and they read like more than one sentence\. They may have included extra text from the page, such as a footer\. Each is at least 300 characters long; most in this statement are about 47\.$/,
         note: /Find those descriptions in the list and read them before you import\./,
       },
       {
@@ -925,7 +925,7 @@ describe('VerificationPanel', () => {
           details: { rowsChecked: 42, sectionMedianLength: 47, outliers: [outlier(2), outlier(13, null)] },
         },
         label: 'Transaction descriptions', tag: /· needs review/,
-        body: /^2 transactions have descriptions much longer than the others here, and they read like more than one sentence\. They may have picked up text that is not part of the transaction, such as a page footer\.$/,
+        body: /^2 transactions have descriptions much longer than the others here, and they read like more than one sentence\. They may have included extra text from the page, such as a footer\.$/,
         note: /Find those descriptions in the list and read them before you import\./,
       },
       {
@@ -940,7 +940,7 @@ describe('VerificationPanel', () => {
     const expand = async (...findings: VerificationFinding[]) => {
       const user = userEvent.setup();
       const view = render(<VerificationPanel verification={report(findings)} />);
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
       return view;
     };
 
@@ -968,7 +968,7 @@ describe('VerificationPanel', () => {
       const verification = report([one.finding]);
       const { container } = render(
         <VerificationPanel verification={verification} flagged={flaggedRows(verification, 42)} />);
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
       expect(container.textContent).not.toMatch(/\brows? \d|\b1[34]\b|marked/i);
       expect(screen.getByText(one.note!)).toBeInTheDocument();
@@ -987,7 +987,7 @@ describe('VerificationPanel', () => {
         const view = render(rowCount === null
           ? <VerificationPanel verification={verification} />
           : <VerificationPanel verification={verification} flagged={flaggedRows(verification, rowCount)} />);
-        await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+        await user.click(screen.getByRole('button', { name: /Statement checks/ }));
         return view;
       };
 
@@ -1057,7 +1057,7 @@ describe('VerificationPanel', () => {
         bare(ROWS, 'VERIFIED'), bare(ROWS, 'WARNING'), bare(DESCRIPTIONS, 'VERIFIED'), bare(DESCRIPTIONS, 'WARNING'),
       );
 
-      expect(screen.getAllByText('Rows accounted for')).toHaveLength(2);
+      expect(screen.getAllByText('Lines outside the transaction table')).toHaveLength(2);
       expect(screen.getAllByText('Transaction descriptions')).toHaveLength(2);
       expect(screen.getByText(/^This check found no line outside the transaction table/)).toBeInTheDocument();
       expect(screen.getByText(/^Every transaction's description was checked\./)).toBeInTheDocument();
@@ -1088,12 +1088,12 @@ describe('VerificationPanel', () => {
       const user = userEvent.setup();
       render(<VerificationPanel verification={report} flagged={flaggedRows(report, 1692)} />);
       expect(screen.getByText('Imported successfully')).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
-      expect(screen.getByText('· same-day order')).toHaveClass('text-muted');
+      expect(screen.getByText('· same-day order differs')).toHaveClass('text-muted');
       expect(screen.queryByText(/needs review/)).not.toBeInTheDocument();
-      expect(screen.getByText(/listed in a different order from the one your bank applied them/)).toBeInTheDocument();
-      expect(screen.getByText(/nothing is missing or wrong/)).toBeInTheDocument();
+      expect(screen.getByText(/listed in a different order from your bank's/)).toBeInTheDocument();
+      expect(screen.getByText(/every running balance adds up/)).toBeInTheDocument();
       expect(screen.queryByText('Expected balance')).not.toBeInTheDocument();
       expect(screen.queryByText('Difference')).not.toBeInTheDocument();
       expect(screen.getByText('Those rows are marked "Same-day order" in the list below.')).toBeInTheDocument();
@@ -1104,7 +1104,7 @@ describe('VerificationPanel', () => {
       const report = sameDayReport(false);
       const user = userEvent.setup();
       render(<VerificationPanel verification={report} flagged={flaggedRows(report, 1692)} />);
-      await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+      await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
       expect(screen.getByText(/needs review/)).toBeInTheDocument();
       expect(screen.getByText('Expected balance')).toBeInTheDocument();

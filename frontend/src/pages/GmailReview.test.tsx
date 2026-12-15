@@ -132,7 +132,7 @@ describe('GmailReview', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: /reject/i }));
+    await user.click(await screen.findByRole('button', { name: /discard/i }));
 
     await waitFor(() => expect(gmailApi.reject).toHaveBeenCalledWith('session-1'));
     await waitFor(() => expect(screen.queryByText('Amazon')).not.toBeInTheDocument());

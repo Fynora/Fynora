@@ -282,7 +282,7 @@ describe('ImportScreen — re-import confirm attempt key', () => {
 
     // The first (failed, but server-committed) attempt.
     expect(api.statements.confirmReimport).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(/could not complete the import/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn't complete the import/i)).toBeTruthy();
 
     // Arriving at a SECOND, unrelated re-import -- the reachable path is a fresh nonce from
     // History, not a remount, since React Navigation keeps this tab's screen mounted.
@@ -418,7 +418,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       importDurationMs: 1, source: 'reimport',
     });
 
-    fireEvent.press(screen.getByText('See them in Transactions'));
+    fireEvent.press(screen.getByText('View in Transactions'));
 
     expect(mockNavigate).toHaveBeenCalledWith('Transactions', {
       filters: expect.objectContaining({
@@ -454,7 +454,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       await reachSummary(base);
 
       expect(screen.getByText('Imported 12 transactions')).toBeOnTheScreen();
-      expect(screen.getByText('Into Sample Bank Savings')).toBeOnTheScreen();
+      expect(screen.getByText('Imported into Sample Bank Savings')).toBeOnTheScreen();
       expect(screen.getByText('1 skipped')).toBeOnTheScreen();
       expect(screen.getByText('In ₹62,400')).toBeOnTheScreen();
       expect(screen.getByText('Out ₹47,551')).toBeOnTheScreen();
@@ -466,7 +466,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       await reachSummary(base);
 
       expect(await screen.findByText('Sort 3 questions')).toBeOnTheScreen();
-      expect(buttonLabels()).toEqual(['Sort 3 questions', 'See Insights', 'Import another', 'See them in Transactions']);
+      expect(buttonLabels()).toEqual(['Sort 3 questions', 'See insights', 'Import another statement', 'View in Transactions']);
     });
 
     it('holds the main button until Quick sort says how many are waiting', async () => {
@@ -475,10 +475,10 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       await reachSummary(base);
 
       expect(screen.getByTestId('summary-main-loading')).toBeOnTheScreen();
-      expect(screen.queryByRole('button', { name: 'See Insights' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'See insights' })).toBeNull();
       // The other ways on never wait.
-      expect(screen.getByRole('button', { name: 'Import another' })).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'See them in Transactions' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Import another statement' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'View in Transactions' })).toBeOnTheScreen();
     });
 
     it('asks about money this import added that is not counted as income, above the buttons', async () => {
@@ -514,16 +514,16 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
 
       await screen.findByTestId('summary-see-insights-primary');
       expect(screen.queryByTestId('summary-main-loading')).toBeNull();
-      const seeInsights = screen.getByRole('button', { name: 'See Insights' });
-      expect(within(seeInsights).getByText('See Insights')).toBeOnTheScreen();
-      expect(buttonLabels()).toEqual(['See Insights', 'Import another', 'See them in Transactions']);
+      const seeInsights = screen.getByRole('button', { name: 'See insights' });
+      expect(within(seeInsights).getByText('See insights')).toBeOnTheScreen();
+      expect(buttonLabels()).toEqual(['See insights', 'Import another statement', 'View in Transactions']);
       expect(screen.getByTestId('summary-see-insights-primary')).toBeOnTheScreen();
     });
 
     it('opens Insights on the statement month', async () => {
       await reachSummary(base);
 
-      fireEvent.press(await screen.findByRole('button', { name: 'See Insights' }));
+      fireEvent.press(await screen.findByRole('button', { name: 'See insights' }));
       expect(mockNavigate).toHaveBeenCalledWith('Insights', { month: '2026-09', nonce: expect.any(Number) });
     });
 
@@ -556,7 +556,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
       importDurationMs: 1, source: 'reimport',
     });
 
-    fireEvent.press(screen.getByText('See them in Transactions'));
+    fireEvent.press(screen.getByText('View in Transactions'));
 
     expect(mockNavigate).toHaveBeenCalledWith('Transactions', {
       filters: expect.objectContaining({
@@ -698,7 +698,7 @@ describe('ImportScreen — new-account credit limit and due date fields', () => 
     await reachReview();
 
     expect(screen.getByText(/estimated from total due/)).toBeOnTheScreen();
-    expect(screen.getByText(/previous balance wasn't read, or didn't add up with these/)).toBeOnTheScreen();
+    expect(screen.getByText(/couldn't read or check the previous balance/)).toBeOnTheScreen();
   });
 
   it('hides credit limit and due date fields for the default (non-credit-card) account type', async () => {
@@ -802,7 +802,7 @@ describe('ImportScreen — new-account credit limit and due date fields', () => 
 
       fireEvent.changeText(screen.getByLabelText('Amount owed today (₹)'), '2500');
       fireEvent.press(screen.getByRole('button', { name: 'Skip for now' }));
-      expect(screen.getByText(/the card will show "Amount owed not known"/)).toBeOnTheScreen();
+      expect(screen.getByText(/this card shows "Amount owed not known"/)).toBeOnTheScreen();
       await pressImport();
 
       expect(api.import.confirm.mock.calls[0][0].amountOwedToday).toBeUndefined();
@@ -938,7 +938,7 @@ describe('ImportScreen — upload completion dwell', () => {
   it('showsCardStatementLine', async () => {
     render(tree());
 
-    expect(await screen.findByText('No bank statement to hand? A credit card statement works too.')).toBeOnTheScreen();
+    expect(await screen.findByText("Don't have a bank statement? A credit card statement works too.")).toBeOnTheScreen();
   });
 
   it('hidesItWhileImporting', async () => {
@@ -950,14 +950,14 @@ describe('ImportScreen — upload completion dwell', () => {
     await settle();
 
     expect(screen.queryByTestId('first-ask')).not.toBeOnTheScreen();
-    expect(screen.queryByText('No bank statement to hand? A credit card statement works too.')).not.toBeOnTheScreen();
+    expect(screen.queryByText("Don't have a bank statement? A credit card statement works too.")).not.toBeOnTheScreen();
   });
 
   it('reviewSaysNothingSavedUntilConfirm', async () => {
     render(tree());
 
     fireEvent.press(await screen.findByText('Choose a file'));
-    expect(await screen.findByText('Nothing is saved until you confirm.', {}, { timeout: 3000 })).toBeOnTheScreen();
+    expect(await screen.findByText('No transactions are added until you confirm.', {}, { timeout: 3000 })).toBeOnTheScreen();
   });
 
   it('flashes a Completed checkmark before advancing to the review step', async () => {
@@ -1154,7 +1154,7 @@ describe('ImportScreen — statement verification panel (Phase 5)', () => {
 
     await reachReview();
 
-    expect(screen.queryByText('Statement verification')).toBeNull();
+    expect(screen.queryByText('Statement checks')).toBeNull();
   });
 
   it('shows the verdict for a verified statement and expands to the finding summary', async () => {
@@ -1185,12 +1185,12 @@ describe('ImportScreen — statement verification panel (Phase 5)', () => {
 
     await reachReview();
 
-    expect(await screen.findByText('Statement verification')).toBeTruthy();
+    expect(await screen.findByText('Statement checks')).toBeTruthy();
     expect(screen.getByText('Imported successfully')).toBeTruthy();
 
-    fireEvent.press(screen.getByText('Statement verification'));
+    fireEvent.press(screen.getByText('Statement checks'));
 
-    expect(await screen.findByText(/12 transaction\(s\) checked/)).toBeTruthy();
+    expect(await screen.findByText(/Checked 12 transaction\(s\)/)).toBeTruthy();
   });
 
   // The panel says "that row is marked in the list below", so the mark has to be on the card of the
@@ -1252,7 +1252,7 @@ describe('ImportScreen — statement verification panel (Phase 5)', () => {
       expect(description).toHaveLength(1);
       expect(descriptionOnCardOf(description[0], 'Row B')).toBeTruthy();
 
-      fireEvent.press(screen.getByText('Statement verification'));
+      fireEvent.press(screen.getByText('Statement checks'));
       expect(await screen.findByText('That row is marked "Balance didn\'t match" in the list below.')).toBeTruthy();
       expect(screen.getByText('It is marked "Check description" in the list below. Read it before you import.'))
         .toBeTruthy();
@@ -1266,7 +1266,7 @@ describe('ImportScreen — statement verification panel (Phase 5)', () => {
       );
 
       await reachReview();
-      fireEvent.press(screen.getByText('Statement verification'));
+      fireEvent.press(screen.getByText('Statement checks'));
 
       expect(await screen.findByText(/1 row didn't match/)).toBeTruthy();
       expect(screen.queryByText("Balance didn't match")).toBeNull();
@@ -1466,7 +1466,7 @@ describe('ImportScreen — Free plan one-month limit', () => {
       fireEvent.press(screen.getByTestId('import-latest-month'));
 
       const chosen = screen.getByTestId('free-plan-limit-notice');
-      expect(chosen).toHaveTextContent(/Importing only October 2026: 1 transaction\./);
+      expect(chosen).toHaveTextContent(/Selected for import: October 2026 \(1 transaction\)\./);
       expect(chosen).toHaveTextContent(/so the other months in this file are left out\. With\s+Plus, you can import the whole statement in one go\./);
       expect(within(chosen).getByText('See plans')).toBeTruthy();
       expect(importButtonDisabled()).toBeFalsy();
@@ -1543,7 +1543,7 @@ describe('ImportScreen — Free plan one-month limit', () => {
       await reachReview();
 
       expect(screen.queryByTestId('import-latest-month')).toBeNull();
-      expect(screen.getByTestId('free-plan-limit-notice')).toHaveTextContent(/You can't import this statement on the Free plan\./);
+      expect(screen.getByTestId('free-plan-limit-notice')).toHaveTextContent(/On the Free plan you can import a statement covering up to one month\./);
     });
   });
 
@@ -1664,10 +1664,10 @@ describe('ImportScreen — synchronous upload failure wording', () => {
   }
 
   it.each([
-    ['IMPORT_011', 'This PDF could not be read -- the file appears to be damaged', /downloading it again from your bank/i],
+    ['IMPORT_011', 'This PDF could not be read -- the file appears to be damaged', /download a fresh copy from your bank/i],
     ['IMPORT_010', 'This PDF has no text in it -- every page is an image', /scanned image rather than text/i],
     ['IMPORT_013', 'This PDF has too many pages to process.', /too many pages/i],
-    ['IMPORT_018', 'This is a payment app history, not a bank statement.', /import those bank statements instead/i],
+    ['IMPORT_018', 'This is a payment app history, not a bank statement.', /upload those statements instead/i],
   ])('shows the plain sentence for %s, not the server wording', async (code, serverMessage, plain) => {
     api.import.stageCsv.mockReset().mockRejectedValue(rejectWithCode(code, serverMessage));
     render(tree());
@@ -1799,11 +1799,11 @@ describe('ImportScreen — arriving via Android share sheet', () => {
 
   it('shows the share-sheet error message for an unsupported shared file', async () => {
     mockRouteParams = {
-      sharedFileError: { message: "This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement.", nonce: 1 },
+      sharedFileError: { message: "This file type isn't supported. Upload your statement as a PDF or CSV.", nonce: 1 },
     };
     render(tree());
 
-    expect(await screen.findByText("This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement.")).toBeTruthy();
+    expect(await screen.findByText("This file type isn't supported. Upload your statement as a PDF or CSV.")).toBeTruthy();
   });
 
   it('does not re-apply the same shared file twice on a later re-render (nonce dedupe)', async () => {
@@ -2078,7 +2078,7 @@ describe('upload step, idea B', () => {
     render(tree());
 
     expect(await screen.findByTestId('first-ask')).toBeOnTheScreen();
-    expect(screen.getByText('No bank statement to hand? A credit card statement works too.')).toBeOnTheScreen();
+    expect(screen.getByText("Don't have a bank statement? A credit card statement works too.")).toBeOnTheScreen();
     expect(screen.queryByText('Your statements')).toBeNull();
   });
 
@@ -2086,16 +2086,16 @@ describe('upload step, idea B', () => {
     render(tree());
 
     await screen.findByText('Choose a file');
-    expect(screen.queryByText(/scanned or\s+photographed PDF/)).toBeNull();
+    expect(screen.queryByText(/If yours is a scan or photo/)).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Which files work?' }));
-    expect(screen.getByText(/scanned or\s+photographed PDF/)).toBeOnTheScreen();
+    expect(screen.getByText(/If yours is a scan or photo/)).toBeOnTheScreen();
     expect(screen.getByText(/Choose a CSV or PDF statement from your bank/)).toBeOnTheScreen();
   });
 
   it('lists the other ways in, with the email hint behind its button', async () => {
     render(tree());
 
-    expect(await screen.findByText('Other ways')).toBeOnTheScreen();
+    expect(await screen.findByText('Other ways to upload')).toBeOnTheScreen();
     expect(screen.queryByText('Open the email, tap the PDF, then Share → Fynora.')).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'From your email' }));
     expect(screen.getByText('Open the email, tap the PDF, then Share → Fynora.')).toBeOnTheScreen();
@@ -2174,32 +2174,32 @@ describe('check step, idea B', () => {
     );
     await reachReview();
 
-    expect(screen.getByText('2 need you')).toBeOnTheScreen();
+    expect(screen.getByText('2 need your review')).toBeOnTheScreen();
     expect(rowCards()).toHaveLength(2);
     expect(screen.getByText('Row B')).toBeOnTheScreen();
     expect(screen.getByText('Row D')).toBeOnTheScreen();
     expect(screen.queryByText('Row A')).toBeNull();
-    expect(screen.getByText('3 look fine')).toBeOnTheScreen();
+    expect(screen.getByText('No issues found in 3')).toBeOnTheScreen();
   });
 
   it('answering a duplicate removes its card', async () => {
     stage([stagedRow('Row A'), duplicate('Row B'), duplicate('Row C')]);
     await reachReview();
 
-    expect(screen.getByText('2 need you')).toBeOnTheScreen();
-    fireEvent.press(screen.getAllByText('Skip this row')[0]);
-    expect(screen.getByText('1 needs you')).toBeOnTheScreen();
+    expect(screen.getByText('2 need your review')).toBeOnTheScreen();
+    fireEvent.press(screen.getAllByText('Skip this transaction')[0]);
+    expect(screen.getByText('1 needs your review')).toBeOnTheScreen();
   });
 
   it('"Apply to similar" clears several cards in one press', async () => {
     stage([duplicate('Sample Tv'), duplicate('Sample Tv'), stagedRow('Row C')]);
     await reachReview();
 
-    expect(screen.getByText('2 need you')).toBeOnTheScreen();
-    fireEvent.press(screen.getAllByText('Skip this row')[0]);
+    expect(screen.getByText('2 need your review')).toBeOnTheScreen();
+    fireEvent.press(screen.getAllByText('Skip this transaction')[0]);
     // The answered card stays while its identical row is open, so its bulk action stays in reach.
-    expect(screen.getByText('1 needs you')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Apply this answer to 1 identical row' }));
+    expect(screen.getByText('1 needs your review')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Apply this answer to 1 matching transaction' }));
     expect(screen.queryByText(/need you/)).toBeNull();
     expect(rowCards()).toHaveLength(0);
   });
@@ -2208,7 +2208,7 @@ describe('check step, idea B', () => {
     stage([stagedRow('Row A'), stagedRow('Row B')], { verification: descriptionFlag(1) });
     await reachReview();
 
-    fireEvent.press(screen.getByRole('button', { name: 'Looks right' }));
+    fireEvent.press(screen.getByRole('button', { name: 'No issues found' }));
     expect(screen.queryByText(/need you/)).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'See all' }));
     expect(screen.getByText('Check description')).toBeOnTheScreen();
@@ -2220,7 +2220,7 @@ describe('check step, idea B', () => {
     stage(Array.from({ length: 60 }, (_, i) => duplicate(`Repeat ${i}`)));
     await reachReview();
 
-    expect(screen.getByText('60 need you')).toBeOnTheScreen();
+    expect(screen.getByText('60 need your review')).toBeOnTheScreen();
     expect(rowCards().length).toBeLessThan(60);
   });
 
@@ -2264,7 +2264,7 @@ describe('check step, idea B', () => {
     stage([guess('Row A'), guess('Row B'), stagedRow('Row C')]);
     await reachReview();
 
-    expect(screen.getByText('2 categories are guesses — sort them after import')).toBeOnTheScreen();
+    expect(screen.getByText('2 categories may need changing; you can change them after importing')).toBeOnTheScreen();
   });
 
   it('shows no guesses line when there are none', async () => {
@@ -2279,7 +2279,7 @@ describe('check step, idea B', () => {
     stage([stagedRow('Row A')], { detected: matchedDetected });
     await reachReview();
 
-    expect(await screen.findByText('File into: Sample Bank Savings')).toBeOnTheScreen();
+    expect(await screen.findByText('Import into: Sample Bank Savings')).toBeOnTheScreen();
     expect(screen.queryByText('An existing account')).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByText('An existing account')).toBeOnTheScreen();
@@ -2292,7 +2292,7 @@ describe('check step, idea B', () => {
 
     fireEvent.press(screen.getByText('An existing account'));
     fireEvent.press(screen.getByText('Sample Bank Savings', { exact: true }));
-    expect(screen.queryByText(/^File into: /)).toBeNull();
+    expect(screen.queryByText(/^Import into: /)).toBeNull();
     expect(screen.getByText('A new account')).toBeOnTheScreen();
   });
 
@@ -2301,7 +2301,7 @@ describe('check step, idea B', () => {
     await reachReview();
 
     expect(screen.getByLabelText('Account name')).toBeOnTheScreen();
-    expect(screen.queryByText(/^File into: /)).toBeNull();
+    expect(screen.queryByText(/^Import into: /)).toBeNull();
   });
 
   it('re-import shows the account with no Change', async () => {
@@ -2309,7 +2309,7 @@ describe('check step, idea B', () => {
     render(tree());
     await screen.findByText(/^Import \d+ transaction/);
 
-    expect(screen.getByText('File into: HDFC Savings')).toBeOnTheScreen();
+    expect(screen.getByText('Import into: HDFC Savings')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
     expect(screen.queryByText('Choose an account to import into')).toBeNull();
   });
@@ -2318,7 +2318,7 @@ describe('check step, idea B', () => {
     stage([duplicate('Row A'), duplicate('Row B')]);
     await reachReview();
 
-    for (const skip of screen.getAllByText('Skip this row')) fireEvent.press(skip);
+    for (const skip of screen.getAllByText('Skip this transaction')) fireEvent.press(skip);
     expect(screen.getByText('Choose at least one transaction to import')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: /^Import 0 transactions/ })).toBeDisabled();
   });
@@ -2387,8 +2387,8 @@ describe('ImportScreen — async import job (Phase 4)', () => {
   // Gate 2b PR 2 (spec §5.3): the review says nothing is saved until the user confirms, and says
   // "Approved." first when a reviewer released this session after an accuracy hold.
   it.each([
-    ['approvedHoldSaysNothingSaved', true, 'Approved. Nothing is saved until you confirm.'],
-    ['rejectedHoldDoesNotSayApproved', false, 'Nothing is saved until you confirm.'],
+    ['approvedHoldSaysNothingSaved', true, 'Our team has checked this statement. No transactions are added until you confirm.'],
+    ['rejectedHoldDoesNotSayApproved', false, 'No transactions are added until you confirm.'],
   ])('%s', async (_name, approvedAfterReview, expected) => {
     api.importJobs.progress.mockResolvedValueOnce(
       jobProgress({ status: 'COMPLETED', userStatus: 'COMPLETED', rowsTotal: 1, rowsProcessed: 1, importSessionId: 'session-1' })
@@ -2422,7 +2422,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
 
-    await waitFor(() => expect(screen.getByText(/couldn't find a transaction table/i)).toBeTruthy(), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByText(/couldn't find a list of transactions/i)).toBeTruthy(), { timeout: 3000 });
     // The raw, untranslated error never reaches the screen -- see importJob.ts's detail() doc
     // comment on why FAILED returns null there, leaving only the curated timeline reason.
     expect(screen.queryByText('raw stack trace, not for the user')).toBeNull();
@@ -2458,7 +2458,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
 
     expect(await screen.findByText(/This statement is password protected\. Enter the password your bank uses for it\./)).toBeTruthy();
     expect(screen.getByTestId('pdf-password-panel')).toBeTruthy();
-    expect(screen.queryByText('Could not read that statement.')).toBeNull();
+    expect(screen.queryByText("We couldn't read that statement. Please try again.")).toBeNull();
   });
 
   /**
@@ -2829,7 +2829,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
 
       expect(await screen.findByTestId('unread-layout-review-offer')).toBeTruthy();
       // Not the "double-check this is your statement" copy: the file is not the problem.
-      expect(screen.queryByText(/double-check/)).toBeNull();
+      expect(screen.queryByText(/downloading the transaction statement from your bank again/)).toBeNull();
 
       fireEvent.press(screen.getByText('Keep password and send for review'));
       await settle();
@@ -2842,7 +2842,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       render(treeSaveOffered());
       await uploadWithPasswordNotKept();
 
-      expect(await screen.findByText(/double-check/)).toBeTruthy();
+      expect(await screen.findByText(/downloading the transaction statement from your bank again/)).toBeTruthy();
       expect(screen.queryByTestId('unread-layout-review-offer')).toBeNull();
     });
 
@@ -2899,7 +2899,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
     await settle();
 
     expect(await screen.findByText(/more than one account/i, {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByText(/continue it from “Continue a previous import”/)).toBeTruthy();
+    expect(screen.getByText(/continue it from “Unfinished imports”/)).toBeTruthy();
     expect(api.import.discardSession).not.toHaveBeenCalled();
     expect(await screen.findByText('Choose a file')).toBeTruthy();
   });
@@ -2960,7 +2960,7 @@ describe('ImportScreen — async import job (Phase 4)', () => {
     api.import.discardSession.mockRejectedValueOnce(new Error('down'));
     fireEvent.press(screen.getByLabelText('Discard import of old.csv'));
     await act(async () => { fireEvent.press(await screen.findByTestId('discard-import-confirm')); });
-    expect(await screen.findByText('Could not discard that import.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't discard that import. Please try again.")).toBeTruthy();
     expectHaptics({ success: 1, error: 1 });
   });
 
@@ -3020,7 +3020,7 @@ describe('ImportScreen — recent failed imports (Phase 4)', () => {
     render(tree());
 
     expect(await screen.findByText('old-statement.pdf')).toBeTruthy();
-    expect(await screen.findByText(/couldn't find a transaction table/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn't find a list of transactions/i)).toBeTruthy();
   });
 
   it('falls back to a generic message for a code with no curated entry', async () => {
@@ -3113,7 +3113,7 @@ describe('ImportScreen — holder-name mismatch warning (Phase 4)', () => {
     await settle();
 
     expect(alertSpy).toHaveBeenCalledWith(
-      'Statement Check',
+      "Check the account holder's name",
       expect.stringContaining('Sunil Verma'),
       expect.anything()
     );
@@ -3128,7 +3128,7 @@ describe('ImportScreen — holder-name mismatch warning (Phase 4)', () => {
 
     fireEvent.press(await screen.findByText(/^Import \d+ transaction/));
     await settle();
-    await act(async () => { pressAlertButton(alertSpy, 'Continue anyway'); });
+    await act(async () => { pressAlertButton(alertSpy, "Keep the statement's name"); });
     await settle();
 
     expect(api.statements.confirmReimport).toHaveBeenCalledTimes(1);
@@ -3161,7 +3161,7 @@ describe('ImportScreen — holder-name mismatch warning (Phase 4)', () => {
 
     fireEvent.press(await screen.findByText(/^Import \d+ transaction/));
     await settle();
-    await act(async () => { pressAlertButton(alertSpy, 'Upload Different Statement'); });
+    await act(async () => { pressAlertButton(alertSpy, 'Upload a different statement'); });
     await settle();
 
     expect(api.statements.confirmReimport).not.toHaveBeenCalled();
@@ -3329,7 +3329,7 @@ describe('ImportScreen — the summary under the floating tab pill', () => {
     const scroll = screen.getByTestId('import-summary');
     // 92 cover + 12 clearance; styles.padded has no bottom padding of its own.
     expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBe(104);
-    expect(within(scroll).getByText('See them in Transactions')).toBeTruthy();
+    expect(within(scroll).getByText('View in Transactions')).toBeTruthy();
   });
 
   // Reported on an Android phone: with questions waiting, "Sort 2 questions" and "Import another"
@@ -3352,7 +3352,7 @@ describe('ImportScreen — the summary under the floating tab pill', () => {
     expect(await screen.findByText('Sort 2 questions')).toBeTruthy();
 
     const actions = screen.getByTestId('import-summary-actions');
-    expect(within(actions).getByText('Import another')).toBeTruthy();
+    expect(within(actions).getByText('Import another statement')).toBeTruthy();
     expect(StyleSheet.flatten(actions.props.style).gap).toBe(8);
   });
 });
@@ -3447,7 +3447,7 @@ describe('ImportScreen — funnel events', () => {
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
 
-    expect(await screen.findByText("This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement.")).toBeOnTheScreen();
+    expect(await screen.findByText("This file type isn't supported. Upload your statement as a PDF or CSV.")).toBeOnTheScreen();
     expect(callsFor('FILE_CHOSEN')).toBe(1);
   });
 
@@ -3489,12 +3489,12 @@ describe('ImportScreen — funnel events', () => {
 
   it('sendsFileChosenForARefusedSharedFile', async () => {
     mockRouteParams = {
-      sharedFileError: { message: "This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement.", nonce: 1 },
+      sharedFileError: { message: "This file type isn't supported. Upload your statement as a PDF or CSV.", nonce: 1 },
     };
     render(tree());
     await settle();
 
-    expect(await screen.findByText("This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement.")).toBeOnTheScreen();
+    expect(await screen.findByText("This file type isn't supported. Upload your statement as a PDF or CSV.")).toBeOnTheScreen();
     expect(callsFor('FILE_CHOSEN')).toBe(1);
   });
 
@@ -3673,7 +3673,7 @@ describe('ImportScreen — what stopped you', () => {
     fireEvent.press(await screen.findByText('Choose a file'));
     await settle();
 
-    expect(await screen.findByText("This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement.")).toBeOnTheScreen();
+    expect(await screen.findByText("This file type isn't supported. Upload your statement as a PDF or CSV.")).toBeOnTheScreen();
     expect(screen.queryByText('What will you do now?')).not.toBeOnTheScreen();
   });
 
@@ -3817,7 +3817,7 @@ describe('ImportScreen — the new account\'s bank', () => {
 
     expect(importButtonDisabled()).toBe(true);
     expect(screen.getByTestId('import-bank-value')).toHaveTextContent('Not chosen yet');
-    expect(screen.getByTestId('import-bank-hint')).toHaveTextContent(/doesn't say which bank/);
+    expect(screen.getByTestId('import-bank-hint')).toHaveTextContent(/couldn't tell which bank/);
     expect(screen.getByTestId('import-bank-gate-notice')).toBeOnTheScreen();
 
     await pressImport();
@@ -4058,7 +4058,7 @@ describe('ImportScreen — store-rating ask after a successful import', () => {
   it('does not ask when the import failed', async () => {
     api.import.confirm.mockRejectedValue(new Error('network'));
     await importFreshStatement();
-    expect(await screen.findByText(/could not complete the import/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn't complete the import/i)).toBeTruthy();
 
     await waitPastDelay();
     expect(askForReview).not.toHaveBeenCalled();
@@ -4092,7 +4092,7 @@ describe('ImportScreen — store-rating ask after a successful import', () => {
     await importFreshStatement();
     await screen.findByText(/^Imported \d+ transaction/);
 
-    fireEvent.press(screen.getByText('Import another'));
+    fireEvent.press(screen.getByText('Import another statement'));
     await waitPastDelay();
     expect(askForReview).not.toHaveBeenCalled();
   });
@@ -4147,7 +4147,7 @@ describe('ImportScreen — store-rating ask after a successful import', () => {
       await screen.findByText(/^Imported \d+ transaction/);
 
       await waitPastDelay();
-      fireEvent.press(screen.getByText('Import another'));
+      fireEvent.press(screen.getByText('Import another statement'));
       await act(async () => { answer([]); });
       await waitPastDelay();
       expect(askForReview).not.toHaveBeenCalled();
@@ -4242,7 +4242,7 @@ describe('ImportScreen — store-rating ask after a successful import', () => {
       invite.check.mockResolvedValue({ show: true, shownRecently: false });
       api.import.confirm.mockRejectedValue(new Error('network'));
       await importFreshStatement();
-      expect(await screen.findByText(/could not complete the import/i)).toBeTruthy();
+      expect(await screen.findByText(/couldn't complete the import/i)).toBeTruthy();
       expect(invite.check).not.toHaveBeenCalled();
       expect(screen.queryByText('Fynora sorted your statement.')).not.toBeOnTheScreen();
     });
@@ -4267,7 +4267,7 @@ describe('ImportScreen — store-rating ask after a successful import', () => {
       expect(invite.event).toHaveBeenCalledWith('DISMISSED');
       expect(screen.queryByText('Fynora sorted your statement.')).not.toBeOnTheScreen();
 
-      fireEvent.press(screen.getByText('Import another'));
+      fireEvent.press(screen.getByText('Import another statement'));
       expect(screen.queryByText('Fynora sorted your statement.')).not.toBeOnTheScreen();
     });
   });

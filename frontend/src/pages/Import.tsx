@@ -284,7 +284,7 @@ export default function Import() {
   const [errorActionRequired, setErrorActionRequired] = useState(false);
   // plans.ts's "Unlimited accounts" / "Statements longer than one month" Plus/Premium promises: whether
   // the CURRENT error banner is one of the two Free-tier caps (ACCOUNT_LIMIT_REACHED /
-  // STATEMENT_PERIOD_TOO_LONG), which get a "See Plus plans" link the ordinary confirm-failure
+  // STATEMENT_PERIOD_TOO_LONG), which get a "See Plus" link the ordinary confirm-failure
   // banner doesn't -- same "actionRequired changes the banner" precedent as Sprint 4 item 22 above.
   const [errorUpgradeRequired, setErrorUpgradeRequired] = useState(false);
 
@@ -696,7 +696,7 @@ export default function Import() {
         showError('This import has already been reviewed and confirmed -- check your Statement History for it.');
         return;
       }
-      showError('Your statement was imported, but the review could not be loaded. Open it from your unfinished imports.');
+      showError("Your statement was read, but we couldn't open its review. Open it from your unfinished imports.");
     }
   }
 
@@ -741,7 +741,7 @@ export default function Import() {
       // can lapse mid-visit) -- refetch so the now-stale entry disappears rather than staying in
       // the list as a button that will fail again the same way.
       void queryClient.invalidateQueries({ queryKey: ['import-sessions'] });
-      showError('This staged import is no longer available -- it may have expired. Please upload the statement again.');
+      showError('This unfinished import is no longer available; it may have expired. Upload the statement again.');
     } finally {
       setResumingSessionIds((prev) => {
         const next = new Set(prev);
@@ -763,7 +763,7 @@ export default function Import() {
       await queryClient.invalidateQueries({ queryKey: ['import-sessions'] });
       return true;
     } catch {
-      showError('Could not discard this staged import.');
+      showError("We couldn't discard this unfinished import. Please try again.");
       return false;
     } finally {
       setDiscardingSessionId(null);
@@ -908,7 +908,7 @@ export default function Import() {
       const code = e.response?.data?.errorCode;
       const contractMessage = importFailureMessage(code);
       if (!e.response) {
-        showError('Unable to reach the import service. The upload request could not be completed — check your connection and try again.');
+        showError("We couldn't upload your statement. Check your internet connection and try again.");
       } else if (keepPassword && code === PDF_PASSWORD_REQUIRED) {
         // The queue would not keep the password -- saving was switched off after this page asked.
         // Retrying the same way would be refused forever, so stop offering it and send the file
@@ -953,7 +953,9 @@ export default function Import() {
         // "could not parse" would send the user to check a file that is fine.
         showError(SERVER_FAILURE_MESSAGE);
       } else {
-        showError(e.response?.data?.message ?? (isPdf ? 'Could not parse this PDF.' : 'Could not parse this CSV.'));
+        showError(e.response?.data?.message ?? (isPdf
+          ? "We couldn't read this PDF. Download a fresh copy from your bank and try again."
+          : "We couldn't read this CSV file. Download a fresh copy from your bank and try again."));
         // A refusal only when the server refused the statement, never a crash, a rate limit or sign-in.
         if (isStatementRefusal(code)) setAskMoment('REFUSED');
       }
@@ -1116,7 +1118,7 @@ export default function Import() {
     } catch (e: any) {
       const code = e.response?.data?.errorCode;
       const isUpgradeRequired = code === ACCOUNT_LIMIT_REACHED || code === STATEMENT_PERIOD_TOO_LONG;
-      showError(e.response?.data?.message ?? 'Could not complete the import.', false, isUpgradeRequired);
+      showError(e.response?.data?.message ?? "We couldn't complete the import. Please try again.", false, isUpgradeRequired);
     } finally {
       setConfirming(false);
     }
@@ -1167,7 +1169,7 @@ export default function Import() {
     } catch (e: any) {
       const code = e.response?.data?.errorCode;
       const isUpgradeRequired = code === ACCOUNT_LIMIT_REACHED || code === STATEMENT_PERIOD_TOO_LONG;
-      showError(e.response?.data?.message ?? 'Could not complete the import.', false, isUpgradeRequired);
+      showError(e.response?.data?.message ?? "We couldn't complete the import. Please try again.", false, isUpgradeRequired);
     } finally {
       setConfirming(false);
     }
@@ -1286,7 +1288,7 @@ export default function Import() {
           <AlertTriangle size={14} /> {error}
           {errorUpgradeRequired && (
             <Link to="/app/billing" onClick={() => trackNavigation('subscription', 'contextual')} className="font-semibold underline whitespace-nowrap">
-              See Plus plans
+              See Plus
             </Link>
           )}
         </p>
@@ -1332,13 +1334,13 @@ export default function Import() {
             // itself stays on one line; the row is deliberately NOT capped for that reason.
             <div className="flex items-start justify-between gap-6">
               <div className="max-w-md">
-                <p className="text-2xs font-semibold uppercase tracking-widest text-muted mb-1">Import Statement</p>
+                <p className="text-2xs font-semibold uppercase tracking-widest text-muted mb-1">Import statement</p>
                 <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">
-                  Bring your statements <span className="text-primary">to life</span>
+                  Understand your spending <span className="text-primary">from your statements</span>
                 </h1>
                 <p className="text-sm text-muted mt-1">
-                  Upload your bank statements and let Fynora do the rest — we'll extract, categorize, and help
-                  you understand your spending.
+                  Upload a statement. Fynora reads your transactions and sorts them into categories for you to
+                  check.
                 </p>
               </div>
               {/* Transparent PNG -- unlike Transactions'/Statement History's opaque-cream hero
@@ -1514,7 +1516,7 @@ export default function Import() {
           {showUploadPicker && !!unfinishedSessions?.length && (
             <div className="bg-card rounded-xl2 shadow-card border border-border overflow-hidden">
               <div className="px-5 py-4 border-b border-border">
-                <h2 className="font-semibold text-ink text-sm">Continue previous import</h2>
+                <h2 className="font-semibold text-ink text-sm">Unfinished imports</h2>
                 <p className="text-xs text-muted">
                   You started importing these statements but didn't finish reviewing them.
                 </p>
@@ -1539,13 +1541,13 @@ export default function Import() {
                         loading={resumingSessionIds.has(s.id)}
                       >
                         {!resumingSessionIds.has(s.id) && <RefreshCw size={12} />}
-                        Continue Import
+                        Continue import
                       </Button>
                       <IconButton
                         variant="danger"
                         icon={<Trash2 size={14} />}
                         aria-label="Discard unfinished import"
-                        title="Discard Unfinished Import"
+                        title="Discard unfinished import"
                         onClick={() => setConfirmDiscardId(s.id)}
                         disabled={discardingSessionId === s.id}
                       />
@@ -1588,7 +1590,7 @@ export default function Import() {
               </p>
               {/* Sid's choice (2026-10-24) after the corpus check: the generic line, no issuer named. */}
               <p data-testid="first-ask-card" className="text-sm text-muted">
-                No bank statement to hand? A credit card statement works too.
+                Don&apos;t have a bank statement? A credit card statement works too.
               </p>
             </div>
           )}
@@ -1635,8 +1637,8 @@ export default function Import() {
                         <span className="flex items-center gap-1"><FileText size={13} /> PDF statements</span>
                       </p>
                       <p className="text-2xs text-muted mt-2">
-                        PDF support covers digital, text-based statements for now — a scanned or photographed
-                        PDF won't have selectable text for us to read, so those still need a CSV export instead.
+                        Use a PDF whose text you can select. If yours is a scan or photo, download a CSV from your
+                        bank instead.
                       </p>
                     </>
                   }
@@ -1668,7 +1670,7 @@ export default function Import() {
                 </div>
                 {existingAccounts.length === 0 ? (
                   <p className="text-xs text-muted">
-                    You haven't connected any accounts yet — upload a statement to create your first one.
+                    You haven&apos;t added any accounts yet. Upload a statement to add your first one.
                   </p>
                 ) : (
                   <div className="divide-y divide-border">
@@ -1701,10 +1703,10 @@ export default function Import() {
                   <div className="w-8 h-8 rounded-lg bg-card/60 flex items-center justify-center mb-2.5">
                     <Shield size={16} className="text-success" />
                   </div>
-                  <h3 className="text-sm font-semibold text-ink mb-1">Your data is safe with us</h3>
+                  <h3 className="text-sm font-semibold text-ink mb-1">How we protect your statements</h3>
                   <p className="text-xs text-muted leading-relaxed">
-                    Your statements are encrypted in transit and at rest, and only ever used to extract your
-                    own transactions.
+                    Your statements are encrypted in transit and at rest. We use them only to read and check
+                    your transactions.
                   </p>
                   <button
                     type="button"
@@ -1718,9 +1720,9 @@ export default function Import() {
                   <div className="w-8 h-8 rounded-lg bg-card/60 flex items-center justify-center mb-2.5">
                     <Sparkles size={16} className="text-primary" />
                   </div>
-                  <h3 className="text-sm font-semibold text-ink mb-1">Paperless &amp; effortless</h3>
+                  <h3 className="text-sm font-semibold text-ink mb-1">Less typing, fewer spreadsheets</h3>
                   <p className="text-xs text-muted leading-relaxed">
-                    Import in seconds — no manual data entry, no spreadsheets to maintain.
+                    Import transactions straight from your statements — no typing them in one by one.
                   </p>
                 </FinoraCard>
               </div>
@@ -1734,7 +1736,7 @@ export default function Import() {
                 <ul className="space-y-2.5">
                   <li className="flex items-start gap-2 text-xs text-ink">
                     <CheckCircle2 size={14} className="text-success flex-shrink-0 mt-0.5" />
-                    Use official bank/credit-card statements, not screenshots
+                    Use statements downloaded from your bank or card provider, not screenshots
                   </li>
                   <li className="flex items-start gap-2 text-xs text-ink">
                     <CheckCircle2 size={14} className="text-success flex-shrink-0 mt-0.5" />
@@ -1742,7 +1744,7 @@ export default function Import() {
                   </li>
                   <li className="flex items-start gap-2 text-xs text-ink">
                     <CheckCircle2 size={14} className="text-success flex-shrink-0 mt-0.5" />
-                    For PDF files, use text-based PDFs (not scanned images)
+                    Use PDFs whose text you can select, not scans
                   </li>
                   <li className="flex items-start justify-between gap-2">
                     <span className="flex items-start gap-2 text-xs text-ink">
@@ -1773,7 +1775,7 @@ export default function Import() {
                             onClick={() => { trackNavigation('subscription', 'contextual'); setShowPlusPop(false); }}
                             className="block w-full text-center bg-primary text-on-primary hover:bg-primary-dark rounded-lg font-semibold transition-colors duration-200 ease-out px-3 py-1.5 text-xs"
                           >
-                            See Plus plans
+                            See Plus
                           </Link>
                         </div>
                       )}
@@ -1785,7 +1787,7 @@ export default function Import() {
               <FinoraCard>
                 <h2 className="font-semibold text-ink text-sm mb-2">Need past statements?</h2>
                 <p className="text-xs text-muted leading-relaxed mb-2.5">
-                  You can also request statements directly from your bank's net banking.
+                  You can also download past statements from your bank&apos;s net banking or app.
                 </p>
                 <button
                   type="button"
@@ -1847,7 +1849,7 @@ export default function Import() {
         {step === 'review' && (
           <motion.div key="review" className="space-y-4" {...stepMotionProps}>
           <p data-testid="review-promise" role="status" className="text-sm text-ink">
-            {approvedAfterReview ? 'Approved. Nothing is saved until you confirm.' : 'Nothing is saved until you confirm.'}
+            {approvedAfterReview ? 'Our team has checked this statement. No transactions are added until you confirm.' : 'No transactions are added until you confirm.'}
           </p>
           {freePlanLimit && !reimportState && (
             <FreePlanLimitBanner
@@ -1866,8 +1868,8 @@ export default function Import() {
               className="bg-card rounded-xl2 shadow-card border border-border p-4 text-sm text-ink"
             >
               You already imported this file on {formatDate(previousImport.importedAt)}
-              {previousImport.accountName ? ` into ${previousImport.accountName}` : ''}. Rows already in Fynora are
-              marked as duplicates — you can still import them.
+              {previousImport.accountName ? ` into ${previousImport.accountName}` : ''}. Transactions already in Fynora
+              are marked as possible duplicates. You can still import them, but they may then count twice.
             </p>
           )}
           {multiSections && (
@@ -2032,7 +2034,7 @@ export default function Import() {
                       // confirm must not fire discardSession() against an already-confirmed session.
                       disabled={confirming}
                     >
-                      Cancel Import
+                      Cancel import
                     </Button>
                   )}
                 </div>
@@ -2051,8 +2053,8 @@ export default function Import() {
                   <h2 className="font-semibold text-ink text-sm mb-1">Re-importing statement</h2>
                   <p className="text-xs text-muted">
                     Into <span className="text-ink font-medium">{reimportState.accountName}</span> — the account this
-                    statement was originally imported into. Duplicate detection below runs against everything already on
-                    the books, including this statement's own prior transactions.
+                    statement was originally imported into. We check for duplicates against the transactions already in
+                    this account, including those from the earlier import.
                   </p>
                 </div>
               ) : (
@@ -2060,7 +2062,7 @@ export default function Import() {
               <div className="bg-card rounded-xl2 shadow-card border border-border p-5">
                 <h2 className="font-semibold text-ink text-sm mb-1">Which account is this statement for?</h2>
                 <p className="text-xs text-muted mb-4">
-                  Fields below were detected from the file where possible — review and edit before confirming.
+                  We&apos;ve filled in what we could read from your statement. Check it and edit anything before you confirm.
                 </p>
 
                 <div className="flex gap-4 mb-4">
@@ -2135,8 +2137,8 @@ export default function Import() {
               <div className="bg-card rounded shadow-card p-4 overflow-x-auto">
                 <p className="text-sm mb-3 text-ink flex items-center gap-2 flex-wrap">
                   <span>
-                    {rows.length} row(s) parsed and auto-categorized. Low-confidence guesses (marked below) will still
-                    import, but land on your Dashboard's review card afterward instead of being learned silently.
+                    {rows.length} transaction(s) read and categorized. Any category we&apos;re unsure of is imported as it
+                    is, and you can check it on your Dashboard afterwards.
                   </span>
                   {fileFormat && (
                     <span className="text-2xs uppercase font-semibold text-muted border border-border rounded px-1.5 py-0.5 flex items-center gap-1 flex-shrink-0">
@@ -2199,7 +2201,7 @@ export default function Import() {
                       (!reimportState && limitBlocksImport)
                     }
                   >
-                    Confirm Import
+                    Confirm import
                   </Button>
                   {sessionId && !reimportState && (
                     <Button
@@ -2210,7 +2212,7 @@ export default function Import() {
                       // confirm must not fire discardSession() against an already-confirmed session.
                       disabled={confirming}
                     >
-                      Cancel Import
+                      Cancel import
                     </Button>
                   )}
                 </div>
@@ -2274,11 +2276,11 @@ export default function Import() {
 
       {step === 'review' && ownershipWarningOpen && (
         <ConfirmDialog
-          title="Statement Check"
-          message={`The statement holder name ("${detectedAccount?.accountHolderName}") differs from your Fynora profile name ("${fullName}"). If this is your account, Fynora will save your name on it. If it belongs to someone else, continue anyway and the printed name is kept.`}
+          title="Check the account holder's name"
+          message={`The name on this statement ("${detectedAccount?.accountHolderName}") is different from your profile name ("${fullName}"). If this is your account, Fynora will save your name on it. If it belongs to someone else, keep the statement's name.`}
           confirmLabel="This is my account"
-          secondaryLabel="Continue anyway"
-          cancelLabel="Upload Different Statement"
+          secondaryLabel="Keep the statement's name"
+          cancelLabel="Upload a different statement"
           onConfirm={() => {
             setOwnershipWarningOpen(false);
             setOwnershipWarningAcknowledged(true);
@@ -2406,7 +2408,7 @@ const PRODUCT_LABELS: Record<string, string> = {
   WALLET: 'Wallet', CREDIT_CARD: 'Credit Card',
   FIXED_DEPOSIT: 'Fixed Deposit', RECURRING_DEPOSIT: 'Recurring Deposit',
   PPF: 'PPF', EPF: 'EPF', NPS: 'NPS', MUTUAL_FUND: 'Mutual Fund', DEMAT: 'Demat',
-  LOAN: 'Loan', INSURANCE: 'Insurance', FOREX_CARD: 'Forex Card', UNKNOWN: 'Unidentified product',
+  LOAN: 'Loan', INSURANCE: 'Insurance', FOREX_CARD: 'Forex Card', UNKNOWN: 'Unknown account type',
 };
 
 function productLabel(product: string): string {
@@ -2424,15 +2426,13 @@ function productLabel(product: string): string {
  */
 function ProductDetectionNotice({ detected }: { detected: DetectedAccountInfo }) {
   const [showEvidence, setShowEvidence] = useState(false);
-  const confidence = Math.round((detected.productConfidence ?? 0) * 100);
 
   if (!detected.productNeedsReview && detected.detectedProduct !== 'UNKNOWN') {
     return (
       <div className="md:col-span-2 flex items-center gap-2 text-xs text-muted">
         <span aria-hidden="true">✓</span>
         <p>
-          Detected a <span className="font-semibold text-ink">{productLabel(detected.detectedProduct)}</span>
-          {confidence > 0 && <span> ({confidence}% confidence)</span>}.
+          This looks like a <span className="font-semibold text-ink">{productLabel(detected.detectedProduct)}</span>.
         </p>
       </div>
     );
@@ -2442,9 +2442,9 @@ function ProductDetectionNotice({ detected }: { detected: DetectedAccountInfo })
     <div className="md:col-span-2 bg-warning-bg border border-warning/60 rounded-lg px-3 py-2.5">
       <p className="text-xs text-ink">
         {detected.detectedProduct === 'UNKNOWN'
-          ? 'We found a financial product in this statement but couldn’t identify what kind it is.'
+          ? 'We couldn’t tell the account type from this statement.'
           : `This looks like a ${productLabel(detected.detectedProduct)}, but we couldn’t confirm it from the statement.`}
-        {' '}Please pick the right type below — we’ll remember it.
+        {' '}Pick the right type below.
       </p>
       {detected.productEvidence?.length > 0 && (
         <>
@@ -2614,7 +2614,7 @@ function AccountChoiceFields({
               </p>
             ) : newBankId === '' ? (
               <p id={bankNoteId} className="text-xs text-muted mt-1">
-                This statement doesn't say which bank it's from. Choose it, or Other bank, so the account isn't labelled wrongly.
+                We couldn&apos;t tell which bank this statement is from. Choose it, or Other bank, so the account isn&apos;t labelled wrongly.
               </p>
             ) : null}
             {sameBank.length > 0 && (
@@ -2643,7 +2643,7 @@ function AccountChoiceFields({
             <label htmlFor={`${idPrefix}-account-type`} className="block text-xs uppercase text-muted mb-1">Account type</label>
             <select id={`${idPrefix}-account-type`} value={newType} onChange={(e) => setNewType(e.target.value as Account['accountType'])} className="bg-card text-ink border border-border rounded-lg px-3 py-2 text-sm w-full">
               <option value="SAVINGS">Savings</option>
-              <option value="CREDIT_CARD">Credit Card</option>
+              <option value="CREDIT_CARD">Credit card</option>
               <option value="WALLET">Wallet</option>
               <option value="INVESTMENT">Investment</option>
             </select>
@@ -2662,7 +2662,7 @@ function AccountChoiceFields({
           <div>
             <label htmlFor={`${idPrefix}-opening-balance`} className="block text-xs uppercase text-muted mb-1">
               {latestMonth ? 'Opening balance at the start of the statement' : 'Opening balance'}{' '}
-              {detectedAccount?.openingBalance != null && <span className="normal-case text-primary">(detected)</span>}
+              {detectedAccount?.openingBalance != null && <span className="normal-case text-primary">(from statement)</span>}
               {detectedAccount?.openingBalance == null && newType === 'CREDIT_CARD' && detectedAccount?.totalAmountDue != null && (
                 <span className="normal-case text-primary">(estimated from total due)</span>
               )}
@@ -2675,16 +2675,16 @@ function AccountChoiceFields({
             )}
             {detectedAccount?.openingBalance == null && newType === 'CREDIT_CARD' && detectedAccount?.totalAmountDue != null && (
               <p className="text-xs text-muted mt-1">
-                The statement's own previous balance wasn't read, or didn't add up with these transactions,
-                so this is worked backwards from the detected total amount due ({fmt(detectedAccount.totalAmountDue)})
-                minus these transactions. Check it against the statement before confirming.
+                We couldn&apos;t read or check the previous balance, so we worked it out from the total amount due
+                ({fmt(detectedAccount.totalAmountDue)}) minus these transactions. Check it against your statement before
+                you confirm.
               </p>
             )}
           </div>
           )}
           {detectedAccount?.accountHolderName && (
             <div>
-              <label htmlFor={`${idPrefix}-account-holder`} className="block text-xs uppercase text-muted mb-1">Account holder (detected)</label>
+              <label htmlFor={`${idPrefix}-account-holder`} className="block text-xs uppercase text-muted mb-1">Account holder (from statement)</label>
               <input id={`${idPrefix}-account-holder`} value={detectedAccount.accountHolderName} disabled className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted" />
             </div>
           )}
@@ -2698,13 +2698,13 @@ function AccountChoiceFields({
               />
               <span>
                 This is my account. Save my name ({holderClaim.profileName}) as the account holder.
-                <span className="block text-xs text-muted">Fynora could not read a holder name from this statement.</span>
+                <span className="block text-xs text-muted">We couldn&apos;t read the account holder&apos;s name from this statement.</span>
               </span>
             </label>
           )}
           {detectedAccount?.accountNumberMasked && (
             <div>
-              <span className="block text-xs uppercase text-muted mb-1">Account number (detected)</span>
+              <span className="block text-xs uppercase text-muted mb-1">Account number (from statement)</span>
               {/* Hidden by default with an eye to reveal, matching how the Accounts page shows the
                   same field. This used to render the number outright in a disabled input -- the one
                   place in the app that did, and the one screen most likely to be shared while
@@ -2717,13 +2717,13 @@ function AccountChoiceFields({
           )}
           {detectedAccount?.branchName && (
             <div>
-              <label htmlFor={`${idPrefix}-branch`} className="block text-xs uppercase text-muted mb-1">Branch (detected)</label>
+              <label htmlFor={`${idPrefix}-branch`} className="block text-xs uppercase text-muted mb-1">Branch (from statement)</label>
               <input id={`${idPrefix}-branch`} value={detectedAccount.branchName} disabled className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted" />
             </div>
           )}
           {detectedAccount?.ifscCode && (
             <div>
-              <label htmlFor={`${idPrefix}-ifsc`} className="block text-xs uppercase text-muted mb-1">IFSC code (detected)</label>
+              <label htmlFor={`${idPrefix}-ifsc`} className="block text-xs uppercase text-muted mb-1">IFSC code (from statement)</label>
               <input id={`${idPrefix}-ifsc`} value={detectedAccount.ifscCode} disabled className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted" />
             </div>
           )}
@@ -2739,7 +2739,7 @@ function AccountChoiceFields({
               </div>
               {detectedAccount?.totalAmountDue != null && (
                 <div>
-                  <span className="block text-xs uppercase text-muted mb-1">Total amount due (detected)</span>
+                  <span className="block text-xs uppercase text-muted mb-1">Total amount due (from statement)</span>
                   <div className="border border-border rounded-lg px-3 py-2 text-sm w-full bg-bg text-muted">
                     {fmt(detectedAccount.totalAmountDue)}
                   </div>
@@ -2853,7 +2853,7 @@ function TransactionPreviewTable({
                 )}
                 {r.likelyDuplicate && <span className="text-danger text-2xs uppercase ml-1">duplicate</span>}
                 {isUnconfirmedGuess(r.categorySource) && (
-                  <span className="text-2xs uppercase ml-1 text-warning">low confidence</span>
+                  <span className="text-2xs uppercase ml-1 text-warning">Check category</span>
                 )}
                 {r.international && <span className="text-2xs uppercase ml-1 text-muted">international</span>}
               </td>
@@ -2962,7 +2962,7 @@ function FreePlanLimitBanner({
       onClick={() => trackNavigation('subscription', 'contextual')}
       className="font-semibold underline text-ink"
     >
-      See Plus plans
+      See Plus
     </Link>
   );
 
@@ -2977,7 +2977,7 @@ function FreePlanLimitBanner({
         <CheckCircle2 size={16} className="text-success flex-shrink-0 mt-0.5" />
         <div className="space-y-1.5">
           <p className="text-sm text-ink">
-            Importing only {month}: {transactions}.
+            Selected for import: {month} ({transactions}).
           </p>
           <p className="text-xs text-muted">
             The Free plan imports one month per statement, so the other months in this file are left out. With Plus,
@@ -3006,8 +3006,8 @@ function FreePlanLimitBanner({
         <p className="text-xs text-muted">
           {month
             ? `The Free plan imports one month per statement. Import just ${month} now, or upgrade to Plus to import the whole statement.`
-            : 'You can\'t import this statement on the Free plan. Upload a statement covering one month, or upgrade.'}
-          {' '}Your upload stays under "Continue previous import" for 48 hours.
+            : 'On the Free plan you can import a statement covering up to one month. Upload a shorter statement or upgrade to Plus.'}
+          {' '}Your upload stays under "Unfinished imports" for 48 hours.
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           {month && monthRows > 0 && (
@@ -3048,7 +3048,7 @@ function UnparseableRowsPanel({ rows }: { rows: UnparseableRow[] }) {
   return (
     <div className="bg-warning-bg border border-warning rounded-lg p-3 mb-4 text-xs font-semibold text-ink flex items-center gap-2">
       <AlertTriangle size={13} className="text-warning flex-shrink-0" />
-      {rows.length} row{rows.length === 1 ? '' : 's'} couldn't be matched to a transaction (e.g. statement disclaimers or balance summaries) and won't be imported.
+      {rows.length} line{rows.length === 1 ? " wasn't" : "s weren't"} recognized as {rows.length === 1 ? 'a transaction' : 'transactions'} and won&apos;t be imported. They may be notes or balance summaries from the statement.
     </div>
   );
 }
@@ -3077,7 +3077,7 @@ function StatementWarnings({ summary }: { summary: ImportSummary }) {
       setSupersedeStatus('idle');
     } catch (e: any) {
       setSupersedeStatus('error');
-      setSupersedeError(e.response?.data?.message ?? 'Could not replace the existing statement.');
+      setSupersedeError(e.response?.data?.message ?? "We couldn't replace the existing statement. Please try again.");
     }
   }
 
@@ -3117,7 +3117,7 @@ function StatementWarnings({ summary }: { summary: ImportSummary }) {
       {confirmingSupersede && (
         <ConfirmDialog
           title="Import this one as a replacement?"
-          message="The existing statement for this period will stop counting toward your balance, coverage, and insights. It stays in your Statement History — nothing is deleted."
+          message="The existing statement for this period will stop counting toward your balance, coverage, and insights. It stays in your Statement History; nothing is deleted."
           confirmLabel="Replace"
           onConfirm={confirmSupersede}
           onCancel={() => setConfirmingSupersede(false)}
@@ -3152,7 +3152,7 @@ function ImportSummaryScreen({
         </div>
         <div>
           <h2 className="font-semibold text-ink">Import complete</h2>
-          <p className="text-xs text-muted">Your Dashboard, Accounts and Transactions have been refreshed.</p>
+          <p className="text-xs text-muted">Your imported transactions now show in Dashboard, Accounts and Transactions.</p>
         </div>
       </div>
 
@@ -3278,7 +3278,7 @@ function MultiImportSummaryScreen({
         </div>
         <div>
           <h2 className="font-semibold text-ink">Import complete — {summaries.length} accounts</h2>
-          <p className="text-xs text-muted">Your Dashboard, Accounts and Transactions have been refreshed.</p>
+          <p className="text-xs text-muted">Your imported transactions now show in Dashboard, Accounts and Transactions.</p>
         </div>
       </div>
 

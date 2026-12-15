@@ -109,7 +109,7 @@ export function buildNewAccountPayload(
   const isCreditCard = form.accountType === 'CREDIT_CARD';
 
   return {
-    name: form.name.trim() || 'Imported Account',
+    name: form.name.trim() || 'Imported account',
     accountType: form.accountType,
     openingBalance: toNumberOrNull(form.openingBalance),
     // Only meaningful on a credit card; sending it for a savings account would persist a limit

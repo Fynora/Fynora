@@ -42,12 +42,11 @@ import {
 
 export const IMPORT_FAILURE_MESSAGES: Record<string, string> = {
   [NO_HEADER_DETECTED]:
-    "We couldn't find a transaction table in this file. Please check that you've uploaded the " +
-    'transaction statement PDF from your bank, not a summary, terms document, or other export.',
+    "We couldn't find a list of transactions in this file. Upload the statement from your bank " +
+    'that lists your individual transactions.',
   [NO_TRANSACTIONS_FOUND]:
-    'We found a table in this statement but could not read any transactions from it. Please ' +
-    'double-check this is the transaction statement PDF from your bank -- some other exports use ' +
-    'a similar layout.',
+    "We found a table in this statement but couldn't read any transactions from it. Try " +
+    'downloading the transaction statement from your bank again.',
   // Deliberately different in KIND from every other message in this table, not just wording: this
   // is the one code here that is not describing something Finora failed to do. The statement's own
   // printed summary says there was no activity, so there is nothing wrong with the file or with
@@ -58,8 +57,8 @@ export const IMPORT_FAILURE_MESSAGES: Record<string, string> = {
     "This statement's own summary shows no transactions for the period it covers, so there's " +
     'nothing to import from it.',
   [SCANNED_OCR_REQUIRED]:
-    'This PDF appears to be a scanned image rather than text. Statements exported directly from ' +
-    "your bank's website usually work best.",
+    'This PDF appears to be a scanned image rather than text. Download the original PDF from ' +
+    "your bank's website and try again.",
   // A queued job can only reach this if it was accepted before the upload started refusing
   // protected PDFs (the worker has no password to try). Without an entry the failed card
   // showed no reason at all -- prod, 2026-09-19. Says what to DO, because "choose a different
@@ -70,13 +69,13 @@ export const IMPORT_FAILURE_MESSAGES: Record<string, string> = {
   // Reuses the backend's own already-approved wording (ErrorCode.IMPORT_PDF_TOO_LARGE). A queued
   // job that hit the page ceiling had no entry here and failed with no reason shown at all.
   [MALFORMED_CSV]:
-    'This file could not be read as a CSV. It may be damaged or cut short -- downloading it again from ' +
-    'your bank usually fixes this.',
+    "This file couldn't be read as a CSV. It may be damaged or cut short. Download a fresh copy " +
+    'from your bank and try again.',
   // The wrong kind of document, not something Finora failed to read -- so it names what the file
   // is and what to upload instead, rather than "couldn't find a transaction table".
   [PAYMENT_APP_HISTORY]:
-    "This is a payment app history, not a bank statement. Each payment in it was made from one " +
-    "of your bank accounts and is already in that bank's own statement, so import those bank " +
+    'This is a payment app history, not a bank statement. Its payments come from your bank ' +
+    "accounts, cards or wallets, and they appear in those accounts' own statements. Upload those " +
     'statements instead.',
   // Also the wrong kind of document: rows from several accounts, while an import fills one.
   [MULTI_ACCOUNT_FILE]:
@@ -84,36 +83,35 @@ export const IMPORT_FAILURE_MESSAGES: Record<string, string> = {
     'single account. Please upload each bank or card statement on its own.',
   // Some dates read only day-first and others only month-first, so no one reading fits the file.
   [DATE_ORDER_CONFLICT]:
-    'The dates in this file are written in two different orders (some day first, some month ' +
-    "first), so we can't tell which date each transaction belongs to. Please export the statement " +
-    'again and upload that file.',
+    'Some dates in this file put the day first and others put the month first, so we can\'t ' +
+    'read them reliably. Download a fresh copy from your bank and try again.',
   [PDF_TOO_LARGE]:
-    'This PDF has too many pages to process. Split it into smaller files (e.g. by date range) ' +
-    'and import each one separately.',
+    'This PDF has too many pages to process. Download statements for shorter date ranges from ' +
+    'your bank and upload them separately.',
   [CORRUPT_PDF]:
-    'This file appears to be damaged or incomplete. Downloading it again from your bank usually ' +
-    'fixes this.',
+    'This file appears to be damaged or incomplete. Download a fresh copy from your bank and ' +
+    'try again.',
   // Reuses the backend's own already-approved wording verbatim rather than authoring new copy --
   // ErrorCode.java's own comment on this code says changing either half of that message "is a
   // product call, not a tidy-up", so this entry only wires the existing decision through.
   [TRUST_REVIEW_REJECTED]:
     'We checked this statement and could not read it accurately enough to import it. Nothing ' +
-    'was added to your accounts.',
+    'was added to your accounts. Contact support if you need help with this statement.',
   // Gate 2b PR 1: the gaps docs/research/gate2/refusal-audit.md found. Each says what happened and
   // one thing to do. EMPTY_FILE, WRONG_FILE_TYPE and IMPORT_SYSTEM_BUSY match the server's own
   // message, which is what older clients show.
   [EMPTY_FILE]:
     'This file is empty. Download the statement again from your bank and choose the new copy.',
   [WRONG_FILE_TYPE]:
-    "This file's contents don't match its name, so Fynora can't read it. Download the statement " +
+    "This file's contents don't match its file type, so Fynora can't read it. Download the statement " +
     'again from your bank and choose the new copy.',
   [UPLOAD_MALWARE_DETECTED]:
-    "Our virus check flagged this file, so Fynora didn't open it. Download the statement again " +
-    "from your bank's website and choose the new copy.",
+    "Our security scan stopped this file, so Fynora didn't open it. Download the statement again " +
+    "from your bank's website and upload the new copy.",
   [IMPORT_SYSTEM_BUSY]:
     'Fynora is reading a lot of statements right now. Try again in a moment.',
   [RATE_LIMITED]:
-    "You've uploaded several statements in a short time. Wait a few minutes, then try again.",
+    'There have been several uploads in a short time. Wait a few minutes, then try again.',
   // At upload the wrong password is answered inside the password field; this is what the
   // failed-imports lists show for it, which used to fall back to "couldn't complete this import".
   [PDF_PASSWORD_INVALID]:
@@ -141,7 +139,7 @@ export function importFailureMessage(code: string | null | undefined): string | 
  * the test pins that every code with a message also has a headline.
  */
 export const IMPORT_FAILURE_TITLES: Record<string, string> = {
-  [NO_HEADER_DETECTED]: "This doesn't look like a statement",
+  [NO_HEADER_DETECTED]: 'No transaction list found',
   [NO_TRANSACTIONS_FOUND]: "We couldn't read any transactions",
   [PDF_PASSWORD_REQUIRED]: 'This statement is password protected',
   [SCANNED_OCR_REQUIRED]: 'This looks like a scanned copy',
@@ -149,14 +147,15 @@ export const IMPORT_FAILURE_TITLES: Record<string, string> = {
   [MALFORMED_CSV]: 'This file looks damaged',
   [PAYMENT_APP_HISTORY]: 'This is a payment app history',
   [MULTI_ACCOUNT_FILE]: 'This file mixes several accounts',
-  [DATE_ORDER_CONFLICT]: 'The dates in this file disagree',
-  [PDF_TOO_LARGE]: 'This statement is too long',
+  [DATE_ORDER_CONFLICT]: 'Mixed date formats',
+  [PDF_TOO_LARGE]: 'This PDF has too many pages',
   [NO_ACTIVITY_IN_PERIOD]: 'Nothing to import',
-  [TRUST_REVIEW_REJECTED]: "We couldn't read this accurately",  [EMPTY_FILE]: 'This file is empty',
-  [WRONG_FILE_TYPE]: "This file doesn't match its name",
+  [TRUST_REVIEW_REJECTED]: "We couldn't read this accurately",
+  [EMPTY_FILE]: 'This file is empty',
+  [WRONG_FILE_TYPE]: "File type doesn't match",
   [UPLOAD_MALWARE_DETECTED]: "We couldn't safely open this file",
   [IMPORT_SYSTEM_BUSY]: 'Fynora is busy right now',
-  [RATE_LIMITED]: 'Too many uploads at once',
+  [RATE_LIMITED]: 'Upload limit reached for now',
   [PDF_PASSWORD_INVALID]: "That password didn't work",
 };
 
@@ -168,7 +167,7 @@ export const PDF_PASSWORD_HINT =
 
 /** A chosen file that is neither .csv nor .pdf, refused before anything is sent. */
 export const UNSUPPORTED_FILE_MESSAGE =
-  "This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement.";
+  "This file type isn't supported. Upload your statement as a PDF or CSV.";
 
 /** A server failure that came back with no words of its own (a proxy's 502, say): not the file's fault. */
 export const SERVER_FAILURE_MESSAGE = 'Something went wrong on our end. Try again shortly.';

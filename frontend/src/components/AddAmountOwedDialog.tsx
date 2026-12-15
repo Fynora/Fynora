@@ -84,7 +84,7 @@ export function AddAmountOwedDialog({
           </button>
         </div>
         <p className="text-sm text-muted mb-4">
-          Your statements don't show this card's balance. Your card app or latest bill has it.
+          Your statements don't show this card's balance. Check the amount owed today in your card app.
         </p>
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-3">
           <div>

@@ -46,15 +46,15 @@ describe('UploadNewsCard', () => {
   it('says what the latest upload linked, how many to answer, and what has not come', async () => {
     show();
     const card = await screen.findByRole('region', { name: 'From your latest upload' });
-    expect(within(card).getByText('2 shares for Rent (Oct) linked')).toBeInTheDocument();
+    expect(within(card).getByText('Matched 2 shares of Rent (Oct) to payments received')).toBeInTheDocument();
     expect(within(card).getByText('+₹15,000')).toBeInTheDocument();
-    expect(within(card).getByText('2 payments with people to answer below.')).toBeInTheDocument();
-    expect(within(card).getByText("Flatmate A's share for Rent hasn't come yet.")).toBeInTheDocument();
+    expect(within(card).getByText('2 payments with people to review below.')).toBeInTheDocument();
+    expect(within(card).getByText("No payment from Flatmate A for their share of Rent has shown up in your statements yet.")).toBeInTheDocument();
     expect(within(card).getByText('Usually comes on 4 Oct')).toBeInTheDocument();
-    expect(within(card).getByText("Friend K's part of Food hasn't come yet.")).toBeInTheDocument();
+    expect(within(card).getByText("No payment from Friend K for their part of Food has shown up in your statements yet.")).toBeInTheDocument();
     expect(within(card).getByText('Bill on 12 Oct')).toBeInTheDocument();
     // A repeated split's part with its own due date says when it was due, not the bill's day.
-    expect(within(card).getByText("Friend M's part of Rent hasn't come yet.")).toBeInTheDocument();
+    expect(within(card).getByText("No payment from Friend M for their part of Rent has shown up in your statements yet.")).toBeInTheDocument();
     expect(within(card).getByText('Due on 20 Oct')).toBeInTheDocument();
   });
 
@@ -63,8 +63,8 @@ describe('UploadNewsCard', () => {
       ...NEWS, linked: [{ ...NEWS.linked[0], shares: 1, amount: 7500 }], toAnswer: 1, missing: [],
     });
     show();
-    expect(await screen.findByText('1 share for Rent (Oct) linked')).toBeInTheDocument();
-    expect(screen.getByText('1 payment with people to answer below.')).toBeInTheDocument();
+    expect(await screen.findByText('Matched 1 share of Rent (Oct) to payments received')).toBeInTheDocument();
+    expect(screen.getByText('1 payment with people to review below.')).toBeInTheDocument();
   });
 
   it('shows nothing with nothing to say, or on a server without it', async () => {
@@ -94,7 +94,7 @@ describe('UploadNewsCard', () => {
     show();
     const card = await screen.findByRole('region', { name: 'From your latest upload' });
     await userEvent.click(within(card).getByRole('button', { name: 'Got it: From your latest upload' }));
-    expect(await within(card).findByText("Couldn't hide it. Try again.")).toBeInTheDocument();
+    expect(await within(card).findByText("We couldn't hide this update. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'From your latest upload' })).toBeInTheDocument();
   });
 });

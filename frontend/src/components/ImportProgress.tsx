@@ -118,7 +118,7 @@ export function ImportProgress({
         // tick will pick it up. Said out loud rather than hidden, so a genuinely dead connection
         // does not look like a stalled import. Keeps polling -- backing off, not giving up.
         if (stopped) return;
-        setPollError("Lost contact with the server — still trying. Your import is safe.");
+        setPollError('We lost connection to Fynora and are trying again. Your import keeps running on our side.');
         schedule();
       }
     };
@@ -143,7 +143,7 @@ export function ImportProgress({
       // the user was reaching for the button. The server's message says which, and it is a real
       // answer rather than a generic failure -- so it is shown as-is and the next poll corrects the
       // rest of the screen.
-      setPollError(e.response?.data?.message ?? 'Could not cancel this import.');
+      setPollError(e.response?.data?.message ?? "We couldn't cancel this import. Refresh to see where it stands, then try again.");
     } finally {
       setCancelling(false);
     }

@@ -407,7 +407,7 @@ describe('StatementHistoryScreen — deleting a statement import', () => {
   it('gives one error when the server refuses', async () => {
     api.remove.mockRejectedValueOnce(new Error('down'));
     await deleteConfirmed();
-    expect(await screen.findByText('Could not delete this statement import.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't delete this statement. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 });
@@ -525,7 +525,7 @@ describe('StatementHistoryScreen — recent imports', () => {
     fireEvent.press(await screen.findByLabelText('Dismiss rejected.pdf'));
     await settle();
 
-    expect(screen.getByText("Couldn't dismiss rejected.pdf. Please try again.")).toBeOnTheScreen();
+    expect(screen.getByText("We couldn't dismiss rejected.pdf. Please try again.")).toBeOnTheScreen();
     expect(screen.getByText('rejected.pdf')).toBeOnTheScreen();
     expectHaptics({ error: 1 });
   });
@@ -584,7 +584,7 @@ describe('StatementHistoryScreen loading states', () => {
   it('a failed list offers Try again instead of asking for a pull the screen does not have', async () => {
     api.listGroupedByAccount.mockRejectedValueOnce(new Error('down'));
     renderScreen();
-    expect(await screen.findByText("Couldn't load your statement history.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your statement history.")).toBeTruthy();
     expect(screen.queryByText(/Pull back/)).toBeNull();
 
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -602,12 +602,12 @@ describe('StatementHistoryScreen loading states', () => {
     api.transactions.mockRejectedValueOnce(new Error('down'));
     renderScreen();
     fireEvent.press((await screen.findAllByLabelText('Transactions'))[0]);
-    expect(await screen.findByText("Couldn't load this import's transactions.")).toBeTruthy();
-    expect(screen.queryByText(/no longer on the books/)).toBeNull();
+    expect(await screen.findByText("We couldn't load this import's transactions.")).toBeTruthy();
+    expect(screen.queryByText(/no longer in Fynora/)).toBeNull();
 
     api.transactions.mockResolvedValueOnce([]);
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/no longer on the books/)).toBeTruthy();
+    expect(await screen.findByText(/no longer in Fynora/)).toBeTruthy();
   });
 });
 

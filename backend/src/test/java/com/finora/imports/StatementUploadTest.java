@@ -49,7 +49,7 @@ class StatementUploadTest {
                 ApiException.class);
         assertThat(thrown.getStatus()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertThat(thrown.getCode()).isEqualTo(ErrorCode.IMPORT_WRONG_FILE_TYPE);
-        assertThat(thrown.getMessage()).isEqualTo("This file's contents don't match its name, so Fynora can't read it. "
+        assertThat(thrown.getMessage()).isEqualTo("This file's contents don't match its file type, so Fynora can't read it. "
                 + "Download the statement again from your bank and choose the new copy.");
     }
 

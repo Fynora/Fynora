@@ -57,7 +57,7 @@ describe('InflowKindPicker', () => {
     fireEvent.changeText(screen.getByLabelText('Name'), 'Income');
     fireEvent.press(screen.getByText('○ Yes, count it'));
     fireEvent.press(screen.getByText('Create'));
-    expect(await screen.findByText('Could not create this kind.')).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't create this payment type. Please try again.")).toBeOnTheScreen();
     expectHaptics({ selection: 1, error: 1 });
   });
 });

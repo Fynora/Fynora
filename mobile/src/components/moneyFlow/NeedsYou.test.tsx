@@ -172,7 +172,7 @@ describe('NeedsYou', () => {
   it('counts the old-statement refresh with the statement row, and on its own when no statement is missing', async () => {
     overviewApi.mockResolvedValue(overview(2, 1));
     await show([action('STATEMENT', { name: 'SBI Savings', date: '2026-11-10' })]);
-    expect(await screen.findByText('We now read 2 of your statements more accurately')).toBeOnTheScreen();
+    expect(await screen.findByText('An updated reading is ready for 2 of your statements')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: '1 needs you' })).toBeOnTheScreen();
     screen.unmount();
     overviewApi.mockResolvedValue(overview(1));

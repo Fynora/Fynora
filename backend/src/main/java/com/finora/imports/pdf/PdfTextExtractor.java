@@ -196,7 +196,7 @@ public class PdfTextExtractor {
                         + "rather than a server fault. PDFBox said: {}", e.getMessage());
                 throw new ApiException(ErrorCode.IMPORT_CORRUPT_PDF,
                         "This PDF could not be read -- the file appears to be damaged or incomplete. "
-                                + "Downloading it again from your bank usually fixes this.");
+                                + "Download a fresh copy from your bank and try again.");
             }
         }
         return new Extraction(result, failedTextOperators[0] == 0 && corruptStreams[0] == 0
@@ -399,7 +399,7 @@ public class PdfTextExtractor {
                     + "server fault. PDFBox said: {}", e.getMessage());
             throw new ApiException(ErrorCode.IMPORT_CORRUPT_PDF,
                     "This PDF could not be read -- the file appears to be damaged or incomplete. "
-                            + "Downloading it again from your bank usually fixes this.");
+                            + "Download a fresh copy from your bank and try again.");
         }
     }
 }

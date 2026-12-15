@@ -42,15 +42,15 @@ describe('UploadNewsCard', () => {
     show();
     await screen.findByText('From your latest upload');
     expect(screen.getByText('From your latest upload')).toBeOnTheScreen();
-    expect(screen.getByText('2 shares for Rent (Oct) linked')).toBeOnTheScreen();
+    expect(screen.getByText('Matched 2 shares of Rent (Oct) to payments received')).toBeOnTheScreen();
     expect(screen.getByText('+₹15,000')).toBeOnTheScreen();
-    expect(screen.getByText('2 payments with people to answer below.')).toBeOnTheScreen();
-    expect(screen.getByText("Flatmate A's share for Rent hasn't come yet.")).toBeOnTheScreen();
+    expect(screen.getByText('2 payments with people to review below.')).toBeOnTheScreen();
+    expect(screen.getByText("No payment from Flatmate A for their share of Rent has shown up in your statements yet.")).toBeOnTheScreen();
     expect(screen.getByText('Usually comes on 4 Oct')).toBeOnTheScreen();
-    expect(screen.getByText("Friend K's part of Food hasn't come yet.")).toBeOnTheScreen();
+    expect(screen.getByText("No payment from Friend K for their part of Food has shown up in your statements yet.")).toBeOnTheScreen();
     expect(screen.getByText('Bill on 12 Oct')).toBeOnTheScreen();
     // A repeated split's part with its own due date says when it was due, not the bill's day.
-    expect(screen.getByText("Friend M's part of Rent hasn't come yet.")).toBeOnTheScreen();
+    expect(screen.getByText("No payment from Friend M for their part of Rent has shown up in your statements yet.")).toBeOnTheScreen();
     expect(screen.getByText('Due on 20 Oct')).toBeOnTheScreen();
   });
 
@@ -59,9 +59,9 @@ describe('UploadNewsCard', () => {
       ...NEWS, linked: [{ ...NEWS.linked[0], shares: 1, amount: 7500 }], toAnswer: 1, missing: [],
     });
     show();
-    await screen.findByText('1 share for Rent (Oct) linked');
-    expect(screen.getByText('1 share for Rent (Oct) linked')).toBeOnTheScreen();
-    expect(screen.getByText('1 payment with people to answer below.')).toBeOnTheScreen();
+    await screen.findByText('Matched 1 share of Rent (Oct) to payments received');
+    expect(screen.getByText('Matched 1 share of Rent (Oct) to payments received')).toBeOnTheScreen();
+    expect(screen.getByText('1 payment with people to review below.')).toBeOnTheScreen();
   });
 
   it('shows nothing with nothing to say', async () => {
@@ -89,8 +89,8 @@ describe('UploadNewsCard', () => {
     jest.mocked(insightsApi.acknowledge).mockRejectedValue(new Error('offline'));
     show();
     fireEvent.press(await screen.findByRole('button', { name: 'Got it: From your latest upload' }));
-    await screen.findByText("Couldn't hide it. Try again.");
-    expect(screen.getByText("Couldn't hide it. Try again.")).toBeOnTheScreen();
+    await screen.findByText("We couldn't hide this update. Please try again.");
+    expect(screen.getByText("We couldn't hide this update. Please try again.")).toBeOnTheScreen();
     expect(screen.getByText('From your latest upload')).toBeOnTheScreen();
   });
 });

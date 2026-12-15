@@ -61,7 +61,7 @@ export function VerificationPanel({
         // fires on OCR alone as often as on an actual finding, and most OCR reads are fine.
         ? { icon: 'alert-circle' as const, color: c.warningInk, text: 'Imported with notes' }
         : allClear
-          ? { icon: 'checkmark-circle' as const, color: c.successInk, text: 'Running balance verified' }
+          ? { icon: 'checkmark-circle' as const, color: c.successInk, text: 'Running balances add up' }
           : notable.length > 0
             ? { icon: 'alert-circle' as const, color: c.warningInk, text: `${notable.length} ${notable.length === 1 ? 'finding' : 'findings'}` }
             : { icon: 'help-circle-outline' as const, color: c.muted, text: "Couldn't be checked" };
@@ -75,7 +75,7 @@ export function VerificationPanel({
         style={styles.header}
       >
         <Ionicons name={expanded ? 'chevron-down' : 'chevron-forward'} size={15} color={c.muted} />
-        <Text style={[styles.title, { color: c.ink }]}>Statement verification</Text>
+        <Text style={[styles.title, { color: c.ink }]}>Statement checks</Text>
         <View style={styles.verdict}>
           <Ionicons name={verdict.icon} size={14} color={verdict.color} />
           <Text style={[styles.verdictText, { color: verdict.color }]}>{verdict.text}</Text>
@@ -90,8 +90,9 @@ export function VerificationPanel({
               point at. */}
           {verification.textSource === 'OCR' || verification.textSource === 'NATIVE_PLUS_OCR' ? (
             <Text style={[styles.ocrNote, { color: c.muted }]}>
-              This statement was read using OCR (scanned-image recognition), not the document's
-              own text. Recognition can misread characters in ways a text-based read cannot.
+              {verification.textSource === 'OCR'
+                ? 'We read this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'
+                : 'We read part of this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'}
             </Text>
           ) : null}
           {findings.map((finding, i) => (
@@ -106,7 +107,7 @@ export function VerificationPanel({
 const OUTCOME_LABEL: Record<VerificationFinding['outcome'], string> = {
   VERIFIED: 'verified',
   WARNING: 'needs review',
-  FAILED: 'did not reconcile',
+  FAILED: 'did not add up',
   NOT_APPLICABLE: 'not applicable',
 };
 
@@ -131,7 +132,7 @@ function Finding({ finding, flagged, c }: { finding: VerificationFinding; flagge
         {/* A balance warning the server found wholly explained by same-day order is not a problem
             to review: every amount and balance is right (spec 2026-11-09). Muted, not amber. */}
         <Text style={{ color: isSameDayOrderOnly(finding) ? c.muted : outcomeColor(finding.outcome, c), fontWeight: '400' }}>
-          {' · '}{isSameDayOrderOnly(finding) ? 'same-day order' : OUTCOME_LABEL[finding.outcome]}
+          {' · '}{isSameDayOrderOnly(finding) ? 'same-day order differs' : OUTCOME_LABEL[finding.outcome]}
         </Text>
       </Text>
       {renderer ? (
@@ -140,7 +141,7 @@ function Finding({ finding, flagged, c }: { finding: VerificationFinding; flagge
         // A rule this build has no renderer for -- a newer backend, most likely. Naming it beats
         // hiding it or dumping raw JSON at the user.
         <Text style={[styles.findingBody, { color: c.muted }]}>
-          This check reported an outcome this version of the app doesn't know how to display yet.
+          This version of Fynora can't show the result of this check. Update the app to see it.
         </Text>
       )}
     </View>
@@ -157,7 +158,7 @@ const RULE_RENDERERS: Record<string, {
   // Reported only for a file the parser had to throw content away from -- see the backend's
   // ContentIntegrityValidator. Fixed copy rather than the server's sentence, so the wording is ours.
   CONTENT_INTEGRITY: {
-    label: 'File integrity',
+    label: 'File check',
     summary: (finding, c) => {
       const pages = (finding.details as { damagedPages?: number[] })?.damagedPages ?? [];
       return (
@@ -180,8 +181,8 @@ const RULE_RENDERERS: Record<string, {
         return (
           <>
             <Text style={[styles.findingBody, { color: c.muted }]}>
-              A few transactions from the same day are listed in a different order from the one your
-              bank applied them. In your bank's order every balance adds up, so nothing is missing or wrong.
+              Some transactions from the same day are listed in a different order from your bank's. In
+              your bank's order, every running balance adds up.
             </Text>
             {marked !== null ? (
               <Text style={[styles.findingBody, { color: c.muted }]}>
@@ -194,11 +195,11 @@ const RULE_RENDERERS: Record<string, {
       return (
         <>
           <Text style={[styles.findingBody, { color: c.muted }]}>
-            {d?.rowsChecked ?? 0} transaction(s) checked against the statement's own running
-            balance.{' '}
+            Checked {d?.rowsChecked ?? 0} transaction(s) against the balance printed after each
+            one.{' '}
             {d?.anchoredOnOpeningBalance
-              ? 'Checked from the opening balance, so the first transaction is covered too.'
-              : 'The statement gave no opening balance, so the first transaction could not be checked.'}
+              ? 'We used the opening balance to check the first transaction too.'
+              : "The statement shows no opening balance, so the first transaction couldn't be checked."}
             {discrepancyCount > 0
               ? ` ${discrepancyCount} ${discrepancyCount === 1 ? 'row' : 'rows'} didn't match.`
               : ''}
@@ -236,7 +237,7 @@ const RULE_RENDERERS: Record<string, {
     },
   },
   COLUMN_AMBIGUITY: {
-    label: 'Rows that could be read two ways',
+    label: 'Transactions that could be read two ways',
     summary: (finding, c) => {
       const d = finding.details as { reason?: string; explanation?: string; ambiguousRows?: number };
       const count = d?.ambiguousRows ?? 0;
@@ -244,8 +245,8 @@ const RULE_RENDERERS: Record<string, {
         <Text style={[styles.findingBody, { color: c.muted }]}>
           {d?.reason ?? d?.explanation
             ?? (count > 0
-              ? `${count} row(s) had an amount or direction the document didn't state outright.`
-              : "Every transaction's amount and direction was stated by the document, not assumed.")}
+              ? `In ${count} row(s), the statement didn't clearly show the amount or whether money came in or went out.`
+              : 'For every transaction we read, the statement showed the amount and whether money came in or went out.')}
         </Text>
       );
     },
@@ -253,7 +254,7 @@ const RULE_RENDERERS: Record<string, {
   // The rest word themselves through verificationCopy -- see that file for why they cannot show
   // the server's own sentences. Web adds figures beneath the two card checks; this shows the sentences.
   ROW_ACCOUNTING: {
-    label: 'Rows accounted for',
+    label: 'Lines outside the transaction table',
     summary: (finding, c) => copySummary(rowAccountingCopy(finding), finding, c),
   },
   DESCRIPTION_CORRUPTION: {

@@ -61,7 +61,7 @@ describe('MoneyReviewScreen', () => {
     fireEvent.press(await screen.findByText('Family support'));
     fireEvent.press(screen.getByText('Every payment from ASHA VERMA (5)'));
     await waitFor(() => expect(inflow.setChoice).toHaveBeenCalledWith('t1', 'k2', 'SENDER'));
-    expect(await screen.findByText("Everything's sorted")).toBeOnTheScreen();
+    expect(await screen.findByText("No payments waiting for review")).toBeOnTheScreen();
     // The kind pick ticked; the save gives one success.
     expectHaptics({ selection: 1, success: 1 });
     fireEvent.press(screen.getByText('Undo'));
@@ -76,7 +76,7 @@ describe('MoneyReviewScreen', () => {
     fireEvent.press(await screen.findByText('ASHA VERMA'));
     fireEvent.press(await screen.findByText('Family support'));
     fireEvent.press(screen.getByText('Every payment from ASHA VERMA (5)'));
-    expect(await screen.findByText('Could not save this choice.')).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't save this choice. Please try again.")).toBeOnTheScreen();
     expectHaptics({ selection: 1, error: 1 });
   });
 

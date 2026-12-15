@@ -170,7 +170,7 @@ describe('ImportProgress — poll schedule', () => {
     // Asserted directly rather than through waitFor: waitFor polls on REAL time, and with fake
     // timers installed it never gets any, so it hangs until the test times out.
     await advance(100);
-    expect(screen.getByText(/still trying/i)).toBeTruthy();
+    expect(screen.getByText(/trying again/i)).toBeTruthy();
     expect(onReady).not.toHaveBeenCalled();
 
     // The next scheduled poll succeeds and the screen recovers on its own.

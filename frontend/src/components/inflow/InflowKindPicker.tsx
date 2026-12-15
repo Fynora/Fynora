@@ -28,7 +28,7 @@ export function InflowKindPicker({ kinds, selectedId, onPick, onCreate, busy }: 
       setCountsAsIncome(null);
     } catch (e: unknown) {
       const message = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setError(message ?? 'Could not create this kind.');
+      setError(message ?? "We couldn't create this payment type. Please try again.");
     } finally {
       setSaving(false);
     }

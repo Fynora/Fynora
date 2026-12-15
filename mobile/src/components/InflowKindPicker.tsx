@@ -34,7 +34,7 @@ export function InflowKindPicker({ kinds, selectedId, onPick, onCreate, busy }: 
       setCountsAsIncome(null);
     } catch (e) {
       hapticError();
-      setError(toUserMessage(e, 'Could not create this kind.'));
+      setError(toUserMessage(e, "We couldn't create this payment type. Please try again."));
     } finally {
       setSaving(false);
     }

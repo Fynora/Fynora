@@ -27,7 +27,7 @@ describe('AmountOwedQuestion', () => {
   it('once skipped, says what the card will show and offers to answer after all', () => {
     const { onUndoSkip } = renderQuestion({ skipped: true });
     expect(screen.queryByLabelText('Amount owed today (₹)')).not.toBeInTheDocument();
-    expect(screen.getByText(/the card will show "Amount owed not known"/)).toBeInTheDocument();
+    expect(screen.getByText(/this card shows "Amount owed not known"/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Answer now' }));
     expect(onUndoSkip).toHaveBeenCalled();
   });

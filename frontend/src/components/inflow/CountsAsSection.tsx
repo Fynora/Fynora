@@ -21,7 +21,7 @@ export function CountsAsSection({ transactionId, onChanged }: { transactionId: s
     let cancelled = false;
     inflowApi.countsAs(transactionId)
       .then((r) => { if (!cancelled) setCountsAs(r); })
-      .catch(() => { if (!cancelled) setError("Couldn't load what this payment counts as."); });
+      .catch(() => { if (!cancelled) setError("We couldn't load what this payment counts as. Please try again."); });
     return () => { cancelled = true; };
   }, [transactionId]);
 
@@ -33,7 +33,7 @@ export function CountsAsSection({ transactionId, onChanged }: { transactionId: s
       try {
         setKinds(await inflowApi.kinds());
       } catch {
-        setError("Couldn't load your kinds.");
+        setError("We couldn't load the payment types. Please try again.");
       }
     }
   }
@@ -47,7 +47,7 @@ export function CountsAsSection({ transactionId, onChanged }: { transactionId: s
       invalidateMoneyFigures();
       onChanged?.();
     } catch (e: unknown) {
-      setError((e as ApiErr)?.response?.data?.message ?? 'Could not save this choice.');
+      setError((e as ApiErr)?.response?.data?.message ?? "We couldn't save this choice. Please try again.");
     } finally {
       setBusy(false);
     }

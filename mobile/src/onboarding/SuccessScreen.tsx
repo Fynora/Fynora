@@ -33,7 +33,7 @@ export function SuccessScreen({ onDone, error }: Props) {
         ))}
       </View>
       {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
-      <Button label="Import Statement" onPress={onDone} />
+      <Button label="Import statement" onPress={onDone} />
       <View style={{ height: 8 }} />
       <Button label="Connect Account" onPress={onDone} variant="link" />
       <View style={{ height: 8 }} />

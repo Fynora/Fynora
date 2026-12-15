@@ -182,7 +182,7 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 15 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 15 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
   });
 
   it('lists one line per day, keeping the India date as sent rather than shifting it', async () => {
@@ -191,8 +191,8 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 14 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
-    expect(screen.getByText('Opened by our team on 15 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 14 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 15 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
   });
 
   it('writes the month the way the email and push do, "Sep" not "Sept"', async () => {
@@ -201,7 +201,7 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 5 Sep 2026 to fix a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 5 Sep 2026 to look into a reading problem.')).toBeInTheDocument();
   });
 
   it('says nothing about an opening when there was none, or from an older server that does not say', async () => {
@@ -224,7 +224,7 @@ describe('ImportTimeline', () => {
 
     await advance(100);
 
-    expect(screen.getByText('Opened by our team on 15 Oct 2026 to fix a reading problem.')).toBeInTheDocument();
+    expect(screen.getByText('Opened by our team on 15 Oct 2026 to look into a reading problem.')).toBeInTheDocument();
   });
 
   it('lists every stage once the first poll lands', async () => {
@@ -289,7 +289,7 @@ describe('ImportTimeline', () => {
     await advance(100);
 
     const reason = screen.getByTestId('import-timeline-failure-reason');
-    expect(reason.textContent).toContain("couldn't find a transaction table");
+    expect(reason.textContent).toContain("couldn't find a list of transactions");
     expect(reason.textContent).not.toContain('IMPORT_001');
   });
 
@@ -354,7 +354,7 @@ describe('ImportTimeline', () => {
     await advance(100);
 
     expect(screen.getByTestId('import-timeline-failure-title')).toHaveTextContent('This file looks damaged');
-    expect(screen.getByTestId('import-timeline-failure-reason').textContent).toContain('Downloading it again from your bank');
+    expect(screen.getByTestId('import-timeline-failure-reason').textContent).toContain('Download a fresh copy from your bank');
   });
 
   it('leads with "An update on your statement" when an admin has written to the user', async () => {
@@ -493,7 +493,7 @@ describe('ImportTimeline', () => {
   /**
    * Bug fix: the one-shot mode's "show pollError instead of rendering nothing" fix used to apply
    * unconditionally, so it leaked into this default polling mode too -- a first-poll blip during
-   * a live upload started showing a duplicate "Lost contact with the server" card right next to
+   * a live upload started showing a duplicate "We lost connection to Fynora" card right next to
    * ImportProgress's own near-identical one. Polling mode keeps its original silent behavior: a
    * blip is not a failed import, and the next scheduled poll (asserted above) recovers on its own.
    */
@@ -586,7 +586,7 @@ describe('ImportTimeline', () => {
 
       await advance(0);
 
-      expect(screen.queryByText(/still trying/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/trying again/i)).not.toBeInTheDocument();
     });
 
     /**
@@ -604,7 +604,7 @@ describe('ImportTimeline', () => {
       rerender(<ImportTimeline jobId="job-1" autoRefresh={false} refreshToken={1} />);
       await advance(0);
 
-      expect(screen.getByText(/couldn't refresh -- showing the last known status/i)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't get the latest status/i)).toBeInTheDocument();
       expect(screen.queryByText(/couldn't load the timeline/i)).not.toBeInTheDocument();
     });
 
@@ -623,7 +623,7 @@ describe('ImportTimeline', () => {
       await advance(0);
 
       expect(screen.getByTestId('import-timeline')).toBeInTheDocument();
-      expect(screen.getByText(/couldn't refresh -- showing the last known status/i)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't get the latest status/i)).toBeInTheDocument();
     });
   });
 });

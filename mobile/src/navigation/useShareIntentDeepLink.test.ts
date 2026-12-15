@@ -116,7 +116,7 @@ describe('useShareIntentDeepLink', () => {
 
     expect(() => renderHook(() => useShareIntentDeepLink(navigationRef, true, true))).not.toThrow();
     expect(navigationRef.navigate).toHaveBeenCalledWith('Import', {
-      sharedFileError: expect.objectContaining({ message: "This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement." }),
+      sharedFileError: expect.objectContaining({ message: "This file type isn't supported. Upload your statement as a PDF or CSV." }),
     });
   });
 
@@ -135,7 +135,7 @@ describe('useShareIntentDeepLink', () => {
     renderHook(() => useShareIntentDeepLink(navigationRef, true, true));
 
     expect(navigationRef.navigate).toHaveBeenCalledWith('Import', {
-      sharedFileError: expect.objectContaining({ message: "This isn't a .csv or .pdf file. Choose a .csv or .pdf bank or credit card statement." }),
+      sharedFileError: expect.objectContaining({ message: "This file type isn't supported. Upload your statement as a PDF or CSV." }),
     });
   });
 

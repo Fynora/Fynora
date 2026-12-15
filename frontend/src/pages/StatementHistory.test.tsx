@@ -411,7 +411,7 @@ describe('StatementHistory — recent imports', () => {
     await openRecentImports(user);
     await user.click(await screen.findByRole('button', { name: 'Dismiss rejected.pdf' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't dismiss rejected.pdf");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't dismiss rejected.pdf");
     expect(screen.getByText('rejected.pdf')).toBeInTheDocument();
   });
 
@@ -530,7 +530,7 @@ describe('StatementHistory — delete confirmation', () => {
     renderPage();
 
     await openAccount(user);
-    await user.click(await screen.findByTitle('Delete Statement Import'));
+    await user.click(await screen.findByTitle('Delete statement'));
 
     expect(await screen.findByText('Delete "protected-statement.pdf"?')).toBeInTheDocument();
     expect(statementImportsApi.remove).not.toHaveBeenCalled();
@@ -547,7 +547,7 @@ describe('StatementHistory — delete confirmation', () => {
     renderPage(queryClient);
 
     await openAccount(user);
-    await user.click(await screen.findByTitle('Delete Statement Import'));
+    await user.click(await screen.findByTitle('Delete statement'));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] }));
@@ -558,7 +558,7 @@ describe('StatementHistory — delete confirmation', () => {
     renderPage();
 
     await openAccount(user);
-    await user.click(await screen.findByTitle('Delete Statement Import'));
+    await user.click(await screen.findByTitle('Delete statement'));
     await screen.findByText('Delete "protected-statement.pdf"?');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
@@ -630,7 +630,7 @@ describe('StatementHistory — AA-linked account', () => {
     await openAccount(user);
     expect(await screen.findByText('Bank Sync active')).toBeInTheDocument();
 
-    const button = screen.getByTitle("Re-import isn't available — this account syncs automatically via Bank Sync");
+    const button = screen.getByTitle("You can't re-import into an account that uses Bank Sync.");
     expect(button).toBeDisabled();
   });
 

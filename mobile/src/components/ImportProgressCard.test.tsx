@@ -111,7 +111,7 @@ describe('ImportProgressCard', () => {
     });
     renderCard();
 
-    expect(await screen.findByText(/couldn't find a transaction table/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn't find a list of transactions/i)).toBeTruthy();
     // job.error is raw, untranslated text -- never fit to show a user directly (see
     // ErrorCode's own doc comment on the backend); only the curated reason reaches the screen.
     expect(screen.queryByText('raw internal text')).toBeNull();
@@ -145,7 +145,7 @@ describe('ImportProgressCard', () => {
     });
     renderCard();
 
-    expect(await screen.findByText(/couldn't find a transaction table/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn't find a list of transactions/i)).toBeTruthy();
     expect(await screen.findByText('What will you do now?')).toBeOnTheScreen();
   });
 
@@ -156,7 +156,7 @@ describe('ImportProgressCard', () => {
     api.timeline.mockResolvedValue({ jobId: 'job-1', status: 'FAILED', userStatus: 'FAILED', failureCode: 'IMPORT_001', stages: [] });
     renderCard();
 
-    expect(await screen.findByText(/couldn't find a transaction table/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn't find a list of transactions/i)).toBeTruthy();
     expect(screen.queryByTestId('what-stopped-you-REFUSED')).not.toBeOnTheScreen();
   });
 
@@ -240,11 +240,11 @@ describe('ImportProgressCard', () => {
   // The headline is what a user reads first. For a failure they can act on it must say what is
   // wrong in plain words, not "Couldn't finish" with the real explanation in small print below it.
   it.each([
-    ['IMPORT_011', 'This file looks damaged', /downloading it again from your bank/i],
+    ['IMPORT_011', 'This file looks damaged', /download a fresh copy from your bank/i],
     ['IMPORT_010', 'This looks like a scanned copy', /scanned image rather than text/i],
-    ['IMPORT_013', 'This statement is too long', /too many pages/i],
-    ['IMPORT_001', "This doesn't look like a statement", /couldn't find a transaction table/i],
-    ['IMPORT_018', 'This is a payment app history', /not a bank statement.*import those bank statements instead/i],
+    ['IMPORT_013', 'This PDF has too many pages', /shorter date ranges/i],
+    ['IMPORT_001', 'No transaction list found', /couldn't find a list of transactions/i],
+    ['IMPORT_018', 'This is a payment app history', /not a bank statement.*upload those statements instead/i],
   ])('leads with a plain headline for %s instead of "Couldn\'t finish"', async (code, title, body) => {
     api.progress.mockResolvedValue(jobProgress({ status: 'FAILED', userStatus: 'ACTION_REQUIRED' }));
     api.timeline.mockResolvedValue({
@@ -299,7 +299,7 @@ describe('ImportProgressCard', () => {
     view.rerender(card('job-2'));
 
     await waitFor(() => expect(screen.queryByText('This file looks damaged')).toBeNull());
-    expect(screen.queryByText(/downloading it again from your bank/i)).toBeNull();
+    expect(screen.queryByText(/download a fresh copy from your bank/i)).toBeNull();
   });
 
   it('calls onDismiss from the "Choose a different file" link, only once the job has failed', async () => {

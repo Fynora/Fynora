@@ -16,7 +16,9 @@ function missingWhen(m: UploadMissingLine): string {
 
 function missingTitle(m: UploadMissingLine): string {
   const what = m.forLabel ?? 'a bill';
-  return m.kind === 'SHARE' ? `${m.label}'s share for ${what} hasn't come yet.` : `${m.label}'s part of ${what} hasn't come yet.`;
+  return m.kind === 'SHARE'
+    ? `No payment from ${m.label} for their share of ${what} has shown up in your statements yet.`
+    : `No payment from ${m.label} for their part of ${what} has shown up in your statements yet.`;
 }
 
 /**
@@ -55,7 +57,7 @@ export function UploadNewsCard() {
             <li key={l.billId} className="flex items-center gap-3 text-sm border-b border-dashed py-2">
               <ArrowDownLeft size={14} className="text-primary" aria-hidden />
               <span className="flex-1 min-w-0 text-ink">
-                {`${l.shares} ${l.shares === 1 ? 'share' : 'shares'} for ${l.billLabel} (${formatDate(l.billDate, { month: 'short' })}) linked`}
+                {`Matched ${l.shares} ${l.shares === 1 ? 'share' : 'shares'} of ${l.billLabel} (${formatDate(l.billDate, { month: 'short' })}) to payments received`}
               </span>
               <span className="font-medium text-success">{`+${rupees(l.amount)}`}</span>
             </li>
@@ -75,10 +77,10 @@ export function UploadNewsCard() {
         </ul>
         {news.toAnswer > 0 && (
           <p className="text-sm text-ink mt-3">
-            {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to answer below.`}
+            {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to review below.`}
           </p>
         )}
-        {failed && <p role="alert" className="text-xs text-danger mt-2">Couldn't hide it. Try again.</p>}
+        {failed && <p role="alert" className="text-xs text-danger mt-2">We couldn't hide this update. Please try again.</p>}
       </FinoraCard>
     </section>
   );

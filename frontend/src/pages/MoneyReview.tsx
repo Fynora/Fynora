@@ -31,12 +31,12 @@ export default function MoneyReview() {
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
 
   const load = useCallback(() => {
-    inflowApi.unresolved(start, end).then(setSenders).catch(() => setError("Couldn't load this list — please try again."));
+    inflowApi.unresolved(start, end).then(setSenders).catch(() => setError("We couldn't load this list. Please try again."));
   }, [start, end]);
 
   useEffect(() => {
     load();
-    inflowApi.kinds().then(setKinds).catch(() => setError("Couldn't load your kinds."));
+    inflowApi.kinds().then(setKinds).catch(() => setError("We couldn't load the payment types. Please try again."));
   }, [load]);
 
   async function apply(transactionId: string, kindId: string, scope: ChoiceScope, label: string) {
@@ -49,7 +49,7 @@ export default function MoneyReview() {
       load();
       invalidateMoneyFigures();
     } catch (e: unknown) {
-      setError((e as ApiErr)?.response?.data?.message ?? 'Could not save this choice.');
+      setError((e as ApiErr)?.response?.data?.message ?? "We couldn't save this choice. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -63,7 +63,7 @@ export default function MoneyReview() {
       load();
       invalidateMoneyFigures();
     } catch {
-      setError('Could not undo that choice.');
+      setError("We couldn't undo that choice. Please try again.");
     }
   }
 
@@ -72,7 +72,7 @@ export default function MoneyReview() {
       <div>
         <h1 className="text-lg font-semibold text-ink">Money not counted yet</h1>
         <p className="text-sm text-muted">
-          {start} – {end}. Tell Fynora what each payment was; it remembers the sender.
+          {start} – {end}. Tell Fynora what each payment was. You can apply your answer to every payment from that sender.
         </p>
       </div>
       {undo && (
@@ -83,7 +83,7 @@ export default function MoneyReview() {
       )}
       {error && <p className="text-danger text-sm">{error}</p>}
       {senders && senders.length === 0 && (
-        <FinoraCard><p className="text-ink text-sm text-center py-6">Everything's sorted</p></FinoraCard>
+        <FinoraCard><p className="text-ink text-sm text-center py-6">No payments waiting for review</p></FinoraCard>
       )}
       {senders?.map((s) => (
         <UnresolvedSenderRow

@@ -96,7 +96,7 @@ function ResultCard({ result: r }: { result: RefreshRunDetail }) {
             </Section>
           )}
           {r.removed.length > 0 && (
-            <Section title="Removed — not on the statement">
+            <Section title="Removed — not found when the statement was read again">
               {r.removed.map((m, i) => (
                 <li key={m.transactionId ?? i}>
                   <RowLine row={m} />

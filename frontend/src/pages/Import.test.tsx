@@ -473,7 +473,7 @@ describe('Import — file-type routing', () => {
     renderImport();
 
     expect(await screen.findByTestId('first-ask-card')).toHaveTextContent(
-      'No bank statement to hand? A credit card statement works too.');
+      "Don't have a bank statement? A credit card statement works too.");
   });
 
   it('hidesItWhileImporting', async () => {
@@ -494,7 +494,7 @@ describe('Import — file-type routing', () => {
 
     await pickAndUploadPdf(user);
 
-    expect(await screen.findByText('Nothing is saved until you confirm.')).toBeInTheDocument();
+    expect(await screen.findByText('No transactions are added until you confirm.')).toBeInTheDocument();
     expect(screen.queryByText(/^Approved\./)).not.toBeInTheDocument();
     expect(screen.queryByTestId('first-ask')).not.toBeInTheDocument();
   });
@@ -522,7 +522,7 @@ describe('Import — file-type routing', () => {
 
     await pickAndUploadPdf(user);
 
-    expect(await screen.findByText(/could not parse this pdf/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn't read this PDF/i)).toBeInTheDocument();
   });
 
   it('surfaces a transport-failure message, not a parse error, when the request never reaches the server', async () => {
@@ -536,8 +536,8 @@ describe('Import — file-type routing', () => {
 
     await pickAndUploadPdf(user);
 
-    const banner = await screen.findByText(/unable to reach the import service/i);
-    expect(screen.queryByText(/could not parse this pdf/i)).not.toBeInTheDocument();
+    const banner = await screen.findByText(/couldn't upload your statement/i);
+    expect(screen.queryByText(/couldn't read this PDF/i)).not.toBeInTheDocument();
     // Sprint 4 item 22: a network failure is definitionally not something re-checking the file
     // fixes, so this must render danger (red), never warning (amber) -- the one branch of the
     // catch block that never computes an ErrorCode-derived actionRequired value at all.
@@ -737,7 +737,7 @@ describe('Import — what stopped you', () => {
 
     await user.upload(screen.getByTestId('statement-file-input'), csvFile());
 
-    expect(await screen.findByText(/unable to reach the import service/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn't upload your statement/i)).toBeInTheDocument();
     expect(screen.queryByText('What will you do now?')).toBeNull();
   });
 
@@ -792,7 +792,7 @@ describe('Import — what stopped you', () => {
     await user.click(screen.getByRole('button', { name: /cancel import/i }));
     await user.click(await screen.findByRole('button', { name: 'Discard' }));
 
-    expect(await screen.findByText('Could not discard this staged import.')).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't discard this unfinished import. Please try again.")).toBeInTheDocument();
     expect(screen.queryByText('What made you stop?')).toBeNull();
   });
 
@@ -879,7 +879,7 @@ describe('Import — discarding the current review to force a fresh parse', () =
     await screen.findByText('Discard this import and start over?');
     await user.click(screen.getByRole('button', { name: 'Discard' }));
 
-    expect(await screen.findByText(/could not discard/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn't discard/i)).toBeInTheDocument();
     expect(screen.getByText(/which account is this statement for/i)).toBeInTheDocument();
   });
 
@@ -1096,7 +1096,7 @@ describe('Import — rows a verification finding points at are marked in the rev
     expect(within(listRow('ROW 003')).queryByText(/match|check/i)).not.toBeInTheDocument();
 
     // The panel points at the same two rows by the numbers the list prints.
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
     expect(screen.getByRole('cell', { name: '13' })).toBeInTheDocument();
     expect(screen.getByText('It is row 2.')).toBeInTheDocument();
     expect(screen.getByText(`That row is marked "${BALANCE}" in the list below.`)).toBeInTheDocument();
@@ -1136,7 +1136,7 @@ describe('Import — rows a verification finding points at are marked in the rev
     renderImport();
     await pickAndUploadPdf(user);
     await screen.findByText('ROW 001');
-    await user.click(screen.getByRole('button', { name: /Statement verification/ }));
+    await user.click(screen.getByRole('button', { name: /Statement checks/ }));
 
     expect(screen.queryByText(BALANCE)).not.toBeInTheDocument();
     expect(screen.queryByText(DESCRIPTION)).not.toBeInTheDocument();
@@ -1195,7 +1195,7 @@ describe('Import — total amount due on the review screen', () => {
 
     await pickAndUploadPdf(user);
 
-    expect(await screen.findByText(/total amount due \(detected\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/total amount due \(from statement\)/i)).toBeInTheDocument();
     expect(screen.getByText('₹31,480')).toBeInTheDocument();
   });
 
@@ -1235,7 +1235,7 @@ describe('Import — total amount due on the review screen', () => {
     await pickAndUploadPdf(user);
 
     expect(await screen.findByText(/estimated from total due/i)).toBeInTheDocument();
-    expect(screen.getByText(/previous balance wasn't read, or didn't add up with these transactions/i))
+    expect(screen.getByText(/couldn't read or check the previous balance/i))
       .toBeInTheDocument();
   });
 
@@ -1253,7 +1253,7 @@ describe('Import — total amount due on the review screen', () => {
     await pickAndUploadPdf(user);
 
     expect(await screen.findByText(/which account is this statement for/i)).toBeInTheDocument();
-    expect(screen.queryByText(/total amount due \(detected\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/total amount due \(from statement\)/i)).not.toBeInTheDocument();
   });
 });
 
@@ -1555,7 +1555,7 @@ describe('Import — password-protected PDFs', () => {
     expect(await screen.findByText(/this statement is password protected/i)).toBeInTheDocument();
     // A locked file is not a broken file, and saying so would send the user off looking for a
     // different export instead of the password they already have in their inbox.
-    expect(screen.queryByText(/could not parse this pdf/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/couldn't read this PDF/i)).not.toBeInTheDocument();
   });
 
   /**
@@ -1653,9 +1653,9 @@ describe('Import — Financial Product Discovery on the review screen', () => {
 
     await pickAndUploadPdf(user);
 
-    expect(await screen.findByText(/detected a/i)).toBeInTheDocument();
+    expect(await screen.findByText(/this looks like a/i)).toBeInTheDocument();
     expect(screen.getByText(/savings account/i)).toBeInTheDocument();
-    expect(screen.queryByText(/couldn’t identify/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/couldn’t tell the account type/i)).not.toBeInTheDocument();
   });
 
   it('asks the user to name an unidentified product instead of prefilling a guess', async () => {
@@ -1667,7 +1667,7 @@ describe('Import — Financial Product Discovery on the review screen', () => {
 
     await pickAndUploadPdf(user);
 
-    expect(await screen.findByText(/couldn’t identify what kind it is/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn’t tell the account type/i)).toBeInTheDocument();
   });
 
   it('shows the evidence behind an unproven classification on demand', async () => {
@@ -1698,7 +1698,7 @@ describe('Import — Financial Product Discovery on the review screen', () => {
  * plans.ts's "Unlimited accounts" / "Statements longer than one month" Plus/Premium promises,
  * enforced backend-side (AccountService.create / ImportController). This suite proves only that
  * Import.tsx reacts correctly to the two error codes those gates throw -- ACCOUNT_LIMIT_REACHED
- * and STATEMENT_PERIOD_TOO_LONG -- with a "See Plus plans" link the ordinary confirm-failure
+ * and STATEMENT_PERIOD_TOO_LONG -- with a "See Plus" link the ordinary confirm-failure
  * banner doesn't get, same "the frontend has to TELL THEM APART" reasoning the password-required
  * codes above already exercise.
  */
@@ -1733,7 +1733,7 @@ describe('Import — Free-tier entitlement gates show an upgrade prompt', () => 
   it.each([
     [ACCOUNT_LIMIT_REACHED, 'Free plan is limited to 2 accounts. Upgrade to Plus for unlimited accounts.'],
     [STATEMENT_PERIOD_TOO_LONG, 'Free plan statements can cover at most one month. Upgrade to Plus to import longer statement periods.'],
-  ])('shows the server message and a "See Plus plans" link for %s', async (errorCode, message) => {
+  ])('shows the server message and a "See Plus" link for %s', async (errorCode, message) => {
     stageRows();
     vi.mocked(importApi.confirm).mockReset().mockRejectedValue({
       response: { data: { errorCode, message } },
@@ -1746,7 +1746,7 @@ describe('Import — Free-tier entitlement gates show an upgrade prompt', () => 
     await user.click(confirmButton());
 
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See Plus plans' })).toHaveAttribute('href', '/app/billing');
+    expect(screen.getByRole('link', { name: 'See Plus' })).toHaveAttribute('href', '/app/billing');
   });
 
   it('does not show the upgrade link for an ordinary confirm failure', async () => {
@@ -1762,7 +1762,7 @@ describe('Import — Free-tier entitlement gates show an upgrade prompt', () => 
     await user.click(confirmButton());
 
     expect(await screen.findByText('Could not complete the import.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'See Plus plans' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See Plus' })).not.toBeInTheDocument();
   });
 });
 
@@ -1875,7 +1875,7 @@ describe('Import — duplicate review gates the import', () => {
     await user.click(screen.getAllByRole('button', { name: 'Import anyway' })[0]);
     expect(confirmButton()).toBeDisabled();
 
-    await user.click(screen.getAllByRole('button', { name: 'Skip this row' })[1]);
+    await user.click(screen.getAllByRole('button', { name: 'Skip this transaction' })[1]);
     expect(confirmButton()).toBeEnabled();
   });
 
@@ -1894,8 +1894,8 @@ describe('Import — duplicate review gates the import', () => {
     // While the questions are open, the duplicate review is what explains the disabled button.
     expect(screen.queryByTestId('nothing-selected-gate')).not.toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: 'Skip this row' })[0]);
-    await user.click(screen.getAllByRole('button', { name: 'Skip this row' })[1]);
+    await user.click(screen.getAllByRole('button', { name: 'Skip this transaction' })[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Skip this transaction' })[1]);
 
     expect(confirmButton()).toBeDisabled();
     expect(screen.getByTestId('nothing-selected-gate')).toHaveTextContent(/nothing to import/i);
@@ -2040,7 +2040,7 @@ describe('Import — duplicate review gates the import', () => {
     await screen.findByTestId('duplicate-review');
 
     await user.click(screen.getAllByRole('button', { name: 'Import anyway' })[0]);
-    await user.click(screen.getAllByRole('button', { name: 'Skip this row' })[1]);
+    await user.click(screen.getAllByRole('button', { name: 'Skip this transaction' })[1]);
     await user.click(confirmButton());
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalled());
@@ -2074,7 +2074,7 @@ describe('Import — duplicate review gates the import', () => {
     await screen.findByTestId('duplicate-review');
 
     await user.click(screen.getAllByRole('button', { name: 'Import anyway' })[0]);
-    await user.click(screen.getAllByRole('button', { name: 'Skip this row' })[1]);
+    await user.click(screen.getAllByRole('button', { name: 'Skip this transaction' })[1]);
     await user.click(confirmButton());
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalled());
@@ -2105,7 +2105,7 @@ describe('Import — duplicate review gates the import', () => {
     await screen.findByTestId('duplicate-review');
 
     // Answer the last one by hand first, then bulk-resolve from the first.
-    await user.click(screen.getAllByRole('button', { name: 'Skip this row' })[2]);
+    await user.click(screen.getAllByRole('button', { name: 'Skip this transaction' })[2]);
     await user.click(screen.getAllByRole('button', { name: 'Import anyway' })[0]);
     // Scoped to the first row: row 2 also offers a bulk action now, and clicking the wrong one
     // would prove nothing about which decision propagated.
@@ -2225,9 +2225,9 @@ describe('Import — multi-account statements get the same duplicate review', ()
 
     // ...and the untick is a question, not a decision, in BOTH sections.
     expect(within(card(0)).getByTestId('duplicate-review')).toHaveTextContent('METRO FARE');
-    expect(within(card(0)).getByTestId('duplicate-0')).toHaveTextContent('Needs a decision');
+    expect(within(card(0)).getByTestId('duplicate-0')).toHaveTextContent('Needs review');
     expect(within(card(1)).getByTestId('duplicate-review')).toHaveTextContent('SWIGGY ORDER 4471');
-    expect(within(card(1)).getByTestId('duplicate-0')).toHaveTextContent('Needs a decision');
+    expect(within(card(1)).getByTestId('duplicate-0')).toHaveTextContent('Needs review');
   });
 
   it('blocks the whole import until every section has answered, and says which one is blocking', async () => {
@@ -2250,7 +2250,7 @@ describe('Import — multi-account statements get the same duplicate review', ()
     expect(screen.getByTestId('multi-duplicate-gate')).toHaveTextContent(/Account 2 of 2/);
     expect(screen.getByTestId('multi-duplicate-gate')).not.toHaveTextContent(/Account 1 of 2/);
 
-    await user.click(within(card(1)).getByRole('button', { name: 'Skip this row' }));
+    await user.click(within(card(1)).getByRole('button', { name: 'Skip this transaction' }));
     expect(confirmAll()).toBeEnabled();
     expect(screen.queryByTestId('multi-duplicate-gate')).not.toBeInTheDocument();
   });
@@ -2268,8 +2268,8 @@ describe('Import — multi-account statements get the same duplicate review', ()
     await screen.findByText(/this statement covers 2 accounts/i);
     expect(screen.queryByTestId('multi-nothing-selected-gate')).not.toBeInTheDocument();
 
-    await user.click(within(card(0)).getByRole('button', { name: 'Skip this row' }));
-    await user.click(within(card(1)).getByRole('button', { name: 'Skip this row' }));
+    await user.click(within(card(0)).getByRole('button', { name: 'Skip this transaction' }));
+    await user.click(within(card(1)).getByRole('button', { name: 'Skip this transaction' }));
 
     expect(confirmAll()).toBeDisabled();
     expect(screen.getByTestId('multi-nothing-selected-gate')).toHaveTextContent(/nothing to import/i);
@@ -2290,8 +2290,8 @@ describe('Import — multi-account statements get the same duplicate review', ()
     await pickAndUploadPdf(user);
     await screen.findByText(/this statement covers 2 accounts/i);
 
-    await user.click(within(card(0)).getByRole('button', { name: 'Skip this row' }));
-    await user.click(within(card(1)).getByRole('button', { name: 'Skip this row' }));
+    await user.click(within(card(0)).getByRole('button', { name: 'Skip this transaction' }));
+    await user.click(within(card(1)).getByRole('button', { name: 'Skip this transaction' }));
 
     expect(confirmAll()).toBeEnabled();
     expect(screen.queryByTestId('multi-nothing-selected-gate')).not.toBeInTheDocument();
@@ -2335,7 +2335,7 @@ describe('Import — multi-account statements get the same duplicate review', ()
 
     // Both sections' flagged rows have to be answered before the confirm gate opens at all.
     await user.click(within(card(0)).getByRole('button', { name: 'Import anyway' }));
-    await user.click(within(card(1)).getByRole('button', { name: 'Skip this row' }));
+    await user.click(within(card(1)).getByRole('button', { name: 'Skip this transaction' }));
 
     const cancelButton = screen.getByRole('button', { name: /cancel import/i });
     expect(cancelButton).toBeEnabled();
@@ -2364,7 +2364,7 @@ describe('Import — multi-account statements get the same duplicate review', ()
     await screen.findByText(/this statement covers 2 accounts/i);
 
     await user.click(within(card(0)).getByRole('button', { name: 'Import anyway' }));
-    await user.click(within(card(1)).getByRole('button', { name: 'Skip this row' }));
+    await user.click(within(card(1)).getByRole('button', { name: 'Skip this transaction' }));
     await user.click(confirmAll());
 
     await waitFor(() => expect(importApi.confirmMulti).toHaveBeenCalled());
@@ -2488,11 +2488,11 @@ describe('Import — multi-account statements get the same duplicate review', ()
     await user.click(within(card(0)).getByRole('button', { name: /Apply to 1 similar/ }));
 
     // Section 0 fully resolved; section 1's identical description untouched and still blocking.
-    expect(within(card(0)).getByTestId('duplicate-review')).toHaveTextContent('All duplicates resolved.');
-    expect(within(card(1)).getByTestId('duplicate-0')).toHaveTextContent('Needs a decision');
+    expect(within(card(0)).getByTestId('duplicate-review')).toHaveTextContent("You've reviewed every possible duplicate.");
+    expect(within(card(1)).getByTestId('duplicate-0')).toHaveTextContent('Needs review');
     expect(confirmAll()).toBeDisabled();
 
-    await user.click(within(card(1)).getByRole('button', { name: 'Skip this row' }));
+    await user.click(within(card(1)).getByRole('button', { name: 'Skip this transaction' }));
     await user.click(confirmAll());
 
     await waitFor(() => expect(importApi.confirmMulti).toHaveBeenCalled());
@@ -2840,7 +2840,7 @@ describe('Import — queued imports', () => {
     expect(await screen.findByTestId('pdf-password-panel')).toBeInTheDocument();
     expect(await screen.findByText(/this statement is password protected/i)).toBeInTheDocument();
     expect(screen.queryByText('server copy')).not.toBeInTheDocument();
-    expect(screen.queryByText(/could not parse this pdf/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/couldn't read this PDF/i)).not.toBeInTheDocument();
   });
 
   /**
@@ -2980,8 +2980,8 @@ describe('Import — queued imports', () => {
       await pickAndUploadPdf(user, pdfFile(), 'SYNTH1234');
 
       expect(await screen.findByTestId('unread-layout-review-offer')).toBeInTheDocument();
-      // Not the "double-check this is your statement" copy: the file is not the problem.
-      expect(screen.queryByText(/double-check/)).not.toBeInTheDocument();
+      // Not the usual "download the statement again" copy: the file is not the problem.
+      expect(screen.queryByText(/downloading the transaction statement from your bank again/)).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /keep password and send for review/i }));
       await waitFor(() => expect(importJobsApi.submit).toHaveBeenCalledTimes(1));
@@ -2996,7 +2996,7 @@ describe('Import — queued imports', () => {
 
       await pickAndUploadPdf(user, pdfFile(), 'SYNTH1234');
 
-      expect(await screen.findByText(/double-check/)).toBeInTheDocument();
+      expect(await screen.findByText(/downloading the transaction statement from your bank again/)).toBeInTheDocument();
       expect(screen.queryByTestId('unread-layout-review-offer')).not.toBeInTheDocument();
     });
 
@@ -3098,7 +3098,7 @@ describe('Import — queued imports', () => {
 
     await user.upload(screen.getByTestId('statement-file-input'), csvFile());
 
-    expect(await screen.findByText('Approved. Nothing is saved until you confirm.', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText('Our team has checked this statement. No transactions are added until you confirm.', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
   it('rejectedHoldDoesNotSayApproved', async () => {
@@ -3117,7 +3117,7 @@ describe('Import — queued imports', () => {
 
     await user.upload(screen.getByTestId('statement-file-input'), csvFile());
 
-    expect(await screen.findByText('Nothing is saved until you confirm.', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText('No transactions are added until you confirm.', {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByText(/Approved\./)).not.toBeInTheDocument();
   });
 
@@ -3142,7 +3142,7 @@ describe('Import — queued imports', () => {
     // The progress panel gives way to the review step -- the same one the synchronous path reaches,
     // which is the point of the worker persisting a session rather than staging into a response.
     await waitFor(() => expect(screen.queryByTestId('import-progress')).not.toBeInTheDocument());
-    expect(screen.getByText(/detected a/i)).toBeInTheDocument();
+    expect(screen.getByText(/this looks like a/i)).toBeInTheDocument();
     expect(screen.queryByTestId('statement-file-input')).not.toBeInTheDocument();
   });
 
@@ -3267,7 +3267,7 @@ describe('Import — queued imports', () => {
 
     // The curated reason, not the raw wire code -- and it must still be readable, i.e. the page
     // must not have already reset out from under it.
-    expect(await screen.findByText(/couldn't find a transaction table/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn't find a list of transactions/i)).toBeInTheDocument();
     expect(screen.getByTestId('import-progress')).toBeInTheDocument();
 
     await user.click(await screen.findByRole('button', { name: 'Try a different file' }));
@@ -3300,7 +3300,7 @@ describe('Import — queued imports', () => {
     await user.upload(screen.getByTestId('statement-file-input'), csvFile());
 
     expect(await screen.findByText('This is a payment app history')).toBeInTheDocument();
-    expect(screen.getByText(/not a bank statement.*import those bank statements instead/i)).toBeInTheDocument();
+    expect(screen.getByText(/not a bank statement.*upload those statements instead/i)).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Try a different file' })).toBeInTheDocument();
   });
 
@@ -3563,7 +3563,7 @@ describe('Import — continuing an unfinished import', () => {
     renderImport();
 
     await screen.findByText('hdfc-july.pdf');
-    await user.click(screen.getByTitle('Discard Unfinished Import'));
+    await user.click(screen.getByTitle('Discard unfinished import'));
     await screen.findByText('Discard this unfinished import?');
     expect(screen.getByText(/Why\?/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Covers too many months' }));
@@ -3580,7 +3580,7 @@ describe('Import — continuing an unfinished import', () => {
     renderImport();
 
     await screen.findByText('hdfc-july.pdf');
-    await user.click(screen.getByTitle('Discard Unfinished Import'));
+    await user.click(screen.getByTitle('Discard unfinished import'));
     await screen.findByText('Discard this unfinished import?');
     await user.click(screen.getByRole('button', { name: 'Wrong file' }));
     await user.click(screen.getByRole('button', { name: 'Wrong file' }));
@@ -3588,7 +3588,7 @@ describe('Import — continuing an unfinished import', () => {
 
     await user.click(screen.getByRole('button', { name: 'I’ll upload it later' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    await user.click(screen.getByTitle('Discard Unfinished Import'));
+    await user.click(screen.getByTitle('Discard unfinished import'));
     await screen.findByText('Discard this unfinished import?');
     expect(screen.getByRole('button', { name: 'I’ll upload it later' })).toHaveAttribute('aria-pressed', 'false');
     await user.click(screen.getByRole('button', { name: 'Discard' }));
@@ -3605,7 +3605,7 @@ describe('Import — continuing an unfinished import', () => {
     renderImport();
 
     await screen.findByText('hdfc-july.pdf');
-    await user.click(screen.getByTitle('Discard Unfinished Import'));
+    await user.click(screen.getByTitle('Discard unfinished import'));
     // Custom in-app confirmation (ConfirmDialog), not the browser's own confirm() -- see this
     // page's own doc comment on confirmDiscardId for why.
     expect(await screen.findByText('Discard this unfinished import?')).toBeInTheDocument();
@@ -3622,7 +3622,7 @@ describe('Import — continuing an unfinished import', () => {
     renderImport();
 
     await screen.findByText('hdfc-july.pdf');
-    await user.click(screen.getByTitle('Discard Unfinished Import'));
+    await user.click(screen.getByTitle('Discard unfinished import'));
     await screen.findByText('Discard this unfinished import?');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
@@ -3657,7 +3657,7 @@ describe('Import — continuing an unfinished import', () => {
     await user.upload(screen.getByTestId('statement-file-input'), csvFile());
     await screen.findByText(IMPORT_FAILURE_MESSAGES[NO_HEADER_DETECTED]);
 
-    await user.click(screen.getByTitle('Discard Unfinished Import'));
+    await user.click(screen.getByTitle('Discard unfinished import'));
     await screen.findByText('Discard this unfinished import?');
     await user.click(screen.getByRole('button', { name: 'Discard' }));
 
@@ -4020,7 +4020,7 @@ describe('Import — arriving to retry a failed sync import', () => {
 
 /**
  * docs/proposals/account-ownership-intelligence-proposal.md §3.1: the client-side pre-check that
- * decides whether to show the "Statement Check" dialog before confirming. The backend's own
+ * decides whether to show the account-holder name dialog before confirming. The backend's own
  * OwnershipMatchService (which persists the authoritative result) is covered separately in
  * ImportServiceSessionTest -- this only covers the frontend gate.
  */
@@ -4069,7 +4069,7 @@ describe('Import — ownership name-mismatch warning', () => {
     // Import.tsx) before the step actually advances.
     await user.click(await screen.findByRole('button', { name: /confirm import/i }));
 
-    expect(await screen.findByText('Statement Check')).toBeInTheDocument();
+    expect(await screen.findByText("Check the account holder's name")).toBeInTheDocument();
     expect(screen.getByText(/Sunil Verma/)).toBeInTheDocument();
     expect(screen.getByText(/Rahul Sharma/)).toBeInTheDocument();
     expect(importApi.confirm).not.toHaveBeenCalled();
@@ -4085,8 +4085,8 @@ describe('Import — ownership name-mismatch warning', () => {
     // there's a brief real "Completed" checkmark dwell first (UPLOAD_COMPLETE_DWELL_MS in
     // Import.tsx) before the step actually advances.
     await user.click(await screen.findByRole('button', { name: /confirm import/i }));
-    await screen.findByText('Statement Check');
-    await user.click(screen.getByRole('button', { name: 'Continue anyway' }));
+    await screen.findByText("Check the account holder's name");
+    await user.click(screen.getByRole('button', { name: "Keep the statement's name" }));
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalledTimes(1));
     const payload = vi.mocked(importApi.confirm).mock.calls[0][0];
@@ -4101,7 +4101,7 @@ describe('Import — ownership name-mismatch warning', () => {
 
     await pickAndUploadPdf(user);
     await user.click(await screen.findByRole('button', { name: /confirm import/i }));
-    await screen.findByText('Statement Check');
+    await screen.findByText("Check the account holder's name");
     await user.click(screen.getByRole('button', { name: 'This is my account' }));
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalledTimes(1));
@@ -4120,8 +4120,8 @@ describe('Import — ownership name-mismatch warning', () => {
     // there's a brief real "Completed" checkmark dwell first (UPLOAD_COMPLETE_DWELL_MS in
     // Import.tsx) before the step actually advances.
     await user.click(await screen.findByRole('button', { name: /confirm import/i }));
-    await screen.findByText('Statement Check');
-    await user.click(screen.getByRole('button', { name: 'Upload Different Statement' }));
+    await screen.findByText("Check the account holder's name");
+    await user.click(screen.getByRole('button', { name: 'Upload a different statement' }));
 
     await screen.findByTestId('statement-dropzone');
     expect(importApi.confirm).not.toHaveBeenCalled();
@@ -4139,7 +4139,7 @@ describe('Import — ownership name-mismatch warning', () => {
     await user.click(await screen.findByRole('button', { name: /confirm import/i }));
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('Statement Check')).not.toBeInTheDocument();
+    expect(screen.queryByText("Check the account holder's name")).not.toBeInTheDocument();
     expect(importApi.confirm).toHaveBeenCalledWith(
       expect.objectContaining({ userConfirmedContinue: undefined }),
     );
@@ -4157,7 +4157,7 @@ describe('Import — ownership name-mismatch warning', () => {
     await user.click(await screen.findByRole('button', { name: /confirm import/i }));
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('Statement Check')).not.toBeInTheDocument();
+    expect(screen.queryByText("Check the account holder's name")).not.toBeInTheDocument();
     // Left unticked, nothing is claimed.
     expect(vi.mocked(importApi.confirm).mock.calls[0][0].holderIsMine).toBeUndefined();
   });
@@ -4202,7 +4202,7 @@ describe('Import — ownership name-mismatch warning', () => {
     await user.click(await screen.findByRole('button', { name: /confirm import/i }));
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText('Statement Check')).not.toBeInTheDocument();
+    expect(screen.queryByText("Check the account holder's name")).not.toBeInTheDocument();
   });
 });
 
@@ -4266,7 +4266,7 @@ describe('Import — redesigned upload-step chrome', () => {
   it('shows an empty-state message when the user has no connected accounts yet', async () => {
     renderImport();
 
-    expect(await screen.findByText(/haven't connected any accounts yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/haven't added any accounts yet/i)).toBeInTheDocument();
   });
 
   it('opens a real upgrade link, not a dead badge, from the "Import multiple months" Plus tip', async () => {
@@ -4275,7 +4275,7 @@ describe('Import — redesigned upload-step chrome', () => {
 
     await user.click(await screen.findByRole('button', { name: /plus/i }));
 
-    const upgradeLink = await screen.findByRole('link', { name: /see plus plans/i });
+    const upgradeLink = await screen.findByRole('link', { name: /see plus/i });
     expect(upgradeLink).toHaveAttribute('href', '/app/billing');
   });
 
@@ -4333,7 +4333,7 @@ describe('Import — redesigned upload-step chrome', () => {
   it('shows no Recent Imports section at all when nothing has been imported yet', async () => {
     renderImport();
 
-    await screen.findByText(/haven't connected any accounts yet/i); // wait for the page to settle
+    await screen.findByText(/haven't added any accounts yet/i); // wait for the page to settle
     expect(screen.queryByText('Recent Imports')).not.toBeInTheDocument();
   });
 
@@ -4353,7 +4353,7 @@ describe('Import — redesigned upload-step chrome', () => {
     vi.mocked(statementImportsApi.listGroupedByAccount).mockResolvedValue([deletedGroup]);
     renderImport();
 
-    await screen.findByText(/haven't connected any accounts yet/i);
+    await screen.findByText(/haven't added any accounts yet/i);
     expect(screen.queryByText('old.csv')).not.toBeInTheDocument();
   });
 });
@@ -4457,7 +4457,7 @@ describe('Import — Free plan one-month limit, told on upload', () => {
 
     const notice = await screen.findByTestId('free-plan-limit-notice');
     expect(notice).toHaveTextContent('Its transactions run from 5 Jan 2026 to 5 Mar 2026');
-    expect(within(notice).getByRole('link', { name: /see plus plans/i })).toHaveAttribute('href', '/app/billing');
+    expect(within(notice).getByRole('link', { name: /see plus/i })).toHaveAttribute('href', '/app/billing');
     expect(screen.getByRole('button', { name: /confirm import/i })).toBeDisabled();
   });
 
@@ -4505,9 +4505,9 @@ describe('Import — Free plan one-month limit, told on upload', () => {
       await user.click(within(notice).getByRole('button', { name: 'Import only October 2026 (1 transaction)' }));
 
       const chosen = screen.getByTestId('free-plan-limit-notice');
-      expect(chosen).toHaveTextContent('Importing only October 2026: 1 transaction.');
+      expect(chosen).toHaveTextContent('Selected for import: October 2026 (1 transaction).');
       expect(chosen).toHaveTextContent('The Free plan imports one month per statement, so the other months in this file are left out. With Plus, you can import the whole statement in one go.');
-      expect(within(chosen).getByRole('link', { name: /see plus plans/i })).toHaveAttribute('href', '/app/billing');
+      expect(within(chosen).getByRole('link', { name: /see plus/i })).toHaveAttribute('href', '/app/billing');
       expect(screen.getByRole('button', { name: /confirm import/i })).toBeEnabled();
 
       await user.click(screen.getByRole('button', { name: /confirm import/i }));
@@ -4589,7 +4589,7 @@ describe('Import — Free plan one-month limit, told on upload', () => {
 
       const notice = await screen.findByTestId('free-plan-limit-notice');
       expect(within(notice).queryByTestId('import-latest-month')).not.toBeInTheDocument();
-      expect(notice).toHaveTextContent("You can't import this statement on the Free plan.");
+      expect(notice).toHaveTextContent("On the Free plan you can import a statement covering up to one month.");
     });
   });
 
@@ -4944,7 +4944,7 @@ describe('Import — amount owed on a card with no closing balance', () => {
 
     await user.type(amountField(), '500');
     await user.click(screen.getByRole('button', { name: 'Skip for now' }));
-    expect(screen.getByText(/the card will show "Amount owed not known"/)).toBeInTheDocument();
+    expect(screen.getByText(/this card shows "Amount owed not known"/)).toBeInTheDocument();
     await user.click(confirmButton());
 
     await waitFor(() => expect(importApi.confirm).toHaveBeenCalledTimes(1));

@@ -71,7 +71,7 @@ describe('importBankHint', () => {
   });
 
   it('explains why a choice is needed when there is none', () => {
-    expect(importBankHint('NONE', null, null)).toMatch(/doesn't say which bank/);
+    expect(importBankHint('NONE', null, null)).toMatch(/couldn't tell which bank/);
   });
 });
 
