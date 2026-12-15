@@ -66,7 +66,7 @@ export function WhoIsThisModal({ month, open, onClose }: { month: string; open: 
       try {
         await transactionsApi.setCounterparty(current.anchorTransactionId, who);
       } catch {
-        setError("Couldn't save that. Try again.");
+        setError("We couldn't save that. Please try again.");
         return;
       } finally {
         setSaving(false);

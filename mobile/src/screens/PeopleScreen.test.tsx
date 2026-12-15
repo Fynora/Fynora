@@ -92,14 +92,14 @@ describe('PeopleScreen', () => {
   it('invites an import when there is no one yet, without a search box', async () => {
     all.mockResolvedValue([]);
     show();
-    expect(await screen.findByText('People you pay or get money from show up here after you import a statement.')).toBeOnTheScreen();
+    expect(await screen.findByText('People Fynora finds in your payments show up here after you import a statement.')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Search by name')).toBeNull();
   });
 
   it('says it could not load, and tries again', async () => {
     all.mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your people.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load your people.")).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getAllByTestId('people-row')).toHaveLength(5));
     expect(all).toHaveBeenCalledTimes(2);

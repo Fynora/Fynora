@@ -23,8 +23,8 @@ const share = shareCard as jest.Mock;
 const copy = Clipboard.setStringAsync as jest.Mock;
 const ID = 'user.sample@okbank';
 const FULL = 'upi://pay?pa=user.sample%40okbank&pn=Sample%20User&am=1250.00&cu=INR';
-const LIMIT_NOTE = 'One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.';
-const NOTICE = 'Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.';
+const LIMIT_NOTE = 'Each request here can be for up to ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.';
+const NOTICE = 'Saved images can pay only up to ₹2,000 in some apps (Google Pay). For more than that, scan the code with the camera or pay to the UPI ID.';
 
 function Host({ owed }: { owed: number }) {
   const { ask, prompt } = useAskForMoney();
@@ -93,7 +93,7 @@ describe('useAskForMoney', () => {
     await openSheet(150000);
     fireEvent.press(screen.getByRole('radio', { name: 'Other amount' }));
     fireEvent.changeText(screen.getByLabelText('Amount in rupees'), '120000');
-    expect(screen.getByText('One UPI payment can be at most ₹1,00,000.00. Ask for the rest once this is paid.')).toBeOnTheScreen();
+    expect(screen.getByText('Each request here can be for up to ₹1,00,000.00. Ask for the rest once this is paid.')).toBeOnTheScreen();
     expect(screen.queryByLabelText(/^Payment QR/)).not.toBeOnTheScreen();
   });
 
@@ -154,9 +154,9 @@ describe('useAskForMoney', () => {
   it('changes the UPI id, one pop-up at a time, and the card uses the new one', async () => {
     await openSheet();
     fireEvent.press(screen.getByRole('button', { name: 'Change UPI ID' }));
-    expect(await screen.findByText('Change your UPI id')).toBeOnTheScreen();
+    expect(await screen.findByText('Change your UPI ID')).toBeOnTheScreen();
     expect(screen.queryByText('Ask Friend K')).not.toBeOnTheScreen();
-    fireEvent.changeText(screen.getByLabelText('Your UPI id'), 'new.sample@okbank');
+    fireEvent.changeText(screen.getByLabelText('Your UPI ID'), 'new.sample@okbank');
     fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(setOwnUpiId).toHaveBeenCalledWith('new.sample@okbank'));
     expect(await screen.findByLabelText('Payment QR: ₹1,250.00 to Sample User, new.sample@okbank')).toBeOnTheScreen();
@@ -168,21 +168,21 @@ describe('useAskForMoney', () => {
     preferences.mockResolvedValue({ ownUpiId: null });
     show();
     fireEvent.press(screen.getByRole('button', { name: 'ask' }));
-    const input = await screen.findByLabelText('Your UPI id');
+    const input = await screen.findByLabelText('Your UPI ID');
     fireEvent.changeText(input, ` ${ID} `);
     fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(setOwnUpiId).toHaveBeenCalledWith(ID));
     expect(await screen.findByText('Ask Friend K')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Your UPI id')).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText('Your UPI ID')).not.toBeOnTheScreen();
   });
 
   it('refuses what is not a UPI id, and saves nothing', async () => {
     preferences.mockResolvedValue({ ownUpiId: null });
     show();
     fireEvent.press(screen.getByRole('button', { name: 'ask' }));
-    fireEvent.changeText(await screen.findByLabelText('Your UPI id'), 'not an id');
+    fireEvent.changeText(await screen.findByLabelText('Your UPI ID'), 'not an id');
     fireEvent.press(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText("That doesn't look like a UPI id, such as name@bank.")).toBeOnTheScreen();
+    expect(await screen.findByText("Enter a UPI ID like name@bank.")).toBeOnTheScreen();
     expect(setOwnUpiId).not.toHaveBeenCalled();
   });
 
@@ -190,7 +190,7 @@ describe('useAskForMoney', () => {
     preferences.mockRejectedValue(new Error('offline'));
     show();
     fireEvent.press(screen.getByRole('button', { name: 'ask' }));
-    expect(await screen.findByLabelText('Your UPI id')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Your UPI ID')).toBeOnTheScreen();
   });
 
   it('uses the UPI id it already has when the saved one cannot be re-read', async () => {
@@ -201,7 +201,7 @@ describe('useAskForMoney', () => {
     fireEvent.press(screen.getByRole('button', { name: 'ask' }));
     expect(await screen.findByText('Ask Friend K')).toBeOnTheScreen();
     expect(preferences).toHaveBeenCalledTimes(1);
-    expect(screen.queryByLabelText('Your UPI id')).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText('Your UPI ID')).not.toBeOnTheScreen();
   });
 
   it('asks nothing of the server beyond the saved UPI id', async () => {

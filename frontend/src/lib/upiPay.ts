@@ -52,7 +52,7 @@ export function parseAmount(text: string, maxPaise: number): { paise: number } |
   if (paise <= 0) return { error: 'Enter an amount, such as 500.' };
   if (paise > maxPaise) return { error: `That is more than ${paiseLabel(maxPaise)} owed.` };
   if (paise > UPI_PAYMENT_LIMIT_PAISE) {
-    return { error: `One UPI payment can be at most ${paiseLabel(UPI_PAYMENT_LIMIT_PAISE)}. Ask for the rest once this is paid.` };
+    return { error: `Each request here can be for up to ${paiseLabel(UPI_PAYMENT_LIMIT_PAISE)}. Ask for the rest once this is paid.` };
   }
   return { paise };
 }

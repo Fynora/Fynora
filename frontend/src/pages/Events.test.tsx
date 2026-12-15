@@ -86,7 +86,7 @@ describe('Events', () => {
     await userEvent.type(screen.getByLabelText('Starts'), '2026-12-07');
     await userEvent.type(screen.getByLabelText('Ends'), '2026-12-03');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByText('The end is before the start.')).toBeInTheDocument();
+    expect(screen.getByText('Choose an end date on or after the start date.')).toBeInTheDocument();
   });
 
   it('emptyStateSaysWhatEventsAreFor', async () => {

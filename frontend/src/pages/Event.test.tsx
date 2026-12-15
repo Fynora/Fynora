@@ -125,7 +125,7 @@ describe('Event page', () => {
   it('officeShownApart', async () => {
     get.mockResolvedValue({ ...GOA, figures: { ...GOA.figures, office: { total: 2400, received: 0, waiting: 2400 } } });
     show();
-    const office = await screen.findByRole('region', { name: 'Office will pay back' });
+    const office = await screen.findByRole('region', { name: 'Office to pay back' });
     expect(within(office).getByText('₹2,400')).toBeInTheDocument();
     expect(within(office).getByText('received ₹0 · waiting ₹2,400')).toBeInTheDocument();
   });
@@ -133,7 +133,7 @@ describe('Event page', () => {
   it('noOfficeBlockWithoutOfficeBills', async () => {
     show();
     await screen.findByRole('heading', { name: 'Sample Goa trip' });
-    expect(screen.queryByRole('region', { name: 'Office will pay back' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Office to pay back' })).toBeNull();
   });
 
   it('peopleOpenTheirPage, family tagged as on the People list', async () => {

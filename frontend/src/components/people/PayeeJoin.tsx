@@ -57,7 +57,7 @@ export default function PayeeJoin({ txnId, subject, inDialog = false }: {
         void queryClient.invalidateQueries({ queryKey: key });
       }
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
       setConfirming(null);
       setUndoing(null);
     } finally {
@@ -73,7 +73,7 @@ export default function PayeeJoin({ txnId, subject, inDialog = false }: {
     try {
       setConfirming({ candidate, preview: await payeeJoinsApi.preview(txnId, joinMainOf(candidate)) });
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't check that. Try again."));
+      setFailed(serverMessage(err, "We couldn't check that. Please try again."));
     }
   }
 
@@ -82,7 +82,7 @@ export default function PayeeJoin({ txnId, subject, inDialog = false }: {
     try {
       setUndoing({ id, label, preview: await payeeJoinsApi.undoPreview(id) });
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't check that. Try again."));
+      setFailed(serverMessage(err, "We couldn't check that. Please try again."));
     }
   }
 
@@ -165,8 +165,8 @@ function Picker({ txnId, disabled, onPick, onClose }: {
       <div className="flex items-center gap-2">
         <input
           type="search"
-          aria-label="Find a payee"
-          placeholder="Find a payee"
+          aria-label="Find a person or business"
+          placeholder="Find a person or business"
           value={q}
           autoComplete="off"
           onChange={(e) => setQ(e.target.value)}
@@ -177,7 +177,7 @@ function Picker({ txnId, disabled, onPick, onClose }: {
       {candidatesQ.isLoading ? (
         <p className="text-xs text-muted">Loading…</p>
       ) : list.length === 0 ? (
-        <p className="text-xs text-muted">{debounced ? 'No payee by that name.' : 'No other payees to join.'}</p>
+        <p className="text-xs text-muted">{debounced ? 'No one by that name.' : 'No one else to join.'}</p>
       ) : (
         <ul className="max-h-64 overflow-y-auto">
           {list.map((c) => (
@@ -291,7 +291,7 @@ function ConfirmJoin({ inDialog, word, candidate, preview, busy, onCancel, onJoi
           </div>
         </fieldset>
       )}
-      <p className="text-xs text-muted">{`You can take this back any time with "Not the same ${word}".`}</p>
+      <p className="text-xs text-muted">{`You can undo this with "Not the same ${word}".`}</p>
       <div className="flex gap-2">
         <Button type="button" disabled={busy} onClick={() => onJoin(preview.askWho ? who : null)}>Join</Button>
         <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>

@@ -145,7 +145,7 @@ export function FriendBillForm({ eventId, bill, onClose, onSaved }: {
       refreshFigures();
       onSaved(trip);
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);

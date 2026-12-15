@@ -127,7 +127,7 @@ function AskSheet({ who, upiId, fullName, onClose, onChangeUpiId }: {
       await Clipboard.setStringAsync(text);
       setMessage('Copied.');
     } catch {
-      setMessage("Couldn't copy it.");
+      setMessage("We couldn't copy it. Please try again.");
     }
   }
 
@@ -184,12 +184,12 @@ function AskSheet({ who, upiId, fullName, onClose, onChangeUpiId }: {
             {card ? <View style={styles.cardWrap}><PaymentCard ref={cardRef} card={card} /></View> : null}
             {overLimit ? (
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-                One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.
+                Each request here can be for up to ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.
               </Text>
             ) : null}
             {ready && showsGalleryNotice(amountPaise ?? null) ? (
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-                Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.
+                Saved images can pay only up to ₹2,000 in some apps (Google Pay). For more than that, scan the code with the camera or pay to the UPI ID.
               </Text>
             ) : null}
             <Button label="Share QR" onPress={() => void shareQr()} loading={sharing} disabled={!card} />
@@ -217,7 +217,7 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
   async function save() {
     const upi = value.trim();
     if (!UPI_ID.test(upi)) {
-      setError("That doesn't look like a UPI id, such as name@bank.");
+      setError("Enter a UPI ID like name@bank.");
       return;
     }
     setSaving(true);
@@ -243,11 +243,11 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
           importantForAccessibility="no-hide-descendants"
         />
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]} accessibilityViewIsModal>
-          <Text style={[typography.cardTitle, { color: c.ink }]} accessibilityRole="header">{change ? 'Change your UPI id' : `Ask ${who.label} for ${fmtCurrency(who.owed)}`}</Text>
+          <Text style={[typography.cardTitle, { color: c.ink }]} accessibilityRole="header">{change ? 'Change your UPI ID' : `Ask ${who.label} for ${fmtCurrency(who.owed)}`}</Text>
           <Text style={[typography.bodyS, styles.line, { color: c.mutedInk }]}>
             {change
-              ? 'The new UPI id goes in the QR from now on, so the money comes to it.'
-              : 'Your UPI id goes in the QR, so the money comes to you. You share it yourself; Fynora sends nothing. Asked once.'}
+              ? 'New QR codes will use this UPI ID.'
+              : "The QR uses your UPI ID, so payments go to it. Check it's yours. You share the request yourself; Fynora doesn't send anything."}
           </Text>
           <TextInput
             value={value}
@@ -257,7 +257,7 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus
-            accessibilityLabel="Your UPI id"
+            accessibilityLabel="Your UPI ID"
             style={[styles.input, { backgroundColor: c.inputBg, borderColor: error ? c.danger : c.border, color: c.ink }]}
             onSubmitEditing={() => void save()}
             returnKeyType="done"

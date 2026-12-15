@@ -100,7 +100,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
 
   let empty: string | null = null;
   if (paymentsQ.isLoading) empty = 'Loading payments…';
-  else if (!paymentsQ.data) empty = "Couldn't load your payments.";
+  else if (!paymentsQ.data) empty = "We couldn't load your payments. Please try again.";
   else if (payments.length === 0) empty = 'No payments here.';
 
   return (

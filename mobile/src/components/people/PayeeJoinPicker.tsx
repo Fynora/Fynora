@@ -58,7 +58,7 @@ export function PayeeJoinPicker({ txnId, subject, inSheet = false }: {
       invalidateFinancialData(queryClient);
     } catch (err) {
       hapticError();
-      setFailed(reason(err, "Couldn't save that. Try again."));
+      setFailed(reason(err, "We couldn't save that. Please try again."));
       setConfirming(null);
       setUndoing(null);
     } finally {
@@ -74,7 +74,7 @@ export function PayeeJoinPicker({ txnId, subject, inSheet = false }: {
     try {
       setConfirming({ candidate, preview: await payeeJoinsApi.preview(txnId, joinMainOf(candidate)) });
     } catch (err) {
-      setFailed(reason(err, "Couldn't check that. Try again."));
+      setFailed(reason(err, "We couldn't check that. Please try again."));
     }
   }
 
@@ -83,7 +83,7 @@ export function PayeeJoinPicker({ txnId, subject, inSheet = false }: {
     try {
       setUndoing({ id, label, preview: await payeeJoinsApi.undoPreview(id) });
     } catch (err) {
-      setFailed(reason(err, "Couldn't check that. Try again."));
+      setFailed(reason(err, "We couldn't check that. Please try again."));
     }
   }
 
@@ -172,8 +172,8 @@ function Picker({ txnId, disabled, onPick, onClose }: {
     <View style={[styles.picker, { borderColor: c.border, backgroundColor: c.inputBg }]}>
       <View style={styles.row}>
         <TextInput
-          accessibilityLabel="Find a payee"
-          placeholder="Find a payee"
+          accessibilityLabel="Find a person or business"
+          placeholder="Find a person or business"
           placeholderTextColor={c.mutedInk}
           value={q}
           onChangeText={setQ}
@@ -186,7 +186,7 @@ function Picker({ txnId, disabled, onPick, onClose }: {
       {candidatesQ.isLoading ? (
         <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text>
       ) : list.length === 0 ? (
-        <Text style={[typography.bodyS, { color: c.mutedInk }]}>{debounced ? 'No payee by that name.' : 'No other payees to join.'}</Text>
+        <Text style={[typography.bodyS, { color: c.mutedInk }]}>{debounced ? 'No one by that name.' : 'No one else to join.'}</Text>
       ) : (
         list.map((p, i) => (
           <Pressable
@@ -308,7 +308,7 @@ function ConfirmJoin({ inSheet, word, candidate, preview, busy, onCancel, onJoin
           </View>
         </View>
       ) : null}
-      <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`You can take this back any time with "Not the same ${word}".`}</Text>
+      <Text style={[typography.bodyS, { color: c.mutedInk }]}>{`You can undo this with "Not the same ${word}".`}</Text>
       <Button label="Join" onPress={() => onJoin(preview.askWho ? who : null)} loading={busy} />
       <Button label="Cancel" variant="link" onPress={onCancel} disabled={busy} />
     </Sheet>

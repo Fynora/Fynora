@@ -67,7 +67,7 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
       AccessibilityInfo.announceForAccessibility(done);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);

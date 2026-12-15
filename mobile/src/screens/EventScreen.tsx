@@ -88,7 +88,7 @@ function EventPage({ eventId }: { eventId: string }) {
       after?.();
       await refresh(gone);
     } catch (err) {
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -179,7 +179,7 @@ function EventPage({ eventId }: { eventId: string }) {
           </View>
           {e.figures.office ? (
             <View testID="office" style={[styles.office, { borderTopColor: c.border }]}>
-              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Office will pay back</Text>
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Office to pay back</Text>
               <Text style={[typography.numberM, { color: c.ink }]}>{fmtCurrency(e.figures.office.total)}</Text>
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>
                 {`received ${fmtCurrency(e.figures.office.received)} · waiting ${fmtCurrency(e.figures.office.waiting)}`}

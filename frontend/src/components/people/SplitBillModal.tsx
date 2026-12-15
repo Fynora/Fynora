@@ -162,7 +162,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       }
       after?.();
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -614,7 +614,7 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, o
           {creditsQ.isLoading ? (
             <p className="text-xs text-muted">Loading…</p>
           ) : creditsQ.isError && !creditsQ.data ? (
-            <p className="text-xs text-muted">Couldn't load the money that came in.</p>
+            <p className="text-xs text-muted">We couldn&apos;t load the money that came in. Close this and try again.</p>
           ) : (creditsQ.data ?? []).length === 0 ? (
             <p className="text-xs text-muted">No money came in around then.</p>
           ) : (

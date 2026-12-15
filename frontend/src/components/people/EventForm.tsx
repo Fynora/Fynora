@@ -54,7 +54,7 @@ export function EventForm({ initial, busy, onSave, onCancel }: {
         </label>
       </div>
       <p className="text-xs text-muted">Dates are optional. Payments outside them can still be added.</p>
-      {backwards && <p role="alert" className="text-xs text-danger">The end is before the start.</p>}
+      {backwards && <p role="alert" className="text-xs text-danger">Choose an end date on or after the start date.</p>}
       <div className="flex gap-2">
         <Button size="sm" type="submit" disabled={!canSave}>Save</Button>
         <Button size="sm" type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>

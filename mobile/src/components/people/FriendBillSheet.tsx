@@ -159,7 +159,7 @@ export function FriendBillSheet({ eventId, bill, onClose, onSaved }: {
       onSaved(trip);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -204,7 +204,7 @@ export function FriendBillSheet({ eventId, bill, onClose, onSaved }: {
       <TextInput accessibilityLabel="Find a category" placeholder="Find a category" placeholderTextColor={c.mutedInk}
         value={categoryQuery} onChangeText={setCategoryQuery} style={input} />
       {categoriesQ.isLoading ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text> : null}
-      {categoriesQ.isError ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>{"Couldn't load your categories."}</Text> : null}
+      {categoriesQ.isError ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>{"We couldn't load your categories. Please try again."}</Text> : null}
       <Pressable accessibilityRole="button" accessibilityLabel="No category" style={styles.option}
         onPress={() => { edit(() => setCategory(null)); setPickingCategory(false); }}>
         <Text style={[typography.bodyM, { color: c.mutedInk }]}>No category</Text>

@@ -40,7 +40,7 @@ export function EventChooser({ billId }: { billId: string }) {
       await queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
     } catch (err) {
       if (onTaken && isTaken(err)) onTaken();
-      else setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      else setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       setBusy(false);
     }

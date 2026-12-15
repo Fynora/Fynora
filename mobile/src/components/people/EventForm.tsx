@@ -41,7 +41,7 @@ export function EventForm({ initial, busy, onSave, onCancel }: {
       <DateField label="Ends" value={end} onChange={setEnd} />
       <Text style={[typography.bodyS, { color: c.mutedInk }]}>Dates are optional. Payments outside them can still be added.</Text>
       {backwards ? (
-        <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>The end is before the start.</Text>
+        <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>Choose an end date on or after the start date.</Text>
       ) : null}
       <View style={styles.buttons}>
         <Button label="Save" disabled={!canSave} loading={busy}

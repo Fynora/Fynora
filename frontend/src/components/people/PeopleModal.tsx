@@ -93,7 +93,7 @@ export function PeopleModal({ transaction: t, onClose, onShareOfABill, onSplit, 
       refreshFigures();
       setSaved(done);
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);

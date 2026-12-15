@@ -290,7 +290,7 @@ describe('PeopleTransactionSection: money from a person', () => {
     addEntry.mockRejectedValueOnce(new Error('offline'));
     show(credit);
     fireEvent.press(await screen.findByRole('button', { name: 'Paid back' }));
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeTruthy();
     expect(invalidateFinancialData).not.toHaveBeenCalled();
   });
 

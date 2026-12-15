@@ -347,7 +347,7 @@ describe('undoing an answer', () => {
     deleteEntry.mockRejectedValueOnce(new Error('network'));
     show(txn());
     await userEvent.click(await screen.findByRole('button', { name: 'Undo marked as lent' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save that. Please try again.");
     expect(screen.getByText('Marked as lent · ₹500')).toBeInTheDocument();
     expect(screen.queryByText('Undone.')).toBeNull();
   });

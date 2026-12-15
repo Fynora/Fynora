@@ -139,7 +139,7 @@ describe('askCategoryScope, a payment its person\'s tag filed', () => {
     press('No');
     const again = await shownAlert();
     expect(again.title).toBe('Is Sample Cook still your Cook?');
-    expect(again.message).toMatch(/^Couldn't save that. Try again./);
+    expect(again.message).toMatch(/^We couldn't save that. Please try again./);
     press('Cancel');
     await expect(answer).resolves.toBeNull();
     expect(invalidateFinancialData).not.toHaveBeenCalled();

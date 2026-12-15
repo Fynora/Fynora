@@ -39,7 +39,7 @@ export default function People() {
         </FinoraCard>
       ) : peopleQ.data.length === 0 ? (
         <FinoraCard>
-          <p className="text-sm text-muted">People you pay or get money from show up here after you import a statement.</p>
+          <p className="text-sm text-muted">People Fynora finds in your payments show up here after you import a statement.</p>
         </FinoraCard>
       ) : (
         <FinoraCard>

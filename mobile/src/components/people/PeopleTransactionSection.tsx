@@ -106,7 +106,7 @@ export function PeopleTransactionSection({ transaction: t, onShareOfABill, onSpl
       if (done) AccessibilityInfo.announceForAccessibility(done);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);

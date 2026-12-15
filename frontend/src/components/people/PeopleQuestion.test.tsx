@@ -177,7 +177,7 @@ describe('PeopleQuestion: paying back?', () => {
     addEntry.mockRejectedValue(new Error('Network Error'));
     show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
     await press('Yes, paid back');
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeInTheDocument();
     expect(refreshed).not.toHaveBeenCalled();
   });
 
@@ -316,12 +316,12 @@ describe('PeopleQuestion: a failed answer', () => {
     addEntry.mockRejectedValueOnce(new Error('offline'));
     const { onAnswered } = show(suggestion({ kind: 'LENT_CHECK' }));
     await press('Lent to Flatmate A');
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeInTheDocument();
     expect(refreshed).not.toHaveBeenCalled();
     expect(onAnswered).not.toHaveBeenCalled();
     await press('Lent to Flatmate A');
     await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Couldn't save that. Try again.")).toBeNull();
+    expect(screen.queryByText("We couldn't save that. Please try again.")).toBeNull();
   });
 
   it('takes one answer at a time: a second click before the first lands sends nothing', async () => {

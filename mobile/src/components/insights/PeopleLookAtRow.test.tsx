@@ -180,7 +180,7 @@ describe('PeopleLookAtRow: paying back?', () => {
     addEntry.mockRejectedValue(new Error('Network Error'));
     show(suggestion({ kind: 'PAYBACK_CHECK', relatedTxnId: 't-0', owed: null }));
     press('Yes, paid back');
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeTruthy();
     expect(refreshed).not.toHaveBeenCalled();
   });
 
@@ -311,7 +311,7 @@ describe('PeopleLookAtRow: once answered', () => {
     const { onAnswered } = show(suggestion({ kind: 'EVERY_MONTH', relatedTxnId: 'bill-1' }));
     addSplitRule.mockRejectedValueOnce(new Error('offline'));
     press('Every month');
-    await waitFor(() => expect(screen.getByText("Couldn't save that. Try again.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("We couldn't save that. Please try again.")).toBeTruthy());
     expect(onAnswered).not.toHaveBeenCalled();
     press('Every month');
     await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
@@ -331,12 +331,12 @@ describe('PeopleLookAtRow: a failed answer', () => {
     addEntry.mockRejectedValueOnce(new Error('offline'));
     show(suggestion({ kind: 'LENT_CHECK' }));
     press('Lent to Flatmate A');
-    await waitFor(() => expect(screen.getByText("Couldn't save that. Try again.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("We couldn't save that. Please try again.")).toBeTruthy());
     expect(refreshed).not.toHaveBeenCalled();
     expectHaptics({ error: 1 });
     press('Lent to Flatmate A');
     await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Couldn't save that. Try again.")).toBeNull();
+    expect(screen.queryByText("We couldn't save that. Please try again.")).toBeNull();
   });
 
   it('takes one answer at a time: a second tap while saving sends nothing', async () => {
@@ -414,7 +414,7 @@ describe('PeopleLookAtRow: paying their part of a split bill? (Part 7b)', () => 
     press("Yes, it's their part");
     await screen.findByText(/the same person as Asha/);
     press('Yes, same person');
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeTruthy();
     expect(onAnswered).not.toHaveBeenCalled();
     press('Yes, same person');
     await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));

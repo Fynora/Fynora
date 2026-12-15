@@ -60,7 +60,7 @@ async function driftOf(id: string, change: CategoryChange): Promise<Drift | null
 function askDrift(drift: Drift, change: CategoryChange, failed = false): Promise<ScopeAnswer> {
   const { person, tag, filesInto } = drift;
   const label = relationshipLabel(tag);
-  const message = (failed ? "Couldn't save that. Try again.\n\n" : '')
+  const message = (failed ? "We couldn't save that. Please try again.\n\n" : '')
     + `Yes: only this payment changes. Payments to ${person.label} keep filing as ${filesInto}.\n\n`
     + `No: the ${label} tag comes off, and all of ${person.label}'s payments take this category.`;
   return new Promise<ScopeAnswer>((resolve) => {

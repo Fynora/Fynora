@@ -61,7 +61,7 @@ export default function EventPage() {
       after?.();
       await refresh(gone);
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -148,8 +148,8 @@ export default function EventPage() {
           ))}
         </dl>
         {e.figures.office && (
-          <section aria-label="Office will pay back" className="mt-4 border-t border-dashed pt-3">
-            <p className="text-xs text-muted">Office will pay back</p>
+          <section aria-label="Office to pay back" className="mt-4 border-t border-dashed pt-3">
+            <p className="text-xs text-muted">Office to pay back</p>
             <p className="text-lg font-semibold text-ink">{rupees(e.figures.office.total)}</p>
             <p className="text-xs text-muted">
               {`received ${rupees(e.figures.office.received)} · waiting ${rupees(e.figures.office.waiting)}`}

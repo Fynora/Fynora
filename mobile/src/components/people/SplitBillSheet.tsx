@@ -182,7 +182,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
       after?.();
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -692,7 +692,7 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, link, on
           {creditsQ.isLoading ? (
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text>
           ) : creditsQ.isError && !creditsQ.data ? (
-            <Text style={[typography.bodyS, { color: c.mutedInk }]}>Couldn't load the money that came in.</Text>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>We couldn&apos;t load the money that came in. Close this and try again.</Text>
           ) : credits.length === 0 ? (
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>No money came in around then.</Text>
           ) : (

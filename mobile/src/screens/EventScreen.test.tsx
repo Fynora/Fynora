@@ -121,7 +121,7 @@ describe('EventScreen', () => {
     get.mockResolvedValue({ ...GOA, figures: { ...GOA.figures, office: { total: 2400, received: 0, waiting: 2400 } } });
     show();
     const office = await screen.findByTestId('office');
-    expect(within(office).getByText('Office will pay back')).toBeOnTheScreen();
+    expect(within(office).getByText('Office to pay back')).toBeOnTheScreen();
     expect(within(office).getByText('₹2,400')).toBeOnTheScreen();
     expect(within(office).getByText('received ₹0 · waiting ₹2,400')).toBeOnTheScreen();
   });

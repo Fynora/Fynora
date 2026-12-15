@@ -123,7 +123,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       if (outcome) AccessibilityInfo.announceForAccessibility(outcome);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -166,7 +166,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       await u.run();
       const now = await peopleApi.person(personKey);
       undone = shownRelationship(now) === u.previous;
-    }, () => (undone ? 'Undone.' : 'Nothing to undo: who they are was changed since.'));
+    }, () => (undone ? 'Undone.' : "This can't be undone: who they are has changed since."));
   }
 
   /** The confirm before a service tag files their payments (spec §5.1). */
@@ -198,7 +198,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       preview = await peopleApi.relationshipPreview(personKey, tag);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
       return;
     } finally {
       inFlight.current = false;
@@ -283,7 +283,7 @@ function PersonPage({ personKey }: { personKey: string }) {
           <SkeletonCard lines={4} />
         ) : !p ? (
           <Card>
-            <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"Couldn't load this. Pull down to try again."}</Text>
+            <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"We couldn't load this. Pull down to try again."}</Text>
           </Card>
         ) : (
           <>

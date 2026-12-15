@@ -46,7 +46,7 @@ export function relationshipHelper(tag: Relationship | null, name: string): stri
   if (!tag) return null;
   const category = relationshipCategory(tag);
   if (category) return `Payments to ${name} file as ${category}.`;
-  if (isFamilyTag(tag)) return 'Money with family is never asked about as a loan.';
+  if (isFamilyTag(tag)) return "Fynora doesn't ask whether money with family is a loan.";
   return null;
 }
 

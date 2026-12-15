@@ -63,7 +63,7 @@ describe('PayeeJoinPicker', () => {
     });
     show();
     fireEvent.press(await screen.findByText('Same person as…'));
-    fireEvent.changeText(screen.getByLabelText('Find a payee'), 'kumar');
+    fireEvent.changeText(screen.getByLabelText('Find a person or business'), 'kumar');
     await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith('t-ravi', 'kumar'));
     fireEvent.press(await screen.findByText('Ravi Kumar'));
     await waitFor(() => expect(api.preview).toHaveBeenCalledWith('t-ravi', { mainTxnId: 't-kumar' }));
@@ -138,7 +138,7 @@ describe('PayeeJoinPicker', () => {
     api.candidates.mockResolvedValue([]);
     show();
     fireEvent.press(await screen.findByText('Same person as…'));
-    expect(await screen.findByText('No other payees to join.')).toBeOnTheScreen();
+    expect(await screen.findByText('No one else to join.')).toBeOnTheScreen();
   });
 
   it('undoes a join after showing both balances', async () => {

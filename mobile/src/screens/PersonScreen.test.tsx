@@ -148,7 +148,7 @@ describe('PersonScreen', () => {
   it('says so when the page cannot be loaded', async () => {
     person.mockRejectedValue(new Error('offline'));
     show();
-    expect(await screen.findByText("Couldn't load this. Pull down to try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load this. Pull down to try again.")).toBeTruthy();
   });
 });
 
@@ -433,7 +433,7 @@ describe('PersonScreen: share a summary (people spec Part 10)', () => {
     await openAndShare();
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share.mock.calls[0][0].message).not.toContain('upi://');
-    expect(screen.queryByLabelText('Your UPI id')).toBeNull();
+    expect(screen.queryByLabelText('Your UPI ID')).toBeNull();
   });
 
   it('when the user owes them, says so and never adds a pay link', async () => {
@@ -519,7 +519,7 @@ describe('PersonScreen, who they are to you', () => {
     person.mockResolvedValue(detail({ family: true }));
     show();
     expect(await shown()).toBe('Relative');
-    expect(screen.getByText('Money with family is never asked about as a loan.')).toBeTruthy();
+    expect(screen.getByText("Fynora doesn't ask whether money with family is a loan.")).toBeTruthy();
   });
 
   it('shows None for someone with no tag', async () => {
@@ -628,7 +628,7 @@ describe('PersonScreen, who they are to you', () => {
     undoRelationship.mockResolvedValue({ restored: 0 });
     person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
     fireEvent.press(await undoButton());
-    expect(await screen.findByText('Nothing to undo: who they are was changed since.')).toBeTruthy();
+    expect(await screen.findByText("This can't be undone: who they are has changed since.")).toBeTruthy();
     expect(screen.queryByText('Undone.')).toBeNull();
   });
 
@@ -654,7 +654,7 @@ describe('PersonScreen, who they are to you', () => {
     setRelationship.mockRejectedValue(new Error('offline'));
     show();
     await choose('Spouse');
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save that. Please try again.");
     expect(screen.queryByRole('button', { name: /^Undo$/ })).toBeNull();
   });
 
@@ -662,7 +662,7 @@ describe('PersonScreen, who they are to you', () => {
     relationshipPreview.mockRejectedValue(new Error('offline'));
     show();
     await choose('Cook');
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save that. Please try again.");
     expect(setRelationship).not.toHaveBeenCalled();
   });
 });

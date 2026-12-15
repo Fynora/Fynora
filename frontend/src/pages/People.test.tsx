@@ -95,7 +95,7 @@ describe('People', () => {
   it('invites an import when there is no one yet, without a search box', async () => {
     all.mockResolvedValue([]);
     show();
-    expect(await screen.findByText('People you pay or get money from show up here after you import a statement.')).toBeInTheDocument();
+    expect(await screen.findByText('People Fynora finds in your payments show up here after you import a statement.')).toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
