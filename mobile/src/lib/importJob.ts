@@ -1,4 +1,5 @@
 import type { ImportJobProgress } from '../api/endpoints';
+import { fmtDate } from './format';
 
 /**
  * Phase 4 (Medium-Tier Parity). Port of frontend/src/lib/importJob.ts -- see that file's own doc
@@ -52,9 +53,56 @@ export function isReviewExpired(job: Pick<ImportJobProgress, 'status' | 'reviewS
   return job.status === 'COMPLETED' && job.reviewState === 'EXPIRED';
 }
 
-/** The held explanation for this job: the apology once past the promise, else the 48-hour copy. A
- *  server that predates `holdOverdue` omits it, which reads as within the promise. */
-export function heldDetail(job: Pick<ImportJobProgress, 'holdOverdue'>): string {
+/**
+ * A locked statement held for review whose password was not kept (V379; owner's decisions,
+ * 2026-12-15) -- the identical sentences web's frontend/src/lib/importJob.ts exports under the same
+ * names. Our team cannot open it, so "checking it by hand" would not be true: until the password
+ * arrives the hold asks for it, and the 48 hours start when it does.
+ */
+export const LOCKED_LABEL = "We need this statement's password";
+export const LOCKED_DETAIL = "This statement is locked with a password, so our team can't open it to "
+  + "check it. Add the password below and we'll check it within 48 hours of getting it.";
+/** Saving passwords is switched off on the server (decision E, owner 2026-12-15): where the check
+ *  stands, with no promise of when or of a notice. True because the field comes back on this same
+ *  card once saving is on again. */
+export const LOCKED_CANNOT_ADD_LABEL = 'Statement check on hold';
+export const LOCKED_CANNOT_ADD_DETAIL = "This statement is password-protected, and we can't accept "
+  + 'statement passwords right now. Check back here later to see if you can add the password.';
+/** A review closed only because the password never arrived; adding it starts the check again. The
+ *  failure line above it already says why it was closed (the server's CLOSED_FOR_WANT_OF_PASSWORD),
+ *  so this says only what to do. */
+export const LOCKED_CLOSED_DETAIL = "Add the password below and we'll check the statement again within "
+  + '48 hours.';
+
+/** The 7-day deadline, said once the date is known. */
+export function lockedDeadline(neededBy: string): string {
+  const date = fmtDate(neededBy);
+  if (!date) return '';
+  return ` If it isn't added by ${date}, we'll close this check. You can still add it `
+    + 'after that to start it again.';
+}
+
+/** Whether this held (or rejected) statement is waiting for its password -- see {@link LOCKED_LABEL}. */
+export function isWaitingForPassword(job: Pick<ImportJobProgress, 'lockedHold'>): boolean {
+  return job.lockedHold?.lockedWithoutPassword === true;
+}
+
+/** Whether the customer can add the password here and now: the server says so, for a held job or
+ *  one whose review was closed for want of it. */
+export function canAddHeldPassword(job: Pick<ImportJobProgress, 'status' | 'lockedHold'>): boolean {
+  return isWaitingForPassword(job) && job.lockedHold?.canAddPassword === true
+    && (isHeld(job) || job.status === 'FAILED');
+}
+
+/** The held explanation for this job: the locked statement's request for its password, else the
+ *  apology once past the promise, else the 48-hour copy. A server that predates `holdOverdue` or
+ *  `lockedHold` omits it, which reads as within the promise and not locked. */
+export function heldDetail(job: Pick<ImportJobProgress, 'holdOverdue' | 'lockedHold'>): string {
+  const locked = job.lockedHold;
+  if (locked?.lockedWithoutPassword) {
+    if (!locked.canAddPassword) return LOCKED_CANNOT_ADD_DETAIL;
+    return LOCKED_DETAIL + (locked.passwordNeededBy ? lockedDeadline(locked.passwordNeededBy) : '');
+  }
   return job.holdOverdue ? HELD_OVERDUE_DETAIL : HELD_DETAIL;
 }
 
@@ -74,6 +122,9 @@ const LABELS: Record<ImportJobProgress['status'], string> = {
 
 export function label(job: ImportJobProgress): string {
   if (isReviewExpired(job)) return REVIEW_EXPIRED_LABEL;
+  if (isHeld(job) && isWaitingForPassword(job)) {
+    return job.lockedHold?.canAddPassword ? LOCKED_LABEL : LOCKED_CANNOT_ADD_LABEL;
+  }
   if (job.status === 'COMPLETED' && job.reviewState === 'IMPORTED') return 'Imported';
   return LABELS[job.status] ?? 'Working';
 }

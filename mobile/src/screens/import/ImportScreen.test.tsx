@@ -3,8 +3,8 @@ import { IMPORT_FAILURE_MESSAGES, PDF_PASSWORD_HINT } from '../../api/importFail
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
-import { Dimensions, Platform, StyleSheet } from 'react-native';
-import { ImportScreen, STORE_REVIEW_DELAY_AFTER_IMPORT_MS } from './ImportScreen';
+import { AppState, Dimensions, Platform, StyleSheet } from 'react-native';
+import { HELD_PASSWORD_BACKGROUND_MS, ImportScreen, STORE_REVIEW_DELAY_AFTER_IMPORT_MS } from './ImportScreen';
 import { TabBarSpaceContext } from '../../navigation/useTabBarSpace';
 import { accountsApi, activationApi, categoriesApi, importApi, importJobsApi, sendCodesApi, statementImportsApi } from '../../api/endpoints';
 import type { Account, DetectedAccountInfo, ImportSummary, StagedRow } from '../../types';
@@ -90,6 +90,7 @@ jest.mock('../../api/endpoints', () => ({
     progress: jest.fn(),
     timeline: jest.fn(),
     cancel: jest.fn(),
+    addHeldPassword: jest.fn(),
   },
   statementImportsApi: { confirmReimport: jest.fn() },
   // Gate 2b spec §7: the "My statement is on my computer" sheet.
@@ -2555,6 +2556,198 @@ describe('ImportScreen — async import job (Phase 4)', () => {
       // And a way back while a reviewer has it.
       fireEvent.press(await screen.findByText('Import another statement'));
       expect(await screen.findByText('Choose a file')).toBeTruthy();
+    });
+
+    describe('a locked statement held without its password (V379)', () => {
+      const waitingForPassword = {
+        lockedWithoutPassword: true, canAddPassword: true, passwordNeededBy: null, reviewDueAt: null,
+      };
+      function heldOnUpload(jobId: string) {
+        api.import.stagePdf.mockResolvedValueOnce({
+          sessionId: `session-${jobId}`,
+          staging: { rows: [stagedRow('Coffee')], totalParsed: 1, flaggedDuplicates: 0, detectedAccount: detectedWithBank, unparseableRows: [] },
+          heldForReviewJobId: jobId,
+        } as never);
+      }
+      async function uploadWithPassword(password: string) {
+        fireEvent.press(await screen.findByText('Choose a file'));
+        await settle();
+        fireEvent.changeText(screen.getByLabelText('Statement password'), password);
+        fireEvent.press(screen.getByText('Upload statement'));
+        await settle();
+      }
+      // Captures the screen's AppState listener, so a test can send the app to the background.
+      let appStateListener: ((state: string) => void) | null = null;
+
+      beforeEach(() => {
+        api.import.stagePdf.mockReset();
+        api.importJobs.addHeldPassword.mockReset();
+        api.importJobs.progress.mockImplementation(async (jobId: string) => jobProgress({
+          jobId, status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW', lockedHold: waitingForPassword,
+        }));
+        api.importJobs.timeline.mockResolvedValue({
+          jobId: 'job-held', status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'PROCESSING', failureCode: null, stages: [],
+        });
+        appStateListener = null;
+        jest.spyOn(AppState, 'addEventListener').mockImplementation(((_type: string, listener: (state: string) => void) => {
+          appStateListener = listener;
+          return { remove: () => { if (appStateListener === listener) appStateListener = null; } };
+        }) as never);
+      });
+
+      afterEach(() => {
+        jest.mocked(AppState.addEventListener).mockRestore();
+        jest.useRealTimers();
+      });
+
+      it('offers the password just typed with one tap, sends it for that job, then forgets it', async () => {
+        heldOnUpload('job-held-1');
+        api.importJobs.addHeldPassword.mockResolvedValue(jobProgress({
+          jobId: 'job-held-1', status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW',
+          lockedHold: { lockedWithoutPassword: false, canAddPassword: false, passwordNeededBy: null, reviewDueAt: null },
+        }));
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+
+        fireEvent.press(await screen.findByText('Keep password for this check', {}, { timeout: 3000 }));
+
+        await waitFor(() => expect(api.importJobs.addHeldPassword).toHaveBeenCalledWith('job-held-1', 'SYNTH-FIRST-PW'));
+        expect(await screen.findByTestId('held-password-added')).toBeOnTheScreen();
+      });
+
+      it('re-uploading a statement whose check closed for want of its password offers that password', async () => {
+        heldOnUpload('job-closed');
+        api.importJobs.progress.mockImplementation(async (jobId: string) => jobProgress({
+          jobId, status: 'FAILED', userStatus: 'FAILED', lockedHold: waitingForPassword,
+          error: "We closed this check because the statement's password didn't arrive. Nothing was added to your accounts.",
+        }));
+        api.importJobs.timeline.mockResolvedValue({
+          jobId: 'job-closed', status: 'FAILED', userStatus: 'FAILED', failureCode: 'IMPORT_TRUST_REVIEW_REJECTED', stages: [],
+          resolutionMessage: "We closed this check because the statement's password didn't arrive. Nothing was added to your accounts.",
+        });
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-AGAIN-PW');
+
+        expect(await screen.findByText(/password didn't arrive/, {}, { timeout: 3000 })).toBeOnTheScreen();
+        expect(screen.getByTestId('held-password-closed')).toBeOnTheScreen();
+        fireEvent.press(screen.getByText('Keep password for this check'));
+        await waitFor(() => expect(api.importJobs.addHeldPassword).toHaveBeenCalledWith('job-closed', 'SYNTH-AGAIN-PW'));
+      });
+
+      it('Not now forgets it: the card then asks for the password instead', async () => {
+        heldOnUpload('job-held-1');
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+
+        fireEvent.press(await screen.findByText('Not now', {}, { timeout: 3000 }));
+        fireEvent.press(screen.getByText('Add the password'));
+
+        expect(screen.getByLabelText('Statement password').props.value).toBe('');
+        expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+        expect(api.importJobs.addHeldPassword).not.toHaveBeenCalled();
+      });
+
+      it('a password typed for one upload is never offered to the next one', async () => {
+        heldOnUpload('job-held-1');
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+        await screen.findByText('Keep password for this check', {}, { timeout: 3000 });
+
+        // The next upload is a CSV with no password at all, through the queue, and it is held
+        // locked too: nothing typed for the first may carry over to it.
+        jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValueOnce({
+          canceled: false, assets: [{ uri: 'file:///next.csv', name: 'next.csv' } as never],
+        } as never);
+        api.importJobs.submit.mockResolvedValueOnce({ jobId: 'job-held-2', statusUrl: '/x' } as never);
+        fireEvent.press(screen.getByText('Import another statement'));
+        fireEvent.press(await screen.findByText('Choose a file'));
+        await settle();
+
+        await waitFor(() => expect(api.importJobs.progress).toHaveBeenCalledWith('job-held-2'), { timeout: 3000 });
+        expect(await screen.findByLabelText('Statement password')).toBeOnTheScreen();
+        expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+      });
+
+      it('forgets the password after 5 minutes in the background, and asks for it instead', async () => {
+        heldOnUpload('job-held-1');
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+        await screen.findByText('Keep password for this check', {}, { timeout: 3000 });
+
+        jest.useFakeTimers();
+        act(() => { appStateListener?.('background'); });
+        act(() => { jest.advanceTimersByTime(HELD_PASSWORD_BACKGROUND_MS); });
+        jest.useRealTimers();
+
+        expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('Statement password')).toBeOnTheScreen();
+      });
+
+      it('forgets it on return after 5 minutes away, even if no timer ran in the background', async () => {
+        heldOnUpload('job-held-1');
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+        await screen.findByText('Keep password for this check', {}, { timeout: 3000 });
+
+        // iOS suspends JavaScript in the background: the clock moves, the timer never fires.
+        const now = Date.now();
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+        act(() => { appStateListener?.('inactive'); });
+        act(() => { appStateListener?.('background'); });
+        clock.mockReturnValue(now + HELD_PASSWORD_BACKGROUND_MS);
+        act(() => { appStateListener?.('active'); });
+        clock.mockRestore();
+
+        expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('Statement password')).toBeOnTheScreen();
+      });
+
+      it('a second step out (inactive, then background) does not restart the clock', async () => {
+        heldOnUpload('job-held-1');
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+        await screen.findByText('Keep password for this check', {}, { timeout: 3000 });
+
+        const now = Date.now();
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+        act(() => { appStateListener?.('inactive'); });
+        clock.mockReturnValue(now + HELD_PASSWORD_BACKGROUND_MS - 1000);
+        act(() => { appStateListener?.('background'); });
+        clock.mockReturnValue(now + HELD_PASSWORD_BACKGROUND_MS);
+        act(() => { appStateListener?.('active'); });
+        clock.mockRestore();
+
+        expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+      });
+
+      it('coming back within 5 minutes keeps the offer', async () => {
+        heldOnUpload('job-held-1');
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+        await screen.findByText('Keep password for this check', {}, { timeout: 3000 });
+
+        jest.useFakeTimers();
+        // Modern fake timers move Date.now() too, so both the timer and the clock see 4m59s away.
+        act(() => { appStateListener?.('background'); });
+        act(() => { jest.advanceTimersByTime(HELD_PASSWORD_BACKGROUND_MS - 1000); });
+        act(() => { appStateListener?.('active'); });
+        act(() => { jest.advanceTimersByTime(HELD_PASSWORD_BACKGROUND_MS); });
+        jest.useRealTimers();
+
+        expect(screen.getByText('Keep password for this check')).toBeOnTheScreen();
+      });
+
+      it('leaving the Import tab forgets the password', async () => {
+        heldOnUpload('job-held-1');
+        render(treeSaveOffered());
+        await uploadWithPassword('SYNTH-FIRST-PW');
+        await screen.findByText('Keep password for this check', {}, { timeout: 3000 });
+
+        act(() => { mockBlurListeners.forEach((listener) => listener()); });
+
+        expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('Statement password')).toBeOnTheScreen();
+      });
     });
 
     it('falls back to the path that keeps nothing when the server will not keep it after all', async () => {

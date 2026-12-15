@@ -1004,11 +1004,15 @@ public class HeldStatementService {
         HeldStatement.Status from = held.getStatus();
 
         held.reject(actingAdminId, now, cause);
-        job.rejectAfterTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now);
+        // Closed for want of its password, the statement was never opened: the curated reason for
+        // the code ("we checked it and could not read it accurately") would not be true.
+        String messageForUser = cause == HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED
+                ? CLOSED_FOR_WANT_OF_PASSWORD : null;
+        job.rejectAfterTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now, messageForUser);
         repository.save(held);
         importJobRepository.save(job);
         List<UUID> covered = resolveHoldsWithNoRecord(job,
-                other -> other.rejectAfterTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now));
+                other -> other.rejectAfterTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now, messageForUser));
 
         // The review is over: a password given for it alone goes now (V379).
         statementPasswordService.deleteReviewOnlyForJob(job.getId());
@@ -1571,6 +1575,11 @@ public class HeldStatementService {
     }
 
     static final String NOT_WAITING_FOR_A_PASSWORD = "This statement isn't waiting for a password.";
+
+    /** Why the customer's import failed when its review was closed for want of the password (V379):
+     *  their own words, ahead of the code's curated "could not read it accurately". */
+    public static final String CLOSED_FOR_WANT_OF_PASSWORD = "We closed this check because the "
+            + "statement's password didn't arrive. Nothing was added to your accounts.";
 
     /** A review closed for want of its password does not reopen once the customer has taken the
      *  statement up again another way: the rows would reach them twice. */

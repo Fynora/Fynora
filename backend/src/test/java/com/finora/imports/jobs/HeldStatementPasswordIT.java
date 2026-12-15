@@ -145,6 +145,13 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
                 String.class);
     }
 
+    private JsonNode timeline(User owner, UUID jobId) throws Exception {
+        ResponseEntity<String> r = restTemplate.exchange("/api/v1/import/jobs/" + jobId + "/timeline", HttpMethod.GET,
+                new HttpEntity<>(bearer(owner, MediaType.APPLICATION_JSON)), String.class);
+        assertThat(r.getStatusCode()).as(r.getBody()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(r.getBody()).get("data");
+    }
+
     private JsonNode progress(User owner, UUID jobId) throws Exception {
         ResponseEntity<String> r = restTemplate.exchange("/api/v1/import/jobs/" + jobId, HttpMethod.GET,
                 new HttpEntity<>(bearer(owner, MediaType.APPLICATION_JSON)), String.class);
@@ -388,6 +395,10 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         JsonNode p = progress(owner, jobId);
         assertThat(p.get("lockedHold").get("canAddPassword").asBoolean()).as("it can still be added").isTrue();
         assertThat(p.get("lockedHold").get("passwordNeededBy").isNull()).isTrue();
+        // Nobody opened it, so the customer is not told "we checked it and could not read it".
+        assertThat(p.get("error").asText()).isEqualTo(HeldStatementService.CLOSED_FOR_WANT_OF_PASSWORD);
+        assertThat(timeline(owner, jobId).get("resolutionMessage").asText())
+                .isEqualTo(HeldStatementService.CLOSED_FOR_WANT_OF_PASSWORD);
 
         // The password arrives afterwards: the review opens again and its 48 hours start.
         ResponseEntity<String> r = addPassword(owner, jobId, PASSWORD);
@@ -399,10 +410,15 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         assertThat(reopened.getPasswordAddedAt()).isNotNull();
         assertThat(jobRepository.findById(jobId).orElseThrow().getStatus())
                 .isEqualTo(ImportJob.Status.HELD_FOR_TRUST_REVIEW);
+        assertThat(jobRepository.findById(jobId).orElseThrow().getResolutionMessage())
+                .as("the password came, so the closing reason is no longer true").isNull();
 
         // A "no" after that is news to the customer: it is sent, not swallowed by the first one's key.
         heldStatementService.reject(admin, held.getHeldId(), "Not a statement");
         assertThat(notificationRepository.findByNotificationKey("IMPORT_REJECTED_" + jobId + "_1:EMAIL")).isPresent();
+        // An ordinary "no" keeps the curated reason for the code, not the password one.
+        assertThat(progress(owner, jobId).get("error").asText())
+                .isNotEqualTo(HeldStatementService.CLOSED_FOR_WANT_OF_PASSWORD);
     }
 
     @Test
@@ -425,6 +441,30 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
                 .as("follows the closed job, not a new one failed the same way").isEqualTo(jobId);
         assertThat(holdOf(jobId).getStatus()).isEqualTo(HeldStatement.Status.INVESTIGATING);
         assertThat(heldStatementService.isLockedWithoutPassword(holdOf(jobId))).isFalse();
+    }
+
+    /** The phone's usual path: the same locked file uploaded directly, with its password, after a
+     *  reviewer closed the check for want of it. It answers with the closed job -- not a new one
+     *  failed the same way -- telling the customer why it closed and that the password can still be
+     *  added there, which is where the phone offers the password they just typed. */
+    @Test
+    void theSameFileUploadedDirectlyAfterAPasswordClose_leadsBackToTheJobThatCanTakeIt() throws Exception {
+        User owner = user();
+        byte[] locked = lockedFile();
+        UUID jobId = held(owner, locked, PASSWORD);
+        heldStatementService.reject(user().getId(), holdOf(jobId).getHeldId(), "No password",
+                HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED);
+
+        assertThat(held(owner, locked, PASSWORD)).as("the closed job, not a new one").isEqualTo(jobId);
+        assertThat(jobRepository.findAll()).filteredOn(j -> owner.getId().equals(j.getUserId())).hasSize(1);
+        JsonNode p = progress(owner, jobId);
+        assertThat(p.get("status").asText()).isEqualTo("FAILED");
+        assertThat(p.get("error").asText()).isEqualTo(HeldStatementService.CLOSED_FOR_WANT_OF_PASSWORD);
+        assertThat(p.get("lockedHold").get("canAddPassword").asBoolean()).isTrue();
+
+        assertThat(addPassword(owner, jobId, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(holdOf(jobId).getStatus()).isNotEqualTo(HeldStatement.Status.REJECTED);
+        assertThat(progress(owner, jobId).get("error").isNull()).as("held again, so no failure reason").isTrue();
     }
 
     @Test

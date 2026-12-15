@@ -76,9 +76,11 @@ export const LOCKED_DETAIL = "This statement is locked with a password, so our t
 export const LOCKED_CANNOT_ADD_DETAIL = "This statement is locked with a password, and Fynora can't "
   + "take statement passwords right now, so our team can't check it yet. You can upload a different "
   + 'statement in the meantime.';
-/** A review closed only because the password never arrived; adding it starts the check again. */
-export const LOCKED_CLOSED_DETAIL = "We closed this check because the statement's password didn't "
-  + "arrive. Add it below and we'll check the statement again within 48 hours.";
+/** A review closed only because the password never arrived; adding it starts the check again. The
+ *  failure line above it already says why it was closed (the server's CLOSED_FOR_WANT_OF_PASSWORD),
+ *  so this says only what to do. */
+export const LOCKED_CLOSED_DETAIL = "Add the password below and we'll check the statement again within "
+  + '48 hours.';
 
 /** The 7-day deadline, said once the date is known. */
 export function lockedDeadline(neededBy: string): string {

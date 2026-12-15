@@ -19,6 +19,7 @@ import {
 import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
 import { Button } from '../components/Button';
 import { Card, DetailField, EmptyState, SectionHeading } from '../components/Card';
+import { HeldPasswordPanel } from '../components/HeldPasswordPanel';
 import { LoadFailed } from '../components/LoadFailed';
 import { StatementGroupCardsSkeleton } from '../components/skeletons/ScreenSkeletons';
 import { SkeletonGroup, SkeletonTransactionRow } from '../components/skeletons/Skeletons';
@@ -203,7 +204,15 @@ export function StatementHistoryScreen() {
 
   return (
     <GlassScreen style={[styles.flex, {paddingTop: insets.top + spacing.md }]}>
-      <ScrollView contentContainerStyle={padForTabBar(styles.padded, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
+      <ScrollView
+        testID="statement-history-scroll"
+        contentContainerStyle={padForTabBar(styles.padded, tabBar)}
+        scrollIndicatorInsets={{ bottom: tabBar }}
+        // A held row's password field (V379): room to scroll it above the keyboard (iOS; Android
+        // resizes the window), and "Add password" takes the first tap rather than only closing it.
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={[styles.title, { color: c.ink }]}>Statement History</Text>
         <Text style={[styles.body, { color: c.muted, marginBottom: spacing.md }]}>
           Every imported statement, organized by account — not by which file you uploaded.
@@ -329,6 +338,17 @@ function RecentImportsCard({ jobs, onUploadAnother }: { jobs: ImportJobProgress[
             {reason ? (
               <Text style={[styles.body, { color: c.mutedInk }]}>{reason}</Text>
             ) : null}
+            {/* A locked statement waiting for its password (V379): the one held state where there is
+                something to do here, and the place the customer comes back to for it. Renders
+                nothing for any other job. */}
+            <HeldPasswordPanel
+              job={job}
+              onJob={(next) => {
+                queryClient.setQueryData<ImportJobProgress[]>(['import-jobs-recent'],
+                  (current) => current?.map((j) => (j.jobId === next.jobId ? next : j)));
+                void queryClient.invalidateQueries({ queryKey: ['import-jobs-recent'] });
+              }}
+            />
             {isDismissable(job) ? (
               <View style={styles.actionRow}>
                 <RowAction

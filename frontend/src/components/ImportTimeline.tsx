@@ -149,8 +149,9 @@ export function ImportTimeline({
   if (timeline.stages.length === 0 && !dismissible && !(!autoRefresh && pollError)
       && openedForFixOn.length === 0) return null;
 
-  // An admin's message, when someone resolved this import, is the most specific thing we can say --
-  // it wins over the curated reason for the code.
+  // An admin's message, when someone resolved this import, or the reason a locked statement's review
+  // was closed (its password never came), is the most specific thing we can say -- it wins over the
+  // curated reason for the code.
   const failureMessage = timeline.resolutionMessage?.trim()
     || (timeline.failureCode ? importFailureMessage(timeline.failureCode) : undefined);
   // The headline a user reads first: "An update on your statement" when an admin has written, else

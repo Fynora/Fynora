@@ -4,7 +4,7 @@ import { StatementHistoryScreen } from './StatementHistoryScreen';
 import { importJobsApi, statementImportsApi, type ImportJobProgress } from '../api/endpoints';
 import { PDF_PASSWORD_INVALID, PDF_PASSWORD_REQUIRED } from '../api/errorCodes';
 import type { AccountStatementGroup } from '../types';
-import { detail as jobDetail, label as jobLabel } from '../lib/importJob';
+import { HELD_LABEL, detail as jobDetail, label as jobLabel } from '../lib/importJob';
 import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 import { expectHaptics } from '../test/haptics';
 import { AppAlert } from '../lib/appAlert';
@@ -27,6 +27,8 @@ jest.mock('../api/endpoints', () => ({
   importJobsApi: {
     recent: jest.fn().mockResolvedValue([]),
     dismiss: jest.fn(),
+    progress: jest.fn(),
+    addHeldPassword: jest.fn(),
   },
 }));
 
@@ -606,5 +608,73 @@ describe('StatementHistoryScreen loading states', () => {
     api.transactions.mockResolvedValueOnce([]);
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/no longer on the books/)).toBeTruthy();
+  });
+});
+
+describe('StatementHistoryScreen — a locked statement waiting for its password (V379)', () => {
+  const recentApi = importJobsApi as jest.Mocked<typeof importJobsApi>;
+  const held = (over: Partial<ImportJobProgress> = {}): ImportJobProgress => ({
+    jobId: 'job-locked', fileName: 'locked.pdf', status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW',
+    rowsTotal: null, rowsProcessed: 0, createdAt: '2026-12-15T00:00:00Z', startedAt: null,
+    finishedAt: '2026-12-15T00:01:00Z', importSessionId: null, error: null, correlationId: null,
+    lockedHold: { lockedWithoutPassword: true, canAddPassword: true, passwordNeededBy: null, reviewDueAt: null },
+    ...over,
+  });
+
+  beforeEach(() => {
+    api.listGroupedByAccount.mockReset().mockResolvedValue([]);
+    recentApi.addHeldPassword.mockReset();
+  });
+  afterEach(() => {
+    recentApi.recent.mockReset().mockResolvedValue([]);
+  });
+
+  it('asks for the password on the row, and shows the row as added once it went in', async () => {
+    const afterAdding = held({
+      lockedHold: { lockedWithoutPassword: false, canAddPassword: false, passwordNeededBy: null, reviewDueAt: null },
+    });
+    recentApi.recent.mockResolvedValue([held()]);
+    // The list read again after adding is the server's, which has the password by then.
+    recentApi.addHeldPassword.mockImplementation(async () => {
+      recentApi.recent.mockResolvedValue([afterAdding]);
+      return afterAdding;
+    });
+    renderScreen();
+
+    fireEvent.changeText(await screen.findByLabelText('Statement password'), 'SYNTH-ROW-PW');
+    fireEvent.press(screen.getByRole('button', { name: 'Add password' }));
+
+    await waitFor(() => expect(recentApi.addHeldPassword).toHaveBeenCalledWith('job-locked', 'SYNTH-ROW-PW'));
+    expect(await screen.findByText(HELD_LABEL, { exact: false })).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Statement password')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('held-password-added')).toBeOnTheScreen();
+  });
+
+  it('lets "Add password" take the first tap with the keyboard open, and keeps the field above it', async () => {
+    recentApi.recent.mockResolvedValue([held()]);
+    renderScreen();
+
+    await screen.findByLabelText('Statement password');
+    const scroll = screen.getByTestId('statement-history-scroll');
+    expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
+    expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
+  });
+
+  it('never offers a password on this screen: there is none to remember here', async () => {
+    recentApi.recent.mockResolvedValue([held()]);
+    renderScreen();
+
+    expect(await screen.findByLabelText('Statement password')).toBeOnTheScreen();
+    expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+  });
+
+  it('while passwords cannot be taken, shows the on-hold words and no field', async () => {
+    recentApi.recent.mockResolvedValue([held({
+      lockedHold: { lockedWithoutPassword: true, canAddPassword: false, passwordNeededBy: null, reviewDueAt: null },
+    })]);
+    renderScreen();
+
+    expect(await screen.findByText('Statement check on hold', { exact: false })).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Statement password')).not.toBeOnTheScreen();
   });
 });

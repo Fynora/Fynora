@@ -790,6 +790,24 @@ export interface ImportJobProgress {
   // or EXPIRED -- read, never confirmed, and past its expiry, so nothing was imported. Null for any
   // other status. Optional because a server deployed before it omits the field, which reads as OPEN.
   reviewState?: 'OPEN' | 'IMPORTED' | 'EXPIRED' | null;
+  // A statement held for review that was a locked PDF whose password was not kept (V379). Only for
+  // a held job or one whose review was rejected, and only once customers are asked for the password
+  // (a server switch). Optional and nullable: absent means not locked, or a server that predates it.
+  lockedHold?: LockedHold | null;
+}
+
+/** Where a held statement's password stands -- see {@link ImportJobProgress.lockedHold}. The same
+ *  shape web's frontend/src/api/endpoints.ts declares. */
+export interface LockedHold {
+  // No usable password is kept: the team cannot open the statement until the customer adds one.
+  lockedWithoutPassword: boolean;
+  // The customer can add it now: locked, saving passwords is switched on, and the review is open
+  // or was closed only because the password never arrived.
+  canAddPassword: boolean;
+  // When the 7-day wait for a never-given password ends; null otherwise.
+  passwordNeededBy: string | null;
+  // The 48-hour promise, counted from when the password arrived; null while it is awaited.
+  reviewDueAt: string | null;
 }
 
 /** One stage's transition, for the import timeline (Premium Import Reliability v1, §3.1). */
@@ -810,7 +828,8 @@ export interface ImportJobTimeline {
   userStatus: ImportJobProgress['userStatus'];
   failureCode: string | null;
   /** What an admin told the user when they resolved a held import, when one did -- the same words
-   *  that went out by email and push. Only present once the job has FAILED. */
+   *  that went out by email and push -- or why a locked statement's review was closed when its
+   *  password never came (V379). Only present once the job has FAILED. */
   resolutionMessage?: string | null;
   stages: ImportTimelineStage[];
 }
@@ -869,6 +888,12 @@ export const importJobsApi = {
   // showing it, on every device. 409 for a job that is not over yet.
   dismiss: (jobId: string) =>
     api.post<void>(`/import/jobs/${jobId}/dismiss`).then(() => undefined),
+  // The password of a locked statement held for review (V379): kept for that review only and
+  // deleted when it ends. In the JSON body, never the URL. Answers with the job's new progress.
+  // 422 IMPORT_009 when it does not open the file; 429 IMPORT_027 after too many that did not; 409
+  // when the statement is not waiting for one. Sending a working password twice changes nothing.
+  addHeldPassword: (jobId: string, password: string) =>
+    api.post<ImportJobProgress>(`/import/jobs/${jobId}/password`, { password }).then((r) => r.data),
 };
 
 export const statementImportsApi = {
