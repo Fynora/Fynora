@@ -841,7 +841,7 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true, asked.plus(Duration.ofDays(2)));
 
         Instant gapStart = asked.plus(Duration.ofDays(3));
-        Instant back = gapStart.plus(HeldStatementService.LONG_SAVING_GAP);
+        Instant back = gapStart.plus(Duration.ofHours(24)); // exactly the owner's 24 hours
         assertThat(heldStatementService.giveBackSavingGap(held.getHeldId(), gapStart, back)).isTrue();
 
         HeldStatement restarted = holdOf(jobId);
@@ -873,6 +873,18 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         assertThat(moved.getPasswordRequestedAt())
                 .isEqualTo(asked.plus(Duration.ofHours(5)).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         assertThat(moved.getPasswordAskRound()).isEqualTo(1);
+
+        // One second short of 24 hours is still a short gap: time back, not a fresh 7 days.
+        User third = user();
+        UUID thirdJob = lockedHold(third);
+        HeldStatement thirdHeld = holdOf(thirdJob);
+        Instant thirdAsked = thirdHeld.getPasswordRequestedAt();
+        heldStatementService.sendPasswordNoticeIfDue(thirdHeld.getHeldId(), false, thirdAsked.plus(Duration.ofHours(1)));
+        Instant thirdGap = thirdAsked.plus(Duration.ofHours(2));
+        heldStatementService.giveBackSavingGap(thirdHeld.getHeldId(), thirdGap,
+                thirdGap.plus(Duration.ofHours(24)).minusSeconds(1));
+        assertThat(holdOf(thirdJob).getPasswordAskRound()).isEqualTo(1);
+        assertThat(holdOf(thirdJob).getPasswordRequestSentAt()).as("its notice is not sent again").isNotNull();
 
         // A hold that has its password is given nothing.
         User other = user();
