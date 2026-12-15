@@ -182,7 +182,7 @@ describe('AskOnceCard resolve (optimistic)', () => {
     // resolves, so the intermediate state is actually observable) -- this test's own job is the
     // END state once the save fails: restored, in its original middle position.
     expect(await screen.findByText('Grocery Store')).toBeInTheDocument();
-    expect(screen.getByText("Couldn't save that category — please try again.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't save that category. Please try again.")).toBeInTheDocument();
     const names = screen.getAllByText(/Coffee Shop|Grocery Store|Gas Station/).map((el) => el.textContent);
     expect(names).toEqual(['Coffee Shop', 'Grocery Store', 'Gas Station']);
   });

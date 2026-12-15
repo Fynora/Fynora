@@ -321,7 +321,7 @@ function SidebarContent({ collapsed, onToggleCollapsed, onClose }: SidebarConten
                 // permanently-dark sidebar, which is the wrong direction for contrast.
                 className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-red-400 hover:text-red-300 hover:bg-white/5"
               >
-                <LogOut size={15} /> Log out
+                <LogOut size={15} /> Sign out
               </button>
             </div>
           </>

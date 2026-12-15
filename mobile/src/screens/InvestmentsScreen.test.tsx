@@ -228,8 +228,8 @@ describe('InvestmentsScreen: update value', () => {
   });
 
   it.each([
-    ['100.555', 'Current value can have at most 2 decimal places.'],
-    ['1000000000000', 'Current value is too large.'],
+    ['100.555', 'Enter the current value with at most 2 decimal places.'],
+    ['1000000000000', 'Enter a smaller current value.'],
     ['0', 'Current value must be greater than zero.'],
   ])('refuses %j without calling the server', async (typed, message) => {
     renderScreen();

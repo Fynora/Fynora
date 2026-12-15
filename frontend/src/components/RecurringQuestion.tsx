@@ -77,7 +77,7 @@ export function RecurringQuestion({ merchant, state, answer, amount, label = 'Mo
           Yes
         </button>
         <button type="button" className="underline text-muted hover:text-ink" onClick={() => setChanging(true)}>Change</button>
-        {save.isError && <span className="text-danger">Couldn't save — try again.</span>}
+        {save.isError && <span className="text-danger">We couldn't save. Please try again.</span>}
       </div>
     );
   }
@@ -131,7 +131,7 @@ export function RecurringQuestion({ merchant, state, answer, amount, label = 'Mo
           </button>
         </div>
       )}
-      {save.isError && <p className="text-xs text-danger">Couldn't save — try again.</p>}
+      {save.isError && <p className="text-xs text-danger">We couldn't save. Please try again.</p>}
     </div>
   );
 }

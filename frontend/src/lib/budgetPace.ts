@@ -101,8 +101,8 @@ export function limitProblem(text: string): string | null {
   if (!LIMIT_FORMAT.test(trimmed)) {
     return /^[\d,]*,[\d,]*(\.\d*)?$/.test(trimmed) ? 'Check the commas in this amount. For paise, use a point: 12.50.' : null;
   }
-  if (/\.\d{3,}$/.test(trimmed)) return 'Monthly limit can have at most 2 decimal places.';
-  return Number(trimmed.replace(/,/g, '')) > MAX_LIMIT ? 'Monthly limit is too large.' : null;
+  if (/\.\d{3,}$/.test(trimmed)) return 'Enter the monthly limit with at most 2 decimal places.';
+  return Number(trimmed.replace(/,/g, '')) > MAX_LIMIT ? 'Enter a smaller monthly limit.' : null;
 }
 
 /** "78%". Capped, because a tiny limit against a large spend would otherwise overflow the ring. */

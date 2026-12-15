@@ -103,7 +103,7 @@ export default function Investments() {
       setStatus(`${holding.name} deleted.`);
       refreshAfterChange();
     } catch {
-      setError('Could not delete this holding.');
+      setError("We couldn't delete this holding. Please try again.");
     } finally {
       setDeletingId(null);
     }
@@ -158,7 +158,7 @@ export default function Investments() {
         <>
           {holdingsFailed ? (
             <FinoraCard padding="lg">
-              <p className="text-sm font-medium text-danger">Could not load your investments.</p>
+              <p className="text-sm font-medium text-danger">We couldn't load your investments. Please try again.</p>
             </FinoraCard>
           ) : summary.count === 0 ? (
             <FinoraCard>

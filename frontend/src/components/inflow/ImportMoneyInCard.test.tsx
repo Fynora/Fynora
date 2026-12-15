@@ -130,7 +130,7 @@ describe('ImportMoneyInCard', () => {
     vi.mocked(inflowApi.kinds).mockRejectedValue(new Error('down'));
     renderCard(['imp-1']);
 
-    expect(await screen.findByText("Couldn't load the choices. See all on the Money not counted page.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load the choices. See all on the Money not counted page.")).toBeInTheDocument();
   });
 
   it('merges several imports into one question', async () => {

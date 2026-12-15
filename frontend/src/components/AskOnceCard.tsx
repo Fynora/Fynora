@@ -112,7 +112,7 @@ export function AskOnceCard() {
       // became an unhandled promise rejection with zero feedback to the user. The spinner still
       // cleared via `finally`, but the row silently stayed in the "needs review" list with no
       // explanation that the save didn't actually happen.
-      setError("Couldn't save that category — please try again.");
+      setError("We couldn't save that category. Please try again.");
     }
   }
 
@@ -125,7 +125,7 @@ export function AskOnceCard() {
         <h2 className="font-semibold text-ink text-sm">A few transactions need your input</h2>
       </div>
       <p className="text-xs text-muted mb-4">
-        Pick a category once — Fynora will remember it for every future transaction from the same merchant.
+        Pick a category once — Fynora will use this for future transactions from the same merchant.
       </p>
       {loading ? (
         <ReviewCardSkeleton />

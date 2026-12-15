@@ -192,7 +192,7 @@ export default function Reports() {
   }
 
   if (error) {
-    return <p className="text-muted">Couldn’t load reports — please try again later.</p>;
+    return <p className="text-muted">We couldn&apos;t load your reports. Refresh the page to try again.</p>;
   }
 
   if (months.length === 0) {
@@ -203,10 +203,10 @@ export default function Reports() {
           iconBg="bg-accent-purple-bg"
           iconColor="text-accent-purple"
           title="No reports yet"
-          desc="Add transactions in the Ledger or import a statement to see your monthly reports."
+          desc="Add transactions on the Transactions page or import a statement to see your monthly reports."
           cta={
             <Link to="/app/import" onClick={() => trackNavigation('import-statement', 'contextual')} className="inline-flex items-center gap-1.5 bg-primary text-on-primary hover:bg-primary-dark rounded-lg px-4 py-2 text-xs font-semibold">
-              <UploadCloud size={14} /> Import Statement
+              <UploadCloud size={14} /> Import statement
             </Link>
           }
         />

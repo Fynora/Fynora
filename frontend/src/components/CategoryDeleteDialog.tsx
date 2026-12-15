@@ -54,7 +54,7 @@ export function CategoryDeleteDialog({ category, onDeleted, onCancel }: Category
       void queryClient.invalidateQueries({ queryKey: ['transactions'] });
       onDeleted();
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Could not delete this category.');
+      setError(e?.response?.data?.message ?? "We couldn't delete this category. Please try again.");
     } finally {
       setDeleting(false);
     }
@@ -70,14 +70,14 @@ export function CategoryDeleteDialog({ category, onDeleted, onCancel }: Category
           {usage.ruleCount > 0 && <li>{usage.ruleCount} rule{usage.ruleCount === 1 ? '' : 's'}</li>}
           {usage.learningRowCount > 0 && (
             <li>
-              {usage.learningRowCount} learned merchant{usage.learningRowCount === 1 ? '' : 's'}
+              {usage.learningRowCount} saved merchant rule{usage.learningRowCount === 1 ? '' : 's'}
             </li>
           )}
         </ul>
       )}
       {usageFailed && (
         <p className="text-2xs text-warning">
-          Couldn't check what this category is used for — please try again.
+          We couldn't check what this category is used for. Please try again.
         </p>
       )}
       {hasDependents && (

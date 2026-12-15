@@ -66,7 +66,7 @@ export default function SupportTickets() {
         // "you have no tickets" -- collapsing the two would tell someone who DOES have an open
         // ticket that they don't, on nothing more than a network blip.
         <div className="bg-card rounded-xl2 shadow-card border border-border p-8 text-center">
-          <p className="text-sm text-danger">Couldn't load your tickets.</p>
+          <p className="text-sm text-danger">We couldn't load your tickets.</p>
           <button
             type="button"
             onClick={() => void ticketsQuery.refetch()}

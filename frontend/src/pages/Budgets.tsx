@@ -16,7 +16,7 @@ function fmt(n: number) {
   return (n < 0 ? '-₹' : '₹') + Math.round(Math.abs(n)).toLocaleString('en-IN');
 }
 
-const LOAD_ERROR = 'Could not load budgets.';
+const LOAD_ERROR = "We couldn't load your budgets. Please try again.";
 
 const GROUP_INK: Record<BudgetGroup, string> = {
   over: 'text-danger',
@@ -120,7 +120,7 @@ export default function Budgets() {
       load(true);
       invalidateBudgetReaders();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not remove this budget. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't remove this budget. Please try again.");
     } finally {
       setRemovingId(null);
     }

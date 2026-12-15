@@ -81,7 +81,7 @@ export function CategoryCreateEditPanel({
       if (mode === 'edit') void queryClient.invalidateQueries({ queryKey: ['transactions'] });
       onSaved(saved);
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Could not save this category.');
+      setError(e?.response?.data?.message ?? "We couldn't save this category. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -112,7 +112,7 @@ export function CategoryCreateEditPanel({
 
       {optionsQ.isError && (
         <div className="flex items-center justify-between gap-2 bg-warning-bg text-warning text-2xs rounded-lg px-2.5 py-2">
-          <span>Couldn't load icons and colors.</span>
+          <span>We couldn't load icons and colors.</span>
           <button
             type="button"
             onClick={() => void optionsQ.refetch()}

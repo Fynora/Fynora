@@ -47,7 +47,7 @@ describe('loadRazorpayCheckout', () => {
     const promise = loadRazorpayCheckout();
     document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]')!.dispatchEvent(new Event('error'));
 
-    await expect(promise).rejects.toThrow('Failed to load Razorpay Checkout.');
+    await expect(promise).rejects.toThrow("We couldn't load the payment page. Please try again.");
   });
 });
 

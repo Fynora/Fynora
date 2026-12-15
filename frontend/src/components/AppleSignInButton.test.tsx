@@ -156,7 +156,7 @@ describe('AppleSignInButton', () => {
     fireEvent.click(getByRole('button', { name: /sign in with apple/i }));
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith(
-      'Sign in with Apple did not return a credential. Please try again.'
+      "We couldn't finish signing in with Apple. Please try again."
     ));
   });
 

@@ -97,7 +97,7 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
       {error && <p className="text-danger text-sm">{error}</p>}
       {/* Without the choices a row opens to nothing; point at the page that can retry instead. */}
       {kindsFailed && (
-        <p className="text-sm text-muted">Couldn't load the choices. See all on the Money not counted page.</p>
+        <p className="text-sm text-muted">We couldn't load the choices. See all on the Money not counted page.</p>
       )}
       {!kindsFailed && senders.slice(0, SHOWN).map((s) => (
         <UnresolvedSenderRow

@@ -1306,7 +1306,7 @@ describe('Ledger — Status column shows every applicable badge, not just the hi
     });
     renderLedger();
 
-    expect(await screen.findByText('Needs Review')).toBeInTheDocument();
+    expect(await screen.findByText('Needs review')).toBeInTheDocument();
     expect(screen.getByText('Recurring')).toBeInTheDocument();
   });
 
@@ -1318,7 +1318,7 @@ describe('Ledger — Status column shows every applicable badge, not just the hi
     renderLedger();
 
     expect(await screen.findByText('Reviewed')).toBeInTheDocument();
-    expect(screen.queryByText('Needs Review')).not.toBeInTheDocument();
+    expect(screen.queryByText('Needs review')).not.toBeInTheDocument();
     expect(screen.queryByText('Recurring')).not.toBeInTheDocument();
   });
 });
@@ -1457,7 +1457,7 @@ describe('Ledger — Bank Correction badge (Plan 6, Track B)', () => {
     });
     renderLedger();
 
-    expect(await screen.findByText('Bank Correction')).toBeInTheDocument();
+    expect(await screen.findByText('Bank correction')).toBeInTheDocument();
   });
 
   it('does not show the badge for an ordinary transaction', async () => {
@@ -1468,7 +1468,7 @@ describe('Ledger — Bank Correction badge (Plan 6, Track B)', () => {
     renderLedger();
 
     await screen.findByText('AMAZON PAY');
-    expect(screen.queryByText('Bank Correction')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bank correction')).not.toBeInTheDocument();
   });
 
   it('clicking the badge shows the old-vs-new detail and acknowledging clears it', async () => {
@@ -1489,7 +1489,7 @@ describe('Ledger — Bank Correction badge (Plan 6, Track B)', () => {
     );
     renderLedger();
 
-    await user.click(await screen.findByText('Bank Correction'));
+    await user.click(await screen.findByText('Bank correction'));
 
     expect(await screen.findByText('Bank reported a different value')).toBeInTheDocument();
     expect(screen.getByText(/500.*700/)).toBeInTheDocument();
@@ -2257,7 +2257,7 @@ describe('Ledger — summary cards follow the category filter', () => {
       : Promise.resolve({ content: month.slice(0, 3), page: 0, size: 10, totalElements: 3, totalPages: 1 })));
     renderLedger('/app/transactions?category=Food%20and%20dining');
 
-    expect(await screen.findByText('Could not load')).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load")).toBeInTheDocument();
     expect(kpiValue('Total Spent (filtered)')).toBe('—');
     expect(kpiValue('Transactions')).toBe('—');
   });

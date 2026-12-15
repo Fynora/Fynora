@@ -45,7 +45,7 @@ export function SpendingCalendar({ month, days, complete }: { month: string; day
             <Link
               key={c.date}
               to={`/app/transactions?${new URLSearchParams({ from: c.date, to: c.date }).toString()}`}
-              aria-label={`${shortDate(c.date)}: ${fmt(c.amount)} spent. Open that day in the ledger.`}
+              aria-label={`${shortDate(c.date)}: ${fmt(c.amount)} spent. Open that day in Transactions.`}
               className={`${CELL} ${LEVEL_CLASS[c.level]}${ring}`}
             >
               {c.day}

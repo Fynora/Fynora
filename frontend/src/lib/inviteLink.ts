@@ -46,7 +46,7 @@ export function inviteAppStoreLink(): string {
 /** The whole message for a share sheet. */
 export function inviteMessage(origin: string, code: string): string {
   return [
-    "I've been using Fynora to see where my money goes. It reads your bank statement and sorts everything for you.",
+    "I've been using Fynora to see where my money goes. It reads your bank statements and sorts your spending into categories.",
     '',
     `Sign up with my link: ${inviteSignupLink(origin, code)}`,
     `Or get the Android app: ${invitePlayLink()}`,

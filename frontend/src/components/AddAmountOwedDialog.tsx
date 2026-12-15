@@ -58,7 +58,7 @@ export function AddAmountOwedDialog({
       });
       onSaved(updated);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not save the amount. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't save the amount. Please try again.");
     } finally {
       setSaving(false);
     }

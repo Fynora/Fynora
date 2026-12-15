@@ -14,7 +14,7 @@ export function SectionHeader({
     <div className="flex items-center justify-between mb-4">
       <h2 className={`font-semibold text-ink ${size === 'sm' ? 'text-sm' : ''}`}>{title}</h2>
       {viewAllTo && (
-        <Link to={viewAllTo} className="text-xs text-primary font-medium">View All</Link>
+        <Link to={viewAllTo} className="text-xs text-primary font-medium">View all</Link>
       )}
     </div>
   );

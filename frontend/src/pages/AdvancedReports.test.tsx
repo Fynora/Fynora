@@ -208,7 +208,7 @@ describe('AdvancedReports', () => {
 
       fireEvent.change(screen.getByLabelText('Period'), { target: { value: 'LAST_3_MONTHS' } });
 
-      expect(await screen.findByText(/Couldn’t load Advanced Reports/)).toBeInTheDocument();
+      expect(await screen.findByText(/We couldn't load Advanced Reports/)).toBeInTheDocument();
       expect(screen.queryByTestId('kpi-income')).not.toBeInTheDocument();
     });
 
@@ -273,7 +273,7 @@ describe('AdvancedReports', () => {
       renderPage();
       const card = await screen.findByTestId('kpi-savings');
       expect(card).toHaveTextContent('—');
-      expect(card.parentElement).toHaveTextContent('more credits are unclassified');
+      expect(card.parentElement).toHaveTextContent('more of the money that came in is unsorted');
     });
 
     describe('when there is nothing to show', () => {
@@ -286,7 +286,7 @@ describe('AdvancedReports', () => {
         vi.mocked(analyticsApi.advanced).mockResolvedValue(empty('NO_TRANSACTIONS'));
         renderPage();
         expect(await screen.findByText('No transactions yet')).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Import Statement' })).toHaveAttribute('href', '/app/import');
+        expect(screen.getByRole('link', { name: 'Import statement' })).toHaveAttribute('href', '/app/import');
         expect(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Print / PDF' })).toBeDisabled();
       });
@@ -308,7 +308,7 @@ describe('AdvancedReports', () => {
     it('offers to try again when the first load fails', async () => {
       vi.mocked(analyticsApi.advanced).mockRejectedValueOnce(new Error('boom'));
       renderPage();
-      expect(await screen.findByText(/Couldn’t load Advanced Reports/)).toBeInTheDocument();
+      expect(await screen.findByText(/We couldn't load Advanced Reports/)).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 

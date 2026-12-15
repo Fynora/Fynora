@@ -38,7 +38,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }) {
       await feedbackApi.submit({ type, context, message: message.trim() });
       setSent(true);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not send this feedback.');
+      setError(e.response?.data?.message ?? "We couldn't send your feedback. Please try again.");
     } finally {
       setSaving(false);
     }

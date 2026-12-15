@@ -276,7 +276,7 @@ describe('QuickSortCard', () => {
     expect(await screen.findByRole('button', { name: 'Sort 10 more' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stop asking about these' })).toBeInTheDocument();
     expect(screen.getByText(
-      '7 payments (₹1,890) stay as Personal Transfer or Other. You can change any of them later from the Ledger.',
+      '7 payments (₹1,890) stay as Personal Transfer or Other. You can change any of them later in Transactions.',
     )).toBeInTheDocument();
     expect(screen.queryByText(/correct|done|keep as they are/i)).not.toBeInTheDocument();
   });
@@ -289,7 +289,7 @@ describe('QuickSortCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop asking about these' }));
     expect(transactionsApi.quickSortKeepRest).toHaveBeenCalledWith(['r1', 'r2']);
-    expect(await screen.findByText(/All sorted/)).toBeInTheDocument();
+    expect(await screen.findByText(/That's all for now/)).toBeInTheDocument();
   });
 
   it('sort 10 more records it and fetches past the skipped payees', async () => {
@@ -310,7 +310,7 @@ describe('QuickSortCard', () => {
     expect(transactionsApi.quickSort).toHaveBeenLastCalledWith(1);
     expect(await screen.findByText('NEXT SHOP')).toBeInTheDocument();
     // Sorted out of everything that waited: 2,000 of 10,000 is 20%.
-    expect(screen.getByText(/You've sorted 20% of your waiting money/)).toBeInTheDocument();
+    expect(screen.getByText(/You've sorted 20% of the money waiting for a category/)).toBeInTheDocument();
   });
 
   // "Stop asking about these" clears only the payees after the batch. A question skipped in the
@@ -326,10 +326,10 @@ describe('QuickSortCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Stop asking about these' }));
     expect(transactionsApi.quickSortKeepRest).toHaveBeenCalledWith(['r1', 'r2']);
     expect(await screen.findByText("You skipped 1 question. It's still waiting.")).toBeInTheDocument();
-    expect(screen.queryByText(/All sorted/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/That's all for now/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sort 10 more' })).not.toBeInTheDocument();
     // 1,240 answered, out of 10,000 less the 7,520 that stopped waiting.
-    expect(screen.getByText(/You've sorted 50% of your waiting money/)).toBeInTheDocument();
+    expect(screen.getByText(/You've sorted 50% of the money waiting for a category/)).toBeInTheDocument();
   });
 
   it('after stopping with nothing skipped, says all sorted at 100%', async () => {
@@ -339,8 +339,8 @@ describe('QuickSortCard', () => {
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop asking about these' }));
-    expect(await screen.findByText(/All sorted/)).toBeInTheDocument();
-    expect(screen.getByText(/You've sorted 100% of your waiting money/)).toBeInTheDocument();
+    expect(await screen.findByText(/That's all for now/)).toBeInTheDocument();
+    expect(screen.getByText(/You've sorted 100% of the money waiting for a category/)).toBeInTheDocument();
   });
 
   // Amounts carry paise, and summing them in a different order from the server's total can land a
@@ -353,8 +353,8 @@ describe('QuickSortCard', () => {
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Dining' }));
-    expect(await screen.findByText(/All sorted/)).toBeInTheDocument();
-    expect(screen.getByText(/You've sorted 100% of your waiting money/)).toBeInTheDocument();
+    expect(await screen.findByText(/That's all for now/)).toBeInTheDocument();
+    expect(screen.getByText(/You've sorted 100% of the money waiting for a category/)).toBeInTheDocument();
   });
 
   // A tester left Quick sort part-way and came back to 0%: progress counted only this visit. It
@@ -365,10 +365,10 @@ describe('QuickSortCard', () => {
       question({ id: 'vpa:second|EXPENSE', anchorTransactionId: 'txn-2', payee: 'SECOND SHOP' }),
     ], { waitingTotal: 6000, sortedTotal: 4000 }));
     renderCard();
-    expect(await screen.findByText(/You've sorted 40% of your waiting money/)).toBeInTheDocument();
+    expect(await screen.findByText(/You've sorted 40% of the money waiting for a category/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Groceries' }));
     // (4,000 + 1,240) / 10,000, floored.
-    expect(await screen.findByText(/You've sorted 52% of your waiting money/)).toBeInTheDocument();
+    expect(await screen.findByText(/You've sorted 52% of the money waiting for a category/)).toBeInTheDocument();
   });
 
   it('never says all sorted while skipped questions are still waiting', async () => {
@@ -378,7 +378,7 @@ describe('QuickSortCard', () => {
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     expect(await screen.findByText("You skipped 1 question. It's still waiting.")).toBeInTheDocument();
-    expect(screen.queryByText(/All sorted/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/That's all for now/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ask the skipped ones again' }));
     expect(transactionsApi.quickSort).toHaveBeenLastCalledWith(0);
     expect(await screen.findByText('ASKED AGAIN')).toBeInTheDocument();
@@ -399,7 +399,7 @@ describe('QuickSortCard', () => {
     vi.mocked(transactionsApi.quickSortAnswer).mockRejectedValue(new Error('boom'));
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeInTheDocument();
     expect(screen.getByText('SAMPLE STORE')).toBeInTheDocument();
   });
 
@@ -442,7 +442,7 @@ describe('QuickSortCard', () => {
     vi.mocked(transactionsApi.quickSortAnswer).mockResolvedValue({ filed: 3, amount: 2400, remembered: true });
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(await screen.findByText(/All sorted/)).toBeInTheDocument();
+    expect(await screen.findByText(/That's all for now/)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(REMEMBERED);
   });
 
@@ -451,7 +451,7 @@ describe('QuickSortCard', () => {
     vi.mocked(transactionsApi.quickSortAnswer).mockRejectedValue(new Error('boom'));
     renderCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
@@ -505,7 +505,7 @@ describe('QuickSortCard on the Dashboard', () => {
       expect(await screen.findByText(payee)).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: 'Groceries' }));
     }
-    expect(await screen.findByText('6 payees still waiting')).toBeInTheDocument();
+    expect(await screen.findByText('6 people or businesses still to sort')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Quick sort' })).toHaveAttribute('href', '/app/transactions');
     expect(screen.queryByText('SHOP 4')).not.toBeInTheDocument();
     expect(transactionsApi.quickSortAnswer).toHaveBeenCalledTimes(3);
@@ -523,7 +523,7 @@ describe('QuickSortCard on the Dashboard', () => {
       await waitFor(() => expect(screen.getByRole('status'))
         .toHaveTextContent(`✓ Groceries · 2 payments filed (₹500). Fynora will remember this for ${payee}.`));
     }
-    expect(await screen.findByText('6 payees still waiting')).toBeInTheDocument();
+    expect(await screen.findByText('6 people or businesses still to sort')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Fynora will remember this for SHOP 3.');
   });
 
@@ -551,7 +551,7 @@ describe('QuickSortCard on the Dashboard', () => {
     }));
     renderDashboardCard();
     await userEvent.click(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(await screen.findByText('4 payees still waiting')).toBeInTheDocument();
+    expect(await screen.findByText('4 people or businesses still to sort')).toBeInTheDocument();
     expect(screen.queryByText('Stop asking about these')).not.toBeInTheDocument();
     expect(screen.queryByText(/Sort 10 more/)).not.toBeInTheDocument();
   });
@@ -563,7 +563,7 @@ describe('QuickSortCard on the Dashboard', () => {
     expect(await screen.findByText('SHOP 2')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Skip' }));
-    expect(await screen.findByText('4 payees still waiting')).toBeInTheDocument();
+    expect(await screen.findByText('4 people or businesses still to sort')).toBeInTheDocument();
     expect(transactionsApi.quickSortAnswer).not.toHaveBeenCalled();
   });
 
@@ -868,12 +868,12 @@ describe('QuickSortCard "Who is X to you?"', () => {
     });
     renderVariant('full');
     await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
-    expect(await screen.findByText(/All sorted/)).toBeInTheDocument();
+    expect(await screen.findByText(/That's all for now/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     expect(await screen.findByText(/You skipped 1 question/)).toBeInTheDocument();
-    expect(screen.getByText("You've sorted 0% of your waiting money")).toBeInTheDocument();
+    expect(screen.getByText("You've sorted 0% of the money waiting for a category")).toBeInTheDocument();
   });
 
   it('Dashboard: a tag on the last question keeps the card for its Undo, then says the payee is waiting', async () => {
@@ -887,7 +887,7 @@ describe('QuickSortCard "Who is X to you?"', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
 
-    expect(await screen.findByText(/1 payee still waiting/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 person or business still to sort/)).toBeInTheDocument();
   });
 
   it('a failed tag says so and keeps the question', async () => {
@@ -897,7 +897,7 @@ describe('QuickSortCard "Who is X to you?"', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Cook' }));
 
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Who is Sample Cook to you?' })).toBeInTheDocument();
   });
 });

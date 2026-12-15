@@ -63,39 +63,39 @@ describe('CounterpartyChange', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     await userEvent.click(screen.getByRole('button', { name: 'Government' }));
     await waitFor(() => expect(transactionsApi.setCounterparty).toHaveBeenCalledWith('txn-1', 'GOVERNMENT'));
-    expect(await screen.findByText('Changed for 3 payments to this payee.')).toBeInTheDocument();
+    expect(await screen.findByText('Changed for 3 payments to this person or business.')).toBeInTheDocument();
     expect(screen.getByText('Government')).toBeInTheDocument();
   });
 
-  it('offers Use automatic only when the customer set it', async () => {
+  it("offers Use Fynora's choice only when the customer set it", async () => {
     const { unmount } = renderChange();
     await userEvent.click(screen.getByRole('button', { name: 'Change' }));
-    expect(screen.queryByRole('button', { name: 'Use automatic' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Use Fynora's choice" })).not.toBeInTheDocument();
     unmount();
     renderChange({ counterpartyType: 'BUSINESS', setByCustomer: true });
     expect(screen.getByText('You said')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Change' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Use automatic' }));
+    await userEvent.click(screen.getByRole('button', { name: "Use Fynora's choice" }));
     await waitFor(() => expect(transactionsApi.setCounterparty).toHaveBeenCalledWith('txn-1', null));
   });
 
-  it('after Use automatic shows the type the server worked out and how many payments went back', async () => {
+  it("after Use Fynora's choice shows the type the server worked out and how many payments went back", async () => {
     vi.mocked(transactionsApi.setCounterparty).mockResolvedValue({ changed: 3, remembered: false, type: 'UNKNOWN' });
     renderChange({ counterpartyType: 'BUSINESS', setByCustomer: true });
     await userEvent.click(screen.getByRole('button', { name: 'Change' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Use automatic' }));
-    expect(await screen.findByText('Back to the automatic answer for 3 payments.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: "Use Fynora's choice" }));
+    expect(await screen.findByText("Back to Fynora's own choice for 3 payments.")).toBeInTheDocument();
     expect(screen.getByText('Not known')).toBeInTheDocument();
     expect(screen.queryByText('Business')).not.toBeInTheDocument();
     expect(screen.queryByText('You said')).not.toBeInTheDocument();
   });
 
-  it('after Use automatic on one payment says so without a count', async () => {
+  it("after Use Fynora's choice on one payment says so without a count", async () => {
     vi.mocked(transactionsApi.setCounterparty).mockResolvedValue({ changed: 1, remembered: false, type: 'PERSON' });
     renderChange({ counterpartyType: 'BUSINESS', setByCustomer: true });
     await userEvent.click(screen.getByRole('button', { name: 'Change' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Use automatic' }));
-    expect(await screen.findByText('Back to the automatic answer.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: "Use Fynora's choice" }));
+    expect(await screen.findByText("Back to Fynora's own choice.")).toBeInTheDocument();
     expect(screen.getByText('Person')).toBeInTheDocument();
   });
 
@@ -112,6 +112,6 @@ describe('CounterpartyChange', () => {
     renderChange();
     await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     await userEvent.click(screen.getByRole('button', { name: 'Bank' }));
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeInTheDocument();
   });
 });

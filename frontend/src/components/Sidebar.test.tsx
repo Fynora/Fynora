@@ -132,7 +132,7 @@ describe('Sidebar — account dropdown menu', () => {
 
     const menu = screen.getByText('Profile').closest('div');
     const items = Array.from(menu?.querySelectorAll('a, button') ?? []).map((el) => el.textContent?.trim());
-    expect(items).toEqual(['Profile', 'Billing', 'Settings', 'Refer & Earn', 'Log out']);
+    expect(items).toEqual(['Profile', 'Billing', 'Settings', 'Refer & Earn', 'Sign out']);
   });
 
   it('links Billing to /app/billing', async () => {

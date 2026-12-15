@@ -329,10 +329,10 @@ describe('replaceLimitNote', () => {
 
 describe('limitProblem', () => {
   it.each([
-    ['100.555', 'Monthly limit can have at most 2 decimal places.'],
-    ['1,000.125', 'Monthly limit can have at most 2 decimal places.'],
-    ['1000000000000', 'Monthly limit is too large.'],
-    ['10,00,00,00,00,000', 'Monthly limit is too large.'],
+    ['100.555', 'Enter the monthly limit with at most 2 decimal places.'],
+    ['1,000.125', 'Enter the monthly limit with at most 2 decimal places.'],
+    ['1000000000000', 'Enter a smaller monthly limit.'],
+    ['10,00,00,00,00,000', 'Enter a smaller monthly limit.'],
   ])('explains %j, and parseLimit refuses it', (typed, message) => {
     expect(limitProblem(typed)).toBe(message);
     expect(parseLimit(typed)).toBeNull();

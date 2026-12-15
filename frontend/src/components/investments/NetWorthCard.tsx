@@ -14,7 +14,7 @@ export function NetWorthCard({ netWorth, failed, money }: { netWorth: NetWorthDa
     return (
       <FinoraCard padding="lg">
         <p className="text-[13px] font-medium text-muted">Net worth</p>
-        <p className="mt-1 text-sm text-muted">Could not load your net worth.</p>
+        <p className="mt-1 text-sm text-muted">We couldn't load your net worth. Please try again.</p>
       </FinoraCard>
     );
   }
@@ -58,7 +58,7 @@ export function NetWorthCard({ netWorth, failed, money }: { netWorth: NetWorthDa
           />
         </div>
       ) : (
-        <p className="text-[13px] text-muted md:max-w-xs md:text-right">Building your net worth trend. Check back in a day or two.</p>
+        <p className="text-[13px] text-muted md:max-w-xs md:text-right">Your net worth trend appears once Fynora has two days of balances.</p>
       )}
     </FinoraCard>
   );

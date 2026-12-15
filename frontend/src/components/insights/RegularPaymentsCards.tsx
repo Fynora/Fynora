@@ -10,7 +10,7 @@ function monthNameOf(date: string): string {
   return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long' });
 }
 
-const LOAD_FAILED = "Couldn't load your repeating payments.";
+const LOAD_FAILED = "We couldn't load your repeating payments. Please try again.";
 
 interface ComingUpProps {
   rows: { item: RecurringItem; past: boolean }[];
@@ -43,7 +43,7 @@ export function ComingUpCard({ rows, stillToGoOut, latestStatementEnd, status }:
     <FinoraCard>
       <SectionHeader title="Coming up" />
       <div className="mb-2">
-        <p className="text-xs text-muted">Still to go out this month</p>
+        <p className="text-xs text-muted">Expected later this month</p>
         <p className="text-xl font-semibold text-danger">{rupees(stillToGoOut)}</p>
       </div>
       <ul>
@@ -111,7 +111,7 @@ export function PaidRegularlyCard({ rows, monthlyTotal, yearlyTotal, status, con
       ) : rows.length === 0 ? (
         <div className="text-sm">
           <p className="text-ink font-medium">No repeating payments found yet</p>
-          <p className="text-muted text-xs">This needs at least 2 payments to the same payee at a regular interval.</p>
+          <p className="text-muted text-xs">This needs at least 2 payments to the same person or business at a regular interval.</p>
         </div>
       ) : (
         <>

@@ -49,7 +49,7 @@ export default function Goals() {
 
   function load() {
     setLoading(true);
-    goalsApi.list().then(setGoals).catch(() => setError('Could not load goals.')).finally(() => setLoading(false));
+    goalsApi.list().then(setGoals).catch(() => setError("We couldn't load your goals. Please try again.")).finally(() => setLoading(false));
   }
   useEffect(load, []);
   const showSkeleton = useDelayedLoading(loading);
@@ -82,7 +82,7 @@ export default function Goals() {
     // Not parseFloat, which reads "1e400" as Infinity -- sent over the wire as null.
     const targetAmount = parsePositiveAmount(target);
     if (targetAmount === null) {
-      setError('Target amount must be a number greater than zero.');
+      setError('Enter a target amount above ₹0.');
       return;
     }
     const currentAmount = current.trim() ? parseNonNegativeAmount(current) : 0;
@@ -98,7 +98,7 @@ export default function Goals() {
       load();
       invalidateSharedCaches();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not create this goal. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't create this goal. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -111,7 +111,7 @@ export default function Goals() {
     // contribution of 1 and "12abc" one of 12, with nothing on screen to say so.
     const amt = parsePositiveAmount(raw);
     if (amt === null) {
-      setError('Enter the contribution as a number greater than zero, without commas -- for example 1500 or 1500.50.');
+      setError('Enter a contribution above ₹0, without commas -- for example 1500 or 1500.50.');
       return;
     }
     setError(null);
@@ -120,7 +120,7 @@ export default function Goals() {
       load();
       invalidateSharedCaches();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not record this contribution. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't record this contribution. Please try again.");
     }
   }
 
@@ -130,7 +130,7 @@ export default function Goals() {
       load();
       invalidateSharedCaches();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not delete this goal. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't delete this goal. Please try again.");
     }
   }
 

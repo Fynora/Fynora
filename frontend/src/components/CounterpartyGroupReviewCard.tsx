@@ -73,7 +73,7 @@ export function CounterpartyGroupReviewCard() {
       void queryClient.invalidateQueries({ queryKey: ['insights'] });
       void queryClient.invalidateQueries({ queryKey: ['budgets'] });
     } catch {
-      setError("Couldn't apply that category — please try again.");
+      setError("We couldn't apply that category. Please try again.");
     } finally {
       setApplying(null);
     }
@@ -130,9 +130,9 @@ export function CounterpartyGroupReviewCard() {
                           {!g.identityIsStrong && (
                             <span
                               className="text-2xs uppercase bg-warning-bg text-warning px-1 py-0.5 rounded flex-shrink-0"
-                              title="Grouped by a guessed name, not a confirmed payment handle -- double-check before applying"
+                              title="Grouped by a possible name match, not a confirmed payment ID — check the transactions before applying"
                             >
-                              Probable
+                              Possible match
                             </span>
                           )}
                         </span>

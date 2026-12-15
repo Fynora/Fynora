@@ -278,7 +278,7 @@ describe('Budgets', () => {
       if (typed) await userEvent.type(input, typed);
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-      expect(await screen.findByText('Monthly limit must be greater than zero.')).toBeInTheDocument();
+      expect(await screen.findByText('Enter a monthly limit above ₹0.')).toBeInTheDocument();
       expect(budgetsApi.upsert).not.toHaveBeenCalled();
     });
 
@@ -391,7 +391,7 @@ describe('Budgets', () => {
     renderPage();
 
     expect(await screen.findByText('Dining')).toBeInTheDocument();
-    expect(screen.queryByText('Could not load budgets.')).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load your budgets. Please try again.")).not.toBeInTheDocument();
   });
 
   // The actual bug this page had: `budgets` started `[]`, which the render logic couldn't tell
@@ -438,14 +438,14 @@ describe('Budgets', () => {
     vi.mocked(budgetsApi.list).mockRejectedValue(new Error('network error'));
     renderPage();
 
-    await waitFor(() => expect(screen.getByText('Could not load budgets.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("We couldn't load your budgets. Please try again.")).toBeInTheDocument());
   });
 
   it('a failed load does not also claim there are no budgets', async () => {
     vi.mocked(budgetsApi.list).mockRejectedValue(new Error('network error'));
     renderPage();
 
-    await screen.findByText('Could not load budgets.');
+    await screen.findByText("We couldn't load your budgets. Please try again.");
     expect(screen.queryByText('No budgets set')).not.toBeInTheDocument();
   });
 
@@ -729,8 +729,8 @@ describe('Budgets: limits the server would refuse', () => {
   });
 
   it.each([
-    ['100.555', 'Monthly limit can have at most 2 decimal places.'],
-    ['1000000000000', 'Monthly limit is too large.'],
+    ['100.555', 'Enter the monthly limit with at most 2 decimal places.'],
+    ['1000000000000', 'Enter a smaller monthly limit.'],
   ])('explains %j in plain words without calling the server', async (typed, message) => {
     renderPage();
 

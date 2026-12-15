@@ -96,7 +96,7 @@ export function AppleSignInButton({ onCredential, onError }: AppleSignInButtonPr
       const response = await auth.signIn();
       const idToken = response.authorization?.id_token;
       if (!idToken) {
-        onError('Sign in with Apple did not return a credential. Please try again.');
+        onError("We couldn't finish signing in with Apple. Please try again.");
         return;
       }
       const name = response.user?.name;

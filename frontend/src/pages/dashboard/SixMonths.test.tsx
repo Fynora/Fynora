@@ -92,7 +92,7 @@ describe('SixMonths', () => {
   it('says so when the months cannot be loaded, and tries again', async () => {
     vi.mocked(reportsApi.trend).mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your months.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your months.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(rows()).toHaveLength(5));
   });

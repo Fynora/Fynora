@@ -5,7 +5,7 @@ import { limitProblem, parseLimit } from '../../lib/budgetPace';
 const CHIPS = [500, 1000];
 
 export function limitErrorMessage(e: unknown) {
-  return (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Could not save this budget. Try again.';
+  return (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "We couldn't save this budget. Please try again.";
 }
 
 /**
@@ -30,7 +30,7 @@ export function LimitEditor({
     if (inFlight.current) return;
     const limit = parseLimit(value);
     if (limit === null) {
-      setError(limitProblem(value) ?? 'Monthly limit must be greater than zero.');
+      setError(limitProblem(value) ?? 'Enter a monthly limit above ₹0.');
       return;
     }
     inFlight.current = true;
