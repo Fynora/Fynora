@@ -390,7 +390,7 @@ class BillingCheckoutServiceTest {
 
         assertThatThrownBy(() -> service.changePlan(userId, "PREMIUM", "MONTHLY"))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("checkout");
+                .hasMessageContaining("Choose a plan first");
     }
 
     @Test
@@ -411,7 +411,7 @@ class BillingCheckoutServiceTest {
 
         assertThatThrownBy(() -> service.changePlan(userId, "PLUS", "YEARLY"))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("not supported");
+                .hasMessageContaining("between monthly and yearly");
     }
 
     @Test
@@ -525,7 +525,7 @@ class BillingCheckoutServiceTest {
 
         assertThatThrownBy(() -> service.changePlan(userId, "PLUS", "MONTHLY"))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("resume auto-renewal first");
+                .hasMessageContaining("Turn auto-renewal back on first");
         verify(gateway, never()).updateSubscription(any(), any(), anyBoolean());
         verify(planChangeRepository, never()).save(any());
     }
@@ -1198,7 +1198,7 @@ class BillingCheckoutServiceTest {
 
         assertThatThrownBy(() -> service.undoCancellation(userId))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("already scheduled to cancel");
+                .hasMessageContaining("can no longer be resumed");
         verify(subscriptionRepository, never()).save(any());
     }
 
@@ -1347,6 +1347,6 @@ class BillingCheckoutServiceTest {
 
         assertThatThrownBy(() -> service.checkout(userId, "PREMIUM", "MONTHLY"))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("already have a billing subscription");
+                .hasMessageContaining("already have a subscription");
     }
 }

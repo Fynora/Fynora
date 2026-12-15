@@ -388,7 +388,7 @@ class ReferralServiceTest {
     void redeemMilestone_unknownTierIsABadRequest() {
         assertThatThrownBy(() -> service.redeemMilestone(referrerId, "GOLD"))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Unknown reward tier");
+                .hasMessageContaining("couldn't find that reward");
         verifyNoInteractions(referralGrantRepository);
     }
 
@@ -406,7 +406,7 @@ class ReferralServiceTest {
 
         assertThatThrownBy(() -> service.redeemMilestone(referrerId, ReferralGrant.TIER_PLUS))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("just redeemed by another request");
+                .hasMessageContaining("already been redeemed");
 
         verify(referralGrantRepository, never()).save(any());
         verifyNoInteractions(auditService);
@@ -803,7 +803,7 @@ class ReferralServiceTest {
 
         assertThatThrownBy(() -> service.redeemMilestone(referrerId, ReferralGrant.TIER_PLUS))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("you have 0, need 7");
+                .hasMessageContaining("You need 7 friends who have subscribed to redeem this reward. You have 0 so far.");
     }
 
     @Test
@@ -960,7 +960,7 @@ class ReferralServiceTest {
         givenSubscription("PLUS", Subscription.STATUS_ACTIVE);
 
         assertThatThrownBy(() -> service.applyCode(referredId, "ABCD1234"))
-                .isInstanceOf(ApiException.class).hasMessageContaining("before you subscribe");
+                .isInstanceOf(ApiException.class).hasMessageContaining("before you first pay for a plan");
         verify(referralRepository, never()).saveAndFlush(any());
     }
 
@@ -971,7 +971,7 @@ class ReferralServiceTest {
         givenSubscription("PLUS", Subscription.STATUS_CANCELLED);
 
         assertThatThrownBy(() -> service.applyCode(referredId, "ABCD1234"))
-                .isInstanceOf(ApiException.class).hasMessageContaining("before you subscribe");
+                .isInstanceOf(ApiException.class).hasMessageContaining("before you first pay for a plan");
     }
 
     @Test

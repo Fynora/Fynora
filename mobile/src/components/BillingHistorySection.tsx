@@ -68,7 +68,7 @@ export function BillingHistorySection({ paymentProvider, hideWhenEmpty = false }
       await billingApi.downloadInvoice(entry.id, `Fynora-invoice-${referenceOf(entry)}.pdf`);
     } catch (e) {
       reportTransportFailure(e, 'billing-history:open-invoice', startedAt);
-      setError(toUserMessage(e, 'Could not open this invoice. Try again.'));
+      setError(toUserMessage(e, "We couldn't open this invoice. Please try again."));
     } finally {
       setBusyId(null);
     }
@@ -82,16 +82,16 @@ export function BillingHistorySection({ paymentProvider, hideWhenEmpty = false }
     <Card>
       <SectionHeading title="Billing history" />
       {refreshFailed ? (
-        <Text style={[styles.note, { color: c.muted }]}>Couldn't refresh. Showing what was last loaded.</Text>
+        <Text style={[styles.note, { color: c.muted }]}>We couldn't refresh your billing history; showing what we last loaded.</Text>
       ) : null}
       {loadFailed ? (
-        <Text style={[styles.note, { color: c.muted }]}>Couldn't load your billing history. Try again later.</Text>
+        <Text style={[styles.note, { color: c.muted }]}>We couldn't load your billing history. Please try again.</Text>
       ) : !payments || payments.length === 0 ? (
         <EmptyState
           message={
             paymentProvider === 'REVENUECAT'
               ? 'Payments made through the App Store or Google Play are listed in your store account, not here.'
-              : "No billing history yet. Payment records will appear here once you've made your first payment."
+              : 'No billing history yet. Payments made on the Fynora website appear here. App Store and Google Play payments are in your store account.'
           }
         />
       ) : (

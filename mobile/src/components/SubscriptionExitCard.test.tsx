@@ -65,7 +65,7 @@ describe('SubscriptionExitCard', () => {
     fireEvent.press(screen.getByRole('radio', { name: 'A feature I needed was missing' }));
     fireEvent.changeText(screen.getByLabelText(COMMENT), '  Family view ');
     expect(screen.getByText('14/1000')).toBeOnTheScreen();
-    expect(screen.getByText("Please don't include sensitive financial information.")).toBeOnTheScreen();
+    expect(screen.getByText("Please don't include account numbers, card details or passwords.")).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
 
     expect(await screen.findByText('Thank you. Your feedback helps us make Fynora better.')).toBeOnTheScreen();
@@ -83,7 +83,7 @@ describe('SubscriptionExitCard', () => {
     fireEvent.changeText(screen.getByLabelText(COMMENT), 'Still here');
     fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
 
-    expect(await screen.findByText("We couldn't send that. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't send your feedback. Please try again.")).toBeOnTheScreen();
     expect(screen.getByLabelText(COMMENT)).toHaveDisplayValue('Still here');
     fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
     expect(await screen.findByText(/Thank you/)).toBeOnTheScreen();
@@ -183,7 +183,7 @@ describe('SubscriptionExitCard', () => {
     renderCard(newClient(), { onSent });
     fireEvent.press(await screen.findByRole('radio', { name: 'Other' }));
     fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
-    expect(await screen.findByText("We couldn't send that. Please try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't send your feedback. Please try again.")).toBeOnTheScreen();
     expect(onSent).not.toHaveBeenCalled();
 
     fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));

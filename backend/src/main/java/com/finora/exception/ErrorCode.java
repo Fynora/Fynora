@@ -545,7 +545,7 @@ public enum ErrorCode {
     // need to show an "upgrade for unlimited accounts" prompt specifically, not a bare
     // feature-locked dead end.
     ACCOUNT_LIMIT_REACHED("ENTITLEMENT_002", HttpStatus.FORBIDDEN,
-            "Free plan is limited to 2 accounts. Upgrade to Plus for unlimited accounts."),
+            "The Free plan includes 2 accounts. Upgrade to Plus to add more."),
 
     // ImportService's Free-tier cap on a single statement's length (FeatureEntitlement
     // .EXTENDED_HISTORY -- seeded since V99, never checked anywhere until this). Same "own code,
@@ -561,7 +561,7 @@ public enum ErrorCode {
     // STATEMENT_PERIOD_TOO_LONG above: this is "come back
     // tomorrow, or upgrade," not "you can never use this."
     FYN_FREE_DAILY_LIMIT_REACHED("ENTITLEMENT_005", HttpStatus.FORBIDDEN,
-            "You've used today's free Fyn questions. Upgrade to Plus or Premium for unlimited access."),
+            "You've used today's free Fyn questions. Upgrade to Plus or Premium to ask more."),
 
     // Privacy workstreams 7 and 8 (docs/superpowers/specs/2026-10-31-ai-consent-and-terms-acceptance-design.md).
     // Own codes so the apps can tell "AI is off, here is the switch" apart from an outage, and

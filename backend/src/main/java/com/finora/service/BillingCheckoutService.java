@@ -92,7 +92,7 @@ public class BillingCheckoutService {
 
     public CheckoutResponseDto checkout(UUID userId, String planCode, String billingCycle) {
         if (!gateway.isConfigured()) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Billing is not available yet.");
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Payments aren't available right now.");
         }
 
         // Guard against a second live Razorpay subscription: this table holds exactly one row per
@@ -116,17 +116,17 @@ public class BillingCheckoutService {
                 .filter(s -> s.getPaymentProvider() != null && !"ADMIN_GRANT".equals(s.getPaymentProvider()))
                 .ifPresent(s -> {
                     throw new ApiException(HttpStatus.CONFLICT,
-                            "You already have a billing subscription. Cancel it before starting a new one.");
+                            "You already have a subscription. Cancel it before starting a new one.");
                 });
 
         Plan plan = planRepository.findByCode(planCode)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown plan code: " + planCode));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "We couldn't find that plan. Choose one of the plans shown."));
         BillingPrice price = billingPriceRepository.findByPlanIdAndBillingCycleAndActiveTrue(plan.getId(), billingCycle)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
-                        "No active price for " + planCode + "/" + billingCycle));
+                        "We couldn't find that plan. Choose one of the plans shown."));
         if (price.getRazorpayPlanId() == null) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "This plan is not yet set up for checkout (missing Razorpay plan id).");
+                    "This plan can't be bought right now. Please contact support.");
         }
 
         // A live billing offer (V297) changes what the first period costs. Read once, here, so the
@@ -204,9 +204,9 @@ public class BillingCheckoutService {
     @Transactional
     public void cancel(UUID userId) {
         Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No active subscription."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
         if (subscription.getRazorpaySubscriptionId() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This subscription has no billing to cancel.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "You don't have a paid subscription to cancel.");
         }
         subscription.setAutoRenew(false);
         subscriptionRepository.save(subscription);
@@ -221,13 +221,13 @@ public class BillingCheckoutService {
      *  API behavior for is undocumented, so this blocks it rather than guessing. */
     public void pause(UUID userId) {
         Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No active subscription."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
         if (subscription.getRazorpaySubscriptionId() == null || !"RAZORPAY".equals(subscription.getPaymentProvider())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This subscription can't be paused here.");
         }
         if (!subscription.isAutoRenew()) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This subscription is already set to cancel -- resume auto-renewal first if you want to pause instead.");
+                    "Your subscription is set to end. Turn auto-renewal back on first if you want to pause it.");
         }
         UUID subscriptionId = subscription.getId();
 
@@ -255,7 +255,7 @@ public class BillingCheckoutService {
                 log.error("Subscription {} vanished between reading it and recording pauseSubscription's "
                         + "result -- Razorpay subscription {} is now paused with no local row to reflect it.",
                         subscriptionId, subscription.getRazorpaySubscriptionId());
-                return new ApiException(HttpStatus.NOT_FOUND, "No active subscription.");
+                return new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription.");
             });
             fresh.setStatus(Subscription.STATUS_PAUSED);
             subscriptionRepository.save(fresh);
@@ -271,7 +271,7 @@ public class BillingCheckoutService {
      *  {@code checkout()} never trusts its own return value for activation either. */
     public void resume(UUID userId) {
         Subscription subscription = subscriptionRepository.findByUserIdAndStatusIn(userId, List.of(Subscription.STATUS_PAUSED))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No paused subscription to resume."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Your subscription isn't paused."));
         UUID subscriptionId = subscription.getId();
 
         gateway.resumeSubscription(subscription.getRazorpaySubscriptionId());
@@ -284,7 +284,7 @@ public class BillingCheckoutService {
                 log.error("Subscription {} vanished between reading it and recording resumeSubscription's "
                         + "result -- Razorpay subscription {} is now active with no local row to reflect it.",
                         subscriptionId, subscription.getRazorpaySubscriptionId());
-                return new ApiException(HttpStatus.NOT_FOUND, "No paused subscription to resume.");
+                return new ApiException(HttpStatus.NOT_FOUND, "Your subscription isn't paused.");
             });
             fresh.setStatus(Subscription.STATUS_ACTIVE);
             subscriptionRepository.save(fresh);
@@ -300,16 +300,16 @@ public class BillingCheckoutService {
     @Transactional
     public void undoCancellation(UUID userId) {
         Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No active subscription."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
         if (subscription.getRazorpaySubscriptionId() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This subscription has no billing to resume.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "You don't have a paid subscription to resume.");
         }
         if (subscription.isAutoRenew()) {
             return;
         }
         if (subscription.getCancellationDispatchedAt() != null) {
             throw new ApiException(HttpStatus.CONFLICT,
-                    "This subscription is already scheduled to cancel with Razorpay and can no longer be resumed.");
+                    "Your subscription is set to end and can no longer be resumed.");
         }
         subscription.setAutoRenew(true);
         subscriptionRepository.save(subscription);
@@ -323,18 +323,18 @@ public class BillingCheckoutService {
     public CheckoutResponseDto changePlan(UUID userId, String planCode, String billingCycle) {
         if ("FREE".equals(planCode)) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Use POST /api/v1/billing/cancel to move to the Free plan.");
+                    "To move to the Free plan, cancel your subscription.");
         }
         int newRank = TIER_ORDER.indexOf(planCode);
         if (newRank < 0) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown plan code: " + planCode);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "We couldn't find that plan. Choose one of the plans shown.");
         }
 
         Subscription subscription = subscriptionRepository.findActiveOrTrial(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No active subscription."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
         if (subscription.getRazorpaySubscriptionId() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "No billing subscription to change. Use POST /api/v1/billing/checkout first.");
+                    "You don't have a subscription to change. Choose a plan first.");
         }
         Plan currentPlan = planRepository.findById(subscription.getPlanId())
                 .orElseThrow(() -> new IllegalStateException("Subscription references a missing plan."));
@@ -345,17 +345,17 @@ public class BillingCheckoutService {
                 return null;
             }
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Changing billing cycle without changing tier is not supported yet -- cancel and re-subscribe.");
+                    "You can't switch between monthly and yearly directly. Cancel and subscribe again on the cycle you want.");
         }
 
         Plan newPlan = planRepository.findByCode(planCode)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown plan code: " + planCode));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "We couldn't find that plan. Choose one of the plans shown."));
         BillingPrice newPrice = billingPriceRepository.findByPlanIdAndBillingCycleAndActiveTrue(newPlan.getId(), billingCycle)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
-                        "No active price for " + planCode + "/" + billingCycle));
+                        "We couldn't find that plan. Choose one of the plans shown."));
         if (newPrice.getRazorpayPlanId() == null) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "This plan is not yet set up for checkout (missing Razorpay plan id).");
+                    "This plan can't be bought right now. Please contact support.");
         }
 
         if (newRank > currentRank) {
@@ -373,7 +373,7 @@ public class BillingCheckoutService {
         // activated, cleanly superseding any pending cancellation instead of racing it.
         if (!subscription.isAutoRenew()) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This subscription is already set to cancel -- resume auto-renewal first if you want to downgrade instead.");
+                    "Your subscription is set to end. Turn auto-renewal back on first if you want to switch to a cheaper plan.");
         }
         scheduleDowngrade(subscription, currentPlan, newPlan, newPrice.getRazorpayPlanId());
         return null;
@@ -484,8 +484,7 @@ public class BillingCheckoutService {
                         return new CheckoutResponseDto(order.getRazorpaySubscriptionId(), properties.getKeyId());
                     }
                     throw new ApiException(HttpStatus.CONFLICT,
-                            "You have a checkout already in progress for a different plan. " +
-                            "Cancel it (POST /api/v1/billing/pending-order/cancel) before starting a new one.");
+                            "You have an unfinished payment for another plan. Cancel it before starting a new one.");
                 })
                 .orElse(null);
     }
@@ -522,7 +521,7 @@ public class BillingCheckoutService {
     public void cancelPendingOrder(UUID userId) {
         SubscriptionOrder order = subscriptionOrderRepository
                 .findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, SubscriptionOrder.STATUS_PENDING)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No pending checkout to cancel."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "There's no unfinished payment to cancel."));
         order.setStatus(SubscriptionOrder.STATUS_ABANDONED);
         subscriptionOrderRepository.save(order);
     }
@@ -539,7 +538,7 @@ public class BillingCheckoutService {
         Subscription subscription = subscriptionRepository
                 .findByUserIdAndStatusIn(userId, List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL,
                         Subscription.STATUS_PAUSED, Subscription.STATUS_PAST_DUE))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No active subscription."));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
         Plan plan = planRepository.findById(subscription.getPlanId())
                 .orElseThrow(() -> new IllegalStateException("Subscription references a missing plan."));
 

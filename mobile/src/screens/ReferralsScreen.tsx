@@ -18,6 +18,7 @@ import { hapticError, hapticSuccess } from '../lib/haptics';
 import { reportTransportFailure } from '../lib/monitoring';
 import { useLargeFontScale } from '../lib/useLargeFontScale';
 import { visiblePlanCode } from '../lib/planDisplay';
+import { linkToShare } from '../lib/webUrl';
 import { radius, spacing, useTheme } from '../theme';
 import { useGlassSurfaceStyle } from '../components/GlassSurface';
 import { GlassScreen } from '../components/GlassScreen';
@@ -27,16 +28,16 @@ import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 const STEPS: { icon: keyof typeof Ionicons.glyphMap; label: string; caption: string }[] = [
   { icon: 'share-social-outline', label: 'Share your code', caption: 'Send it to a friend' },
   { icon: 'person-add-outline', label: 'They sign up', caption: 'Using your code' },
-  { icon: 'people-outline', label: 'You see it here', caption: 'In your count below' },
+  { icon: 'people-outline', label: 'Track it here', caption: 'Your referrals are listed below' },
 ];
 
-// Phase 5: the code itself stays the primary, always-works instruction -- see this screen's own
-// doc comment on why (the finora:// link below is a custom scheme with no web fallback, so it
-// silently does nothing for anyone without the app already installed). The link is added AFTER the code,
-// as a bonus for whoever already has the app: tapping it opens straight to Register with the code
-// prefilled (useReferralDeepLink.ts), rather than typing it in by hand.
+// The code itself stays the primary, always-works instruction. The link after it is the web app's
+// /register with the code, which works for everyone: in a browser the sign-up page fills in the
+// code, and on a phone with Fynora installed the OS hands the https link to the app
+// (appLinks.config.js claims /register), where useReferralDeepLink opens Register with the code
+// filled in. It used to be finora://register, a custom scheme that did nothing without the app.
 function shareMessage(code: string) {
-  return `Join me on Fynora! Use my referral code ${code} when you sign up: finora://register?ref=${code}`;
+  return `Join me on Fynora. Use my referral code ${code} when you sign up: ${linkToShare(`/register?ref=${encodeURIComponent(code)}`)}`;
 }
 
 /** Mirrors ReferralService.MILESTONE_REFERRALS on the backend. */
@@ -104,8 +105,8 @@ function MilestoneRow({
   if (counter >= threshold) {
     return (
       <Card style={styles.codeCard}>
-        <Text style={[styles.cardLabel, { color: c.ink }]}>You&apos;ve unlocked a reward!</Text>
-        <Text style={[styles.emptyDesc, { color: c.muted }]}>Redeem 1 month of {label}, free.</Text>
+        <Text style={[styles.cardLabel, { color: c.ink }]}>Your reward is ready.</Text>
+        <Text style={[styles.emptyDesc, { color: c.muted }]}>Redeem one free month of {label}.</Text>
         <Pressable
           onPress={onRedeem}
           disabled={redeeming}
@@ -128,7 +129,7 @@ function MilestoneRow({
           itself never goes below 0). Mirrors web's owedText. */}
       {owed > 0 && (
         <Text style={[styles.emptyDesc, { color: c.muted }]}>
-          {owed} refunded {owed === 1 ? 'referral' : 'referrals'} to make up before your count grows again.
+          {owed} refunded {owed === 1 ? 'payment' : 'payments'} to make up before your count goes up again.
         </Text>
       )}
     </Card>
@@ -270,7 +271,7 @@ function FriendCodeCard({ c }: { c: ReturnType<typeof useTheme> }) {
     onError: (err) => {
       hapticError();
       reportTransportFailure(err, 'referrals:apply-code');
-      setError(toUserMessage(err, 'Could not add this code. Try again.'));
+      setError(toUserMessage(err, "We couldn't add this code. Please try again."));
     },
   });
   const trimmed = code.trim();
@@ -280,7 +281,7 @@ function FriendCodeCard({ c }: { c: ReturnType<typeof useTheme> }) {
     <Card style={styles.codeCard} testID="friend-code-card">
       <Text style={[styles.cardLabel, { color: c.ink }]}>Were you invited by a friend?</Text>
       <Text style={[styles.emptyDesc, { color: c.muted }]}>
-        Enter their code so it counts for them. You can only use one code, before you subscribe.
+        Enter your friend&apos;s referral code so they get credit. You can only use one code, and only before you first pay for a plan.
       </Text>
       <View style={[styles.codeRow, { backgroundColor: c.bg /* glass-exempt: code row / step icon / channel icon inside a glass card; opaque bg is its contrast */, borderColor: error ? c.danger : c.border }]}>
         <TextInput
@@ -288,7 +289,7 @@ function FriendCodeCard({ c }: { c: ReturnType<typeof useTheme> }) {
           onChangeText={(v) => setCode(v.toUpperCase())}
           autoCapitalize="characters"
           autoCorrect={false}
-          placeholder="Friend's code"
+          placeholder="Friend's referral code"
           placeholderTextColor={c.muted}
           style={[styles.friendCodeInput, { color: c.ink }]}
           accessibilityLabel="Friend's referral code"
@@ -338,7 +339,7 @@ export function ReferralsScreen() {
       // No startedAt -- react-query owns this mutation's lifecycle, same reasoning as
       // TransactionSourceModal/TransactionExplanationModal's identical query-error reporting.
       reportTransportFailure(err, 'referrals:redeem');
-      setRedeemError({ tier, message: toUserMessage(err, 'Could not redeem this reward. Try again.') });
+      setRedeemError({ tier, message: toUserMessage(err, "We couldn't redeem this reward. Please try again.") });
     },
   });
 
@@ -441,7 +442,7 @@ export function ReferralsScreen() {
           elsewhere. */}
       <Text style={[styles.screenTitle, { color: c.ink }]}>Refer &amp; Earn</Text>
       <Text style={[styles.screenSubtitle, { color: c.muted }]}>
-        Help your friends take control of their finances — and get rewarded together.
+        Invite friends to Fynora. When {REFERRAL_MILESTONE} of them subscribe to Plus, you can redeem a month of Plus free.
       </Text>
 
       {celebratingTier && <MobileUpgradeCelebration tier={visiblePlanCode(celebratingTier)} c={c} />}
@@ -505,7 +506,7 @@ export function ReferralsScreen() {
           accessibilityLabel="Share referral code"
         >
           <Ionicons name="share-social-outline" size={16} color={c.onPrimary} />
-          <Text style={[styles.shareButtonText, { color: c.onPrimary }]}>Share Invite</Text>
+          <Text style={[styles.shareButtonText, { color: c.onPrimary }]}>Share referral code</Text>
         </Pressable>
 
         {/* At large text sizes the four labels outgrow a quarter of the row each (measured: they
@@ -582,7 +583,7 @@ export function ReferralsScreen() {
                   another free month -- and the hourly sweep starts it once they are not. For a
                   paying subscriber that can be never, so "activates automatically" misled. */}
               <Text style={[styles.rewardMeta, { color: c.muted }]}>
-                starts when you&apos;re not already on {visiblePlanCode(g.tier) === 'PREMIUM' ? 'Premium' : 'Plus'}
+                starts once you&apos;re no longer on {visiblePlanCode(g.tier) === 'PREMIUM' ? 'Premium' : 'Plus'}
               </Text>
             </View>
           ))}

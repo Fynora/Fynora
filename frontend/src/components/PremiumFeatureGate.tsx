@@ -36,8 +36,11 @@ function DefaultUpgradePrompt() {
       <div className="w-10 h-10 rounded-full bg-primary-light flex items-center justify-center mb-3">
         <Lock size={16} className="text-primary" />
       </div>
-      <p className="text-sm font-semibold text-ink mb-1">This is a premium feature</p>
-      <p className="text-xs text-muted">Upgrade your plan to unlock this.</p>
+      {/* Not "needs a paid plan": the only default-prompt use today is Ask Fyn, which every plan
+          includes (a paused or past-due subscription keeps Free's features), so a paid plan is not
+          what is missing when it shows. */}
+      <p className="text-sm font-semibold text-ink mb-1">This feature isn&apos;t included in your plan right now</p>
+      <p className="text-xs text-muted">See your plan and options on the Billing page.</p>
     </div>
   );
 }

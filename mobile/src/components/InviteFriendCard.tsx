@@ -34,7 +34,7 @@ export function reportInviteEvent(event: InvitePromptEvent) {
 }
 
 /**
- * "Know someone who'd want this?" on the import done screen, after a successful import.
+ * "Know someone who'd like Fynora?" on the import done screen, after a successful import.
  * ImportScreen asks the server whether to show it (InvitePromptService: once per person, on the next
  * import that saves transactions -- people who imported before it existed included -- once more at
  * least 180 days after "Not now", never after Share) and
@@ -108,9 +108,9 @@ export function InviteFriendCard({ style }: { style?: ViewStyle }) {
         <Text accessibilityRole="header" style={[typography.labelM, { color: c.ink }]}>
           Fynora sorted your statement.
         </Text>
-        <Text style={[typography.bodyS, { color: c.ink }]}>Know someone who&apos;d want this?</Text>
+        <Text style={[typography.bodyS, { color: c.ink }]}>Know someone who&apos;d like Fynora?</Text>
         <Text style={[typography.caption, { color: c.mutedInk }]}>
-          {`When ${REFERRAL_MILESTONE} friends you invite start paying for Plus, you earn a month of Plus free.`}
+          {`When ${REFERRAL_MILESTONE} friends you invite start paying for Plus, you can redeem a month of Plus free.`}
         </Text>
       </View>
       <View style={styles.actions}>

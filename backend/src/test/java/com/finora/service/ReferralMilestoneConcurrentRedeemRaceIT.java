@@ -131,7 +131,7 @@ class ReferralMilestoneConcurrentRedeemRaceIT extends AbstractIntegrationTest {
         assertThat(secondFailure.get())
                 .as("the loser must get a clean rejection, not a crashed/poisoned transaction")
                 .isInstanceOf(ApiException.class);
-        assertThat(((ApiException) secondFailure.get()).getMessage()).contains("just redeemed by another request");
+        assertThat(((ApiException) secondFailure.get()).getMessage()).contains("already been redeemed");
 
         // The real invariant: exactly one grant survived, not two -- the loser's redemption never
         // created a second free month for the same threshold crossing.

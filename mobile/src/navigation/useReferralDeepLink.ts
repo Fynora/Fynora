@@ -13,10 +13,9 @@ export interface ReferralDeepLinkParams {
 }
 
 /**
- * Parses "finora://register?ref=CODE" -- ReferralsScreen.tsx's share message includes this deep
- * link alongside the bare code -- and the equivalent Universal/App Link
- * ("https://app.fynora.net/register?ref=CODE", matching web's own /register route and its `ref`
- * query param). See lib/appLinks.ts for the shared URL handling and for how the OS is told to hand
+ * Parses "finora://register?ref=CODE" (links shared by older app builds) and the equivalent
+ * Universal/App Link ("https://app.fynora.net/register?ref=CODE", matching web's own /register
+ * route and its `ref` query param), which ReferralsScreen.tsx's share message now uses. See lib/appLinks.ts for the shared URL handling and for how the OS is told to hand
  * the https form to the app when it's installed.
  *
  * A URL with no `ref` param (or no query string at all -- e.g. someone typed "finora://register"

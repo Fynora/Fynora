@@ -71,7 +71,7 @@ public class BillingController {
             @Valid @RequestBody com.finora.dto.BillingDtos.UserChangePlanRequest request) {
         CheckoutResponseDto checkout = billingCheckoutService.changePlan(currentUser.id(), request.planCode(), request.billingCycle());
         return ApiResponse.ok(checkout, checkout != null
-                ? "Upgrade started -- authorize the new subscription to activate it."
+                ? "Upgrade started. Approve the new subscription to turn it on."
                 : "Plan change requested");
     }
 
@@ -90,6 +90,6 @@ public class BillingController {
     @PostMapping("/pending-order/cancel")
     public ApiResponse<Void> cancelPendingOrder() {
         billingCheckoutService.cancelPendingOrder(currentUser.id());
-        return ApiResponse.ok(null, "Pending checkout cancelled");
+        return ApiResponse.ok(null, "Unfinished payment cancelled");
     }
 }

@@ -39,6 +39,11 @@ const CHECKOUT_CYCLES = [
 ] as const;
 const TIER_RANK: Record<string, number> = { FREE: 0, PLUS: 1, PREMIUM: 2 };
 
+/** "Monthly" / "Yearly" for a billing-cycle code, so the page never shows the raw code. */
+function cycleLabel(code: string): string {
+  return CHECKOUT_CYCLES.find((c) => c.code === code)?.label ?? code;
+}
+
 /** Polls `mySubscription` after a successful checkout until the plan actually flips, or 30
  *  seconds pass -- activation only ever comes from the backend's verified webhook, never from
  *  Checkout's own success callback. */
@@ -125,31 +130,24 @@ function Hero() {
   return (
     <div className="relative overflow-hidden bg-card rounded-xl2 border border-border shadow-card px-6 py-7 lg:pr-4 flex items-center justify-between gap-6 flex-wrap">
       <div className="max-w-xl relative z-10">
-        <p className="text-2xs font-semibold uppercase tracking-widest text-muted mb-1">Billing &amp; Membership</p>
+        <p className="text-2xs font-semibold uppercase tracking-widest text-muted mb-1">Billing and subscription</p>
         <h1 className="text-2xl md:text-3xl font-bold text-ink font-display">
-          Your financial future <span className="text-primary">is worth investing in</span>
+          Your plan <span className="text-primary">and billing</span>
         </h1>
         <p className="text-sm text-muted mt-1 max-w-md">
-          Manage your subscription, rewards, membership benefits, and billing preferences in one place.
+          Manage your plan, payments and referral rewards.
         </p>
       </div>
       <div className="hidden lg:flex items-center gap-5 flex-shrink-0">
         <div className="relative">
           <div className="hidden xl:block absolute -top-9 -left-24 w-40 -rotate-3" aria-hidden="true">
-            <p className="font-handwriting text-xl leading-none text-primary">Invest in your financial future</p>
+            <p className="font-handwriting text-xl leading-none text-primary">Your subscription</p>
             <svg width="46" height="30" viewBox="0 0 46 30" fill="none" className="text-primary ml-8 mt-1">
               <path d="M2 3C16 2 32 9 41 22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               <path d="M32 19L42 24L42 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
           <MembershipIllustration />
-        </div>
-        <div className="hidden lg:flex items-start gap-2.5 bg-card border border-border rounded-xl2 shadow-card px-4 py-3.5 max-w-[200px]">
-          <ShieldCheck size={16} className="text-primary flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm text-ink font-medium leading-snug">"Every rupee, working harder for you."</p>
-            <p className="text-xs text-muted mt-1">— Fynora</p>
-          </div>
         </div>
       </div>
     </div>
@@ -356,7 +354,7 @@ export default function Billing() {
     },
     onError: (e: any) => {
       setConfirmingCancel(false);
-      setError(e.response?.data?.message ?? 'Could not cancel this subscription. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't cancel your subscription. Please try again.");
     },
   });
 
@@ -369,7 +367,7 @@ export default function Billing() {
     },
     onError: (e: any) => {
       setConfirmingPause(false);
-      setError(e.response?.data?.message ?? 'Could not pause this subscription. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't pause your subscription. Please try again.");
     },
   });
 
@@ -379,7 +377,7 @@ export default function Billing() {
       void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
     },
-    onError: (e: any) => setError(e.response?.data?.message ?? 'Could not resume this subscription. Try again.'),
+    onError: (e: any) => setError(e.response?.data?.message ?? "We couldn't resume your subscription. Please try again."),
   });
 
   // design spec at docs/superpowers/specs/2026-09-08-billing-auto-renew-resume-design.md.
@@ -393,7 +391,7 @@ export default function Billing() {
       void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
     },
     onError: (e: any) => {
-      setError(e.response?.data?.message ?? 'Could not resume auto-renewal. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't turn auto-renewal back on. Please try again.");
     },
   });
 
@@ -405,7 +403,7 @@ export default function Billing() {
     },
     onError: (e: any) => {
       setConfirmingCancelPendingOrder(false);
-      setError(e.response?.data?.message ?? 'Could not cancel this pending checkout. Try again.');
+      setError(e.response?.data?.message ?? 'We couldn\'t cancel this payment. Please try again.');
     },
   });
 
@@ -423,7 +421,7 @@ export default function Billing() {
       });
       if (result) setActivatingPlanCode(subscription.pendingOrder.planCode);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not resume this checkout. Try again.');
+      setError(e.response?.data?.message ?? 'We couldn\'t continue this payment. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -456,7 +454,7 @@ export default function Billing() {
       // server-side and refetching would just be a wasted round-trip.
       if (result) void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not update your payment method. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't update your payment method. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -503,10 +501,10 @@ export default function Billing() {
       }
     } catch (e: any) {
       if (e.response?.status === 409) {
-        setError('You already have a checkout in progress for a different plan. Use Cancel below to start a new one.');
+        setError('You have an unfinished payment for another plan. Cancel it below to start a new one.');
         void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       } else {
-        setError(e.response?.data?.message ?? 'Could not change your plan. Try again.');
+        setError(e.response?.data?.message ?? "We couldn't change your plan. Please try again.");
       }
     } finally {
       setIsSubmitting(false);
@@ -527,7 +525,7 @@ export default function Billing() {
       window.open(url, '_blank');
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not open this invoice. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't open this invoice. Please try again.");
     } finally {
       setInvoiceBusyIds((prev) => {
         const next = new Set(prev);
@@ -545,7 +543,7 @@ export default function Billing() {
       const blob = await billingApi.invoicePdf(paymentId);
       downloadBlob(blob, `fynora-invoice-${paymentId.slice(0, 8)}.pdf`);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not download this invoice. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't download this invoice. Please try again.");
     } finally {
       setInvoiceBusyIds((prev) => {
         const next = new Set(prev);
@@ -582,6 +580,10 @@ export default function Billing() {
   // and cancel decision below still reads the subscription's own planCode.
   const freeGrant = subscription.freeGrant ?? null;
   const shownPlanName = freeGrant ? freeGrant.planName : visiblePlanName(subscription.planCode, subscription.planName);
+  // activatingPlanCode is a plan code ("PLUS"); the banner names the plan as the plan cards do.
+  const activatingPlanName = activatingPlanCode
+    ? visiblePlanName(activatingPlanCode, PLANS.find((p) => p.id.toUpperCase() === activatingPlanCode)?.name ?? activatingPlanCode)
+    : null;
   const planMeta = PLANS.find((p) => p.id.toUpperCase() === subscription.planCode);
   // Design spec §2's "Option 2" (disabled controls, not hidden) -- a subscription bought through
   // the App Store/Play Store is managed by RevenueCat, not Razorpay. Neither store allows an
@@ -611,14 +613,14 @@ export default function Billing() {
       )}
       {activatingPlanCode && (
         <div className="text-sm text-ink bg-bg border border-border rounded-lg px-4 py-2.5">
-          Activating your {activatingPlanCode} plan… this can take a few seconds.
+          Activating your {activatingPlanName} plan…
         </div>
       )}
 
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiEntrance index={0} reduceMotion={prefersReducedMotion}>
           <KpiCard
-            label="Current Plan"
+            label="Current plan"
             value={shownPlanName}
             valueTestId="current-plan-name"
             icon={Crown}
@@ -638,11 +640,11 @@ export default function Billing() {
                       comment on why this stays rare). */}
                   {(!isFree || freeGrant) && <Badge tone="premium" label={shownPlanName} />}
                   {freeGrant
-                    ? <span data-testid="free-grant-until">Free until {formatDate(freeGrant.endsAt)}</span>
+                    ? <span data-testid="free-grant-until">Free access until {formatDate(freeGrant.endsAt)}</span>
                     : isFree
-                    ? 'Free forever'
+                    ? 'Free'
                     : !subscription.hasBillingSubscription
-                      ? 'Complimentary'
+                      ? 'Free access'
                       : planMeta?.price
                         // The subscriber's own cycle, not always the monthly sticker price: a yearly
                         // subscriber used to read "₹249/month" here. Still the current list price --
@@ -669,7 +671,7 @@ export default function Billing() {
         </KpiEntrance>
         <KpiEntrance index={1} reduceMotion={prefersReducedMotion}>
           <KpiCard
-            label="Next Renewal"
+            label="Next renewal"
             // Razorpay's charge_at goes null while paused -- renewalDate is stale until resume, so
             // this KPI must not present it as a real upcoming date.
             value={subscription.status === 'PAUSED' ? 'Paused' : isPastDue ? 'Payment due' : subscription.renewalDate ? formatDate(subscription.renewalDate) : '—'}
@@ -679,21 +681,21 @@ export default function Billing() {
             footer={
               <p className="text-xs text-muted mt-3 pt-3 border-t border-border">
                 {subscription.status === 'PAUSED'
-                  ? 'Billing on hold'
+                  ? 'Billing paused'
                   : isPastDue
                     ? "Your last payment didn't go through"
                   : !subscription.hasBillingSubscription
-                    ? 'No active subscription'
+                    ? 'No paid subscription'
                     : subscription.autoRenew
-                      ? '● Auto-renew enabled'
-                      : "Won't renew — ends on this date"}
+                      ? 'Auto-renewal is on'
+                      : 'Auto-renewal is off — ends on this date'}
               </p>
             }
           />
         </KpiEntrance>
         <KpiEntrance index={2} reduceMotion={prefersReducedMotion}>
           <KpiCard
-            label="Referral Rewards"
+            label="Earned from referrals"
             value={referrals ? `${referralEarnedLabel} earned` : '—'}
             icon={Gift}
             iconBg="bg-accent-purple-bg"
@@ -707,7 +709,7 @@ export default function Billing() {
         </KpiEntrance>
         <KpiEntrance index={3} reduceMotion={prefersReducedMotion}>
           <KpiCard
-            label={`${paidMembershipName()} Features`}
+            label={`${paidMembershipName()} features`}
             value={`${unlockedCount} / ${totalFeatures || '—'}`}
             icon={Sparkles}
             iconBg="bg-accent-green-bg"
@@ -731,11 +733,11 @@ export default function Billing() {
               <p className="text-sm font-semibold text-ink">
                 You started upgrading to {visiblePlanName(subscription.pendingOrder.planCode, subscription.pendingOrder.planName)} but didn't finish payment.
               </p>
-              <p className="text-xs text-muted mt-0.5">{subscription.pendingOrder.billingCycle} billing</p>
+              <p className="text-xs text-muted mt-0.5">{cycleLabel(subscription.pendingOrder.billingCycle)} billing</p>
             </div>
             <div className="flex gap-2">
               <Button size="sm" hoverScale onClick={resumePendingOrder} disabled={isSubmitting || !!activatingPlanCode}>
-                Resume checkout
+                Continue payment
               </Button>
               <Button
                 variant="secondary" size="sm" disabled={isSubmitting || !!activatingPlanCode}
@@ -754,12 +756,12 @@ export default function Billing() {
             <div className="max-w-lg">
               <div className="flex items-center gap-2 mb-2">
                 <Crown size={18} className="text-warning-fixed" />
-                <span className="text-xs uppercase tracking-wide font-semibold text-white/60">Free Plan</span>
+                <span className="text-xs uppercase tracking-wide font-semibold text-white/60">Free plan</span>
               </div>
-              <h2 className="text-xl font-bold text-white">Unlock the full power of Fynora</h2>
+              <h2 className="text-xl font-bold text-white">Get more from Fynora</h2>
               <p className="text-sm text-white/60 mt-1.5">
-                Unlimited accounts, advanced analytics, and statements longer than one month — see
-                exactly what each plan adds below.
+                Unlimited accounts, advanced reports and statements longer than one month. Compare
+                the plans below.
               </p>
             </div>
             <div className="flex gap-2.5 flex-shrink-0">
@@ -804,7 +806,7 @@ export default function Billing() {
                   <Crown size={18} className="text-primary" />
                 </div>
                 <div>
-                  <p className="font-semibold text-ink">{shownPlanName} Membership</p>
+                  <p className="font-semibold text-ink">{shownPlanName} subscription</p>
                   <span className={`text-2xs uppercase font-semibold rounded px-1.5 py-0.5 ${subscription.status === 'PAUSED' || isPastDue ? 'text-warning bg-warning-bg' : 'text-success bg-success-bg'}`}>
                     {subscription.status === 'PAUSED' ? 'Paused' : isPastDue ? 'Payment due' : 'Active'}
                   </span>
@@ -849,10 +851,10 @@ export default function Billing() {
                         (SubscriptionService.changePlan's ADMIN_GRANT path never sets paymentProvider
                         or a Razorpay mandate) -- without this branch a comped user was told their
                         payment method is Razorpay Checkout, which they never went through. */}
-                    {isRevenueCat ? 'App Store / Play Store' : subscription.hasBillingSubscription ? 'Razorpay Checkout' : 'Complimentary (no charge)'}
+                    {isRevenueCat ? 'App Store or Google Play' : subscription.hasBillingSubscription ? 'Razorpay' : 'Free access (no charge)'}
                   </dd>
                 </div>
-                <div className="flex justify-between"><dt className="text-muted">Auto renew</dt><dd className={`font-medium ${subscription.autoRenew ? 'text-success' : 'text-muted'}`}>{subscription.autoRenew ? 'Enabled' : 'Disabled'}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted">Auto-renewal</dt><dd className={`font-medium ${subscription.autoRenew ? 'text-success' : 'text-muted'}`}>{subscription.autoRenew ? 'On' : 'Off'}</dd></div>
                 {subscription.pendingChange && (
                   <div className="flex justify-between"><dt className="text-muted">Scheduled change</dt><dd className="text-warning font-medium">to {subscription.pendingChange.toPlanName} on {formatDate(subscription.pendingChange.effectiveAt)}</dd></div>
                 )}
@@ -864,8 +866,8 @@ export default function Billing() {
               )}
               {subscription.hasBillingSubscription && isRevenueCat && (
                 <div className="text-sm text-ink bg-bg border border-border rounded-lg px-4 py-2.5 mt-4">
-                  This subscription is managed through the App Store/Play Store — changes and
-                  cancellation happen there, not here.
+                  This subscription is managed through the App Store or Google Play. Change or
+                  cancel it there.
                 </div>
               )}
             </div>
@@ -881,11 +883,11 @@ export default function Billing() {
           </button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          <UsageTile label="Smart Insights" value={(insightsUsage?.viewCount ?? 0).toLocaleString('en-IN')} desc="insights viewed" icon={Sparkles} iconBg="bg-accent-purple-bg" iconColor="text-accent-purple" />
-          <UsageTile label="Goals Created" value={String(goals?.length ?? 0)} desc={(goals?.length ?? 0) === 1 ? 'goal' : 'goals'} icon={Target} iconBg="bg-primary-light" iconColor="text-primary" />
-          <UsageTile label="Budgets Managed" value={String(budgets?.length ?? 0)} desc={(budgets?.length ?? 0) === 1 ? 'budget' : 'budgets'} icon={PiggyBank} iconBg="bg-accent-green-bg" iconColor="text-accent-green" />
+          <UsageTile label="Smart insights" value={(insightsUsage?.viewCount ?? 0).toLocaleString('en-IN')} desc="insights viewed" icon={Sparkles} iconBg="bg-accent-purple-bg" iconColor="text-accent-purple" />
+          <UsageTile label="Goals created" value={String(goals?.length ?? 0)} desc={(goals?.length ?? 0) === 1 ? 'goal' : 'goals'} icon={Target} iconBg="bg-primary-light" iconColor="text-primary" />
+          <UsageTile label="Budgets managed" value={String(budgets?.length ?? 0)} desc={(budgets?.length ?? 0) === 1 ? 'budget' : 'budgets'} icon={PiggyBank} iconBg="bg-accent-green-bg" iconColor="text-accent-green" />
           <UsageTile label="Statement Imports" value={String(importStats?.totalStatements ?? 0)} desc="statements imported" icon={UploadCloud} iconBg="bg-accent-blue-bg" iconColor="text-accent-blue" />
-          <UsageTile label="Connected Accounts" value={String(accounts?.length ?? 0)} desc={(accounts?.length ?? 0) === 1 ? 'account' : 'accounts'} icon={Wallet} iconBg="bg-warning-bg" iconColor="text-warning" />
+          <UsageTile label="Accounts" value={String(accounts?.length ?? 0)} desc={(accounts?.length ?? 0) === 1 ? 'account' : 'accounts'} icon={Wallet} iconBg="bg-warning-bg" iconColor="text-warning" />
           <UsageTile label="Transactions Imported" value={(importStats?.totalTransactionsImported ?? 0).toLocaleString('en-IN')} desc="transactions" icon={ArrowLeftRight} iconBg="bg-accent-blue-bg" iconColor="text-accent-blue" />
         </div>
       </div>
@@ -893,7 +895,7 @@ export default function Billing() {
       <div>
         {isRevenueCat && (
           <p className="text-xs text-muted mb-3">
-            Your plan is managed through the App Store/Play Store — switch plans there, not here.
+            Your plan is managed through the App Store or Google Play. Switch plans there.
           </p>
         )}
         {subscription.status === 'PAUSED' && (
@@ -1020,7 +1022,7 @@ export default function Billing() {
                   }}
                 >
                   {isCurrent
-                    ? 'Current Plan'
+                    ? 'Current plan'
                     : isSameplanDifferentCycle
                       ? `Switch to ${CHECKOUT_CYCLES.find((c) => c.code === targetCycle)?.label} billing`
                       : code === 'FREE'
@@ -1028,7 +1030,7 @@ export default function Billing() {
                         : `${TIER_RANK[code] > TIER_RANK[subscription.planCode] ? 'Choose' : 'Switch to'} ${plan.name}`}
                 </Button>
                 {downgradeBlockedByPendingCancel && (
-                  <p className="text-xs text-muted mt-2">Resume auto-renewal first to downgrade instead.</p>
+                  <p className="text-xs text-muted mt-2">Turn auto-renewal back on first to switch to a cheaper plan.</p>
                 )}
               </FinoraCard>
             );
@@ -1042,11 +1044,11 @@ export default function Billing() {
             <div className="w-9 h-9 rounded-full bg-accent-purple-bg flex items-center justify-center">
               <Gift size={16} className="text-accent-purple" />
             </div>
-            <p className="font-semibold text-ink">Referral Rewards</p>
+            <p className="font-semibold text-ink">Your referrals</p>
           </div>
           <div className="grid grid-cols-2 gap-4 mb-4">
             <div>
-              <p className="text-xs uppercase text-muted mb-1">Total Earned</p>
+              <p className="text-xs uppercase text-muted mb-1">Earned from referrals</p>
               <p className="font-display text-xl font-extrabold text-ink">{referralEarnedLabel}</p>
             </div>
             <div>
@@ -1055,7 +1057,7 @@ export default function Billing() {
             </div>
           </div>
           <Link to="/app/referrals" onClick={() => trackNavigation('referrals', 'contextual')}>
-            <Button hoverScale className="w-full">Invite Friends →</Button>
+            <Button hoverScale className="w-full">Invite friends →</Button>
           </Link>
         </FinoraCard>
         {/* A "Benefits Summary" / "Total Value Received" card used to sit beside this one. Its
@@ -1074,7 +1076,7 @@ export default function Billing() {
               iconBg="bg-accent-blue-bg"
               iconColor="text-accent-blue"
               title="No billing history yet"
-              desc="Payment records will appear here once you've made your first payment."
+              desc="Payments made on the Fynora website appear here. App Store and Google Play payments are in your store account."
             />
           </FinoraCard>
         ) : (
@@ -1086,7 +1088,7 @@ export default function Billing() {
                   <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Reference</th>
                   <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Amount</th>
                   <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Status</th>
-                  <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Payment Method</th>
+                  <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Payment method</th>
                   <th className="text-left font-semibold text-muted text-xs uppercase px-5 py-3">Actions</th>
                 </tr>
               </thead>
@@ -1129,9 +1131,9 @@ export default function Billing() {
                           </>
                         ) : (
                           <>
-                            <button type="button" disabled title="Only available for a completed payment" className="text-xs text-muted opacity-50 cursor-not-allowed">View</button>
+                            <button type="button" disabled title="Invoices are only available for completed payments." className="text-xs text-muted opacity-50 cursor-not-allowed">View</button>
                             <span aria-hidden="true" className="text-border mx-1.5">·</span>
-                            <button type="button" disabled title="Only available for a completed payment" className="text-xs text-muted opacity-50 cursor-not-allowed">Download</button>
+                            <button type="button" disabled title="Invoices are only available for completed payments." className="text-xs text-muted opacity-50 cursor-not-allowed">Download</button>
                           </>
                         )}
                       </td>
@@ -1151,14 +1153,14 @@ export default function Billing() {
               <CreditCard size={16} className="text-primary" />
             </div>
             <div>
-              <p className="font-semibold text-ink text-sm">Payment Method</p>
+              <p className="font-semibold text-ink text-sm">Payment method</p>
               <p className="text-xs text-muted">How your subscription is billed</p>
             </div>
           </div>
           {isRevenueCat ? (
             <>
-              <p className="text-sm text-ink">Billed through the App Store/Play Store, not Razorpay.</p>
-              <p className="text-xs text-muted mt-1">Update your card or billing details in your device's own subscription settings.</p>
+              <p className="text-sm text-ink">Billed through the App Store or Google Play.</p>
+              <p className="text-xs text-muted mt-1">Update your payment details in the App Store or Google Play account you subscribed with.</p>
             </>
           ) : subscription.hasBillingSubscription ? (
             <>
@@ -1177,17 +1179,20 @@ export default function Billing() {
                   <Badge tone="onDark" label="Default" className="flex-shrink-0" />
                 </div>
               ) : (
-                <p className="text-sm text-ink">Managed securely through Razorpay Checkout at each billing cycle.</p>
+                <p className="text-sm text-ink">Payments are handled by Razorpay.</p>
               )}
-              <p className="text-xs text-muted mt-1">
-                Fynora doesn't store your card details — Razorpay authorizes each charge directly with your bank.
-              </p>
+              {/* Only a card mandate has a card number to speak of; a UPI or e-mandate one doesn't. */}
+              {subscription.paymentMethod?.cardLast4 && (
+                <p className="text-xs text-muted mt-1">
+                  Payments are handled by Razorpay. Fynora doesn't store your full card number.
+                </p>
+              )}
             </>
           ) : (
             // Same admin-granted-plan gap as the membership card's own Payment method row above --
             // hasBillingSubscription is false for a comped plan, and this card previously claimed
             // "Razorpay authorizes each charge" for an account that was never actually charged.
-            <p className="text-sm text-ink">No payment method on file — this plan isn't billed.</p>
+            <p className="text-sm text-ink">Your current plan doesn't need a payment method.</p>
           )}
           {/* Only a card-authorized mandate in an authenticated/active state can be updated this
               way (Razorpay's own limitation -- UPI/emandate can't). PAST_DUE (Razorpay's own
@@ -1211,32 +1216,32 @@ export default function Billing() {
         </FinoraCard>
 
         <FinoraCard padding="lg">
-          <p className="font-semibold text-ink text-sm mb-4">Account Controls</p>
+          <p className="font-semibold text-ink text-sm mb-4">Subscription settings</p>
           {isRevenueCat && (
             <p className="text-xs text-muted mb-3 -mt-1">
-              Managed through the App Store/Play Store — controls below are read-only here.
+              Managed through the App Store or Google Play, so these settings are read-only here.
             </p>
           )}
           <div className="flex items-center justify-between py-3 border-b border-border">
             <div>
-              <p className="text-sm text-ink font-medium">Auto Renewal</p>
+              <p className="text-sm text-ink font-medium">Auto-renewal</p>
               <p className="text-xs text-muted mt-0.5">
                 {subscription.status === 'PAUSED'
-                  ? 'Billing is on hold -- resume to pick up your regular renewal schedule again.'
+                  ? 'Billing is paused. Resume to restart your renewals.'
                   : subscription.hasBillingSubscription && subscription.autoRenew
-                    ? `Your subscription will automatically renew on ${subscription.renewalDate ? formatDate(subscription.renewalDate) : 'your next billing date'}.`
+                    ? `Your subscription is set to renew on ${subscription.renewalDate ? formatDate(subscription.renewalDate) : 'your next billing date'}.`
                     : subscription.hasBillingSubscription && subscription.autoRenewResumable
-                      ? "Auto-renewal is off -- turn it back on to keep this subscription."
+                      ? 'Auto-renewal is off. Turn it back on to keep your subscription after this period.'
                       : subscription.hasBillingSubscription
-                        ? 'Too close to your renewal date to resume -- you can subscribe again once this period ends.'
-                        : 'Auto-renewal is currently off.'}
+                        ? "It's too close to your renewal date to turn auto-renewal back on. You can subscribe again once this period ends."
+                        : 'Auto-renewal is off.'}
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={!!(subscription.hasBillingSubscription && subscription.autoRenew)}
-              aria-label="Auto renewal"
+              aria-label="Auto-renewal"
               disabled={isRevenueCat || !subscription.hasBillingSubscription || subscription.status !== 'ACTIVE'
                 || (!subscription.autoRenew && !subscription.autoRenewResumable) || undoCancellationMutation.isPending}
               onClick={() => {
@@ -1254,7 +1259,7 @@ export default function Billing() {
           {subscription.status === 'PAUSED' && !isRevenueCat && (
             <div className="flex items-center justify-between py-3 border-b border-border">
               <div>
-                <p className="text-sm text-ink font-medium">Resume Subscription</p>
+                <p className="text-sm text-ink font-medium">Resume subscription</p>
                 <p className="text-xs text-muted mt-0.5">Billing and {paidMembershipName()} access are on hold until you resume.</p>
               </div>
               <Button size="sm" onClick={() => resumeMutation.mutate()} disabled={resumeMutation.isPending}>
@@ -1265,8 +1270,8 @@ export default function Billing() {
           {subscription.hasBillingSubscription && subscription.status === 'ACTIVE' && subscription.autoRenew && !isRevenueCat && (
             <div className="flex items-center justify-between py-3 border-b border-border">
               <div>
-                <p className="text-sm text-ink font-medium">Pause Subscription</p>
-                <p className="text-xs text-muted mt-0.5">Stop billing right away; resume anytime with no new checkout.</p>
+                <p className="text-sm text-ink font-medium">Pause subscription</p>
+                <p className="text-xs text-muted mt-0.5">Pause billing and paid features until you resume.</p>
               </div>
               <Button variant="secondary" size="sm" onClick={() => setConfirmingPause(true)}>
                 <PauseCircle size={13} /> Pause
@@ -1276,8 +1281,8 @@ export default function Billing() {
           {subscription.hasBillingSubscription && subscription.status === 'ACTIVE' && subscription.autoRenew && !isRevenueCat && (
             <div className="flex items-center justify-between py-3">
               <div>
-                <p className="text-sm text-danger font-medium">Cancel Subscription</p>
-                <p className="text-xs text-muted mt-0.5">You'll lose access to {paidMembershipName()} features at the end of your billing period.</p>
+                <p className="text-sm text-danger font-medium">Cancel subscription</p>
+                <p className="text-xs text-muted mt-0.5">You keep {paidMembershipName()} features until the end of this billing period; then you move to the Free plan.</p>
               </div>
               <Button variant="danger" size="sm" onClick={() => setConfirmingCancel(true)}>Cancel</Button>
             </div>
@@ -1288,8 +1293,9 @@ export default function Billing() {
       {confirmingCancel && (
         <ConfirmDialog
           title="Cancel subscription?"
-          message="Your plan stays active until the end of the current billing period, then moves to Free."
-          confirmLabel="Confirm"
+          message={`You keep ${paidMembershipName()} features until the end of this billing period; then you move to the Free plan.`}
+          confirmLabel="Cancel subscription"
+          cancelLabel="Keep subscription"
           danger
           busy={cancelMutation.isPending}
           onConfirm={() => cancelMutation.mutate()}
@@ -1310,9 +1316,10 @@ export default function Billing() {
 
       {confirmingCancelPendingOrder && (
         <ConfirmDialog
-          title="Cancel this pending checkout?"
-          message="You'll be able to start a fresh checkout for any plan afterward."
-          confirmLabel="Confirm"
+          title="Cancel this unfinished payment?"
+          message="You can then choose any plan."
+          confirmLabel="Cancel payment"
+          cancelLabel="Go back"
           danger
           busy={cancelPendingOrderMutation.isPending}
           onConfirm={() => cancelPendingOrderMutation.mutate()}

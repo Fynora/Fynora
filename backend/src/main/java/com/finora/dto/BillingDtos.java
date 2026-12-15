@@ -51,8 +51,8 @@ public class BillingDtos {
 
     /** POST /api/v1/billing/checkout (design spec §6.1). */
     public record CheckoutRequest(
-            @NotBlank(message = "Plan code is required") String planCode,
-            @NotBlank(message = "Billing cycle is required") String billingCycle
+            @NotBlank(message = "Choose a plan.") String planCode,
+            @NotBlank(message = "Choose monthly or yearly.") String billingCycle
     ) {}
 
     /** What the frontend/mobile Razorpay Checkout widget needs to open. {@code keyId} is
@@ -68,8 +68,8 @@ public class BillingDtos {
     /** POST /api/v1/billing/change-plan (design spec §6.4/§6.5) -- user-initiated upgrade/downgrade,
      *  distinct from the admin-facing {@link ChangePlanRequest} above. */
     public record UserChangePlanRequest(
-            @NotBlank(message = "Plan code is required") String planCode,
-            @NotBlank(message = "Billing cycle is required") String billingCycle
+            @NotBlank(message = "Choose a plan.") String planCode,
+            @NotBlank(message = "Choose monthly or yearly.") String billingCycle
     ) {}
 
     /** GET /api/v1/billing/subscription -- what the web/mobile Billing Portal reads. Distinct from

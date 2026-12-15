@@ -25,8 +25,8 @@ export function StoreSubscriptionDeletionWarning() {
   if (!subscriptionQ.data) {
     return (
       <p className="mb-3 rounded-lg bg-warning-bg p-3 text-xs text-ink">
-        If you subscribed to Plus through the App Store or Google Play, deleting your account doesn't
-        cancel it. Cancel it in the store, or you'll keep being charged.
+        Deleting your Fynora account doesn't cancel a subscription bought through the App Store or Google
+        Play. Cancel it there to stop future charges.
       </p>
     );
   }
@@ -39,8 +39,8 @@ export function StoreSubscriptionDeletionWarning() {
     <div className="mb-3 rounded-lg bg-warning-bg p-3 text-xs text-ink space-y-1" data-testid="store-subscription-deletion-warning">
       <p className="font-semibold">Cancel your Plus subscription first</p>
       <p>
-        You subscribed through {apple ? 'the App Store' : 'Google Play'}. Deleting your account doesn't
-        cancel it — {apple ? 'Apple' : 'Google'} will keep charging you until you cancel it there.
+        You subscribed through {apple ? 'the App Store' : 'Google Play'}. Deleting your Fynora account
+        doesn't cancel it. Cancel it there to stop future charges.
       </p>
       <a
         href={apple ? APPLE_MANAGE_SUBSCRIPTIONS_URL : GOOGLE_MANAGE_SUBSCRIPTIONS_URL}

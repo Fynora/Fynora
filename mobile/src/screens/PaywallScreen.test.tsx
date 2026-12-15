@@ -76,7 +76,7 @@ describe('PaywallScreen', () => {
 
     expect(await screen.findByTestId('free-grant-notice')).toBeTruthy();
     expect(screen.getByText('You have Plus')).toBeTruthy();
-    expect(screen.getByText(/Free until 5 Mar 2027\. Nothing to pay and nothing to cancel\./)).toBeTruthy();
+    expect(screen.getByText(/Free access until 5 Mar 2027\. Nothing to pay and nothing to cancel\./)).toBeTruthy();
   });
 
   it('shows no gift notice without a running gift', async () => {
@@ -155,7 +155,7 @@ describe('PaywallScreen', () => {
       Platform.OS = 'ios';
       renderScreen();
 
-      expect(await screen.findByText('Plus is not available to buy in this app yet')).toBeTruthy();
+      expect(await screen.findByText("You can't buy Plus in this app right now")).toBeTruthy();
       expect(screen.queryByText('Subscribe')).toBeNull();
       expect(screen.queryByText('₹249/mo')).toBeNull();
       expect(screen.queryByText(/web/i)).toBeNull();

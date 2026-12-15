@@ -37,7 +37,7 @@ describe('StoreSubscriptionDeletionWarning', () => {
 
     expect(await screen.findByText('Cancel your Plus subscription first')).toBeInTheDocument();
     expect(screen.getByText(/You subscribed through the App Store/)).toBeInTheDocument();
-    expect(screen.getByText(/Apple will keep charging you/)).toBeInTheDocument();
+    expect(screen.getByText(/Cancel it there to stop future charges/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Manage App Store subscriptions/ }))
       .toHaveAttribute('href', 'https://apps.apple.com/account/subscriptions');
   });
@@ -72,6 +72,6 @@ describe('StoreSubscriptionDeletionWarning', () => {
     vi.mocked(billingApi.mySubscription).mockRejectedValue(new Error('network down'));
     renderWarning();
 
-    expect(await screen.findByText(/If you subscribed to Plus through the App Store or Google Play/)).toBeInTheDocument();
+    expect(await screen.findByText(/Deleting your Fynora account doesn't cancel a subscription bought through the App Store or Google/)).toBeInTheDocument();
   });
 });

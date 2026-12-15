@@ -200,10 +200,10 @@ public class ReferralService {
         }
         if (hasEverSubscribed(userId)) {
             throw new ApiException(HttpStatus.CONFLICT,
-                    "Referral codes can only be added before you subscribe.");
+                    "Referral codes can only be added before you first pay for a plan.");
         }
         ReferralCode code = referralCodeRepository.findByCode(normalized)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "That referral code isn't valid."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This referral code isn't valid. Check it and try again."));
         if (code.getUserId().equals(userId)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "You can't use your own referral code.");
         }
@@ -484,20 +484,21 @@ public class ReferralService {
     @Transactional
     public void redeemMilestone(UUID userId, String tier) {
         if (!ReferralGrant.TIER_PLUS.equals(tier) && !ReferralGrant.TIER_PREMIUM.equals(tier)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown reward tier: " + tier);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "We couldn't find that reward.");
         }
         ReferralCode code = referralCodeRepository.findByUserId(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "No referral progress to redeem."));
+                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "You don't have a reward to redeem yet."));
         int current = code.getPremiumMilestoneCounter();
         if (current < MILESTONE_REFERRALS) {
             throw new ApiException(HttpStatus.CONFLICT,
-                    "Not enough referrals yet -- you have " + Math.max(0, current) + ", need " + MILESTONE_REFERRALS + ".");
+                    "You need " + MILESTONE_REFERRALS + " friends who have subscribed to redeem this reward. You have "
+                            + Math.max(0, current) + " so far.");
         }
 
         int consumed = referralCodeRepository.consumeMilestoneIfAtLeast(userId, MILESTONE_REFERRALS);
         if (consumed == 0) {
             throw new ApiException(HttpStatus.CONFLICT,
-                    "This reward was just redeemed by another request. Not redeemed again.");
+                    "This reward has already been redeemed.");
         }
 
         // Best-effort only -- see this field's own doc comment on why a referral not being found

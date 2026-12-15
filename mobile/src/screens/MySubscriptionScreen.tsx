@@ -64,7 +64,7 @@ export function MySubscriptionScreen() {
       const url = Platform.OS === 'ios' ? IOS_MANAGE_SUBSCRIPTIONS_URL : ANDROID_MANAGE_SUBSCRIPTIONS_URL;
       await Linking.openURL(url);
     } catch (e) {
-      setError(toUserMessage(e, 'Could not open your subscription settings. Try again.'));
+      setError(toUserMessage(e, "We couldn't open your subscription settings. Please try again."));
     }
   }
 
@@ -73,7 +73,7 @@ export function MySubscriptionScreen() {
     try {
       await Linking.openURL(webUrl('/app/billing'));
     } catch (e) {
-      setError(toUserMessage(e, 'Could not open Fynora on the web. Try again.'));
+      setError(toUserMessage(e, "We couldn't open the Billing page. Please try again."));
     }
   }
 
@@ -95,7 +95,7 @@ export function MySubscriptionScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'my-subscription:pause', startedAt);
-        setError(toUserMessage(e, 'Could not pause this subscription. Try again.'));
+        setError(toUserMessage(e, "We couldn't pause your subscription. Please try again."));
       }
     });
   }
@@ -126,7 +126,7 @@ export function MySubscriptionScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'my-subscription:resume', startedAt);
-        setError(toUserMessage(e, 'Could not resume this subscription. Try again.'));
+        setError(toUserMessage(e, "We couldn't resume your subscription. Please try again."));
       }
     });
   }
@@ -159,7 +159,7 @@ export function MySubscriptionScreen() {
 
       {freeGrant ? (
         <Text style={[styles.note, { color: c.muted }]} testID="free-grant-until">
-          Free until {fmtDate(freeGrant.endsAt)}. Nothing to pay and nothing to cancel.
+          Free access until {fmtDate(freeGrant.endsAt)}. Nothing to pay and nothing to cancel.
         </Text>
       ) : null}
 
@@ -169,7 +169,7 @@ export function MySubscriptionScreen() {
         // Razorpay's charge_at goes null while paused, so renewalDate is stale until resume --
         // same fix as frontend/src/pages/Billing.tsx's own paused-state message.
         <Text style={[styles.note, { color: c.warningInk }]}>
-          Paused — billing on hold. Resume anytime to pick up where you left off.
+          Paused: billing and paid features are on hold until you resume.
         </Text>
       ) : subscription.status === 'PAST_DUE' ? (
         // A renewal payment failed and is being retried; the renewal date is the unpaid one.
@@ -178,7 +178,7 @@ export function MySubscriptionScreen() {
           features meanwhile.{' '}
           {subscription.paymentProvider === 'REVENUECAT'
             ? 'Check your payment details in the App Store or Google Play.'
-            : 'Check your payment method on the Billing page on the Fynora website.'}
+            : 'Check your payment method, or change or cancel this subscription, on the Billing page on the Fynora website.'}
         </Text>
       ) : subscription.renewalDate && (
         <Text style={[styles.note, { color: c.muted }]}>
@@ -188,16 +188,17 @@ export function MySubscriptionScreen() {
         </Text>
       )}
 
-      {isRazorpayOwned && !canPause && !canResume && (
+      {/* Past due: the note above already points to the website's Billing page. */}
+      {isRazorpayOwned && !canPause && !canResume && subscription.status !== 'PAST_DUE' && (
         <Text style={[styles.note, { color: c.muted }]}>
-          This subscription is managed on web. Open the Billing page in a browser to make changes.
+          Open the Billing page on the Fynora website to change or cancel this subscription.
         </Text>
       )}
 
       {isRazorpayOwned && (canPause || canResume) && (
         <Text style={[styles.note, { color: c.muted }]}>
-          Purchased on the web — change your plan or cancel anytime there. You can still pause or
-          resume billing here.
+          You subscribed on the Fynora website. Change or cancel it on the Billing page there. You can
+          still pause or resume billing here.
         </Text>
       )}
 
@@ -229,7 +230,7 @@ export function MySubscriptionScreen() {
           purchase) and REVENUECAT-owned. */}
       {subscription.paymentProvider !== 'RAZORPAY' && (
         <Pressable accessibilityRole="button" onPress={handleRestore} style={[styles.button, { borderColor: c.border }]}>
-          <Text style={{ color: c.ink }}>Restore Purchases</Text>
+          <Text style={{ color: c.ink }}>Restore purchases</Text>
         </Pressable>
       )}
 
