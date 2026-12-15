@@ -4,7 +4,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { importJobsApi, type ImportJobProgress } from '../api/endpoints';
 import { importFailureMessage, importFailureTitle } from '../api/importFailureMessages';
 import { WhatStoppedYou } from './activation/WhatStoppedYou';
-import { FAILED_IMPORT_FALLBACK, detail, isCancellable, isHeld, isSettled, label, percent } from '../lib/importJob';
+import {
+  FAILED_IMPORT_FALLBACK, canAddHeldPassword, detail, isCancellable, isHeld, isSettled, label, percent,
+} from '../lib/importJob';
+import { HeldPasswordPanel } from './HeldPasswordPanel';
 import { Card } from './Card';
 import { radius, spacing, useTheme } from '../theme';
 
@@ -32,8 +35,15 @@ export function ImportProgressCard({
   onReady,
   onGaveUp,
   onDismiss,
+  rememberedPassword,
+  onForgetPassword,
 }: {
   jobId: string;
+  /** The password typed for this upload, while the screen still has it: offered to a locked hold
+   *  with one tap (HeldPasswordPanel). */
+  rememberedPassword?: string | null;
+  /** Drop `rememberedPassword` -- used, declined, or of no use to this job. */
+  onForgetPassword?: () => void;
   /** The job finished with rows to review. Carries the session the review step loads. */
   onReady: (sessionId: string) => void;
   /** The job ended with nothing to review -- failed, or cancelled by this user. */
@@ -95,7 +105,8 @@ export function ImportProgressCard({
         stop();
         if (next.status === 'FAILED') {
           importJobsApi.timeline(jobId)
-            // An admin's message, when someone resolved this import, is the most specific thing we
+            // An admin's message, when someone resolved this import, or why a locked statement's
+            // review was closed when its password never came (V379), is the most specific thing we
             // can say -- it wins over the curated reason for the code, which wins over the fallback.
             .then((t) => {
               if (unmounted) return;
@@ -147,6 +158,14 @@ export function ImportProgressCard({
       setCancelling(false);
     }
   }
+
+  // A remembered password is only for a locked hold that can take it. Once the job has settled any
+  // other way it is of no use, so it is not kept in memory a moment longer.
+  useEffect(() => {
+    if (rememberedPassword && job && isSettled(job) && !canAddHeldPassword(job)) onForgetPassword?.();
+    // onForgetPassword is a parent callback, like onReady above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job, rememberedPassword]);
 
   const shownFailure = failure?.jobId === jobId ? failure : null;
   const failureReason = shownFailure?.reason ?? null;
@@ -218,6 +237,18 @@ export function ImportProgressCard({
         <Text style={[styles.hint, { color: c.muted }]}>
           You can close the app — the import keeps going, and it&apos;ll be waiting for you.
         </Text>
+      ) : null}
+
+      {/* A locked statement held for want of its password (V379): asked for here, at the hold. Keyed
+          by job, so a card reused for another upload starts with a fresh panel. */}
+      {job && job.jobId === jobId ? (
+        <HeldPasswordPanel
+          key={jobId}
+          job={job}
+          rememberedPassword={rememberedPassword}
+          onForget={onForgetPassword}
+          onJob={setJob}
+        />
       ) : null}
 
       {pollError ? <Text style={[styles.pollError, { color: c.warningInk }]}>{pollError}</Text> : null}

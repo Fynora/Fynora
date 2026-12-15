@@ -78,9 +78,11 @@ export const LOCKED_DETAIL = "This statement is locked with a password, so our t
 export const LOCKED_CANNOT_ADD_LABEL = 'Statement check on hold';
 export const LOCKED_CANNOT_ADD_DETAIL = "This statement is password-protected, and we can't accept "
   + 'statement passwords right now. Check back here later to see if you can add the password.';
-/** A review closed only because the password never arrived; adding it starts the check again. */
-export const LOCKED_CLOSED_DETAIL = "We closed this check because the statement's password didn't "
-  + "arrive. Add it below and we'll check the statement again within 48 hours.";
+/** A review closed only because the password never arrived; adding it starts the check again. The
+ *  failure line above it already says why it was closed (the server's CLOSED_FOR_WANT_OF_PASSWORD),
+ *  so this says only what to do. */
+export const LOCKED_CLOSED_DETAIL = "Add the password below and we'll check the statement again within "
+  + '48 hours.';
 
 /** The 7-day deadline, said once the date is known. */
 export function lockedDeadline(neededBy: string): string {

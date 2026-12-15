@@ -142,7 +142,8 @@ public final class ImportJobDto {
         /**
          * Why a FAILED job failed, in words the user may read; null for any other status.
          *
-         * <p>Most specific first: the message an admin wrote when resolving a held import, then the
+         * <p>Most specific first: the message an admin wrote when resolving a held import (or the
+         * reason a locked statement's review closed without its password, V379), then the
          * curated message for the failure code, then {@link #FAILED_WITHOUT_CURATED_REASON}. The
          * fallback is what makes this never null once FAILED -- a failure whose code has no
          * curated message (an unclassified exception, a worker that kept dying) used to come back
@@ -227,7 +228,8 @@ public final class ImportJobDto {
             UUID jobId, String status, String failureCode, List<TimelineStage> stages,
             // Appended, same reasoning as Progress's own trailing userStatus field above.
             UserFacingImportStatus userStatus,
-            // What an admin told the user when they resolved a held import. Only ever set once the
+            // What an admin told the user when they resolved a held import, or why a locked
+            // statement's review was closed when its password never came (V379). Only ever set once the
             // job has FAILED, like failureCode: a held job's admin is still deciding, and nothing
             // drafted may show before they send it.
             String resolutionMessage,

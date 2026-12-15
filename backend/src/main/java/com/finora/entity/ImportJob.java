@@ -214,8 +214,10 @@ public class ImportJob implements com.finora.imports.storage.StoredStatement {
     /**
      * What an admin told the user when they resolved this held import -- the same words that went
      * out by email and push, kept so the failed-import card can show them to a user who opens the
-     * app afterwards. Set only by {@link #resolveWithoutFix}; null for every job nobody resolved.
-     * Never a place for internal notes: the whole column is user-facing.
+     * app afterwards. Set by {@link #resolveWithoutFix}, and by
+     * {@link #rejectAfterTrustReview(String, Instant, String)} for a review closed because a locked
+     * statement's password never came (V379), whose code's curated reason would be untrue; null for
+     * every other job. Never a place for internal notes: the whole column is user-facing.
      */
     @Column(name = "resolution_message", length = 500)
     private String resolutionMessage;
@@ -800,6 +802,18 @@ public class ImportJob implements com.finora.imports.storage.StoredStatement {
     }
 
     /**
+     * As {@link #rejectAfterTrustReview(String, Instant)}, telling the user why in words of the
+     * review's own (V379: a locked statement closed because its password never came, which the
+     * failure code's curated "we checked it and could not read it" would misstate -- nobody could
+     * open it). Shown wherever an admin's resolution message is, ahead of the curated one; cleared
+     * by {@link #reopenTrustReview}.
+     */
+    public void rejectAfterTrustReview(String failureCode, Instant now, String messageForUser) {
+        rejectAfterTrustReview(failureCode, now);
+        this.resolutionMessage = messageForUser;
+    }
+
+    /**
      * What {@link #rejectAfterTrustReview} writes as {@code lastError}: for engineers reading the
      * row, like every {@code lastError}, and never shown to the user -- they get the curated
      * message for the failure code.
@@ -866,6 +880,8 @@ public class ImportJob implements com.finora.imports.storage.StoredStatement {
         this.status = Status.HELD_FOR_TRUST_REVIEW;
         this.failureCode = null;
         this.lastError = null;
+        // The rejection's own reason (a password that never came) is no longer true once reopened.
+        this.resolutionMessage = null;
         this.dismissedAt = null;
         this.finishedAt = now;
         this.overdueAlertedAt = null;

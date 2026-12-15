@@ -831,7 +831,8 @@ export interface ImportJobTimeline {
   userStatus: ImportJobProgress['userStatus'];
   failureCode: string | null;
   /** What an admin told the user when they resolved a held import, when one did -- the same words
-   *  that went out by email and push. Only present once the job has FAILED. */
+   *  that went out by email and push -- or why a locked statement's review was closed when its
+   *  password never came (V379). Only present once the job has FAILED. */
   resolutionMessage?: string | null;
   stages: ImportTimelineStage[];
   /** The days (India dates, `yyyy-MM-dd`, oldest first) on which our team opened this statement to

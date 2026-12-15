@@ -5,7 +5,7 @@ import { markActivationAnsweredToday, resetActivationAnsweredForTests } from '..
 import { ThemeProvider } from '../theme';
 
 jest.mock('../api/endpoints', () => ({
-  importJobsApi: { progress: jest.fn(), timeline: jest.fn(), cancel: jest.fn() },
+  importJobsApi: { progress: jest.fn(), timeline: jest.fn(), cancel: jest.fn(), addHeldPassword: jest.fn() },
   activationApi: { answer: jest.fn(), question: jest.fn() },
 }));
 
@@ -340,5 +340,46 @@ describe('ImportProgressCard', () => {
 
     await screen.findByText('Adding them to your account');
     expect(screen.queryByText('Cancel')).toBeNull();
+  });
+});
+
+describe('ImportProgressCard — the password typed for this upload (V379)', () => {
+  const onForgetPassword = jest.fn();
+  const waitingForPassword = {
+    lockedWithoutPassword: true, canAddPassword: true, passwordNeededBy: null, reviewDueAt: null,
+  };
+  function renderWithPassword() {
+    return render(
+      <ThemeProvider>
+        <ImportProgressCard jobId="job-1" onReady={onReady} onGaveUp={onGaveUp} onDismiss={onDismiss}
+          rememberedPassword="SYNTH-CARD-PW" onForgetPassword={onForgetPassword} />
+      </ThemeProvider>
+    );
+  }
+  beforeEach(() => onForgetPassword.mockReset());
+
+  it('offers it on the held card, waiting for its password', async () => {
+    api.progress.mockResolvedValue(jobProgress({
+      status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW', lockedHold: waitingForPassword,
+    }));
+    renderWithPassword();
+
+    expect(await screen.findByText('Keep password for this check')).toBeOnTheScreen();
+    expect(onForgetPassword).not.toHaveBeenCalled();
+  });
+
+  it('forgets it once the job ends with nothing to add it to', async () => {
+    api.progress.mockResolvedValue(jobProgress({ status: 'FAILED', userStatus: 'FAILED' }));
+    renderWithPassword();
+
+    await waitFor(() => expect(onForgetPassword).toHaveBeenCalled());
+    expect(screen.queryByText('Keep password for this check')).not.toBeOnTheScreen();
+  });
+
+  it('forgets it when a held statement turns out not to need it', async () => {
+    api.progress.mockResolvedValue(jobProgress({ status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW' }));
+    renderWithPassword();
+
+    await waitFor(() => expect(onForgetPassword).toHaveBeenCalled());
   });
 });

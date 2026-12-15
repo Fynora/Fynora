@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View
+  ActivityIndicator, AppState, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  useWindowDimensions, View, type AppStateStatus,
 } from 'react-native';
 import { AppSwitch } from '../../components/AppSwitch';
 import { AppAlert } from '../../lib/appAlert';
@@ -112,6 +113,11 @@ export const UPLOAD_COMPLETE_DWELL_MS = 900;
 // How long after a successful import the store-rating ask waits, so the "imported" summary is read
 // before the rating sheet covers it.
 export const STORE_REVIEW_DELAY_AFTER_IMPORT_MS = 1500;
+
+/** How long the password of a held upload survives with the app in the background before it is
+ *  forgotten (locked-statement plan, task 5): long enough to switch apps and come back, no longer.
+ *  The same as web's HELD_PASSWORD_BACKGROUND_MS. */
+export const HELD_PASSWORD_BACKGROUND_MS = 5 * 60 * 1000;
 
 /** The invite card's answer for one import, or null when it cannot be read. Never rejects and never
  *  throws: it runs inside the import's success path, which must not turn into an error over it. */
@@ -276,6 +282,50 @@ export function ImportScreen() {
   // nothing was kept -- said out loud rather than letting them believe it was saved.
   const [passwordNotKept, setPasswordNotKept] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
+  // The password typed for an upload the accuracy check then held, kept in memory for that one job
+  // only, so a locked statement can be given to our team with one tap (V379; owner's decision
+  // 2026-12-15: ask right at the hold). Forgotten on every way out: used or declined (the panel),
+  // another job on screen, leaving this screen, signing out (the screen unmounts), and 5 minutes in
+  // the background. Never written anywhere. Web's Import page does the same.
+  const [heldUploadPassword, setHeldUploadPassword] = useState<{ jobId: string; password: string } | null>(null);
+  const rememberedPassword = heldUploadPassword && heldUploadPassword.jobId === jobId
+    ? heldUploadPassword.password : null;
+  // Another job on screen (or none): its password is of no use, so it goes at once. Adjusted while
+  // rendering, as React advises for state that follows other state, not in an effect.
+  if (heldUploadPassword && heldUploadPassword.jobId !== jobId) setHeldUploadPassword(null);
+  const holdingPassword = heldUploadPassword !== null;
+  useEffect(() => {
+    if (!holdingPassword) return undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let leftAt: number | null = null;
+    // Only a state that means "not in front" starts the clock: iOS reports 'unknown' before its
+    // first change, which is not the background. The clock is the time the app left, checked on its
+    // return, as AppLockGate does: iOS suspends JavaScript in the background, so a timer alone may
+    // never fire there and would then be cancelled on return with the password still held. The
+    // timer still forgets it on time wherever JavaScript keeps running.
+    const onAppState = (state: AppStateStatus) => {
+      if (state === 'background' || state === 'inactive') {
+        // iOS often fires 'inactive' then 'background': the first step out starts the clock.
+        leftAt ??= Date.now();
+        timer ??= setTimeout(() => setHeldUploadPassword(null), HELD_PASSWORD_BACKGROUND_MS);
+        return;
+      }
+      if (leftAt !== null && Date.now() - leftAt >= HELD_PASSWORD_BACKGROUND_MS) setHeldUploadPassword(null);
+      leftAt = null;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    if (AppState.currentState) onAppState(AppState.currentState as AppStateStatus);
+    const subscription = AppState.addEventListener('change', onAppState);
+    return () => {
+      subscription.remove();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [holdingPassword]);
+  // Tabs stay mounted when the customer moves to another one, so leaving is a blur, not an unmount.
+  useEffect(() => navigation.addListener('blur', () => setHeldUploadPassword(null)), [navigation]);
 
   /** A file sent from the computer arrived as this job, seen by the sheet or, after it closed, by
    *  WaitingForComputerFile. Followed exactly like a file picked here: the progress card, then the
@@ -971,6 +1021,7 @@ export function ImportScreen() {
         setPasswordRevealed(false);
         setPasswordState(null);
         setSavePassword(false);
+        setHeldUploadPassword(password ? { jobId: res.heldForReviewJobId, password } : null);
         setJobId(res.heldForReviewJobId);
         return;
       }
@@ -1425,6 +1476,8 @@ export function ImportScreen() {
               ) : null}
               <ImportProgressCard
                 jobId={jobId}
+                rememberedPassword={rememberedPassword}
+                onForgetPassword={() => setHeldUploadPassword(null)}
                 onReady={(sid) => void onJobReady(sid)}
                 onGaveUp={onJobGaveUp}
                 onDismiss={() => { setJobId(null); setError(null); }}
