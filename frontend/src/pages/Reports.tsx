@@ -192,7 +192,7 @@ export default function Reports() {
   }
 
   if (error) {
-    return <p className="text-muted">We couldn't load your reports. Refresh the page to try again.</p>;
+    return <p className="text-muted">We couldn&apos;t load your reports. Refresh the page to try again.</p>;
   }
 
   if (months.length === 0) {
