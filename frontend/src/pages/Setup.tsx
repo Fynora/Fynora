@@ -97,7 +97,7 @@ export default function Setup() {
 
   function load() {
     setLoading(true);
-    accountsApi.list().then(setAccounts).catch(() => setError('Could not load accounts.')).finally(() => setLoading(false));
+    accountsApi.list().then(setAccounts).catch(() => setError("We couldn't load your accounts. Refresh the page to try again.")).finally(() => setLoading(false));
   }
   useEffect(load, []);
   useEffect(() => { banksApi.list().then(setBanks).catch(() => setBanks([])); }, []);
@@ -125,7 +125,7 @@ export default function Setup() {
       setBankId(''); setBankSearch(''); setBranchName(''); setIfscCode('');
       load();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not add this account. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't add this account. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -137,7 +137,7 @@ export default function Setup() {
       await accountsApi.remove(id);
       load();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not delete this account. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't delete this account. Please try again.");
     }
   }
 
@@ -171,11 +171,11 @@ export default function Setup() {
           </div>
           <div>
             <p className="text-sm font-semibold text-ink">Import a bank or credit card statement</p>
-            <p className="text-xs text-muted">Fynora detects the bank, account, and transactions automatically — no manual setup needed.</p>
+            <p className="text-xs text-muted">Fynora reads the bank, account and transactions from your statement. We may ask you to confirm a few details.</p>
           </div>
         </div>
         <Link to="/app/import" onClick={() => trackNavigation('import-statement', 'contextual')} className="bg-primary text-on-primary text-xs font-semibold rounded-lg px-4 py-2.5 flex-shrink-0">
-          Import Statement
+          Import statement
         </Link>
       </div>
 
@@ -257,7 +257,7 @@ export default function Setup() {
                       Statements
                     </Link>
                     <Link to="/app/import" onClick={() => trackNavigation('import-statement', 'contextual')} className="bg-primary text-on-primary rounded-lg px-3 py-1.5 text-xs font-medium">
-                      Import New
+                      Import statement
                     </Link>
                     <div className="relative">
                       <IconButton
@@ -277,10 +277,10 @@ export default function Setup() {
                               <Pencil size={13} /> Edit Account
                             </button>
                             <Link to="/app/statements" onClick={() => { trackNavigation('statement-history', 'contextual'); setMenuOpenFor(null); }} className="w-full text-left px-3 py-2 text-xs text-ink hover:bg-bg flex items-center gap-2">
-                              <FileText size={13} /> View Statements
+                              <FileText size={13} /> View statements
                             </Link>
                             <button onClick={() => { setMenuOpenFor(null); setConfirmRemoveId(a.id); }} className="w-full text-left px-3 py-2 text-xs text-danger hover:bg-bg flex items-center gap-2">
-                              <Trash2 size={13} /> Delete Account
+                              <Trash2 size={13} /> Delete account
                             </button>
                           </div>
                         </>
@@ -314,13 +314,13 @@ export default function Setup() {
                 )}
 
                 <div className="p-5 grid sm:grid-cols-3 gap-4">
-                  <InfoField icon={User} label="Account Holder Name">
-                    {a.accountHolderName ?? 'Not Available'}
+                  <InfoField icon={User} label="Account holder name">
+                    {a.accountHolderName ?? 'Not available'}
                   </InfoField>
-                  <InfoField icon={Wallet} label="Current Balance">
+                  <InfoField icon={Wallet} label="Current balance">
                     {isAmountOwedUnknown(a) ? 'Not known' : fmt(a.balance)}
                   </InfoField>
-                  <InfoField icon={Calendar} label="Last Imported">
+                  <InfoField icon={Calendar} label="Last imported">
                     {lastImported ?? 'No statements yet'}
                   </InfoField>
 
@@ -329,7 +329,7 @@ export default function Setup() {
                         8-second auto-remask. It now lives in MaskedAccountNumber so Import.tsx
                         shows this field the same way instead of a third and fourth variation of
                         it; see that component for what "reveal" does and does not expose. */}
-                    <MaskedAccountNumber value={a.accountNumberMasked} absent="Not Available" />
+                    <MaskedAccountNumber value={a.accountNumberMasked} absent="Not available" />
                   </InfoField>
                   <InfoField icon={Landmark} label="Account Type">
                     {TYPE_LABEL[a.accountType]}
@@ -382,7 +382,7 @@ export default function Setup() {
               className="bg-card text-ink border rounded px-2 py-1.5 text-sm w-full mb-1"
             />
             <select value={bankId} onChange={(e) => setBankId(e.target.value)} className="bg-card text-ink border rounded px-2 py-1.5 text-sm w-full">
-              <option value="">Other / Not Listed</option>
+              <option value="">Other bank</option>
               {banks
                 .filter((b) => {
                   const q = bankSearch.trim().toLowerCase();
@@ -424,7 +424,7 @@ export default function Setup() {
           {type === 'CREDIT_CARD' && (
             <>
               <div>
-                <label className="block text-xs uppercase text-muted mb-1">Limit</label>
+                <label className="block text-xs uppercase text-muted mb-1">Credit limit</label>
                 <input type="number" value={limit} onChange={(e) => setLimit(e.target.value)} className="bg-card text-ink border rounded px-2 py-1.5 text-sm w-full" />
               </div>
               <div>

@@ -47,10 +47,10 @@ export function SuccessScreen({ onDone, error }: Props) {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-6 text-center">
-      <h1 className="text-3xl font-bold text-ink mb-3">You're Ready to Go 🚀</h1>
+      <h1 className="text-3xl font-bold text-ink mb-3">You're ready to go 🚀</h1>
       <p className="text-muted max-w-md mb-6">
-        Start by importing your first bank statement or connecting an account. The more data you
-        add, the smarter Fynora becomes.
+        Import your first statement to get started. The more statements you add, the fuller your
+        picture.
       </p>
       <div className="text-left mb-8">
         <p className="text-sm font-semibold text-ink mb-2">Next steps:</p>
@@ -63,7 +63,7 @@ export function SuccessScreen({ onDone, error }: Props) {
       {error && <p className="text-danger text-sm mb-4">{error}</p>}
       <div className="flex flex-col sm:flex-row gap-3">
         <Button variant="primary" onClick={() => goThenNavigate('/app/import')}>Import statement</Button>
-        <Button variant="secondary" onClick={() => goThenNavigate('/app/accounts')}>Connect Account</Button>
+        <Button variant="secondary" onClick={() => goThenNavigate('/app/accounts')}>Add account</Button>
         <Button variant="secondary" onClick={goDone}>Go to Dashboard</Button>
       </div>
     </div>

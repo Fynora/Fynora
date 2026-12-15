@@ -57,7 +57,7 @@ describe('SpendingTrackingQuestionScreen', () => {
     await act(async () => {
       fireEvent.press(screen.getByText('Continue'));
     });
-    expect(screen.getByText(/Check your connection/)).toBeTruthy();
+    expect(screen.getByText(/We couldn't save your answer/)).toBeTruthy();
 
     await act(async () => {
       fireEvent.press(screen.getByText('Continue'));

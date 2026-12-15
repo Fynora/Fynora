@@ -81,7 +81,7 @@ describe('SpendingQuestionGate', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save your answer");
     expect(screen.queryByText('The app')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
   });

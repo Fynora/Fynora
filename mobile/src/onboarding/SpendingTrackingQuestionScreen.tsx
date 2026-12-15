@@ -45,7 +45,7 @@ export function SpendingTrackingQuestionScreen({ onSubmit, onSignOut }: Props) {
     try {
       await onSubmit(selected);
     } catch {
-      setError('Something went wrong. Check your connection and try again.');
+      setError("We couldn't save your answer. Please try again.");
       setSaving(false);
     }
   }
