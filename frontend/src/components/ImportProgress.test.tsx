@@ -218,7 +218,7 @@ describe('ImportProgress — held for review', () => {
     await advance(POLL_SCHEDULE_MS[0] + 1);
 
     expect(screen.getByText("We're double-checking this statement")).toBeInTheDocument();
-    expect(screen.getByText(/checking it by hand/i)).toBeInTheDocument();
+    expect(screen.getByText(/checking by hand/i)).toBeInTheDocument();
     expect(screen.getByText(/up to 48 hours/i)).toBeInTheDocument();
   });
 

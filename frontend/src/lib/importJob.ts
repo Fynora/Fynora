@@ -65,7 +65,7 @@ export function isReviewExpired(job: Pick<ImportJobProgress, 'status' | 'reviewS
 
 /**
  * A locked statement held for review whose password was not kept (V379; owner's decisions,
- * 2026-12-15). Our team cannot open it, so "checking it by hand" would not be true: until the
+ * 2026-12-15). Our team cannot open it, so "checking by hand" would not be true: until the
  * password arrives the hold asks for it, and the 48 hours start when it does. Mobile's importJob.ts
  * carries the same sentences in PR 4.
  */
