@@ -83,7 +83,7 @@ export default function FinancialMemory() {
             icon={Gauge}
             iconBg="bg-primary/10"
             iconColor="text-primary"
-            caption="months covered, no gaps"
+            caption="of your history covered by statements"
           />
           <MetricCard
             label="Accounts tracked"
