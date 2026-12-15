@@ -25,7 +25,8 @@
 -- saw saving switched off; the 7-day close waits until that gap has been applied.
 --
 -- {{deadline}} is the end of the 7 days in India time, e.g. "22 Dec 2026, 3:15 pm IST"
--- (StatementStatusNotifier.deadline). "48 hours" is the locked hold's promise counted from a password
+-- (StatementStatusNotifier.deadline); {{uploaded}} the India date of the upload, so a customer with
+-- more than one waiting knows which (never the file name, which is the customer's own text). "48 hours" is the locked hold's promise counted from a password
 -- that opens the file (HeldStatementService); if it changes, this copy changes with it.
 
 ALTER TABLE held_statements
@@ -43,7 +44,8 @@ INSERT INTO locked_hold_password_wait_state (id) VALUES (1);
 INSERT INTO notification_templates (id, type, channel, title_template, body_template) VALUES
     (gen_random_uuid(), 'IMPORT_STATEMENT_PASSWORD_NEEDED', 'EMAIL',
      'Action needed on your statement',
-     'Your statement is password-protected, so our team can''t open it to check it.' || E'\n\n'
+     'The statement you uploaded on {{uploaded}} is password-protected, so our team can''t open it '
+     || 'to check it.' || E'\n\n'
      || 'Open Fynora, go to Statement History, open this statement and add its password by '
      || '{{deadline}}. We''ll check it within 48 hours of getting a password that opens it. On the '
      || 'phone app, update to the latest version first.' || E'\n\n'
@@ -56,10 +58,12 @@ INSERT INTO notification_templates (id, type, channel, title_template, body_temp
      'Open Fynora to continue your statement check.'),
     (gen_random_uuid(), 'IMPORT_STATEMENT_PASSWORD_REMINDER', 'EMAIL',
      'Reminder: your statement needs attention',
-     'We''re still waiting for the password to open your statement.' || E'\n\n'
+     'We''re still waiting for the password to open the statement you uploaded on {{uploaded}}.'
+     || E'\n\n'
      || 'Open Fynora, go to Statement History, open this statement and add its password by '
      || '{{deadline}}. If we don''t get it by then, we''ll close this check. Nothing has been added '
-     || 'to your accounts from this upload.' || E'\n\n'
+     || 'to your accounts from this upload. On the phone app, update to the latest version first.'
+     || E'\n\n'
      || 'Only enter it in Fynora. Never send it by email, and never share your banking password, '
      || 'PIN or OTP.'),
     (gen_random_uuid(), 'IMPORT_STATEMENT_PASSWORD_REMINDER', 'PUSH',
@@ -67,8 +71,8 @@ INSERT INTO notification_templates (id, type, channel, title_template, body_temp
      'Your statement check still needs you. Open Fynora for details.'),
     (gen_random_uuid(), 'IMPORT_STATEMENT_PASSWORD_RESUMED', 'EMAIL',
      'You can now continue your statement check',
-     'For a while we couldn''t accept statement passwords. You can now add the password to open your '
-     || 'statement.' || E'\n\n'
+     'For a while we couldn''t accept statement passwords. You can now add the password to open the '
+     || 'statement you uploaded on {{uploaded}}.' || E'\n\n'
      || 'Open Fynora, go to Statement History, open this statement and add its password by '
      || '{{deadline}}. We''ll check it within 48 hours of getting a password that opens it. On the '
      || 'phone app, update to the latest version first.' || E'\n\n'
@@ -79,10 +83,12 @@ INSERT INTO notification_templates (id, type, channel, title_template, body_temp
      'Open Fynora to continue your statement check.'),
     (gen_random_uuid(), 'IMPORT_STATEMENT_CLOSED_NO_PASSWORD', 'EMAIL',
      'We closed the check on your statement',
-     'We didn''t receive the password needed to open your statement, so we closed the check. '
+     'We didn''t receive the password needed to open the statement you uploaded on {{uploaded}}, so '
+     || 'we closed the check. '
      || 'Nothing has been added to your accounts from this upload.' || E'\n\n'
      || 'You can reopen it: open Fynora, go to Statement History, open this statement and add its '
-     || 'password. We''ll check it within 48 hours of getting a password that opens it.' || E'\n\n'
+     || 'password. We''ll check it within 48 hours of getting a password that opens it. On the phone '
+     || 'app, update to the latest version first.' || E'\n\n'
      || 'Only enter it in Fynora. Never send it by email.'),
     (gen_random_uuid(), 'IMPORT_STATEMENT_CLOSED_NO_PASSWORD', 'PUSH',
      'Statement check closed',

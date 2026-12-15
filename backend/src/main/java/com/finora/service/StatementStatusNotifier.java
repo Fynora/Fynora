@@ -209,7 +209,8 @@ public class StatementStatusNotifier {
                 NotificationPriority.NORMAL,
                 key,
                 Set.of(NotificationChannel.PUSH, NotificationChannel.EMAIL),
-                Map.of("deadline", deadline(deadline), "jobId", job.getId().toString())));
+                Map.of("deadline", deadline(deadline), "uploaded", uploadedOn(job),
+                        "jobId", job.getId().toString())));
     }
 
     /**
@@ -226,11 +227,19 @@ public class StatementStatusNotifier {
                 NotificationPriority.NORMAL,
                 key,
                 Set.of(NotificationChannel.PUSH, NotificationChannel.EMAIL),
-                Map.of("jobId", job.getId().toString())));
+                Map.of("uploaded", uploadedOn(job), "jobId", job.getId().toString())));
     }
 
     private static final DateTimeFormatter DEADLINE =
             DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
+
+    /** Which statement a password notice is about, for a customer with more than one waiting:
+     *  the India date it was uploaded, e.g. "15 Dec 2026". Never the file name (the customer's
+     *  own text) or anything read from the statement. */
+    static String uploadedOn(ImportJob job) {
+        Instant at = job.getCreatedAt() == null ? Instant.now() : job.getCreatedAt();
+        return NOTICE_DATE.format(at.atZone(com.finora.util.UserZone.DEFAULT));
+    }
 
     /** "22 Dec 2026, 3:15 pm IST": India time, the zone every customer-facing date here uses. */
     public static String deadline(Instant at) {

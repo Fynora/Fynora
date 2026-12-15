@@ -741,6 +741,11 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         assertThat(email.getTitle()).isEqualTo("Action needed on your statement");
         String deadline = email.getParams().get("deadline");
         assertThat(deadline).endsWith(" IST");
+        String uploaded = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
+                        .format(jobRepository.findById(jobId).orElseThrow().getCreatedAt()
+                                .atZone(com.finora.util.UserZone.DEFAULT));
+        assertThat(email.getMessage()).as("which statement, for a customer with more than one")
+                .contains("The statement you uploaded on " + uploaded + " is password-protected");
         assertThat(email.getMessage()).contains("by " + deadline + ".")
                 .contains("Never send it by email")
                 .doesNotContain("{{").doesNotContain("http");
@@ -919,5 +924,54 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         assertThat(waitState.savingOffSince()).isNull();
         waitService.closeExpired(Instant.now());
         assertThat(holdOf(jobId).getStatus()).isEqualTo(HeldStatement.Status.REJECTED);
+    }
+
+    @Test
+    void aNoticeThatWentLate_isNotFollowedByItsReminderWithinADay() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        Instant asked = held.getPasswordRequestedAt();
+        // The job was down: the notice goes at 2 days and 1 hour, when the reminder is already due.
+        Instant late = asked.plus(Duration.ofDays(2)).plus(Duration.ofHours(1));
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false, late)).isTrue();
+
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true, late.plusSeconds(300)))
+                .isFalse();
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true,
+                late.plus(Duration.ofDays(1)).minusSeconds(1))).isFalse();
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), true, late.plus(Duration.ofDays(1))))
+                .isTrue();
+    }
+
+    @Test
+    void addingThePassword_tellsTheCustomerItIsBeingChecked_once() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        assertThat(notificationRepository.findByNotificationKey("IMPORT_HELD_" + jobId + ":EMAIL")).isEmpty();
+
+        assertThat(addPassword(owner, jobId, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(addPassword(owner, jobId, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        assertThat(notificationRepository.findByNotificationKey("IMPORT_HELD_" + jobId + ":EMAIL")).isPresent();
+        assertThat(noticesOf(owner)).filteredOn(n -> n.getType()
+                        == com.finora.notification.domain.NotificationType.IMPORT_STATEMENT_HELD)
+                .as("one email and one push").hasSize(2);
+    }
+
+    @Test
+    void aPasswordAddedThenRemovedInSettings_isNotAskedForAgain() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        assertThat(addPassword(owner, jobId, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        jdbc.update("DELETE FROM statement_passwords WHERE import_job_id = ?", jobId);
+        assertThat(heldStatementService.isLockedWithoutPassword(holdOf(jobId))).as("locked again").isTrue();
+
+        Instant asked = held.getPasswordRequestedAt();
+        assertThat(heldStatementService.sendPasswordNoticeIfDue(held.getHeldId(), false, asked.plus(Duration.ofHours(1))))
+                .isFalse();
+        assertThat(heldStatementService.giveBackSavingGap(held.getHeldId(), asked, asked.plus(Duration.ofDays(2))))
+                .isFalse();
     }
 }

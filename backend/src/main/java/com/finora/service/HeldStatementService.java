@@ -1485,14 +1485,20 @@ public class HeldStatementService {
     /** The one reminder goes this long after the ask (owner's decision, 2026-12-15). */
     public static final java.time.Duration PASSWORD_REMINDER_AFTER = java.time.Duration.ofDays(2);
 
+    /** Nor sooner than this after the notice itself: a notice that went late (the job was down)
+     *  is not followed by its reminder minutes later. */
+    public static final java.time.Duration REMINDER_NOT_WITHIN = java.time.Duration.ofDays(1);
+
     /** A gap in saving passwords at least this long gives a waiting hold a fresh 7 days; a shorter
      *  one gives back the time it cost (owner's decision, 2026-12-15). */
     public static final java.time.Duration LONG_SAVING_GAP = java.time.Duration.ofHours(24);
 
     /** Whether a hold is waiting for its password now, read under the review lock. */
     private boolean waitingForPassword(HeldStatement held) {
+        // A password added once and removed in Settings since is left to the reviewer, as the
+        // 7-day close leaves it (findLockedHoldsPastPasswordWait): never asked for again.
         return !held.getStatus().isResolved() && held.getPasswordRequestedAt() != null
-                && isLockedWithoutPassword(held);
+                && held.getPasswordAddedAt() == null && isLockedWithoutPassword(held);
     }
 
     /**
@@ -1539,7 +1545,8 @@ public class HeldStatementService {
         if (!now.isBefore(deadline)) return false; // closing, not asking, is what is left
         if (reminder) {
             if (held.getPasswordRequestSentAt() == null || held.getPasswordReminderSentAt() != null
-                    || now.isBefore(asked.plus(PASSWORD_REMINDER_AFTER))) {
+                    || now.isBefore(asked.plus(PASSWORD_REMINDER_AFTER))
+                    || now.isBefore(held.getPasswordRequestSentAt().plus(REMINDER_NOT_WITHIN))) {
                 return false;
             }
             held.recordPasswordReminderSent(now);
@@ -1766,6 +1773,10 @@ public class HeldStatementService {
     private PasswordOutcome recordPasswordAdded(HeldStatement held, ImportJob job, Instant now, boolean reopening) {
         boolean first = held.recordPasswordAdded(now);
         HeldStatement.Status from = held.getStatus();
+        // The customer is now owed what every other hold says at once: we're checking it, within
+        // 48 hours (counted from this password). A locked hold asked for its password was not told
+        // that at the hold (V381); one that was is not told twice -- the outbox key is the job's.
+        if (first) statementStatusNotifier.notifyHeld(job);
         if (reopening) {
             repository.save(held);
             reopenRejected(held, job, null, "The customer added the statement's password.", now);

@@ -278,7 +278,8 @@ class StatementStatusNotifierTest {
         assertThat(sent.channels()).containsExactlyInAnyOrder(NotificationChannel.PUSH, NotificationChannel.EMAIL);
         assertThat(sent.notificationKey()).isEqualTo("IMPORT_PASSWORD_NEEDED_" + job.getId() + "_1");
         assertThat(sent.params()).containsEntry("deadline", "22 Dec 2026, 3:15 pm IST")
-                .containsEntry("jobId", job.getId().toString());
+                .containsEntry("jobId", job.getId().toString())
+                .containsKey("uploaded");
     }
 
     @Test
@@ -323,5 +324,17 @@ class StatementStatusNotifierTest {
         // 18:30 UTC is the next day in India.
         assertThat(StatementStatusNotifier.deadline(Instant.parse("2026-12-31T18:30:00Z")))
                 .isEqualTo("1 Jan 2027, 12:00 am IST");
+    }
+
+    @Test
+    void whichStatement_isNamedByItsUploadDateInIndia_neverItsFileName() {
+        ImportJob job = new ImportJob(UUID.randomUUID(), "SYNTH-private-name.pdf", "hash", "objects/key", "PDF");
+        org.springframework.test.util.ReflectionTestUtils.setField(job, "createdAt", Instant.parse("2026-12-14T19:00:00Z"));
+
+        notifier.notifyClosedForWantOfPassword(job, 0);
+
+        NotificationRequest sent = captureRequest();
+        assertThat(sent.params()).containsEntry("uploaded", "15 Dec 2026"); // 00:30 in India
+        assertThat(sent.params().values()).noneMatch(v -> v.contains("SYNTH-private-name"));
     }
 }
