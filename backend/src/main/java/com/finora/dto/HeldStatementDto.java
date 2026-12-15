@@ -29,9 +29,11 @@ import java.util.UUID;
  * @param aiSuggestedDiagnosis Fyn's most recent suggested root cause (Phase 2, plan §6) -- a
  *                             separate field from {@code engineerNotes}/{@code rootCause}, not a
  *                             replacement for either; see {@code HeldStatement.recordAiSuggestion}.
- * @param lockedWithoutPassword the held file is a password-protected PDF and no password was kept
- *                              with it (V258), so it cannot be downloaded in a readable form or
- *                              re-parsed; the review is made from the staged rows and findings.
+ * @param lockedWithoutPassword the held file is a password-protected PDF and no password is kept
+ *                              with it now (V258, worked out by
+ *                              {@code HeldStatementService.isLockedWithoutPassword}), so it cannot be
+ *                              opened or re-parsed; the review is made from the staged rows and
+ *                              findings. False once the customer keeps the password on the held job.
  */
 public record HeldStatementDto(
         UUID id,
@@ -59,7 +61,9 @@ public record HeldStatementDto(
         Instant aiSuggestedDiagnosisAt,
         boolean lockedWithoutPassword) {
 
-    public static HeldStatementDto from(HeldStatement held) {
+    /** {@code lockedWithoutPassword} is passed in, not read from {@code held}: whether the file can
+     *  be opened depends on the password kept now, which the entity does not know. */
+    public static HeldStatementDto from(HeldStatement held, boolean lockedWithoutPassword) {
         return new HeldStatementDto(
                 held.getId(),
                 held.getHeldId(),
@@ -84,6 +88,6 @@ public record HeldStatementDto(
                 held.getResolvedAt(),
                 held.getAiSuggestedDiagnosis(),
                 held.getAiSuggestedDiagnosisAt(),
-                held.isLockedWithoutPassword());
+                lockedWithoutPassword);
     }
 }

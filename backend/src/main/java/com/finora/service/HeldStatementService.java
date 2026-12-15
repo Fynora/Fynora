@@ -484,7 +484,7 @@ public class HeldStatementService {
                         "heldId", held.getHeldId(),
                         "importJobId", job.getId().toString(),
                         "stagedRowsAvailable", session.isPresent()));
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     private HeldStatement openHold(ImportJob job, StagedForJob staged, HoldDecision decision,
@@ -551,7 +551,7 @@ public class HeldStatementService {
                 // No Sort here: the query orders by createdAt and then id by itself. A Sort passed in
                 // is appended after the query's own, which put createdAt last again.
                 PageRequest.of(PageBounds.safePage(page), PageBounds.safeSize(size > 0 ? size : 25)));
-        return PagedResponse.of(result.map(HeldStatementDto::from));
+        return PagedResponse.of(result.map(this::dto));
     }
 
     /** One page of decided holds (imported or rejected), most recently decided first -- where a
@@ -564,7 +564,7 @@ public class HeldStatementService {
         Page<HeldStatement> result = repository.findResolvedForAdmin(HeldStatement.Status.RESOLVED,
                 filter.status(), filter.bankName(), olderThan, filter.assignedEngineerId(),
                 PageRequest.of(PageBounds.safePage(page), PageBounds.safeSize(size > 0 ? size : 25)));
-        return PagedResponse.of(result.map(HeldStatementDto::from));
+        return PagedResponse.of(result.map(this::dto));
     }
 
     /**
@@ -588,7 +588,7 @@ public class HeldStatementService {
         // than turning an otherwise-fine detail page into a 409 over a field the page barely uses.
         String fileName = importJobRepository.findById(held.getImportJobId())
                 .map(ImportJob::getFileName).orElse(null);
-        return new HeldStatementDetailDto(HeldStatementDto.from(held), fileName, findings(rows),
+        return new HeldStatementDetailDto(dto(held), fileName, findings(rows),
                 timeline(events, originalViewHistory.forJob(held.getImportJobId())),
                 claudeFix.forJob(held.getImportJobId()));
     }
@@ -660,7 +660,7 @@ public class HeldStatementService {
                         "subjectUserId", held.getUserId().toString(),
                         "heldId", held.getHeldId(),
                         "assignedTo", assignee.toString()));
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     /**
@@ -688,7 +688,7 @@ public class HeldStatementService {
                 held.getId(), Map.of("actorId", actingAdminId.toString(),
                         "subjectUserId", held.getUserId().toString(),
                         "heldId", held.getHeldId()));
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     /**
@@ -712,7 +712,7 @@ public class HeldStatementService {
                 Map.of("actorId", actingAdminId.toString(),
                         "subjectUserId", held.getUserId().toString(),
                         "heldId", held.getHeldId()));
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     /** Records what an engineer found and where the fix landed. Same replace-wholesale semantics
@@ -731,7 +731,7 @@ public class HeldStatementService {
                 Map.of("actorId", actingAdminId.toString(),
                         "subjectUserId", held.getUserId().toString(),
                         "heldId", held.getHeldId()));
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     /**
@@ -757,7 +757,7 @@ public class HeldStatementService {
                 Map.of("actorId", actingAdminId.toString(),
                         "subjectUserId", held.getUserId().toString(),
                         "heldId", held.getHeldId()));
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     private static final String PARSER_RERUN_EVENT = "PARSER_RERUN";
@@ -816,8 +816,8 @@ public class HeldStatementService {
         ImportService.DryRunResult dryRun;
         String extractionError = null;
         try {
-            // A locked upload gets here only with a password the user saved (step 4): one staged
-            // without a kept password was refused above.
+            // A locked upload gets here only with a password the user kept: at upload (step 4), or
+            // later on the held job; one with none kept was refused above.
             reparsed = importService.reparse(job.getUserId(), job.getFileName(), content, job.getSourceFormat(),
                     statementPasswordService.forJob(job.getId()).orElse(null));
             dryRun = reparsed.dryRun();
@@ -879,7 +879,7 @@ public class HeldStatementService {
         auditService.record(actingAdminId, "TRUST_REVIEW_PARSER_RERUN", "HeldStatement", held.getId(), details);
 
         return new HeldStatementRerunResultDto(previousVersion, currentVersion, versionChanged,
-                decision.hold(), decision.reasons(), HeldStatementDto.from(held));
+                decision.hold(), decision.reasons(), dto(held));
     }
 
     /**
@@ -944,7 +944,7 @@ public class HeldStatementService {
         importSessionService.renewExpiry(job.getImportSessionId());
 
         notifyStatementReady(job);
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     /**
@@ -997,7 +997,7 @@ public class HeldStatementService {
         if (uploadedAgain == null) {
             statementStatusNotifier.notifyRejected(job);
         }
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     /**
@@ -1032,8 +1032,8 @@ public class HeldStatementService {
                 && !statementPasswordService.hasJobPassword(job.getId())
                 && pdf.needsPassword(readStatement(held, job))) {
             throw new ApiException(HttpStatus.CONFLICT, held.getHeldId() + " cannot be reopened: the statement "
-                    + "is password-protected and " + (held.isLockedWithoutPassword()
-                            ? "its password was never kept"
+                    + "is password-protected and " + (held.wasLockedWithoutPasswordWhenHeld()
+                            ? "its password is not kept"
                             : "the password saved with it was deleted after the rejection")
                     + ", so it cannot be read again. Ask the user to upload it again.");
         }
@@ -1058,12 +1058,12 @@ public class HeldStatementService {
                         "subjectUserId", held.getUserId().toString(),
                         "heldId", held.getHeldId(),
                         "reason", reason == null ? "" : reason));
-        return HeldStatementDto.from(held);
+        return dto(held);
     }
 
     /**
      * The rows this hold staged -- what approving releases, and the whole review when the file
-     * itself cannot be opened ({@link HeldStatement#isLockedWithoutPassword()}).
+     * itself cannot be opened ({@link #isLockedWithoutPassword}).
      *
      * <p>Statement content, so it takes the same rules as the original view (owner's decision,
      * 2026-10-15): a typed reason, checked before anything else; an audit entry carrying it, written
@@ -1089,7 +1089,7 @@ public class HeldStatementService {
                         "reason", reason));
         com.finora.entity.ImportSession session = importSessionService.findHeldSession(job.getImportSessionId())
                 .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "The staged rows behind "
-                        + held.getHeldId() + " are gone. " + (held.isLockedWithoutPassword()
+                        + held.getHeldId() + " are gone. " + (isLockedWithoutPassword(held)
                                 ? "The statement is password-protected and its password was not kept, so it "
                                         + "cannot be read again; ask the user to upload it again."
                                 : "Re-run the parser to read the statement again.")));
@@ -1403,26 +1403,44 @@ public class HeldStatementService {
     }
 
     /**
-     * 409 naming the state, the same convention {@code AdminHeldImportService.reprocess} uses, so
-     * an operator can tell "someone already decided this" from "this cannot be decided".
-     *
-     * <p>Checked here as well as in the entity so a double-clicked button gets an explainable
-     * conflict rather than a 500 from an IllegalStateException.
+     * Whether this hold's file cannot be opened now: it was held as a locked PDF with no password
+     * kept ({@link HeldStatement#wasLockedWithoutPasswordWhenHeld}, V258) and no password is kept on
+     * its job yet. A password kept afterwards -- the customer queuing the same file with "keep
+     * password", which follows this job and saves it there ({@code ImportJobService.accept}) --
+     * opens the review; removing it in Settings locks it again. The stored file never changes, so a
+     * hold created unlocked is never locked. Whether a kept password actually opens the file is
+     * checked where it is used (re-run, {@code unlockedOrRefused}, {@code unlockedForBlankedCopy}).
      */
+    public boolean isLockedWithoutPassword(HeldStatement held) {
+        return held.wasLockedWithoutPasswordWhenHeld()
+                && !statementPasswordService.hasJobPassword(held.getImportJobId());
+    }
+
+    private HeldStatementDto dto(HeldStatement held) {
+        return HeldStatementDto.from(held, isLockedWithoutPassword(held));
+    }
+
     /**
-     * A locked PDF staged through the synchronous endpoint, which keeps no password (V258): the
-     * stored file cannot be opened, so it cannot be read by a reviewer or by the parser. 409 naming
-     * what the review is made from instead, rather than a re-run that fails on the password or a
-     * view nobody can open.
+     * A locked PDF staged through the synchronous endpoint, which keeps no password (V258), and no
+     * password kept with it since ({@link #isLockedWithoutPassword}): the stored file cannot be
+     * opened, so it cannot be read by a reviewer or by the parser. 409 naming what the review is
+     * made from instead, rather than a re-run that fails on the password or a view nobody can open.
      */
-    private static void refuseIfLockedWithoutPassword(HeldStatement held, String verb) {
-        if (held.isLockedWithoutPassword()) {
+    private void refuseIfLockedWithoutPassword(HeldStatement held, String verb) {
+        if (isLockedWithoutPassword(held)) {
             throw new ApiException(HttpStatus.CONFLICT, held.getHeldId() + " cannot be " + verb
                     + ": the statement is password-protected and its password was not kept, so the file "
                     + "cannot be opened. Review it from the staged rows and the findings, then approve or reject.");
         }
     }
 
+    /**
+     * 409 naming the state, the same convention {@code AdminHeldImportService.reprocess} uses, so
+     * an operator can tell "someone already decided this" from "this cannot be decided".
+     *
+     * <p>Checked here as well as in the entity so a double-clicked button gets an explainable
+     * conflict rather than a 500 from an IllegalStateException.
+     */
     private static void refuseIfResolved(HeldStatement held, String verb) {
         if (held.getStatus().isResolved()) {
             throw new ApiException(HttpStatus.CONFLICT,

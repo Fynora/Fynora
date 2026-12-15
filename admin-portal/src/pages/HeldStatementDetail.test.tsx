@@ -759,6 +759,19 @@ describe('HeldStatementDetail', () => {
       expect(screen.getByRole('button', { name: 'Show staged rows' })).toBeInTheDocument();
     });
 
+    it('tells the reviewer to have the file uploaded again with its password kept, not to reject it', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue(locked);
+      renderPage();
+
+      const banner = await screen.findByTestId('locked-without-password');
+      expect(banner).toHaveTextContent(/don.t reject it/);
+      expect(banner).toHaveTextContent('"Keep this password" turned on');
+      expect(banner).toHaveTextContent('joins this review and unlocks it here');
+      expect(banner).toHaveTextContent('the very same file');
+      expect(banner).not.toHaveTextContent('reject it and ask the user to upload it again');
+    });
+
     it('keeps the original and the re-run for an ordinary hold', async () => {
       mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
       renderPage();

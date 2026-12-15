@@ -292,8 +292,9 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
   const foldQuietFindings = explainingFindings.length > 0 && quietFindingCount > 0;
   const shownFindings = foldQuietFindings && !showQuietFindings ? explainingFindings : findings;
   const resolved = RESOLVED_STATUSES.has(summary.status);
-  // A locked PDF staged without its password being kept: nobody can open the stored file, so
-  // the original and re-run are not offered and the rows below are the review.
+  // A locked PDF staged without its password being kept, and none kept since: nobody can open the
+  // stored file, so the original and re-run are not offered and the rows below are the review. The
+  // server works this out from the password kept now, so it clears once the user keeps one.
   const locked = summary.lockedWithoutPassword === true;
   const busy = approve.isPending || reject.isPending || reopen.isPending || assignToMe.isPending
     || assignToEngineer.isPending || investigate.isPending || rerunParser.isPending
@@ -361,7 +362,10 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
           <p className="text-xs text-muted mt-1">
             The user uploaded it without letting Fynora keep the password, so the stored file can&apos;t be
             opened and the parser can&apos;t read it again. Review the staged rows and the findings below,
-            then approve or reject. If it needs a fresh read, reject it and ask the user to upload it again.
+            then approve or reject. If it needs a fresh read, don&apos;t reject it: ask the user to upload
+            the very same file again with &quot;Keep this password&quot; turned on. That upload joins this
+            review and unlocks it here. A fresh download of the statement from the bank may not be the
+            same file; it is then read as a new upload, and this hold stays locked.
           </p>
         </div>
       )}

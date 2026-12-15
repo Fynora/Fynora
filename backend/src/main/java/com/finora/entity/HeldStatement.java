@@ -154,7 +154,9 @@ public class HeldStatement {
     @Column(name = "ai_suggested_diagnosis_at")
     private Instant aiSuggestedDiagnosisAt;
 
-    // V258. A locked PDF staged through the synchronous endpoint, which keeps no password.
+    // V258. How the hold was created: a locked PDF staged through the synchronous endpoint, which
+    // keeps no password. History only -- a password kept on the held job later opens the review, so
+    // whether it is locked now is HeldStatementService.isLockedWithoutPassword, not this column.
     @Column(name = "locked_without_password", nullable = false)
     private boolean lockedWithoutPassword;
 
@@ -193,7 +195,7 @@ public class HeldStatement {
     public void recordBank(String bankName) { this.bankName = bankName; }
 
     /** Set once, when the hold is opened: the stored file is a password-protected PDF and no
-     *  password was kept with it, so nobody can open it or re-read it. See V258. */
+     *  password was kept with it at that moment. See V258 and {@link #wasLockedWithoutPasswordWhenHeld}. */
     public void markLockedWithoutPassword() { this.lockedWithoutPassword = true; }
 
     public void assign(UUID engineerId, Instant now) {
@@ -327,5 +329,7 @@ public class HeldStatement {
     public UUID getResolvedBy() { return resolvedBy; }
     public String getAiSuggestedDiagnosis() { return aiSuggestedDiagnosis; }
     public Instant getAiSuggestedDiagnosisAt() { return aiSuggestedDiagnosisAt; }
-    public boolean isLockedWithoutPassword() { return lockedWithoutPassword; }
+    /** Whether the hold was created locked, with no password kept. Not whether it is locked now: a
+     *  password kept on the held job afterwards opens it (HeldStatementService.isLockedWithoutPassword). */
+    public boolean wasLockedWithoutPasswordWhenHeld() { return lockedWithoutPassword; }
 }
