@@ -32,6 +32,8 @@ import java.util.UUID;
  *                 operator's whole job on this screen is to judge whether that evidence justified
  *                 the hold -- a sentence about it is not enough to judge with.
  * @param timeline every event this hold has recorded, oldest first, read as a narrative.
+ * @param password where the customer's password stands, for a hold created locked (V379); null for
+ *                 any other hold.
  */
 public record HeldStatementDetailDto(
         HeldStatementDto summary,
@@ -40,7 +42,23 @@ public record HeldStatementDetailDto(
         List<EventView> timeline,
         // What the automatic Claude fix did: a state, a reason and PR numbers only. Null while the
         // switch is on and nothing is recorded yet.
-        com.finora.imports.fix.ClaudeFixStatus claudeFix) {
+        com.finora.imports.fix.ClaudeFixStatus claudeFix,
+        HeldPasswordView password) {
+
+    /**
+     * A locked hold's password, as the reviewer needs it (V379). Never the password itself.
+     *
+     * @param customerAsked whether customers are asked for it ({@code app.locked-hold.ask-customer.enabled});
+     *                      while not, nobody has asked this customer and no deadline runs
+     * @param requestedAt   when the customer was asked; null until they are
+     * @param addedAt       when the customer first added it; null until then
+     * @param neededBy      when the 7-day wait ends; null once given, or while nobody asked
+     * @param reviewDueAt   the 48-hour promise, counted from the password; null while it is awaited
+     * @param rejectionCause why a rejected hold was rejected, when recorded: {@code PASSWORD_NOT_PROVIDED}
+     *                       is the one a password arriving later reopens
+     */
+    public record HeldPasswordView(boolean customerAsked, Instant requestedAt, Instant addedAt,
+                               Instant neededBy, Instant reviewDueAt, String rejectionCause) {}
 
     /** One verification rule's outcome for one section -- the printed-versus-parsed numbers
      *  behind the trigger, not a sentence summarising them. */

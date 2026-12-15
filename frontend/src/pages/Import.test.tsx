@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -42,7 +42,7 @@ vi.mock('framer-motion', async (importOriginal) => {
   };
 });
 
-import Import, { UPLOAD_COMPLETE_DWELL_MS, setUploadCompleteDwellForTests } from './Import';
+import Import, { HELD_PASSWORD_BACKGROUND_MS, UPLOAD_COMPLETE_DWELL_MS, setUploadCompleteDwellForTests } from './Import';
 import { AuthProvider } from '../context/AuthContext';
 import { importApi, importJobsApi, statementImportsApi, categoriesApi, accountsApi, activationApi, banksApi, inflowApi, invitePromptApi, aiSortApi, type ImportJobProgress } from '../api/endpoints';
 import type { Account, StagedAccountSection, StagedRow } from '../types';
@@ -118,6 +118,7 @@ vi.mock('../api/endpoints', () => ({
     timeline: vi.fn(),
     recent: vi.fn(),
     cancel: vi.fn(),
+    addHeldPassword: vi.fn(),
   },
 }));
 
@@ -4693,6 +4694,152 @@ describe('Import — a statement held by the accuracy check on the synchronous p
     expect(await screen.findByText("We're double-checking this statement")).toBeInTheDocument();
     expect(screen.getByTestId('import-progress')).toBeInTheDocument();
     expect(screen.queryByText(/which account is this statement for/i)).not.toBeInTheDocument();
+  });
+
+  // V379 (owner's decision 2026-12-15: ask right at the hold). Synthetic passwords only.
+  const waitingForPassword = {
+    lockedWithoutPassword: true, canAddPassword: true, passwordNeededBy: '2026-12-22T10:00:00Z', reviewDueAt: null,
+  };
+  const passwordAdded = {
+    lockedWithoutPassword: false, canAddPassword: false, passwordNeededBy: null, reviewDueAt: '2026-12-17T10:00:00Z',
+  };
+
+  function heldOnUpload(jobId: string) {
+    vi.mocked(importApi.stagePdf).mockResolvedValueOnce({
+      ...stagingResultWith({ sessionId: `session-${jobId}` }),
+      heldForReviewJobId: jobId,
+    });
+  }
+
+  it('a locked hold offers the password just typed, with one tap, for this check only', async () => {
+    vi.mocked(importApi.stagePdf).mockReset();
+    heldOnUpload('job-held');
+    vi.mocked(importJobsApi.progress).mockResolvedValue(heldJob({ lockedHold: waitingForPassword }));
+    vi.mocked(importJobsApi.addHeldPassword).mockReset()
+      .mockResolvedValue(heldJob({ lockedHold: passwordAdded }));
+    const user = userEvent.setup();
+    renderImport();
+
+    await pickAndUploadPdf(user, pdfFile(), 'SYNTH-UPLOAD-PW');
+
+    expect(await screen.findByText("We need this statement's password")).toBeInTheDocument();
+    expect(screen.getByTestId('held-password-consent')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Keep password for this check' }));
+
+    expect(importJobsApi.addHeldPassword).toHaveBeenCalledWith('job-held', 'SYNTH-UPLOAD-PW');
+    expect(await screen.findByText("We're double-checking this statement")).toBeInTheDocument();
+    expect(screen.queryByTestId('held-password-panel')).not.toBeInTheDocument();
+  });
+
+  it('Not now sends nothing and the password is not offered again', async () => {
+    vi.mocked(importApi.stagePdf).mockReset();
+    heldOnUpload('job-held');
+    vi.mocked(importJobsApi.progress).mockResolvedValue(heldJob({ lockedHold: waitingForPassword }));
+    vi.mocked(importJobsApi.addHeldPassword).mockReset();
+    const user = userEvent.setup();
+    renderImport();
+
+    await pickAndUploadPdf(user, pdfFile(), 'SYNTH-UPLOAD-PW');
+    await user.click(await screen.findByRole('button', { name: 'Not now' }));
+
+    expect(screen.queryByTestId('held-password-panel')).not.toBeInTheDocument();
+    expect(importJobsApi.addHeldPassword).not.toHaveBeenCalled();
+  });
+
+  it('two held uploads in a row: each offers only its own password', async () => {
+    vi.mocked(importApi.stagePdf).mockReset();
+    heldOnUpload('job-held-1');
+    heldOnUpload('job-held-2');
+    vi.mocked(importJobsApi.progress).mockImplementation(async (jobId: string) =>
+      heldJob({ jobId, lockedHold: waitingForPassword }));
+    vi.mocked(importJobsApi.addHeldPassword).mockReset()
+      .mockImplementation(async (jobId: string) => heldJob({ jobId, lockedHold: passwordAdded }));
+    const user = userEvent.setup();
+    renderImport();
+
+    await pickAndUploadPdf(user, pdfFile('first.pdf'), 'SYNTH-FIRST-PW');
+    await screen.findByRole('button', { name: 'Keep password for this check' });
+    await user.click(await screen.findByRole('button', { name: 'Import another statement' }));
+    await pickAndUploadPdf(user, pdfFile('second.pdf'), 'SYNTH-SECOND-PW');
+    await waitFor(() => expect(importJobsApi.progress).toHaveBeenCalledWith('job-held-2'));
+    await user.click(await screen.findByRole('button', { name: 'Keep password for this check' }));
+
+    expect(importJobsApi.addHeldPassword).toHaveBeenCalledTimes(1);
+    expect(importJobsApi.addHeldPassword).toHaveBeenCalledWith('job-held-2', 'SYNTH-SECOND-PW');
+  });
+
+  it('a password typed for one upload is never offered to the next one', async () => {
+    vi.mocked(importApi.stagePdf).mockReset();
+    heldOnUpload('job-held-1');
+    vi.mocked(importApi.stageCsv).mockReset().mockResolvedValue({
+      ...stagingResultWith({ sessionId: 'session-job-held-2' }),
+      heldForReviewJobId: 'job-held-2',
+    });
+    vi.mocked(importJobsApi.progress).mockImplementation(async (jobId: string) =>
+      heldJob({ jobId, lockedHold: waitingForPassword }));
+    const user = userEvent.setup();
+    renderImport();
+
+    await pickAndUploadPdf(user, pdfFile('first.pdf'), 'SYNTH-FIRST-PW');
+    await screen.findByRole('button', { name: 'Keep password for this check' });
+    await user.click(await screen.findByRole('button', { name: 'Import another statement' }));
+    await user.upload(screen.getByTestId('statement-file-input'), csvFile());
+    await waitFor(() => expect(importJobsApi.progress).toHaveBeenCalledWith('job-held-2'));
+
+    expect(await screen.findByLabelText('Statement password')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Keep password for this check' })).not.toBeInTheDocument();
+  });
+
+  it('forgets the password after 5 minutes in the background, and asks for it instead', async () => {
+    vi.mocked(importApi.stagePdf).mockReset();
+    heldOnUpload('job-held');
+    vi.mocked(importJobsApi.progress).mockResolvedValue(heldJob({ lockedHold: waitingForPassword }));
+    const user = userEvent.setup();
+    renderImport();
+    await pickAndUploadPdf(user, pdfFile(), 'SYNTH-UPLOAD-PW');
+    await screen.findByRole('button', { name: 'Keep password for this check' });
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    vi.useFakeTimers();
+    try {
+      visibility.mockReturnValue('hidden');
+      fireEvent(document, new Event('visibilitychange'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(HELD_PASSWORD_BACKGROUND_MS - 1000); });
+      expect(screen.getByRole('button', { name: 'Keep password for this check' })).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    } finally {
+      vi.useRealTimers();
+      visibility.mockRestore();
+    }
+
+    expect(screen.queryByRole('button', { name: 'Keep password for this check' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Statement password')).toHaveValue('');
+  });
+
+  it('coming back within 5 minutes keeps the offer', async () => {
+    vi.mocked(importApi.stagePdf).mockReset();
+    heldOnUpload('job-held');
+    vi.mocked(importJobsApi.progress).mockResolvedValue(heldJob({ lockedHold: waitingForPassword }));
+    const user = userEvent.setup();
+    renderImport();
+    await pickAndUploadPdf(user, pdfFile(), 'SYNTH-UPLOAD-PW');
+    await screen.findByRole('button', { name: 'Keep password for this check' });
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    vi.useFakeTimers();
+    try {
+      visibility.mockReturnValue('hidden');
+      fireEvent(document, new Event('visibilitychange'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      visibility.mockReturnValue('visible');
+      fireEvent(document, new Event('visibilitychange'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(HELD_PASSWORD_BACKGROUND_MS); });
+    } finally {
+      vi.useRealTimers();
+      visibility.mockRestore();
+    }
+
+    expect(screen.getByRole('button', { name: 'Keep password for this check' })).toBeInTheDocument();
   });
 
   it('still opens the review screen when the statement was not held', async () => {

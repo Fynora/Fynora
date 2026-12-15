@@ -90,6 +90,10 @@ type AccountChoice = 'existing' | 'new';
 // test can assert against the same number rather than a magic 900 duplicated in the test file.
 export const UPLOAD_COMPLETE_DWELL_MS = 900;
 
+/** How long the password of a held upload survives with the page in the background before it is
+ *  forgotten (locked-statement plan, task 5): long enough to switch tabs and come back, no longer. */
+export const HELD_PASSWORD_BACKGROUND_MS = 5 * 60 * 1000;
+
 // What the dwell actually waits. Always UPLOAD_COMPLETE_DWELL_MS in the app; tests set it to 0
 // unless they are about the checkmark itself, because most of Import.test.tsx's tests sat through
 // the real 900ms one after another (about 50s of a 58s file).
@@ -307,6 +311,35 @@ export default function Import() {
   // deployment, and the alternative — send the upload and read the 503 — would push the whole file
   // across the network before finding out, then push it again on the synchronous path.
   const [jobId, setJobId] = useState<string | null>(null);
+  // The password typed for an upload the accuracy check then held, kept in memory for that one job
+  // only, so a locked statement can be given to our team with one tap (V379; owner's decision
+  // 2026-12-15: ask right at the hold). Forgotten on every way out: used or declined (the panel),
+  // another job on screen, leaving the page (unmount) or signing out, and 5 minutes in the
+  // background. Never written anywhere.
+  const [heldUploadPassword, setHeldUploadPassword] = useState<{ jobId: string; password: string } | null>(null);
+  const rememberedPassword = heldUploadPassword && heldUploadPassword.jobId === jobId
+    ? heldUploadPassword.password : null;
+  useEffect(() => {
+    if (heldUploadPassword && heldUploadPassword.jobId !== jobId) setHeldUploadPassword(null);
+  }, [heldUploadPassword, jobId]);
+  useEffect(() => {
+    if (!heldUploadPassword) return undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        timer ??= setTimeout(() => setHeldUploadPassword(null), HELD_PASSWORD_BACKGROUND_MS);
+      } else if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [heldUploadPassword]);
   const [asyncAvailable, setAsyncAvailable] = useState(false);
   // Statement refresh, step 4: whether this deployment may keep a protected PDF's password, and
   // whether the user ticked the box to let it. Never ticked by default -- keeping a password is
@@ -833,6 +866,7 @@ export default function Import() {
         setPdfPassword('');
         setPasswordState(null);
         setSavePassword(false);
+        setHeldUploadPassword(password ? { jobId: res.heldForReviewJobId, password } : null);
         setJobId(res.heldForReviewJobId);
         void queryClient.invalidateQueries({ queryKey: ['import-jobs-recent'] });
         return;
@@ -1330,6 +1364,8 @@ export default function Import() {
               )}
               <ImportProgress
                 jobId={jobId}
+                rememberedPassword={rememberedPassword}
+                onForgetPassword={() => setHeldUploadPassword(null)}
                 onReady={(sessionId) => void openReviewedJob(sessionId)}
                 onGaveUp={(job) => {
                   // Cancelling is the user's own decision and needs no explanation, so that path

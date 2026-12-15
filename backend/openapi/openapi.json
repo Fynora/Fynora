@@ -28983,6 +28983,33 @@
                     }
                 }
             },
+            "HeldPasswordView": {
+                "type": "object",
+                "properties": {
+                    "customerAsked": {
+                        "type": "boolean"
+                    },
+                    "requestedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "addedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "neededBy": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "reviewDueAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "rejectionCause": {
+                        "type": "string"
+                    }
+                }
+            },
             "HeldStatementDetailDto": {
                 "type": "object",
                 "properties": {
@@ -29006,6 +29033,9 @@
                     },
                     "claudeFix": {
                         "$ref": "#/components/schemas/HeldClaudeFix"
+                    },
+                    "password": {
+                        "$ref": "#/components/schemas/HeldPasswordView"
                     }
                 }
             },

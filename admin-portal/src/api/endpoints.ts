@@ -7,7 +7,7 @@ import type {
   CoverageDto, PlusGiftState,
   RuleOverviewDto, RuleOverviewFilter, RuleOverviewSort, RulePreviewDto, RulePreviewRequest,
   HeldImportRow, HeldImportDetail, HeldImportSummary,
-  HeldStatementRow, HeldStatementQuery, HeldStatementDetail, HeldStatementRerunResult,
+  HeldStatementRow, HeldStatementQuery, HeldStatementDetail, HeldStatementRerunResult, HeldRejectionCause,
   HeldStatementTelemetrySummary, HeldStatementStagedRows,
   HoldWithoutReviewRecordRow, BlankedCopy, OriginalViewOpened,
   SupportTicketRow, SupportTicketQuery, SupportTicketDetail, SupportTicketNote, SupportTicketStatusChange,
@@ -615,8 +615,10 @@ export const adminHeldStatementApi = {
   approve: (heldId: string, note?: string, falsePositive?: boolean) =>
     api.post<HeldStatementRow>(`/admin/held-statements/${heldId}/approve`, { note, falsePositive })
       .then((r) => r.data),
-  reject: (heldId: string, reason?: string) =>
-    api.post<HeldStatementRow>(`/admin/held-statements/${heldId}/reject`, { reason }).then((r) => r.data),
+  // `cause` PASSWORD_NOT_PROVIDED only for a locked hold still without its password (the server
+  // answers 409 otherwise); adding the password later then reopens the review.
+  reject: (heldId: string, reason?: string, cause?: HeldRejectionCause) =>
+    api.post<HeldStatementRow>(`/admin/held-statements/${heldId}/reject`, { reason, cause }).then((r) => r.data),
   reopen: (heldId: string, reason?: string) =>
     api.post<HeldStatementRow>(`/admin/held-statements/${heldId}/reopen`, { reason }).then((r) => r.data),
   assign: (heldId: string, engineerId?: string) =>

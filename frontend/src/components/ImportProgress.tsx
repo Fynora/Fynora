@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Ban, Clock, Loader2 } from 'lucide-react';
 import { importJobsApi, type ImportJobProgress } from '../api/endpoints';
-import { detail, isCancellable, isHeld, isSettled, label, percent } from '../lib/importJob';
+import { canAddHeldPassword, detail, isCancellable, isHeld, isSettled, label, percent } from '../lib/importJob';
+import { HeldPasswordPanel } from './HeldPasswordPanel';
 
 /**
  * A queued import, while it happens.
@@ -50,8 +51,15 @@ export function ImportProgress({
   jobId,
   onReady,
   onGaveUp,
+  rememberedPassword,
+  onForgetPassword,
 }: {
   jobId: string;
+  /** The password typed for this upload, while the page still has it: offered to a locked hold
+   *  with one tap (HeldPasswordPanel). */
+  rememberedPassword?: string | null;
+  /** Drop `rememberedPassword` -- used, declined, or of no use to this job. */
+  onForgetPassword?: () => void;
   /** The job finished with rows to review. Carries the session the review screen loads. */
   onReady: (sessionId: string) => void;
   /** The job ended with nothing to review — failed, or cancelled by this user. */
@@ -141,6 +149,14 @@ export function ImportProgress({
     }
   }
 
+  // A remembered password is only for a locked hold that can take it. Once the job has settled any
+  // other way it is of no use, so it is not kept in memory a moment longer.
+  useEffect(() => {
+    if (rememberedPassword && job && isSettled(job) && !canAddHeldPassword(job)) onForgetPassword?.();
+    // onForgetPassword is a parent callback, like onReady above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job, rememberedPassword]);
+
   const pct = job ? percent(job) : null;
   const failed = job?.status === 'FAILED';
   // Settled, so the spinner stops and the progress bar and Cancel disappear -- but not a
@@ -205,6 +221,15 @@ export function ImportProgress({
         <p className="text-xs text-muted mt-3">
           You can close this page — the import keeps going, and it'll be waiting for you.
         </p>
+      )}
+
+      {job && (
+        <HeldPasswordPanel
+          job={job}
+          rememberedPassword={rememberedPassword}
+          onForget={onForgetPassword}
+          onJob={setJob}
+        />
       )}
 
       {pollError && <p className="text-xs text-warning mt-3">{pollError}</p>}

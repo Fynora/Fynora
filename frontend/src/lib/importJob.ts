@@ -1,4 +1,5 @@
 import type { ImportJobProgress } from '../api/endpoints';
+import { formatDate } from '../utils/date';
 
 /**
  * How a queued import reads to the person who uploaded it.
@@ -62,9 +63,50 @@ export function isReviewExpired(job: Pick<ImportJobProgress, 'status' | 'reviewS
   return job.status === 'COMPLETED' && job.reviewState === 'EXPIRED';
 }
 
-/** The held explanation for this job: the apology once past the promise, else the 48-hour copy. A
- *  server that predates `holdOverdue` omits it, which reads as within the promise. */
-export function heldDetail(job: Pick<ImportJobProgress, 'holdOverdue'>): string {
+/**
+ * A locked statement held for review whose password was not kept (V379; owner's decisions,
+ * 2026-12-15). Our team cannot open it, so "checking it by hand" would not be true: until the
+ * password arrives the hold asks for it, and the 48 hours start when it does. Mobile's importJob.ts
+ * carries the same sentences in PR 4.
+ */
+export const LOCKED_LABEL = "We need this statement's password";
+export const LOCKED_DETAIL = "This statement is locked with a password, so our team can't open it to "
+  + "check it. Add the password below and we'll check it within 48 hours of getting it.";
+/** Saving passwords is switched off on the server: no promise we cannot keep (decision E pending). */
+export const LOCKED_CANNOT_ADD_DETAIL = "This statement is locked with a password, and Fynora can't "
+  + "take statement passwords right now, so our team can't check it yet. You can upload a different "
+  + 'statement in the meantime.';
+/** A review closed only because the password never arrived; adding it starts the check again. */
+export const LOCKED_CLOSED_DETAIL = "We closed this check because the statement's password didn't "
+  + "arrive. Add it below and we'll check the statement again within 48 hours.";
+
+/** The 7-day deadline, said once the date is known. */
+export function lockedDeadline(neededBy: string): string {
+  return ` If it isn't added by ${formatDate(neededBy)}, we'll close this check. You can still add it `
+    + 'after that to start it again.';
+}
+
+/** Whether this held (or rejected) statement is waiting for its password -- see {@link LOCKED_LABEL}. */
+export function isWaitingForPassword(job: Pick<ImportJobProgress, 'lockedHold'>): boolean {
+  return job.lockedHold?.lockedWithoutPassword === true;
+}
+
+/** Whether the customer can add the password here and now: the server says so, for a held job or
+ *  one whose review was closed for want of it. */
+export function canAddHeldPassword(job: Pick<ImportJobProgress, 'status' | 'lockedHold'>): boolean {
+  return isWaitingForPassword(job) && job.lockedHold?.canAddPassword === true
+    && (isHeld(job) || job.status === 'FAILED');
+}
+
+/** The held explanation for this job: the locked statement's request for its password, else the
+ *  apology once past the promise, else the 48-hour copy. A server that predates `holdOverdue` or
+ *  `lockedHold` omits it, which reads as within the promise and not locked. */
+export function heldDetail(job: Pick<ImportJobProgress, 'holdOverdue' | 'lockedHold'>): string {
+  const locked = job.lockedHold;
+  if (locked?.lockedWithoutPassword) {
+    if (!locked.canAddPassword) return LOCKED_CANNOT_ADD_DETAIL;
+    return LOCKED_DETAIL + (locked.passwordNeededBy ? lockedDeadline(locked.passwordNeededBy) : '');
+  }
   return job.holdOverdue ? HELD_OVERDUE_DETAIL : HELD_DETAIL;
 }
 
@@ -95,6 +137,7 @@ const LABELS: Record<ImportJobProgress['status'], string> = {
 
 export function label(job: ImportJobProgress): string {
   if (isReviewExpired(job)) return REVIEW_EXPIRED_LABEL;
+  if (isHeld(job) && isWaitingForPassword(job)) return LOCKED_LABEL;
   if (job.status === 'COMPLETED' && job.reviewState === 'IMPORTED') return 'Imported';
   return LABELS[job.status] ?? 'Working';
 }

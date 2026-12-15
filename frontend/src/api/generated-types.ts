@@ -11676,12 +11676,25 @@ export interface components {
             /** Format: int32 */
             monthlyCap?: number;
         };
+        HeldPasswordView: {
+            customerAsked?: boolean;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** Format: date-time */
+            addedAt?: string;
+            /** Format: date-time */
+            neededBy?: string;
+            /** Format: date-time */
+            reviewDueAt?: string;
+            rejectionCause?: string;
+        };
         HeldStatementDetailDto: {
             summary?: components["schemas"]["HeldStatementDto"];
             fileName?: string;
             findings?: components["schemas"]["FindingView"][];
             timeline?: components["schemas"]["EventView"][];
             claudeFix?: components["schemas"]["HeldClaudeFix"];
+            password?: components["schemas"]["HeldPasswordView"];
         };
         HeldStatementDto: {
             /** Format: uuid */
