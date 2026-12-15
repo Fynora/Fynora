@@ -37,10 +37,10 @@ export function ChecklistWidget({ plain = false, onAvailable }: {
         style={styles.header}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={`Getting Started, ${data.completedCount} of ${data.totalCount} complete`}
+        accessibilityLabel={`Getting started, ${data.completedCount} of ${data.totalCount} complete`}
       >
         <View style={styles.headerText}>
-          <Text style={[typography.cardTitle, { color: c.ink }]}>Getting Started</Text>
+          <Text style={[typography.cardTitle, { color: c.ink }]}>Getting started</Text>
           <Text style={[typography.labelS, { color: c.mutedInk }]}>{data.completedCount} / {data.totalCount} Complete</Text>
         </View>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />

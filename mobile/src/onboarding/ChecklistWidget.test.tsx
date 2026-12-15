@@ -33,7 +33,7 @@ describe('ChecklistWidget', () => {
       items: [], completedCount: 6, totalCount: 6,
     });
     renderWithClient();
-    await waitFor(() => expect(screen.queryByText(/Getting Started/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Getting started/)).toBeNull());
   });
 
   it('starts collapsed -- item labels are not shown until the header is pressed', async () => {
@@ -43,7 +43,7 @@ describe('ChecklistWidget', () => {
     });
     renderWithClient();
 
-    await waitFor(() => expect(screen.getByText('Getting Started')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Getting started')).toBeTruthy());
     expect(screen.getByText('1 / 6 Complete')).toBeTruthy();
     expect(screen.queryByText(/Complete your profile/)).toBeNull();
   });
@@ -61,7 +61,7 @@ describe('ChecklistWidget', () => {
       completedCount: 1, totalCount: 6,
     });
     renderWithClient();
-    const header = await screen.findByRole('button', { name: /Getting Started/ });
+    const header = await screen.findByRole('button', { name: /Getting started/ });
 
     fireEvent.press(header);
     expect(await screen.findByText(/Complete your profile/)).toBeTruthy();
@@ -82,7 +82,7 @@ describe('ChecklistWidget', () => {
       completedCount: 1, totalCount: 6,
     });
     renderWithClient();
-    fireEvent.press(await screen.findByRole('button', { name: /Getting Started/ }));
+    fireEvent.press(await screen.findByRole('button', { name: /Getting started/ }));
 
     expect(await screen.findByLabelText('Complete your profile, done')).toBeTruthy();
     expect(screen.getByLabelText('Start with one statement, not done')).toBeTruthy();
@@ -94,7 +94,7 @@ describe('ChecklistWidget', () => {
       completedCount: 3, totalCount: 6,
     });
     renderWithClient();
-    fireEvent.press(await screen.findByRole('button', { name: /Getting Started/ }));
+    fireEvent.press(await screen.findByRole('button', { name: /Getting started/ }));
 
     const fill = await screen.findByTestId('checklist-progress-fill', { includeHiddenElements: true });
     expect(StyleSheet.flatten(fill.props.style).width).toBe('50%');
