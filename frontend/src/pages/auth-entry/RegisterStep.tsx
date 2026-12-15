@@ -86,7 +86,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
     if (!emailValid) { setError('Enter a valid email address.'); return; }
     if (!phoneValid) { setError('Enter a valid 10-digit mobile number.'); return; }
     if (!passwordLongEnough) { setError('Password must be at least 8 characters.'); return; }
-    if (!passwordsMatch) { setError('Passwords do not match.'); return; }
+    if (!passwordsMatch) { setError("The passwords don't match."); return; }
     if (!termsAccepted) { setError('Please confirm you are 18 or older and agree to the Terms of Service and Privacy Policy.'); return; }
 
     setLoading(true);
@@ -95,7 +95,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
         { acceptedTerms: true, aiProcessingConsent: aiEnabled });
       onSuccess(phoneVerified);
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Registration failed.');
+      setError(err.response?.data?.message ?? "We couldn't create your account. Please try again.");
       if (err.response?.status === 409) {
         onAccountExists(email.trim());
       }
@@ -134,7 +134,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
       // Same code the email form sends -- a Google/Apple sign-up here used to drop it.
       onSuccess(await loginWithGoogle(idToken, referralCode));
     } catch (err: any) {
-      handleOAuthError(err, 'Google sign-in failed.');
+      handleOAuthError(err, "We couldn't sign you in with Google. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -146,7 +146,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
     try {
       onSuccess(await loginWithApple(idToken, fullNameFromApple, referralCode));
     } catch (err: any) {
-      handleOAuthError(err, 'Apple sign-in failed.');
+      handleOAuthError(err, "We couldn't sign you in with Apple. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -169,7 +169,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
   return (
     <form onSubmit={handleSubmit} noValidate style={{ maxWidth: formWidth, marginInline: 'auto' }}>
       <h2 className="font-display text-2xl font-bold text-ink mb-1">Create your account</h2>
-      <p className="text-sm text-muted mb-6">Start your journey towards financial clarity</p>
+      <p className="text-sm text-muted mb-6">Understand where your money goes</p>
 
       {error && <p className="text-danger text-sm mb-4">{error}</p>}
 
@@ -198,7 +198,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
       </div>
       <p className="text-2xs mb-3 h-3.5">
         {touched.fullName && !fullNameValid && (
-          <span className="text-danger">Letters, spaces, hyphens, and apostrophes only — no numbers or symbols.</span>
+          <span className="text-danger">Use letters, spaces, hyphens and apostrophes only.</span>
         )}
       </p>
 
@@ -250,11 +250,11 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
       </div>
       <p className="text-2xs mb-3 h-3.5">
         {touched.phoneNumber && !phoneValid && (
-          <span className="text-danger">Enter a valid 10-digit mobile number (no leading 0-5).</span>
+          <span className="text-danger">Enter a 10-digit mobile number starting with 6, 7, 8 or 9.</span>
         )}
       </p>
 
-      <label htmlFor="register-password" className="block text-xs font-medium text-muted mb-1">Password (min 8 characters)</label>
+      <label htmlFor="register-password" className="block text-xs font-medium text-muted mb-1">Password (at least 8 characters)</label>
       <PasswordInput
         id="register-password"
         value={password}
@@ -283,7 +283,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
         className="w-full border border-border rounded-lg px-3 py-2.5 pr-10 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
       />
       {touched.confirmPassword && !passwordsMatch && (
-        <p className="text-danger text-xs mt-1">Passwords don't match.</p>
+        <p className="text-danger text-xs mt-1">The passwords don't match.</p>
       )}
 
       {/* V302: the notice and an explicit, unticked box that gates Create account. The Google and

@@ -164,7 +164,7 @@ class EmailChangeServiceTest {
 
         assertThatThrownBy(() -> service.start(userId, new StartRequest("WrongPassword", null, null, "jane.new@example.com")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Current password is incorrect");
+                .hasMessageContaining("That's not your current password");
 
         verify(auditService).record(userId, "INVALID_CURRENT_PASSWORD", "User", userId);
         verify(sessionRepository, never()).save(any());
@@ -278,7 +278,7 @@ class EmailChangeServiceTest {
 
         assertThatThrownBy(() -> service.verify(userId, new VerifyRequest(session.getId().toString(), "wrong-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("verification link is invalid");
+                .hasMessageContaining("This link isn't valid");
 
         assertThat(session.getStatus()).isEqualTo(EmailChangeSession.Status.STARTED);
         verify(auditService).record(userId, "INVALID_EMAIL_CHANGE_TOKEN", "User", userId);
@@ -291,7 +291,7 @@ class EmailChangeServiceTest {
 
         assertThatThrownBy(() -> service.verify(userId, new VerifyRequest(session.getId().toString(), "correct-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("already been completed");
+                .hasMessageContaining("already done or has expired");
     }
 
     @Test
@@ -313,14 +313,14 @@ class EmailChangeServiceTest {
 
         assertThatThrownBy(() -> service.verify(userId, new VerifyRequest(UUID.randomUUID().toString(), "some-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid email change session");
+                .hasMessageContaining("This email change can't continue");
     }
 
     @Test
     void verify_withAMalformedSessionId_rejectsCleanlyInsteadOfThrowingAnUnhandledException() {
         assertThatThrownBy(() -> service.verify(userId, new VerifyRequest("not-a-uuid", "some-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid email change session");
+                .hasMessageContaining("This email change can't continue");
     }
 
     // --- complete() ---

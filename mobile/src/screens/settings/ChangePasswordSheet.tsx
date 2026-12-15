@@ -105,7 +105,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
         hapticError();
         reportTransportFailure(e, 'change-password:start', startedAt);
         setError(toUserMessage(e, signInMethod === 'PASSWORD'
-          ? 'Could not start the password change. Please try again.'
+          ? "We couldn't start the password change. Please try again."
           : `We couldn't verify your ${signInMethod === 'GOOGLE' ? 'Google' : 'Apple'} account. Please try again.`
         ));
       } finally {
@@ -128,7 +128,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
         // Covers Firebase (confirm) and the backend (verifyOtp) alike -- toUserMessage maps both.
         hapticError();
         reportTransportFailure(e, 'change-password:verify-otp', startedAt);
-        setError(toUserMessage(e, 'Could not verify that code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that code. Please try again."));
         setOtp('');
       } finally {
         setSubmitting(false);
@@ -157,7 +157,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
         // device stays signed in either way (see CompleteRequest.currentRefreshToken).
         const currentRefreshToken = await safeStorage.getItem('finora_refresh_token');
         if (!currentRefreshToken) {
-          setError('Your session information is missing. Please sign in again and retry.');
+          setError("We couldn't continue. Please sign in again and retry.");
           return;
         }
         const res = await passwordChangeApi.complete(sessionId, newPassword, currentRefreshToken);
@@ -168,7 +168,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'change-password:complete', startedAt);
-        setError(toUserMessage(e, 'Could not update your password. Please try again.'));
+        setError(toUserMessage(e, "We couldn't update your password. Please try again."));
       } finally {
         setSubmitting(false);
       }
@@ -207,7 +207,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
                   <>
                     <Text style={[styles.body, { color: c.muted }]}>
                       Enter your current password to get started. We&apos;ll send a verification code
-                      to the phone on file.
+                      to the mobile number on your account.
                     </Text>
                     <TextField
                       label="Current password"
@@ -303,7 +303,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
                       secure
                       autoCapitalize="none"
                       textContentType="newPassword"
-                      error={confirmMismatch ? "Passwords don't match." : null}
+                      error={confirmMismatch ? "The passwords don't match." : null}
                     />
 
                     <Text style={[styles.groupLabel, { color: c.muted }]}>Other devices</Text>

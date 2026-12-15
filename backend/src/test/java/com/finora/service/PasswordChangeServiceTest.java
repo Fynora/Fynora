@@ -134,7 +134,7 @@ class PasswordChangeServiceTest {
 
         assertThatThrownBy(() -> service.start(userId, new StartRequest("WrongPassword", null, null)))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Current password is incorrect");
+                .hasMessageContaining("That's not your current password");
 
         verify(auditService).record(userId, "INVALID_CURRENT_PASSWORD", "User", userId);
         verify(sessionRepository, never()).save(any());
@@ -435,7 +435,7 @@ class PasswordChangeServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "some-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("already been completed");
+                .hasMessageContaining("already done or has expired");
         verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 
@@ -458,14 +458,14 @@ class PasswordChangeServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(UUID.randomUUID().toString(), "some-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid password change session");
+                .hasMessageContaining("This password change can't continue");
     }
 
     @Test
     void verifyOtp_withAMalformedSessionId_rejectsCleanlyInsteadOfThrowingAnUnhandledException() {
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest("not-a-uuid", "some-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid password change session");
+                .hasMessageContaining("This password change can't continue");
     }
 
     /** Regression test: only start() used to re-check account status, so a session opened while
@@ -711,7 +711,7 @@ class PasswordChangeServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(otherUsersSessionId.toString(), "some-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid password change session");
+                .hasMessageContaining("This password change can't continue");
     }
 
     // --- consumeForAccountDeletion() ---
@@ -759,7 +759,7 @@ class PasswordChangeServiceTest {
 
         assertThatThrownBy(() -> service.consumeForAccountDeletion(userId, otherUsersSessionId.toString()))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid password change session");
+                .hasMessageContaining("This password change can't continue");
     }
 
     /** Regression test for the exact bug DELETION_CONFIRMED being a distinct terminal state (not a
@@ -790,7 +790,7 @@ class PasswordChangeServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "some-token")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("already been completed");
+                .hasMessageContaining("already done or has expired");
 
         verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
@@ -803,7 +803,7 @@ class PasswordChangeServiceTest {
 
         assertThatThrownBy(() -> service.start(userId, new StartRequest("OldPass123!", null, null)))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("scheduled for deletion");
+                .hasMessageContaining("being deleted");
 
         verify(passwordEncoder, never()).matches(any(), any());
         verify(sessionRepository, never()).save(any());

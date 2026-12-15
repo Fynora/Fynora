@@ -97,7 +97,7 @@ export function useResetPasswordDeepLink(
       const parsed = parseResetPasswordDeepLink(url);
       if (!parsed) return;
       if (!parsed.token) {
-        AppAlert.alert('Reset link incomplete', 'This reset link is missing its token. Request a new one from the sign-in screen.');
+        AppAlert.alert('Reset link incomplete', 'This link is incomplete. Open it again from your email, or request a new one from the sign-in screen.');
         return;
       }
       pendingRef.current = parsed.token;

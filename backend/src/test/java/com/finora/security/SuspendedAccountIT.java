@@ -83,7 +83,7 @@ class SuspendedAccountIT extends AbstractIntegrationTest {
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         JsonNode refusal = json(refused);
         assertThat(refusal.get("errorCode").asText()).isEqualTo("AUTH_018");
-        assertThat(refusal.get("message").asText()).isEqualTo("This account has been suspended. Contact support for assistance.");
+        assertThat(refusal.get("message").asText()).isEqualTo("Your account is suspended. Contact support for help.");
         assertThat(refusal.at("/data/token").isMissingNode() || refusal.at("/data/token").isNull()).isTrue();
         String token = refusal.at("/details/suspendedAccessToken").asText();
         assertThat(token).isNotBlank();

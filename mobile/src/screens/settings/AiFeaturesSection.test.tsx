@@ -78,7 +78,7 @@ describe('AiFeaturesSection', () => {
 
     await act(async () => { fireEvent(await loadedSwitch(), 'valueChange', true); });
 
-    expect(await screen.findByText(/Couldn't save that/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't save that/)).toBeTruthy();
     expect(screen.getByLabelText('AI features').props.value).toBe(false);
   });
 
@@ -86,7 +86,7 @@ describe('AiFeaturesSection', () => {
     get.mockRejectedValue(new Error('network down'));
     renderSection();
 
-    expect(await screen.findByText(/Couldn't load this setting/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't load this setting/)).toBeTruthy();
     expect(screen.getByLabelText('AI features').props.disabled).toBe(true);
   });
 });

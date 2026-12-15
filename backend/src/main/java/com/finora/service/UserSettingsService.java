@@ -29,12 +29,12 @@ public class UserSettingsService {
 
     @Transactional(readOnly = true)
     public UserSettingsDto get(UUID userId) {
-        User u = userRepository.findById(userId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        User u = userRepository.findById(userId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         return toDto(u);
     }
 
     public UserSettingsDto update(UUID userId, UserSettingsDto.UpdateRequest req) {
-        User u = userRepository.findById(userId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        User u = userRepository.findById(userId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         if (req.lowBalanceThreshold() != null) u.setLowBalanceThreshold(req.lowBalanceThreshold());
         if (req.theme() != null) {
             // Checked against the real option list, next to the timezone check below and for the

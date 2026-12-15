@@ -149,7 +149,7 @@ describe('PasswordStep', () => {
 
   it('shows an OTP toggle and switches the password field for a code field', async () => {
     renderStep();
-    await userEvent.click(screen.getByRole('button', { name: /login with otp/i }));
+    await userEvent.click(screen.getByRole('button', { name: /use a code instead/i }));
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
   });
 
@@ -160,7 +160,7 @@ describe('PasswordStep', () => {
     } as any);
     const { onSuccess } = renderStep({ identifier: 'jane@example.com' });
 
-    await userEvent.click(screen.getByRole('button', { name: /login with otp/i }));
+    await userEvent.click(screen.getByRole('button', { name: /use a code instead/i }));
     await userEvent.click(screen.getByRole('button', { name: /send code/i }));
     await waitFor(() => expect(authApi.otpEmailRequest).toHaveBeenCalledWith('jane@example.com'));
     // findBy, not getBy: the code field appears in the render after the request resolves, which is
@@ -185,7 +185,7 @@ describe('PasswordStep', () => {
       } as any);
     const { onSuccess } = renderStep({ identifier: 'jane@example.com' });
 
-    await userEvent.click(screen.getByRole('button', { name: /login with otp/i }));
+    await userEvent.click(screen.getByRole('button', { name: /use a code instead/i }));
     await userEvent.click(screen.getByRole('button', { name: /send code/i }));
     await userEvent.type(await screen.findByLabelText(/code/i), '765689');
     await userEvent.click(screen.getByRole('button', { name: /verify/i }));
@@ -209,12 +209,12 @@ describe('PasswordStep', () => {
     );
     const { onSuccess } = renderStep({ identifier: '9876543210' }); // synthetic-ok: invented placeholder number
 
-    await userEvent.click(screen.getByRole('button', { name: /login with otp/i }));
+    await userEvent.click(screen.getByRole('button', { name: /use a code instead/i }));
     await userEvent.click(screen.getByRole('button', { name: /send code/i }));
     await userEvent.type(await screen.findByLabelText(/code/i), '123456');
     await userEvent.click(screen.getByRole('button', { name: /verify/i }));
 
-    expect(await screen.findByText("That code doesn't match — check and try again.")).toBeInTheDocument();
+    expect(await screen.findByText("That code is incorrect. Check it and try again.")).toBeInTheDocument();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(authApi.otpPhoneLogin).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/code/i)).toBeInTheDocument();
@@ -228,7 +228,7 @@ describe('PasswordStep', () => {
     }));
     renderStep({ identifier: 'nobody@example.com' });
 
-    await userEvent.click(screen.getByRole('button', { name: /login with otp/i }));
+    await userEvent.click(screen.getByRole('button', { name: /use a code instead/i }));
     await userEvent.click(screen.getByRole('button', { name: /send code/i }));
 
     expect(await screen.findByText("We couldn't send a code to that address. Check the email and try again.")).toBeInTheDocument();
@@ -256,7 +256,7 @@ describe('PasswordStep', () => {
     );
     const { onSuccess } = renderStep({ identifier: 'jane@example.com' });
 
-    await userEvent.click(screen.getByRole('button', { name: /login with otp/i }));
+    await userEvent.click(screen.getByRole('button', { name: /use a code instead/i }));
     await userEvent.click(screen.getByRole('button', { name: /send code/i }));
     await waitFor(() => expect(authApi.otpEmailRequest).toHaveBeenCalledWith('jane@example.com'));
     // findBy, not getBy: the code field appears in the render after the request resolves, which is
@@ -287,7 +287,7 @@ describe('PasswordStep', () => {
     vi.mocked(authApi.otpEmailLogin).mockRejectedValue(suspendedRefusal());
     renderStep({ identifier: 'jane@example.com' });
 
-    await userEvent.click(screen.getByRole('button', { name: /login with otp/i }));
+    await userEvent.click(screen.getByRole('button', { name: /use a code instead/i }));
     await userEvent.click(screen.getByRole('button', { name: /send code/i }));
     await userEvent.type(await screen.findByLabelText(/code/i), '482913');
     await userEvent.click(screen.getByRole('button', { name: /verify/i }));

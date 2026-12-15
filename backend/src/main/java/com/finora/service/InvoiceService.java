@@ -151,7 +151,7 @@ public class InvoiceService {
         }
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
 
         String invoiceNumber = invoiceNumber(payment);
         byte[] pdf = renderPdf(payment, planName, billingCycle, user, invoiceNumber);

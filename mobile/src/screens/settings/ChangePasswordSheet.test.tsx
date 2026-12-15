@@ -161,7 +161,7 @@ describe('ChangePasswordSheet', () => {
     fireEvent.press(screen.getByRole('button', { name: /Verify/ }));
     await settle();
 
-    expect(await screen.findByText(/doesn't match/i)).toBeTruthy();
+    expect(await screen.findByText(/that code is incorrect/i)).toBeTruthy();
     expect(screen.getByLabelText('Verification code').props.value).toBe('');
     expectHaptics({ error: 1 });
   });
@@ -193,7 +193,7 @@ describe('ChangePasswordSheet', () => {
     fireEvent.changeText(screen.getByLabelText('Confirm new password'), 'BrandNewPw1!');
     fireEvent.press(screen.getByRole('button', { name: /Update Password/ }));
 
-    expect(await screen.findByText('Could not update your password. Please try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't update your password. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
@@ -206,7 +206,7 @@ describe('ChangePasswordSheet', () => {
     await settle();
 
     expect(screen.getByRole('button', { name: /Update Password/ }).props.accessibilityState.disabled).toBe(true);
-    expect(screen.getByText("Passwords don't match.")).toBeTruthy();
+    expect(screen.getByText("The passwords don't match.")).toBeTruthy();
   });
 
   // Audit F-04: keeping other devices signed in used to be offered here. It no longer is.
@@ -233,7 +233,7 @@ describe('ChangePasswordSheet', () => {
     fireEvent.press(screen.getByRole('button', { name: /Update Password/ }));
     await settle();
 
-    expect(await screen.findByText(/session information is missing/i)).toBeTruthy();
+    expect(await screen.findByText(/We couldn't continue. Please sign in again/i)).toBeTruthy();
     expect(api.complete).not.toHaveBeenCalled();
     // Not the person's form that is incomplete: no warning, and nothing failed on the server.
     expectHaptics({});

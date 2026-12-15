@@ -87,7 +87,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
         setStep('otp');
       } catch (e) {
         reportTransportFailure(e, 'delete-account:start', startedAt);
-        setError(toUserMessage(e, 'Could not start account deletion. Please try again.'));
+        setError(toUserMessage(e, "We couldn't start account deletion. Please try again."));
       } finally {
         setSubmitting(false);
       }
@@ -106,7 +106,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
         setStep('confirm');
       } catch (e) {
         reportTransportFailure(e, 'delete-account:verify-otp', startedAt);
-        setError(toUserMessage(e, 'Could not verify that code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that code. Please try again."));
         setOtp('');
       } finally {
         setSubmitting(false);
@@ -135,7 +135,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
         onDeleted();
       } catch (e) {
         reportTransportFailure(e, 'delete-account:submit', startedAt);
-        setError(toUserMessage(e, 'Could not delete your account. Please try again.'));
+        setError(toUserMessage(e, "We couldn't delete your account. Please try again."));
         setSubmitting(false);
       }
     });
@@ -156,7 +156,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
             <>
               <Text style={[sheetStyles.body, { color: c.muted }]}>
                 Deleting your account is permanent and cannot be undone. Enter your current
-                password to get started — we&apos;ll send a verification code to the phone on file.
+                password to get started — we&apos;ll send a verification code to the mobile number on your account.
               </Text>
               <TextField
                 label="Current password"
@@ -182,7 +182,7 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
             <>
               <Text style={[sheetStyles.body, { color: c.muted }]}>
                 Deleting your account is permanent and cannot be undone. Verify it&apos;s you to get
-                started — we&apos;ll then send a verification code to the phone on file.
+                started — we&apos;ll then send a verification code to the mobile number on your account.
               </Text>
               {/* Kept mounted while the start call runs: the button awaits onCredential and
                   shows its own locked, dimmed state until it settles. */}
@@ -241,9 +241,9 @@ export function DeleteAccountSheet({ onClose, onDeleted, signInMethod }: {
               <View style={[styles.warnBox, { backgroundColor: c.dangerBg, borderColor: c.danger }]}>
                 <Text style={[styles.warnTitle, { color: c.dangerInk }]}>This cannot be undone.</Text>
                 <Text style={[styles.warnBody, { color: c.ink }]}>
-                  Your account and all your data are permanently deleted immediately. You&apos;ll be
-                  signed out everywhere right away — there is no way to cancel this request once
-                  submitted.
+                  Your account closes straight away and you&apos;re signed out everywhere. Your data is
+                  then permanently deleted; our Privacy Policy explains the few records we keep.
+                  There is no way to cancel this request once submitted.
                 </Text>
               </View>
 

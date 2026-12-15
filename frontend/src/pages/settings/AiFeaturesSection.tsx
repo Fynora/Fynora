@@ -30,7 +30,7 @@ export function AiFeaturesSection() {
       queryClient.setQueryData(queryKey, updated);
       setConfirmOff(false);
     } catch {
-      setError("Couldn't save that just now — please try again.");
+      setError("We couldn't save that. Please try again.");
       setConfirmOff(false);
     } finally {
       setSaving(false);
@@ -61,12 +61,12 @@ export function AiFeaturesSection() {
           <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-card transition-transform ${enabled ? 'translate-x-5' : ''}`} />
         </button>
       </div>
-      {profile.isError && <p className="text-xs text-warning mt-2">Couldn't load this setting just now.</p>}
+      {profile.isError && <p className="text-xs text-warning mt-2">We couldn't load this setting. Please try again.</p>}
       {error && <p role="alert" className="text-xs text-danger mt-2">{error}</p>}
       {confirmOff && (
         <ConfirmDialog
           title="Turn off AI features?"
-          message="Fynora stops sending anything to the AI service. The AI insight texts written for you so far are deleted, and the details of past AI requests are cleared. Your Ask Fyn conversations stay. You can turn AI features back on at any time."
+          message="Fynora stops sending anything new to the AI service. The AI insight texts written for you so far are deleted, and the details of past AI requests are cleared. Your Ask Fyn conversations stay. You can turn AI features back on at any time."
           confirmLabel="Turn off"
           danger
           busy={saving}

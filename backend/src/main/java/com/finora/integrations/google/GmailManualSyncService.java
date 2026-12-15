@@ -101,7 +101,7 @@ public class GmailManualSyncService {
         Instant lastAttempt = connection.getLastManualSyncAttemptedAt();
         if (lastAttempt != null && lastAttempt.isAfter(Instant.now().minus(cooldown))) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Gmail was synced recently -- try again in a moment.");
+                    "Gmail was synced a moment ago. Try again shortly.");
         }
         // Recorded before discovery/extraction run, and regardless of what they go on to do -- the
         // cooldown exists to bound how often THIS mailbox gets hit with Gmail API calls, which is
@@ -120,7 +120,7 @@ public class GmailManualSyncService {
             discovery.discoverFor(connection, messagesPerConnection);
         } catch (GmailReauthRequiredException e) {
             throw new ApiException(HttpStatus.CONFLICT,
-                    "This Gmail connection needs to be reconnected before syncing.");
+                    "Your Gmail connection needs reconnecting. Reconnect it in Settings.");
         } catch (GmailScopeNotGrantedException e) {
             // Also counts toward the connection's discovery backoff -- see GmailDiscoveryWorker's
             // own catch for why this exception isn't necessarily a genuine missing-scope refusal.
@@ -153,7 +153,7 @@ public class GmailManualSyncService {
                 // (or vice versa) is not surfaced as an error -- the user still gets whatever the
                 // half that worked found.
                 throw new ApiException(HttpStatus.BAD_GATEWAY,
-                        "Gmail sync didn't complete -- try again in a moment.");
+                        "Gmail sync didn't finish. Please try again.");
             }
         }
     }

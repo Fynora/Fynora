@@ -172,7 +172,7 @@ function fillValidForm(tickTerms = true) {
   fireEvent.changeText(screen.getByLabelText('Full name'), 'Jane Doe');
   fireEvent.changeText(screen.getByLabelText('Email'), 'jane@example.com');
   fireEvent.changeText(screen.getByLabelText('Mobile number'), '9876543210' /* synthetic-ok */);
-  fireEvent.changeText(screen.getByLabelText('Password (min 8 characters)'), 'Str0ng!Pass');
+  fireEvent.changeText(screen.getByLabelText('Password (at least 8 characters)'), 'Str0ng!Pass');
   fireEvent.changeText(screen.getByLabelText('Confirm password'), 'Str0ng!Pass');
   if (tickTerms) fireEvent.press(screen.getByTestId('consent-terms-box'));
 }

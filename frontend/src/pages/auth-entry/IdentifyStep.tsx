@@ -93,7 +93,7 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
     try {
       onSuccess(await loginWithGoogle(idToken, referralCode));
     } catch (err: any) {
-      handleOAuthError(err, 'Google sign-in failed.');
+      handleOAuthError(err, "We couldn't sign you in with Google. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -105,7 +105,7 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
     try {
       onSuccess(await loginWithApple(idToken, fullName, referralCode));
     } catch (err: any) {
-      handleOAuthError(err, 'Apple sign-in failed.');
+      handleOAuthError(err, "We couldn't sign you in with Apple. Please try again.");
     } finally {
       setLoading(false);
     }

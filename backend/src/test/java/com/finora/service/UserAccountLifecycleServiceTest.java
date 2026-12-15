@@ -181,7 +181,7 @@ class UserAccountLifecycleServiceTest {
         try {
             service.deactivate(userId, "wrong", null, null, "OTHER", null);
         } catch (ApiException e) {
-            assertThat(e.getMessage()).isEqualTo("Current password is incorrect.");
+            assertThat(e.getMessage()).isEqualTo("That's not your current password. Please try again.");
             assertThat(u.getStatus()).isEqualTo(User.STATUS_ACTIVE);
             verify(refreshTokenService, never()).revokeAllForUser(any());
             verify(emailProvider, never()).sendAccountDeactivatedEmail(any(), any(), any(), any());
@@ -224,7 +224,7 @@ class UserAccountLifecycleServiceTest {
         try {
             service.deactivate(userId, "correct", null, null, "OTHER", null);
         } catch (ApiException e) {
-            assertThat(e.getMessage()).contains("scheduled for deletion");
+            assertThat(e.getMessage()).contains("being deleted");
             assertThat(u.getStatus()).isEqualTo(User.STATUS_PENDING_DELETION);
             verify(passwordEncoder, never()).matches(any(), any());
             verify(refreshTokenService, never()).revokeAllForUser(any());
@@ -242,7 +242,7 @@ class UserAccountLifecycleServiceTest {
         try {
             service.deactivate(userId, "correct", null, null, "OTHER", null);
         } catch (ApiException e) {
-            assertThat(e.getMessage()).contains("scheduled for deletion");
+            assertThat(e.getMessage()).contains("being deleted");
             verify(passwordEncoder, never()).matches(any(), any());
             return;
         }

@@ -72,7 +72,7 @@ class ServletWrittenJsonBodiesIT extends AbstractIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertUtf8(response);
         assertThat(new String(response.getBody(), StandardCharsets.UTF_8))
-                .contains("Authentication required — please sign in again.");
+                .contains("Your sign-in has ended — please sign in again.");
     }
 
     @Test

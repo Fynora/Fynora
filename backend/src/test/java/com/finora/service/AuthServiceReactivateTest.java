@@ -187,7 +187,7 @@ class AuthServiceReactivateTest {
         try {
             authService.reactivate(new ReactivateRequest("bogus-token"));
         } catch (ApiException e) {
-            assertThat(e.getMessage()).contains("invalid");
+            assertThat(e.getMessage()).contains("isn't valid");
             assertThat(e.getMessage()).doesNotContain("used");
             return;
         }

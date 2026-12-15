@@ -58,7 +58,7 @@ export function ExportDataSheet({ onClose, signInMethod, exportData = accountLif
         reportTransportFailure(e, 'export-data:submit', startedAt);
         // The server's own message wins when there is one ("We couldn't verify your Google
         // account..." for a token that does not match this account); this is only the fallback.
-        setError(toUserMessage(e, 'Could not prepare your export. Please try again.'));
+        setError(toUserMessage(e, "We couldn't prepare your export. Please try again."));
       } finally {
         setSubmitting(false);
       }
@@ -69,9 +69,8 @@ export function ExportDataSheet({ onClose, signInMethod, exportData = accountLif
     <AccountActionSheet onClose={onClose} dismissable={!submitting} closeLabel="Close export my data">
       <Text style={[sheetStyles.title, { color: c.ink }]}>Export My Data</Text>
       <Text style={[sheetStyles.body, { color: c.muted }]}>
-        Downloads a ZIP of everything in your account — accounts, transactions, budgets, goals,
-        and your original bank statement files — along with a manifest explaining exactly what&apos;s
-        included.
+        Downloads a ZIP of your account data — accounts, transactions, budgets, goals and your
+        original statement files — with a list of exactly what&apos;s included.
       </Text>
 
       {signInMethod === 'PASSWORD' ? (

@@ -75,11 +75,11 @@ export function resetPhoneVerification() {
 export function friendlySendError(err: any): string {
   switch (err?.code) {
     case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a few minutes before trying again.';
+      return 'Too many attempts. Please try again later.';
     case 'auth/quota-exceeded':
       return 'SMS delivery is temporarily unavailable. Please try again shortly.';
     case 'auth/invalid-phone-number':
-      return "That doesn't look like a valid phone number.";
+      return 'Enter a valid mobile number.';
     case 'auth/captcha-check-failed':
     case 'auth/argument-error':
       return 'Verification could not start. Please refresh the page and try again.';
@@ -89,6 +89,6 @@ export function friendlySendError(err: any): string {
     case 'auth/operation-not-allowed':
       return 'Verification is temporarily unavailable. Please try again later.';
     default:
-      return 'Could not send a verification code right now. Please try again.';
+      return "We couldn't send a code right now. Please try again.";
   }
 }

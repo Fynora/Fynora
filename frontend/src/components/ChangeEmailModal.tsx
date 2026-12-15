@@ -50,7 +50,7 @@ export function ChangeEmailModal({ onClose, signInMethod }: {
       setDevVerifyLink(res.devVerifyLink);
       setStep('sent');
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not start the email change. Please try again.');
+      setError(e.response?.data?.message ?? "We couldn't start the email change. Please try again.");
     } finally {
       setSubmitting(false);
     }

@@ -14,11 +14,11 @@ const RECAPTCHA_CONTAINER_ID = 'delete-account-recaptcha';
 function friendlyFirebaseError(err: any): string {
   switch (err?.code) {
     case 'auth/invalid-verification-code':
-      return "That code doesn't match — check and try again.";
+      return 'That code is incorrect. Check it and try again.';
     case 'auth/code-expired':
       return 'This code has expired. Start over to get a new one.';
     default:
-      return 'Could not verify that code. Please try again.';
+      return "We couldn't verify that code. Please try again.";
   }
 }
 
@@ -84,7 +84,7 @@ export function DeleteAccountModal({ onClose, onDeleted, signInMethod }: {
       console.error('DeleteAccountModal: startWithCredential failed', e);
       // See ChangePasswordModal's identical call for why this is unconditional on any failure here.
       resetPhoneVerification();
-      setError(e.response?.data?.message ?? 'Could not start account deletion. Please try again.');
+      setError(e.response?.data?.message ?? "We couldn't start account deletion. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -131,7 +131,7 @@ export function DeleteAccountModal({ onClose, onDeleted, signInMethod }: {
       onDeleted();
     } catch (e: any) {
       console.error('DeleteAccountModal: submitDelete failed', e);
-      setError(e.response?.data?.message ?? 'Could not delete your account. Please try again.');
+      setError(e.response?.data?.message ?? "We couldn't delete your account. Please try again.");
       setSubmitting(false);
     }
   }
@@ -182,7 +182,7 @@ export function DeleteAccountModal({ onClose, onDeleted, signInMethod }: {
           <div className="space-y-3">
             <p className="text-xs text-muted">
               Deleting your account is permanent and cannot be undone. Enter your current password
-              to get started -- we'll send a verification code to the phone on file.
+              to get started -- we'll send a verification code to the mobile number on your account.
             </p>
             <div>
               <label htmlFor="delete-current-password" className="block text-xs uppercase text-muted mb-1">
@@ -253,9 +253,9 @@ export function DeleteAccountModal({ onClose, onDeleted, signInMethod }: {
               <div className="text-xs text-ink space-y-1.5">
                 <p className="font-medium">This cannot be undone.</p>
                 <p>
-                  Your account and all your data are permanently deleted immediately. You'll be
-                  signed out everywhere right away -- there is no way to cancel this request once
-                  submitted.
+                  Your account closes straight away and you're signed out everywhere. Your data is
+                  then permanently deleted; our Privacy Policy explains the few records we keep.
+                  There is no way to cancel this request once submitted.
                 </p>
               </div>
             </div>

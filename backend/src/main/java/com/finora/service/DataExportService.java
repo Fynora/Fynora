@@ -445,7 +445,7 @@ public class DataExportService {
     public ExportBundle buildBundle(UUID userId, String currentPassword, String googleIdToken, String appleIdToken,
                                     String twoStepCode) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         if (!googleReauthVerifier.verify(user, currentPassword, googleIdToken, appleIdToken)) {
             // recordEvenOnRollback, not record: this method is @Transactional(readOnly = true),
             // and throwing ApiException right after a plain record() call would roll the audit
@@ -456,7 +456,7 @@ public class DataExportService {
                     ? "We couldn't verify your Google account. Please try again."
                     : user.isAppleAccount()
                             ? "We couldn't verify your Apple account. Please try again."
-                            : "Current password is incorrect.");
+                            : "That's not your current password. Please try again.");
         }
 
         // FYN-17: with two-step on, also a fresh first factor and a code. The check runs in its own

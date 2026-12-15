@@ -10,7 +10,7 @@ export function SettingsConnectedAppsScreen() {
   return (
     <GlassScreen style={styles.glassRoot}>
     <ScrollView contentContainerStyle={padForTabBar(styles.content, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
-      <SectionCard title="Connected Apps" subtitle="Link external accounts Fynora can read transactions from">
+      <SectionCard title="Connected Apps" subtitle="Connect apps Fynora can find transactions in">
         <GmailConnectionSection />
       </SectionCard>
     </ScrollView>

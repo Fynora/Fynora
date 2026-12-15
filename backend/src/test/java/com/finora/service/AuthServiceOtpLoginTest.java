@@ -276,7 +276,7 @@ class AuthServiceOtpLoginTest {
         assertThatThrownBy(() -> authService.loginWithEmailOtp(
                 new EmailOtpLoginRequest("jane@example.com", "482913", User.SCOPE_ADMIN)))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("invalid or has expired");
+                .hasMessageContaining("didn't work or has expired");
         verify(emailLoginOtpRepository)
                 .findLiveForVerification("jane@example.com", User.SCOPE_ADMIN);
     }
@@ -312,7 +312,7 @@ class AuthServiceOtpLoginTest {
 
         assertThatThrownBy(() -> authService.loginWithEmailOtp(new EmailOtpLoginRequest("jane@example.com", "000000", null)))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("invalid or has expired");
+                .hasMessageContaining("didn't work or has expired");
         assertThat(otp.getAttemptCount()).isEqualTo(1);
         assertThat(otp.getConsumedAt()).isNull(); // a wrong guess doesn't burn the code -- only exhaustion or success does
         verify(auditService).record(eq(userId), eq("LOGIN_FAILED"), eq("User"), eq(userId), any());
@@ -509,7 +509,7 @@ class AuthServiceOtpLoginTest {
         assertThatThrownBy(() -> authService.loginWithPhoneOtp(
                 new com.finora.dto.AuthDtos.PhoneOtpLoginRequest("valid-firebase-token", null)))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("scheduled for deletion");
+                .hasMessageContaining("being deleted");
         verify(phoneVerificationProvider, never()).spend(any());
         assertNoSessionBegan();
     }

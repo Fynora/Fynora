@@ -305,7 +305,7 @@ class AuthServiceVerifyEmailTest {
         try {
             authService.verifyEmail("bogus-token", null);
         } catch (ApiException e) {
-            assertThat(e.getMessage()).contains("invalid");
+            assertThat(e.getMessage()).contains("isn't valid");
             // Used links are found and answered by their own branch; a link that isn't found was
             // never used, so the message must not say it was.
             assertThat(e.getMessage()).doesNotContain("used");

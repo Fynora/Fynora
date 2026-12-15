@@ -36,7 +36,7 @@ export function GoogleReauthPrompt({ onCredential, onError }: {
   return (
     <View>
       <Text style={[styles.body, { color: c.muted }]}>
-        This account signs in with Google. Verify your identity with Google to continue.
+        This account signs in with Google. Confirm it's you with Google to continue.
       </Text>
       <GoogleSignInButton onCredential={onCredential} onError={onError} />
     </View>

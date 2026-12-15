@@ -130,7 +130,7 @@ public class GoogleOAuthClient {
 
             if (response == null || response.access_token() == null) {
                 throw new ApiException(HttpStatus.BAD_GATEWAY,
-                        "Google did not return a usable token. Try connecting again.");
+                        "We couldn't connect Gmail. Please try again.");
             }
             return response;
         } catch (ApiException e) {

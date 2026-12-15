@@ -52,7 +52,7 @@ export function DeactivateAccountModal({ onClose, onDeactivated, signInMethod }:
         currentPasswordArg, googleIdToken, appleIdToken, reason, note.trim() || undefined);
       onDeactivated();
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Could not deactivate your account. Please try again.');
+      setError(err.response?.data?.message ?? "We couldn't deactivate your account. Please try again.");
       setSubmitting(false);
     }
   }
@@ -86,9 +86,8 @@ export function DeactivateAccountModal({ onClose, onDeactivated, signInMethod }:
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <p className="text-xs text-muted">
-            You'll be signed out everywhere and won't be able to sign back in until you reactivate.
-            Your data is retained securely — nothing is deleted, and you can reactivate any time
-            just by signing in again.
+            You'll be signed out everywhere. Your data is kept, and you can reactivate by signing in
+            again.
           </p>
           {signInMethod === 'PASSWORD' && (
             <div>

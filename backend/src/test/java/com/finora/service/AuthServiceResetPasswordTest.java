@@ -199,7 +199,7 @@ class AuthServiceResetPasswordTest {
 
         assertThatThrownBy(() -> authService.resetPassword(new ResetPasswordRequest(rawToken, "some-token", "NewSecurePass123")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("scheduled for deletion");
+                .hasMessageContaining("being deleted");
 
         verify(phoneVerificationProvider, never()).verifyPhone(any());
         verify(userRepository, never()).save(any());
@@ -240,7 +240,7 @@ class AuthServiceResetPasswordTest {
 
         assertThatThrownBy(() -> authService.resetPassword(new ResetPasswordRequest("never-issued", "some-token", "NewSecurePass123")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("invalid")
+                .hasMessageContaining("isn't valid")
                 .hasMessageNotContaining("used");
 
         verify(userRepository, never()).save(any());
@@ -284,7 +284,7 @@ class AuthServiceResetPasswordTest {
 
         assertThatThrownBy(() -> authService.verifyResetPasswordPhone(new VerifyResetPasswordPhoneRequest(rawToken, "+919999999999")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("scheduled for deletion");
+                .hasMessageContaining("being deleted");
     }
 
     @Test
@@ -366,7 +366,7 @@ class AuthServiceResetPasswordTest {
 
         assertThatThrownBy(() -> authService.verifyResetPasswordPhone(new VerifyResetPasswordPhoneRequest(rawToken, "+919999999999")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Contact an administrator")
+                .hasMessageContaining("Contact support to reset your password")
                 .hasMessageNotContaining("Sign in with Google");
     }
 }

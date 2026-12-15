@@ -58,7 +58,7 @@ export default function AccountAggregatorConfirm() {
       void navigate('/app/settings?tab=bank-sync');
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setActionError(message || "Couldn't confirm this account -- please try again.");
+      setActionError(message || "We couldn't confirm this account. Please try again.");
       setBusy(false);
     }
   }
@@ -72,7 +72,7 @@ export default function AccountAggregatorConfirm() {
       void navigate('/app/settings?tab=bank-sync');
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setActionError(message || "Couldn't set this up as a new account -- please try again.");
+      setActionError(message || "We couldn't set this up as a new account. Please try again.");
       setBusy(false);
     }
   }
@@ -104,7 +104,7 @@ export default function AccountAggregatorConfirm() {
               existing accounts must not dead-end the one path that never needed that data. */}
           {loadError ? (
             <p className="text-xs text-danger">
-              Couldn't load your existing accounts, but you can still set this up as a new one below.
+              We couldn't load your existing accounts, but you can still set this up as a new one below.
             </p>
           ) : accounts.length > 0 && (
             <div>

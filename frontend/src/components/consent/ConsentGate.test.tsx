@@ -123,7 +123,7 @@ describe('ConsentGate', () => {
     fireEvent.click(await screen.findByLabelText(/I am 18 or older and agree/));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/changed just now/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/has just been updated/);
     await waitFor(() => expect(userApi.get).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText(/I am 18 or older and agree/)).not.toBeChecked();
     expect(screen.queryByText('The app')).not.toBeInTheDocument();
@@ -136,7 +136,7 @@ describe('ConsentGate', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Check your connection/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't save your choices/);
     expect(screen.queryByText('The app')).not.toBeInTheDocument();
   });
 

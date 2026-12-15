@@ -59,6 +59,6 @@ describe('BankSyncPane', () => {
     expect(screen.queryByText('Coming soon')).toBeNull();
     await userEvent.click(button);
     expect(accountAggregatorApi.initiate).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('This connection attempt is already in progress.')).toBeInTheDocument();
+    expect(await screen.findByText("You're already connecting a bank; finish that first.")).toBeInTheDocument();
   });
 });

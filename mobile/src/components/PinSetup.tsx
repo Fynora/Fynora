@@ -30,7 +30,7 @@ export function PinSetup({ onDone, offerBiometrics = true }: { onDone: () => voi
       await pinLock.setPin(pin);
     } catch (error) {
       reportHandledError(error, 'pin-setup-save');
-      setStep({ kind: 'enter', error: "Couldn't save your PIN. Try again." });
+      setStep({ kind: 'enter', error: "We couldn't save your PIN. Please try again." });
       return;
     } finally {
       setBusy(false);
@@ -73,7 +73,7 @@ export function PinSetup({ onDone, offerBiometrics = true }: { onDone: () => voi
           Unlock with Face ID or fingerprint?
         </Text>
         <Text style={[styles.subtitle, { color: c.muted }]}>
-          You can still use your PIN any time, and change this in Settings.
+          You can also unlock with your PIN, and change this in Settings.
         </Text>
         <View style={styles.actions}>
           <Button label="Turn on" onPress={() => void turnOnBiometrics()} loading={busy} />

@@ -54,7 +54,7 @@ public class FakePhoneVerificationProvider implements PhoneVerificationProvider 
     @Override
     public VerifiedPhone verifyPhone(String idToken) {
         if (idToken == null || !idToken.startsWith(PREFIX)) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "We couldn't verify your mobile number. The code may be wrong or expired; check it or request a new one.");
         }
         String rest = idToken.substring(PREFIX.length());
         int separator = rest.indexOf(PROOF_SEPARATOR);

@@ -107,7 +107,7 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
     @Override
     public VerifiedPhone verifyPhone(String idToken) {
         if (firebaseApp.isEmpty()) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Phone verification is not configured on this server.");
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Mobile number verification isn't available right now. Please try again later.");
         }
         Map<String, Object> claims;
         try {
@@ -116,15 +116,15 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
             if (e.getAuthErrorCode() == null || !TOKEN_REFUSED.contains(e.getAuthErrorCode())) {
                 throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Could not check your phone verification right now. Please try again.");
             }
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "We couldn't verify your mobile number. The code may be wrong or expired; check it or request a new one.");
         }
         long enteredAt = requireRecent(claims);
         Object phoneNumber = claims.get("phone_number");
         if (!(phoneNumber instanceof String) || ((String) phoneNumber).isBlank()) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "This verification token doesn't prove a phone number.");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "We couldn't verify your mobile number. Please try again.");
         }
         if (!(claims.get("sub") instanceof String uid) || uid.isBlank()) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "We couldn't verify your mobile number. The code may be wrong or expired; check it or request a new one.");
         }
         return new VerifiedPhone((String) phoneNumber, proofKey(uid, enteredAt));
     }
@@ -157,7 +157,7 @@ public class FirebasePhoneVerificationProvider implements PhoneVerificationProvi
      */
     private long requireRecent(Map<String, Object> claims) {
         if (!(claims.get("auth_time") instanceof Number authTime)) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Could not verify phone number — the code may be invalid or expired.");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "We couldn't verify your mobile number. The code may be wrong or expired; check it or request a new one.");
         }
         Instant enteredAt = Instant.ofEpochSecond(authTime.longValue());
         Instant now = clock.instant();

@@ -33,7 +33,7 @@ public class AuthDtos {
     // PhoneChangeDtos.StartRequest (both share this same constant), and normalizes it to E.164
     // itself -- this @Pattern only needs to reject what normalize() cannot make sense of.
     static final String PHONE_REGEXP = "^(\\+91)?[6-9][0-9]{9}$";
-    static final String PHONE_MESSAGE = "Enter a valid 10-digit Indian mobile number, optionally with a +91 prefix";
+    static final String PHONE_MESSAGE = "Enter a 10-digit Indian mobile number, with or without +91.";
 
     /** @param referralCode D-28 PR4-C. Optional -- absent for the overwhelming majority of
      *        registrations, which arrive with no referral at all. Deliberately unvalidated here:

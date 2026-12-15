@@ -216,7 +216,7 @@ public class AuthController {
             token = java.util.Optional.ofNullable(request).map(RefreshRequest::refreshToken)
                     .filter(t -> !t.isBlank())
                     .orElseThrow(() -> new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED,
-                            "No refresh token supplied, in a cookie or in the request body."));
+                            "Please sign in again."));
             // A body client (mobile) holds the token it was handed at its own sign-in; it says
             // nothing about a portal and nothing is checked unless it chose to say so.
             enforcedScope = requestedScope;

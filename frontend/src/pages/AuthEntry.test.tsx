@@ -92,7 +92,7 @@ describe('AuthEntry orchestrator', () => {
     expect(await screen.findByLabelText('Email')).toHaveValue('new@example.com');
     await userEvent.type(screen.getByLabelText('Full name'), 'Jane Doe');
     await userEvent.type(screen.getByLabelText('Mobile number'), '9876500011'); // synthetic-ok: fake sequential example number
-    await userEvent.type(screen.getByLabelText('Password (min 8 characters)'), 'correct-password-1');
+    await userEvent.type(screen.getByLabelText('Password (at least 8 characters)'), 'correct-password-1');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'correct-password-1');
     await userEvent.click(screen.getByLabelText(/I am 18 or older and agree/));
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
@@ -113,7 +113,7 @@ describe('AuthEntry orchestrator', () => {
     await userEvent.click(screen.getByRole('button', { name: /continue/i }));
     await userEvent.type(await screen.findByLabelText('Full name'), 'Jane Doe');
     await userEvent.type(screen.getByLabelText('Mobile number'), '9876500011'); // synthetic-ok: fake sequential example number
-    await userEvent.type(screen.getByLabelText('Password (min 8 characters)'), 'correct-password-1');
+    await userEvent.type(screen.getByLabelText('Password (at least 8 characters)'), 'correct-password-1');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'correct-password-1');
     await userEvent.click(screen.getByLabelText(/I am 18 or older and agree/));
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));

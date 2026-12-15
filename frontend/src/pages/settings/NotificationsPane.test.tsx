@@ -74,7 +74,7 @@ describe('NotificationsPane', () => {
 
     const people = await screen.findByRole('switch', { name: 'Money with people' });
     expect(people).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.')).toBeInTheDocument();
+    expect(screen.getByText('Shares that came in, payments still to come, and reminders. These notifications never include names or amounts.')).toBeInTheDocument();
     await user.click(people);
 
     expect(notificationPreferencesApi.set).toHaveBeenCalledWith('PEOPLE', 'PUSH', false, undefined);

@@ -41,7 +41,7 @@ export function SettingsDataScreen() {
         <View style={styles.exportText}>
           <Text style={[styles.fieldLabel, { color: c.ink }]}>Export My Data</Text>
           <Text style={[styles.hint, { color: c.mutedInk }]}>
-            A ZIP of everything in your account, including your original statement files.
+            A ZIP of your account data, including your original statement files, with a list of exactly what&apos;s included.
           </Text>
         </View>
         <Button label="Export" onPress={() => setExportOpen(true)} variant="link" disabled={!signInMethod} />

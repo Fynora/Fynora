@@ -89,7 +89,7 @@ export function ChangeEmailSheet({ onClose, signInMethod }: {
         reportTransportFailure(e, 'change-email:start', startedAt);
         setErrorCode(apiErrorCode(e));
         setError(toUserMessage(e, signInMethod === 'PASSWORD'
-          ? 'Could not start the email change. Please try again.'
+          ? "We couldn't start the email change. Please try again."
           : `We couldn't verify your ${signInMethod === 'GOOGLE' ? 'Google' : 'Apple'} account. Please try again.`
         ));
       } finally {
@@ -141,8 +141,8 @@ export function ChangeEmailSheet({ onClose, signInMethod }: {
                 <Text style={[styles.title, { color: c.ink }]}>Change Email</Text>
                 <Text style={[styles.body, { color: c.muted }]}>
                   {signInMethod === 'PASSWORD'
-                    ? "Enter your current password and the new email address. We'll send a confirmation link to the new address before anything changes."
-                    : "Enter the new email address and verify your identity. We'll send a confirmation link to the new address before anything changes."}
+                    ? "Enter your current password and the new email address. We'll send a link to the new address; your email changes only once you confirm it."
+                    : "Enter the new email address and verify your identity. We'll send a link to the new address; your email changes only once you confirm it."}
                 </Text>
 
                 <TextField
@@ -170,7 +170,7 @@ export function ChangeEmailSheet({ onClose, signInMethod }: {
                         that already owns it can be signed into is the actual fix, same reasoning
                         as VerifyPhoneScreen's identical nudge for the phone case. */}
                     {errorCode === AUTH_EMAIL_ALREADY_REGISTERED ? (
-                      <Button label="Log in instead" variant="link" onPress={logout} />
+                      <Button label="Sign in instead" variant="link" onPress={logout} />
                     ) : null}
                     <View style={styles.action}>
                       <Button
@@ -209,7 +209,7 @@ export function ChangeEmailSheet({ onClose, signInMethod }: {
                     )}
                     {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
                     {errorCode === AUTH_EMAIL_ALREADY_REGISTERED ? (
-                      <Button label="Log in instead" variant="link" onPress={logout} />
+                      <Button label="Sign in instead" variant="link" onPress={logout} />
                     ) : null}
                   </>
                 ) : null}

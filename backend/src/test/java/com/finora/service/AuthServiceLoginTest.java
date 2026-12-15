@@ -458,7 +458,7 @@ class AuthServiceLoginTest {
             authService.login(new LoginRequest("longgone@example.com", "the-right-password", "USER"));
         } catch (com.finora.exception.ApiException e) {
             assertThat(e.getCode()).isNull();
-            assertThat(e.getMessage()).contains("window has closed");
+            assertThat(e.getMessage()).contains("can no longer be reactivated from the app");
             verify(reactivationTokenRepository, never()).save(any());
             verify(refreshTokenService, never()).issue(any());
             verify(refreshTokenService, never()).issue(any(), any());
@@ -544,7 +544,7 @@ class AuthServiceLoginTest {
         try {
             authService.login(new LoginRequest("pendingdeletion@example.com", "the-right-password", "USER"));
         } catch (Exception e) {
-            assertThat(e.getMessage()).contains("scheduled for deletion");
+            assertThat(e.getMessage()).contains("being deleted");
             verify(reactivationTokenRepository, never()).save(any());
             verify(refreshTokenService, never()).issue(any());
             verify(refreshTokenService, never()).issue(any(), any());

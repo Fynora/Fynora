@@ -48,7 +48,7 @@ export function DeviceSessionsSection() {
   function confirmRevoke(session: DeviceSession) {
     AppAlert.alert(
       'Sign out this device?',
-      `${deviceLabel(session)} will be signed out the next time it refreshes. If this is the device you're using now, you'll be signed out too.`,
+      `${deviceLabel(session)} may stay signed in for up to 15 minutes, until it next checks in. If this is the device you're using now, you'll be signed out too.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Sign out', style: 'destructive', onPress: () => void revoke(session) },
@@ -68,7 +68,7 @@ export function DeviceSessionsSection() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'device-sessions:revoke', startedAt);
-        setError(toUserMessage(e, 'Could not sign out that device.'));
+        setError(toUserMessage(e, "We couldn't sign out that device. Please try again."));
       } finally {
         setRevokingId(null);
       }
@@ -77,10 +77,10 @@ export function DeviceSessionsSection() {
 
   return (
     <View>
-      <Text style={[styles.title, { color: c.ink }]}>Active Sessions</Text>
+      <Text style={[styles.title, { color: c.ink }]}>Signed-in devices</Text>
       <Text style={[styles.blurb, { color: c.muted }]}>
-        Every device currently signed in to your account. Signing one out here ends that session
-        the next time it needs to refresh.
+        These are the devices signed in to your account. A device you sign out here may stay
+        signed in for up to 15 minutes, until it next checks in.
       </Text>
 
       {isLoading ? (
@@ -88,9 +88,9 @@ export function DeviceSessionsSection() {
           <DeviceSessionCardsSkeleton />
         </SkeletonGroup>
       ) : isError ? (
-        <LoadFailed message="Couldn't load your active sessions — please try again later." tone="danger" onRetry={() => void refetch()} />
+        <LoadFailed message="We couldn't load your signed-in devices. Please try again." tone="danger" onRetry={() => void refetch()} />
       ) : sessions.length === 0 ? (
-        <Text style={[styles.empty, { color: c.muted }]}>No active sessions found.</Text>
+        <Text style={[styles.empty, { color: c.muted }]}>No signed-in devices found.</Text>
       ) : (
         sessions.map((s) => {
           const lastActive = fmtRelativeTime(s.lastSeenAt);
@@ -119,7 +119,7 @@ export function DeviceSessionsSection() {
                 </Text>
                 {expiresIn ? (
                   <Text style={[styles.meta, { color: c.mutedInk }]} numberOfLines={1}>
-                    Session expires {expiresIn}
+                    Sign-in ends {expiresIn}
                   </Text>
                 ) : null}
               </View>

@@ -76,7 +76,7 @@ export function RegisterScreen({ navigation, route }: Props) {
     if (!emailValid) { setError('Enter a valid email address.'); return; }
     if (!phoneValid) { setError('Enter a valid 10-digit mobile number.'); return; }
     if (!passwordLongEnough) { setError('Password must be at least 8 characters.'); return; }
-    if (!passwordsMatch) { setError('Passwords do not match.'); return; }
+    if (!passwordsMatch) { setError("The passwords don't match."); return; }
     if (!termsAccepted) { setError('Please confirm you are 18 or older and agree to the Terms of Service and Privacy Policy.'); return; }
 
     setLoading(true);
@@ -93,7 +93,7 @@ export function RegisterScreen({ navigation, route }: Props) {
       // VerifyPhone since a fresh registration is never phone-verified yet.
     } catch (err) {
       reportTransportFailure(err, 'register:submit', startedAt);
-      setError(toUserMessage(err, 'Registration failed.'));
+      setError(toUserMessage(err, "We couldn't create your account. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -119,7 +119,7 @@ export function RegisterScreen({ navigation, route }: Props) {
     } catch (err) {
       reportTransportFailure(err, 'register:google', startedAt);
       if (openSuspendedScreen(err)) return;
-      setError(toUserMessage(err, 'Sign up with Google failed.'));
+      setError(toUserMessage(err, "We couldn't sign you up with Google. Please try again."));
     }
   }
 
@@ -131,7 +131,7 @@ export function RegisterScreen({ navigation, route }: Props) {
     } catch (err) {
       reportTransportFailure(err, 'register:apple', startedAt);
       if (openSuspendedScreen(err)) return;
-      setError(toUserMessage(err, 'Sign up with Apple failed.'));
+      setError(toUserMessage(err, "We couldn't sign you up with Apple. Please try again."));
     }
   }
 
@@ -141,7 +141,7 @@ export function RegisterScreen({ navigation, route }: Props) {
   return (
     <AuthScreenLayout
       title="Create your account"
-      subtitle="Start your journey towards financial clarity"
+      subtitle="Understand where your money goes"
       error={error}
       footer={
         <View style={styles.footerRow}>
@@ -176,7 +176,7 @@ export function RegisterScreen({ navigation, route }: Props) {
         placeholder="Enter your full name"
         autoCapitalize="words"
         autoComplete="name"
-        error={touched.fullName && !fullNameValid ? 'Letters, spaces, hyphens, and apostrophes only.' : null}
+        error={touched.fullName && !fullNameValid ? 'Use letters, spaces, hyphens and apostrophes only.' : null}
       />
 
       <TextField
@@ -206,11 +206,11 @@ export function RegisterScreen({ navigation, route }: Props) {
         // turning a correctly-pasted number into a wrong one. (The web form avoids this by
         // reading the clipboard in a separate onPaste handler, which RN has no equivalent for.)
         // sanitizePhoneNumber already caps at 10 digits, so typing is still bounded.
-        error={touched.phoneNumber && !phoneValid ? 'Enter a valid 10-digit mobile number (no leading 0-5).' : null}
+        error={touched.phoneNumber && !phoneValid ? 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.' : null}
       />
 
       <TextField
-        label="Password (min 8 characters)"
+        label="Password (at least 8 characters)"
         value={password}
         onChangeText={setPassword}
         onBlur={() => markTouched('password')}
@@ -230,7 +230,7 @@ export function RegisterScreen({ navigation, route }: Props) {
         secure
         autoCapitalize="none"
         autoComplete="new-password"
-        error={touched.confirmPassword && !passwordsMatch ? "Passwords don't match." : null}
+        error={touched.confirmPassword && !passwordsMatch ? "The passwords don't match." : null}
       />
 
       <TextField
