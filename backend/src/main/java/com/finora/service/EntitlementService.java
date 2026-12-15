@@ -57,10 +57,11 @@ public class EntitlementService {
                 .flatMap(sub -> planRepository.findById(sub.getPlanId()))
                 .map(Plan::getCode)
                 .orElse(null);
-        // The Free plan is the floor for every customer. A paused or past-due paid subscription is
-        // not active, so it gives no paid features, but it used to give nothing at all: a paused
-        // Plus customer lost Ask Fyn, which the Free plan has (V205). An account with no
-        // subscription row at all (never a customer; every sign-up gets a Free row) still gets null.
+        // The Free plan is the floor for every customer. A subscription that gives no paid access
+        // right now (a paused one, for example) gives no paid features, but it used to give nothing
+        // at all: a paused Plus customer lost Ask Fyn, which the Free plan has (V205). An account
+        // with no subscription row at all (never a customer; every sign-up gets a Free row) still
+        // gets null.
         if (realPlanCode == null && subscriptionRepository.existsByUserId(userId)) {
             realPlanCode = "FREE";
         }
@@ -91,7 +92,7 @@ public class EntitlementService {
     }
 
     /** @return the user's current effective plan code (e.g. "FREE", "PLUS", "PREMIUM") -- the
-     *  higher of their real subscription's tier (FREE while a paid one is paused or past due) and
+     *  higher of their real subscription's tier (FREE while a paid one gives no access, e.g. paused) and
      *  any ACTIVE referral grant's tier -- or {@code null} if they have neither. Callers that gate on plan tier rather than a single
      *  feature key (e.g. FynChatOrchestrationService's Free-tier daily question cap) should treat
      *  {@code null} the same as an unrecognized code -- fail toward the more restrictive tier, not
