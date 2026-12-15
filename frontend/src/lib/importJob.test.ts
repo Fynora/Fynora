@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HELD_DETAIL, HELD_LABEL, HELD_OVERDUE_DETAIL, REVIEW_EXPIRED_DETAIL, REVIEW_EXPIRED_LABEL, detail, failureReason, heldDetail,isCancellable, isDismissable, isReviewExpired, isReviewable, isSettled, label, listedRecentImports, percent, recentImportsRefetchIntervalMs } from './importJob';
+import { HELD_DETAIL, HELD_LABEL, HELD_OVERDUE_DETAIL, LOCKED_CANNOT_ADD_DETAIL, LOCKED_DETAIL, LOCKED_LABEL, canAddHeldPassword, isWaitingForPassword, lockedDeadline, REVIEW_EXPIRED_DETAIL, REVIEW_EXPIRED_LABEL, detail, failureReason, heldDetail,isCancellable, isDismissable, isReviewExpired, isReviewable, isSettled, label, listedRecentImports, percent, recentImportsRefetchIntervalMs } from './importJob';
 import type { ImportJobProgress } from '../api/endpoints';
 
 /**
@@ -363,5 +363,55 @@ describe('importJob — a completed import whose review expired', () => {
     const failed = job({ status: 'FAILED', userStatus: 'FAILED', reviewState: 'EXPIRED' });
     expect(label(failed)).toBe("Couldn't finish");
     expect(isReviewExpired(failed)).toBe(false);
+  });
+});
+
+describe('importJob — a locked statement waiting for its password (V379)', () => {
+  const lockedHold = {
+    lockedWithoutPassword: true, canAddPassword: true,
+    passwordNeededBy: '2026-12-22T10:00:00Z', reviewDueAt: null,
+  };
+  const waiting = (over: Partial<ImportJobProgress> = {}) =>
+    job({ status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW', lockedHold, ...over });
+
+  it('asks for the password instead of promising a check by hand it cannot do', () => {
+    expect(label(waiting())).toBe(LOCKED_LABEL);
+    expect(detail(waiting())).toBe(LOCKED_DETAIL + lockedDeadline('2026-12-22T10:00:00Z'));
+    expect(detail(waiting())).toContain('22 Dec 2026');
+    expect(detail(waiting())).not.toContain('by hand');
+  });
+
+  it('is never overdue while waiting, even if the server sent the flag', () => {
+    expect(heldDetail(waiting({ holdOverdue: true }))).not.toBe(HELD_OVERDUE_DETAIL);
+  });
+
+  it('says plainly when the password cannot be taken right now', () => {
+    const cannot = waiting({ lockedHold: { ...lockedHold, canAddPassword: false, passwordNeededBy: null } });
+    expect(detail(cannot)).toBe(LOCKED_CANNOT_ADD_DETAIL);
+    expect(canAddHeldPassword(cannot)).toBe(false);
+  });
+
+  it('leaves out the deadline when nobody has asked yet', () => {
+    expect(detail(waiting({ lockedHold: { ...lockedHold, passwordNeededBy: null } }))).toBe(LOCKED_DETAIL);
+  });
+
+  it('once the password arrived, reads like any other hold', () => {
+    const added = waiting({ lockedHold: { lockedWithoutPassword: false, canAddPassword: false,
+      passwordNeededBy: null, reviewDueAt: '2026-12-17T10:00:00Z' } });
+    expect(label(added)).toBe(HELD_LABEL);
+    expect(detail(added)).toBe(HELD_DETAIL);
+    expect(isWaitingForPassword(added)).toBe(false);
+  });
+
+  it('an older server that sends no lockedHold changes nothing', () => {
+    expect(label(waiting({ lockedHold: undefined }))).toBe(HELD_LABEL);
+    expect(detail(waiting({ lockedHold: null }))).toBe(HELD_DETAIL);
+  });
+
+  it('a review closed for want of the password can take it; other failures cannot', () => {
+    expect(canAddHeldPassword(waiting({ status: 'FAILED', userStatus: 'FAILED' }))).toBe(true);
+    expect(label(waiting({ status: 'FAILED', userStatus: 'FAILED' }))).toBe("Couldn't finish");
+    expect(canAddHeldPassword(waiting({ status: 'COMPLETED' }))).toBe(false);
+    expect(canAddHeldPassword(job({ status: 'FAILED' }))).toBe(false);
   });
 });

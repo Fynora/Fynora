@@ -10,6 +10,7 @@ vi.mock('../api/endpoints', () => ({
   importJobsApi: {
     progress: vi.fn(),
     timeline: vi.fn(),
+    addHeldPassword: vi.fn(),
   },
 }));
 
@@ -234,5 +235,30 @@ describe('ImportDetail', () => {
     expect(screen.getByText('hdfc-july.pdf')).toBeInTheDocument();
     expect(screen.queryByText('Import not found')).not.toBeInTheDocument();
     expect(screen.getByText(/couldn't refresh/i)).toBeInTheDocument();
+  });
+
+  // V379: someone coming back from Statement History to a locked statement adds its password here.
+  it('a locked statement asks for its password, and once added says the check has started', async () => {
+    const waiting = job({
+      status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW', importSessionId: null,
+      lockedHold: { lockedWithoutPassword: true, canAddPassword: true,
+        passwordNeededBy: '2026-12-22T10:00:00Z', reviewDueAt: null },
+    });
+    const added = { ...waiting, lockedHold: { lockedWithoutPassword: false, canAddPassword: false,
+      passwordNeededBy: null, reviewDueAt: '2026-12-17T10:00:00Z' } };
+    api.progress.mockResolvedValue(waiting);
+    api.timeline.mockResolvedValue(emptyTimeline({ status: 'HELD_FOR_TRUST_REVIEW', userStatus: 'HELD_FOR_REVIEW' }));
+    vi.mocked(api.addHeldPassword).mockResolvedValue(added);
+    const user = userEvent.setup();
+    renderDetail();
+
+    expect(await screen.findByTestId('import-detail-held')).toHaveTextContent(/locked with a password/);
+    await user.type(screen.getByLabelText('Statement password'), 'SYNTH-LATER-PW');
+    await user.click(screen.getByRole('button', { name: 'Add password' }));
+
+    expect(api.addHeldPassword).toHaveBeenCalledWith('job-1', 'SYNTH-LATER-PW');
+    await waitFor(() => expect(screen.getByTestId('import-detail-held')).toHaveTextContent(/checking it by hand/));
+    expect(screen.queryByTestId('held-password-panel')).not.toBeInTheDocument();
+    expect(api.timeline.mock.calls.length).toBeGreaterThan(1);
   });
 });

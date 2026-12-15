@@ -2130,7 +2130,27 @@ export interface HeldStatementDetail {
   timeline: HeldStatementEvent[];
   /** As on `HeldImportDetail`. */
   claudeFix?: HeldClaudeFix | null;
+  /** Where the customer's password stands, for a hold created locked (V379); null for any other. */
+  password?: HeldPasswordView | null;
 }
+
+/** Mirrors the backend's `HeldStatementDetailDto.HeldPasswordView`. Never the password itself. */
+export interface HeldPasswordView {
+  /** Whether customers are asked for it (a server switch). While not, nobody asked and no deadline runs. */
+  customerAsked: boolean;
+  requestedAt: string | null;
+  addedAt: string | null;
+  /** When the 7-day wait ends; null once given or while nobody asked. */
+  neededBy: string | null;
+  /** The 48-hour promise, counted from the password; null while it is awaited or once decided. */
+  reviewDueAt: string | null;
+  /** `PASSWORD_NOT_PROVIDED` for a review closed because the password never came. */
+  rejectionCause: string | null;
+}
+
+/** Why a reviewer rejects, when it matters to what happens next: a review closed for want of its
+ *  password reopens by itself when the customer adds it. */
+export type HeldRejectionCause = 'PASSWORD_NOT_PROVIDED';
 
 /** What one parser re-run found -- mirrors the backend's `HeldStatementRerunResultDto` exactly. */
 export interface HeldStatementRerunResult {

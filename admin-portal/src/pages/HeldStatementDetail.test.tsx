@@ -8,6 +8,7 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 import { mockAdminAuthState } from '../test/mockAdminAuth';
 import { adminBlankedCopyApi, adminHeldStatementApi, adminOriginalViewApi } from '../api/endpoints';
 import type { HeldStatementDetail as HeldStatementDetailDto, HeldStatementRow } from '../types';
+import { formatWhen } from '../lib/formatWhen';
 
 /** A view that is still open: the viewer takes pages down once expiresAt passes. */
 const LATER = new Date(Date.now() + 30 * 60_000).toISOString();
@@ -436,7 +437,8 @@ describe('HeldStatementDetail', () => {
     expect(dialog).toHaveTextContent('Reject HLD-2026-100001?');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
 
-    await waitFor(() => expect(adminHeldStatementApi.reject).toHaveBeenCalledWith('HLD-2026-100001', 'Wrong bank'));
+    await waitFor(() => expect(adminHeldStatementApi.reject)
+      .toHaveBeenCalledWith('HLD-2026-100001', 'Wrong bank', undefined));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
@@ -770,6 +772,96 @@ describe('HeldStatementDetail', () => {
       expect(banner).toHaveTextContent('joins this review and unlocks it here');
       expect(banner).toHaveTextContent('the very same file');
       expect(banner).not.toHaveTextContent('reject it and ask the user to upload it again');
+    });
+
+    // V379: once customers are asked for the password, the reviewer sees the wait and its deadline.
+    const asked: HeldStatementDetailDto = {
+      ...locked,
+      password: { customerAsked: true, requestedAt: '2026-12-15T04:30:00Z', addedAt: null,
+        neededBy: '2099-12-22T04:30:00Z', reviewDueAt: null, rejectionCause: null },
+    };
+
+    it('says the customer was asked, when, and by when it is needed', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue(asked);
+      renderPage();
+
+      const banner = await screen.findByTestId('locked-waiting-for-password');
+      expect(banner).toHaveTextContent("Waiting for the customer's password");
+      expect(banner).toHaveTextContent(formatWhen('2026-12-15T04:30:00Z'));
+      expect(banner).toHaveTextContent(formatWhen('2099-12-22T04:30:00Z'));
+      expect(screen.queryByTestId('locked-without-password')).not.toBeInTheDocument();
+    });
+
+    it('rejects for no password only after a confirm that names the time the customer still has', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue(asked);
+      vi.mocked(adminHeldStatementApi.reject).mockResolvedValue(undefined as never);
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Reject: no password' }));
+      expect(adminHeldStatementApi.reject).not.toHaveBeenCalled();
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveTextContent('Reject HLD-2026-100001: no password?');
+      expect(dialog).toHaveTextContent(`still has until ${formatWhen('2099-12-22T04:30:00Z')}`);
+      expect(dialog).toHaveTextContent('reopens by itself');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Reject: no password' }));
+
+      await waitFor(() => expect(adminHeldStatementApi.reject)
+        .toHaveBeenCalledWith('HLD-2026-100001', undefined, 'PASSWORD_NOT_PROVIDED'));
+    });
+
+    it('past the deadline, the confirm does not claim time is left', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue({
+        ...asked, password: { ...asked.password!, neededBy: '2001-01-01T00:00:00Z' },
+      });
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Reject: no password' }));
+      expect(screen.getByRole('dialog')).not.toHaveTextContent('still has until');
+    });
+
+    it('offers no "Reject: no password" once the statement can be opened', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue({
+        ...detail,
+        password: { customerAsked: true, requestedAt: '2026-12-15T04:30:00Z', addedAt: '2026-12-16T04:30:00Z',
+          neededBy: null, reviewDueAt: '2026-12-18T04:30:00Z', rejectionCause: null },
+      });
+      renderPage();
+
+      const added = await screen.findByTestId('locked-password-added');
+      expect(added).toHaveTextContent(formatWhen('2026-12-16T04:30:00Z'));
+      expect(added).toHaveTextContent(`due ${formatWhen('2026-12-18T04:30:00Z')}`);
+      expect(screen.queryByRole('button', { name: 'Reject: no password' })).not.toBeInTheDocument();
+    });
+
+    it('a review closed for want of the password says it reopens when the password comes', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue({
+        ...asked,
+        summary: { ...asked.summary, status: 'REJECTED' },
+        password: { ...asked.password!, neededBy: null, rejectionCause: 'PASSWORD_NOT_PROVIDED' },
+      });
+      renderPage();
+
+      expect(await screen.findByTestId('locked-closed-no-password')).toHaveTextContent('reopens by itself');
+      expect(screen.queryByRole('button', { name: 'Reject: no password' })).not.toBeInTheDocument();
+    });
+
+    it('while customers are not asked, keeps the old guidance', async () => {
+      mockAuth(['TRUST_REVIEW_MANAGE'], ['ADMIN']);
+      vi.mocked(adminHeldStatementApi.get).mockResolvedValue({
+        ...locked,
+        password: { customerAsked: false, requestedAt: null, addedAt: null, neededBy: null,
+          reviewDueAt: null, rejectionCause: null },
+      });
+      renderPage();
+
+      expect(await screen.findByTestId('locked-without-password')).toHaveTextContent('the very same file');
+      expect(screen.queryByTestId('locked-waiting-for-password')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reject: no password' })).not.toBeInTheDocument();
     });
 
     it('keeps the original and the re-run for an ordinary hold', async () => {

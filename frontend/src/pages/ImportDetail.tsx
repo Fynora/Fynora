@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, FileQuestion, RefreshCw } from 'lucide-react';
 import { importJobsApi } from '../api/endpoints';
 import { ImportTimeline } from '../components/ImportTimeline';
+import { HeldPasswordPanel } from '../components/HeldPasswordPanel';
 import { PageLoading } from '../components/PageLoading';
 import { REVIEW_EXPIRED_DETAIL, heldDetail, isHeld, isReviewExpired, isReviewable, label } from '../lib/importJob';
 import { navigateToResumeSession } from '../lib/importNavState';
@@ -28,6 +29,7 @@ import { trackNavigation } from '../lib/trackNavigation';
 export default function ImportDetail() {
   const { jobId } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [refreshToken, setRefreshToken] = useState(0);
 
   const progressQuery = useQuery({
@@ -117,6 +119,18 @@ export default function ImportDetail() {
         {isHeld(job) && (
           <p className="text-sm text-ink mt-3" data-testid="import-detail-held">{heldDetail(job)}</p>
         )}
+
+        {/* A locked statement waiting for its password (V379): the one held state where there is
+            something to do here. The answer is the job's new state, shown at once; the timeline
+            refreshes with it, and the recent-imports list re-reads its label. */}
+        <HeldPasswordPanel
+          job={job}
+          onJob={(next) => {
+            queryClient.setQueryData(['import-job-detail', jobId], next);
+            setRefreshToken((t) => t + 1);
+            void queryClient.invalidateQueries({ queryKey: ['import-jobs-recent'] });
+          }}
+        />
 
         {progressQuery.isError && (
           <p className="text-xs text-danger mt-2">

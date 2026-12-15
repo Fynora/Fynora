@@ -595,7 +595,7 @@ public class HeldStatementService {
                 .map(ImportJob::getFileName).orElse(null);
         return new HeldStatementDetailDto(dto(held), fileName, findings(rows),
                 timeline(events, originalViewHistory.forJob(held.getImportJobId())),
-                claudeFix.forJob(held.getImportJobId()));
+                claudeFix.forJob(held.getImportJobId()), passwordView(held));
     }
 
     private List<FindingView> findings(List<ImportVerificationFinding> rows) {
@@ -1500,19 +1500,44 @@ public class HeldStatementService {
         HeldStatement held = found.get();
         boolean locked = isLockedWithoutPassword(held);
         boolean open = !held.getStatus().isResolved();
-        boolean canAdd = locked && statementPasswordService.enabled() && (open || closedForWantOfPassword(held));
-        // The 7-day wait is for a password never given; one given and later removed in Settings is
-        // left to the reviewer (LockedHoldPasswordWaitService closes only the never-given).
-        Instant neededBy = locked && open && held.getPasswordAddedAt() == null && held.getPasswordRequestedAt() != null
+        boolean canAdd = locked && statementPasswordService.enabled()
+                && (open || (closedForWantOfPassword(held) && notUploadedAgain(held)));
+        return new PasswordState(locked, canAdd, passwordNeededBy(held, locked), reviewDueAt(held, locked));
+    }
+
+    /** Whether the closed review could reopen: its statement has not been taken up again since. */
+    private boolean notUploadedAgain(HeldStatement held) {
+        return importJobRepository.findById(held.getImportJobId())
+                .map(owner -> uploadedAgain(owner) == null)
+                .orElse(false);
+    }
+
+    /** The same facts for the reviewer's page, or null for a hold not created locked. */
+    private HeldStatementDetailDto.HeldPasswordView passwordView(HeldStatement held) {
+        if (!held.wasLockedWithoutPasswordWhenHeld()) return null;
+        boolean locked = isLockedWithoutPassword(held);
+        return new HeldStatementDetailDto.HeldPasswordView(askCustomerForPassword, held.getPasswordRequestedAt(),
+                held.getPasswordAddedAt(), passwordNeededBy(held, locked), reviewDueAt(held, locked),
+                held.getRejectionCause() == null ? null : held.getRejectionCause().name());
+    }
+
+    /** When the 7-day wait ends: only for an open hold whose password was never given -- one given and
+     *  later removed in Settings is left to the reviewer (LockedHoldPasswordWaitService closes only the
+     *  never-given) -- and only once the customer was asked. */
+    private static Instant passwordNeededBy(HeldStatement held, boolean locked) {
+        boolean open = !held.getStatus().isResolved();
+        return locked && open && held.getPasswordAddedAt() == null && held.getPasswordRequestedAt() != null
                 ? held.getPasswordRequestedAt().plus(PASSWORD_WAIT) : null;
-        Instant dueAt = null;
-        if (!locked && open) {
-            dueAt = importJobRepository.findById(held.getImportJobId())
-                    .map(ImportJob::getFinishedAt)
-                    .map(start -> start.plus(ImportJob.HOLD_PROMISE))
-                    .orElse(null);
-        }
-        return new PasswordState(locked, canAdd, neededBy, dueAt);
+    }
+
+    /** The 48-hour promise of an open hold that can be read: from its job's hold time, which the
+     *  first password restarted (ImportJob.restartHoldClock). Null while locked or once decided. */
+    private Instant reviewDueAt(HeldStatement held, boolean locked) {
+        if (locked || held.getStatus().isResolved()) return null;
+        return importJobRepository.findById(held.getImportJobId())
+                .map(ImportJob::getFinishedAt)
+                .map(start -> start.plus(ImportJob.HOLD_PROMISE))
+                .orElse(null);
     }
 
     /**
@@ -1547,6 +1572,11 @@ public class HeldStatementService {
 
     static final String NOT_WAITING_FOR_A_PASSWORD = "This statement isn't waiting for a password.";
 
+    /** A review closed for want of its password does not reopen once the customer has taken the
+     *  statement up again another way: the rows would reach them twice. */
+    public static final String UPLOADED_AGAIN_SINCE = "You've uploaded this statement again since, so this "
+            + "check won't start again. Follow that upload instead.";
+
     /**
      * Keeps a password the customer gave a locked hold, for that review only (owner's decision,
      * 2026-12-15). The caller has checked it opens the stored file ({@link #passwordTargetFor});
@@ -1576,7 +1606,8 @@ public class HeldStatementService {
             return PasswordOutcome.UNCHANGED;
         }
         boolean reopening = held.getStatus() == HeldStatement.Status.REJECTED;
-        if (reopening) refuseIfUploadedAgain(held, job, "reopened");
+        // The customer's own words, not refuseIfUploadedAgain's reviewer sentence: they read this.
+        if (reopening && uploadedAgain(job) != null) throw new ApiException(HttpStatus.CONFLICT, UPLOADED_AGAIN_SINCE);
 
         Instant now = Instant.now();
         statementPasswordService.saveForHeldReview(userId, job.getId(), password);

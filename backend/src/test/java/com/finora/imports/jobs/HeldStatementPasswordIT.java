@@ -191,6 +191,40 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void theReviewerSeesTheWaitThenThePromise_neverThePassword() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+
+        var waiting = heldStatementService.detail(held.getHeldId()).password();
+        assertThat(waiting.customerAsked()).isTrue();
+        assertThat(waiting.requestedAt()).isEqualTo(held.getPasswordRequestedAt());
+        assertThat(waiting.neededBy()).isEqualTo(held.getPasswordRequestedAt().plus(HeldStatementService.PASSWORD_WAIT));
+        assertThat(waiting.addedAt()).isNull();
+        assertThat(waiting.reviewDueAt()).isNull();
+
+        assertThat(addPassword(owner, jobId, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        var added = heldStatementService.detail(held.getHeldId()).password();
+        assertThat(added.addedAt()).isNotNull();
+        assertThat(added.neededBy()).isNull();
+        assertThat(added.reviewDueAt()).isEqualTo(
+                jobRepository.findById(jobId).orElseThrow().getFinishedAt().plus(ImportJob.HOLD_PROMISE));
+        assertThat(String.valueOf(heldStatementService.detail(held.getHeldId()))).doesNotContain(PASSWORD);
+
+        heldStatementService.reject(user().getId(), held.getHeldId(), "Not a statement");
+        var decided = heldStatementService.detail(held.getHeldId()).password();
+        assertThat(decided.reviewDueAt()).as("no promise on a decided hold").isNull();
+        assertThat(decided.rejectionCause()).isNull();
+    }
+
+    @Test
+    void aHoldNotCreatedLockedHasNoPasswordView() throws Exception {
+        User owner = user();
+        UUID jobId = held(owner, PdfFixtureBuilder.buildFuturePeriodLedgerSample(), null);
+        assertThat(heldStatementService.detail(holdOf(jobId).getHeldId()).password()).isNull();
+    }
+
+    @Test
     void theRightPasswordUnlocksTheReview_startsTheFortyEightHours_andIsKeptForThisReviewOnly() throws Exception {
         User owner = user();
         UUID admin = user().getId();
@@ -304,6 +338,32 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         assertThat(holdOf(openJob).wasLockedWithoutPasswordWhenHeld()).isFalse();
         assertThat(addPassword(owner, openJob, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(progress(owner, openJob).get("lockedHold").isNull()).as("nothing to show").isTrue();
+    }
+
+    @Test
+    void aClosedReviewWhoseStatementWasUploadedAgain_isNotOffered_andSaysSoInTheCustomersWords() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+        HeldStatement held = holdOf(jobId);
+        heldStatementService.reject(user().getId(), held.getHeldId(), "No password",
+                HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED);
+        assertThat(progress(owner, jobId).get("lockedHold").get("canAddPassword").asBoolean())
+                .as("closed for want of the password: it can still come").isTrue();
+
+        // The customer uploads the same statement again another way; that upload is still running.
+        ImportJob owning = jobRepository.findById(jobId).orElseThrow();
+        jobRepository.save(new ImportJob(owner.getId(), "statement.pdf", owning.getContentHash(),
+                owning.getObjectKey(), "PDF"));
+
+        assertThat(progress(owner, jobId).get("lockedHold").get("canAddPassword").asBoolean())
+                .as("not offered: the review would not reopen").isFalse();
+        ResponseEntity<String> r = addPassword(owner, jobId, PASSWORD);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        String message = mapper.readTree(r.getBody()).get("message").asText();
+        assertThat(message).isEqualTo(HeldStatementService.UPLOADED_AGAIN_SINCE);
+        assertThat(message).doesNotContain(held.getHeldId());
+        assertThat(holdOf(jobId).getStatus()).isEqualTo(HeldStatement.Status.REJECTED);
+        assertThat(passwordRepository.findByImportJobId(jobId)).as("nothing kept").isEmpty();
     }
 
     @Test

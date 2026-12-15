@@ -13,7 +13,9 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import OriginalStatementViewer from '../components/OriginalStatementViewer';
 import { BALANCE_MISMATCH_KEYS, BalanceMismatchList, balanceMismatchShapes } from '../components/BalanceMismatchList';
 import { formatWhen } from '../lib/formatWhen';
-import type { HeldStatementFinding, HeldStatementRerunResult, HeldStatementStagedRows } from '../types';
+import type {
+  HeldRejectionCause, HeldStatementFinding, HeldStatementRerunResult, HeldStatementStagedRows,
+} from '../types';
 
 const RESOLVED_STATUSES = new Set(['IMPORTED', 'REJECTED']);
 
@@ -147,7 +149,10 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
   const [rejectReason, setRejectReason] = useState('');
   // Approve and Reject both tell the customer at once and cannot be taken back, so each asks first:
   // on a phone a stray tap is easy.
-  const [confirmingDecision, setConfirmingDecision] = useState<'approve' | 'reject' | null>(null);
+  // 'rejectNoPassword': a locked hold rejected because its password never came (V379) -- the one
+  // rejection that reopens by itself if the customer adds the password later.
+  const [confirmingDecision, setConfirmingDecision] =
+    useState<'approve' | 'reject' | 'rejectNoPassword' | null>(null);
   // A refused Approve or Reject is shown in the Resolve section, where the admin is: the page-top
   // error is off screen on a phone by then.
   const [decisionError, setDecisionError] = useState<string | null>(null);
@@ -226,7 +231,8 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
     onSettled: () => setConfirmingDecision(null),
   });
   const reject = useMutation({
-    mutationFn: () => adminHeldStatementApi.reject(heldId, rejectReason || undefined),
+    mutationFn: (cause?: HeldRejectionCause) =>
+      adminHeldStatementApi.reject(heldId, rejectReason || undefined, cause),
     onMutate: () => setDecisionError(null),
     onSuccess: () => { setActionError(null); invalidate(); },
     onError: (error: unknown) => setDecisionError(onActionErrorMessage(error)),
@@ -296,6 +302,10 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
   // stored file, so the original and re-run are not offered and the rows below are the review. The
   // server works this out from the password kept now, so it clears once the user keeps one.
   const locked = summary.lockedWithoutPassword === true;
+  // Where the customer's password stands (V379), for a hold created locked; null otherwise.
+  const password = detail.data.password ?? null;
+  // Asked, and the 7-day wait still running: rejecting for "no password" now cuts it short.
+  const passwordDeadlineAhead = !!password?.neededBy && new Date(password.neededBy).getTime() > Date.now();
   const busy = approve.isPending || reject.isPending || reopen.isPending || assignToMe.isPending
     || assignToEngineer.isPending || investigate.isPending || rerunParser.isPending
     || suggestDiagnosis.isPending;
@@ -356,7 +366,23 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
       {viewingOriginal && (
         <OriginalStatementViewer queue="TRUST" itemId={heldId} onClose={() => setViewingOriginal(false)} />
       )}
-      {locked && (
+      {locked && password?.customerAsked && !resolved && (
+        <div className="rounded-lg border border-warning p-3" data-testid="locked-waiting-for-password">
+          <p className="text-sm text-ink">
+            Waiting for the customer&apos;s password
+            {password.requestedAt ? `, asked ${formatWhen(password.requestedAt)}` : ''}
+            {password.neededBy ? `; needed by ${formatWhen(password.neededBy)}` : ''}.
+          </p>
+          <p className="text-xs text-muted mt-1">
+            The statement is password-protected and its password isn&apos;t kept, so the stored file
+            can&apos;t be opened or read again. The customer has been asked for it on their import
+            screen. When it arrives, this hold unlocks and the 48 hours start then. If it doesn&apos;t
+            arrive by the date above, the review is closed as &quot;No password&quot;, and a password
+            added later reopens it. You can still decide now from the staged rows and the findings below.
+          </p>
+        </div>
+      )}
+      {locked && !(password?.customerAsked && !resolved) && (
         <div className="rounded-lg border border-warning p-3" data-testid="locked-without-password">
           <p className="text-sm text-ink">This statement is password-protected, and its password wasn&apos;t kept.</p>
           <p className="text-xs text-muted mt-1">
@@ -370,6 +396,20 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
         </div>
       )}
 
+      {!locked && !resolved && password?.addedAt && (
+        <p className="text-sm text-ink" data-testid="locked-password-added">
+          Password added {formatWhen(password.addedAt)}
+          {password.reviewDueAt ? `; due ${formatWhen(password.reviewDueAt)}` : ''}. The statement can be
+          opened and read again.
+        </p>
+      )}
+      {summary.status === 'REJECTED' && password?.rejectionCause === 'PASSWORD_NOT_PROVIDED' && (
+        <p className="text-sm text-ink" data-testid="locked-closed-no-password">
+          Closed because the customer&apos;s password didn&apos;t arrive. If they add it, this review reopens
+          by itself and the 48 hours start then.
+        </p>
+      )}
+
       {actionError && (
         <div className="rounded-lg bg-danger-bg p-3">
           <p className="text-sm text-danger">{actionError}</p>
@@ -380,16 +420,26 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
 
       {confirmingDecision && (
         <ConfirmDialog
-          title={confirmingDecision === 'approve' ? `Approve ${summary.heldId}?` : `Reject ${summary.heldId}?`}
+          title={confirmingDecision === 'approve' ? `Approve ${summary.heldId}?`
+            : confirmingDecision === 'rejectNoPassword' ? `Reject ${summary.heldId}: no password?`
+              : `Reject ${summary.heldId}?`}
           message={confirmingDecision === 'approve'
             ? 'The rows go to the customer\'s confirm step. They are told their statement is ready, unless '
               + 'they have turned these notifications off.'
-            : 'The statement is not imported. The customer is told so, unless they have uploaded it again '
-              + 'or turned these notifications off.'}
-          confirmLabel={confirmingDecision === 'approve' ? 'Approve' : 'Reject'}
-          danger={confirmingDecision === 'reject'}
+            : confirmingDecision === 'rejectNoPassword'
+              ? 'The statement is not imported because its password never arrived. The customer is told '
+                + 'so, unless they have uploaded it again or turned these notifications off. If they add '
+                + 'the password later, this review reopens by itself.'
+                + (passwordDeadlineAhead && password?.neededBy
+                  ? ` The customer still has until ${formatWhen(password.neededBy)} to add it.` : '')
+              : 'The statement is not imported. The customer is told so, unless they have uploaded it again '
+                + 'or turned these notifications off.'}
+          confirmLabel={confirmingDecision === 'approve' ? 'Approve'
+            : confirmingDecision === 'rejectNoPassword' ? 'Reject: no password' : 'Reject'}
+          danger={confirmingDecision !== 'approve'}
           busy={approve.isPending || reject.isPending}
-          onConfirm={() => (confirmingDecision === 'approve' ? approve.mutate() : reject.mutate())}
+          onConfirm={() => (confirmingDecision === 'approve' ? approve.mutate()
+            : reject.mutate(confirmingDecision === 'rejectNoPassword' ? 'PASSWORD_NOT_PROVIDED' : undefined))}
           onCancel={() => setConfirmingDecision(null)}
         />
       )}
@@ -530,6 +580,19 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
           >
             Reject
           </button>
+          {/* Only while the statement is locked (the server refuses this cause once a password is
+              kept), and only once customers are asked for it: before that nobody has shown them how
+              to add it, so "it reopens when they do" would not be true in practice. */}
+          {locked && !resolved && password?.customerAsked && (
+            <button
+              type="button"
+              onClick={() => setConfirmingDecision('rejectNoPassword')}
+              disabled={busy}
+              className="rounded-lg border border-danger text-danger px-4 py-3 sm:px-3 sm:py-1.5 text-sm sm:text-xs font-medium disabled:opacity-50"
+            >
+              Reject: no password
+            </button>
+          )}
         </div>
       </section>
 
