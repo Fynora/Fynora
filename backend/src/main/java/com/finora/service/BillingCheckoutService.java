@@ -530,12 +530,14 @@ public class BillingCheckoutService {
      *  {@code findActiveOrTrial} -- that set excludes PAUSED on purpose (see {@link #pause}'s doc,
      *  it's what makes entitlement checks deny access with no extra code), but this screen is
      *  exactly where a paused user needs to land to see their own Resume button. Excluding PAUSED
-     *  here would 404 the whole Billing page for a paused subscriber. */
+     *  here would 404 the whole Billing page for a paused subscriber. PAST_DUE likewise: it used to
+     *  be missing, so a customer whose renewal payment failed got a 404 instead of the page with
+     *  Update Payment Method, the way Razorpay documents recovering a subscription mid-retry. */
     @Transactional(readOnly = true)
     public MySubscriptionDto mySubscription(UUID userId) {
         Subscription subscription = subscriptionRepository
-                .findByUserIdAndStatusIn(userId,
-                        List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL, Subscription.STATUS_PAUSED))
+                .findByUserIdAndStatusIn(userId, List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL,
+                        Subscription.STATUS_PAUSED, Subscription.STATUS_PAST_DUE))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You don't have an active subscription."));
         Plan plan = planRepository.findById(subscription.getPlanId())
                 .orElseThrow(() -> new IllegalStateException("Subscription references a missing plan."));

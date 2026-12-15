@@ -236,6 +236,24 @@ class BillingControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPastDueSubscriberCanReachTheirBillingPage() {
+        // A renewal payment failed and Razorpay is retrying it. The page has Update Payment Method
+        // for exactly this state, but mySubscription() used to 404 for it.
+        User user = createUser();
+        subscriptionService.provisionFreeSubscription(user.getId());
+        var subscription = subscriptionRepository.findActiveOrTrial(user.getId()).orElseThrow();
+        subscription.setRazorpaySubscriptionId("sub_test_" + UUID.randomUUID());
+        subscription.setPaymentProvider("RAZORPAY");
+        subscription.setStatus(com.finora.entity.Subscription.STATUS_PAST_DUE);
+        subscriptionRepository.save(subscription);
+
+        ResponseEntity<String> mySubscription = restTemplate.exchange(
+                "/api/v1/billing/subscription", HttpMethod.GET, new HttpEntity<>(bearerFor(user)), String.class);
+        assertThat(mySubscription.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mySubscription.getBody()).contains("\"status\":\"PAST_DUE\"");
+    }
+
+    @Test
     void pausedSubscriberCanStillReachTheirBillingPageAndThenResume() {
         // The whole reason mySubscription() was widened past findActiveOrTrial: without it, this
         // GET would 404 for a paused user, hiding the Resume button that's the only way back.

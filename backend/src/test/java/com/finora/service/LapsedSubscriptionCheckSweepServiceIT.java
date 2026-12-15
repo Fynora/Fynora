@@ -250,6 +250,110 @@ class LapsedSubscriptionCheckSweepServiceIT extends AbstractIntegrationTest {
         assertThat(reload(cancelledLocally).getRenewalDate()).isEqualTo(daysAgo(20));
     }
 
+    // ---- PAST_DUE: a renewal payment being retried keeps paid access (billing v1 design §3/§5,
+    // mobile IAP design §3), so a lost final event must be caught here too.
+
+    private Subscription pastDue(String provider, LocalDate renewalDate) {
+        Subscription s = paid(provider, renewalDate, true);
+        s.setStatus(Subscription.STATUS_PAST_DUE);
+        return subscriptionRepository.save(s);
+    }
+
+    @Test
+    void aPastDueSubscriptionKeepsPlusWhileItsPaymentIsRetried() {
+        Subscription s = pastDue("RAZORPAY", daysAgo(1));
+
+        assertThat(plan(s)).isEqualTo("PLUS");
+        assertThat(entitlementService.hasEntitlement(s.getUserId(), com.finora.entity.FeatureEntitlement.UNLIMITED_ACCOUNTS))
+                .isTrue();
+    }
+
+    @Test
+    void aPastDueRazorpaySubscriptionStillRetryingIsLeftAlone() {
+        Subscription s = pastDue("RAZORPAY", daysAgo(20));
+        when(razorpay.fetchSubscriptionState(s.getRazorpaySubscriptionId()))
+                .thenReturn(new RazorpaySubscriptionGateway.SubscriptionState("pending", null));
+
+        sweep.sweep(true);
+
+        assertThat(plan(s)).isEqualTo("PLUS");
+        assertThat(reload(s).getStatus()).isEqualTo(Subscription.STATUS_PAST_DUE);
+        assertThat(reload(s).getRenewalDate()).isEqualTo(daysAgo(20));
+    }
+
+    @Test
+    void aPastDueRazorpaySubscriptionWhoseHaltedEventWasLostEndsPlus() {
+        Subscription s = pastDue("RAZORPAY", daysAgo(20));
+        when(razorpay.fetchSubscriptionState(s.getRazorpaySubscriptionId()))
+                .thenReturn(new RazorpaySubscriptionGateway.SubscriptionState("halted", null));
+
+        sweep.sweep(true);
+
+        assertThat(plan(s)).isEqualTo("FREE");
+        assertThat(reload(s).getStatus()).isEqualTo(Subscription.STATUS_ACTIVE);
+        assertThat(reload(s).getRazorpaySubscriptionId()).isNull();
+    }
+
+    @Test
+    void aPastDueRazorpaySubscriptionWhoseRetrySucceededIsActiveAgain() {
+        Subscription s = pastDue("RAZORPAY", daysAgo(20));
+        Instant currentEnd = now.plus(10, ChronoUnit.DAYS);
+        when(razorpay.fetchSubscriptionState(s.getRazorpaySubscriptionId()))
+                .thenReturn(new RazorpaySubscriptionGateway.SubscriptionState("active", currentEnd));
+
+        sweep.sweep(true);
+
+        assertThat(plan(s)).isEqualTo("PLUS");
+        assertThat(reload(s).getStatus()).isEqualTo(Subscription.STATUS_ACTIVE);
+        assertThat(reload(s).getRenewalDate()).isEqualTo(BillingCalendar.dateOf(currentEnd));
+    }
+
+    @Test
+    void aPastDueStoreSubscriptionTheStoreSaysExpiredEndsPlus() {
+        Subscription s = pastDue("REVENUECAT", daysAgo(60));
+        store(s, now.minus(60, ChronoUnit.DAYS), null, null);
+
+        sweep.sweep(true);
+
+        assertThat(plan(s)).isEqualTo("FREE");
+        assertThat(reload(s).getPaymentProvider()).isNull();
+    }
+
+    @Test
+    void aPastDueStoreSubscriptionInsideItsGracePeriodStaysPastDueWithPlus() {
+        Subscription s = pastDue("REVENUECAT", daysAgo(5));
+        store(s, now.minus(5, ChronoUnit.DAYS), now.plus(2, ChronoUnit.DAYS), null);
+
+        sweep.sweep(true);
+
+        assertThat(plan(s)).isEqualTo("PLUS");
+        assertThat(reload(s).getStatus()).isEqualTo(Subscription.STATUS_PAST_DUE);
+    }
+
+    @Test
+    void aPastDueStoreSubscriptionTheStoreSaysRenewedIsActiveAgain() {
+        Subscription s = pastDue("REVENUECAT", daysAgo(10));
+        Instant expires = now.plus(20, ChronoUnit.DAYS);
+        store(s, expires, null, null);
+
+        sweep.sweep(true);
+
+        assertThat(reload(s).getStatus()).isEqualTo(Subscription.STATUS_ACTIVE);
+        assertThat(reload(s).getRenewalDate()).isEqualTo(BillingCalendar.dateOf(expires));
+    }
+
+    @Test
+    void aDryRunLeavesAPastDueRowAsItIs() {
+        Subscription s = pastDue("RAZORPAY", daysAgo(20));
+        when(razorpay.fetchSubscriptionState(s.getRazorpaySubscriptionId()))
+                .thenReturn(new RazorpaySubscriptionGateway.SubscriptionState("active", now.plus(10, ChronoUnit.DAYS)));
+
+        sweep.sweep(false);
+
+        assertThat(reload(s).getStatus()).isEqualTo(Subscription.STATUS_PAST_DUE);
+        assertThat(reload(s).getRenewalDate()).isEqualTo(daysAgo(20));
+    }
+
     @Test
     void aComplimentaryPlanIsNeverAsked() {
         Subscription s = paid(null, daysAgo(60), true);

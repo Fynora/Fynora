@@ -171,6 +171,15 @@ export function MySubscriptionScreen() {
         <Text style={[styles.note, { color: c.warningInk }]}>
           Paused: billing and paid features are on hold until you resume.
         </Text>
+      ) : subscription.status === 'PAST_DUE' ? (
+        // A renewal payment failed and is being retried; the renewal date is the unpaid one.
+        <Text style={[styles.note, { color: c.warningInk }]} testID="past-due-note">
+          Your last payment didn&apos;t go through. It will be tried again, and you keep your plan&apos;s
+          features meanwhile.{' '}
+          {subscription.paymentProvider === 'REVENUECAT'
+            ? 'Check your payment details in the App Store or Google Play.'
+            : 'Check your payment method, or change or cancel this subscription, on the Billing page on the Fynora website.'}
+        </Text>
       ) : subscription.renewalDate && (
         <Text style={[styles.note, { color: c.muted }]}>
           {subscription.hasBillingSubscription && !subscription.autoRenew
@@ -179,7 +188,8 @@ export function MySubscriptionScreen() {
         </Text>
       )}
 
-      {isRazorpayOwned && !canPause && !canResume && (
+      {/* Past due: the note above already points to the website's Billing page. */}
+      {isRazorpayOwned && !canPause && !canResume && subscription.status !== 'PAST_DUE' && (
         <Text style={[styles.note, { color: c.muted }]}>
           Open the Billing page on the Fynora website to change or cancel this subscription.
         </Text>

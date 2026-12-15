@@ -592,6 +592,37 @@ describe('Billing', () => {
     expect(screen.queryByText(/renews/i)).not.toBeInTheDocument();
   });
 
+  it('while a renewal payment is being retried, says payment is due, keeps Plus and blocks plan changes', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
+      paymentProvider: 'RAZORPAY', status: 'PAST_DUE', renewalDate: '2026-11-01',
+      paymentMethod: { cardLast4: '4366', cardNetwork: 'Visa', cardType: 'credit', razorpaySubscriptionId: 'sub_existing', keyId: 'rzp_test' },
+    }));
+    renderPage();
+
+    const planNameEl = await screen.findByTestId('current-plan-name');
+    const kpiCard = planNameEl.closest('.h-full') as HTMLElement;
+    expect(within(kpiCard).getByText('Payment due')).toBeInTheDocument();
+    expect(within(kpiCard).queryByText('Active')).not.toBeInTheDocument();
+    expect(screen.getByText(/your last payment didn't go through\. it will be tried again, and you keep your/i)).toBeInTheDocument();
+    expect(screen.getByText(/check that your card can be charged, or update it below/i)).toBeInTheDocument();
+    // The unpaid renewal date must not read as an upcoming renewal.
+    expect(screen.queryByText(/renews/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /update payment method/i })).toBeInTheDocument();
+    screen.getAllByRole('button', { name: /choose|switch to/i }).forEach((btn) => expect(btn).toBeDisabled());
+  });
+
+  it('a past-due store subscription is pointed to the App Store or Google Play', async () => {
+    vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription({
+      planCode: 'PLUS', planName: 'Plus', billingCycle: 'MONTHLY', hasBillingSubscription: true,
+      paymentProvider: 'REVENUECAT', status: 'PAST_DUE', renewalDate: '2026-11-01',
+    }));
+    renderPage();
+
+    await screen.findByTestId('current-plan-name');
+    expect(screen.getByText(/check your payment details in the app store or google play/i)).toBeInTheDocument();
+  });
+
   it('shows Paused, not Active, on the top Current Plan KPI badge while paused', async () => {
     // Bug found in review: this badge was hardcoded to isFree ? 'Free' : 'Active' with no PAUSED
     // case, so it kept showing a green "Active" badge while the membership card right below it
