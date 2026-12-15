@@ -44,7 +44,7 @@ export function NewTicketModal({ onClose, onCreated }: { onClose: () => void; on
     const picked = e.target.files?.[0] ?? null;
     if (picked && picked.size > MAX_ATTACHMENT_BYTES) {
       setFile(null);
-      setFileError('Choose a file of 5 MB or smaller.');
+      setFileError('This file is too large. Attach one of 5 MB or smaller.');
       return;
     }
     setFileError(null);
