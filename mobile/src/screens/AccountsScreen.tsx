@@ -183,7 +183,7 @@ export function AccountsScreen() {
       {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
 
       {isError ? (
-        <LoadFailed message="Could not load accounts." tone="danger" onRetry={() => void refetch()} />
+        <LoadFailed message="We couldn't load your accounts." tone="danger" onRetry={() => void refetch()} />
       ) : accounts.length === 0 ? (
         <Card>
           <EmptyState message="No accounts yet. Import a statement or add one manually to get started." />

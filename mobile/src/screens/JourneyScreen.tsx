@@ -61,7 +61,7 @@ export function JourneyScreen({ navigation }: Props) {
       ) : null}
       {loadFailed ? (
         <Text style={[styles.note, { color: c.muted }]}>
-          Couldn't load your journey. Pull down to try again.
+          We couldn't load your journey. Pull down to try again.
         </Text>
       ) : groups.length === 0 ? (
         <Card>

@@ -376,7 +376,7 @@ describe('row tags', () => {
 
     renderScreen();
 
-    await screen.findByText('Needs Review');
+    await screen.findByText('Needs review');
     expect(screen.getByText('Recurring')).toBeTruthy();
   });
 
@@ -1749,7 +1749,7 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     fireEvent.press(screen.getByLabelText('Add transaction'));
 
     // The sheet's own title, not the header's -- proves the sheet itself opened.
-    expect(await screen.findByText('Add Transaction')).toBeTruthy();
+    expect(await screen.findByText('Add transaction')).toBeTruthy();
   });
 
   it('opens Edit Transaction from the detail sheet, seeded with that row\'s own fields', async () => {
@@ -1759,7 +1759,7 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     fireEvent.press(await screen.findByText('Grocery run'));
     fireEvent.press(screen.getByTestId('edit-button-t-1'));
 
-    expect(await screen.findByText('Edit Transaction')).toBeTruthy();
+    expect(await screen.findByText('Edit transaction')).toBeTruthy();
     expect(screen.getByLabelText('Description').props.value).toBe('Grocery run');
   });
 
@@ -1770,7 +1770,7 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('Grocery run'));
     fireEvent.press(screen.getByTestId('edit-button-t-1'));
-    await screen.findByText('Edit Transaction');
+    await screen.findByText('Edit transaction');
 
     fireEvent.changeText(screen.getByLabelText('Description'), 'Grocery run (corrected)');
     fireEvent.press(screen.getByRole('button', { name: /^Save Changes$/ }));
@@ -2356,7 +2356,7 @@ describe('the redesigned list', () => {
 
     fireEvent.press(screen.getAllByLabelText('Add transaction')[1]);
 
-    expect(await screen.findByText('Add Transaction')).toBeTruthy();
+    expect(await screen.findByText('Add transaction')).toBeTruthy();
   });
 
   it('at large text drops the row avatar and stacks the controls', async () => {

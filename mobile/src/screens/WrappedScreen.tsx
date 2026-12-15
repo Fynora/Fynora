@@ -40,7 +40,7 @@ export function WrappedScreen() {
         <LoadFailed message="We couldn't load your year in review." onRetry={() => void refetch()} />
       ) : (
         <View style={[styles.card, { backgroundColor: c.ink }]}>
-          <Text style={[styles.eyebrow, { color: c.onPrimary }]}>Your Financial Journey</Text>
+          <Text style={[styles.eyebrow, { color: c.onPrimary }]}>Your financial journey</Text>
           <Text accessibilityRole="header" style={[styles.year, { color: c.onPrimary }]}>{data.year}</Text>
           <Text style={[styles.count, { color: c.onPrimary }]}>{data.goalContributions}</Text>
           <Text style={[styles.eyebrow, styles.countCaption, { color: c.onPrimary }]}>

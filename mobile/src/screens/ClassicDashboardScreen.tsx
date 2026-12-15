@@ -765,7 +765,7 @@ export function ClassicDashboardScreen() {
             // isError branch. Without this, a persistent failure here would fall through to the
             // empty-state message below and tell someone with years of history they have none.
             <Text style={[typography.bodyM, { color: c.dangerInk }]}>
-              Couldn&apos;t load your transactions — pull down to try again.
+              We couldn&apos;t load your transactions. Pull down to try again.
             </Text>
           ) : recentTxns.length === 0 ? (
             <DashboardEmptyState
@@ -826,8 +826,8 @@ export function ClassicDashboardScreen() {
         <View style={styles.quickActionsGrid}>
           {(
             [
-              { icon: 'cloud-upload-outline', label: 'Import Statement', onPress: () => { trackNavigation('import-statement', 'contextual'); navigation.navigate('Import'); } },
-              { icon: 'add-circle-outline', label: 'Add Transaction', onPress: () => setAddingTransaction(true) },
+              { icon: 'cloud-upload-outline', label: 'Import statement', onPress: () => { trackNavigation('import-statement', 'contextual'); navigation.navigate('Import'); } },
+              { icon: 'add-circle-outline', label: 'Add transaction', onPress: () => setAddingTransaction(true) },
               { icon: 'wallet-outline', label: 'Create Budget', onPress: () => { trackNavigation('budgets', 'contextual'); navigation.navigate('More', { screen: 'Budgets', initial: false }); } },
               { icon: 'bar-chart-outline', label: 'View Reports', onPress: () => { trackNavigation('reports', 'contextual'); navigation.navigate('More', { screen: 'Reports', initial: false }); } },
               { icon: 'flag-outline', label: 'Manage Goals', onPress: () => { trackNavigation('goals', 'contextual'); navigation.navigate('More', { screen: 'Goals', initial: false }); } },

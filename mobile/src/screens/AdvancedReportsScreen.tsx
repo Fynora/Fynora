@@ -181,7 +181,7 @@ function AdvancedReportsContent() {
     try {
       await (kind === 'csv' ? shareAdvancedCsv(report) : shareAdvancedPdf(report));
     } catch (e) {
-      setExportError(toUserMessage(e, `Could not export this report as ${kind.toUpperCase()}.`));
+      setExportError(toUserMessage(e, `We couldn't export this report as ${kind.toUpperCase()}. Please try again.`));
     } finally {
       setExporting(null);
     }

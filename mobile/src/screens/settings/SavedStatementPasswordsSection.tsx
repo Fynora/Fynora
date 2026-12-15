@@ -66,7 +66,7 @@ export function SavedStatementPasswordsSection() {
         never shown. Removing one means we'll ask for it the next time the statement is read.
       </Text>
       {listQ.isError ? (
-        <Text style={[styles.hint, { color: c.dangerInk }]}>Couldn't load your saved passwords just now.</Text>
+        <Text style={[styles.hint, { color: c.dangerInk }]}>We couldn't load your saved passwords. Please try again.</Text>
       ) : null}
       {data && items.length === 0 ? (
         <Text style={[styles.hint, { color: c.mutedInk }]}>You haven't saved any statement passwords.</Text>
@@ -91,7 +91,7 @@ export function SavedStatementPasswordsSection() {
       ) : null}
       {actionFailed ? (
         <Text style={[styles.hint, { color: c.dangerInk }]} accessibilityRole="alert">
-          Couldn't remove that just now — please try again.
+          We couldn't remove this password. Please try again.
         </Text>
       ) : null}
     </View>

@@ -211,7 +211,7 @@ describe('ReportsScreen', () => {
     fireEvent.press(screen.getByLabelText('Export as CSV'));
     await settle();
 
-    expect(await screen.findByText(/Could not export this report as CSV/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't export this report as CSV/)).toBeTruthy();
     expect(screen.getByTestId('hero-net')).toBeTruthy();
   });
 

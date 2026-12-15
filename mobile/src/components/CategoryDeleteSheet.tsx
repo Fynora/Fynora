@@ -112,7 +112,7 @@ export function CategoryDeleteSheet({ category, onClose, onDeleted }: Props) {
 
             {usageFailed ? (
               <Text style={[styles.warning, { color: c.warningInk }]}>
-                Couldn&apos;t check what this category is used for — please try again.
+                We couldn&apos;t check what this category is used for. Please try again.
               </Text>
             ) : null}
 

@@ -114,7 +114,7 @@ describe('AddTransactionSheet', () => {
 
     fireEvent.changeText(screen.getByLabelText('Description'), 'Groceries at the market');
     fireEvent.changeText(screen.getByLabelText('Amount'), '500');
-    fireEvent.press(screen.getByRole('button', { name: /^Add Transaction$/ }));
+    fireEvent.press(screen.getByRole('button', { name: /^Add transaction$/ }));
     await settle();
 
     await waitFor(() => expect(transactions.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -139,7 +139,7 @@ describe('AddTransactionSheet', () => {
 
     fireEvent.changeText(screen.getByLabelText('Description'), 'Groceries at the market');
     fireEvent.changeText(screen.getByLabelText('Amount'), '500');
-    const save = screen.getByRole('button', { name: /^Add Transaction$/ });
+    const save = screen.getByRole('button', { name: /^Add transaction$/ });
     fireEvent.press(save);
     fireEvent.press(save);
     await settle();
@@ -157,7 +157,7 @@ describe('AddTransactionSheet', () => {
 
     fireEvent.changeText(screen.getByLabelText('Description'), 'Groceries at the market');
     fireEvent.changeText(screen.getByLabelText('Amount'), '500');
-    fireEvent.press(screen.getByRole('button', { name: /^Add Transaction$/ }));
+    fireEvent.press(screen.getByRole('button', { name: /^Add transaction$/ }));
     await settle();
 
     expect(onSaved).toHaveBeenCalled();
@@ -174,12 +174,12 @@ describe('AddTransactionSheet', () => {
 
     fireEvent.changeText(screen.getByLabelText('Description'), 'Groceries');
     fireEvent.changeText(screen.getByLabelText('Amount'), '500');
-    fireEvent.press(screen.getByRole('button', { name: /^Add Transaction$/ }));
+    fireEvent.press(screen.getByRole('button', { name: /^Add transaction$/ }));
     await settle();
     expect(await screen.findByText("We couldn't add this transaction. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
 
-    fireEvent.press(screen.getByRole('button', { name: /^Add Transaction$/ }));
+    fireEvent.press(screen.getByRole('button', { name: /^Add transaction$/ }));
     await settle();
     expectHaptics({ error: 1, success: 1 });
 
@@ -222,7 +222,7 @@ describe('AddTransactionSheet', () => {
     renderSheet();
     await settle();
 
-    expect(await screen.findByText(/Manual entry isn't available for credit card accounts/)).toBeTruthy();
+    expect(await screen.findByText(/You can't add transactions by hand to a credit card account/)).toBeTruthy();
     expect(screen.queryByLabelText('Description')).toBeNull();
   });
 
@@ -244,12 +244,12 @@ describe('AddTransactionSheet', () => {
     await settle();
     await screen.findByText('HDFC Savings');
 
-    expect(screen.getByRole('button', { name: /^Add Transaction$/ }).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /^Add transaction$/ }).props.accessibilityState.disabled).toBe(true);
 
     fireEvent.changeText(screen.getByLabelText('Description'), 'Coffee');
-    expect(screen.getByRole('button', { name: /^Add Transaction$/ }).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /^Add transaction$/ }).props.accessibilityState.disabled).toBe(true);
 
     fireEvent.changeText(screen.getByLabelText('Amount'), '150');
-    expect(screen.getByRole('button', { name: /^Add Transaction$/ }).props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: /^Add transaction$/ }).props.accessibilityState.disabled).toBe(false);
   });
 });

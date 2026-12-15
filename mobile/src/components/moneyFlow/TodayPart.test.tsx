@@ -79,7 +79,7 @@ describe('TodayPart', () => {
   it('one section failing leaves the others, with its own Try again', async () => {
     budgets.mockRejectedValueOnce(new Error('down'));
     await show();
-    expect(await screen.findByText("Couldn't load your budgets.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load your budgets.")).toBeOnTheScreen();
     expect(await screen.findByText('Account 1')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Dining')).toBeOnTheScreen();

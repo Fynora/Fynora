@@ -130,7 +130,7 @@ describe('rowTags', () => {
       reconciliationStatus: 'TRANSFER', pendingBankCorrection: true, needsCategoryReview: true,
       recurring: true, international: true, cardInstalment: true,
     }));
-    expect(tags.map((t) => t.label)).toEqual(['Transfer', 'Bank correction', 'Needs Review', 'Recurring', 'International', 'EMI instalment']);
+    expect(tags.map((t) => t.label)).toEqual(['Transfer', 'Bank correction', 'Needs review', 'Recurring', 'International', 'EMI instalment']);
     expect(tags.map((t) => t.key)).toEqual(['match', 'bank-correction', 'needs-review', 'recurring', 'international', 'card-instalment']);
   });
 

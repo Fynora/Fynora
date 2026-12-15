@@ -9,7 +9,7 @@ describe('QuickActionSheet', () => {
         <QuickActionSheet visible={false} onClose={jest.fn()} onImportStatement={jest.fn()} onAddTransaction={jest.fn()} onAddGoal={jest.fn()} />
       </ThemeProvider>
     );
-    expect(queryByText('Import Statement')).toBeNull();
+    expect(queryByText('Import statement')).toBeNull();
   });
 
   it('fires the right callback per row and closes', () => {
@@ -21,7 +21,7 @@ describe('QuickActionSheet', () => {
       </ThemeProvider>
     );
 
-    fireEvent.press(screen.getByText('Import Statement'));
+    fireEvent.press(screen.getByText('Import statement'));
     expect(onImportStatement).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });

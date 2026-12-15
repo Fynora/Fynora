@@ -40,7 +40,7 @@ describe('FinancialMemoryScreen', () => {
 
     expect(await screen.findByLabelText('History: 1y 2m, since your first statement')).toBeTruthy();
     expect(screen.getByLabelText('Completeness: 92%, of your history covered by statements')).toBeTruthy();
-    expect(screen.getByLabelText('Accounts connected: 3')).toBeTruthy();
+    expect(screen.getByLabelText('Accounts tracked: 3')).toBeTruthy();
     expect(screen.getByLabelText('Transactions processed: 12,450')).toBeTruthy();
     // 52 identified from the user's own activity -- not the 88 merchant rows (starter brands included).
     expect(screen.getByLabelText('Merchants identified: 52, 40 learned')).toBeTruthy();
@@ -106,7 +106,7 @@ describe('FinancialMemoryScreen', () => {
   it('blocks screenshots and screen recording, since it names real merchants and amounts', async () => {
     workspace.dashboard.mockResolvedValue(summary());
     renderScreen();
-    await screen.findByLabelText('Accounts connected: 3');
+    await screen.findByLabelText('Accounts tracked: 3');
 
     expect(usePreventScreenCapture).toHaveBeenCalled();
   });
@@ -121,7 +121,7 @@ describe('FinancialMemoryScreen', () => {
       await act(async () => {});
 
       expect(screen.queryByText(/No recurring payments recognized yet/)).toBeNull();
-      expect(screen.getByText(/Couldn't load your recurring payments/)).toBeTruthy();
+      expect(screen.getByText(/couldn't load your recurring payments/)).toBeTruthy();
     } finally {
       onlineManager.setOnline(true);
     }
@@ -137,7 +137,7 @@ describe('FinancialMemoryScreen', () => {
       ] as any)
       .mockRejectedValueOnce(new Error('boom'));
     const queryClient = renderScreen();
-    await screen.findByLabelText('Accounts connected: 3');
+    await screen.findByLabelText('Accounts tracked: 3');
     await screen.findByText('netflix');
 
     await act(async () => {
@@ -151,11 +151,11 @@ describe('FinancialMemoryScreen', () => {
 
     expect(queryClient.getQueryState(['workspace-dashboard'])?.status).toBe('error');
     expect(queryClient.getQueryState(['recurring'])?.status).toBe('error');
-    expect(screen.getByLabelText('Accounts connected: 3')).toBeTruthy();
+    expect(screen.getByLabelText('Accounts tracked: 3')).toBeTruthy();
     expect(screen.getByText('netflix')).toBeTruthy();
     expect(screen.getByText(/couldn['’]t refresh/i)).toBeTruthy();
     expect(screen.queryByText(/couldn['’]t load your financial memory/i)).toBeNull();
-    expect(screen.queryByText(/Couldn't load your recurring payments/)).toBeNull();
+    expect(screen.queryByText(/couldn't load your recurring payments/)).toBeNull();
   });
 
   it('explains an empty recurring list', async () => {
@@ -170,8 +170,8 @@ describe('FinancialMemoryScreen', () => {
     recurring.list.mockRejectedValue(new Error('boom'));
     renderScreen();
 
-    expect(await screen.findByLabelText('Accounts connected: 3')).toBeTruthy();
-    expect(await screen.findByText(/Couldn't load your recurring payments/)).toBeTruthy();
+    expect(await screen.findByLabelText('Accounts tracked: 3')).toBeTruthy();
+    expect(await screen.findByText(/couldn't load your recurring payments/)).toBeTruthy();
   });
 });
 

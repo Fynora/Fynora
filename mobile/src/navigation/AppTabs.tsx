@@ -106,7 +106,7 @@ export function MoreNavigator() {
       <MoreStack.Screen name="Goals" component={GoalsScreen} options={{ headerShown: false }} />
       <MoreStack.Screen name="Investments" component={InvestmentsScreen} />
       <MoreStack.Screen name="FinancialMemory" component={FinancialMemoryScreen} options={{ title: 'Financial Memory' }} />
-      <MoreStack.Screen name="Journey" component={JourneyScreen} options={{ title: 'Your Journey' }} />
+      <MoreStack.Screen name="Journey" component={JourneyScreen} options={{ title: 'Your journey' }} />
       <MoreStack.Screen name="Wrapped" component={WrappedScreen} options={{ title: 'Year in Review' }} />
       <MoreStack.Screen name="Profile" component={ProfileScreen} />
       <MoreStack.Screen name="Settings" component={SettingsScreen} />

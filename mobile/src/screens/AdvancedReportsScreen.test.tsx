@@ -518,7 +518,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
       renderScreen();
       await loaded();
       fireEvent.press(screen.getByLabelText('Export as CSV'));
-      expect(await screen.findByText(/Could not export this report as CSV/)).toBeTruthy();
+      expect(await screen.findByText(/couldn't export this report as CSV/)).toBeTruthy();
       fireEvent.press(screen.getByLabelText('Export as CSV'));
       await act(async () => {});
       expect(mockShare).toHaveBeenCalledTimes(2);
@@ -548,7 +548,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
       renderScreen();
       await loaded();
       fireEvent.press(screen.getByLabelText('Export as PDF'));
-      expect(await screen.findByText(/Could not export this report as PDF/)).toBeTruthy();
+      expect(await screen.findByText(/couldn't export this report as PDF/)).toBeTruthy();
     });
 
     it('runs one export at a time, and shows which one is being prepared', async () => {

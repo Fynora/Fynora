@@ -202,7 +202,7 @@ export function MoneyFlowScreen() {
           {status === 'stale' && money.savedAt ? (
             <View style={[styles.stale, { borderColor: c.border }]}>
               <Text accessibilityRole="alert" style={[typography.bodyM, { color: c.ink }]}>
-                {`Couldn't refresh. Showing figures from ${clock(money.savedAt)}.`}
+                {`We couldn't refresh. Showing figures from ${clock(money.savedAt)}.`}
               </Text>
               <TextLink label="Try again" onPress={money.retry} />
             </View>

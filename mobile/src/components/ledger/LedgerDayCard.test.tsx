@@ -95,7 +95,7 @@ describe('LedgerDayCard', () => {
     show(piece({ rows: [txn({ reconciliationStatus: 'TRANSFER', needsCategoryReview: true, international: true })] }));
     expect(screen.getByTestId('reconciliation-badge-t-1')).toHaveTextContent('Transfer');
     expect(screen.getByTestId('reconciliation-badge-t-1')).toHaveStyle({ backgroundColor: light.border, color: light.ink });
-    expect(screen.getByTestId('row-tag-needs-review-t-1')).toHaveTextContent('Needs Review');
+    expect(screen.getByTestId('row-tag-needs-review-t-1')).toHaveTextContent('Needs review');
     expect(screen.getByTestId('row-tag-needs-review-t-1')).toHaveStyle({ backgroundColor: light.warningBg, color: light.warningInk });
     expect(screen.getByTestId('international-badge-t-1')).toHaveTextContent('International');
   });

@@ -3942,7 +3942,7 @@ describe('ImportScreen — the new account\'s bank', () => {
     stage({ bank: OTHER_BANK as never, bankSource: 'NONE' });
     await reachReview();
 
-    expect(await screen.findByText(/Couldn't load the bank list/)).toBeOnTheScreen();
+    expect(await screen.findByText(/couldn't load the bank list/)).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId('import-bank-option-OTHER'));
     expect(importButtonDisabled()).toBe(false);
   });

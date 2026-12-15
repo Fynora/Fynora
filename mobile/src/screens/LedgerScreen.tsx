@@ -112,8 +112,8 @@ export function getLedgerNextPageParam(
  */
 export function statusBadges(t: Transaction): { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] {
   const badges: { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] = [];
-  if (t.pendingBankCorrection) badges.push({ label: 'Bank Correction', tone: 'danger' });
-  if (t.needsCategoryReview) badges.push({ label: 'Needs Review', tone: 'warning' });
+  if (t.pendingBankCorrection) badges.push({ label: 'Bank correction', tone: 'danger' });
+  if (t.needsCategoryReview) badges.push({ label: 'Needs review', tone: 'warning' });
   if (t.recurring) badges.push({ label: 'Recurring', tone: 'primary' });
   if (badges.length === 0) {
     badges.push(t.categoryManuallySet ? { label: 'Reviewed', tone: 'primary' } : { label: 'Categorized', tone: 'success' });
@@ -771,7 +771,7 @@ export function LedgerScreen() {
             // and keep the rest of the list usable.
             <View style={styles.footer}>
               <Text style={[styles.errorText, { color: c.muted }]}>
-                Couldn't load more transactions.
+                We couldn't load more transactions.
               </Text>
               <Pressable onPress={() => void fetchNextPage()} style={styles.retryButton} accessibilityRole="button">
                 <Text style={[styles.retry, { color: c.primary }]}>Try again</Text>

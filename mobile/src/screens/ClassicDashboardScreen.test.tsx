@@ -1959,13 +1959,13 @@ describe('Quick Actions grid (Phase 4)', () => {
   // Card redesign: each action is its own glass tile, three to a row.
   it('lays the six actions out three per row, each tile a full touch target', async () => {
     renderScreen();
-    const tile = StyleSheet.flatten((await screen.findByLabelText('Import Statement')).props.style);
+    const tile = StyleSheet.flatten((await screen.findByLabelText('Import statement')).props.style);
     expect(tile.flexBasis).toBe('30%');
     expect(tile.minHeight).toBeGreaterThanOrEqual(44);
-    for (const label of ['Add Transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
+    for (const label of ['Add transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
       expect(StyleSheet.flatten(screen.getByLabelText(label).props.style).flexBasis).toBe('30%');
     }
-    expect(screen.getByText('Import Statement').props.numberOfLines).toBe(2);
+    expect(screen.getByText('Import statement').props.numberOfLines).toBe(2);
   });
 
   // Found on an iPhone 17 Pro simulator at an accessibility text size: three to a row left each
@@ -1974,15 +1974,15 @@ describe('Quick Actions grid (Phase 4)', () => {
   it('gives each action its own row, with its whole label, under large Dynamic Type', async () => {
     dimensionsGetSpy.mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1.3 });
     renderScreen();
-    await screen.findByLabelText('Import Statement');
-    for (const label of ['Import Statement', 'Add Transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
+    await screen.findByLabelText('Import statement');
+    for (const label of ['Import statement', 'Add transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
       expect(StyleSheet.flatten(screen.getByLabelText(label).props.style).flexBasis).toBe('100%');
       expect(screen.getByText(label).props.numberOfLines).toBeUndefined();
     }
   });
 
   it.each([
-    ['Import Statement', 'Import', undefined],
+    ['Import statement', 'Import', undefined],
     ['Create Budget', 'More', { screen: 'Budgets', initial: false }],
     ['View Reports', 'More', { screen: 'Reports', initial: false }],
     ['Manage Goals', 'More', { screen: 'Goals', initial: false }],
@@ -2007,9 +2007,9 @@ describe('Quick Actions grid (Phase 4)', () => {
   it('opens the Add Transaction sheet', async () => {
     renderScreen();
 
-    fireEvent.press(await screen.findByLabelText('Add Transaction'));
+    fireEvent.press(await screen.findByLabelText('Add transaction'));
 
-    // Not 'Add Transaction' itself -- the tile that opened the sheet renders the identical label
+    // Not 'Add transaction' itself -- the tile that opened the sheet renders the identical label
     // and stays mounted underneath it, so that text now matches twice. This screen's default
     // accounts.list() is [] (see beforeEach), so the sheet's own "no account to file this under"
     // copy is what proves it actually opened, rather than the tap silently doing nothing.

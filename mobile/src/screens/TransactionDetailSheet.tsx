@@ -221,7 +221,7 @@ export function TransactionDetailSheet({
               />
               <ActionRow
                 icon="pencil-outline"
-                label="Edit Transaction"
+                label="Edit transaction"
                 onPress={onEdit}
                 disabled={busy}
                 testID={`edit-button-${t.id}`}
@@ -261,7 +261,7 @@ export function TransactionDetailSheet({
               {t.pendingBankCorrection ? (
                 <ActionRow
                   icon="alert-circle-outline"
-                  label="View Bank Correction"
+                  label="View bank correction"
                   onPress={onViewCorrection}
                   disabled={busy}
                   tone="danger"

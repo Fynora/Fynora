@@ -67,7 +67,7 @@ export function FinancialMemoryScreen() {
           value: data.completenessPercent != null ? `${data.completenessPercent}%` : DASH,
           caption: 'of your history covered by statements',
         },
-        { label: 'Accounts connected', value: String(data.totalAccounts) },
+        { label: 'Accounts tracked', value: String(data.totalAccounts) },
         { label: 'Transactions processed', value: data.totalTransactions.toLocaleString('en-IN') },
         // identifiedMerchants, not totalMerchants: the total includes ~34 starter brands seeded at
         // signup, so it read 34 for an account that had imported nothing.
@@ -143,7 +143,7 @@ export function FinancialMemoryScreen() {
         ) : recurringFailed ? (
           // isPausedCold: offline with nothing loaded is not "no recurring payments".
           <Text style={[styles.intro, { color: c.muted }]}>
-            Couldn't load your recurring payments. Try again later.
+            We couldn't load your recurring payments. Pull down to try again.
           </Text>
         ) : recurring.length === 0 ? (
           <EmptyState message="No recurring payments recognized yet. This needs at least 2 charges from the same merchant with a regular interval to spot a pattern." />

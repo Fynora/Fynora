@@ -72,7 +72,7 @@ describe('JourneyScreen', () => {
       await act(async () => {});
 
       expect(screen.queryByText(/Your journey starts here/)).toBeNull();
-      expect(screen.getByText(/Couldn't load your journey/)).toBeTruthy();
+      expect(screen.getByText(/couldn't load your journey/)).toBeTruthy();
     } finally {
       onlineManager.setOnline(true);
     }
@@ -93,14 +93,14 @@ describe('JourneyScreen', () => {
     expect(queryClient.getQueryState(['timeline'])?.status).toBe('error');
     expect(screen.getByText('Imported your first statement')).toBeTruthy();
     expect(screen.getByText(/couldn['’]t refresh/i)).toBeTruthy();
-    expect(screen.queryByText(/Couldn't load your journey/)).toBeNull();
+    expect(screen.queryByText(/couldn't load your journey/)).toBeNull();
   });
 
   it('shows a load failure rather than a false empty state', async () => {
     api.timeline.mockRejectedValue(new Error('boom'));
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your journey/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't load your journey/)).toBeTruthy();
     expect(screen.queryByText(/Your journey starts here/)).toBeNull();
   });
 

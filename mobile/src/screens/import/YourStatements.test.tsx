@@ -102,9 +102,9 @@ describe('YourStatements', () => {
       account({ id: 'bad', name: 'Sample Card', lastImportedAt: '2026-10-20T10:00:00Z' }),
       account({ id: 'good', name: 'Sample Bank Savings' }),
     ]);
-    expect(await screen.findByText("Couldn't load months")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load the months")).toBeOnTheScreen();
     expect(await screen.findByText("Next: October's statement")).toBeOnTheScreen();
-    expect(screen.getAllByText("Couldn't load months")).toHaveLength(1);
+    expect(screen.getAllByText("We couldn't load the months")).toHaveLength(1);
   });
 
   it('while loading shows the name only', () => {
@@ -112,7 +112,7 @@ describe('YourStatements', () => {
     renderCard([account({})]);
     expect(screen.getByText('Sample Bank Savings')).toBeOnTheScreen();
     expect(screen.queryByText('Jun')).toBeNull();
-    expect(screen.queryByText("Couldn't load months")).toBeNull();
+    expect(screen.queryByText("We couldn't load the months")).toBeNull();
   });
 
   it('renders nothing when no account qualifies', () => {

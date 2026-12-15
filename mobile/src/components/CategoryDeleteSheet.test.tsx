@@ -119,7 +119,7 @@ describe('CategoryDeleteSheet', () => {
     renderSheet();
     await settle();
 
-    expect(await screen.findByText(/Couldn.t check what this category is used for/)).toBeTruthy();
+    expect(await screen.findByText(/couldn.t check what this category is used for/)).toBeTruthy();
     expect(
       screen.getByRole('button', { name: /^Delete$/ }).props.accessibilityState.disabled
     ).toBe(true);

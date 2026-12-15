@@ -308,7 +308,7 @@ function ResultCard({ result: r }: { result: RefreshRunDetail }) {
         </Section>
       ) : null}
       {r.added.length > 0 ? (
-        <Section title="Added — rows we had missed">
+        <Section title="Added — transactions we had missed">
           {r.added.map((a, i) => <RowLine key={a.transactionId ?? i} row={a} />)}
         </Section>
       ) : null}
