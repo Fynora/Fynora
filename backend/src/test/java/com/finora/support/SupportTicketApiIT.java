@@ -230,7 +230,7 @@ class SupportTicketApiIT extends AbstractIntegrationTest {
         assertThat(queued.getChannel()).isEqualTo(NotificationChannel.EMAIL);
         assertThat(queued.getType()).isEqualTo(NotificationType.SUPPORT_TICKET_RECEIVED);
         assertThat(queued.getTitle()).contains(ticketNumber).doesNotContain("{{");
-        assertThat(queued.getMessage()).contains(ticketNumber).contains("get back to you")
+        assertThat(queued.getMessage()).contains(ticketNumber).contains("We'll email you when we have an update")
                 .doesNotContain("{{").doesNotContain("Acknowledge me");
     }
 

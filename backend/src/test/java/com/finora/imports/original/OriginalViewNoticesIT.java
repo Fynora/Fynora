@@ -249,8 +249,8 @@ class OriginalViewNoticesIT extends AbstractIntegrationTest {
         assertThat(notificationsFor(first.getSubjectUserId(), NotificationType.IMPORT_STATEMENT_OPENED_FOR_FIX)
                 .stream().filter(n -> n.getChannel() == NotificationChannel.PUSH))
                 .extracting(Notification::getMessage)
-                .containsExactlyInAnyOrder("On 14 Oct 2026 our team opened it to fix a reading problem.",
-                        "On 15 Oct 2026 our team opened it to fix a reading problem.");
+                .containsExactlyInAnyOrder("On 14 Oct 2026, our team opened your statement to fix a reading problem.",
+                        "On 15 Oct 2026, our team opened your statement to fix a reading problem.");
     }
 
     /** Sid, 2026-10-15: the notice is SECURITY, always sent. A customer who turned off financial
@@ -281,8 +281,8 @@ class OriginalViewNoticesIT extends AbstractIntegrationTest {
         tellCustomer(view);
 
         Notification pushed = onlyNotificationFor(view.getSubjectUserId(), NotificationChannel.PUSH);
-        assertThat(pushed.getTitle()).isEqualTo("Your statement was opened");
-        assertThat(pushed.getMessage()).isEqualTo("On 15 Oct 2026 our team opened it to fix a reading problem.");
+        assertThat(pushed.getTitle()).isEqualTo("Update on your statement");
+        assertThat(pushed.getMessage()).isEqualTo("On 15 Oct 2026, our team opened your statement to fix a reading problem.");
         Notification emailed = onlyNotificationFor(view.getSubjectUserId(), NotificationChannel.EMAIL);
         assertThat(emailed.getTitle()).isEqualTo("We opened your statement to fix a reading problem");
         assertThat(emailed.getMessage()).isEqualTo("On 15 Oct 2026, a member of our team opened the statement you "
