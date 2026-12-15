@@ -44,7 +44,7 @@ export function SettingsSecurityScreen() {
       }
       setResendNote({ text: result.message, isError: false });
     } catch (e) {
-      setResendNote({ text: toUserMessage(e, 'Could not send the email. Please try again.'), isError: true });
+      setResendNote({ text: toUserMessage(e, "We couldn't send the email. Please try again."), isError: true });
     } finally {
       setResending(false);
     }
