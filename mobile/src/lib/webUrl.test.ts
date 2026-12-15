@@ -80,7 +80,7 @@ describe('openWebUrl', () => {
 
     expect(alertSpy).toHaveBeenCalledTimes(1);
     const [title] = alertSpy.mock.calls[0];
-    expect(title).toBe('Could not open this page');
+    expect(title).toBe("We couldn't open this page");
   });
 
   it('puts the real URL on the clipboard when the user taps Copy Link', async () => {

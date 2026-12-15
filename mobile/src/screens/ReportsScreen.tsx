@@ -313,7 +313,7 @@ export function ReportsScreen() {
       ) : reportError || !report ? (
         <Card style={styles.section}>
           <Text style={[styles.error, { color: c.dangerInk }]}>
-            Couldn&apos;t load {monthLabelLong(month as string)}&apos;s report — pull down to try again.
+            We couldn&apos;t load {monthLabelLong(month as string)}&apos;s report. Pull down to try again.
           </Text>
         </Card>
       ) : tab === 'overview' ? (

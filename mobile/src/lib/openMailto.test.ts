@@ -58,7 +58,7 @@ describe('openMailto', () => {
 
     expect(alertSpy).toHaveBeenCalledTimes(1);
     const [title, message] = alertSpy.mock.calls[0];
-    expect(title).toBe('Could not open your email app');
+    expect(title).toBe("We couldn't open your email app");
     expect(message).toContain(ADDRESS);
   });
 
