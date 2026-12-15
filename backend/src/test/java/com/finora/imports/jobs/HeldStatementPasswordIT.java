@@ -205,6 +205,7 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
 
         var waiting = heldStatementService.detail(held.getHeldId()).password();
         assertThat(waiting.customerAsked()).isTrue();
+        assertThat(waiting.passwordsAccepted()).isTrue();
         assertThat(waiting.requestedAt()).isEqualTo(held.getPasswordRequestedAt());
         assertThat(waiting.neededBy()).isEqualTo(held.getPasswordRequestedAt().plus(HeldStatementService.PASSWORD_WAIT));
         assertThat(waiting.addedAt()).isNull();
@@ -345,6 +346,26 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         assertThat(holdOf(openJob).wasLockedWithoutPasswordWhenHeld()).isFalse();
         assertThat(addPassword(owner, openJob, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(progress(owner, openJob).get("lockedHold").isNull()).as("nothing to show").isTrue();
+    }
+
+    @Test
+    void cancellingAHoldThatWaitsForItsPassword_saysSo_notThatItIsCheckedByHand() throws Exception {
+        User owner = user();
+        UUID jobId = lockedHold(owner);
+
+        ResponseEntity<String> r = restTemplate.exchange("/api/v1/import/jobs/" + jobId + "/cancel", HttpMethod.POST,
+                new HttpEntity<>(bearer(owner, MediaType.APPLICATION_JSON)), String.class);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        String message = mapper.readTree(r.getBody()).get("message").asText();
+        assertThat(message).isEqualTo(ImportJobService.WAITING_FOR_PASSWORD_REASON);
+        assertThat(message).doesNotContain("by hand").doesNotContain("48 hours");
+
+        // Once the password is in, the hold is checked by hand like any other.
+        assertThat(addPassword(owner, jobId, PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<String> again = restTemplate.exchange("/api/v1/import/jobs/" + jobId + "/cancel",
+                HttpMethod.POST, new HttpEntity<>(bearer(owner, MediaType.APPLICATION_JSON)), String.class);
+        assertThat(mapper.readTree(again.getBody()).get("message").asText()).contains("by hand");
     }
 
     @Test

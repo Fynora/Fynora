@@ -1465,6 +1465,10 @@ public class HeldStatementService {
 
     public boolean asksCustomerForPassword() { return askCustomerForPassword; }
 
+    /** Whether a customer can add a locked hold's password at all: saving statement passwords is
+     *  switched on. While it is off nobody can, so no review may be closed for want of one. */
+    public boolean customersCanAddPasswords() { return statementPasswordService.enabled(); }
+
     /**
      * What the customer's import screen is told about a hold that was created locked. All from the
      * server's clock, like {@code holdOverdue}.
@@ -1520,7 +1524,8 @@ public class HeldStatementService {
     private HeldStatementDetailDto.HeldPasswordView passwordView(HeldStatement held) {
         if (!held.wasLockedWithoutPasswordWhenHeld()) return null;
         boolean locked = isLockedWithoutPassword(held);
-        return new HeldStatementDetailDto.HeldPasswordView(askCustomerForPassword, held.getPasswordRequestedAt(),
+        return new HeldStatementDetailDto.HeldPasswordView(askCustomerForPassword, customersCanAddPasswords(),
+                held.getPasswordRequestedAt(),
                 held.getPasswordAddedAt(), passwordNeededBy(held, locked), reviewDueAt(held, locked),
                 held.getRejectionCause() == null ? null : held.getRejectionCause().name());
     }
