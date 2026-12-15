@@ -3,6 +3,7 @@ package com.finora.service;
 import com.finora.dto.BillingDtos.EntitlementsDto;
 import com.finora.entity.FeatureEntitlement;
 import com.finora.entity.Plan;
+import com.finora.entity.Subscription;
 import com.finora.entity.ReferralGrant;
 import com.finora.repository.FeatureEntitlementRepository;
 import com.finora.repository.PlanRepository;
@@ -53,7 +54,12 @@ public class EntitlementService {
      * of them need any change.
      */
     private String effectivePlanCodeFor(UUID userId) {
+        // PAST_DUE keeps paid access while the provider retries the payment, as both billing designs
+        // decided (v1 §3/§5, mobile IAP §3); this code predated them and dropped it. The provider's
+        // final event (halted, EXPIRATION) or LapsedSubscriptionCheckSweepService ends it.
         String realPlanCode = subscriptionRepository.findActiveOrTrial(userId)
+                .or(() -> subscriptionRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(
+                        userId, Subscription.STATUS_PAST_DUE))
                 .flatMap(sub -> planRepository.findById(sub.getPlanId()))
                 .map(Plan::getCode)
                 .orElse(null);

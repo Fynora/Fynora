@@ -31,8 +31,8 @@ import java.util.UUID;
 
 /**
  * The safety net for a provider event that never arrived. Plus is granted by the subscription row's
- * status alone ({@code SubscriptionRepository.findActiveOrTrial}), and only a provider's webhook ends
- * it: RevenueCat's EXPIRATION, Razorpay's halted or cancelled. RevenueCat and Razorpay both stop
+ * status alone (ACTIVE or TRIAL, or PAST_DUE while a payment is retried: EntitlementService), and
+ * only a provider's webhook ends it: RevenueCat's EXPIRATION, Razorpay's halted or cancelled. RevenueCat and Razorpay both stop
  * retrying a webhook after a while, and {@code SubscriptionReconciliationSweepService} covers only a
  * row already CANCELLED, so a paid row whose ending event was lost stayed ACTIVE with Plus for good.
  * Measured on a local backend 2026-10-31: a Play subscription whose period ended 60 days earlier,
@@ -173,7 +173,8 @@ public class LapsedSubscriptionCheckSweepService {
         Outcome outcome = transactionTemplate.execute(status -> {
             Subscription s = subscriptionRepository.findById(subscriptionId).orElse(null);
             if (s == null || s.getRenewalDate() == null || !s.getRenewalDate().isBefore(cutoff)
-                    || !Set.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL).contains(s.getStatus())) {
+                    || !Set.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL, Subscription.STATUS_PAST_DUE)
+                            .contains(s.getStatus())) {
                 return Outcome.UNCONFIRMED;
             }
             return switch (String.valueOf(s.getPaymentProvider())) {
@@ -199,6 +200,7 @@ public class LapsedSubscriptionCheckSweepService {
         if (paidUntil != null && paidUntil.isAfter(now)) {
             if (apply) {
                 s.setRenewalDate(BillingCalendar.dateOf(paidUntil));
+                recoverIfPastDue(s);
                 subscriptionRepository.save(s);
             }
             return Outcome.EXTENDED;
@@ -219,11 +221,19 @@ public class LapsedSubscriptionCheckSweepService {
         if (s.isAutoRenew() && "active".equals(status) && currentEnd != null && currentEnd.isAfter(clock.instant())) {
             if (apply) {
                 s.setRenewalDate(BillingCalendar.dateOf(currentEnd));
+                recoverIfPastDue(s);
                 subscriptionRepository.save(s);
             }
             return Outcome.EXTENDED;
         }
         return Outcome.UNCONFIRMED;
+    }
+
+    /** A retried payment went through but its event (Razorpay's charged, RevenueCat's RENEWAL) was
+     *  lost: the provider now says paid into the future, so the row is ACTIVE again, as that event
+     *  would have made it. */
+    private static void recoverIfPastDue(Subscription s) {
+        if (Subscription.STATUS_PAST_DUE.equals(s.getStatus())) s.setStatus(Subscription.STATUS_ACTIVE);
     }
 
     /** What the lost event would have done: Free, no provider, no provider ids, a recorded reason. */
