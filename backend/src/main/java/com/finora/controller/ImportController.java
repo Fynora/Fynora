@@ -138,7 +138,7 @@ public class ImportController {
         }
         // The trust check, as for /csv/stage above. A locked PDF is the usual reason a statement
         // comes here rather than to the queue: the password is not kept, so a hold is reviewed from
-        // its staged rows (HeldStatement.lockedWithoutPassword).
+        // its staged rows until one is kept on its job (HeldStatementService.isLockedWithoutPassword).
         PdfStagingSessionResponse staged = gated("PDF", userId, () -> stagingTrustGate.check(
                 userId, StatementUpload.safeFileName(file, "statement.pdf"), file.getBytes(),
                 importService.parseAndStagePdfWithSession(userId, file, password, reviewOffer())));

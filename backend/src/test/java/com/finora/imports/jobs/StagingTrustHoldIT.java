@@ -174,7 +174,7 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
         HeldStatement held = holdOf(job);
         assertThat(held.getStatus()).isEqualTo(HeldStatement.Status.HELD);
         assertThat(held.getTriggerSummary()).contains("future");
-        assertThat(held.isLockedWithoutPassword()).isFalse();
+        assertThat(held.wasLockedWithoutPasswordWhenHeld()).isFalse();
 
         heldStatementService.approve(user().getId(), held.getHeldId(), null, null);
 
@@ -384,7 +384,7 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
         assertThat(job.getSourceFormat()).isEqualTo("PDF");
         HeldStatement held = holdOf(job);
         assertThat(held.getTriggerSummary()).contains("future");
-        assertThat(held.isLockedWithoutPassword()).isTrue();
+        assertThat(held.wasLockedWithoutPasswordWhenHeld()).isTrue();
         UUID admin = user().getId();
 
         // Neither the reviewer nor the parser can open the file: both refuse, saying what to use.
@@ -459,7 +459,7 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
         heldStatementService.reject(admin, held.getHeldId(), "rows do not match the document");
 
         assertThatThrownBy(() -> heldStatementService.reopen(admin, held.getHeldId(), null))
-                .isInstanceOf(ApiException.class).hasMessageContaining("its password was never kept");
+                .isInstanceOf(ApiException.class).hasMessageContaining("its password is not kept");
         assertNotConfirmable(owner, sessionIdOf(staged));
     }
 }
