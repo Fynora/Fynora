@@ -61,12 +61,16 @@ env:
 # the bottom of a very short QVGA emulator screen, does. A slower scroll (smaller swipe per
 # retry) gives the visibility check more checkpoints to land on while the button transits the
 # viewport, closing the gap a fix to the selector text alone couldn't.
+#
+# Since the money flow Home (#2830), a new account's Home offers "Import statement" (MoneyFlowScreen's
+# HeroButton, the same label dashboard.yaml asserts); the Import screen it opens is still headed
+# "Import a statement". Maestro matches the whole text, so the two are different targets.
 - scrollUntilVisible:
     element:
-      text: "Import a statement"
+      text: "Import statement"
     direction: DOWN
     speed: 15
-- tapOn: "Import a statement"
+- tapOn: "Import statement"
 - assertVisible: "Import a statement"
 - tapOn: "Choose a file"
 
