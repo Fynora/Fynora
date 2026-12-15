@@ -103,7 +103,7 @@ describe('BillingHistorySection', () => {
     fireEvent.press(await screen.findByText('Invoice'));
     await act(async () => {});
 
-    expect(screen.getByText(/Could not open this invoice/i)).toBeTruthy();
+    expect(screen.getByText(/couldn't open this invoice/i)).toBeTruthy();
     expect(screen.getByText('Invoice')).toBeTruthy();
   });
 

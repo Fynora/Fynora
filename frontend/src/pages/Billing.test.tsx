@@ -527,7 +527,7 @@ describe('Billing', () => {
     // card is on screen with the carried-through monthly price first, and the snap is a later
     // render. Reading the price as soon as the card exists fails whenever that render is late.
     await waitFor(() => expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹1,999/year'));
-    expect(screen.getByRole('button', { name: 'Current Plan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Current plan' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /switch to monthly billing/i })).not.toBeInTheDocument();
   });
 
@@ -553,9 +553,9 @@ describe('Billing', () => {
     renderPage();
 
     await screen.findByTestId('current-plan-name');
-    expect(screen.getByText('Pause Subscription')).toBeInTheDocument();
+    expect(screen.getByText('Pause subscription')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
-    expect(screen.queryByText('Resume Subscription')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resume subscription')).not.toBeInTheDocument();
   });
 
   it('pausing calls the pause endpoint after confirmation', async () => {
@@ -584,9 +584,9 @@ describe('Billing', () => {
 
     await screen.findByTestId('current-plan-name');
     expect(screen.getAllByText(/paused/i).length).toBeGreaterThan(0);
-    expect(screen.getByText('Resume Subscription')).toBeInTheDocument();
-    expect(screen.queryByText('Pause Subscription')).not.toBeInTheDocument();
-    expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+    expect(screen.getByText('Resume subscription')).toBeInTheDocument();
+    expect(screen.queryByText('Pause subscription')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel subscription')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
     // The stale pre-pause renewalDate must not render as if it were still accurate.
     expect(screen.queryByText(/renews/i)).not.toBeInTheDocument();
@@ -916,7 +916,7 @@ describe('Billing', () => {
     expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
     // Every plan card's own change-plan control is disabled, not hidden -- design spec §2's
     // "Option 2": a user who knows they're paying should always see what they're paying for.
-    expect(screen.getByRole('button', { name: 'Current Plan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Current plan' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Switch to Plus' })).toBeDisabled();
   });
 
@@ -963,7 +963,7 @@ describe('Billing', () => {
     }));
     renderPage();
 
-    expect(await screen.findByRole('button', { name: 'Current Plan' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Current plan' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /switch to (monthly|yearly) billing/i })).not.toBeInTheDocument();
     // Every place the page tells the user how they're billed must reflect the same truth: they
     // aren't. Second review pass caught two more spots making the same false "Razorpay" claim the
@@ -982,7 +982,7 @@ describe('Billing', () => {
 
     await screen.findByTestId('current-plan-name');
     expect(screen.queryByText('Premium Benefits Summary')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Referral Rewards').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Earned from referrals').length).toBeGreaterThan(0);
   });
 
   // The page used to show every user "₹1,250 earned", "Pending ₹250" and a "₹8,450 Value Received"
@@ -1037,7 +1037,7 @@ describe('Billing', () => {
     // Scoped to the referral figures: "₹0" legitimately appears elsewhere on this page (the Free
     // plan card's price).
     expect(screen.queryByText(/₹[\d,]+ earned/)).not.toBeInTheDocument();
-    expect(screen.getByText('Total Earned').parentElement).toHaveTextContent('Total Earned—');
+    expect(screen.getByText('Earned from referrals', { selector: 'p.uppercase' }).parentElement).toHaveTextContent('Earned from referrals—');
   });
 
   it('shows a dash, not ₹0, when the referral request fails', async () => {
@@ -1048,7 +1048,7 @@ describe('Billing', () => {
     await screen.findByTestId('current-plan-name');
     await waitFor(() => expect(referralsApi.mine).toHaveBeenCalled());
     expect(screen.queryByText(/₹[\d,]+ earned/)).not.toBeInTheDocument();
-    expect(screen.getByText('Total Earned').parentElement).toHaveTextContent('Total Earned—');
+    expect(screen.getByText('Earned from referrals', { selector: 'p.uppercase' }).parentElement).toHaveTextContent('Earned from referrals—');
   });
 
   it('shows the real Smart Insights view count instead of a hardcoded number', async () => {

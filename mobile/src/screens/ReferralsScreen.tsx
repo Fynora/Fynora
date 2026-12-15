@@ -271,7 +271,7 @@ function FriendCodeCard({ c }: { c: ReturnType<typeof useTheme> }) {
     onError: (err) => {
       hapticError();
       reportTransportFailure(err, 'referrals:apply-code');
-      setError(toUserMessage(err, 'Could not add this code. Try again.'));
+      setError(toUserMessage(err, "We couldn't add this code. Please try again."));
     },
   });
   const trimmed = code.trim();
@@ -339,7 +339,7 @@ export function ReferralsScreen() {
       // No startedAt -- react-query owns this mutation's lifecycle, same reasoning as
       // TransactionSourceModal/TransactionExplanationModal's identical query-error reporting.
       reportTransportFailure(err, 'referrals:redeem');
-      setRedeemError({ tier, message: toUserMessage(err, 'Could not redeem this reward. Try again.') });
+      setRedeemError({ tier, message: toUserMessage(err, "We couldn't redeem this reward. Please try again.") });
     },
   });
 

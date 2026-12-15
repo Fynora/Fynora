@@ -43,7 +43,7 @@ function FriendCodeCard() {
     mutationFn: (value: string) => referralsApi.applyCode(value),
     onMutate: () => setError(null),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['referrals-mine'] }),
-    onError: (e: any) => setError(e?.response?.data?.message ?? 'Could not add this code. Try again.'),
+    onError: (e: any) => setError(e?.response?.data?.message ?? "We couldn't add this code. Please try again."),
   });
   const trimmed = code.trim();
   const canSubmit = trimmed.length > 0 && !apply.isPending;
@@ -151,7 +151,7 @@ export default function Referrals() {
     onMutate: () => setRedeemError(null),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['referrals-mine'] }),
     onError: (e: any, tier) => {
-      setRedeemError({ tier, message: e.response?.data?.message ?? 'Could not redeem this reward. Try again.' });
+      setRedeemError({ tier, message: e.response?.data?.message ?? "We couldn't redeem this reward. Please try again." });
     },
   });
 

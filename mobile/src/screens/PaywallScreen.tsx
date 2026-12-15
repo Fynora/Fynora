@@ -113,7 +113,7 @@ export function PaywallScreen() {
       await queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       await queryClient.invalidateQueries({ queryKey: ['entitlements'] });
     } catch (e: any) {
-      if (mountedRef.current) setError(e.message ?? 'Could not complete the purchase. Try again.');
+      if (mountedRef.current) setError(e.message ?? "We couldn't complete your purchase. Please try again.");
     } finally {
       if (mountedRef.current) {
         setPurchasing(null);

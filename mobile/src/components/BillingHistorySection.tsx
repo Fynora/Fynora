@@ -68,7 +68,7 @@ export function BillingHistorySection({ paymentProvider, hideWhenEmpty = false }
       await billingApi.downloadInvoice(entry.id, `Fynora-invoice-${referenceOf(entry)}.pdf`);
     } catch (e) {
       reportTransportFailure(e, 'billing-history:open-invoice', startedAt);
-      setError(toUserMessage(e, 'Could not open this invoice. Try again.'));
+      setError(toUserMessage(e, "We couldn't open this invoice. Please try again."));
     } finally {
       setBusyId(null);
     }

@@ -354,7 +354,7 @@ export default function Billing() {
     },
     onError: (e: any) => {
       setConfirmingCancel(false);
-      setError(e.response?.data?.message ?? 'Could not cancel this subscription. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't cancel your subscription. Please try again.");
     },
   });
 
@@ -367,7 +367,7 @@ export default function Billing() {
     },
     onError: (e: any) => {
       setConfirmingPause(false);
-      setError(e.response?.data?.message ?? 'Could not pause this subscription. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't pause your subscription. Please try again.");
     },
   });
 
@@ -377,7 +377,7 @@ export default function Billing() {
       void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       void queryClient.invalidateQueries({ queryKey: ['entitlements'] });
     },
-    onError: (e: any) => setError(e.response?.data?.message ?? 'Could not resume this subscription. Try again.'),
+    onError: (e: any) => setError(e.response?.data?.message ?? "We couldn't resume your subscription. Please try again."),
   });
 
   // design spec at docs/superpowers/specs/2026-09-08-billing-auto-renew-resume-design.md.
@@ -391,7 +391,7 @@ export default function Billing() {
       void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
     },
     onError: (e: any) => {
-      setError(e.response?.data?.message ?? 'Could not resume auto-renewal. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't turn auto-renewal back on. Please try again.");
     },
   });
 
@@ -454,7 +454,7 @@ export default function Billing() {
       // server-side and refetching would just be a wasted round-trip.
       if (result) void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not update your payment method. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't update your payment method. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -504,7 +504,7 @@ export default function Billing() {
         setError('You have an unfinished payment for another plan. Cancel it below to start a new one.');
         void queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
       } else {
-        setError(e.response?.data?.message ?? 'Could not change your plan. Try again.');
+        setError(e.response?.data?.message ?? "We couldn't change your plan. Please try again.");
       }
     } finally {
       setIsSubmitting(false);
@@ -525,7 +525,7 @@ export default function Billing() {
       window.open(url, '_blank');
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not open this invoice. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't open this invoice. Please try again.");
     } finally {
       setInvoiceBusyIds((prev) => {
         const next = new Set(prev);
@@ -543,7 +543,7 @@ export default function Billing() {
       const blob = await billingApi.invoicePdf(paymentId);
       downloadBlob(blob, `fynora-invoice-${paymentId.slice(0, 8)}.pdf`);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not download this invoice. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't download this invoice. Please try again.");
     } finally {
       setInvoiceBusyIds((prev) => {
         const next = new Set(prev);
@@ -617,7 +617,7 @@ export default function Billing() {
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiEntrance index={0} reduceMotion={prefersReducedMotion}>
           <KpiCard
-            label="Current Plan"
+            label="Current plan"
             value={shownPlanName}
             valueTestId="current-plan-name"
             icon={Crown}
@@ -668,7 +668,7 @@ export default function Billing() {
         </KpiEntrance>
         <KpiEntrance index={1} reduceMotion={prefersReducedMotion}>
           <KpiCard
-            label="Next Renewal"
+            label="Next renewal"
             // Razorpay's charge_at goes null while paused -- renewalDate is stale until resume, so
             // this KPI must not present it as a real upcoming date.
             value={subscription.status === 'PAUSED' ? 'Paused' : subscription.renewalDate ? formatDate(subscription.renewalDate) : '—'}
@@ -690,7 +690,7 @@ export default function Billing() {
         </KpiEntrance>
         <KpiEntrance index={2} reduceMotion={prefersReducedMotion}>
           <KpiCard
-            label="Referral Rewards"
+            label="Earned from referrals"
             value={referrals ? `${referralEarnedLabel} earned` : '—'}
             icon={Gift}
             iconBg="bg-accent-purple-bg"
@@ -751,7 +751,7 @@ export default function Billing() {
             <div className="max-w-lg">
               <div className="flex items-center gap-2 mb-2">
                 <Crown size={18} className="text-warning-fixed" />
-                <span className="text-xs uppercase tracking-wide font-semibold text-white/60">Free Plan</span>
+                <span className="text-xs uppercase tracking-wide font-semibold text-white/60">Free plan</span>
               </div>
               <h2 className="text-xl font-bold text-white">Get more from Fynora</h2>
               <p className="text-sm text-white/60 mt-1.5">
@@ -872,9 +872,9 @@ export default function Billing() {
           </button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          <UsageTile label="Smart Insights" value={(insightsUsage?.viewCount ?? 0).toLocaleString('en-IN')} desc="insights viewed" icon={Sparkles} iconBg="bg-accent-purple-bg" iconColor="text-accent-purple" />
-          <UsageTile label="Goals Created" value={String(goals?.length ?? 0)} desc={(goals?.length ?? 0) === 1 ? 'goal' : 'goals'} icon={Target} iconBg="bg-primary-light" iconColor="text-primary" />
-          <UsageTile label="Budgets Managed" value={String(budgets?.length ?? 0)} desc={(budgets?.length ?? 0) === 1 ? 'budget' : 'budgets'} icon={PiggyBank} iconBg="bg-accent-green-bg" iconColor="text-accent-green" />
+          <UsageTile label="Smart insights" value={(insightsUsage?.viewCount ?? 0).toLocaleString('en-IN')} desc="insights viewed" icon={Sparkles} iconBg="bg-accent-purple-bg" iconColor="text-accent-purple" />
+          <UsageTile label="Goals created" value={String(goals?.length ?? 0)} desc={(goals?.length ?? 0) === 1 ? 'goal' : 'goals'} icon={Target} iconBg="bg-primary-light" iconColor="text-primary" />
+          <UsageTile label="Budgets managed" value={String(budgets?.length ?? 0)} desc={(budgets?.length ?? 0) === 1 ? 'budget' : 'budgets'} icon={PiggyBank} iconBg="bg-accent-green-bg" iconColor="text-accent-green" />
           <UsageTile label="Statement Imports" value={String(importStats?.totalStatements ?? 0)} desc="statements imported" icon={UploadCloud} iconBg="bg-accent-blue-bg" iconColor="text-accent-blue" />
           <UsageTile label="Accounts" value={String(accounts?.length ?? 0)} desc={(accounts?.length ?? 0) === 1 ? 'account' : 'accounts'} icon={Wallet} iconBg="bg-warning-bg" iconColor="text-warning" />
           <UsageTile label="Transactions Imported" value={(importStats?.totalTransactionsImported ?? 0).toLocaleString('en-IN')} desc="transactions" icon={ArrowLeftRight} iconBg="bg-accent-blue-bg" iconColor="text-accent-blue" />
@@ -999,7 +999,7 @@ export default function Billing() {
                   }}
                 >
                   {isCurrent
-                    ? 'Current Plan'
+                    ? 'Current plan'
                     : isSameplanDifferentCycle
                       ? `Switch to ${CHECKOUT_CYCLES.find((c) => c.code === targetCycle)?.label} billing`
                       : code === 'FREE'
@@ -1021,11 +1021,11 @@ export default function Billing() {
             <div className="w-9 h-9 rounded-full bg-accent-purple-bg flex items-center justify-center">
               <Gift size={16} className="text-accent-purple" />
             </div>
-            <p className="font-semibold text-ink">Referral Rewards</p>
+            <p className="font-semibold text-ink">Your referrals</p>
           </div>
           <div className="grid grid-cols-2 gap-4 mb-4">
             <div>
-              <p className="text-xs uppercase text-muted mb-1">Total Earned</p>
+              <p className="text-xs uppercase text-muted mb-1">Earned from referrals</p>
               <p className="font-display text-xl font-extrabold text-ink">{referralEarnedLabel}</p>
             </div>
             <div>
@@ -1034,7 +1034,7 @@ export default function Billing() {
             </div>
           </div>
           <Link to="/app/referrals" onClick={() => trackNavigation('referrals', 'contextual')}>
-            <Button hoverScale className="w-full">Invite Friends →</Button>
+            <Button hoverScale className="w-full">Invite friends →</Button>
           </Link>
         </FinoraCard>
         {/* A "Benefits Summary" / "Total Value Received" card used to sit beside this one. Its
@@ -1065,7 +1065,7 @@ export default function Billing() {
                   <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Reference</th>
                   <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Amount</th>
                   <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Status</th>
-                  <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Payment Method</th>
+                  <th className="text-left font-semibold text-muted text-xs uppercase px-4 py-3">Payment method</th>
                   <th className="text-left font-semibold text-muted text-xs uppercase px-5 py-3">Actions</th>
                 </tr>
               </thead>
@@ -1130,7 +1130,7 @@ export default function Billing() {
               <CreditCard size={16} className="text-primary" />
             </div>
             <div>
-              <p className="font-semibold text-ink text-sm">Payment Method</p>
+              <p className="font-semibold text-ink text-sm">Payment method</p>
               <p className="text-xs text-muted">How your subscription is billed</p>
             </div>
           </div>
@@ -1236,7 +1236,7 @@ export default function Billing() {
           {subscription.status === 'PAUSED' && !isRevenueCat && (
             <div className="flex items-center justify-between py-3 border-b border-border">
               <div>
-                <p className="text-sm text-ink font-medium">Resume Subscription</p>
+                <p className="text-sm text-ink font-medium">Resume subscription</p>
                 <p className="text-xs text-muted mt-0.5">Billing and {paidMembershipName()} access are on hold until you resume.</p>
               </div>
               <Button size="sm" onClick={() => resumeMutation.mutate()} disabled={resumeMutation.isPending}>
@@ -1247,7 +1247,7 @@ export default function Billing() {
           {subscription.hasBillingSubscription && subscription.status === 'ACTIVE' && subscription.autoRenew && !isRevenueCat && (
             <div className="flex items-center justify-between py-3 border-b border-border">
               <div>
-                <p className="text-sm text-ink font-medium">Pause Subscription</p>
+                <p className="text-sm text-ink font-medium">Pause subscription</p>
                 <p className="text-xs text-muted mt-0.5">Pause billing and paid features until you resume.</p>
               </div>
               <Button variant="secondary" size="sm" onClick={() => setConfirmingPause(true)}>
@@ -1258,7 +1258,7 @@ export default function Billing() {
           {subscription.hasBillingSubscription && subscription.status === 'ACTIVE' && subscription.autoRenew && !isRevenueCat && (
             <div className="flex items-center justify-between py-3">
               <div>
-                <p className="text-sm text-danger font-medium">Cancel Subscription</p>
+                <p className="text-sm text-danger font-medium">Cancel subscription</p>
                 <p className="text-xs text-muted mt-0.5">You keep {paidMembershipName()} features until the end of this billing period; then you move to the Free plan.</p>
               </div>
               <Button variant="danger" size="sm" onClick={() => setConfirmingCancel(true)}>Cancel</Button>

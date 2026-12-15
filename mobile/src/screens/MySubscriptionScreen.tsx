@@ -64,7 +64,7 @@ export function MySubscriptionScreen() {
       const url = Platform.OS === 'ios' ? IOS_MANAGE_SUBSCRIPTIONS_URL : ANDROID_MANAGE_SUBSCRIPTIONS_URL;
       await Linking.openURL(url);
     } catch (e) {
-      setError(toUserMessage(e, 'Could not open your subscription settings. Try again.'));
+      setError(toUserMessage(e, "We couldn't open your subscription settings. Please try again."));
     }
   }
 
@@ -95,7 +95,7 @@ export function MySubscriptionScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'my-subscription:pause', startedAt);
-        setError(toUserMessage(e, 'Could not pause this subscription. Try again.'));
+        setError(toUserMessage(e, "We couldn't pause your subscription. Please try again."));
       }
     });
   }
@@ -126,7 +126,7 @@ export function MySubscriptionScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'my-subscription:resume', startedAt);
-        setError(toUserMessage(e, 'Could not resume this subscription. Try again.'));
+        setError(toUserMessage(e, "We couldn't resume your subscription. Please try again."));
       }
     });
   }

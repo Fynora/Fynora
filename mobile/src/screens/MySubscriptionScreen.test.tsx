@@ -90,7 +90,7 @@ describe('MySubscriptionScreen', () => {
 
     fireEvent.press(await screen.findByText('Pause subscription'));
 
-    expect(await screen.findByText('Could not pause this subscription. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't pause your subscription. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
@@ -150,7 +150,7 @@ describe('MySubscriptionScreen', () => {
 
     fireEvent.press(await screen.findByText('Resume subscription'));
 
-    expect(await screen.findByText('Could not resume this subscription. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't resume your subscription. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
