@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
-  HELD_PASSWORD_CONSENT, HELD_PASSWORD_INVALID, HELD_PASSWORD_OFFLINE, HeldPasswordPanel,
+  HELD_PASSWORD_ADDED, HELD_PASSWORD_CONSENT, HELD_PASSWORD_INVALID, HELD_PASSWORD_OFFLINE, HeldPasswordPanel,
 } from './HeldPasswordPanel';
 import { importJobsApi, type ImportJobProgress, type LockedHold } from '../api/endpoints';
 import { LOCKED_CLOSED_DETAIL } from '../lib/importJob';
@@ -46,6 +47,12 @@ const added = job({
 
 function apiError(status: number, errorCode?: string, message?: string) {
   return Object.assign(new Error('request failed'), { response: { status, data: { errorCode, message } } });
+}
+
+/** As the pages use it: the job the panel hands back is the job it is shown next. */
+function OnAPage({ start }: { start: ImportJobProgress }) {
+  const [current, setCurrent] = useState(start);
+  return <HeldPasswordPanel job={current} onJob={setCurrent} />;
 }
 
 beforeEach(() => {
@@ -115,6 +122,7 @@ describe('HeldPasswordPanel', () => {
     render(<HeldPasswordPanel job={job()} onJob={vi.fn()} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.getByRole('button', { name: 'Add the password' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Add the password' }));
 
     expect(screen.getByLabelText('Statement password')).toBeInTheDocument();
@@ -160,14 +168,38 @@ describe('HeldPasswordPanel', () => {
   it('after a dropped connection, reads the job again: the password may already be there', async () => {
     api.addHeldPassword.mockRejectedValue(new Error('Network Error'));
     api.progress.mockResolvedValue(added);
-    const onJob = vi.fn();
-    render(<HeldPasswordPanel job={job()} onJob={onJob} />);
+    render(<OnAPage start={job()} />);
+
+    await userEvent.type(screen.getByLabelText('Statement password'), TYPED);
+    await userEvent.click(screen.getByRole('button', { name: 'Add password' }));
+
+    expect(await screen.findByTestId('held-password-added')).toHaveTextContent(HELD_PASSWORD_ADDED);
+    expect(screen.queryByTestId('held-password-error')).not.toBeInTheDocument();
+  });
+
+  it('still offline when reading the job again: says so and keeps what was typed', async () => {
+    api.addHeldPassword.mockRejectedValue(new Error('Network Error'));
+    api.progress.mockRejectedValue(new Error('Network Error'));
+    render(<OnAPage start={job()} />);
 
     await userEvent.type(screen.getByLabelText('Statement password'), TYPED);
     await userEvent.click(screen.getByRole('button', { name: 'Add password' }));
 
     expect(await screen.findByTestId('held-password-error')).toHaveTextContent(HELD_PASSWORD_OFFLINE);
-    await waitFor(() => expect(onJob).toHaveBeenCalledWith(added));
+    await waitFor(() => expect(api.progress).toHaveBeenCalled());
+    expect(screen.getByLabelText('Statement password')).toHaveValue(TYPED);
+    expect(screen.queryByTestId('held-password-added')).not.toBeInTheDocument();
+  });
+
+  it('once added, says so instead of just disappearing', async () => {
+    api.addHeldPassword.mockResolvedValue(added);
+    render(<OnAPage start={job()} />);
+
+    await userEvent.type(screen.getByLabelText('Statement password'), TYPED);
+    await userEvent.click(screen.getByRole('button', { name: 'Add password' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(HELD_PASSWORD_ADDED);
+    expect(screen.queryByTestId('held-password-panel')).not.toBeInTheDocument();
   });
 
   it('a review closed for want of the password says the check starts again', () => {

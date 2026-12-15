@@ -72,10 +72,12 @@ export function isReviewExpired(job: Pick<ImportJobProgress, 'status' | 'reviewS
 export const LOCKED_LABEL = "We need this statement's password";
 export const LOCKED_DETAIL = "This statement is locked with a password, so our team can't open it to "
   + "check it. Add the password below and we'll check it within 48 hours of getting it.";
-/** Saving passwords is switched off on the server: no promise we cannot keep (decision E pending). */
-export const LOCKED_CANNOT_ADD_DETAIL = "This statement is locked with a password, and Fynora can't "
-  + "take statement passwords right now, so our team can't check it yet. You can upload a different "
-  + 'statement in the meantime.';
+/** Saving passwords is switched off on the server (decision E, owner 2026-12-15): it states where the
+ *  check stands rather than asking for what cannot be given, and makes no promise of when or of a
+ *  notice. True because the field comes back on this same card once saving is on again. */
+export const LOCKED_CANNOT_ADD_LABEL = 'Statement check on hold';
+export const LOCKED_CANNOT_ADD_DETAIL = "This statement is password-protected, and we can't accept "
+  + 'statement passwords right now. Check back here later to see if you can add the password.';
 /** A review closed only because the password never arrived; adding it starts the check again. */
 export const LOCKED_CLOSED_DETAIL = "We closed this check because the statement's password didn't "
   + "arrive. Add it below and we'll check the statement again within 48 hours.";
@@ -137,7 +139,9 @@ const LABELS: Record<ImportJobProgress['status'], string> = {
 
 export function label(job: ImportJobProgress): string {
   if (isReviewExpired(job)) return REVIEW_EXPIRED_LABEL;
-  if (isHeld(job) && isWaitingForPassword(job)) return LOCKED_LABEL;
+  if (isHeld(job) && isWaitingForPassword(job)) {
+    return job.lockedHold?.canAddPassword ? LOCKED_LABEL : LOCKED_CANNOT_ADD_LABEL;
+  }
   if (job.status === 'COMPLETED' && job.reviewState === 'IMPORTED') return 'Imported';
   return LABELS[job.status] ?? 'Working';
 }

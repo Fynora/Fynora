@@ -50,6 +50,8 @@ public record HeldStatementDetailDto(
      *
      * @param customerAsked whether customers are asked for it ({@code app.locked-hold.ask-customer.enabled});
      *                      while not, nobody has asked this customer and no deadline runs
+     * @param passwordsAccepted whether customers can add a password at all (saving statement
+     *                      passwords is switched on); while not, the 7-day wait closes nothing
      * @param requestedAt   when the customer was asked; null until they are
      * @param addedAt       when the customer first added it; null until then
      * @param neededBy      when the 7-day wait ends; null once given, or while nobody asked
@@ -57,7 +59,7 @@ public record HeldStatementDetailDto(
      * @param rejectionCause why a rejected hold was rejected, when recorded: {@code PASSWORD_NOT_PROVIDED}
      *                       is the one a password arriving later reopens
      */
-    public record HeldPasswordView(boolean customerAsked, Instant requestedAt, Instant addedAt,
+    public record HeldPasswordView(boolean customerAsked, boolean passwordsAccepted, Instant requestedAt, Instant addedAt,
                                Instant neededBy, Instant reviewDueAt, String rejectionCause) {}
 
     /** One verification rule's outcome for one section -- the printed-versus-parsed numbers

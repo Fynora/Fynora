@@ -306,6 +306,9 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
   const password = detail.data.password ?? null;
   // Asked, and the 7-day wait still running: rejecting for "no password" now cuts it short.
   const passwordDeadlineAhead = !!password?.neededBy && new Date(password.neededBy).getTime() > Date.now();
+  // Saving statement passwords switched off: the customer cannot add it, so nothing may be closed
+  // for want of it. Absent (an older server) reads as accepted, as before.
+  const passwordsRefused = password?.passwordsAccepted === false;
   const busy = approve.isPending || reject.isPending || reopen.isPending || assignToMe.isPending
     || assignToEngineer.isPending || investigate.isPending || rerunParser.isPending
     || suggestDiagnosis.isPending;
@@ -375,10 +378,17 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
           </p>
           <p className="text-xs text-muted mt-1">
             The statement is password-protected and its password isn&apos;t kept, so the stored file
-            can&apos;t be opened or read again. The customer has been asked for it on their import
-            screen. When it arrives, this hold unlocks and the 48 hours start then. If it doesn&apos;t
-            arrive by the date above, the review is closed as &quot;No password&quot;, and a password
-            added later reopens it. You can still decide now from the staged rows and the findings below.
+            can&apos;t be opened or read again.{' '}
+            {passwordsRefused
+              ? 'Fynora isn\'t accepting statement passwords right now (saving them is switched off), so '
+                + 'the customer can\'t add it, and no review is closed for want of it until they can.'
+              : 'The customer is asked for it on their import screen. When it arrives, this hold unlocks '
+                + 'and the 48 hours start then. '
+                + (password.neededBy
+                  ? 'If it doesn\'t arrive by the date above, the review is closed as "No password", and '
+                    + 'a password added later reopens it.'
+                  : 'No closing date runs for this hold yet, so it stays open until someone decides.')}
+            {' '}You can still decide now from the staged rows and the findings below.
           </p>
         </div>
       )}
@@ -406,7 +416,7 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
       {summary.status === 'REJECTED' && password?.rejectionCause === 'PASSWORD_NOT_PROVIDED' && (
         <p className="text-sm text-ink" data-testid="locked-closed-no-password">
           Closed because the customer&apos;s password didn&apos;t arrive. If they add it, this review reopens
-          by itself and the 48 hours start then.
+          by itself and the 48 hours start then, unless they have uploaded the statement again since.
         </p>
       )}
 
@@ -429,7 +439,8 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
             : confirmingDecision === 'rejectNoPassword'
               ? 'The statement is not imported because its password never arrived. The customer is told '
                 + 'so, unless they have uploaded it again or turned these notifications off. If they add '
-                + 'the password later, this review reopens by itself.'
+                + 'the password later, this review reopens by itself, unless they have uploaded the '
+                + 'statement again by then.'
                 + (passwordDeadlineAhead && password?.neededBy
                   ? ` The customer still has until ${formatWhen(password.neededBy)} to add it.` : '')
               : 'The statement is not imported. The customer is told so, unless they have uploaded it again '
@@ -582,8 +593,9 @@ function HeldStatementDetailContent({ heldId }: { heldId: string }) {
           </button>
           {/* Only while the statement is locked (the server refuses this cause once a password is
               kept), and only once customers are asked for it: before that nobody has shown them how
-              to add it, so "it reopens when they do" would not be true in practice. */}
-          {locked && !resolved && password?.customerAsked && (
+              to add it, so "it reopens when they do" would not be true in practice. Nor while saving
+              passwords is switched off: then nobody can add one. */}
+          {locked && !resolved && password?.customerAsked && !passwordsRefused && (
             <button
               type="button"
               onClick={() => setConfirmingDecision('rejectNoPassword')}

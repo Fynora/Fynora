@@ -2138,6 +2138,9 @@ export interface HeldStatementDetail {
 export interface HeldPasswordView {
   /** Whether customers are asked for it (a server switch). While not, nobody asked and no deadline runs. */
   customerAsked: boolean;
+  /** Whether customers can add a password at all (saving statement passwords is switched on). While
+   *  not, nobody can, and the 7-day wait closes nothing. Optional: a server that predates it omits it. */
+  passwordsAccepted?: boolean;
   requestedAt: string | null;
   addedAt: string | null;
   /** When the 7-day wait ends; null once given or while nobody asked. */

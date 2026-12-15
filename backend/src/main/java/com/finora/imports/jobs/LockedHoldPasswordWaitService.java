@@ -28,7 +28,10 @@ import java.util.List;
  *
  * <p>Off unless {@code app.locked-hold.password-wait.enabled}, and never while customers are not
  * asked for the password ({@code app.locked-hold.ask-customer.enabled}): it rejects customers'
- * statements, so it is switched on together with the emails that ask for the password first.
+ * statements, so it is switched on together with the emails that ask for the password first. Nor
+ * while saving statement passwords is switched off: then no customer could have added it. A hold
+ * whose 7 days ran out meanwhile is closed on the first run after saving is back on; a password
+ * added after that still reopens it.
  */
 @Service
 public class LockedHoldPasswordWaitService {
@@ -68,8 +71,9 @@ public class LockedHoldPasswordWaitService {
             initialDelayString = "${app.locked-hold.password-wait.initial-delay-ms:600000}")
     @RecordedWhereItRuns
     public void scheduled() {
-        // Never closes a review for a password nobody was asked for.
-        if (!enabled || !heldStatementService.asksCustomerForPassword()) {
+        // Never closes a review for a password nobody was asked for, or one nobody could add.
+        if (!enabled || !heldStatementService.asksCustomerForPassword()
+                || !heldStatementService.customersCanAddPasswords()) {
             recorded(BackgroundJobReport::switchedOff).run();
             return;
         }
@@ -81,7 +85,9 @@ public class LockedHoldPasswordWaitService {
 
     /** @return how many holds were closed this run */
     public int closeExpired(Instant now) {
-        if (!heldStatementService.asksCustomerForPassword()) return 0;
+        if (!heldStatementService.asksCustomerForPassword() || !heldStatementService.customersCanAddPasswords()) {
+            return 0;
+        }
         List<HeldStatement> due = holds.findLockedHoldsPastPasswordWait(
                 now.minus(HeldStatementService.PASSWORD_WAIT), PageRequest.of(0, BATCH));
         int closed = 0;
