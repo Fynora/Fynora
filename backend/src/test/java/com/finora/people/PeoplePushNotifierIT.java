@@ -56,7 +56,7 @@ class PeoplePushNotifierIT extends AbstractIntegrationTest {
         assertThat(push.get("channel")).isEqualTo("PUSH");
         assertThat(push.get("priority")).isEqualTo("NORMAL");
         assertThat(push.get("title")).isEqualTo("Money with people");
-        assertThat(push.get("message")).isEqualTo("Your latest statement has news about money with people. Tap to see it.");
+        assertThat(push.get("message")).isEqualTo("Your latest statement has updates about money with people. Tap to see them.");
         assertThat(daysClaimed(user)).isEqualTo(1);
     }
 

@@ -100,7 +100,7 @@ class SignInAlertIT extends AbstractIntegrationTest {
 
         Map<String, Object> push = alerts.get(1);
         assertThat((String) push.get("message"))
-                .isEqualTo("Your Fynora account was just signed in to on iPhone. Not you? Change your password.");
+                .isEqualTo("New sign-in to your Fynora account on iPhone. Not you? Change your password and sign out devices you don't know in Settings.");
     }
 
     /** The phone app has no browser user agent; it is named from the platform it says it is. */

@@ -28,7 +28,7 @@ class EmailLayoutTest {
     void wrap_invitesAReplyWhenSentFromSupport() {
         String html = EmailLayout.wrap("Title", "Body", true, SUPPORT_ADDRESS);
 
-        assertThat(html).contains("reply to this email");
+        assertThat(html).contains("Reply to this email");
         assertThat(html).doesNotContain(SUPPORT_ADDRESS);
     }
 
@@ -38,7 +38,7 @@ class EmailLayoutTest {
 
         assertThat(html).contains(SUPPORT_ADDRESS);
         assertThat(html).contains("mailto:" + SUPPORT_ADDRESS);
-        assertThat(html).doesNotContain("reply to this email");
+        assertThat(html).doesNotContain("Reply to this email");
     }
 
     @Test
@@ -92,7 +92,7 @@ class EmailLayoutTest {
         String html = EmailLayout.wrap("Title", "<p>Body</p>", null,
                 EmailLayout.Footer.SUPPORT_REPLY, SUPPORT_ADDRESS);
 
-        assertThat(html).contains("reply to this email");
+        assertThat(html).contains("Reply to this email");
         assertThat(html).doesNotContain("mailto:" + SUPPORT_ADDRESS);
     }
 
@@ -109,7 +109,7 @@ class EmailLayoutTest {
         String html = EmailLayout.wrap("Title", "<p>Body</p>", null,
                 EmailLayout.Footer.NONE, SUPPORT_ADDRESS);
 
-        assertThat(html).doesNotContain("reply to this email");
+        assertThat(html).doesNotContain("Reply to this email");
         assertThat(html).doesNotContain("mailto:");
     }
 
@@ -138,7 +138,7 @@ class EmailLayoutTest {
                 SUPPORT_ADDRESS, "https://app.example.test/app/settings?tab=notifications");
 
         assertThat(html).contains("Turn them off in your <a href=\"https://app.example.test/app/settings?tab=notifications\"");
-        assertThat(html).contains("reply to this email");
+        assertThat(html).contains("Reply to this email");
         assertThat(html).contains("Fynora Technovation LLP");
     }
 

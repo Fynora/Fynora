@@ -42,7 +42,7 @@ class PeopleMonthlyEmailTest {
 
     @Test
     void subjectNamesTheMonth() {
-        assertThat(render(full()).subject()).isEqualTo("Your month with people: May 2031");
+        assertThat(render(full()).subject()).isEqualTo("Your monthly summary of money with people: May 2031");
     }
 
     @Test
@@ -51,7 +51,7 @@ class PeopleMonthlyEmailTest {
         for (String part : List.of(m.html(), m.text())) {
             assertThat(part).contains("Asha Verma", "paid you back", "₹1,200", "Ravi Menon", "you lent or split", "₹500",
                     "₹1,25,000", "due 12 May 2031, passed", "Rohit Das", "₹800", "since 3 Apr 2031",
-                    "Acme Widgets", "₹4,300", "bill of 2 May 2031", "Last month", "Still open");
+                    "Acme Widgets", "₹4,300", "bill of 2 May 2031", "Last month", "Still to settle");
         }
     }
 
@@ -72,7 +72,7 @@ class PeopleMonthlyEmailTest {
     void emptySectionLeftOut() {
         EmailMessage m = render(summary(List.of(), full().owedToYou(), List.of(), List.of()));
 
-        assertThat(m.html()).doesNotContain("Last month").contains("Still open").doesNotContain("You owe")
+        assertThat(m.html()).doesNotContain("Last month").contains("Still to settle").doesNotContain("You owe")
                 .doesNotContain("reimbursements");
         assertThat(m.text()).doesNotContain("Last month").doesNotContain("You owe");
     }

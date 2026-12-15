@@ -56,7 +56,8 @@ class ImportStatementHeldCopyIT extends AbstractIntegrationTest {
                   AND (type = 'IMPORT_STATEMENT_HELD'
                        OR (type IN ('IMPORT_STATEMENT_READY', 'IMPORT_STATEMENT_REJECTED') AND channel = 'EMAIL'))
                 """, Integer.class);
-        assertThat(retired).isEqualTo(4);
+        // V263 retired 4; V380 (copy review) retired the next 4: held email + push, ready and rejected email.
+        assertThat(retired).isEqualTo(8);
 
         Integer active = jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM notification_templates
