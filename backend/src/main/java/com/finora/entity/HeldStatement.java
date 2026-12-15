@@ -171,6 +171,25 @@ public class HeldStatement {
     @Column(name = "password_added_at")
     private Instant passwordAddedAt;
 
+    // V381. When this ask's "password needed" notice was queued; null until then, and again after a
+    // fresh 7 days (restartPasswordWait).
+    @Column(name = "password_request_sent_at")
+    private Instant passwordRequestSentAt;
+
+    // V381. When this ask's one reminder was queued.
+    @Column(name = "password_reminder_sent_at")
+    private Instant passwordReminderSentAt;
+
+    // V381. Numbers the asks: a fresh 7 days after the first notice went is a new round, with
+    // notification keys of its own.
+    @Column(name = "password_ask_round", nullable = false)
+    private short passwordAskRound = 1;
+
+    // V381. This round was started because saving passwords came back after a long gap: its notice
+    // says so (IMPORT_STATEMENT_PASSWORD_RESUMED).
+    @Column(name = "password_ask_resumed", nullable = false)
+    private boolean passwordAskResumed;
+
     // V379. Why a rejection was made, when the product acts on it; null for an ordinary rejection.
     @Enumerated(EnumType.STRING)
     @Column(name = "rejection_cause", length = 32)
@@ -227,6 +246,40 @@ public class HeldStatement {
     public void recordPasswordRequested(Instant now) {
         if (passwordRequestedAt == null) this.passwordRequestedAt = now;
     }
+
+    /** The "password needed" notice of this round was queued. */
+    public void recordPasswordRequestSent(Instant now) { this.passwordRequestSentAt = now; }
+
+    /** This round's one reminder was queued. */
+    public void recordPasswordReminderSent(Instant now) { this.passwordReminderSentAt = now; }
+
+    /**
+     * A fresh 7 days from {@code now}: saving passwords was switched off for long enough that the
+     * customer lost their chance. When this round's notice had already gone, a new round starts,
+     * with keys of its own and a notice that says why it came again; when it had not, the notice
+     * still to come is simply the first.
+     */
+    public void restartPasswordWait(Instant now) {
+        if (passwordRequestedAt == null) return;
+        if (passwordRequestSentAt != null) {
+            passwordAskRound++;
+            passwordAskResumed = true;
+        }
+        this.passwordRequestedAt = now;
+        this.passwordRequestSentAt = null;
+        this.passwordReminderSentAt = null;
+    }
+
+    /** Gives back time lost to a short gap: the wait, its reminder and its end move by {@code by}. */
+    public void extendPasswordWait(java.time.Duration by) {
+        if (passwordRequestedAt == null || by.isNegative() || by.isZero()) return;
+        this.passwordRequestedAt = passwordRequestedAt.plus(by);
+    }
+
+    public Instant getPasswordRequestSentAt() { return passwordRequestSentAt; }
+    public Instant getPasswordReminderSentAt() { return passwordReminderSentAt; }
+    public int getPasswordAskRound() { return passwordAskRound; }
+    public boolean isPasswordAskResumed() { return passwordAskResumed; }
 
     /**
      * The customer added a working password. Records the first one only, so a repeat or a

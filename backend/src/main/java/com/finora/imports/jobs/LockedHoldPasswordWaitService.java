@@ -29,9 +29,10 @@ import java.util.List;
  * <p>Off unless {@code app.locked-hold.password-wait.enabled}, and never while customers are not
  * asked for the password ({@code app.locked-hold.ask-customer.enabled}): it rejects customers'
  * statements, so it is switched on together with the emails that ask for the password first. Nor
- * while saving statement passwords is switched off: then no customer could have added it. A hold
- * whose 7 days ran out meanwhile is closed on the first run after saving is back on; a password
- * added after that still reopens it.
+ * while saving statement passwords is switched off: then no customer could have added it. Nor
+ * until the holds have been given back the time that cost them ({@link LockedHoldPasswordWaitState},
+ * {@link LockedHoldPasswordNoticeService}): a fresh 7 days after a gap of 24 hours or more, the lost
+ * time after a shorter one (owner's decision, 2026-12-15).
  */
 @Service
 public class LockedHoldPasswordWaitService {
@@ -45,13 +46,16 @@ public class LockedHoldPasswordWaitService {
 
     private final HeldStatementRepository holds;
     private final HeldStatementService heldStatementService;
+    private final LockedHoldPasswordWaitState state;
 
     @Value("${app.locked-hold.password-wait.enabled:false}")
     private boolean enabled;
 
-    public LockedHoldPasswordWaitService(HeldStatementRepository holds, HeldStatementService heldStatementService) {
+    public LockedHoldPasswordWaitService(HeldStatementRepository holds, HeldStatementService heldStatementService,
+                                         LockedHoldPasswordWaitState state) {
         this.holds = holds;
         this.heldStatementService = heldStatementService;
+        this.state = state;
     }
 
     /** Records the run (Background jobs page); absent in unit tests. */
@@ -88,6 +92,10 @@ public class LockedHoldPasswordWaitService {
         if (!heldStatementService.asksCustomerForPassword() || !heldStatementService.customersCanAddPasswords()) {
             return 0;
         }
+        // Saving passwords was off and the holds have not had that time back yet
+        // (LockedHoldPasswordNoticeService): a hold whose 7 days ran out during the gap is not
+        // closed before it gets them.
+        if (state.savingOffSince() != null) return 0;
         List<HeldStatement> due = holds.findLockedHoldsPastPasswordWait(
                 now.minus(HeldStatementService.PASSWORD_WAIT), PageRequest.of(0, BATCH));
         int closed = 0;

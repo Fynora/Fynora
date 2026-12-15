@@ -68,6 +68,8 @@ public final class BackgroundJobCatalog {
                 "Emails admins when a held statement passes the 48-hour promise.");
         put("LockedHoldPasswordWaitService.scheduled", "Locked statement password wait",
                 "Closes a locked held statement whose password was not added within 7 days.");
+        put("LockedHoldPasswordNoticeService.scheduled", "Locked statement password notices",
+                "Asks for a locked statement's password, reminds once, and gives back time lost while passwords could not be saved.");
         put("FixJobFollowUp.scheduled", "Claude fix follow-up",
                 "Checks GitHub for each open Claude fix job: PRs, second attempt or giving up.");
         put("StatementPasswordService.sweepUnusablePasswords", "Statement password cleanup",

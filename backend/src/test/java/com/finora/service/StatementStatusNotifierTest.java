@@ -261,4 +261,80 @@ class StatementStatusNotifierTest {
         assertThat(captor.getAllValues()).extracting(NotificationRequest::notificationKey)
                 .containsOnly("IMPORT_FAILED_" + job.getId());
     }
+
+    // --- locked held statements (V381) ------------------------------------------------------------
+
+    private static final Instant DEADLINE = Instant.parse("2026-12-22T09:45:00Z"); // 3:15 pm in India
+
+    @Test
+    void thePasswordNotice_isItsOwnType_keyedOnTheJobAndRound_withTheDeadlineInIndiaTime() {
+        ImportJob job = job();
+
+        notifier.notifyPasswordNeeded(job, 1, false, false, DEADLINE);
+
+        NotificationRequest sent = captureRequest();
+        assertThat(sent.type()).isEqualTo(NotificationType.IMPORT_STATEMENT_PASSWORD_NEEDED);
+        assertThat(sent.category()).isEqualTo(NotificationCategory.FINANCIAL);
+        assertThat(sent.channels()).containsExactlyInAnyOrder(NotificationChannel.PUSH, NotificationChannel.EMAIL);
+        assertThat(sent.notificationKey()).isEqualTo("IMPORT_PASSWORD_NEEDED_" + job.getId() + "_1");
+        assertThat(sent.params()).containsEntry("deadline", "22 Dec 2026, 3:15 pm IST")
+                .containsEntry("jobId", job.getId().toString())
+                .containsKey("uploaded");
+    }
+
+    @Test
+    void theReminder_andAFreshRoundAfterAGap_eachHaveTheirOwnTypeAndKey() {
+        ImportJob job = job();
+
+        notifier.notifyPasswordNeeded(job, 1, false, true, DEADLINE);
+        notifier.notifyPasswordNeeded(job, 2, true, false, DEADLINE);
+        notifier.notifyPasswordNeeded(job, 2, true, true, DEADLINE);
+
+        ArgumentCaptor<NotificationRequest> captor = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(notificationService, times(3)).request(captor.capture());
+        assertThat(captor.getAllValues()).extracting(NotificationRequest::type).containsExactly(
+                NotificationType.IMPORT_STATEMENT_PASSWORD_REMINDER,
+                NotificationType.IMPORT_STATEMENT_PASSWORD_RESUMED,
+                NotificationType.IMPORT_STATEMENT_PASSWORD_REMINDER);
+        assertThat(captor.getAllValues()).extracting(NotificationRequest::notificationKey).containsExactly(
+                "IMPORT_PASSWORD_REMINDER_" + job.getId() + "_1",
+                "IMPORT_PASSWORD_NEEDED_" + job.getId() + "_2",
+                "IMPORT_PASSWORD_REMINDER_" + job.getId() + "_2");
+    }
+
+    @Test
+    void closedForWantOfThePassword_isNotTheRejection_andIsKeyedAsTheRejectionIs() {
+        ImportJob job = job();
+
+        notifier.notifyClosedForWantOfPassword(job, 0);
+        notifier.notifyClosedForWantOfPassword(job, 2);
+
+        ArgumentCaptor<NotificationRequest> captor = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(notificationService, times(2)).request(captor.capture());
+        assertThat(captor.getAllValues()).extracting(NotificationRequest::type)
+                .containsOnly(NotificationType.IMPORT_STATEMENT_CLOSED_NO_PASSWORD);
+        assertThat(captor.getAllValues()).extracting(NotificationRequest::notificationKey).containsExactly(
+                "IMPORT_CLOSED_NO_PASSWORD_" + job.getId(), "IMPORT_CLOSED_NO_PASSWORD_" + job.getId() + "_2");
+    }
+
+    @Test
+    void theDeadline_readsAsAnIndianClockTime_morningAndMidnight() {
+        assertThat(StatementStatusNotifier.deadline(Instant.parse("2026-12-22T03:30:00Z")))
+                .isEqualTo("22 Dec 2026, 9:00 am IST");
+        // 18:30 UTC is the next day in India.
+        assertThat(StatementStatusNotifier.deadline(Instant.parse("2026-12-31T18:30:00Z")))
+                .isEqualTo("1 Jan 2027, 12:00 am IST");
+    }
+
+    @Test
+    void whichStatement_isNamedByItsUploadDateInIndia_neverItsFileName() {
+        ImportJob job = new ImportJob(UUID.randomUUID(), "SYNTH-private-name.pdf", "hash", "objects/key", "PDF");
+        org.springframework.test.util.ReflectionTestUtils.setField(job, "createdAt", Instant.parse("2026-12-14T19:00:00Z"));
+
+        notifier.notifyClosedForWantOfPassword(job, 0);
+
+        NotificationRequest sent = captureRequest();
+        assertThat(sent.params()).containsEntry("uploaded", "15 Dec 2026"); // 00:30 in India
+        assertThat(sent.params().values()).noneMatch(v -> v.contains("SYNTH-private-name"));
+    }
 }

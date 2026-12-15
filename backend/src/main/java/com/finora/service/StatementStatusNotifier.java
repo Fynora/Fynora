@@ -189,6 +189,65 @@ public class StatementStatusNotifier {
     }
 
     /**
+     * Asks for the password of a locked held statement (V381): the first notice of an ask round, or
+     * the one reminder. Fixed copy that never says "password" on a lock screen and carries no link;
+     * the email names the deadline. Keyed on the job and the round, so a repeat of the same notice
+     * sends nothing and a fresh 7 days (a new round) is sent.
+     *
+     * @param resumed this round was started because saving passwords came back after a long gap
+     * @param deadline the end of the 7 days
+     */
+    public void notifyPasswordNeeded(ImportJob job, int round, boolean resumed, boolean reminder, Instant deadline) {
+        NotificationType type = reminder ? NotificationType.IMPORT_STATEMENT_PASSWORD_REMINDER
+                : resumed ? NotificationType.IMPORT_STATEMENT_PASSWORD_RESUMED
+                : NotificationType.IMPORT_STATEMENT_PASSWORD_NEEDED;
+        String key = (reminder ? "IMPORT_PASSWORD_REMINDER_" : "IMPORT_PASSWORD_NEEDED_") + job.getId() + "_" + round;
+        notificationService.request(NotificationRequest.of(
+                job.getUserId(),
+                type,
+                NotificationCategory.FINANCIAL,
+                NotificationPriority.NORMAL,
+                key,
+                Set.of(NotificationChannel.PUSH, NotificationChannel.EMAIL),
+                Map.of("deadline", deadline(deadline), "uploaded", uploadedOn(job),
+                        "jobId", job.getId().toString())));
+    }
+
+    /**
+     * In place of {@link #notifyRejected(ImportJob, int)} when the 7-day wait closed a locked hold
+     * for want of its password: nobody opened the file, so the rejection's "we couldn't confirm it
+     * was read correctly" would be untrue. Keyed as the rejection is.
+     */
+    public void notifyClosedForWantOfPassword(ImportJob job, int reopenedByPassword) {
+        String key = "IMPORT_CLOSED_NO_PASSWORD_" + job.getId() + (reopenedByPassword > 0 ? "_" + reopenedByPassword : "");
+        notificationService.request(NotificationRequest.of(
+                job.getUserId(),
+                NotificationType.IMPORT_STATEMENT_CLOSED_NO_PASSWORD,
+                NotificationCategory.FINANCIAL,
+                NotificationPriority.NORMAL,
+                key,
+                Set.of(NotificationChannel.PUSH, NotificationChannel.EMAIL),
+                Map.of("uploaded", uploadedOn(job), "jobId", job.getId().toString())));
+    }
+
+    private static final DateTimeFormatter DEADLINE =
+            DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
+
+    /** Which statement a password notice is about, for a customer with more than one waiting:
+     *  the India date it was uploaded, e.g. "15 Dec 2026". Never the file name (the customer's
+     *  own text) or anything read from the statement. */
+    static String uploadedOn(ImportJob job) {
+        Instant at = job.getCreatedAt() == null ? Instant.now() : job.getCreatedAt();
+        return NOTICE_DATE.format(at.atZone(com.finora.util.UserZone.DEFAULT));
+    }
+
+    /** "22 Dec 2026, 3:15 pm IST": India time, the zone every customer-facing date here uses. */
+    public static String deadline(Instant at) {
+        return DEADLINE.format(at.atZone(com.finora.util.UserZone.DEFAULT))
+                .replace("AM", "am").replace("PM", "pm") + " IST";
+    }
+
+    /**
      * Tells the user what an admin decided about a held import, in the admin's own words.
      *
      * <p>Keyed on the job alone, so a double click, a retried request or a concurrent second

@@ -408,6 +408,31 @@ class EmailNotificationProviderTest {
         assertThat(captor.getValue().sender()).isEqualTo(EmailMessage.Sender.DEFAULT);
     }
 
+    /** V381: an email asking for a statement's password must never invite a reply ("Questions?
+     *  Reply to this email."), or a customer may answer it with the password. Default sender, so the
+     *  footer points at the support address instead, and the paragraphs keep their breaks. */
+    @Test
+    void passwordRequests_neverComeFromTheSupportAddress() {
+        when(userRepository.findById(any())).thenReturn(Optional.of(activeUser()));
+        when(emailProvider.send(any())).thenReturn(EmailResult.success(ProviderType.RESEND, "id-1"));
+        ArgumentCaptor<EmailMessage> captor = ArgumentCaptor.forClass(EmailMessage.class);
+
+        for (NotificationType type : java.util.List.of(NotificationType.IMPORT_STATEMENT_PASSWORD_NEEDED,
+                NotificationType.IMPORT_STATEMENT_PASSWORD_REMINDER, NotificationType.IMPORT_STATEMENT_PASSWORD_RESUMED,
+                NotificationType.IMPORT_STATEMENT_CLOSED_NO_PASSWORD)) {
+            provider.send(Notification.create(UUID.randomUUID(), type, NotificationCategory.FINANCIAL,
+                    NotificationChannel.EMAIL, NotificationPriority.NORMAL, "K-" + type + ":EMAIL",
+                    "Action needed on your statement", "First paragraph.\n\nSecond paragraph.",
+                    Map.of("deadline", "22 Dec 2026, 3:15 pm IST"), Instant.now()));
+        }
+
+        verify(emailProvider, org.mockito.Mockito.times(4)).send(captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(m -> {
+            assertThat(m.sender()).isEqualTo(EmailMessage.Sender.DEFAULT);
+            assertThat(m.html()).doesNotContain("Reply to this email").contains("First paragraph.<br><br>Second");
+        });
+    }
+
     /** Found live in testing: this used to send the notification's raw plain-text body with no
      *  styling at all -- "this one line is looking very bad". Both the branded HTML and the
      *  original plain sentence (a fallback for clients that strip HTML) must reach the message. */
