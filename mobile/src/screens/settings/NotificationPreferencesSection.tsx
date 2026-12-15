@@ -19,7 +19,7 @@ const PREF_COPY: Partial<Record<PrefKey, { label: string; description: string; n
   },
   'FINANCIAL:PUSH': {
     label: 'Push notifications',
-    description: 'The same updates as notifications on every phone you use Fynora on.',
+    description: 'The same updates as notifications on each phone where you use the Fynora app.',
   },
   // Gate 2b (spec §6, Sid's decision (b)): reminders have their own switch, so turning them off
   // never silences "your statement is ready".
@@ -31,7 +31,7 @@ const PREF_COPY: Partial<Record<PrefKey, { label: string; description: string; n
   // statement news and statement reminders. Lock-screen wording never names anyone or shows an amount.
   'PEOPLE:PUSH': {
     label: 'Money with people',
-    description: 'Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.',
+    description: 'Shares that came in, payments still to come, and reminders. These notifications never include names or amounts.',
   },
   // People Part 17 PR 3 (Sid, 2026-12-11): the monthly email, off until the user turns it on (D11). The
   // server lists it only for a verified address.
@@ -90,7 +90,7 @@ export function NotificationPreferencesSection() {
       setPrefs(await notificationPreferencesApi.set(pref.category, pref.channel, next,
         PREF_COPY[keyOf(pref)]?.noticeVersion));
     } catch {
-      setSaveError("Couldn't save that change. Please try again.");
+      setSaveError("We couldn't save that change. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -100,7 +100,7 @@ export function NotificationPreferencesSection() {
     <View style={[styles.section, { borderTopColor: c.border }]}>
       <Text style={[styles.heading, { color: c.ink }]}>Notifications</Text>
       {loadError ? (
-        <LoadFailed message="Couldn't load your notification settings." tone="danger" onRetry={retryLoad} />
+        <LoadFailed message="We couldn't load your notification settings. Please try again." tone="danger" onRetry={retryLoad} />
       ) : prefs === null ? (
         <SkeletonGroup>
           <NotificationPreferencesRowsSkeleton />
@@ -140,7 +140,7 @@ export function NotificationPreferencesSection() {
           })}
           {saveError ? <Text style={[styles.meta, { color: c.dangerInk }]}>{saveError}</Text> : null}
           <Text style={[styles.meta, { color: c.mutedInk, marginTop: spacing.sm }]}>
-            Security messages — sign-in codes, password changes and account changes — are always sent.
+            Security messages — sign-in codes, password changes and account changes — are always sent, whatever you choose here.
           </Text>
         </>
       )}

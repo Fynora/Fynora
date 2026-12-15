@@ -21,7 +21,7 @@ describe('InflowKindPicker', () => {
   it('creates a kind only after the income question is answered', async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(<InflowKindPicker kinds={kinds} selectedId={null} onPick={vi.fn()} onCreate={onCreate} />);
-    await userEvent.click(screen.getByRole('button', { name: '+ New kind…' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ New type…' }));
     await userEvent.type(screen.getByLabelText('Name'), 'Split with flatmate');
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
     await userEvent.click(screen.getByRole('radio', { name: "No, don't count it" }));
@@ -32,7 +32,7 @@ describe('InflowKindPicker', () => {
   it('shows the server message when a name is taken', async () => {
     const onCreate = vi.fn().mockRejectedValue({ response: { data: { message: 'You already have a kind with this name.' } } });
     render(<InflowKindPicker kinds={kinds} selectedId={null} onPick={vi.fn()} onCreate={onCreate} />);
-    await userEvent.click(screen.getByRole('button', { name: '+ New kind…' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ New type…' }));
     await userEvent.type(screen.getByLabelText('Name'), 'Income');
     await userEvent.click(screen.getByRole('radio', { name: 'Yes, count it' }));
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));

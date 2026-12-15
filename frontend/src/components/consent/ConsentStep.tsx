@@ -42,10 +42,10 @@ export function ConsentStep({ profile, onSubmit, onOutdated, onSignOut }: Props)
     } catch (err: any) {
       if (err?.response?.data?.errorCode === TERMS_VERSION_OUTDATED) {
         setTermsAccepted(false);
-        setError('The Terms of Service or Privacy Policy changed just now. Please read them again before you agree.');
+        setError('The Terms of Service or Privacy Policy has just been updated. Please read the new version before agreeing.');
         await onOutdated().catch(() => {});
       } else {
-        setError('Something went wrong. Check your connection and try again.');
+        setError("We couldn't save your choices. Please try again.");
       }
       setSaving(false);
     }

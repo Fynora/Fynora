@@ -57,13 +57,13 @@ export function outcomeLabel(r: RefreshRunDetail): string {
     case 'NEEDS_REVIEW':
       // TRUST_HOLD: the new reading fails the same checks that hold an upload for review.
       return r.reason === 'TRUST_HOLD'
-        ? "Not updated — the new reading didn't add up against the statement's own figures, so we left it as it was"
-        : "Not updated — the new reading would remove too many rows, so we left it as it was and we're looking into it";
+        ? "Not updated — the new reading didn't match the statement's own totals, so we left it as it was"
+        : "Not updated — the new reading would remove too many transactions, so we left it as it was and we're looking into it";
     case 'NEEDS_PASSWORD': return 'Needs the statement password';
     case 'FAILED':
       return r.reason === 'NO_LONGER_AVAILABLE'
         ? 'Not updated — this statement was deleted or replaced'
-        : "Not updated — we couldn't read this statement again; nothing was changed";
+        : "Not updated — we couldn't read this statement again, so nothing was changed";
     default: return r.status;
   }
 }

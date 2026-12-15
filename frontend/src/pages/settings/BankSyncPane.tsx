@@ -21,12 +21,12 @@ function aaFiTypeLabel(fiType: string): string {
 function aaStatusCopy(status: string): string {
   switch (status) {
     case 'ACTIVE': return 'Connected';
-    case 'PAUSED': return "Your plan no longer includes Bank Sync -- reconnects automatically once you upgrade";
+    case 'PAUSED': return "Your plan no longer includes Bank Sync. Upgrade to turn it back on.";
     case 'CONSENT_PENDING': return 'Waiting for you to approve this in your banking app';
     case 'PENDING_ACCOUNT_CONFIRMATION': return 'Waiting for you to confirm which account this is';
-    case 'REJECTED': return 'Declined -- try again';
-    case 'LINK_FAILED': return "Couldn't connect -- try again";
-    case 'EXPIRED': return 'Your bank connection has expired -- reconnect';
+    case 'REJECTED': return 'Not approved — try again';
+    case 'LINK_FAILED': return "Couldn't connect — try again";
+    case 'EXPIRED': return 'Your bank connection has expired — reconnect';
     case 'REVOKED': return 'Disconnected';
     default: return status;
   }
@@ -78,13 +78,13 @@ export function BankSyncPane() {
       if (redirectUrl) {
         window.location.href = redirectUrl;
       } else {
-        setAaActionError('This connection attempt is already in progress.');
+        setAaActionError("You're already connecting a bank; finish that first.");
         setAaConnecting(false);
       }
     } catch (err) {
       setAaConnecting(false);
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setAaActionError(message || "Couldn't start connecting your bank -- please try again.");
+      setAaActionError(message || "We couldn't start connecting your bank. Please try again.");
     }
   }
 
@@ -97,7 +97,7 @@ export function BankSyncPane() {
       loadAaLinks();
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setAaActionError(message || "Couldn't disconnect -- please try again.");
+      setAaActionError(message || "We couldn't disconnect. Please try again.");
     } finally {
       setAaDisconnectingId(null);
     }
@@ -112,7 +112,7 @@ export function BankSyncPane() {
           <AaSkeletonFields />
         </Skeleton.Region>
       ) : aaError ? (
-        <p className="text-xs text-danger">Couldn't load your linked bank accounts — please try again later.</p>
+        <p className="text-xs text-danger">We couldn't load your linked bank accounts. Refresh the page to try again.</p>
       ) : (
         <div>
           {aaLinks.length === 0 ? (
@@ -147,8 +147,8 @@ export function BankSyncPane() {
                   {aaConfirmingDisconnectId === link.id && (
                     <div className="mt-3 pt-3 border-t border-border">
                       <p className="text-2xs text-muted">
-                        This does not cancel your consent at your banking app -- it only stops Fynora
-                        from syncing this account. To fully revoke access, do that from your AA app.
+                        Disconnecting stops Fynora syncing this account. To withdraw your consent, do
+                        that in your Account Aggregator app.
                       </p>
                       <div className="flex items-center gap-2 mt-2">
                         <Button

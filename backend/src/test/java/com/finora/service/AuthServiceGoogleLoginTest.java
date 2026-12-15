@@ -294,7 +294,7 @@ class AuthServiceGoogleLoginTest {
 
         assertThatThrownBy(() -> authService.loginWithGoogle(new GoogleIdentity("amy@example.test", "Amy")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("disabled");
+                .hasMessageContaining("New sign-ups are paused");
         verify(userRepository, never()).save(any(User.class));
     }
 
@@ -438,7 +438,7 @@ class AuthServiceGoogleLoginTest {
 
         assertThatThrownBy(() -> authService.loginWithGoogle(new GoogleIdentity("jane@example.com", "Jane")))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("scheduled for deletion");
+                .hasMessageContaining("being deleted");
     }
 
     @Test

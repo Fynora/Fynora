@@ -63,7 +63,7 @@ describe('DeviceSessionsSection', () => {
     devices.list.mockResolvedValue([session({ sessionExpiresAt: inFiveDays })]);
     renderSection();
 
-    expect(await screen.findByText('Session expires in 5 days')).toBeTruthy();
+    expect(await screen.findByText('Sign-in ends in 5 days')).toBeTruthy();
   });
 
   // Null means the absolute session cap is disabled server-side -- rendering a fabricated expiry
@@ -108,7 +108,7 @@ describe('DeviceSessionsSection', () => {
     devices.revoke.mockRejectedValueOnce(new Error('down'));
     fireEvent.press(screen.getByLabelText('Sign out Old Laptop'));
     await act(async () => { alertSpy.mock.calls[1][2]!.find((b) => b.text === 'Sign out')!.onPress!(); });
-    expect(await screen.findByText('Could not sign out that device.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't sign out that device. Please try again.")).toBeTruthy();
     expectHaptics({ success: 1, error: 1 });
     alertSpy.mockRestore();
   });
@@ -133,7 +133,7 @@ describe('DeviceSessionsSection loading states', () => {
   it('after a failed load, Try again refetches the sessions', async () => {
     devices.list.mockRejectedValueOnce(new Error('down'));
     renderSection();
-    expect(await screen.findByText(/Couldn.t load your active sessions/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't load your signed-in devices/)).toBeTruthy();
 
     devices.list.mockReturnValueOnce(never());
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));

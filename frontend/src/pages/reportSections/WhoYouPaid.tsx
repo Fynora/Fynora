@@ -69,7 +69,7 @@ export function WhoYouPaid({ report, onTellUsWho }: { report: ReportData; onTell
           <p className="text-sm text-ink">Fynora can't tell yet who got most of this month's money.</p>
           {unknownPayees > 0 && (
             <>
-              <p className="text-xs text-muted">{payees(unknownPayees)} you pay often aren't known. It takes about a minute.</p>
+              <p className="text-xs text-muted">{payees(unknownPayees)} you pay often aren't known yet. You can tell us who they are.</p>
               <button type="button" onClick={onTellUsWho}
                 className="mt-2 rounded-lg border border-border px-3 py-2 text-sm text-ink hover:bg-black/5">
                 Tell us who they are

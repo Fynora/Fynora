@@ -113,7 +113,7 @@ describe('ConnectedAppsPane, back from Google', () => {
 
     renderAt('/app/settings?gmail=confirm');
 
-    expect(await screen.findByText(/Couldn't connect Gmail/)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn't connect Gmail/)).toBeInTheDocument();
     expect(gmailApi.confirmConnect).not.toHaveBeenCalled();
   });
 });

@@ -179,7 +179,7 @@ class AuthServiceAppleLoginTest {
         assertThatThrownBy(() -> authService.loginWithApple(
                 new AppleIdentity("amy@example.test", "sub-123"), "Amy"))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("disabled");
+                .hasMessageContaining("New sign-ups are paused");
         verify(userRepository, never()).save(any(User.class));
     }
 

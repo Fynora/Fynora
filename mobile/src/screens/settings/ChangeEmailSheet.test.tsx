@@ -117,16 +117,16 @@ describe('ChangeEmailSheet', () => {
 
     expect(screen.getByText('Incorrect password.')).toBeTruthy();
     expect(screen.queryByText('Check your inbox')).toBeNull();
-    // An ordinary rejection (wrong password) must not offer "Log in instead" -- only the one
+    // An ordinary rejection (wrong password) must not offer "Sign in instead" -- only the one
     // specific, known-actionable cause below does.
-    expect(screen.queryByText('Log in instead')).toBeNull();
+    expect(screen.queryByText('Sign in instead')).toBeNull();
     expectHaptics({ error: 1 });
   });
 
   /** The email belongs to a different account -- ending the CURRENT session so the one that
    *  already owns it can be signed into is the actual fix, same reasoning as VerifyPhoneScreen's
    *  identical nudge for the phone case (#1645). */
-  it('offers "Log in instead" when the new email already belongs to another account', async () => {
+  it('offers "Sign in instead" when the new email already belongs to another account', async () => {
     api.start.mockRejectedValue(emailAlreadyRegisteredError());
     renderSheet();
     fillForm();
@@ -135,22 +135,22 @@ describe('ChangeEmailSheet', () => {
     await settle();
 
     expect(screen.getByText('An account with this email already exists.')).toBeTruthy();
-    fireEvent.press(screen.getByText('Log in instead'));
+    fireEvent.press(screen.getByText('Sign in instead'));
     expect(mockLogout).toHaveBeenCalled();
   });
 
-  it('clears "Log in instead" once the email is edited, not left dangling under a stale error', async () => {
+  it('clears "Sign in instead" once the email is edited, not left dangling under a stale error', async () => {
     api.start.mockRejectedValue(emailAlreadyRegisteredError());
     renderSheet();
     fillForm();
 
     fireEvent.press(screen.getByRole('button', { name: /Send confirmation link/ }));
     await settle();
-    expect(screen.getByText('Log in instead')).toBeTruthy();
+    expect(screen.getByText('Sign in instead')).toBeTruthy();
 
     fireEvent.changeText(screen.getByLabelText('New email address'), 'different@example.com');
 
-    expect(screen.queryByText('Log in instead')).toBeNull();
+    expect(screen.queryByText('Sign in instead')).toBeNull();
   });
 
   it('shows the dev-only verify link as plain copyable text when the backend returns one', async () => {
@@ -274,7 +274,7 @@ describe('Google/Apple reauth step-up (Phase 4)', () => {
     expect(screen.queryByText('Check your inbox')).toBeNull();
   });
 
-  it('offers "Log in instead" for a GOOGLE-method account too, and clears it if a later reauth attempt fails for an unrelated reason', async () => {
+  it('offers "Sign in instead" for a GOOGLE-method account too, and clears it if a later reauth attempt fails for an unrelated reason', async () => {
     api.start.mockRejectedValue(emailAlreadyRegisteredError());
     mockedGoogleSignin.signIn.mockResolvedValue({
       type: 'success',
@@ -287,16 +287,16 @@ describe('Google/Apple reauth step-up (Phase 4)', () => {
     await settle();
 
     expect(screen.getByText('An account with this email already exists.')).toBeTruthy();
-    expect(screen.getByText('Log in instead')).toBeTruthy();
+    expect(screen.getByText('Sign in instead')).toBeTruthy();
 
     // A later reauth attempt that fails at the SIGN-IN step itself (GoogleReauthPrompt's own
     // onError, a completely different failure surface from api.start rejecting above) must not
-    // leave "Log in instead" dangling under an error it has nothing to do with.
+    // leave "Sign in instead" dangling under an error it has nothing to do with.
     mockedGoogleSignin.signIn.mockRejectedValue(new Error('native cancel'));
     fireEvent.press(screen.getByText('Sign in with Google'));
     await settle();
 
     expect(screen.getByText('Sign in with Google is unavailable right now. Please try again later.')).toBeTruthy();
-    expect(screen.queryByText('Log in instead')).toBeNull();
+    expect(screen.queryByText('Sign in instead')).toBeNull();
   });
 });

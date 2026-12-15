@@ -279,7 +279,7 @@ export default function Insights() {
   function confirmRecurring(merchant: string) {
     recurringApi.confirm(merchant).then(() => {
       setConfirmedMerchants((prev) => new Set(prev).add(merchant));
-      memoryReinforcement.show("Fynora will remember this — we'll keep tracking it as recurring.");
+      memoryReinforcement.show("Marked as recurring.");
     }).catch(() => {});
   }
 
@@ -310,7 +310,7 @@ export default function Insights() {
                 {showInsightsSkeleton && <ObservationsSkeleton />}
               </Skeleton.Region>
             ) : insightsFailed ? (
-              <p className="text-muted text-sm">Couldn't load your insights — please try again later.</p>
+              <p className="text-muted text-sm">We couldn't load your insights. Please try again.</p>
             ) : (
               <div className="space-y-3">
                 {reportingMonth && (

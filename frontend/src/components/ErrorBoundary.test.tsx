@@ -66,7 +66,7 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     );
 
-    expect(screen.getByText(/nothing has been lost/i)).toBeInTheDocument();
+    expect(screen.getByText(/your saved accounts and transactions aren't affected/i)).toBeInTheDocument();
   });
 
   it('reports the failure with its context so the broken area is identifiable', () => {

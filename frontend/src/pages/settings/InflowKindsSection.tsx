@@ -21,8 +21,8 @@ export function InflowKindsSection() {
   const invalidateMoneyFigures = useInvalidateMoneyFigures();
 
   function load() {
-    inflowApi.kinds().then(setKinds).catch(() => setMessage("Couldn't load your kinds."));
-    inflowApi.senderRules().then(setRules).catch(() => setMessage("Couldn't load remembered senders."));
+    inflowApi.kinds().then(setKinds).catch(() => setMessage("We couldn't load your types of money in. Please try again."));
+    inflowApi.senderRules().then(setRules).catch(() => setMessage("We couldn't load your saved senders. Please try again."));
   }
   useEffect(load, []);
 
@@ -50,20 +50,20 @@ export function InflowKindsSection() {
       const rows = d?.details?.rows, senders = d?.details?.senders;
       const usage = rows == null || senders == null ? ''
         : ` Used by ${plural(rows, 'payment', 'payments')} and ${plural(senders, 'sender', 'senders')}.`;
-      setMessage(`${d?.message ?? 'Could not delete this kind.'}${usage}`);
+      setMessage(`${d?.message ?? "We couldn't delete this type. Please try again."}${usage}`);
     }
   }
 
   async function saveName(k: InflowKind) {
-    if (await attempt(() => inflowApi.updateKind(k.id, { name: draft }), 'Could not rename this kind.')) setRenaming(null);
+    if (await attempt(() => inflowApi.updateKind(k.id, { name: draft }), "We couldn't rename this type. Please try again.")) setRenaming(null);
   }
 
   return (
     <>
       <FinoraCard>
-        <SectionHeader title="Money kinds" size="sm" />
+        <SectionHeader title="Types of money in" size="sm" />
         <p className="text-xs text-muted mb-3">
-          What money coming in can be. Kinds that count as income add to your income; the others are left out of it.
+          Choose which types of money coming in count as income. The rest are left out of your income.
         </p>
         {message && <p className="text-danger text-xs mb-2" role="alert">{message}</p>}
         <ul className="divide-y divide-border">
@@ -90,7 +90,7 @@ export function InflowKindsSection() {
                       aria-label={`${k.name} counts as income`}
                       checked={k.countsAsIncome}
                       onChange={(e) => attempt(() => inflowApi.updateKind(k.id, { countsAsIncome: e.target.checked }),
-                        'Could not change this kind.')}
+                        "We couldn't change this type. Please try again.")}
                     />
                     Income
                   </label>
@@ -125,8 +125,8 @@ export function InflowKindsSection() {
         )}
       </FinoraCard>
       <FinoraCard>
-        <SectionHeader title="Remembered senders" size="sm" />
-        {rules && rules.length === 0 && <p className="text-xs text-muted">No senders remembered yet.</p>}
+        <SectionHeader title="Saved senders" size="sm" />
+        {rules && rules.length === 0 && <p className="text-xs text-muted">No saved senders yet.</p>}
         <ul className="divide-y divide-border">
           {rules?.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-2 py-2">
@@ -135,7 +135,7 @@ export function InflowKindsSection() {
                 <p className="text-xs text-muted">{r.kind.name} · {plural(r.rowCount, 'payment', 'payments')}</p>
               </div>
               <Button size="sm" variant="secondary" aria-label={`Forget ${r.label}`}
-                onClick={() => attempt(() => inflowApi.forgetSender(r.id), 'Could not forget this sender.')}>
+                onClick={() => attempt(() => inflowApi.forgetSender(r.id), "We couldn't forget this sender. Please try again.")}>
                 Forget
               </Button>
             </li>

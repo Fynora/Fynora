@@ -80,7 +80,7 @@ describe('VerifyEmailChangeScreen', () => {
     renderScreen({ sessionId: 'session-1', token: undefined });
 
     expect(screen.getByText('Confirmation failed')).toBeTruthy();
-    expect(screen.getByText(/missing information/)).toBeTruthy();
+    expect(screen.getByText(/link is incomplete/)).toBeTruthy();
     expect(api.verify).not.toHaveBeenCalled();
   });
 

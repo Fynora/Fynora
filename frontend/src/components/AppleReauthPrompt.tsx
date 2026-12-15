@@ -27,7 +27,7 @@ export function AppleReauthPrompt({ onCredential, onError }: {
   return (
     <div>
       <p className="text-xs text-muted mb-2">
-        This account signs in with Apple. Verify your identity with Apple to continue.
+        This account signs in with Apple. Confirm it's you with Apple to continue.
       </p>
       {/* The button also hands back a display name; re-auth needs only the token. */}
       <AppleSignInButton onCredential={(idToken) => onCredential(idToken)} onError={onError} />

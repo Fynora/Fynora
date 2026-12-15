@@ -21,11 +21,11 @@ const RECAPTCHA_CONTAINER_ID = 'reset-password-recaptcha';
 function friendlyFirebaseError(err: any): string {
   switch (err?.code) {
     case 'auth/invalid-verification-code':
-      return "That code doesn't match — check and try again.";
+      return 'That code is incorrect. Check it and try again.';
     case 'auth/code-expired':
       return 'This code has expired. Request a new one.';
     default:
-      return 'Could not verify. The code may be wrong, or the link may have expired.';
+      return "We couldn't verify the code. Check it and try again, or request a new link if this one has expired.";
   }
 }
 
@@ -110,7 +110,7 @@ export default function ResetPassword() {
       setPhoneConfirmed(true);
       await sendOtp(fullPhoneNumber);
     } catch (err: any) {
-      setPhoneError(err.response?.data?.message ?? 'Could not verify that phone number. Please try again.');
+      setPhoneError(err.response?.data?.message ?? "We couldn't verify that phone number. Please try again.");
     } finally {
       setVerifyingPhone(false);
     }
@@ -128,11 +128,11 @@ export default function ResetPassword() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setTouched((t) => ({ ...t, password: true, confirm: true, otp: true }));
-    if (!token) { setError('No reset token found in the link.'); return; }
+    if (!token) { setError('This link is incomplete. Open it again from your email, or request a new one.'); return; }
     if (!confirmation) { setError('Enter the 6-digit verification code sent to your phone.'); return; }
     if (!otpValid) { setError('Enter the 6-digit verification code sent to your phone.'); return; }
     if (!passwordLongEnough) { setError('Password must be at least 8 characters.'); return; }
-    if (!passwordsMatch) { setError('Passwords do not match.'); return; }
+    if (!passwordsMatch) { setError("The passwords don't match."); return; }
     setError(null);
     setLoading(true);
     try {
@@ -187,11 +187,11 @@ export default function ResetPassword() {
           </>
         ) : !token ? (
           <p className="text-xs text-danger">
-            No reset token found in the link — this page normally opens from the email link.
+            This link is incomplete. Open it again from your email, or request a new one.
           </p>
         ) : !phoneConfirmed ? (
           <form onSubmit={submitPhoneNumber} noValidate>
-            <h1 className="text-2xl font-bold mb-2 text-ink">Confirm your phone number</h1>
+            <h1 className="text-2xl font-bold mb-2 text-ink">Confirm your mobile number</h1>
             <p className="text-xs text-muted mb-4">
               Enter the mobile number on this account. We'll use it to send a verification code.
             </p>
@@ -289,7 +289,7 @@ export default function ResetPassword() {
               )}
             </p>
 
-            <label htmlFor="reset-confirm-password" className="block text-xs font-medium text-muted mb-1">Confirm password</label>
+            <label htmlFor="reset-confirm-password" className="block text-xs font-medium text-muted mb-1">Confirm new password</label>
             <PasswordInput
               id="reset-confirm-password"
               value={confirm}
@@ -300,7 +300,7 @@ export default function ResetPassword() {
               className="w-full border border-border rounded-lg px-3 py-2.5 pr-10 mb-1 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
             <p className="text-2xs mb-4 h-3.5">
-              {touched.confirm && !passwordsMatch && <span className="text-danger">Passwords don't match.</span>}
+              {touched.confirm && !passwordsMatch && <span className="text-danger">The passwords don't match.</span>}
             </p>
 
             <button

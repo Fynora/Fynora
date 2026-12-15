@@ -11,12 +11,12 @@ import { spacing, useTheme } from '../theme';
  * app's other legal links do (openWebUrl).
  */
 const LINES: { lead: string; rest: string }[] = [
-  { lead: 'Fynora reads it with its own rules.', rest: 'It is not sent to AI services.' },
+  { lead: 'Fynora reads it with its own rules.', rest: 'The file is never sent to AI services.' },
   {
     lead: 'The original file is kept in your account,',
     rest: 'so you can download it or have it read again later.',
   },
-  { lead: 'You check every row before anything is saved.', rest: 'If you cancel, nothing is added.' },
+  { lead: 'You check every transaction before any is added.', rest: 'If you cancel, none are added.' },
   {
     lead: "If it can't be read automatically,",
     rest: 'our team may open it to fix the problem. Every opening needs a written reason, is logged, and you are told.',

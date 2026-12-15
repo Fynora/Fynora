@@ -43,7 +43,7 @@ async function withBlobErrorMessage(err: unknown): Promise<unknown> {
   } catch {
     // Not JSON (a proxy's HTML error page, a truncated body). Leave a usable message rather than
     // an unreadable Blob, which is what the caller had before this existed.
-    response.data = { message: 'The download failed and the server did not explain why.' };
+    response.data = { message: "We couldn't download the file. Please try again." };
   }
   return err;
 }

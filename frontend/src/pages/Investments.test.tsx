@@ -139,7 +139,7 @@ describe('Investments: loading and failures', () => {
     vi.mocked(accountsApi.list).mockRejectedValue(new Error('down'));
     renderInvestments();
 
-    expect(await screen.findByText('Could not load your investments.')).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your investments. Please try again.")).toBeInTheDocument();
     expect(screen.queryByText('Total value')).not.toBeInTheDocument();
     expect(screen.queryByText('No investments yet')).not.toBeInTheDocument();
     expect(screen.getByText('₹1,00,000')).toBeInTheDocument();
@@ -149,7 +149,7 @@ describe('Investments: loading and failures', () => {
     vi.mocked(networthApi.current).mockRejectedValue(new Error('down'));
     renderInvestments();
 
-    expect(await screen.findByText('Could not load your net worth.')).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your net worth. Please try again.")).toBeInTheDocument();
     expect(screen.getByText('Index Fund')).toBeInTheDocument();
     expect(screen.getByText('1 holding')).toBeInTheDocument();
   });
@@ -162,7 +162,7 @@ describe('Investments: loading and failures', () => {
 
     await waitFor(() => expect(accountsApi.list).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Index Fund')).toBeInTheDocument();
-    expect(screen.queryByText('Could not load your investments.')).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load your investments. Please try again.")).not.toBeInTheDocument();
   });
 
   it('does not fall back to a skeleton while a delete reloads the list', async () => {
@@ -236,10 +236,10 @@ describe('Investments: update value', () => {
   });
 
   it.each([
-    ['100.555', 'Current value can have at most 2 decimal places.'],
-    ['1000000000000', 'Current value is too large.'],
-    ['0', 'Current value must be greater than zero.'],
-    ['abc', 'Current value must be greater than zero.'],
+    ['100.555', 'Enter the current value with at most 2 decimal places.'],
+    ['1000000000000', 'Enter a smaller current value.'],
+    ['0', 'Enter a current value above ₹0.'],
+    ['abc', 'Enter a current value above ₹0.'],
   ])('refuses %j without calling the server', async (typed, message) => {
     renderInvestments();
 
@@ -347,7 +347,7 @@ describe('Investments: add holding', () => {
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Gold');
     await userEvent.type(within(dialog).getByLabelText('Current value'), '100{Enter}');
 
-    expect(await within(dialog).findByText('Could not add this holding.')).toBeInTheDocument();
+    expect(await within(dialog).findByText("We couldn't add this holding. Please try again.")).toBeInTheDocument();
   });
 });
 
@@ -375,7 +375,7 @@ describe('Investments: delete holding', () => {
 
     await confirmDelete('Index Fund');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete this holding.');
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't delete this holding. Please try again.");
     expect(screen.getByText('Index Fund')).toBeInTheDocument();
   });
 
@@ -400,6 +400,6 @@ describe('Investments: delete holding', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save value' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.queryByText('Could not delete this holding.')).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't delete this holding. Please try again.")).not.toBeInTheDocument();
   });
 });

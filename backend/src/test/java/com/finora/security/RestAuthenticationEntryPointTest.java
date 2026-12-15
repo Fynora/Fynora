@@ -37,7 +37,7 @@ class RestAuthenticationEntryPointTest {
         assertThat(MediaType.parseMediaType(response.getContentType()).getCharset())
                 .isEqualTo(StandardCharsets.UTF_8);
         assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
-                .contains("Authentication required — please sign in again.")
+                .contains("Your sign-in has ended — please sign in again.")
                 .contains("UNAUTHORIZED");
     }
 }

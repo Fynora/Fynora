@@ -21,9 +21,9 @@ describe('MarketingPanel', () => {
         <MarketingPanel badge="x" headline="x" description="x" />
       </MemoryRouter>
     );
-    expect(screen.getByText('Secure & Private')).toBeInTheDocument();
-    expect(screen.getByText('Auto Statement Import')).toBeInTheDocument();
-    expect(screen.getByText('Net Worth')).toBeInTheDocument();
+    expect(screen.getByText('Secure and private')).toBeInTheDocument();
+    expect(screen.getByText('Statement import')).toBeInTheDocument();
+    expect(screen.getByText('Net worth')).toBeInTheDocument();
   });
 
   // Product decision (2026-09-21): investments are not marketed. This panel is on the public sign-in

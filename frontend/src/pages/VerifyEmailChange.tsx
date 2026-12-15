@@ -40,7 +40,7 @@ export default function VerifyEmailChange() {
 
   useEffect(() => {
     if (!sessionId || !token) {
-      setError('This link is missing information — please use the link from the email exactly as sent.');
+      setError('This link is incomplete. Open it again from your email, or request a new one.');
       setLoading(false);
       return;
     }
@@ -53,7 +53,7 @@ export default function VerifyEmailChange() {
           const res = await emailChangeApi.complete(id);
           setNewEmail(res.email);
         } catch {
-          setError(verifyErr.response?.data?.message ?? 'This confirmation link is invalid or has expired.');
+          setError(verifyErr.response?.data?.message ?? "This link isn't valid or has expired. Request a new one from Fynora.");
         }
         return;
       }
@@ -61,7 +61,7 @@ export default function VerifyEmailChange() {
         const res = await emailChangeApi.complete(id);
         setNewEmail(res.email);
       } catch (completeErr: any) {
-        setError(completeErr.response?.data?.message ?? 'This confirmation link is invalid or has expired.');
+        setError(completeErr.response?.data?.message ?? "This link isn't valid or has expired. Request a new one from Fynora.");
       }
     }
 
@@ -101,7 +101,7 @@ export default function VerifyEmailChange() {
           <>
             <h1 className="text-2xl font-bold mb-2 text-ink">Email updated</h1>
             <p className="text-sm text-muted mb-6">
-              Your account email is now {newEmail}. Sign in with this address from now on.
+              Your account email is now {newEmail}. Use this address to sign in from now on.
             </p>
             <Link
               to="/app/profile" onClick={() => trackNavigation('profile', 'contextual')}

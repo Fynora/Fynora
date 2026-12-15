@@ -232,8 +232,8 @@ describe('parseHoldingValue', () => {
 
 describe('holdingValueProblem', () => {
   it('explains decimals and size', () => {
-    expect(holdingValueProblem('100.555')).toBe('Current value can have at most 2 decimal places.');
-    expect(holdingValueProblem('1000000000000')).toBe('Current value is too large.');
+    expect(holdingValueProblem('100.555')).toBe('Enter the current value with at most 2 decimal places.');
+    expect(holdingValueProblem('1000000000000')).toBe('Enter a smaller current value.');
   });
 
   it.each(['12,50', '1,00', '1,000,00', '12,5.50'])('says what is wrong with the commas in %j', (typed) => {

@@ -47,7 +47,7 @@ function PromptDialog({ onDone }: { onDone: () => void }) {
       onDone();
       void queryClient.invalidateQueries({ queryKey: ['referrals-mine'] });
     },
-    onError: (e: any) => setError(e?.response?.data?.message ?? 'Could not add this code. Try again.'),
+    onError: (e: any) => setError(e?.response?.data?.message ?? "We couldn't add this code. Please try again."),
   });
   const submitting = apply.isPending;
   // No closing while the request is in flight, so it can't look "skipped" while the code is added.

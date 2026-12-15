@@ -26,7 +26,7 @@ export function MonthTransactions({ month, rows, status, retry, categories }: {
   let body;
   if (!rows) {
     body = status === 'failed'
-      ? <SectionFailed text="Couldn't load these transactions." onRetry={retry} />
+      ? <SectionFailed text="We couldn't load these transactions." onRetry={retry} />
       : (
         <Skeleton.Region label="Loading transactions">
           <div className="space-y-5 py-4">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton.Block key={i} className="h-8 w-full" />)}</div>

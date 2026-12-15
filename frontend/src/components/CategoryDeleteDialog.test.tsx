@@ -35,7 +35,7 @@ describe('CategoryDeleteDialog', () => {
       expect(screen.getByText(/12/)).toBeInTheDocument();
       expect(screen.getByText(/1 budget/i)).toBeInTheDocument();
       expect(screen.getByText(/1 rule/i)).toBeInTheDocument();
-      expect(screen.getByText(/3 learned merchants/i)).toBeInTheDocument();
+      expect(screen.getByText(/3 saved merchant rules/i)).toBeInTheDocument();
     });
   });
 
@@ -49,7 +49,7 @@ describe('CategoryDeleteDialog', () => {
     renderWithClient(<CategoryDeleteDialog category={CATEGORY} onDeleted={vi.fn()} onCancel={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/4 learned merchants/i)).toBeInTheDocument();
+      expect(screen.getByText(/4 saved merchant rules/i)).toBeInTheDocument();
     });
     expect(screen.getByRole('combobox')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /delete/i })).toBeDisabled();

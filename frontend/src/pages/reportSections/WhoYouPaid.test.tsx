@@ -57,7 +57,7 @@ describe('WhoYouPaid', () => {
   it('switches to a next step when Not sure is exactly half of the money', () => {
     render(<WhoYouPaid report={report([{ type: 'PERSON', amount: 500 }, { type: 'UNKNOWN', amount: 500 }], 6)} onTellUsWho={vi.fn()} />);
     expect(screen.getByText("Fynora can't tell yet who got most of this month's money.")).toBeInTheDocument();
-    expect(screen.getByText("6 payees you pay often aren't known. It takes about a minute.")).toBeInTheDocument();
+    expect(screen.getByText("6 payees you pay often aren't known yet. You can tell us who they are.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tell us who they are' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Who you paid' })).not.toBeInTheDocument();
   });

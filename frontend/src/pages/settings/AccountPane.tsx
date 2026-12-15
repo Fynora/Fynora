@@ -36,15 +36,14 @@ export function AccountPane({
       <div className="pt-1 pb-4 border-b border-border">
         <p className="text-ink font-medium text-sm">Deactivate Account</p>
         <p className="text-muted text-2xs mt-1 mb-3">
-          Temporarily disable your account. You'll be signed out everywhere and won't be able to
-          sign in until you reactivate -- your data is retained securely, and reactivating is as
-          simple as signing in again.
+          Temporarily disable your account. You'll be signed out everywhere. Your data is kept, and
+          you can reactivate by signing in again.
         </p>
         <Button
           variant="secondary"
           size="sm"
           disabled={loading || loadError}
-          title={loadError ? "Couldn't load your account details" : undefined}
+          title={loadError ? "We couldn't load your account details. Please try again." : undefined}
           onClick={() => setDeactivateOpen(true)}
         >
           Deactivate Account
@@ -53,14 +52,14 @@ export function AccountPane({
       <div className="pt-4">
         <p className="text-ink font-medium text-sm">Delete Account</p>
         <p className="text-muted text-2xs mt-1 mb-3">
-          Permanently delete your account and all your data. This cannot be undone, and there is
+          Permanently delete your Fynora account and your data. This can't be undone, and there is
           no way to cancel this request once submitted.
         </p>
         <Button
           variant="danger"
           size="sm"
           disabled={loading || loadError}
-          title={loadError ? "Couldn't load your account details" : undefined}
+          title={loadError ? "We couldn't load your account details. Please try again." : undefined}
           onClick={() => setDeleteOpen(true)}
         >
           Delete Account

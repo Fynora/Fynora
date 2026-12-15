@@ -86,7 +86,7 @@ export default function Dashboard() {
 
       {status === 'stale' && money.savedAt && (
         <div role="status" className="dash-stale">
-          <p>Couldn't refresh. Showing figures from {clock(money.savedAt)}.</p>
+          <p>We couldn't refresh. Showing figures from {clock(money.savedAt)}.</p>
           <button type="button" onClick={money.retry} className="dash-link">Try again</button>
         </div>
       )}

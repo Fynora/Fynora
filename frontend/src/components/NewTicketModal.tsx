@@ -44,7 +44,7 @@ export function NewTicketModal({ onClose, onCreated }: { onClose: () => void; on
     const picked = e.target.files?.[0] ?? null;
     if (picked && picked.size > MAX_ATTACHMENT_BYTES) {
       setFile(null);
-      setFileError('Attachments are limited to 5 MB.');
+      setFileError('This file is too large. Attach one of 5 MB or smaller.');
       return;
     }
     setFileError(null);
@@ -64,7 +64,7 @@ export function NewTicketModal({ onClose, onCreated }: { onClose: () => void; on
       });
       onCreated(ticket);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not submit the ticket.');
+      setError(e.response?.data?.message ?? "We couldn't send your ticket. Please try again.");
     } finally {
       setSaving(false);
     }

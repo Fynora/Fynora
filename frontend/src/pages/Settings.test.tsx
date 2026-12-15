@@ -42,7 +42,7 @@ describe('Settings shell', () => {
     renderSettings('/app/settings');
     expect(await screen.findByText('Low balance alert')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Security' }));
-    expect(await screen.findByText('Active Sessions')).toBeInTheDocument();
+    expect(await screen.findByText('Signed-in devices')).toBeInTheDocument();
   });
 
   it('reads the initial pane from the ?tab= query param', async () => {

@@ -283,7 +283,7 @@ describe('LoginScreen OTP login', () => {
   it('shows an OTP toggle and switches the password field for a code field', async () => {
     renderScreen();
 
-    fireEvent.press(screen.getByRole('button', { name: 'Login with OTP instead' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
     await settle();
 
     expect(screen.queryByLabelText('Password')).toBeNull();
@@ -295,7 +295,7 @@ describe('LoginScreen OTP login', () => {
     renderScreen();
 
     fireEvent.changeText(screen.getByLabelText('Email or mobile number'), 'jane@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Login with OTP instead' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
     await settle();
 
     fireEvent.press(screen.getByTestId('otp-send-code'));
@@ -319,7 +319,7 @@ describe('LoginScreen OTP login', () => {
     renderScreen();
 
     fireEvent.changeText(screen.getByLabelText('Email or mobile number'), 'nobody@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Login with OTP instead' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
     await settle();
     fireEvent.press(screen.getByTestId('otp-send-code'));
     await settle();
@@ -339,7 +339,7 @@ describe('LoginScreen OTP login', () => {
     renderScreen();
 
     fireEvent.changeText(screen.getByLabelText('Email or mobile number'), 'jane@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Login with OTP instead' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
     await settle();
 
     fireEvent.press(screen.getByTestId('otp-send-code'));

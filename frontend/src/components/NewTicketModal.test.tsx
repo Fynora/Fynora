@@ -81,7 +81,7 @@ describe('NewTicketModal', () => {
 
     await user.upload(screen.getByLabelText(/attachment/i), tooBig);
 
-    expect(await screen.findByText(/limited to 5 mb/i)).toBeInTheDocument();
+    expect(await screen.findByText(/5 MB or smaller/i)).toBeInTheDocument();
     await user.type(screen.getByLabelText(/subject/i), 'Import stuck');
     await user.type(screen.getByLabelText(/description/i), 'Details here.');
     expect(screen.getByRole('button', { name: /submit ticket/i })).toBeDisabled();

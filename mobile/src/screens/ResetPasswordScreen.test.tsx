@@ -101,7 +101,7 @@ describe('ResetPasswordScreen', () => {
     it('starts by asking for the phone number on the account', () => {
       renderScreen();
 
-      expect(screen.getByText('Confirm your phone number')).toBeTruthy();
+      expect(screen.getByText('Confirm your mobile number')).toBeTruthy();
       expect(screen.getByLabelText('Mobile number')).toBeTruthy();
     });
 
@@ -131,7 +131,7 @@ describe('ResetPasswordScreen', () => {
 
       expect(screen.getByText("That doesn't match the phone number on this account.")).toBeTruthy();
       expect(sendCode).not.toHaveBeenCalled();
-      expect(screen.getByText('Confirm your phone number')).toBeTruthy();
+      expect(screen.getByText('Confirm your mobile number')).toBeTruthy();
     });
 
     it('stays on the phone step with a readable message when Firebase cannot send the SMS', async () => {
@@ -140,7 +140,7 @@ describe('ResetPasswordScreen', () => {
       await submitPhone();
 
       expect(screen.getByText(/too many attempts/i)).toBeTruthy();
-      expect(screen.getByText('Confirm your phone number')).toBeTruthy();
+      expect(screen.getByText('Confirm your mobile number')).toBeTruthy();
     });
   });
 
@@ -176,7 +176,7 @@ describe('ResetPasswordScreen', () => {
       await submitPhone();
       await submitCode('000000');
 
-      expect(screen.getByText("That code doesn't match — check and try again.")).toBeTruthy();
+      expect(screen.getByText('That code is incorrect. Check it and try again.')).toBeTruthy();
       expect(screen.getByText('Enter the code')).toBeTruthy();
     });
 
@@ -195,7 +195,7 @@ describe('ResetPasswordScreen', () => {
       await submitPhone();
       await press('Start over');
 
-      expect(screen.getByText('Confirm your phone number')).toBeTruthy();
+      expect(screen.getByText('Confirm your mobile number')).toBeTruthy();
     });
 
     // The card has no gap and Button no margin, so these links sat flush under "Verify code",
@@ -228,7 +228,7 @@ describe('ResetPasswordScreen', () => {
       await press('Reset password');
 
       expect(api.resetPassword).not.toHaveBeenCalled();
-      expect(screen.getByText('Passwords do not match.')).toBeTruthy();
+      expect(screen.getByText("The passwords don't match.")).toBeTruthy();
     });
 
     it('resets with the link token, the Firebase ID token and the new password, then returns to sign-in with a banner', async () => {

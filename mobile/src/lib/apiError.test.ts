@@ -68,7 +68,7 @@ describe('toUserMessage', () => {
   // VerifyPhoneScreen awaits Firebase and the backend inside one try, so both error families
   // arrive at the same call site.
   it.each([
-    ['auth/invalid-verification-code', /doesn.t match/i],
+    ['auth/invalid-verification-code', /that code is incorrect/i],
     ['auth/code-expired', /expired/i],
     ['auth/too-many-requests', /too many attempts/i],
     ['auth/network-request-failed', /connection/i],

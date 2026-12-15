@@ -726,8 +726,8 @@ describe('BudgetsScreen: limits the server would refuse', () => {
   });
 
   it.each([
-    ['100.555', 'Monthly limit can have at most 2 decimal places.'],
-    ['1000000000000', 'Monthly limit is too large.'],
+    ['100.555', 'Enter the monthly limit with at most 2 decimal places.'],
+    ['1000000000000', 'Enter a smaller monthly limit.'],
   ])('explains %j in plain words without calling the server', async (typed, message) => {
     renderScreen();
     fireEvent.press(await screen.findByLabelText('More actions for Groceries'));

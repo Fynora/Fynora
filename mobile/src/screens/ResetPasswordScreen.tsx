@@ -75,7 +75,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         setStep('code');
       } catch (e) {
         reportTransportFailure(e, 'reset-password:verify-phone', startedAt);
-        setError(toUserMessage(e, 'Could not verify that number. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that number. Please try again."));
       } finally {
         setBusy(false);
       }
@@ -94,7 +94,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         setStep('password');
       } catch (e) {
         reportTransportFailure(e, 'reset-password:verify-code', startedAt);
-        setError(toUserMessage(e, 'Could not verify that code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't verify that code. Please try again."));
         setCode('');
       } finally {
         setBusy(false);
@@ -113,7 +113,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         setNotice('We sent a new code.');
       } catch (e) {
         reportTransportFailure(e, 'reset-password:resend-code', startedAt);
-        setError(toUserMessage(e, 'Could not send a new code. Please try again.'));
+        setError(toUserMessage(e, "We couldn't send a new code. Please try again."));
       } finally {
         setBusy(false);
       }
@@ -142,7 +142,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         goToSignIn(SUCCESS_MESSAGE);
       } catch (e) {
         reportTransportFailure(e, 'reset-password:submit', startedAt);
-        setError(toUserMessage(e, 'Could not reset your password. Please try again.'));
+        setError(toUserMessage(e, "We couldn't reset your password. Please try again."));
       } finally {
         setBusy(false);
       }
@@ -166,7 +166,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
   if (step === 'phone') {
     return (
       <AuthScreenLayout
-        title="Confirm your phone number"
+        title="Confirm your mobile number"
         subtitle="Enter the mobile number on your Fynora account. We'll text a verification code to it."
         error={error}
         footer={backToSignIn}
@@ -182,7 +182,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
           autoComplete="tel"
           // No maxLength: see RegisterScreen -- RN would truncate a pasted "+91…" before
           // sanitizePhoneNumber could strip the country code.
-          error={phoneTouched && !phoneValid ? 'Enter a valid 10-digit mobile number (no leading 0-5).' : null}
+          error={phoneTouched && !phoneValid ? 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.' : null}
         />
         <Button
           label={busy ? 'Checking…' : 'Send code'}
@@ -255,7 +255,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         autoComplete="new-password"
         textContentType="newPassword"
         maxLength={72}
-        error={confirmPassword.length > 0 && confirmPassword !== password ? 'Passwords do not match.' : null}
+        error={confirmPassword.length > 0 && confirmPassword !== password ? "The passwords don't match." : null}
       />
       <Button
         label={busy ? 'Resetting…' : 'Reset password'}

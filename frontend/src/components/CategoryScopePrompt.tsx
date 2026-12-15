@@ -118,11 +118,11 @@ export function CategoryScopeDialog({ summary, onAnswer }: {
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="category-scope-title" tabIndex={-1}
         className="bg-card rounded-xl2 shadow-card p-6 w-[420px] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
         <h2 id="category-scope-title" className="font-semibold text-ink text-sm mb-2">
-          Change the others from this payee too?
+          Change the others from this person or business too?
         </h2>
         <p className="text-xs text-muted mb-1">
-          {plural(summary.similar, 'other transaction', 'other transactions')} from the same payee can take this category.
-          Choosing all also uses it for this payee&apos;s future transactions.
+          {plural(summary.similar, 'other transaction', 'other transactions')} from the same person or business can take this category.
+          Choosing all also uses it for their future transactions.
         </p>
         {summary.keptByUser > 0 && (
           <p className="text-xs text-muted mb-1">
@@ -163,7 +163,7 @@ function TagDriftDialog({ drift, onAnswer }: { drift: Drift; onAnswer: (answer: 
       void queryClient?.invalidateQueries({ queryKey: ['people'] });
       onAnswer('SIMILAR');
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
       setBusy(false);
     }
   }

@@ -23,7 +23,7 @@ describe('ComingUpCard', () => {
         stillToGoOut={10649} latestStatementEnd="2026-09-30" status="ready"
       />,
     );
-    expect(screen.getByText('Still to go out this month')).toBeInTheDocument();
+    expect(screen.getByText('Expected later this month')).toBeInTheDocument();
     expect(screen.getByText('₹10,649')).toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     expect(items.map((li) => li.getAttribute('aria-label'))).toEqual([
@@ -49,7 +49,7 @@ describe('ComingUpCard', () => {
 
   it('says so when repeating payments failed to load', () => {
     render(<ComingUpCard rows={[]} stillToGoOut={0} latestStatementEnd={null} status="error" />);
-    expect(screen.getByText("Couldn't load your repeating payments.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't load your repeating payments. Please try again.")).toBeInTheDocument();
   });
 });
 
@@ -113,6 +113,6 @@ describe('PaidRegularlyCard', () => {
 
   it('says so when repeating payments failed to load', () => {
     renderCard({ rows: [], status: 'error' });
-    expect(screen.getByText("Couldn't load your repeating payments.")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't load your repeating payments. Please try again.")).toBeInTheDocument();
   });
 });

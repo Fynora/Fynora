@@ -41,7 +41,7 @@ function Kpi({
 
 const RATE_WITHHELD: Record<string, string> = {
   NO_INCOME: 'No income counted in this period',
-  UNRESOLVED_EXCEEDS_INCOME: 'Held back: more credits are unclassified than counted as income',
+  UNRESOLVED_EXCEEDS_INCOME: 'Not shown: more of the money that came in is unsorted than counted as income',
   NOT_ALL_COUNTED: "Some money isn't counted yet",
 };
 

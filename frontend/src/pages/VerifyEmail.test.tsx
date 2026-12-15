@@ -52,7 +52,7 @@ describe('VerifyEmail', () => {
     renderVerifyEmail(null);
 
     expect(screen.getByText('Verification failed')).toBeInTheDocument();
-    expect(screen.getByText('No verification token found in the link.')).toBeInTheDocument();
+    expect(screen.getByText('This link is incomplete. Open it again from your email, or request a new one.')).toBeInTheDocument();
     expect(authApi.verifyEmail).not.toHaveBeenCalled();
   });
 });

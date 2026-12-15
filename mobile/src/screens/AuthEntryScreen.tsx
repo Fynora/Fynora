@@ -139,7 +139,7 @@ export function AuthEntryScreen({ navigation }: Props) {
       await reactivate(reactivationToken);
     } catch (err) {
       reportTransportFailure(err, 'auth-entry:reactivate', startedAt);
-      setError(toUserMessage(err, 'Could not reactivate your account. Please try signing in again.'));
+      setError(toUserMessage(err, "We couldn't reactivate your account. Please try signing in again."));
     } finally {
       setLoading(false);
     }
@@ -149,8 +149,7 @@ export function AuthEntryScreen({ navigation }: Props) {
     return (
       <AuthScreenLayout title="Welcome back" error={error}>
         <Text style={[styles.body, { color: c.muted }]}>
-          Your Fynora account is deactivated. Sign in again to reactivate it — your data was
-          retained and nothing was lost.
+          Your account is deactivated. Reactivate it to pick up where you left off.
         </Text>
 
         <Button label="Reactivate my account" onPress={handleReactivate} loading={loading} pressScale />

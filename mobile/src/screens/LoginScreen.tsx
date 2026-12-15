@@ -149,7 +149,7 @@ export function LoginScreen({ navigation, route }: Props) {
       await login(identifier.trim(), password);
     } catch (err) {
       reportTransportFailure(err, 'login:submit', startedAt);
-      handleAuthError(err, 'Login failed. Check your credentials.');
+      handleAuthError(err, "We couldn't sign you in. Check your details and try again.");
     } finally {
       setLoading(false);
     }
@@ -197,7 +197,7 @@ export function LoginScreen({ navigation, route }: Props) {
       setOtpError(
         isEmailIdentifier && apiErrorCode(err) === AUTH_OTP_INVALID_OR_EXPIRED
           ? "We couldn't send a code to that address. Check the email and try again."
-          : toUserMessage(err, 'Could not send a code right now. Please try again.')
+          : toUserMessage(err, "We couldn't send a code right now. Please try again.")
       );
       if (isResend && !isEmailIdentifier) setOtpResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
     } finally {
@@ -225,9 +225,9 @@ export function LoginScreen({ navigation, route }: Props) {
       // dead-end "invalid or expired" message with no way forward.
       // A suspended account's correct code is refused the same way, and goes to the suspended screen.
       if (apiErrorCode(err) === AUTH_ACCOUNT_DEACTIVATED || suspendedTokenFrom(err)) {
-        handleAuthError(err, 'Login failed. Check your credentials.');
+        handleAuthError(err, "We couldn't sign you in. Check your details and try again.");
       } else {
-        setOtpError(toUserMessage(err, 'That code is invalid or has expired.'));
+        setOtpError(toUserMessage(err, "That code didn't work or has expired. Check it or request a new one."));
       }
     } finally {
       setOtpVerifying(false);
@@ -284,7 +284,7 @@ export function LoginScreen({ navigation, route }: Props) {
       // Most likely cause: the link expired (15 min) or was already used elsewhere -- either way,
       // the fix is the same one every other stale-token failure in this app uses: go back and try
       // again.
-      setError(toUserMessage(err, 'Could not reactivate your account. Please try signing in again.'));
+      setError(toUserMessage(err, "We couldn't reactivate your account. Please try signing in again."));
     } finally {
       setLoading(false);
     }
@@ -294,8 +294,7 @@ export function LoginScreen({ navigation, route }: Props) {
     return (
       <AuthScreenLayout title="Welcome back" error={error}>
         <Text style={[styles.body, { color: c.muted }]}>
-          Your Fynora account is deactivated. Sign in again to reactivate it — your data was
-          retained and nothing was lost.
+          Your account is deactivated. Reactivate it to pick up where you left off.
         </Text>
 
         <Button label="Reactivate my account" onPress={handleReactivate} loading={loading} pressScale />
@@ -387,7 +386,7 @@ export function LoginScreen({ navigation, route }: Props) {
             />
           </View>
           <View style={styles.forgotRow}>
-            <Button label="Login with OTP instead" variant="link" onPress={enterOtpMode} disabled={loading} />
+            <Button label="Use a code instead" variant="link" onPress={enterOtpMode} disabled={loading} />
           </View>
 
           <Button label="Sign in" onPress={handleSubmit} loading={loading} testID="login-submit" pressScale />

@@ -27,7 +27,7 @@ export function ReactivateAccountPrompt({ token, onCancel, onReactivated }: {
       // Most likely cause: the link expired (15 min) or was already used in another tab --
       // either way, the fix is the same one every other stale-token failure in this app uses:
       // go back and try again.
-      setError(err.response?.data?.message ?? 'Could not reactivate your account. Please try signing in again.');
+      setError(err.response?.data?.message ?? "We couldn't reactivate your account. Please try signing in again.");
     } finally {
       setLoading(false);
     }
@@ -37,8 +37,7 @@ export function ReactivateAccountPrompt({ token, onCancel, onReactivated }: {
     <div className="bg-card rounded-xl2 p-8 w-full shadow-soft border border-border">
       <h2 className="text-2xl font-bold text-ink mb-1">Welcome back</h2>
       <p className="text-sm text-muted mb-6">
-        Your Fynora account is deactivated. Sign in again to reactivate it — your data was
-        retained and nothing was lost.
+        Your account is deactivated. Reactivate it to pick up where you left off.
       </p>
 
       {error && <p className="text-danger text-sm mb-4">{error}</p>}

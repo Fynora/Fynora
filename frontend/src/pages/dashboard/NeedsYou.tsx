@@ -157,7 +157,7 @@ function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: numbe
 
   return (
     <>
-      {failed && <p role="alert" className="pt-2 text-xs text-danger">Couldn't update this transaction. Please try again.</p>}
+      {failed && <p role="alert" className="pt-2 text-xs text-danger">We couldn't update this transaction. Please try again.</p>}
       <ul className="pt-1">
         {items.map((d) => {
           const name = rowTitle({ merchant: d.merchant });

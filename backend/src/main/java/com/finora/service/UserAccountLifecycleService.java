@@ -101,11 +101,11 @@ public class UserAccountLifecycleService {
         // is blocked) would let someone deactivate their way out of a request that requestDeletion
         // ()'s own doc comment and confirmation email both promise has "no way to cancel."
         if (user.isPendingDeletion() || user.isDeleted()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is scheduled for deletion and can no longer be modified.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is being deleted, so this can't be done. Contact support if you need help.");
         }
 
         if (!User.DEACTIVATION_REASONS.contains(reason)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "'" + reason + "' is not a recognized deactivation reason.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Please choose a reason from the list.");
         }
 
         if (!googleReauthVerifier.verify(user, currentPassword, googleIdToken, appleIdToken)) {
@@ -118,7 +118,7 @@ public class UserAccountLifecycleService {
                     ? "We couldn't verify your Google account. Please try again."
                     : user.isAppleAccount()
                             ? "We couldn't verify your Apple account. Please try again."
-                            : "Current password is incorrect.");
+                            : "That's not your current password. Please try again.");
         }
 
         // FYN-17: with two-step on, also a fresh first factor and a code.
@@ -216,13 +216,13 @@ public class UserAccountLifecycleService {
             // can delete normally. Checked before consuming the OTP session so a blocked attempt
             // doesn't burn it.
             if (user.isSuspended()) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "This account has been suspended. Contact support for assistance.");
+                throw new ApiException(HttpStatus.FORBIDDEN, "Your account is suspended. Contact support for help.");
             }
             if (user.isPendingDeletion()) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Your account is already scheduled for deletion.");
             }
             if (user.isDeleted()) {
-                throw new ApiException(HttpStatus.NOT_FOUND, "User not found");
+                throw new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again.");
             }
 
             // Proves current-password + OTP for THIS request; throws ApiException(BAD_REQUEST) if
@@ -272,7 +272,7 @@ public class UserAccountLifecycleService {
 
     private User requireUser(UUID userId) {
         return userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
     }
 
     /** Admin/support account lifecycle stays an admin-portal operation, not something reachable

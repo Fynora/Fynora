@@ -6,9 +6,9 @@ jest.mock('../lib/webUrl', () => ({ openWebUrl: jest.fn(), webUrl: (p: string) =
 
 // Spec §5.2, verbatim, in this order -- the same lines as the web panel.
 const LINES = [
-  'Fynora reads it with its own rules. It is not sent to AI services.',
+  'Fynora reads it with its own rules. The file is never sent to AI services.',
   'The original file is kept in your account, so you can download it or have it read again later.',
-  'You check every row before anything is saved. If you cancel, nothing is added.',
+  'You check every transaction before any is added. If you cancel, none are added.',
   "If it can't be read automatically, our team may open it to fix the problem. Every opening needs a written reason, is logged, and you are told.",
   'You can delete a statement any time from Statement History. Its file is deleted from our storage 90 days later.',
   'A PDF password is saved only if you choose, and is stored encrypted.',

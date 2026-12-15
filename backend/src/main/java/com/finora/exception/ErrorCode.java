@@ -389,7 +389,7 @@ public enum ErrorCode {
     // AuthService.login()'s deactivated branch) where a suspended one is a dead end. The
     // reactivation token itself travels in ApiException's details map, not this message.
     AUTH_ACCOUNT_DEACTIVATED("AUTH_007", HttpStatus.FORBIDDEN,
-            "This account is deactivated."),
+            "Your account is deactivated."),
 
     // SEC-03 (docs/quality/bug-reports/2026-08-19-security-review-findings.md). Same shape as
     // AUTH_ACCOUNT_DEACTIVATED just above: the frontend has to TELL THIS APART from an ordinary
@@ -446,7 +446,7 @@ public enum ErrorCode {
     // "don't let a failure reason double as an account-existence oracle" discipline
     // AUTH_INVALID_CREDENTIALS already applies to login().
     AUTH_OTP_INVALID_OR_EXPIRED("AUTH_013", HttpStatus.UNAUTHORIZED,
-            "That code is invalid or has expired."),
+            "That code didn't work or has expired. Check it or request a new one."),
     // Thrown by the OTP *request* step, not login() -- the contact method has to already be
     // verified before a code is ever sent, per the approved design (see the spec's own note on why
     // this is a deliberate, narrow disclosure to an already-identified account holder, not a new
@@ -479,7 +479,7 @@ public enum ErrorCode {
     // The message is the one sign-in always gave a suspended account, so an app released before
     // this code existed still shows the same text.
     AUTH_ACCOUNT_SUSPENDED("AUTH_018", HttpStatus.FORBIDDEN,
-            "This account has been suspended. Contact support for assistance."),
+            "Your account is suspended. Contact support for help."),
 
     // Security review FYN-19. PhoneChangeService.start(): the phone number on an account cannot be
     // set or changed on the strength of a signed-in session alone. Thrown when the request carried

@@ -115,7 +115,7 @@ describe('LoginScreen', () => {
     renderAuthScreen('Login');
 
     fireEvent.changeText(screen.getByLabelText('Email or mobile number'), 'someone@example.com');
-    fireEvent.press(screen.getByRole('button', { name: 'Login with OTP instead' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
     await settle();
     fireEvent.press(screen.getByTestId('otp-send-code'));
     await settle();
@@ -133,7 +133,7 @@ describe('LoginScreen', () => {
     renderAuthScreen('Login');
 
     fireEvent.changeText(screen.getByLabelText('Email or mobile number'), '9876543210' /* synthetic-ok */);
-    fireEvent.press(screen.getByRole('button', { name: 'Login with OTP instead' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Use a code instead' }));
     await settle();
     fireEvent.press(screen.getByTestId('otp-send-code'));
     await settle();

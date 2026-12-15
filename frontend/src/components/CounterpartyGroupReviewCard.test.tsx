@@ -96,7 +96,7 @@ describe('CounterpartyGroupReviewCard', () => {
     renderCard();
 
     await screen.findByText('Strong One');
-    expect(screen.getAllByText('Probable')).toHaveLength(1);
+    expect(screen.getAllByText('Possible match')).toHaveLength(1);
   });
 
   it('bulk-applies the chosen category to every transaction in the group', async () => {

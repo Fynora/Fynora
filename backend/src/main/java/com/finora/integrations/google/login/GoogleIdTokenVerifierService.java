@@ -51,7 +51,7 @@ public class GoogleIdTokenVerifierService {
     public GoogleIdentity verify(String idTokenString) {
         if (!properties.isConfigured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Sign in with Google is not configured on this server.");
+                    "Sign in with Google isn't available right now. Use another way to sign in.");
         }
         GoogleIdToken idToken;
         try {
@@ -83,6 +83,6 @@ public class GoogleIdTokenVerifierService {
     }
 
     private static ApiException invalidToken() {
-        return new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "Invalid Google sign-in token.");
+        return new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "We couldn't finish signing in with Google. Please try again.");
     }
 }

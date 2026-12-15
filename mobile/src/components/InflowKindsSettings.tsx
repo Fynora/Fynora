@@ -51,32 +51,32 @@ export function InflowKindsSettings() {
   }
 
   function confirmDelete(k: InflowKind) {
-    AppAlert.alert(`Delete "${k.name}"?`, 'Payments and senders using it must be moved to another kind first.', [
+    AppAlert.alert(`Delete "${k.name}"?`, 'Move the payments and senders using this type to another type first.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { void attempt(() => inflowApi.deleteKind(k.id), 'Could not delete this kind.'); } },
+      { text: 'Delete', style: 'destructive', onPress: () => { void attempt(() => inflowApi.deleteKind(k.id), "We couldn't delete this type. Please try again."); } },
     ]);
   }
 
   function confirmForget(r: SenderRule) {
-    AppAlert.alert(`Forget ${r.label}?`, 'Their payments go back to Fynora\'s own reading.', [
+    AppAlert.alert(`Forget ${r.label}?`, "Fynora will go back to working out this sender's payments itself.", [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Forget', style: 'destructive', onPress: () => { void attempt(() => inflowApi.forgetSender(r.id), 'Could not forget this sender.'); } },
+      { text: 'Forget', style: 'destructive', onPress: () => { void attempt(() => inflowApi.forgetSender(r.id), "We couldn't forget this sender. Please try again."); } },
     ]);
   }
 
   async function saveName(k: InflowKind) {
-    if (await attempt(() => inflowApi.updateKind(k.id, { name: draft }), 'Could not rename this kind.')) setRenaming(null);
+    if (await attempt(() => inflowApi.updateKind(k.id, { name: draft }), "We couldn't rename this type. Please try again.")) setRenaming(null);
   }
 
   return (
     <>
       <Card style={styles.card}>
-        <SectionHeading title="Money kinds" />
+        <SectionHeading title="Types of money in" />
         <Text style={[styles.small, { color: c.muted }]}>
-          What money coming in can be. Kinds that count as income add to your income; the others are left out of it.
+          Choose which types of money coming in count as income. The rest are left out of your income.
         </Text>
         {message ? <Text style={[styles.small, { color: c.dangerInk }]}>{message}</Text> : null}
-        {kindsQ.isError ? <Text style={[styles.small, { color: c.dangerInk }]}>Couldn't load your kinds.</Text> : null}
+        {kindsQ.isError ? <Text style={[styles.small, { color: c.dangerInk }]}>We couldn't load your types of money in. Please try again.</Text> : null}
         {kindsQ.isLoading ? <SkeletonGroup><InflowKindRowsSkeleton /></SkeletonGroup> : null}
         {kindsQ.data?.map((k) => (
           <View key={k.id} style={[styles.row, { borderBottomColor: c.border }]}>
@@ -98,7 +98,7 @@ export function InflowKindsSettings() {
                 <AppSwitch
                   accessibilityLabel={`${k.name} counts as income`}
                   value={k.countsAsIncome}
-                  onValueChange={(v) => { void attempt(() => inflowApi.updateKind(k.id, { countsAsIncome: v }), 'Could not change this kind.', false); }}
+                  onValueChange={(v) => { void attempt(() => inflowApi.updateKind(k.id, { countsAsIncome: v }), "We couldn't change this type. Please try again.", false); }}
                 />
               )}
               {renaming === k.id ? (
@@ -124,10 +124,10 @@ export function InflowKindsSettings() {
         ) : null}
       </Card>
       <Card style={styles.card}>
-        <SectionHeading title="Remembered senders" />
+        <SectionHeading title="Saved senders" />
         {rulesQ.isLoading ? <SkeletonGroup><SenderRuleRowsSkeleton /></SkeletonGroup> : null}
         {rulesQ.data && rulesQ.data.length === 0 ? (
-          <Text style={[styles.small, { color: c.muted }]}>No senders remembered yet.</Text>
+          <Text style={[styles.small, { color: c.muted }]}>No saved senders yet.</Text>
         ) : null}
         {rulesQ.data?.map((r) => (
           <View key={r.id} style={[styles.row, { borderBottomColor: c.border }]}>

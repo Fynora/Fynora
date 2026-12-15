@@ -174,7 +174,7 @@ export function RangeTotals() {
       ) : q.isError ? (
         <p className="text-sm text-muted">
           {(q.error as { response?: { data?: { message?: string } } }).response?.data?.message
-            ?? "Couldn't load these totals. Please try again later."}
+            ?? "We couldn't load these totals. Please try again."}
         </p>
       ) : (
         <Skeleton.Region label="Loading totals">

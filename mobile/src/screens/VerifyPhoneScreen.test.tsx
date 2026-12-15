@@ -145,7 +145,7 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
 
     // The actual regression: a null must never reach Firebase's native SDK.
     expect(sendCode).not.toHaveBeenCalled();
-    expect(screen.getByText('Add your phone number')).toBeTruthy();
+    expect(screen.getByText('Add your mobile number')).toBeTruthy();
     expect(
       screen.getByText("Your account doesn't have a mobile number on file yet. We'll send a code to confirm it's yours.")
     ).toBeTruthy();
@@ -174,7 +174,7 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
     // so the user waits instead of resending early.
     expect(
       screen.getByText(
-        `Enter the 6-digit code we sent to ${MASKED_PHONE}. This can take a minute or two to arrive -- wait for it rather than resending, since a new code cancels the old one.`
+        `Enter the 6-digit code we sent to ${MASKED_PHONE}. This can take a minute or two to arrive — wait for it rather than resending, since a new code cancels the old one.`
       )
     ).toBeTruthy();
 
@@ -297,7 +297,7 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
    *  so it can hit AUTH_PHONE_ALREADY_REGISTERED too (another account claims the number in the
    *  gap between the original start() and a resend). This screen must offer the same way out, not
    *  just the enterNewNumber form the tester already got past. */
-  it('offers "Log in instead" when a resend finds the number now taken', async () => {
+  it('offers "Sign in instead" when a resend finds the number now taken', async () => {
     jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
 
     userApiMock.get.mockResolvedValue({ phoneNumber: null } as never);
@@ -321,15 +321,15 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
     jest.useRealTimers();
 
     expect(screen.getByText('An account with this mobile number already exists.')).toBeTruthy();
-    fireEvent.press(screen.getByText('Log in instead'));
+    fireEvent.press(screen.getByText('Sign in instead'));
     expect(mockLogout).toHaveBeenCalled();
   });
 
   /** Self-review gap (found before shipping): handleConfirmPhoneChange's own catch never touched
    *  changeErrorCode, so a stale AUTH_PHONE_ALREADY_REGISTERED left over from the resend race
-   *  above would leave "Log in instead" dangling under a completely unrelated confirm-step error
+   *  above would leave "Sign in instead" dangling under a completely unrelated confirm-step error
    *  -- a simple wrong code, not another taken number. */
-  it('clears "Log in instead" once a later confirm attempt fails for an unrelated reason', async () => {
+  it('clears "Sign in instead" once a later confirm attempt fails for an unrelated reason', async () => {
     jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
 
     userApiMock.get.mockResolvedValue({ phoneNumber: null } as never);
@@ -349,7 +349,7 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
     await act(async () => { await jest.advanceTimersByTimeAsync(0); });
 
     jest.useRealTimers();
-    expect(screen.getByText('Log in instead')).toBeTruthy();
+    expect(screen.getByText('Sign in instead')).toBeTruthy();
 
     // A later confirm attempt with a simply wrong code -- nothing to do with the number being
     // taken -- must not leave the earlier nudge attached to it.
@@ -358,8 +358,8 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
     fireEvent.press(screen.getByText('Confirm number'));
     await settle();
 
-    expect(screen.getByText("That code doesn't match — check and try again.")).toBeTruthy();
-    expect(screen.queryByText('Log in instead')).toBeNull();
+    expect(screen.getByText('That code is incorrect. Check it and try again.')).toBeTruthy();
+    expect(screen.queryByText('Sign in instead')).toBeNull();
   });
 
   it('rejects an invalid local number without calling the backend', async () => {
@@ -372,7 +372,7 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
     await settle();
 
     expect(phoneChangeApiMock.start).not.toHaveBeenCalled();
-    expect(screen.getByText('Enter a valid 10-digit mobile number (no leading 0-5).')).toBeTruthy();
+    expect(screen.getByText('Enter a 10-digit mobile number starting with 6, 7, 8 or 9.')).toBeTruthy();
   });
 
   it('does not double-submit when the keyboard "Go" fires again before the first request settles', async () => {
@@ -431,7 +431,7 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
    *  yet -- typed a number that already belongs to a DIFFERENT account, almost certainly their
    *  own from before. The backend's rejection alone was a dead end for them; offer the actual
    *  fix directly instead of leaving them to retype numbers hoping one works. */
-  it('offers "Log in instead" when the number already belongs to another account', async () => {
+  it('offers "Sign in instead" when the number already belongs to another account', async () => {
     userApiMock.get.mockResolvedValue({ phoneNumber: null } as never);
     renderScreen();
     await settle();
@@ -443,13 +443,13 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
     await settle();
 
     expect(screen.getByText('An account with this mobile number already exists.')).toBeTruthy();
-    fireEvent.press(screen.getByText('Log in instead'));
+    fireEvent.press(screen.getByText('Sign in instead'));
     expect(mockLogout).toHaveBeenCalled();
   });
 
   /** The same offer must not appear for an ordinary rejection (e.g. an invalid number, or a
    *  genuine Firebase send failure) -- only this one specific, known-actionable cause. */
-  it('does not offer "Log in instead" for an unrelated send failure', async () => {
+  it('does not offer "Sign in instead" for an unrelated send failure', async () => {
     userApiMock.get.mockResolvedValue({ phoneNumber: null } as never);
     renderScreen();
     await settle();
@@ -460,7 +460,7 @@ describe('VerifyPhoneScreen -- missing phone number (Google/Apple sign-up)', () 
     fireEvent.press(screen.getByText('Send code'));
     await settle();
 
-    expect(screen.queryByText('Log in instead')).toBeNull();
+    expect(screen.queryByText('Sign in instead')).toBeNull();
   });
 });
 

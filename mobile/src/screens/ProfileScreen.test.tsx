@@ -85,7 +85,7 @@ describe('ProfileScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Full name'), 'Ada King');
     fireEvent.press(screen.getByRole('button', { name: /Save changes/ }));
 
-    expect(await screen.findByText('Could not save your name. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't save your name. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
@@ -158,7 +158,7 @@ describe('ProfileScreen', () => {
     user.get.mockReset().mockRejectedValue(new Error('boom'));
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your profile/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't load your profile/)).toBeTruthy();
   });
 });
 
@@ -175,7 +175,7 @@ describe('ProfileScreen first load', () => {
   it('after a failed first load, Try again refetches the profile', async () => {
     user.get.mockRejectedValueOnce(new Error('down'));
     renderScreen();
-    expect(await screen.findByText(/Couldn.t load your profile/)).toBeTruthy();
+    expect(await screen.findByText(/couldn.t load your profile/)).toBeTruthy();
 
     user.get.mockResolvedValueOnce(settings);
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
@@ -193,6 +193,6 @@ describe('ProfileScreen after a failed refresh', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
     expect(queryClient.getQueryState(['user-settings'])?.status).toBe('error');
     expect(screen.getAllByText(MASKED_PHONE).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/Couldn.t load your profile/)).toBeNull();
+    expect(screen.queryByText(/couldn.t load your profile/)).toBeNull();
   });
 });

@@ -53,7 +53,7 @@ export function CountsAsSection({ transactionId }: { transactionId: string }) {
   }
   if (countsAsQ.isError || !countsAsQ.data) {
     return (
-      <LoadFailed message="Couldn't load what this payment counts as." tone="danger" onRetry={() => void countsAsQ.refetch()} />
+      <LoadFailed message="We couldn't load what this payment counts as." tone="danger" onRetry={() => void countsAsQ.refetch()} />
     );
   }
   const countsAs = countsAsQ.data;
@@ -106,7 +106,7 @@ export function CountsAsSection({ transactionId }: { transactionId: string }) {
           <Button label="Cancel" variant="link" onPress={() => setEditing(false)} />
         </View>
       ) : null}
-      {editing && kindsQ.isError ? <Text style={[styles.small, { color: c.dangerInk }]}>Couldn't load your kinds.</Text> : null}
+      {editing && kindsQ.isError ? <Text style={[styles.small, { color: c.dangerInk }]}>We couldn't load your types of money in. Please try again.</Text> : null}
       {error ? <Text style={[styles.small, { color: c.dangerInk }]}>{error}</Text> : null}
     </View>
   );

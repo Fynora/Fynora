@@ -146,7 +146,7 @@ describe('VerifyPhone', () => {
     await user.type(screen.getByPlaceholderText('123456'), '000000');
     await user.click(screen.getByRole('button', { name: /^verify$/i }));
 
-    expect(await screen.findByText(/doesn't match/i)).toBeInTheDocument();
+    expect(await screen.findByText(/that code is incorrect/i)).toBeInTheDocument();
     expect(phoneApi.verify).not.toHaveBeenCalled();
     // Bug fix (found on review, same gap mobile's VerifyPhoneScreen just had): this catch never
     // reported to Sentry, unlike its sibling send-step handler -- every confirm-step Firebase
@@ -198,7 +198,7 @@ describe('VerifyPhone', () => {
       </MemoryRouter>
     );
 
-    await user.click(await screen.findByRole('button', { name: /log out and try again later/i }));
+    await user.click(await screen.findByRole('button', { name: /sign out and try again later/i }));
 
     expect(logout).toHaveBeenCalled();
   });
@@ -212,21 +212,21 @@ describe('VerifyPhone', () => {
     await user.type(screen.getByPlaceholderText('123456'), '000000');
     await user.click(screen.getByRole('button', { name: /^verify$/i }));
 
-    expect(await screen.findByText(/doesn't match/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /log out and try again later/i })).not.toBeInTheDocument();
+    expect(await screen.findByText(/that code is incorrect/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sign out and try again later/i })).not.toBeInTheDocument();
   });
 
   it('greets a returning user with "Welcome back!" when arriving from Login.tsx', async () => {
     renderVerifyPhone({ fromLogin: true });
 
-    expect(await screen.findByText('Welcome back!')).toBeInTheDocument();
+    expect(await screen.findByText('Welcome back')).toBeInTheDocument();
   });
 
   it('shows no greeting for a brand-new registration, which never sets fromLogin', async () => {
     renderVerifyPhone();
     await screen.findByText(/\+•••••••••705/);
 
-    expect(screen.queryByText('Welcome back!')).not.toBeInTheDocument();
+    expect(screen.queryByText('Welcome back')).not.toBeInTheDocument();
   });
 
   /** Bug fix (review): a Google Sign-In account reaches this page with NO phone number on file
@@ -244,19 +244,19 @@ describe('VerifyPhone', () => {
       });
     });
 
-    it('routes straight to "Add your phone number" on mount, without ever attempting to send a code', async () => {
+    it('routes straight to "Add your mobile number" on mount, without ever attempting to send a code', async () => {
       renderVerifyPhone();
 
-      expect(await screen.findByText('Add your phone number')).toBeInTheDocument();
+      expect(await screen.findByText('Add your mobile number')).toBeInTheDocument();
       expect(sendPhoneVerificationCode).not.toHaveBeenCalled();
     });
 
     it('offers no way back to the verify screen -- there is no working state to return to', async () => {
       renderVerifyPhone();
-      await screen.findByText('Add your phone number');
+      await screen.findByText('Add your mobile number');
 
       expect(screen.queryByRole('button', { name: /^back$/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /log out and try again later/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /sign out and try again later/i })).toBeInTheDocument();
     });
 
     it('logs out on click, same as the ordinary send-failure escape hatch', async () => {
@@ -272,9 +272,9 @@ describe('VerifyPhone', () => {
           <Routes><Route path="/verify-phone" element={<VerifyPhone />} /></Routes>
         </MemoryRouter>
       );
-      await screen.findByText('Add your phone number');
+      await screen.findByText('Add your mobile number');
 
-      await user.click(screen.getByRole('button', { name: /log out and try again later/i }));
+      await user.click(screen.getByRole('button', { name: /sign out and try again later/i }));
 
       expect(logout).toHaveBeenCalled();
     });
@@ -282,7 +282,7 @@ describe('VerifyPhone', () => {
     it('submitting a number from this form starts a session and sends a Firebase code, same as the ordinary Change Number flow', async () => {
       const user = userEvent.setup();
       renderVerifyPhone();
-      await screen.findByText('Add your phone number');
+      await screen.findByText('Add your mobile number');
 
       await user.type(screen.getByPlaceholderText('XXXXXXXXXX'), '9888888888');
       await user.click(screen.getByRole('button', { name: /send code/i }));
@@ -295,16 +295,16 @@ describe('VerifyPhone', () => {
     it('retrying via "Didn\'t get a code? Change number" still shows the no-number state, not the ordinary Change Number one', async () => {
       const user = userEvent.setup();
       renderVerifyPhone();
-      await screen.findByText('Add your phone number');
+      await screen.findByText('Add your mobile number');
       await user.type(screen.getByPlaceholderText('XXXXXXXXXX'), '9888888888');
       await user.click(screen.getByRole('button', { name: /send code/i }));
       await screen.findByText(/\+•••••••••888/);
 
       await user.click(screen.getByRole('button', { name: /didn't get a code\? change number/i }));
 
-      expect(await screen.findByText('Add your phone number')).toBeInTheDocument();
+      expect(await screen.findByText('Add your mobile number')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^back$/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /log out and try again later/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /sign out and try again later/i })).toBeInTheDocument();
     });
   });
 
@@ -334,7 +334,7 @@ describe('VerifyPhone', () => {
       await user.type(screen.getByPlaceholderText('XXXXXXXXXX'), '123');
       await user.click(screen.getByRole('button', { name: /send code/i }));
 
-      expect(await screen.findByText(/enter a valid 10-digit mobile number/i)).toBeInTheDocument();
+      expect(await screen.findByText(/enter a 10-digit mobile number starting with 6, 7, 8 or 9/i)).toBeInTheDocument();
       expect(phoneChangeApi.start).not.toHaveBeenCalled();
     });
 
@@ -444,7 +444,7 @@ describe('VerifyPhone', () => {
       await user.type(screen.getByPlaceholderText('123456'), '000000');
       await user.click(screen.getByRole('button', { name: /confirm number/i }));
 
-      expect(await screen.findByText(/doesn't match/i)).toBeInTheDocument();
+      expect(await screen.findByText(/that code is incorrect/i)).toBeInTheDocument();
       expect(phoneChangeApi.complete).not.toHaveBeenCalled();
       // Same gap, same fix as the ordinary verify flow's identical assertion above.
       expect(reportHandledError).toHaveBeenCalledWith({ code: 'auth/invalid-verification-code' }, 'verify-phone-change-number-confirm-otp');
@@ -482,7 +482,7 @@ describe('VerifyPhone', () => {
 
       await user.click(screen.getByRole('button', { name: /^back$/i }));
 
-      expect(await screen.findByRole('heading', { name: /verify your phone/i })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: /verify your mobile number/i })).toBeInTheDocument();
       expect(phoneChangeApi.start).not.toHaveBeenCalled();
     });
   });

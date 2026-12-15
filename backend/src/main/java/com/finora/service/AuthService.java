@@ -370,7 +370,7 @@ public class AuthService {
         // off. An admin closing the front door to new public signups shouldn't also lock
         // themselves out of creating accounts for people they're helping directly.
         if (!platformSettingsService.getEntity().isRegistrationsEnabled()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "New registrations are currently disabled.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "New sign-ups are paused right now. If you already have an account, you can sign in.");
         }
         // Checked before anything is written. The forms never send false; an app released before the
         // required box sends nothing, which TermsConsentService treats as "not accepted yet".
@@ -900,7 +900,7 @@ public class AuthService {
         // is no admin-portal UI to have gotten a challenge token from.
         UUID userId = adminMfaService.verifyChallenge(challengeToken, code);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         // FYN-17. Customers' two-step does not depend on the admin flag, so the check moved here,
         // where the challenge's owner is known. With the flag off, sign-in issues no admin
         // challenges (AdminMfaService.secondStepFor), so an admin's challenge reaching this is from
@@ -946,7 +946,7 @@ public class AuthService {
         if (user.isDeactivated()) {
             if (selfServiceReactivationWindowHasClosed(user)) {
                 throw new ApiException(HttpStatus.FORBIDDEN,
-                        "This account is deactivated and the self-service reactivation window has closed. Contact support to reactivate it.");
+                        "Your account is deactivated and can no longer be reactivated from the app. Contact support to reactivate it.");
             }
             String rawToken = mintReactivationToken(user.getId());
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.AUTH_ACCOUNT_DEACTIVATED,
@@ -955,7 +955,7 @@ public class AuthService {
         }
         if (user.isPendingDeletion()) {
             throw new ApiException(HttpStatus.FORBIDDEN,
-                    "This account is scheduled for deletion and can no longer be signed in to.");
+                    "Your account is being deleted, so you can't sign in. Contact support if you need help.");
         }
         if (user.isDeleted()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "This account no longer exists.");
@@ -1004,13 +1004,13 @@ public class AuthService {
 
     private void requireActiveAccountForSelfService(User user) {
         if (user.isSuspended()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account has been suspended.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is suspended. Contact support for help.");
         }
         if (user.isDeactivated()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is deactivated.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is deactivated. Sign in to reactivate it.");
         }
         if (user.isPendingDeletion() || user.isDeleted()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is scheduled for deletion.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is being deleted, so this can't be done. Contact support if you need help.");
         }
     }
 
@@ -1173,7 +1173,7 @@ public class AuthService {
         // password door while leaving this one wide open. Scoped to NEW accounts only, same as
         // register(): auto-linking into an EXISTING account isn't a new registration.
         if (isNewAccount && !platformSettingsService.getEntity().isRegistrationsEnabled()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "New registrations are currently disabled.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "New sign-ups are paused right now. If you already have an account, you can sign in.");
         }
         User user = existing.orElseGet(() -> createOAuthUserRecord(email, displayName, provider));
         if (!isNewAccount) {
@@ -1374,7 +1374,7 @@ public class AuthService {
         // gating on it first means a rejection here writes nothing.
         UUID userId = refreshTokenService.resolveUserId(request.refreshToken());
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User no longer exists"));
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "We couldn't find your account. Please sign in again."));
         // Audit F-14. When the caller named a portal, the token has to belong to an account of
         // that portal. On the cookie transport the controller always names one, so a user-app
         // request can never be answered with an ADMIN-scope access token minted off a token that
@@ -1403,14 +1403,14 @@ public class AuthService {
         // nowhere to show a "welcome back" prompt. A fresh login attempt is what surfaces that.
         if (user.isDeactivated()) {
             throw new ApiException(HttpStatus.FORBIDDEN,
-                    "This account is no longer active. Please sign in again.");
+                    "This account is no longer active. Contact support if you need help.");
         }
         // Same defense-in-depth reasoning as the isDeactivated() check above --
         // requestDeletion() already revokes every refresh token in the same transaction as the
         // status write, so this should be unreachable in practice too.
         if (user.isPendingDeletion() || user.isDeleted()) {
             throw new ApiException(HttpStatus.FORBIDDEN,
-                    "This account is no longer active. Please sign in again.");
+                    "This account is no longer active. Contact support if you need help.");
         }
 
         var rotation = refreshTokenService.rotate(request.refreshToken());
@@ -1472,16 +1472,16 @@ public class AuthService {
     @Transactional
     public AuthResponse reactivate(ReactivateRequest request) {
         AccountReactivationToken art = reactivationTokenRepository.findByTokenHash(TokenHasher.sha256(request.token()))
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This reactivation link is invalid."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This link isn't valid. Sign in again to get a new one."));
         if (art.getUsedAt() != null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This reactivation link has already been used.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This link has already been used. Sign in again to get a new one.");
         }
         if (art.getExpiresAt().isBefore(Instant.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This reactivation link has expired — please sign in again.");
         }
 
         User user = userRepository.findById(art.getUserId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         if (!user.isDeactivated()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This account is no longer deactivated.");
         }
@@ -1538,7 +1538,7 @@ public class AuthService {
     @Transactional
     public ResendEmailVerificationResponse resendEmailVerification(UUID userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         if (user.isEmailVerified()) {
             return new ResendEmailVerificationResponse(true, "Your email is already verified.");
         }
@@ -1606,7 +1606,7 @@ public class AuthService {
     @Transactional
     public VerifyEmailResponse verifyEmail(String rawToken, UUID signedInUserId) {
         EmailVerificationToken evt = emailVerificationTokenRepository.findByTokenHash(TokenHasher.sha256(rawToken))
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This verification link is invalid."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This link isn't valid. Request a new one from Fynora."));
 
         // Before the claim, so a refusal leaves the link unspent and it works once the reader has
         // signed in. An account that is already verified is not refused: there is nothing left for
@@ -1676,7 +1676,7 @@ public class AuthService {
                             + "email you a new one.");
         }
         if (user == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "User not found");
+            throw new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again.");
         }
 
         user.setEmailVerified(true);
@@ -1787,7 +1787,7 @@ public class AuthService {
     @Transactional
     public VerifyPhoneResponse verifyPhoneWithFirebase(UUID userId, String firebaseIdToken) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
 
         // Bug fix: this authenticated endpoint (PhoneController resolves userId from the caller's
         // own JWT) had no account-status gate, unlike its exact siblings -- PasswordChangeService,
@@ -2283,13 +2283,13 @@ public class AuthService {
     public VerifyResetPasswordPhoneResponse verifyResetPasswordPhone(VerifyResetPasswordPhoneRequest request) {
         PasswordResetToken prt = validateResetToken(request.token());
         User user = userRepository.findById(prt.getUserId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         // Same gate as resetPassword() itself, checked here too so a PENDING_DELETION/DELETED
         // account fails at this first step of the flow rather than only at the final one --
         // otherwise a caller would complete a real Firebase phone-OTP verification before ever
         // learning the reset can't actually finish.
         if (user.isPendingDeletion() || user.isDeleted()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is scheduled for deletion.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is being deleted, so this can't be done. Contact support if you need help.");
         }
         if (user.getPhoneNumber() == null || user.getPhoneNumber().isBlank()) {
             // Bug fix (review): this used to say "contact an administrator" unconditionally --
@@ -2321,7 +2321,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.BAD_REQUEST, reauthProviderLabel != null
                     ? "This account signs in with " + reauthProviderLabel + " and doesn't have a password to reset. "
                             + "Go back and choose \"Sign in with " + reauthProviderLabel + "\" instead."
-                    : "This account has no phone number on file. Contact an administrator for help resetting your password.");
+                    : "This account has no mobile number. Contact support to reset your password.");
         }
         // BH-015 FIXED (2026-08-23): the account's real phone number is no longer returned here.
         // The user typed a candidate number in `request.phoneNumber()`; this only confirms it
@@ -2339,7 +2339,7 @@ public class AuthService {
         PasswordResetToken prt = validateResetToken(request.token());
 
         User user = userRepository.findById(prt.getUserId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
 
         // Bug fix: this path had no account-status gate at all, unlike every sibling account-
         // mutation service (PasswordChangeService.requireActiveAccount, EmailChangeService,
@@ -2357,7 +2357,7 @@ public class AuthService {
         // correctly-authenticated deactivated account through to reactivation; a lost password
         // needs this path to still work to ever reach that).
         if (user.isPendingDeletion() || user.isDeleted()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is scheduled for deletion.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is being deleted, so this can't be done. Contact support if you need help.");
         }
 
         // Second factor -- the reset token alone (proof of email access) is no longer enough;
@@ -2457,13 +2457,13 @@ public class AuthService {
      *  logic is exactly how one of them ends up silently more/less strict than the other. */
     private PasswordResetToken validateResetToken(String rawToken) {
         PasswordResetToken prt = resetTokenRepository.findByTokenHash(TokenHasher.sha256(rawToken))
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This reset link is invalid."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This link isn't valid. Request a new reset link."));
 
         if (prt.getUsedAt() != null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This reset link has already been used.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This reset link has already been used. Sign in with your new password, or request another link.");
         }
         if (prt.getExpiresAt().isBefore(Instant.now())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This reset link has expired — request a new one.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This reset link has expired. Request a new one.");
         }
         return prt;
     }

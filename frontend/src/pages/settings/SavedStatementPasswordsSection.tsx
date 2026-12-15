@@ -75,7 +75,7 @@ export function SavedStatementPasswordsSection() {
         and never shown. Removing one means we'll ask for it the next time the statement is read.
       </p>
       {loadFailed && (
-        <p className="text-xs text-warning">Couldn't load your saved passwords just now.</p>
+        <p className="text-xs text-warning">We couldn't load your saved passwords. Please try again.</p>
       )}
       {items && items.length === 0 && (
         <p className="text-xs text-muted">You haven't saved any statement passwords.</p>
@@ -116,7 +116,7 @@ export function SavedStatementPasswordsSection() {
         </>
       )}
       {actionFailed && (
-        <p className="text-xs text-danger mt-2" role="alert">Couldn't remove that just now — please try again.</p>
+        <p className="text-xs text-danger mt-2" role="alert">We couldn't remove this password. Please try again.</p>
       )}
       {confirmAll && (
         <ConfirmDialog

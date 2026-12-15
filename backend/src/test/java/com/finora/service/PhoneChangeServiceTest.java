@@ -192,7 +192,7 @@ class PhoneChangeServiceTest {
 
         assertThatThrownBy(() -> service.start(userId, new StartRequest("+919999999999"), thisDevicesSession))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("scheduled for deletion");
+                .hasMessageContaining("being deleted");
     }
 
     /** Bug fix (review): this used to unconditionally reject a null phoneNumber -- correct when
@@ -282,7 +282,7 @@ class PhoneChangeServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(session.getId().toString(), "some-token"), thisDevicesSession))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("already been completed");
+                .hasMessageContaining("already done or has expired");
         verify(phoneVerificationProvider, never()).verifyPhone(any());
     }
 
@@ -305,14 +305,14 @@ class PhoneChangeServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(UUID.randomUUID().toString(), "some-token"), thisDevicesSession))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid phone number change session");
+                .hasMessageContaining("This mobile number change can't continue");
     }
 
     @Test
     void verifyOtp_withAMalformedSessionId_rejectsCleanlyInsteadOfThrowingAnUnhandledException() {
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest("not-a-uuid", "some-token"), thisDevicesSession))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid phone number change session");
+                .hasMessageContaining("This mobile number change can't continue");
     }
 
     @Test
@@ -471,7 +471,7 @@ class PhoneChangeServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(userId, new VerifyOtpRequest(otherUsersSessionId.toString(), "some-token"), thisDevicesSession))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("Invalid phone number change session");
+                .hasMessageContaining("This mobile number change can't continue");
     }
 
     // --- Who may start a change (security review FYN-19) ---
@@ -534,7 +534,7 @@ class PhoneChangeServiceTest {
         ApiException rejected = startRejected(new StartRequest(NEW_NUMBER, "WrongPassword", null, null), thisDevicesSession);
 
         assertThat(rejected).isNotNull();
-        assertThat(rejected.getMessage()).isEqualTo("Current password is incorrect.");
+        assertThat(rejected.getMessage()).isEqualTo("That's not your current password. Please try again.");
         assertNoSessionWasOpened();
         verify(auditService).record(userId, "PHONE_CHANGE_REAUTH_FAILED", "User", userId);
     }
@@ -672,7 +672,7 @@ class PhoneChangeServiceTest {
         ApiException rejected = startRejected(new StartRequest(NEW_NUMBER, "WrongPassword", null, null), thisDevicesSession);
 
         assertThat(rejected).isNotNull();
-        assertThat(rejected.getMessage()).isEqualTo("Current password is incorrect.");
+        assertThat(rejected.getMessage()).isEqualTo("That's not your current password. Please try again.");
         assertNoSessionWasOpened();
     }
 

@@ -169,7 +169,7 @@ describe('ChangePasswordModal', () => {
       await user.type(screen.getByLabelText(/verification code/i), '000000');
       await user.click(screen.getByRole('button', { name: /^verify$/i }));
 
-      expect(await screen.findByText(/doesn't match/i)).toBeInTheDocument();
+      expect(await screen.findByText(/that code is incorrect/i)).toBeInTheDocument();
       expect(screen.queryByLabelText(/^new password$/i)).not.toBeInTheDocument();
       expect(passwordChangeApi.verifyOtp).not.toHaveBeenCalled();
     });

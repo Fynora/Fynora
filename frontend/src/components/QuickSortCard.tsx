@@ -125,7 +125,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
         // The first fetch failing leaves the card hidden: the full review lists still work. A
         // later one keeps the card and says so.
         if (first) setUnloadable(true);
-        else setError("Couldn't load more questions — please try again.");
+        else setError("We couldn't load more questions. Please try again.");
       });
   }
   // One fetch per mount; "Not now" earlier today skips it. Mount-only on purpose: "Not now" pressed
@@ -205,7 +205,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       }
       refreshViews();
     } catch {
-      setError("Couldn't save that answer — please try again.");
+      setError("We couldn't save that answer. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -224,11 +224,11 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
         setAnsweredInBatch((n) => n - answeredTotal);
         setSkipped((n) => n + 1);
       }
-      setPayoff(restored > 0 ? 'Undone.' : 'Nothing to undo: who they are was changed since.');
+      setPayoff(restored > 0 ? 'Undone.' : "This can't be undone: who they are has changed since.");
       setTagUndo(null);
       refreshViews();
     } catch {
-      setError("Couldn't undo that — please try again.");
+      setError("We couldn't undo that. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -254,7 +254,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       setCreating(null);
       refreshViews();
     } catch {
-      setError("Couldn't save that answer — please try again.");
+      setError("We couldn't save that answer. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -295,7 +295,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
       setRestStopped(true);
       refreshViews();
     } catch {
-      setError("Couldn't stop asking — please try again.");
+      setError("We couldn't stop these questions. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -384,7 +384,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
         ) : stillWaiting > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-ink">
-              {stillWaiting} {stillWaiting === 1 ? 'payee' : 'payees'} still waiting
+              {stillWaiting} {stillWaiting === 1 ? 'person or business' : 'people or businesses'} still to sort
             </p>
             <Link to="/app/transactions" onClick={() => trackNavigation('transactions', 'contextual')}
               className="text-sm font-medium text-primary underline">
@@ -409,11 +409,11 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
             </span>
           )}
         </h2>
-        <p className="text-xs text-muted">You've sorted {sortedPct}% of your waiting money</p>
+        <p className="text-xs text-muted">You've sorted {sortedPct}% of the money waiting for a category</p>
       </div>
       <PayoffLine text={payoff} onUndo={tagUndo ? () => void undoTag() : undefined} disabled={saving} />
 
-      {allSorted && <p className="text-sm text-ink">All sorted. You can change any category later from the Ledger.</p>}
+      {allSorted && <p className="text-sm text-ink">That's all for now. You can change any category later in Transactions.</p>}
 
       {!allSorted && current && (
         <div className="space-y-3">
@@ -511,7 +511,7 @@ export function QuickSortCard({ variant = 'full', accountEmail = null, onAvailab
               </button>
             </div>
             <p className="text-xs text-muted">
-              {batch.rest.payments} {batch.rest.payments === 1 ? 'payment' : 'payments'} ({fmt(batch.rest.amount)}) stay as Personal Transfer or Other. You can change any of them later from the Ledger.
+              {batch.rest.payments} {batch.rest.payments === 1 ? 'payment' : 'payments'} ({fmt(batch.rest.amount)}) stay as Personal Transfer or Other. You can change any of them later in Transactions.
             </p>
           </div>
         ) : (

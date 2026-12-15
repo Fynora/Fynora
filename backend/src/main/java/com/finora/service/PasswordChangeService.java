@@ -87,7 +87,7 @@ public class PasswordChangeService {
     @Transactional(noRollbackFor = ApiException.class)
     public StartResponse start(UUID userId, StartRequest request) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
 
         requireActiveAccount(user);
         if (!googleReauthVerifier.verify(user, request.currentPassword(), request.googleIdToken(), request.appleIdToken())) {
@@ -96,7 +96,7 @@ public class PasswordChangeService {
                     ? "We couldn't verify your Google account. Please try again."
                     : user.isAppleAccount()
                             ? "We couldn't verify your Apple account. Please try again."
-                            : "Current password is incorrect.");
+                            : "That's not your current password. Please try again.");
         }
         // FYN-17: with two-step on, also a fresh first factor and a code. This start step is also
         // the first step of deleting the account (consumeForAccountDeletion), so that is covered.
@@ -142,7 +142,7 @@ public class PasswordChangeService {
     @Transactional(noRollbackFor = ApiException.class)
     public VerifyOtpResponse verifyOtp(UUID userId, VerifyOtpRequest request) {
         PasswordChangeSession session = loadActiveSession(userId, request.sessionId(), PasswordChangeSession.Status.STARTED,
-                "This step has already been completed, or the session is no longer valid. Please start again.");
+                "This step is already done or has expired. Please start again.");
 
         // Task 13, attempt cap -- mirrors AuthService's lockedUntil check at the top of login(),
         // before authenticate() runs. Checked first, before even loading the user or touching
@@ -155,11 +155,11 @@ public class PasswordChangeService {
         // identically to a wrong password.
         if (session.getOtpAttemptCount() >= MAX_OTP_ATTEMPTS) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "This step has already been completed, or the session is no longer valid. Please start again.");
+                    "This step is already done or has expired. Please start again.");
         }
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         // Bug fix: only start() re-checked account status, so a session opened while ACTIVE could
         // still run to completion after the account was suspended/deactivated mid-flow (by an
         // admin, by the user on another device, or by a race with an attacker who has captured the
@@ -273,7 +273,7 @@ public class PasswordChangeService {
         }
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         // See verifyOtp()'s identical call for why every step re-checks this, not just start().
         // Deliberately after the COMPLETED-session idempotency check above, not before: a session
         // that already succeeded must keep returning its original outcome even if the account's
@@ -359,10 +359,10 @@ public class PasswordChangeService {
      *  enumeration risk the way it would be on a public endpoint. */
     private void requireActiveAccount(User user) {
         if (user.isSuspended()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account has been suspended.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is suspended. Contact support for help.");
         }
         if (user.isDeactivated()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is deactivated.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is deactivated. Sign in to reactivate it.");
         }
         if (user.isPendingDeletion() || user.isDeleted()) {
             // Without this, a PENDING_DELETION account's own still-valid JWT could open a real
@@ -371,7 +371,7 @@ public class PasswordChangeService {
             // irrelevant to the deletion itself (that's gated by consumeForAccountDeletion below,
             // not this method), but a password change has no reason to be reachable for an
             // account already leaving.
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is scheduled for deletion.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is being deleted, so this can't be done. Contact support if you need help.");
         }
     }
 
@@ -428,10 +428,10 @@ public class PasswordChangeService {
         try {
             sessionId = UUID.fromString(rawSessionId);
         } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid password change session.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This password change can't continue. Please start again.");
         }
         PasswordChangeSession session = sessionRepository.findByIdAndUserId(sessionId, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid password change session."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This password change can't continue. Please start again."));
 
         // A COMPLETED session is a terminal state, never re-derived into EXPIRED just because
         // enough wall-clock time has since passed -- otherwise a genuinely delayed idempotent
@@ -446,7 +446,7 @@ public class PasswordChangeService {
         }
         if (session.getStatus() == PasswordChangeSession.Status.EXPIRED) {
             auditService.record(userId, "SESSION_EXPIRED", "User", userId);
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This password change session has expired. Please start again.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This password change took too long and has expired. Please start again.");
         }
         return session;
     }

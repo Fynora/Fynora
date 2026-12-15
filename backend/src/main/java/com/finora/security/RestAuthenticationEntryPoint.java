@@ -48,6 +48,6 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
         // non-ASCII character into "?". Must come before getWriter().
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write(objectMapper.writeValueAsString(
-                ApiResponse.error("Authentication required — please sign in again.", "UNAUTHORIZED")));
+                ApiResponse.error("Your sign-in has ended — please sign in again.", "UNAUTHORIZED")));
     }
 }

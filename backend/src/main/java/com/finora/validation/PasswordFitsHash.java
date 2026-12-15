@@ -28,8 +28,8 @@ public @interface PasswordFitsHash {
 
     int MAX_BYTES = 72;
 
-    String message() default "That password is too long. Passwords can be up to 72 bytes, and each Hindi letter "
-            + "or emoji counts as 3 or 4, so use fewer of them or mix in English letters and numbers.";
+    String message() default "This password is too long. Hindi letters and emoji take more space than English "
+            + "letters; try a shorter password.";
     Class<?>[] groups() default {};
     Class<? extends Payload>[] payload() default {};
 

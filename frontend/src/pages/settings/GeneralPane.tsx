@@ -59,7 +59,7 @@ export function GeneralPane({
     // parsePositiveAmount('') is null, which would silently no-op the request.
     const threshold = parsePositiveAmount(lowBalanceThreshold);
     if (threshold === null) {
-      setPrefsInvalid('Low balance alert must be a number greater than zero.');
+      setPrefsInvalid('Enter a low balance alert above ₹0.');
       return;
     }
     setPrefsInvalid(null);
@@ -88,7 +88,7 @@ export function GeneralPane({
       setOnboardingCompleted(false);
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setRetakeTourError(message || "Couldn't restart the tour -- please try again.");
+      setRetakeTourError(message || "We couldn't restart the tour. Please try again.");
     } finally {
       setRetakingTour(false);
     }
@@ -103,7 +103,7 @@ export function GeneralPane({
           <GeneralSkeletonFields />
         </Skeleton.Region>
       ) : loadError ? (
-        <p className="text-muted text-sm">Couldn't load your settings — please try again later.</p>
+        <p className="text-muted text-sm">We couldn't load your settings. Refresh the page to try again.</p>
       ) : (
         <>
           <div className="grid md:grid-cols-3 gap-4">
@@ -120,7 +120,7 @@ export function GeneralPane({
               />
             </div>
             <div>
-              <label htmlFor="settings-timezone" className="block text-xs uppercase text-muted mb-1">Timezone</label>
+              <label htmlFor="settings-timezone" className="block text-xs uppercase text-muted mb-1">Time zone</label>
               <select
                 id="settings-timezone"
                 value={timezone}
@@ -146,7 +146,7 @@ export function GeneralPane({
             </div>
           </div>
           <div className="flex items-center justify-between mt-5 pt-4 border-t border-border">
-            <p className="text-xs text-muted">Theme applies instantly. Low balance alert and timezone save when you click Save.</p>
+            <p className="text-xs text-muted">Theme changes straight away. Low balance alert and time zone save when you select Save.</p>
             <div className="flex items-center gap-3">
               <SaveStatus dirty={prefsDirty} saving={prefsSaving} justSaved={prefsJustSaved} error={prefsError} errorMessage={prefsInvalid} />
               <Button onClick={savePreferences} disabled={!prefsDirty} loading={prefsSaving}>Save preferences</Button>
@@ -154,11 +154,11 @@ export function GeneralPane({
           </div>
           <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
             <div>
-              <p className="text-sm font-medium text-ink">Retake Product Tour</p>
-              <p className="text-xs text-muted">Replay the onboarding experience anytime.</p>
+              <p className="text-sm font-medium text-ink">Product tour</p>
+              <p className="text-xs text-muted">Take the app tour again.</p>
               {retakeTourError ? <p className="text-xs text-danger mt-1">{retakeTourError}</p> : null}
             </div>
-            <Button variant="secondary" onClick={retakeTour} loading={retakingTour}>Retake Tour</Button>
+            <Button variant="secondary" onClick={retakeTour} loading={retakingTour}>Take the tour again</Button>
           </div>
         </>
       )}

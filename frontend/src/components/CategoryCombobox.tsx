@@ -233,7 +233,7 @@ export function CategoryCombobox({
           Lives here rather than in each of the three consumers so all of them get it. */}
       {categoriesQ.isError && (
         <p className="text-2xs text-warning mt-1">
-          Couldn't load your categories — please try again.
+          We couldn't load your categories. Please try again.
         </p>
       )}
       {open && (

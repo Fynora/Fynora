@@ -703,7 +703,7 @@ class RefreshTokenTransportIT extends AbstractIntegrationTest {
                 .andExpect(status().isForbidden())
                 // Privacy workstream 10: the code lets a client say why it signed the user out.
                 .andExpect(jsonPath("$.errorCode").value("AUTH_018"))
-                .andExpect(jsonPath("$.message").value("This account has been suspended. Contact support for assistance."));
+                .andExpect(jsonPath("$.message").value("Your account is suspended. Contact support for help."));
 
         user.setStatus(User.STATUS_ACTIVE);
         userRepository.save(user);

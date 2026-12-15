@@ -73,7 +73,7 @@ export function MoneyGoingInCard({ today }: { today: Date }) {
           {showSkeleton && <Skeleton.Block className="mt-4 h-24" />}
         </Skeleton.Region>
       ) : failed || !summary ? (
-        <p className="mt-3 text-sm text-muted">Could not load your investment payments.</p>
+        <p className="mt-3 text-sm text-muted">We couldn't load your investment payments. Please try again.</p>
       ) : summary.count === 0 ? (
         <p className="mt-3 text-sm text-muted">No SIPs or broker payments found in your statements yet.</p>
       ) : (

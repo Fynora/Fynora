@@ -58,7 +58,7 @@ export function EditAccountDialog({
       });
       onSaved(updated);
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not save this account. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't save this account. Please try again.");
     } finally {
       setSaving(false);
     }

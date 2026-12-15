@@ -76,7 +76,7 @@ describe('InflowKindsSettings', () => {
     inflow.updateKind.mockRejectedValueOnce(new Error('down'));
     renderSettings();
     fireEvent(await screen.findByLabelText('Rent from tenant counts as income'), 'valueChange', false);
-    expect(await screen.findByText('Could not change this kind.')).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't change this type. Please try again.")).toBeOnTheScreen();
     expectHaptics({ selection: 1 });
   });
 

@@ -208,7 +208,7 @@ function reconciliationBadge(status: Transaction['reconciliationStatus']): { lab
     case 'INVESTMENT_TRANSFER':
       return { label: 'Investment', hint: 'Excluded from spend as an investment transfer', className: 'bg-primary/15 text-primary' };
     case 'SUPERSEDED':
-      return { label: 'Superseded', hint: 'From a statement re-upload that replaced this period', className: 'bg-surface text-muted' };
+      return { label: 'Replaced', hint: 'A newer upload of this statement period replaced it', className: 'bg-surface text-muted' };
   }
 }
 
@@ -224,7 +224,7 @@ function reconciliationBadge(status: Transaction['reconciliationStatus']): { lab
  */
 function statusBadges(t: Transaction): { label: string; tone: 'warning' | 'primary' | 'success' }[] {
   const badges: { label: string; tone: 'warning' | 'primary' | 'success' }[] = [];
-  if (t.needsCategoryReview) badges.push({ label: 'Needs Review', tone: 'warning' });
+  if (t.needsCategoryReview) badges.push({ label: 'Needs review', tone: 'warning' });
   if (t.recurring) badges.push({ label: 'Recurring', tone: 'primary' });
   if (badges.length === 0) {
     badges.push(t.categoryManuallySet ? { label: 'Reviewed', tone: 'primary' } : { label: 'Categorized', tone: 'success' });
@@ -616,7 +616,7 @@ export default function Ledger() {
       await transactionsApi.remove(t.id);
       invalidateEverything();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not delete this transaction.');
+      setError(e.response?.data?.message ?? "We couldn't delete this transaction. Please try again.");
     } finally {
       setDeletingId(null);
     }
@@ -629,7 +629,7 @@ export default function Ledger() {
       await transactionsApi.unmarkTransfer(t.id);
       invalidateEverything();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not unmark this transfer.');
+      setError(e.response?.data?.message ?? "We couldn't unmark this transfer. Please try again.");
     } finally {
       setUnmarkingId(null);
     }
@@ -726,7 +726,7 @@ export default function Ledger() {
               footer={
                 <div className="flex items-end justify-between mt-2">
                   <span className="text-xs text-muted">
-                    {kpiFailed ? 'Could not load'
+                    {kpiFailed ? "Couldn't load"
                       : kpiPage && !kpiPage.complete ? `Newest ${STATS_MAX_ROWS.toLocaleString('en-IN')} of ${kpiPage.totalElements.toLocaleString('en-IN')}`
                       : dailySpend.length >= 2 ? 'Recent daily spend' : ' '}
                   </span>
@@ -857,7 +857,7 @@ export default function Ledger() {
             <option value="REFUND">Refund</option>
             <option value="REVERSAL">Reversed</option>
             <option value="INVESTMENT_TRANSFER">Investment</option>
-            <option value="SUPERSEDED">Superseded</option>
+            <option value="SUPERSEDED">Replaced</option>
           </select>
           {/* The statement's own domestic/international split -- see Transaction.international. */}
           <select
@@ -1153,7 +1153,7 @@ export default function Ledger() {
                             onClick={() => setCorrecting(t)}
                             className="hover:opacity-80"
                           >
-                            <Badge tone="danger" label="Bank Correction" />
+                            <Badge tone="danger" label="Bank correction" />
                           </motion.button>
                         )}
                       </div>
@@ -1286,7 +1286,7 @@ export default function Ledger() {
             setEditing(null);
             invalidateEverything();
             if (remembered) {
-              memoryReinforcement.show('Fynora will remember this — future transactions like this will use the same category.');
+              memoryReinforcement.show('Fynora will use this for future transactions like this one.');
             }
           }}
         />
@@ -1394,7 +1394,7 @@ function ExplanationModal({ transaction, onClose }: { transaction: Transaction; 
           )}
 
           {loadError ? (
-            <p className="text-danger text-xs">Couldn't load this explanation — please try again.</p>
+            <p className="text-danger text-xs">We couldn't load this explanation. Please try again.</p>
           ) : !explanation ? (
             <p className="text-muted text-xs">Loading…</p>
           ) : (
@@ -1489,7 +1489,7 @@ function BankCorrectionModal({
       await transactionsApi.acknowledgeBankCorrection(transaction.id);
       onAcknowledged();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not acknowledge this correction.');
+      setError(e.response?.data?.message ?? "We couldn't mark this correction as seen. Please try again.");
       setAcknowledging(false);
     }
   }
@@ -1515,7 +1515,7 @@ function BankCorrectionModal({
           {isLoading ? (
             <p className="text-muted text-xs">Loading…</p>
           ) : isError ? (
-            <p className="text-danger text-xs">Couldn't load this correction's history — please try again.</p>
+            <p className="text-danger text-xs">We couldn't load this correction's history. Please try again.</p>
           ) : (
             <ul className="space-y-3 mb-4">
               {(history ?? []).map((entry, i) => (
@@ -1589,7 +1589,7 @@ function MarkTransferModal({
       await transactionsApi.markTransfer(transaction.id, candidate.id);
       onMarked();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not mark these as a transfer.');
+      setError(e.response?.data?.message ?? "We couldn't mark these as a transfer. Please try again.");
       setMarking(false);
     }
   }
@@ -1718,7 +1718,7 @@ function EditTransactionModal({
       await transactionsApi.update(transaction.id, payload);
       onSaved(categoryChanged && applyTo !== 'ONLY_THIS');
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not save these changes.');
+      setError(e.response?.data?.message ?? "We couldn't save these changes. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -1732,7 +1732,7 @@ function EditTransactionModal({
       <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
         <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="edit-transaction-title" tabIndex={-1} className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 pointer-events-auto">
           <div className="flex items-center justify-between mb-4">
-            <h3 id="edit-transaction-title" className="font-semibold text-ink text-sm">Edit Transaction</h3>
+            <h3 id="edit-transaction-title" className="font-semibold text-ink text-sm">Edit transaction</h3>
             <button type="button" onClick={onClose} aria-label="Close" className="text-muted hover:text-ink">
               <X size={18} />
             </button>

@@ -87,7 +87,7 @@ describe('AiFeaturesSection', () => {
 
     fireEvent.click(await loadedSwitch());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save that/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't save that/);
     expect(screen.getByRole('switch', { checked: false })).toBeInTheDocument();
   });
 
@@ -95,7 +95,7 @@ describe('AiFeaturesSection', () => {
     vi.mocked(userApi.get).mockRejectedValue(new Error('network down'));
     renderSection();
 
-    expect(await screen.findByText(/Couldn't load this setting/)).toBeInTheDocument();
+    expect(await screen.findByText(/We couldn't load this setting/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'AI features' })).toBeDisabled();
   });
 });

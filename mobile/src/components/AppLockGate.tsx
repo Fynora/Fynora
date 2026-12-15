@@ -50,11 +50,11 @@ const REGROUND_GRACE_MS = 1500;
 type Phase = 'setup' | 'locked' | 'open';
 type Verify = 'pending' | 'alive' | 'offline';
 
-export const CHECK_FAILED_MESSAGE = "Couldn't check your PIN. Try again.";
+export const CHECK_FAILED_MESSAGE = "We couldn't check your PIN. Please try again.";
 
 function wrongPinMessage(triesLeft: number): string {
-  if (triesLeft > 2) return 'Wrong PIN. Try again.';
-  return `Wrong PIN. ${triesLeft} ${triesLeft === 1 ? 'try' : 'tries'} left.`;
+  if (triesLeft > 2) return 'That PIN is incorrect. Try again.';
+  return `That PIN is incorrect. ${triesLeft} ${triesLeft === 1 ? 'try' : 'tries'} left.`;
 }
 
 export function AppLockGate({ children }: { children: ReactNode }) {

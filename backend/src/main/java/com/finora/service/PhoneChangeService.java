@@ -115,7 +115,7 @@ public class PhoneChangeService {
     @Transactional(noRollbackFor = ApiException.class)
     public StartResponse start(UUID userId, StartRequest request, UUID loginSessionId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         requireActiveAccount(user);
         PhoneChangeSession.ReauthMethod reauthMethod = proveWhoIsAsking(user, request, loginSessionId);
         // Bug fix (review): this used to unconditionally reject a null/blank phoneNumber as
@@ -208,7 +208,7 @@ public class PhoneChangeService {
                         ? "We couldn't verify your Google account. Please try again."
                         : user.isAppleAccount()
                                 ? "We couldn't verify your Apple account. Please try again."
-                                : "Current password is incorrect.");
+                                : "That's not your current password. Please try again.");
             }
             // FYN-17: with two-step on, also a fresh first factor and a code.
             requireTwoStep(userId, request);
@@ -273,10 +273,10 @@ public class PhoneChangeService {
     @Transactional(noRollbackFor = ApiException.class)
     public VerifyOtpResponse verifyOtp(UUID userId, VerifyOtpRequest request, UUID loginSessionId) {
         PhoneChangeSession session = loadActiveSession(userId, request.sessionId(), PhoneChangeSession.Status.STARTED,
-                "This step has already been completed, or the session is no longer valid. Please start again.");
+                "This step is already done or has expired. Please start again.");
         requireProvenSession(session, loginSessionId);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         requireActiveAccount(user);
 
         PhoneVerificationProvider.VerifiedPhone proof = phoneVerificationProvider.verifyPhone(request.firebaseIdToken());
@@ -313,7 +313,7 @@ public class PhoneChangeService {
         // run one after the other and the second reads what the first left: its own session
         // already COMPLETED (a retry), or a number that is no longer the one it set out to replace.
         User user = userRepository.findByIdForUpdate(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         PhoneChangeSession session = resolveSession(userId, request.sessionId());
 
         if (session.getStatus() == PhoneChangeSession.Status.COMPLETED) {
@@ -405,13 +405,13 @@ public class PhoneChangeService {
      *  password reset. */
     private void requireActiveAccount(User user) {
         if (user.isSuspended()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account has been suspended.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is suspended. Contact support for help.");
         }
         if (user.isDeactivated()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is deactivated.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is deactivated. Sign in to reactivate it.");
         }
         if (user.isPendingDeletion() || user.isDeleted()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is scheduled for deletion.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is being deleted, so this can't be done. Contact support if you need help.");
         }
     }
 
@@ -435,10 +435,10 @@ public class PhoneChangeService {
         try {
             sessionId = UUID.fromString(rawSessionId);
         } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid phone number change session.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This mobile number change can't continue. Please start again.");
         }
         PhoneChangeSession session = sessionRepository.findByIdAndUserId(sessionId, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid phone number change session."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This mobile number change can't continue. Please start again."));
 
         boolean stillInProgress = session.getStatus() == PhoneChangeSession.Status.STARTED
                 || session.getStatus() == PhoneChangeSession.Status.OTP_VERIFIED;
@@ -448,7 +448,7 @@ public class PhoneChangeService {
         }
         if (session.getStatus() == PhoneChangeSession.Status.EXPIRED) {
             auditService.record(userId, "SESSION_EXPIRED", "User", userId);
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This phone number change session has expired. Please start again.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This mobile number change took too long and has expired. Please start again.");
         }
         return session;
     }

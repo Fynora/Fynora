@@ -22,7 +22,7 @@ describe('CategorizationPane', () => {
     vi.mocked(workspaceApi.getSettings).mockResolvedValue({ autoApplyConfidenceThreshold: 90 } as never);
     vi.mocked(workspaceApi.updateSettings).mockResolvedValue({ autoApplyConfidenceThreshold: 75 } as never);
     renderQ(<CategorizationPane />);
-    const slider = await screen.findByLabelText(/confidence threshold/i);
+    const slider = await screen.findByLabelText(/auto-categorize threshold/i);
     expect(slider).toHaveValue('90');
     fireEvent.change(slider, { target: { value: '75' } });
     await userEvent.click(screen.getByRole('button', { name: 'Save setting' }));
@@ -32,7 +32,7 @@ describe('CategorizationPane', () => {
   it('shows an error message, not a silent 90% default, when the workspace settings fail to load', async () => {
     vi.mocked(workspaceApi.getSettings).mockRejectedValue(new Error('network down'));
     renderQ(<CategorizationPane />);
-    expect(await screen.findByText("Couldn't load your settings — please try again later.")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/confidence threshold/i)).toBeNull();
+    expect(await screen.findByText("We couldn't load your settings. Refresh the page to try again.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/auto-categorize threshold/i)).toBeNull();
   });
 });

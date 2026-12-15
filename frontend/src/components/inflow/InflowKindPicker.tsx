@@ -56,7 +56,7 @@ export function InflowKindPicker({ kinds, selectedId, onPick, onCreate, busy }: 
             onClick={() => setCreating(true)}
             className="px-3 py-1.5 rounded-full border border-dashed border-border text-xs text-muted"
           >
-            + New kind…
+            + New type…
           </button>
         )}
       </div>

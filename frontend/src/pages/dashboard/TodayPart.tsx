@@ -45,7 +45,7 @@ function Rows<T>({ query, what, empty, children }: {
   query: { data: T[] | undefined; isError: boolean; refetch: () => unknown }; what: string; empty: ReactNode; children: (rows: T[]) => ReactNode;
 }) {
   if (query.data) return <>{query.data.length === 0 ? empty : children(query.data)}</>;
-  if (query.isError) return <SectionFailed text={`Couldn't load your ${what}.`} onRetry={() => void query.refetch()} />;
+  if (query.isError) return <SectionFailed text={`We couldn't load your ${what}.`} onRetry={() => void query.refetch()} />;
   return (
     <Skeleton.Region label={`Loading ${what}`}>
       <div className="space-y-4 py-4">{[0, 1].map((i) => <Skeleton.Block key={i} className="h-8 w-full" />)}</div>

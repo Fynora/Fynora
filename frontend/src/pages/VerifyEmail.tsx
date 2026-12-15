@@ -21,13 +21,13 @@ export default function VerifyEmail() {
 
   useEffect(() => {
     if (!token) {
-      setError('No verification token found in the link.');
+      setError('This link is incomplete. Open it again from your email, or request a new one.');
       setLoading(false);
       return;
     }
     authApi.verifyEmail(token)
       .then(() => setDone(true))
-      .catch((err: any) => setError(err.response?.data?.message ?? 'This verification link is invalid or has expired.'))
+      .catch((err: any) => setError(err.response?.data?.message ?? "This link isn't valid or has expired. Request a new one from Fynora."))
       .finally(() => setLoading(false));
   }, [token]);
 
