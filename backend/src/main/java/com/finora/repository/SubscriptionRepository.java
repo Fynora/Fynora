@@ -45,6 +45,10 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
 
     List<Subscription> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    /** EntitlementService's Free floor: whether this account has any subscription row at all, in
+     *  any status. Every customer account gets one at sign-up (provisionFreeSubscription). */
+    boolean existsByUserId(UUID userId);
+
     Optional<Subscription> findByRazorpaySubscriptionId(String razorpaySubscriptionId);
 
     /** RevenueCat/store analog of {@code findByRazorpaySubscriptionId} -- looks the subscription up
