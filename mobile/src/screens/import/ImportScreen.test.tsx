@@ -502,7 +502,7 @@ describe('ImportScreen — "View in Ledger" (Track C/C6)', () => {
         paymentsSorted: 4, paymentsLeft: 0 });
       await reachSummary({ ...base, statementImportId: 'stmt-1' });
 
-      expect(await screen.findByText('AI can sort 4 shop payments (₹1,200)')).toBeOnTheScreen();
+      expect(await screen.findByText('AI can help sort 4 shop payments (₹1,200)')).toBeOnTheScreen();
       expect(aiSortApi.offer).toHaveBeenCalledWith(['stmt-1']);
       fireEvent.press(screen.getByRole('button', { name: 'Sort with AI' }));
       fireEvent.press(await screen.findByRole('link', { name: 'Check them in Quick sort' }));
@@ -1920,7 +1920,7 @@ describe('ImportScreen — send from a computer', () => {
 
     expect(await screen.findByText('Waiting for your file')).toBeOnTheScreen();
     expect(screen.getByText(
-      'On your computer, open app.fynora.net/send and type AB3K7M. The review opens here when your file arrives.',
+      'On your computer, open app.fynora.net/send and type AB3K7M. The review opens here once your file arrives and has been read.',
     )).toBeOnTheScreen();
 
     api.sendCodes.current.mockResolvedValue({ state: 'RECEIVED', importJobId: 'job-8' });
@@ -1935,7 +1935,7 @@ describe('ImportScreen — send from a computer', () => {
 
     expect(await screen.findByText('Waiting for your file')).toBeOnTheScreen();
     expect(screen.getByText(
-      'Send your statement from app.fynora.net/send on your computer. The review opens here when it arrives.',
+      'Send your statement from app.fynora.net/send on your computer. The review opens here once it arrives and has been read.',
     )).toBeOnTheScreen();
   });
 
@@ -3705,7 +3705,7 @@ describe('ImportScreen — what stopped you', () => {
     await settle();
 
     expect(await screen.findByText('What made you stop?')).toBeOnTheScreen();
-    fireEvent.press(screen.getByText('The rows looked wrong'));
+    fireEvent.press(screen.getByText('The transactions looked wrong'));
     expect(answer).toHaveBeenCalledWith('NOT_CONFIRMED', 'ROWS_LOOKED_WRONG');
   });
 
@@ -3942,7 +3942,7 @@ describe('ImportScreen — the new account\'s bank', () => {
     stage({ bank: OTHER_BANK as never, bankSource: 'NONE' });
     await reachReview();
 
-    expect(await screen.findByText(/Couldn't load the bank list/)).toBeOnTheScreen();
+    expect(await screen.findByText(/couldn't load the bank list/)).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId('import-bank-option-OTHER'));
     expect(importButtonDisabled()).toBe(false);
   });

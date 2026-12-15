@@ -32,7 +32,7 @@ describe('FinancialNoteCard', () => {
     expect(screen.getByText('Emergency Fund has the most room to improve right now.')).toBeTruthy();
     expect(screen.getByText('+14 points')).toBeTruthy();
 
-    fireEvent.press(screen.getByText('Create Goal'));
+    fireEvent.press(screen.getByText('Create goal'));
     expect(onCreateGoal).toHaveBeenCalled();
   });
 
@@ -79,7 +79,7 @@ describe('FinancialNoteCard', () => {
   // Found on an iPhone 17 Pro simulator at an accessibility text size: icon, text and button
   // shared one row, the text was left a column about 90 points wide, and the sentence ran one
   // word per line with words broken in the middle ("Savin / gs", "impro / ve").
-  it('stacks the text above Create Goal under large Dynamic Type, and keeps one row otherwise', () => {
+  it('stacks the text above Create goal under large Dynamic Type, and keeps one row otherwise', () => {
     renderNote();
     expect(StyleSheet.flatten(screen.getByTestId('financial-note').props.style).flexDirection).toBe('row');
 
@@ -94,7 +94,7 @@ describe('FinancialNoteCard', () => {
     expect(text.alignSelf).toBe('stretch');
   });
 
-  it('gives Create Goal a 44 point target', () => {
+  it('gives Create goal a 44 point target', () => {
     renderNote();
     expect(StyleSheet.flatten(screen.getByRole('button').props.style).minHeight).toBe(44);
   });

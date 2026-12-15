@@ -80,7 +80,7 @@ describe('LookAtSection', () => {
 
   it('names the card when it is known, and offers the upload', () => {
     const { onUpload, onAck } = show([card]);
-    expect(screen.getByText('You paid ₹21,400 toward your Sample Card ending 0001 in September 2026 with no card statement uploaded for it. Upload it to see what you bought.')).toBeTruthy();
+    expect(screen.getByText('You paid ₹21,400 toward your Sample Card ending 0001 in September 2026 with no card statement uploaded for it. Upload it to see what you spent it on.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Upload statement' }));
     expect(onUpload).toHaveBeenCalledTimes(1);
     fireEvent.press(screen.getByRole('button', { name: 'Got it: card statement for September 2026' }));
@@ -94,7 +94,7 @@ describe('LookAtSection', () => {
 
   it('says "a credit card" when the card is not known', () => {
     show([unknownCard]);
-    expect(screen.getByText('You paid ₹21,400 toward a credit card in September 2026 with no card statement uploaded for it. Upload it to see what you bought.')).toBeTruthy();
+    expect(screen.getByText('You paid ₹21,400 toward a credit card in September 2026 with no card statement uploaded for it. Upload it to see what you spent it on.')).toBeTruthy();
   });
 
   it('names the card without digits when only its name is known', () => {
@@ -262,7 +262,7 @@ describe('LookAtSection: "Why?"', () => {
     const { onSeePlus, onAiText } = show([explainable]);
     fireEvent.press(screen.getByRole('button', { name: 'Why is Travel above your usual month?' }));
     expect(await screen.findByText(RULES_ANSWER.text as string)).toBeTruthy();
-    expect(screen.getByText("You've used this month's 5 AI explanations. Plus explains every row.")).toBeTruthy();
+    expect(screen.getByText("You've used this month's 5 AI explanations. Plus has no monthly limit.")).toBeTruthy();
     expect(screen.queryByText('Written by AI')).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'See Plus' }));
     expect(onSeePlus).toHaveBeenCalledTimes(1);
@@ -281,7 +281,7 @@ describe('LookAtSection: "Why?"', () => {
     why.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(AI_ANSWER);
     show([explainable]);
     fireEvent.press(screen.getByRole('button', { name: 'Why is Travel above your usual month?' }));
-    expect(await screen.findByText("Couldn't load the explanation.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load the explanation.")).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(AI_ANSWER.text as string)).toBeTruthy();
     expect(why).toHaveBeenCalledTimes(2);
@@ -299,7 +299,7 @@ describe('LookAtSection: "Why?"', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Why is Travel above your usual month?' }));
     expect(await screen.findByText('There is no explanation for this yet.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    expect(screen.queryByText("Couldn't load the explanation.")).toBeNull();
+    expect(screen.queryByText("We couldn't load the explanation.")).toBeNull();
   });
 
   it('says so when the server has no explanation for the row', async () => {

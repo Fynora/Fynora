@@ -200,8 +200,8 @@ export function rowTags(t: Transaction): RowTag[] {
   if (match && t.reconciliationStatus !== 'OK') {
     tags.push({ key: 'match', label: match.label, tone: MATCH_TONE[t.reconciliationStatus] });
   }
-  if (t.pendingBankCorrection) tags.push({ key: 'bank-correction', label: 'Bank Correction', tone: 'danger' });
-  if (t.needsCategoryReview) tags.push({ key: 'needs-review', label: 'Needs Review', tone: 'warning' });
+  if (t.pendingBankCorrection) tags.push({ key: 'bank-correction', label: 'Bank correction', tone: 'danger' });
+  if (t.needsCategoryReview) tags.push({ key: 'needs-review', label: 'Needs review', tone: 'warning' });
   if (t.recurring) tags.push({ key: 'recurring', label: 'Recurring', tone: 'neutral' });
   if (t.international) tags.push({ key: 'international', label: 'International', tone: 'neutral' });
   // A fact about the row, like international. What it means is in the details sheet, and spoken

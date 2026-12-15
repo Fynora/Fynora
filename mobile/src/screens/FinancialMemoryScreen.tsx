@@ -65,9 +65,9 @@ export function FinancialMemoryScreen() {
         {
           label: 'Completeness',
           value: data.completenessPercent != null ? `${data.completenessPercent}%` : DASH,
-          caption: 'months covered, no gaps',
+          caption: 'of your history covered by statements',
         },
-        { label: 'Accounts connected', value: String(data.totalAccounts) },
+        { label: 'Accounts tracked', value: String(data.totalAccounts) },
         { label: 'Transactions processed', value: data.totalTransactions.toLocaleString('en-IN') },
         // identifiedMerchants, not totalMerchants: the total includes ~34 starter brands seeded at
         // signup, so it read 34 for an account that had imported nothing.
@@ -106,14 +106,14 @@ export function FinancialMemoryScreen() {
         A factual record of how much of your financial history Fynora has built up so far.
       </Text>
       {refreshFailed ? (
-        <Text style={[styles.intro, { color: c.muted }]}>Couldn't refresh. Showing what was last loaded.</Text>
+        <Text style={[styles.intro, { color: c.muted }]}>We couldn&apos;t refresh. Showing what was last loaded.</Text>
       ) : null}
 
       {/* A failed fetch must not fall through to a grid of false zeros, which would read the same
           as a brand-new account with nothing imported. */}
       {!data ? (
         <Text style={[styles.intro, { color: c.muted }]}>
-          {toUserMessage(summaryQ.error, "Couldn't load your financial memory. Try again later.")}
+          {toUserMessage(summaryQ.error, "We couldn't load your financial memory. Please try again.")}
         </Text>
       ) : (
         <View style={styles.grid}>
@@ -143,7 +143,7 @@ export function FinancialMemoryScreen() {
         ) : recurringFailed ? (
           // isPausedCold: offline with nothing loaded is not "no recurring payments".
           <Text style={[styles.intro, { color: c.muted }]}>
-            Couldn't load your recurring payments. Try again later.
+            We couldn't load your recurring payments. Pull down to try again.
           </Text>
         ) : recurring.length === 0 ? (
           <EmptyState message="No recurring payments recognized yet. This needs at least 2 charges from the same merchant with a regular interval to spot a pattern." />

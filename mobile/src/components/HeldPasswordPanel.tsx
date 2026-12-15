@@ -37,7 +37,7 @@ export const HELD_PASSWORD_CONSENT = 'Fynora keeps this password only for this c
 export const HELD_PASSWORD_INVALID = "That password didn't open this statement — check it and try again.";
 export const HELD_PASSWORD_OFFLINE = "Couldn't reach Fynora. If the password went through, this screen "
   + 'will show it in a moment.';
-export const HELD_PASSWORD_FAILED = "Couldn't add the password. Please try again.";
+export const HELD_PASSWORD_FAILED = "We couldn't add the password. Please try again.";
 export const HELD_PASSWORD_ADDED = 'Password added. Our team can open the statement now.';
 
 type ApiError = { response?: { status?: number; data?: { errorCode?: string; message?: string } } };

@@ -840,7 +840,7 @@ export function ImportScreen() {
       reportTransportFailure(e, 'import:resume-session', startedAt);
       // The most likely failure is that it expired or was confirmed elsewhere between the list
       // being fetched and this tap, so refresh the list rather than leaving a row that cannot work.
-      setError(toUserMessage(e, "Couldn't reopen that import — it may have expired."));
+      setError(toUserMessage(e, "We couldn't reopen that import — it may have expired."));
       void unfinishedQ.refetch();
     } finally {
       setResumingId(null);

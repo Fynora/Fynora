@@ -47,7 +47,7 @@ export function EditLimitSheet({ budget, clock, onClose, onSave }: {
     await singleFlight(async () => {
       const amount = parseLimit(text);
       if (amount === null) {
-        setError(limitProblem(text) ?? 'Monthly limit must be a number greater than zero.');
+        setError(limitProblem(text) ?? 'Enter a monthly limit above ₹0.');
         hapticWarning();
         return;
       }
@@ -56,7 +56,7 @@ export function EditLimitSheet({ budget, clock, onClose, onSave }: {
       try {
         await onSave(amount);
       } catch (e) {
-        setError(toUserMessage(e, 'Could not save this budget. Try again.'));
+        setError(toUserMessage(e, "We couldn't save this budget. Please try again."));
         setSaving(false);
       }
     });

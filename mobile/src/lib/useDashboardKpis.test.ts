@@ -15,9 +15,9 @@ describe('useDashboardKpis', () => {
 
   it('separates Total Balance from the other four KPIs into balanceKpi/snapshotKpis', () => {
     const { result } = renderHook(() => useDashboardKpis(BASE_SUMMARY as any));
-    expect(result.current.balanceKpi?.label).toBe('Total Balance');
+    expect(result.current.balanceKpi?.label).toBe('Total balance');
     expect(result.current.snapshotKpis.map((k) => k.label)).toEqual([
-      'Income', 'Expenses', 'Net Savings', 'Savings Rate',
+      'Income', 'Expenses', 'Net savings', 'Savings rate',
     ]);
   });
 
@@ -38,10 +38,10 @@ describe('useDashboardKpis', () => {
 
   // periodTitleLong is for months named inside a phrase ("June 2026 at a Glance"), where
   // a short month alone would read as a date.
-  it('titles the period "This Month" only when the reporting month is current', () => {
+  it('titles the period "This month" only when the reporting month is current', () => {
     const { result } = renderHook(() => useDashboardKpis(BASE_SUMMARY as any));
-    expect(result.current.periodTitle).toBe('This Month');
-    expect(result.current.periodTitleLong).toBe('This Month');
+    expect(result.current.periodTitle).toBe('This month');
+    expect(result.current.periodTitleLong).toBe('This month');
     expect(result.current.priorPeriodLabel).toBe('last month');
   });
 
@@ -64,7 +64,7 @@ describe('useDashboardKpis', () => {
   });
 
   const savingsRate = (summary: object) =>
-    renderHook(() => useDashboardKpis(summary as any)).result.current.snapshotKpis.find((k) => k.label === 'Savings Rate');
+    renderHook(() => useDashboardKpis(summary as any)).result.current.snapshotKpis.find((k) => k.label === 'Savings rate');
 
   it('keeps a real savings rate with its usual caption', () => {
     expect(savingsRate(BASE_SUMMARY)).toMatchObject({ value: 87, caption: 'Share of income kept' });

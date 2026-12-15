@@ -221,21 +221,21 @@ export function TransactionDetailSheet({
               />
               <ActionRow
                 icon="pencil-outline"
-                label="Edit Transaction"
+                label="Edit transaction"
                 onPress={onEdit}
                 disabled={busy}
                 testID={`edit-button-${t.id}`}
               />
               <ActionRow
                 icon="information-circle-outline"
-                label="Where This Came From"
+                label="Where this came from"
                 onPress={onViewSource}
                 disabled={busy}
                 testID={`source-button-${t.id}`}
               />
               <ActionRow
                 icon="help-circle-outline"
-                label="Why This Category?"
+                label="Why this category?"
                 onPress={onExplainCategory}
                 disabled={busy}
                 testID={`explain-button-${t.id}`}
@@ -243,7 +243,7 @@ export function TransactionDetailSheet({
               {t.reconciliationStatus === 'TRANSFER' ? (
                 <ActionRow
                   icon="swap-horizontal"
-                  label="Unmark as Transfer"
+                  label="Unmark as transfer"
                   onPress={onUnmarkTransfer}
                   loading={unmarking}
                   disabled={busy}
@@ -261,7 +261,7 @@ export function TransactionDetailSheet({
               {t.pendingBankCorrection ? (
                 <ActionRow
                   icon="alert-circle-outline"
-                  label="View Bank Correction"
+                  label="View bank correction"
                   onPress={onViewCorrection}
                   disabled={busy}
                   tone="danger"

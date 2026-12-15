@@ -114,7 +114,7 @@ describe('AppleSignInButton', () => {
       fireEvent.press(view.getByText('Sign in with Apple'));
 
       await waitFor(() =>
-        expect(onError).toHaveBeenCalledWith('Apple sign-in did not return a credential. Please try again.')
+        expect(onError).toHaveBeenCalledWith("We couldn't finish signing in with Apple. Please try again.")
       );
       expect(onCredential).not.toHaveBeenCalled();
     });

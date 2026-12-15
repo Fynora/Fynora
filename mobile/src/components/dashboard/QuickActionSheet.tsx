@@ -32,8 +32,8 @@ export function QuickActionSheet({ visible, onClose, onImportStatement, onAddTra
       <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
         {(
           [
-            { icon: 'cloud-upload-outline', label: 'Import Statement', onPress: () => pick(onImportStatement) },
-            { icon: 'add-circle-outline', label: 'Add Transaction', onPress: () => pick(onAddTransaction) },
+            { icon: 'cloud-upload-outline', label: 'Import statement', onPress: () => pick(onImportStatement) },
+            { icon: 'add-circle-outline', label: 'Add transaction', onPress: () => pick(onAddTransaction) },
             { icon: 'flag-outline', label: 'Add Goal', onPress: () => pick(onAddGoal) },
           ] as const
         ).map((row) => (

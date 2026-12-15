@@ -18,8 +18,8 @@ describe('CashFlowMiniCard', () => {
         />
       </ThemeProvider>
     );
-    expect(screen.getByText('Cash Flow Trend')).toBeTruthy();
-    expect(screen.getByText('Average Monthly Savings (2 mos)')).toBeTruthy();
+    expect(screen.getByText('Cash flow trend')).toBeTruthy();
+    expect(screen.getByText('Average monthly savings (2 mos)')).toBeTruthy();
     expect(screen.getByText('₹20,000')).toBeTruthy();
     expect(screen.getByText('▲ 22.0%')).toBeTruthy();
     expect(screen.getByText('vs last month')).toBeTruthy();
@@ -48,7 +48,7 @@ describe('CashFlowMiniCard', () => {
         <CashFlowMiniCard deltaPct={null} deltaLabel="vs last month" points={[{ label: 'Aug', income: 40000, expense: 20000 }]} />
       </ThemeProvider>
     );
-    expect(screen.getByText('Average Monthly Savings (1 mo)')).toBeTruthy();
+    expect(screen.getByText('Average monthly savings (1 mo)')).toBeTruthy();
   });
 
   // One month is a point, not a line: without a marker the chart area would be an empty box.

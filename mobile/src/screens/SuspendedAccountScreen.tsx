@@ -93,7 +93,7 @@ export function SuspendedAccountScreen({ navigation, route }: Props) {
       } catch (err) {
         reportTransportFailure(err, `suspended:${type.toLowerCase()}`, startedAt);
         // A 401 is the token running out. The appeal text is left as typed so it can be copied.
-        setError(isExpired(err) ? SUSPENDED_PAGE_TIMED_OUT : toUserMessage(err, 'Could not send that. Please try again.'));
+        setError(isExpired(err) ? SUSPENDED_PAGE_TIMED_OUT : toUserMessage(err, "We couldn't send that. Please try again."));
       } finally {
         setSending(false);
       }

@@ -60,7 +60,7 @@ function Rows<T>({ query, what, empty, icon, children }: {
       : <Text style={[typography.bodyM, styles.none, { color: c.mutedInk }]}>{empty}</Text>;
   }
   // Held back because the phone is offline, it would otherwise load for ever.
-  if (query.isError || query.fetchStatus === 'paused') return <SectionFailed text={`Couldn't load your ${what}.`} onRetry={() => void query.refetch()} />;
+  if (query.isError || query.fetchStatus === 'paused') return <SectionFailed text={`We couldn't load your ${what}.`} onRetry={() => void query.refetch()} />;
   return <RowsLoading label={`Loading ${what}`} count={2} icon={icon} />;
 }
 

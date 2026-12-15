@@ -233,7 +233,7 @@ describe('ReferralsScreen', () => {
     api.mine.mockRejectedValue(new Error('network down'));
     renderScreen();
 
-    expect(await screen.findByText("Couldn't load your referral code.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your referral code.")).toBeTruthy();
   });
 
   // No canOpenURL pre-check, deliberately (see ReferralsScreen's own doc comment on CHANNELS):
@@ -642,6 +642,6 @@ describe('ReferralsScreen after a failed refresh', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
     expect(queryClient.getQueryState(['referrals-mine'])?.status).toBe('error');
     expect(screen.getByText('ABCD1234')).toBeTruthy();
-    expect(screen.queryByText("Couldn't load your referral code.")).toBeNull();
+    expect(screen.queryByText("We couldn't load your referral code.")).toBeNull();
   });
 });

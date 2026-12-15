@@ -51,7 +51,7 @@ describe('AddAmountOwedSheet', () => {
     fireEvent.changeText(screen.getByLabelText('Amount owed today (₹)'), '100');
     fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     await settle();
-    expect(screen.getByText(/Could not save the amount/)).toBeOnTheScreen();
+    expect(screen.getByText(/couldn['’]t save the amount/i)).toBeOnTheScreen();
     expect(onSaved).not.toHaveBeenCalled();
   });
 });

@@ -46,7 +46,7 @@ describe('LedgerFilteredCard', () => {
   it('says it could not add up instead of showing zero, and offers a retry', () => {
     const onRetry = jest.fn();
     show({ totals: undefined, failed: true, onRetry });
-    expect(screen.getByText("Couldn't add these up.")).toBeTruthy();
+    expect(screen.getByText("We couldn't add these up.")).toBeTruthy();
     expect(screen.queryByText('₹0')).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -55,12 +55,12 @@ describe('LedgerFilteredCard', () => {
   it('prefers figures it already has over a failed refresh', () => {
     show({ failed: true });
     expect(screen.getByTestId('filtered-money-out')).toHaveTextContent('₹8,400');
-    expect(screen.queryByText("Couldn't add these up.")).toBeNull();
+    expect(screen.queryByText("We couldn't add these up.")).toBeNull();
   });
 
   it.each([
-    [1, '1 duplicate or replaced row is not counted.'],
-    [3, '3 duplicate or replaced rows are not counted.'],
+    [1, '1 duplicate or replaced transaction is not counted.'],
+    [3, '3 duplicate or replaced transactions are not counted.'],
   ])('says when %i rows were left out', (notCounted, note) => {
     show({ totals: { ...TOTALS, notCounted } });
     expect(screen.getByTestId('filtered-note')).toHaveTextContent(note);

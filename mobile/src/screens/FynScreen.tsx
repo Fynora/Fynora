@@ -157,7 +157,7 @@ function FynChat() {
         setAttachedImage(file);
       }
     } catch (err) {
-      setError(err instanceof ScreenshotTooLargeError ? err.message : toUserMessage(err, 'Could not attach that screenshot.'));
+      setError(err instanceof ScreenshotTooLargeError ? err.message : toUserMessage(err, "We couldn't attach that screenshot. Please try again."));
     }
   }
 
@@ -197,7 +197,7 @@ function FynChat() {
       if (answersThisVisit.current === REVIEW_PROMPT_AFTER_ANSWERS) void maybeAskForStoreReview();
     } catch (err) {
       reportTransportFailure(err, 'fyn-chat:send', startedAt);
-      setError(toUserMessage(err, 'Fyn could not answer that right now.'));
+      setError(toUserMessage(err, "Fyn couldn't answer that right now. Please try again."));
       setAiOff((err as { response?: { data?: { errorCode?: string } } })?.response?.data?.errorCode === FYN_AI_CONSENT_OFF);
     } finally {
       setSending(false);

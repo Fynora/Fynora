@@ -56,7 +56,7 @@ describe('SavedStatementPasswordsSection', () => {
 
     fireEvent.press(await screen.findByTestId('remove-saved-password-s1'));
 
-    expect(await screen.findByText(/Couldn't remove that just now/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't remove this password/)).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 

@@ -201,7 +201,7 @@ describe('the three outcomes stay distinguishable', () => {
 
     expect(await screen.findByText(/No transactions yet/i)).toBeTruthy();
     // A genuine zero is not a failure and must never be dressed as one.
-    expect(screen.queryByText(/Couldn't load your transactions/i)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your transactions/i)).toBeNull();
   });
 
   it('succeeded with rows: shows them', async () => {
@@ -212,7 +212,7 @@ describe('the three outcomes stay distinguishable', () => {
     expect(await screen.findByText('Grocery run')).toBeTruthy();
     expect(screen.getByText('Salary')).toBeTruthy();
     expect(screen.queryByText(/No transactions yet/i)).toBeNull();
-    expect(screen.queryByText(/Couldn't load your transactions/i)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your transactions/i)).toBeNull();
   });
 
   it('failed: says so, and never claims the ledger is empty', async () => {
@@ -220,7 +220,7 @@ describe('the three outcomes stay distinguishable', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your transactions/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your transactions/i)).toBeTruthy();
     // The regression this file exists for.
     expect(screen.queryByText(/No transactions yet/i)).toBeNull();
     expect(screen.queryByText(/Import a statement to get started/i)).toBeNull();
@@ -232,12 +232,12 @@ describe('the three outcomes stay distinguishable', () => {
     transactions.search.mockResolvedValue(page([]) as never);
     const ok = renderScreen();
     await screen.findByText(/No transactions yet/i);
-    const emptyShowedError = screen.queryByText(/Couldn't load your transactions/i) !== null;
+    const emptyShowedError = screen.queryByText(/couldn['’]t load your transactions/i) !== null;
     ok.unmount();
 
     transactions.search.mockRejectedValue(new Error('Network Error'));
     renderScreen();
-    await screen.findByText(/Couldn't load your transactions/i);
+    await screen.findByText(/couldn['’]t load your transactions/i);
     const failureShowedEmpty = screen.queryByText(/No transactions yet/i) !== null;
 
     expect(emptyShowedError).toBe(false);
@@ -305,7 +305,7 @@ describe('reconciliation status indicator', () => {
     ['REFUND', 'Refund'],
     ['REVERSAL', 'Reversed'],
     ['INVESTMENT_TRANSFER', 'Investment'],
-    ['SUPERSEDED', 'Superseded'],
+    ['SUPERSEDED', 'Replaced'],
   ] as const)('shows a %s badge labeled %s', async (status, label) => {
     transactions.search.mockResolvedValue(page([txn({ reconciliationStatus: status })]) as never);
 
@@ -376,18 +376,18 @@ describe('row tags', () => {
 
     renderScreen();
 
-    await screen.findByText('Needs Review');
+    await screen.findByText('Needs review');
     expect(screen.getByText('Recurring')).toBeTruthy();
   });
 
-  it('shows Bank Correction only when the bank changed the row', async () => {
+  it('shows Bank correction only when the bank changed the row', async () => {
     transactions.search.mockResolvedValue(page([
       txn({ pendingBankCorrection: true }), txn({ id: 't-2', description: 'Salary' }),
     ]) as never);
 
     renderScreen();
 
-    expect(await screen.findAllByText('Bank Correction')).toHaveLength(1);
+    expect(await screen.findAllByText('Bank correction')).toHaveLength(1);
   });
 
   it("names every tag in the row's spoken name", async () => {
@@ -404,7 +404,7 @@ describe('retry', () => {
     transactions.search.mockRejectedValueOnce(new Error('Network Error'));
 
     renderScreen();
-    await screen.findByText(/Couldn't load your transactions/i);
+    await screen.findByText(/couldn['’]t load your transactions/i);
     expect(transactions.search).toHaveBeenCalledTimes(1);
 
     transactions.search.mockResolvedValue(page([txn({ description: 'Recovered row' })]) as never);
@@ -414,7 +414,7 @@ describe('retry', () => {
     // error state is worse than no button, because it looks like it did something.
     await waitFor(() => expect(transactions.search).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Recovered row')).toBeTruthy();
-    expect(screen.queryByText(/Couldn't load your transactions/i)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your transactions/i)).toBeNull();
   });
 });
 
@@ -648,7 +648,7 @@ describe('status filter (Phase 4)', () => {
     renderScreen();
     await waitFor(() => expect(transactions.search).toHaveBeenCalled());
     openFilters();
-    fireEvent.press(screen.getByLabelText('Filter by status: Superseded'));
+    fireEvent.press(screen.getByLabelText('Filter by status: Replaced'));
 
     expect(await screen.findByText('No transactions match these filters.')).toBeTruthy();
     expect(screen.queryByText(/Import a statement to get started/)).toBeNull();
@@ -687,7 +687,7 @@ describe('the header count', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your transactions/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your transactions/i)).toBeTruthy();
     expect(screen.queryByText(/^0 /)).toBeNull();
   });
 
@@ -799,7 +799,7 @@ describe('deleting a transaction from the detail sheet', () => {
     fireEvent.press(screen.getByTestId('delete-button-t-1'));
     await confirmLastAlert(alertSpy, 'Delete');
 
-    expect(await screen.findByText(/Could not delete this transaction/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t delete this transaction/i)).toBeTruthy();
     expect(screen.getByText('Grocery run')).toBeTruthy();
     expect(screen.queryByText('Transaction Details')).toBeNull();
     expectHaptics({ impact: 1, error: 1 });
@@ -936,7 +936,7 @@ describe('correcting a category from the ledger', () => {
     fireEvent.press(await screen.findByTestId('category-button-t-1'));
     fireEvent.press(await screen.findByText('Travel'));
 
-    expect(await screen.findByText(/Could not change this category/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t change this category/i)).toBeTruthy();
   });
 
   it('does not drop a correction to one row while another row is still saving', async () => {
@@ -1646,7 +1646,7 @@ describe('"Why this category?" panel (Phase 4)', () => {
     fireEvent.press(await screen.findByText('Grocery run'));
     fireEvent.press(await screen.findByTestId('explain-button-t-1'));
 
-    expect(await screen.findByText("Couldn't load this explanation.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load this explanation.")).toBeTruthy();
   });
 });
 
@@ -1657,7 +1657,7 @@ describe('"Why this category?" panel (Phase 4)', () => {
  * triggering the row's own onPress, reachable via a dedicated accessibilityAction for a
  * screen-reader user.
  */
-describe('Bank Correction detail (Plan 6, Track B mobile parity)', () => {
+describe('Bank correction detail (Plan 6, Track B mobile parity)', () => {
   it('shows the action row in the detail sheet only when the transaction is flagged', async () => {
     transactions.search.mockResolvedValue(page([txn({ pendingBankCorrection: true })]) as never);
 
@@ -1749,7 +1749,7 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     fireEvent.press(screen.getByLabelText('Add transaction'));
 
     // The sheet's own title, not the header's -- proves the sheet itself opened.
-    expect(await screen.findByText('Add Transaction')).toBeTruthy();
+    expect(await screen.findByText('Add transaction')).toBeTruthy();
   });
 
   it('opens Edit Transaction from the detail sheet, seeded with that row\'s own fields', async () => {
@@ -1759,7 +1759,7 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     fireEvent.press(await screen.findByText('Grocery run'));
     fireEvent.press(screen.getByTestId('edit-button-t-1'));
 
-    expect(await screen.findByText('Edit Transaction')).toBeTruthy();
+    expect(await screen.findByText('Edit transaction')).toBeTruthy();
     expect(screen.getByLabelText('Description').props.value).toBe('Grocery run');
   });
 
@@ -1770,7 +1770,7 @@ describe('Add and Edit Transaction (Phase 1)', () => {
     renderScreen();
     fireEvent.press(await screen.findByText('Grocery run'));
     fireEvent.press(screen.getByTestId('edit-button-t-1'));
-    await screen.findByText('Edit Transaction');
+    await screen.findByText('Edit transaction');
 
     fireEvent.changeText(screen.getByLabelText('Description'), 'Grocery run (corrected)');
     fireEvent.press(screen.getByRole('button', { name: /^Save Changes$/ }));
@@ -1819,7 +1819,7 @@ describe('Mark / Unmark as transfer (Phase 6)', () => {
     fireEvent.changeText(await screen.findByLabelText('Search transactions to pair with'), 'Savings');
     fireEvent.press(await screen.findByTestId('transfer-candidate-t-2'));
 
-    expect(await screen.findByText('Could not mark these as a transfer.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't mark these as a transfer. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
@@ -1897,7 +1897,7 @@ describe('Mark / Unmark as transfer (Phase 6)', () => {
   });
 });
 
-describe('LedgerScreen "This Month" summary', () => {
+describe('LedgerScreen "This month" summary', () => {
   it('shows Income and Expenses from the shared dashboard-summary query', async () => {
     transactions.search.mockResolvedValue(page([]) as never);
     dashboard.summary.mockResolvedValue({
@@ -1907,7 +1907,7 @@ describe('LedgerScreen "This Month" summary', () => {
     } as never);
     renderScreen();
 
-    expect(await screen.findByText('This Month')).toBeTruthy();
+    expect(await screen.findByText('This month')).toBeTruthy();
     expect(screen.getByTestId('kpi-Income')).toBeTruthy();
     expect(screen.getByTestId('kpi-Expenses')).toBeTruthy();
   });
@@ -1927,7 +1927,7 @@ describe('LedgerScreen "This Month" summary', () => {
     expect(screen.getByTestId('kpi-Expenses')).toBeTruthy();
   });
 
-  it('names the month instead of "This Month" when the figures are from an earlier month', async () => {
+  it('names the month instead of "This month" when the figures are from an earlier month', async () => {
     transactions.search.mockResolvedValue(page([]) as never);
     dashboard.summary.mockResolvedValue({
       monthlyIncome: 145000, monthlyExpense: 18672, incomeDeltaPct: null, expenseDeltaPct: null,
@@ -1938,7 +1938,7 @@ describe('LedgerScreen "This Month" summary', () => {
 
     // "Aug 2026", not "Aug 26", which read as the 26th of August (break-test 2026-11-13).
     expect(await screen.findByText('Aug 2026')).toBeTruthy();
-    expect(screen.queryByText('This Month')).toBeNull();
+    expect(screen.queryByText('This month')).toBeNull();
   });
 
   it('renders nothing extra while the summary is still loading', async () => {
@@ -1946,7 +1946,7 @@ describe('LedgerScreen "This Month" summary', () => {
     dashboard.summary.mockReturnValue(new Promise(() => {})); // never resolves
     renderScreen();
     await screen.findByText(/No transactions yet/i);
-    expect(screen.queryByText('This Month')).toBeNull();
+    expect(screen.queryByText('This month')).toBeNull();
   });
 });
 
@@ -2115,7 +2115,8 @@ describe('sibling modal keys', () => {
     await screen.findByLabelText('Search transactions to pair with');
     fireEvent.press(screen.getAllByText('Grocery run')[0]);
     fireEvent.press(await screen.findByTestId('bank-correction-button-t-1'));
-    await screen.findByText('Bank correction');
+    // The row's tag and the detail sheet's heading: two means the sheet is open.
+    await waitFor(() => expect(screen.getAllByText('Bank correction')).toHaveLength(2));
 
     // Both are open at once, or this test is not exercising the case it names.
     expect(screen.getByLabelText('Search transactions to pair with')).toBeTruthy();
@@ -2355,7 +2356,7 @@ describe('the redesigned list', () => {
 
     fireEvent.press(screen.getAllByLabelText('Add transaction')[1]);
 
-    expect(await screen.findByText('Add Transaction')).toBeTruthy();
+    expect(await screen.findByText('Add transaction')).toBeTruthy();
   });
 
   it('at large text drops the row avatar and stacks the controls', async () => {
@@ -2445,7 +2446,7 @@ describe('what a change says', () => {
     fireEvent.press(await screen.findByText('Travel'));
 
     const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/Could not change this category/i)).toBeTruthy();
+    expect(within(toast).getByText(/couldn['’]t change this category/i)).toBeTruthy();
     expect(within(toast).queryByText(/✓/)).toBeNull();
   });
 
@@ -2472,7 +2473,7 @@ describe('what a change says', () => {
     fireEvent.press(screen.getByTestId('delete-button-t-1'));
     await confirmLastAlert(alertSpy, 'Delete');
     const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/Could not delete this transaction/i)).toBeTruthy();
+    expect(within(toast).getByText(/couldn['’]t delete this transaction/i)).toBeTruthy();
     alertSpy.mockRestore();
   });
 
@@ -2495,7 +2496,7 @@ describe('what a change says', () => {
     fireEvent.press(await screen.findByText('Grocery run'));
     fireEvent.press(screen.getByTestId('unmark-transfer-button-t-1'));
     const toast = await screen.findByTestId('toast');
-    expect(within(toast).getByText(/Could not unmark this transfer/i)).toBeTruthy();
+    expect(within(toast).getByText(/couldn['’]t unmark this transfer/i)).toBeTruthy();
   });
 });
 
@@ -2906,7 +2907,7 @@ describe('LedgerScreen summary card follows the filters', () => {
     mockRouteParams = { filters: shoppingLink };
     renderScreen();
 
-    expect(await screen.findByText("Couldn't add these up.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't add these up.")).toBeTruthy();
     expect(screen.queryByTestId('filtered-money-out')).toBeNull();
 
     totalsUp = true;

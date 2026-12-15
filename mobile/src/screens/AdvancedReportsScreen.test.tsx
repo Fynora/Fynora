@@ -234,7 +234,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
     fireEvent.press(screen.getByLabelText(/Period: Last 12 months/));
     fireEvent.press(screen.getByText('Last 3 months'));
 
-    expect(await screen.findByText(/Couldn't load Advanced Reports/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load Advanced Reports/i)).toBeTruthy();
     expect(screen.queryByTestId('kpi-income')).toBeNull();
   });
 
@@ -282,7 +282,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
     renderScreen();
     await loaded();
     expect(screen.getByTestId('kpi-savings')).toHaveTextContent(text('—'));
-    expect(screen.getByText('Held back: unclassified credits')).toBeTruthy();
+    expect(screen.getByText('Not shown: money that came in is unsorted')).toBeTruthy();
   });
 
   describe('when there is nothing to show', () => {
@@ -306,7 +306,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
   it('offers to try again when the first load fails', async () => {
     analytics.advanced.mockRejectedValueOnce(new Error('boom'));
     renderScreen();
-    expect(await screen.findByText(/Couldn't load Advanced Reports/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load Advanced Reports/i)).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
 
@@ -518,7 +518,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
       renderScreen();
       await loaded();
       fireEvent.press(screen.getByLabelText('Export as CSV'));
-      expect(await screen.findByText(/Could not export this report as CSV/)).toBeTruthy();
+      expect(await screen.findByText(/couldn't export this report as CSV/)).toBeTruthy();
       fireEvent.press(screen.getByLabelText('Export as CSV'));
       await act(async () => {});
       expect(mockShare).toHaveBeenCalledTimes(2);
@@ -548,7 +548,7 @@ describe('AdvancedReportsScreen for an entitled user', () => {
       renderScreen();
       await loaded();
       fireEvent.press(screen.getByLabelText('Export as PDF'));
-      expect(await screen.findByText(/Could not export this report as PDF/)).toBeTruthy();
+      expect(await screen.findByText(/couldn't export this report as PDF/)).toBeTruthy();
     });
 
     it('runs one export at a time, and shows which one is being prepared', async () => {

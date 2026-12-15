@@ -111,7 +111,7 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'edit-transaction:save', startedAt);
-        setError(toUserMessage(e, 'Could not save these changes.'));
+        setError(toUserMessage(e, "We couldn't save these changes. Please try again."));
       } finally {
         setSaving(false);
       }
@@ -129,7 +129,7 @@ export function EditTransactionSheet({ transaction, onClose, onSaved }: Props) {
         />
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
-            <Text style={[styles.title, { color: c.ink }]}>Edit Transaction</Text>
+            <Text style={[styles.title, { color: c.ink }]}>Edit transaction</Text>
 
             <DateField label="Date" value={date} onChange={setDate} maximumDate={latestTransactionDay()} />
 

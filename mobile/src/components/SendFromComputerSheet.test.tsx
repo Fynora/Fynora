@@ -134,8 +134,8 @@ describe('SendFromComputerSheet (Gate 2b spec §7)', () => {
     renderSheet();
     await settle();
 
-    expect(screen.getByText("You've asked for a lot of codes. Wait a few minutes, then try again.")).toBeOnTheScreen();
-    expect(screen.queryByText("Couldn't get a code. Check your connection and try again.")).not.toBeOnTheScreen();
+    expect(screen.getByText("You've asked for a lot of codes. Wait 10 minutes, then try again.")).toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't get a code. Check your connection and try again.")).not.toBeOnTheScreen();
   });
 
   it('says so when a code cannot be issued, and offers to try again', async () => {
@@ -143,7 +143,7 @@ describe('SendFromComputerSheet (Gate 2b spec §7)', () => {
     renderSheet();
     await settle();
 
-    expect(screen.getByText("Couldn't get a code. Check your connection and try again.")).toBeOnTheScreen();
+    expect(screen.getByText("We couldn't get a code. Check your connection and try again.")).toBeOnTheScreen();
     expect(api.current).not.toHaveBeenCalled();
 
     api.issue.mockResolvedValue({ code: 'AB3K7M', expiresAt: '2031-05-03T05:10:00Z' });

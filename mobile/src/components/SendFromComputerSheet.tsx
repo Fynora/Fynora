@@ -125,8 +125,8 @@ export function SendFromComputerSheet({ onClose, onReceived }: Props) {
             <View>
               <Text style={[styles.body, { color: c.dangerInk }]}>
                 {phase.tooMany
-                  ? "You've asked for a lot of codes. Wait a few minutes, then try again."
-                  : "Couldn't get a code. Check your connection and try again."}
+                  ? "You've asked for a lot of codes. Wait 10 minutes, then try again."
+                  : "We couldn't get a code. Check your connection and try again."}
               </Text>
               <Button label="Try again" onPress={newCode} />
             </View>

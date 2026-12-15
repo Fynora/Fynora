@@ -68,7 +68,7 @@ export function CashFlowMiniCard({
     <DashboardCard style={styles.card}>
       <View style={styles.top}>
         <View style={styles.text}>
-          <Text style={[typography.eyebrow, { color: c.mutedInk }]}>Cash Flow Trend</Text>
+          <Text style={[typography.eyebrow, { color: c.mutedInk }]}>Cash flow trend</Text>
           <Text style={[typography.numberL, { color: c.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {fmtCurrency(average)}
           </Text>
@@ -77,7 +77,7 @@ export function CashFlowMiniCard({
               state), so this stays honest regardless of which chip is picked there, rather than
               a fixed "6 months" that would silently go wrong the moment that selection changes. */}
           <Text style={[typography.caption, { color: c.mutedInk }]}>
-            Average Monthly Savings ({points.length} mo{points.length === 1 ? '' : 's'})
+            Average monthly savings ({points.length} mo{points.length === 1 ? '' : 's'})
           </Text>
         </View>
         {deltaPct !== null ? (

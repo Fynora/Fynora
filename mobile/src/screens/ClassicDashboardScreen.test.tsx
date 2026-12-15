@@ -248,10 +248,10 @@ describe('when /dashboard/summary fails', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your dashboard/i)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your dashboard/i)).toBeTruthy();
     // The load failed, so the screen must not also claim anything about the user's money.
-    expect(screen.queryByText('Total Balance')).toBeNull();
-    expect(screen.queryByText('Net Savings')).toBeNull();
+    expect(screen.queryByText('Total balance')).toBeNull();
+    expect(screen.queryByText('Net savings')).toBeNull();
   });
 
   it('offers a retry that refetches rather than leaving the user stuck', async () => {
@@ -259,7 +259,7 @@ describe('when /dashboard/summary fails', () => {
     await screen.findByText; // no-op guard for lint symmetry
 
     renderScreen();
-    await screen.findByText(/Couldn't load your dashboard/i);
+    await screen.findByText(/couldn['’]t load your dashboard/i);
     expect(dashboard.summary).toHaveBeenCalledTimes(1);
 
     dashboard.summary.mockResolvedValue(emptySummary({ currentBalance: 4200 }));
@@ -267,7 +267,7 @@ describe('when /dashboard/summary fails', () => {
 
     // The retry must actually re-request; a button that only re-renders the error is worse than none.
     await waitFor(() => expect(dashboard.summary).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText('Total Balance')).toBeTruthy();
+    expect(await screen.findByText('Total balance')).toBeTruthy();
   });
 
   it('does not render a zero balance while the request is failing', async () => {
@@ -275,7 +275,7 @@ describe('when /dashboard/summary fails', () => {
     dashboard.summary.mockRejectedValue(new Error('500'));
 
     renderScreen();
-    await screen.findByText(/Couldn't load your dashboard/i);
+    await screen.findByText(/couldn['’]t load your dashboard/i);
 
     expect(screen.queryByText('₹0')).toBeNull();
     expect(screen.queryByText('₹0.00')).toBeNull();
@@ -318,7 +318,7 @@ describe('M0-A: the spending donut must not understate the period total', () => 
     );
 
     renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     // ₹34,000 is the sum of the six largest categories. Rendering it as the centre of a chart
     // titled "Spending by Category" tells the user they spent 1,500 less than they did.
@@ -337,7 +337,7 @@ describe('M0-A: the spending donut must not understate the period total', () => 
     );
 
     renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     expect(screen.getByText('₹35,500')).toBeTruthy();
     expect(expensesKpiValue()).toBe('₹35,500');
@@ -366,7 +366,7 @@ describe('M0-A: the spending donut must not understate the period total', () => 
     );
 
     renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     expect(screen.getAllByText('Other')).toHaveLength(1);
     // 3,000 real + 5,500 remainder, in one row rather than two.
@@ -385,7 +385,7 @@ describe('M0-A: the spending donut must not understate the period total', () => 
     );
 
     renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     expect(screen.getByText('₹25,000')).toBeTruthy();
     expect(expensesKpiValue()).toBe('₹25,000');
@@ -396,9 +396,9 @@ describe('when the dashboard is legitimately empty', () => {
   it('looks the same when the server also sends the money flow fields, which this screen does not read', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
     const before = renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
     const without = whatIsOnScreen(before.toJSON());
-    expect(without).toContain('Net Savings');
+    expect(without).toContain('Net savings');
     before.unmount();
 
     dashboard.summary.mockResolvedValue(emptySummary({
@@ -416,7 +416,7 @@ describe('when the dashboard is legitimately empty', () => {
       moneyFlowEnabled: true,
     }));
     const after = renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     expect(whatIsOnScreen(after.toJSON())).toEqual(without);
   });
@@ -427,12 +427,12 @@ describe('when the dashboard is legitimately empty', () => {
 
     renderScreen();
 
-    expect(await screen.findByText('Total Balance')).toBeTruthy();
+    expect(await screen.findByText('Total balance')).toBeTruthy();
     expect(screen.getByText('Income')).toBeTruthy();
     expect(screen.getByText('Expenses')).toBeTruthy();
-    expect(screen.getByText('Net Savings')).toBeTruthy();
+    expect(screen.getByText('Net savings')).toBeTruthy();
     // The whole point: zero data is not an error, and must never be reported as one.
-    expect(screen.queryByText(/Couldn't load your dashboard/i)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your dashboard/i)).toBeNull();
     expect(screen.queryByText(/Try again/i)).toBeNull();
   });
 
@@ -442,14 +442,14 @@ describe('when the dashboard is legitimately empty', () => {
     // individually reasonable.
     dashboard.summary.mockResolvedValue(emptySummary());
     const ok = renderScreen();
-    await screen.findByText('Total Balance');
-    const emptyShowsError = screen.queryByText(/Couldn't load your dashboard/i) !== null;
+    await screen.findByText('Total balance');
+    const emptyShowsError = screen.queryByText(/couldn['’]t load your dashboard/i) !== null;
     ok.unmount();
 
     dashboard.summary.mockRejectedValue(new Error('Network Error'));
     renderScreen();
-    await screen.findByText(/Couldn't load your dashboard/i);
-    const failureShowsKpis = screen.queryByText('Total Balance') !== null;
+    await screen.findByText(/couldn['’]t load your dashboard/i);
+    const failureShowsKpis = screen.queryByText('Total balance') !== null;
 
     expect(emptyShowsError).toBe(false);
     expect(failureShowsKpis).toBe(false);
@@ -579,7 +579,7 @@ describe('pull-to-refresh indicator', () => {
   it('does not wait on accounts, since accounts data is never rendered on this screen', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
     renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     // Summary resolves fast; accounts is held open on purpose -- the indicator must NOT wait on
     // it, since nothing on screen reads accountsQ.data. (This used to be inverted: the indicator
@@ -606,7 +606,7 @@ describe('pull-to-refresh indicator', () => {
   it('does not wait for the change stamp when pulled: a pull is a read, and waiting would make the spinner snap back and reappear', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
     const { queryClient } = renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
     const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
     (withBypass as jest.Mock).mockClear();
 
@@ -622,7 +622,7 @@ describe('pull-to-refresh indicator', () => {
   it('a refresh nobody pulled for shows no spinner, and gives no haptic', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
     const { queryClient } = renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
     const asked = insights.get.mock.calls.length;
     let resolveInsights: (value: unknown) => void = () => {};
     insights.get.mockReturnValue(new Promise((resolve) => { resolveInsights = resolve as typeof resolveInsights; }));
@@ -638,7 +638,7 @@ describe('pull-to-refresh indicator', () => {
   it('a pull to refresh gives one impact', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
     renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
     await act(async () => {
       screen.UNSAFE_getByType(RefreshControl).props.onRefresh();
     });
@@ -648,7 +648,7 @@ describe('pull-to-refresh indicator', () => {
   it('stays visible until Goals, Insights, and the Cash Flow report queries have finished too', async () => {
     dashboard.summary.mockResolvedValue(emptySummary());
     renderScreen();
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     // Summary/accounts/recent-transactions all resolve fast; insights is held open on purpose --
     // refresh() invalidates it and its section is genuinely rendered, so the spinner must track it.
@@ -686,14 +686,14 @@ describe('the shell mounts before the network settles (dashboard shell capstone)
     expect(screen.getByText('Cash Flow')).toBeTruthy();
     expect(screen.getByText('Recent Transactions')).toBeTruthy();
     expect(screen.getAllByTestId('shimmer-block', { hidden: true }).length).toBeGreaterThan(0);
-    expect(screen.queryByText('Total Balance')).toBeNull();
+    expect(screen.queryByText('Total balance')).toBeNull();
 
     await act(async () => {
       resolveSummary(emptySummary({ currentBalance: 4200 }));
       resolveTxns({ content: [], page: 0, size: 5, totalElements: 0, totalPages: 0 });
     });
 
-    expect(await screen.findByText('Total Balance')).toBeTruthy();
+    expect(await screen.findByText('Total balance')).toBeTruthy();
     expect(screen.queryByTestId('shimmer-block', { hidden: true })).toBeNull();
   });
 
@@ -704,7 +704,7 @@ describe('the shell mounts before the network settles (dashboard shell capstone)
 
     renderScreen();
 
-    expect(await screen.findByText('Total Balance')).toBeTruthy();
+    expect(await screen.findByText('Total balance')).toBeTruthy();
     // Summary has already settled, but the transactions section is still on its own skeleton.
     expect(screen.getAllByTestId('skeleton-transaction-row', { hidden: true }).length).toBeGreaterThan(0);
 
@@ -751,7 +751,7 @@ describe('Recent Transactions error state', () => {
     transactions.search.mockRejectedValue(new Error('boom'));
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load your transactions/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your transactions/i)).toBeTruthy();
     expect(screen.queryByText(/No transactions yet/i)).toBeNull();
   });
 });
@@ -780,7 +780,7 @@ describe('Cash Flow loading and failure states', () => {
     // "Cash Flow" heading, which is present during the skeleton state too and would let this
     // assertion run before summary arrived, passing without ever entering the window it tests.
     // (The balance itself goes through AnimatedNumber, so it is not a queryable Text node.)
-    await screen.findByText('Total Balance');
+    await screen.findByText('Total balance');
 
     expect(screen.queryByText(/No monthly data yet/i)).toBeNull();
   });
@@ -792,7 +792,7 @@ describe('Cash Flow loading and failure states', () => {
 
     renderScreen();
 
-    expect(await screen.findByText(/Couldn’t load your cash flow/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your cash flow/i)).toBeTruthy();
     expect(screen.queryByText(/No monthly data yet/i)).toBeNull();
   });
 
@@ -832,7 +832,7 @@ describe('Cash Flow loading and failure states', () => {
       </QueryClientProvider>
     );
 
-    expect(await screen.findByText(/Couldn’t load your cash flow/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load your cash flow/i)).toBeTruthy();
     expect(screen.queryByText(/No monthly data yet/i)).toBeNull();
   });
 
@@ -845,7 +845,7 @@ describe('Cash Flow loading and failure states', () => {
     renderScreen();
 
     expect(await screen.findByText(/No monthly data yet/i)).toBeTruthy();
-    expect(screen.queryByText(/Couldn’t load your cash flow/)).toBeNull();
+    expect(screen.queryByText(/couldn['’]t load your cash flow/i)).toBeNull();
   });
 });
 
@@ -866,8 +866,8 @@ describe('Cash flow trend and balance cards', () => {
 
     renderScreen();
 
-    await screen.findByText('Total Balance');
-    expect(screen.queryByText('Cash Flow Trend')).toBeNull();
+    await screen.findByText('Total balance');
+    expect(screen.queryByText('Cash flow trend')).toBeNull();
   });
 
   it('renders the cash flow trend card and the balance card once monthly data exists', async () => {
@@ -878,8 +878,8 @@ describe('Cash flow trend and balance cards', () => {
 
     renderScreen();
 
-    await screen.findByText('Total Balance');
-    expect(await screen.findByText('Cash Flow Trend')).toBeTruthy();
+    await screen.findByText('Total balance');
+    expect(await screen.findByText('Cash flow trend')).toBeTruthy();
   });
 });
 
@@ -906,7 +906,7 @@ describe('cash flow marks a partial month', () => {
 
     renderScreen();
 
-    await screen.findByText('Cash Flow Trend');
+    await screen.findByText('Cash flow trend');
     expect(screen.queryByTestId('cash-flow-trend-partial-note')).toBeNull();
     expect(screen.queryByTestId('cash-flow-partial-note')).toBeNull();
   });
@@ -923,7 +923,7 @@ describe('story-layer order (card redesign)', () => {
 
     renderScreen();
 
-    await screen.findByText('Cash Flow Trend');
+    await screen.findByText('Cash flow trend');
     // Every piece of text on the screen, in render order. Walks children only: the rendered
     // tree's props hold React contexts, which are circular and cannot be serialised.
     const texts: string[] = [];
@@ -934,12 +934,12 @@ describe('story-layer order (card redesign)', () => {
     };
     walk(screen.toJSON());
     const at = (s: string) => texts.indexOf(s);
-    for (const s of ['Total Balance', 'Income', 'Net Savings', 'Cash Flow Trend', 'Spending by Category']) {
+    for (const s of ['Total balance', 'Income', 'Net savings', 'Cash flow trend', 'Spending by Category']) {
       expect({ s, found: at(s) > -1 }).toEqual({ s, found: true });
     }
-    expect(at('Total Balance')).toBeLessThan(at('Income'));
-    expect(at('Net Savings')).toBeLessThan(at('Cash Flow Trend'));
-    expect(at('Cash Flow Trend')).toBeLessThan(at('Spending by Category'));
+    expect(at('Total balance')).toBeLessThan(at('Income'));
+    expect(at('Net savings')).toBeLessThan(at('Cash flow trend'));
+    expect(at('Cash flow trend')).toBeLessThan(at('Spending by Category'));
   });
 
   it('keeps the search button a 44 point glass circle with its label', async () => {
@@ -1113,11 +1113,11 @@ describe('categorization review nudge', () => {
   it('never cuts the sentence under the count under large Dynamic Type', async () => {
     transactions.needsReview.mockResolvedValue([{ id: 't-1' }] as never);
     renderScreen();
-    expect((await screen.findByText('Label them once and Fynora remembers the merchant for good.')).props.numberOfLines).toBe(2);
+    expect((await screen.findByText('Label them once and Fynora uses it for that merchant from then on.')).props.numberOfLines).toBe(2);
 
     dimensionsGetSpy.mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1.3 });
     renderScreen();
-    expect((await screen.findByText('Label them once and Fynora remembers the merchant for good.')).props.numberOfLines).toBeUndefined();
+    expect((await screen.findByText('Label them once and Fynora uses it for that merchant from then on.')).props.numberOfLines).toBeUndefined();
   });
 
   it('shows no count at all when only one half of the backlog loads', async () => {
@@ -1188,7 +1188,7 @@ describe('Financial Health Score, Categorization Confidence, Detected Issues (Tr
 
     renderScreen();
 
-    expect(await screen.findByText('Getting Started')).toBeTruthy();
+    expect(await screen.findByText('Getting started')).toBeTruthy();
     expect(screen.getByText('4 / 10 transactions')).toBeTruthy();
     expect(screen.getByText('40%')).toBeTruthy();
   });
@@ -1199,7 +1199,7 @@ describe('Financial Health Score, Categorization Confidence, Detected Issues (Tr
       healthScoreAvailable: true,
       healthScore: 82,
       healthLabel: 'Excellent',
-      healthBreakdown: { 'Debt Score': 100, 'Savings Rate': 65 },
+      healthBreakdown: { 'Debt Score': 100, 'Savings rate': 65 },
       healthBreakdownDetail: { 'Debt Score': 'No credit card balance carried over.' },
     }));
 
@@ -1237,7 +1237,7 @@ describe('Financial Health Score, Categorization Confidence, Detected Issues (Tr
     renderScreen();
 
     await screen.findByTestId('kpi-Expenses');
-    expect(screen.queryByText('Categorization Confidence')).toBeNull();
+    expect(screen.queryByText('Categorization confidence')).toBeNull();
   });
 
   it('shows the categorization confidence score, label and transaction count once available', async () => {
@@ -1248,7 +1248,7 @@ describe('Financial Health Score, Categorization Confidence, Detected Issues (Tr
 
     renderScreen();
 
-    expect(await screen.findByText('Categorization Confidence')).toBeTruthy();
+    expect(await screen.findByText('Categorization confidence')).toBeTruthy();
     expect(screen.getByText('91')).toBeTruthy();
     expect(screen.getByText('Excellent')).toBeTruthy();
     expect(screen.getByText(/Based on 23 automatically categorized transactions/)).toBeTruthy();
@@ -1260,7 +1260,7 @@ describe('Financial Health Score, Categorization Confidence, Detected Issues (Tr
     renderScreen();
 
     await screen.findByTestId('kpi-Expenses');
-    expect(screen.queryByText('Detected Issues')).toBeNull();
+    expect(screen.queryByText('Detected issues')).toBeNull();
   });
 
   // Deliberately NOT gated on isEmpty, unlike the two cards above -- markNotEmpty() is not called
@@ -1275,7 +1275,7 @@ describe('Financial Health Score, Categorization Confidence, Detected Issues (Tr
 
     renderScreen();
 
-    expect(await screen.findByText('Detected Issues')).toBeTruthy();
+    expect(await screen.findByText('Detected issues')).toBeTruthy();
     expect(screen.getByText(/We found 3 transactions/)).toBeTruthy();
     expect(screen.getByText('Swiggy')).toBeTruthy();
     expect(screen.getByText('and 2 more')).toBeTruthy();
@@ -1314,7 +1314,7 @@ describe('Financial Health Score, Categorization Confidence, Detected Issues (Tr
 
     fireEvent.press(screen.getByLabelText('Not a duplicate: Swiggy'));
 
-    expect(await screen.findByText("Couldn't update this transaction. Please try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't update this transaction. Please try again.")).toBeTruthy();
   });
 });
 
@@ -1342,7 +1342,7 @@ describe('Next Actions (mobile audit Phase 2)', () => {
     renderScreen();
 
     await screen.findByTestId('kpi-Expenses');
-    expect(screen.queryByText('Next Actions')).toBeNull();
+    expect(screen.queryByText('Next actions')).toBeNull();
   });
 
   it('shows a positive empty state once available with nothing to act on', async () => {
@@ -1351,7 +1351,7 @@ describe('Next Actions (mobile audit Phase 2)', () => {
 
     renderScreen();
 
-    expect(await screen.findByText('Next Actions')).toBeTruthy();
+    expect(await screen.findByText('Next actions')).toBeTruthy();
     expect(screen.getByText('Nothing needs your attention right now.')).toBeTruthy();
   });
 
@@ -1363,7 +1363,7 @@ describe('Next Actions (mobile audit Phase 2)', () => {
 
     renderScreen();
 
-    expect(await screen.findByText('Next Actions')).toBeTruthy();
+    expect(await screen.findByText('Next actions')).toBeTruthy();
     expect(screen.getByText('Your Visa payment is due tomorrow.')).toBeTruthy();
     expect(screen.getByText('Your balance is below ₹1,000.')).toBeTruthy();
   });
@@ -1453,7 +1453,7 @@ describe('Savings Rate KPI (Phase 4)', () => {
     // Rounded, not truncated or fixed to one decimal -- matches web's Math.round-equivalent
     // toFixed(0). Distinct testID from AnimatedNumber's kpi-<label> convention isn't needed: this
     // card uses the same convention, just a plain Text instead of the currency-only animated one.
-    const value = await screen.findByTestId('kpi-Savings Rate');
+    const value = await screen.findByTestId('kpi-Savings rate');
     expect(value.props.children).toBe('33%');
   });
 
@@ -1461,12 +1461,12 @@ describe('Savings Rate KPI (Phase 4)', () => {
     dashboard.summary.mockResolvedValue(emptySummary({ savingsRatePct: 40 }));
 
     renderScreen();
-    await screen.findByTestId('kpi-Savings Rate');
+    await screen.findByTestId('kpi-Savings rate');
 
     // Caption added (passbook redesign): no backend delta exists for this KPI, so a static
     // explanatory caption fills the gap instead of leaving the row bare -- same accessibility
     // label construction every other captioned KPI (e.g. Total Balance) already uses.
-    expect(screen.getByLabelText('Savings Rate: 40%, Share of income kept')).toBeTruthy();
+    expect(screen.getByLabelText('Savings rate: 40%, Share of income kept')).toBeTruthy();
   });
 });
 
@@ -1600,7 +1600,7 @@ describe('Budget Progress widget (Phase 4)', () => {
 
     renderScreen();
 
-    expect(await screen.findByText("Couldn't load your budgets.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your budgets. Please try again.")).toBeTruthy();
     expect(screen.queryByText('No budgets set. Create one to track your spending.')).toBeNull();
   });
 
@@ -1959,13 +1959,13 @@ describe('Quick Actions grid (Phase 4)', () => {
   // Card redesign: each action is its own glass tile, three to a row.
   it('lays the six actions out three per row, each tile a full touch target', async () => {
     renderScreen();
-    const tile = StyleSheet.flatten((await screen.findByLabelText('Import Statement')).props.style);
+    const tile = StyleSheet.flatten((await screen.findByLabelText('Import statement')).props.style);
     expect(tile.flexBasis).toBe('30%');
     expect(tile.minHeight).toBeGreaterThanOrEqual(44);
-    for (const label of ['Add Transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
+    for (const label of ['Add transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
       expect(StyleSheet.flatten(screen.getByLabelText(label).props.style).flexBasis).toBe('30%');
     }
-    expect(screen.getByText('Import Statement').props.numberOfLines).toBe(2);
+    expect(screen.getByText('Import statement').props.numberOfLines).toBe(2);
   });
 
   // Found on an iPhone 17 Pro simulator at an accessibility text size: three to a row left each
@@ -1974,15 +1974,15 @@ describe('Quick Actions grid (Phase 4)', () => {
   it('gives each action its own row, with its whole label, under large Dynamic Type', async () => {
     dimensionsGetSpy.mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1.3 });
     renderScreen();
-    await screen.findByLabelText('Import Statement');
-    for (const label of ['Import Statement', 'Add Transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
+    await screen.findByLabelText('Import statement');
+    for (const label of ['Import statement', 'Add transaction', 'Create Budget', 'View Reports', 'Manage Goals', 'Investments']) {
       expect(StyleSheet.flatten(screen.getByLabelText(label).props.style).flexBasis).toBe('100%');
       expect(screen.getByText(label).props.numberOfLines).toBeUndefined();
     }
   });
 
   it.each([
-    ['Import Statement', 'Import', undefined],
+    ['Import statement', 'Import', undefined],
     ['Create Budget', 'More', { screen: 'Budgets', initial: false }],
     ['View Reports', 'More', { screen: 'Reports', initial: false }],
     ['Manage Goals', 'More', { screen: 'Goals', initial: false }],
@@ -2007,9 +2007,9 @@ describe('Quick Actions grid (Phase 4)', () => {
   it('opens the Add Transaction sheet', async () => {
     renderScreen();
 
-    fireEvent.press(await screen.findByLabelText('Add Transaction'));
+    fireEvent.press(await screen.findByLabelText('Add transaction'));
 
-    // Not 'Add Transaction' itself -- the tile that opened the sheet renders the identical label
+    // Not 'Add transaction' itself -- the tile that opened the sheet renders the identical label
     // and stays mounted underneath it, so that text now matches twice. This screen's default
     // accounts.list() is [] (see beforeEach), so the sheet's own "no account to file this under"
     // copy is what proves it actually opened, rather than the tap silently doing nothing.
@@ -2061,7 +2061,7 @@ describe('month card heading', () => {
     renderScreen();
 
     expect(await screen.findByText('1–8 Nov')).toBeOnTheScreen();
-    expect(screen.queryByText('This Month')).not.toBeOnTheScreen();
+    expect(screen.queryByText('This month')).not.toBeOnTheScreen();
   });
 
   it('keeps the year when the figures are from an earlier month', async () => {
@@ -2089,11 +2089,11 @@ describe('month card heading', () => {
 
     renderScreen();
 
-    expect(await screen.findByText('This Month')).toBeTruthy();
+    expect(await screen.findByText('This month')).toBeTruthy();
   });
 
-  // The card used to be titled "This Month" whatever month the summary reported on, so a user who
-  // had imported up to June read June's figures under "This Month" in October -- while the web
+  // The card used to be titled "This month" whatever month the summary reported on, so a user who
+  // had imported up to June read June's figures under "This month" in October -- while the web
   // dashboard named the month.
   it('names the month instead when the figures are from an earlier month', async () => {
     dashboard.summary.mockResolvedValue(emptySummary({ reportingMonth: '2026-06', reportingMonthIsCurrent: false }));
@@ -2101,7 +2101,7 @@ describe('month card heading', () => {
     renderScreen();
 
     expect(await screen.findByText('Jun 2026')).toBeTruthy();
-    expect(screen.queryByText('This Month')).toBeNull();
+    expect(screen.queryByText('This month')).toBeNull();
   });
 });
 
@@ -2126,7 +2126,7 @@ describe('a month that is "so far" because a statement stops short of it', () =>
 
     renderScreen();
 
-    await screen.findByText('This Month');
+    await screen.findByText('This month');
     expect(screen.queryByTestId('so-far-note')).toBeNull();
   });
 });
@@ -2138,7 +2138,7 @@ describe('"As of" staleness caption on Total Balance (Track C/C5)', () => {
     renderScreen();
 
     expect(await screen.findByText('As of today')).toBeTruthy();
-    expect(screen.getByLabelText(/Total Balance: .*, As of today/)).toBeTruthy();
+    expect(screen.getByLabelText(/Total balance: .*, As of today/)).toBeTruthy();
     // Total Balance's own new slot, not a change to the other three -- with every delta null
     // (emptySummary's default), Income/Expenses/Net Savings all take the SAME "no delta" branch
     // Total Balance used to, and none of them grows a caption of its own.

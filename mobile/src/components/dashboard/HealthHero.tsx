@@ -111,7 +111,7 @@ export function HealthHero({
         <Glow color={c.brass} />
         <Text style={[typography.eyebrow, { color: t.textSoft }]}>Financial Health Score</Text>
         <View style={styles.lockedText}>
-          <Text style={[typography.numberL, { color: t.text }]}>Getting Started</Text>
+          <Text style={[typography.numberL, { color: t.text }]}>Getting started</Text>
           <Text style={[typography.bodyM, { color: t.textSoft }]}>
             Import more transactions to unlock your Financial Health Score.
           </Text>
@@ -131,7 +131,7 @@ export function HealthHero({
           style={[styles.continueButton, { backgroundColor: t.text }]}
           accessibilityRole="button"
         >
-          <Text style={[typography.labelM, { color: t.solidSurface }]}>Continue Setup</Text>
+          <Text style={[typography.labelM, { color: t.solidSurface }]}>Continue setup</Text>
         </Pressable>
       </HeroSurface>
     );

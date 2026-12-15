@@ -145,7 +145,7 @@ export function InvestmentsScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'investments:remove-holding', startedAt);
-        setError(toUserMessage(e, 'Could not delete this holding.'));
+        setError(toUserMessage(e, "We couldn't delete this holding. Please try again."));
       }
     });
   }
@@ -195,7 +195,7 @@ export function InvestmentsScreen() {
 
         {holdingsUnknown ? (
           <Card>
-            <Text style={[typography.bodyM, { color: c.dangerInk }]}>Could not load your investments.</Text>
+            <Text style={[typography.bodyM, { color: c.dangerInk }]}>We couldn't load your investments. Please try again.</Text>
           </Card>
         ) : summary.count === 0 ? (
           <Card>

@@ -112,8 +112,8 @@ export function getLedgerNextPageParam(
  */
 export function statusBadges(t: Transaction): { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] {
   const badges: { label: string; tone: 'warning' | 'primary' | 'success' | 'danger' }[] = [];
-  if (t.pendingBankCorrection) badges.push({ label: 'Bank Correction', tone: 'danger' });
-  if (t.needsCategoryReview) badges.push({ label: 'Needs Review', tone: 'warning' });
+  if (t.pendingBankCorrection) badges.push({ label: 'Bank correction', tone: 'danger' });
+  if (t.needsCategoryReview) badges.push({ label: 'Needs review', tone: 'warning' });
   if (t.recurring) badges.push({ label: 'Recurring', tone: 'primary' });
   if (badges.length === 0) {
     badges.push(t.categoryManuallySet ? { label: 'Reviewed', tone: 'primary' } : { label: 'Categorized', tone: 'success' });
@@ -459,7 +459,7 @@ export function LedgerScreen() {
       invalidateFinancialData(queryClient);
     } catch (e) {
       reportTransportFailure(e, 'ledger:apply-category', startedAt);
-      showToast(toUserMessage(e, 'Could not change this category.'), undefined, 'error');
+      showToast(toUserMessage(e, "We couldn't change this category. Please try again."), undefined, 'error');
       hapticError();
     }
   }
@@ -478,7 +478,7 @@ export function LedgerScreen() {
       invalidateFinancialData(queryClient);
     } catch (e) {
       reportTransportFailure(e, 'ledger:delete-transaction', startedAt);
-      showToast(toUserMessage(e, 'Could not delete this transaction.'), undefined, 'error');
+      showToast(toUserMessage(e, "We couldn't delete this transaction. Please try again."), undefined, 'error');
       hapticError();
     } finally {
       setDeletingId(null);
@@ -533,7 +533,7 @@ export function LedgerScreen() {
       invalidateFinancialData(queryClient);
     } catch (e) {
       reportTransportFailure(e, 'ledger:unmark-transfer', startedAt);
-      showToast(toUserMessage(e, 'Could not unmark this transfer.'), undefined, 'error');
+      showToast(toUserMessage(e, "We couldn't unmark this transfer. Please try again."), undefined, 'error');
       hapticError();
     } finally {
       setUnmarkingId(null);
@@ -732,7 +732,7 @@ export function LedgerScreen() {
                * instead, so one bad page cannot blank a list the user is already reading.
                */
               <View style={styles.state}>
-                <Text style={[styles.errorText, { color: c.muted }]}>Couldn't load your transactions.</Text>
+                <Text style={[styles.errorText, { color: c.muted }]}>We couldn&apos;t load your transactions.</Text>
                 <Pressable onPress={() => void refetch()} style={styles.retryButton} accessibilityRole="button">
                   <Text style={[styles.retry, { color: c.primary }]}>Try again</Text>
                 </Pressable>
@@ -771,7 +771,7 @@ export function LedgerScreen() {
             // and keep the rest of the list usable.
             <View style={styles.footer}>
               <Text style={[styles.errorText, { color: c.muted }]}>
-                Couldn't load more transactions.
+                We couldn't load more transactions.
               </Text>
               <Pressable onPress={() => void fetchNextPage()} style={styles.retryButton} accessibilityRole="button">
                 <Text style={[styles.retry, { color: c.primary }]}>Try again</Text>

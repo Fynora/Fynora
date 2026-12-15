@@ -40,7 +40,7 @@ describe('AiSortCard', () => {
   it('offers a customer who said yes to sort the shop payments', async () => {
     renderCard();
 
-    expect(await screen.findByText('AI can sort 12 shop payments (₹8,400)')).toBeOnTheScreen();
+    expect(await screen.findByText('AI can help sort 12 shop payments (₹8,400)')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sort with AI' })).toBeOnTheScreen();
     expect(api.offer).toHaveBeenCalledWith(['imp-1', 'imp-2']);
   });
@@ -49,7 +49,7 @@ describe('AiSortCard', () => {
     api.offer.mockResolvedValue(sortOffer({ payments: 1, amount: 99 }));
     renderCard();
 
-    expect(await screen.findByText('AI can sort 1 shop payment (₹99)')).toBeOnTheScreen();
+    expect(await screen.findByText('AI can help sort 1 shop payment (₹99)')).toBeOnTheScreen();
   });
 
   it('asks a customer who said no, one more time', async () => {
@@ -181,7 +181,7 @@ describe('AiSortCard', () => {
 
     fireEvent.press(await screen.findByRole('button', { name: 'Sort with AI' }));
 
-    expect(await screen.findByText("Couldn't start sorting. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't start sorting. Please try again.")).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Sort with AI' })).toBeEnabled();
   });
 

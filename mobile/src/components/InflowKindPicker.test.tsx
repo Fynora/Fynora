@@ -26,7 +26,7 @@ describe('InflowKindPicker', () => {
 
   it('ticks only when the answer to "count this as income?" changes', () => {
     render(<InflowKindPicker kinds={kinds} selectedId={null} onPick={jest.fn()} onCreate={jest.fn()} />);
-    fireEvent.press(screen.getByText('+ New kind…'));
+    fireEvent.press(screen.getByText('+ New type…'));
     expectHaptics({});
     fireEvent.press(screen.getByText('○ Yes, count it'));
     expectHaptics({ selection: 1 });
@@ -39,7 +39,7 @@ describe('InflowKindPicker', () => {
   it('creates a kind only after the income question is answered', async () => {
     const onCreate = jest.fn().mockResolvedValue(undefined);
     render(<InflowKindPicker kinds={kinds} selectedId={null} onPick={jest.fn()} onCreate={onCreate} />);
-    fireEvent.press(screen.getByText('+ New kind…'));
+    fireEvent.press(screen.getByText('+ New type…'));
     fireEvent.changeText(screen.getByLabelText('Name'), 'Split with flatmate');
     fireEvent.press(screen.getByText('Create'));
     expect(onCreate).not.toHaveBeenCalled();
@@ -53,7 +53,7 @@ describe('InflowKindPicker', () => {
   it('shows the server message when a name is taken', async () => {
     const onCreate = jest.fn().mockRejectedValue(new Error('taken'));
     render(<InflowKindPicker kinds={kinds} selectedId={null} onPick={jest.fn()} onCreate={onCreate} />);
-    fireEvent.press(screen.getByText('+ New kind…'));
+    fireEvent.press(screen.getByText('+ New type…'));
     fireEvent.changeText(screen.getByLabelText('Name'), 'Income');
     fireEvent.press(screen.getByText('○ Yes, count it'));
     fireEvent.press(screen.getByText('Create'));

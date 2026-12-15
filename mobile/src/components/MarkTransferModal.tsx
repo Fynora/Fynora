@@ -66,7 +66,7 @@ export function MarkTransferModal({
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'mark-transfer:pick', startedAt);
-      setError(toUserMessage(e, 'Could not mark these as a transfer.'));
+      setError(toUserMessage(e, "We couldn't mark these as a transfer. Please try again."));
     } finally {
       // Reset on both outcomes, not just failure -- LedgerScreen keys this component by
       // transaction id, but that only remounts on the NEXT open; the just-picked candidate row
@@ -125,7 +125,7 @@ export function MarkTransferModal({
               {[0, 1, 2].map((i) => <SkeletonListRow key={i} />)}
             </SkeletonGroup>
           ) : isError && data === undefined ? (
-            <LoadFailed message="Couldn't search your transactions." tone="danger" onRetry={() => void refetch()} />
+            <LoadFailed message="We couldn't search your transactions." tone="danger" onRetry={() => void refetch()} />
           ) : candidates.length === 0 ? (
             <EmptyState message="No matching transactions found." />
           ) : (

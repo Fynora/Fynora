@@ -191,7 +191,7 @@ describe('AccountFormSheet -- edit mode', () => {
     fireEvent.press(screen.getByRole('button', { name: /Save Changes/ }));
     await settle();
 
-    expect(await screen.findByText('Could not update this account.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't update this account. Please try again.")).toBeTruthy();
     expect(onSaved).not.toHaveBeenCalled();
     expectHaptics({ error: 1 });
   });

@@ -108,7 +108,7 @@ describe('BankCorrectionModal (Plan 6, Track B mobile parity)', () => {
 
     renderModal(txn());
 
-    expect(await screen.findByText("Couldn't load this correction's history.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load this correction's history.")).toBeTruthy();
   });
 
   it('acknowledges the correction and calls onAcknowledged', async () => {
@@ -130,7 +130,7 @@ describe('BankCorrectionModal (Plan 6, Track B mobile parity)', () => {
 
     fireEvent.press(await screen.findByText('Acknowledge'));
 
-    expect(await screen.findByText('Could not acknowledge this correction.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't mark this correction as seen. Please try again.")).toBeTruthy();
     expect(onAcknowledged).not.toHaveBeenCalled();
     expectHaptics({ error: 1 });
   });
@@ -172,12 +172,12 @@ describe('BankCorrectionModal (Plan 6, Track B mobile parity)', () => {
     const { reopenFor } = renderModal(txn({ id: 't-1' }));
 
     fireEvent.press(await screen.findByText('Acknowledge'));
-    await screen.findByText('Could not acknowledge this correction.');
+    await screen.findByText("We couldn't mark this correction as seen. Please try again.");
 
     reopenFor(txn({ id: 't-2' }));
 
     await screen.findByText('Bank reported a different value');
-    expect(screen.queryByText('Could not acknowledge this correction.')).toBeNull();
+    expect(screen.queryByText("We couldn't mark this correction as seen. Please try again.")).toBeNull();
   });
 });
 
@@ -193,7 +193,7 @@ describe('BankCorrectionModal loading states', () => {
   it('after a failed load, Try again refetches', async () => {
     transactions.correctionHistory.mockRejectedValueOnce(new Error('down'));
     renderModal(txn());
-    expect(await screen.findByText("Couldn't load this correction's history.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load this correction's history.")).toBeTruthy();
     transactions.correctionHistory.mockResolvedValueOnce([historyEntry()]);
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Bank reported a different value')).toBeTruthy();

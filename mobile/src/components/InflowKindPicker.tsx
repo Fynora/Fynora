@@ -62,7 +62,7 @@ export function InflowKindPicker({ kinds, selectedId, onPick, onCreate, busy }: 
         {!creating ? (
           <Pressable accessibilityRole="button" onPress={() => setCreating(true)}
             style={[styles.chip, styles.dashed, { borderColor: c.border }]}>
-            <Text style={[styles.chipName, { color: c.muted }]}>+ New kind…</Text>
+            <Text style={[styles.chipName, { color: c.muted }]}>+ New type…</Text>
           </Pressable>
         ) : null}
       </View>

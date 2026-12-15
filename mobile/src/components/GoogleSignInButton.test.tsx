@@ -172,7 +172,7 @@ describe('GoogleSignInButton', () => {
       fireEvent.press(view.getByText('Sign in with Google'));
 
       await waitFor(() =>
-        expect(onError).toHaveBeenCalledWith('Google sign-in did not return a credential. Please try again.')
+        expect(onError).toHaveBeenCalledWith("We couldn't finish signing in with Google. Please try again.")
       );
       expect(onCredential).not.toHaveBeenCalled();
       expect(reportEvent).toHaveBeenCalledWith('Google sign-in failed', 'google-sign-in', {

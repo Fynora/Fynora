@@ -63,7 +63,7 @@ export function TransactionSourceModal({ transactionId, onClose }: { transaction
               </View>
             </SkeletonGroup>
           ) : isError ? (
-            <LoadFailed message={toUserMessage(error, "Couldn't load where this came from.")} onRetry={() => void refetch()} />
+            <LoadFailed message={toUserMessage(error, "We couldn't load where this came from.")} onRetry={() => void refetch()} />
           ) : !data?.available ? (
             <EmptyState message={
               data?.statementDeleted

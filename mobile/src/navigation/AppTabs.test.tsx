@@ -189,15 +189,15 @@ describe('AppTabs floating + button', () => {
     );
 
     fireEvent.press(screen.getByLabelText('Quick actions'));
-    expect(screen.getByText('Import Statement')).toBeTruthy();
+    expect(screen.getByText('Import statement')).toBeTruthy();
 
-    fireEvent.press(screen.getByText('Import Statement'));
+    fireEvent.press(screen.getByText('Import statement'));
     expect(mockNavigate).toHaveBeenCalledWith('Import');
     // Sheet closes after a row is picked.
-    expect(screen.queryByText('Import Statement')).toBeNull();
+    expect(screen.queryByText('Import statement')).toBeNull();
 
     fireEvent.press(screen.getByLabelText('Quick actions'));
-    fireEvent.press(screen.getByText('Add Transaction'));
+    fireEvent.press(screen.getByText('Add transaction'));
     expect(mockNavigate).toHaveBeenCalledWith('Home', { openAddTransaction: true, nonce: expect.any(Number) });
 
     fireEvent.press(screen.getByLabelText('Quick actions'));
@@ -213,7 +213,7 @@ describe('AppTabs floating + button', () => {
     );
     fireEvent.press(screen.getByLabelText('Quick actions'));
     expectHaptics({ selection: 1 });
-    fireEvent.press(screen.getByText('Import Statement'));
+    fireEvent.press(screen.getByText('Import statement'));
     expectHaptics({ selection: 1 });
   });
 });

@@ -57,7 +57,7 @@ describe('JourneyWidget', () => {
     renderWidget();
 
     await waitFor(() => expect(api.timeline).toHaveBeenCalled());
-    expect(screen.queryByText('Your Journey')).toBeNull();
+    expect(screen.queryByText('Your journey')).toBeNull();
     expect(screen.queryByText('Small thing')).toBeNull();
   });
 
@@ -66,7 +66,7 @@ describe('JourneyWidget', () => {
     renderWidget();
 
     await waitFor(() => expect(api.timeline).toHaveBeenCalled());
-    expect(screen.queryByText('Your Journey')).toBeNull();
+    expect(screen.queryByText('Your journey')).toBeNull();
     expect(screen.queryByText(/couldn't/i)).toBeNull();
   });
 });

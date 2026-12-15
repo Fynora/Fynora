@@ -106,7 +106,7 @@ export function MoreNavigator() {
       <MoreStack.Screen name="Goals" component={GoalsScreen} options={{ headerShown: false }} />
       <MoreStack.Screen name="Investments" component={InvestmentsScreen} />
       <MoreStack.Screen name="FinancialMemory" component={FinancialMemoryScreen} options={{ title: 'Financial Memory' }} />
-      <MoreStack.Screen name="Journey" component={JourneyScreen} options={{ title: 'Your Journey' }} />
+      <MoreStack.Screen name="Journey" component={JourneyScreen} options={{ title: 'Your journey' }} />
       <MoreStack.Screen name="Wrapped" component={WrappedScreen} options={{ title: 'Year in Review' }} />
       <MoreStack.Screen name="Profile" component={ProfileScreen} />
       <MoreStack.Screen name="Settings" component={SettingsScreen} />
@@ -133,7 +133,7 @@ export function MoreNavigator() {
           title nor a back affordance of its own, relying on the native header for both -- same
           pattern as Budgets/Subscription/Reports/Investments/Profile/Settings. */}
       <MoreStack.Screen name="SupportTickets" component={SupportTicketsScreen} options={{ headerShown: false, title: 'My Tickets' }} />
-      <MoreStack.Screen name="SupportTicketDetail" component={SupportTicketDetailScreen} options={{ title: 'Support Ticket' }} />
+      <MoreStack.Screen name="SupportTicketDetail" component={SupportTicketDetailScreen} options={{ title: 'Support ticket' }} />
     </MoreStack.Navigator>
   );
 }

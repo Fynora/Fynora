@@ -159,7 +159,7 @@ function Duplicates({ items, total }: { items: DetectedDuplicate[]; total: numbe
     <View style={styles.duplicates}>
       {failed ? (
         <Text accessibilityRole="alert" style={[typography.bodyS, { color: c.dangerInk }]}>
-          {"Couldn't update this transaction. Please try again."}
+          {"We couldn't update this transaction. Please try again."}
         </Text>
       ) : null}
       {items.map((d) => {

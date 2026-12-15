@@ -224,15 +224,15 @@ describe('GoalsScreen — creating and deleting goals', () => {
     api.create.mockRejectedValueOnce(new Error('down'));
     await openForm({ name: 'Holiday', target: '50000' });
     fireEvent.press(screen.getByText('Add Goal'));
-    expect(await screen.findByText('Could not create this goal. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't create this goal. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
   it.each([
     ['no name', { name: '', target: '50000' }, 'Give this goal a name.'],
-    ['no target', { name: 'Holiday', target: '' }, 'Target amount must be a number greater than zero.'],
+    ['no target', { name: 'Holiday', target: '' }, 'Enter a target amount above ₹0.'],
     ['a starting amount that is not a number', { name: 'Holiday', target: '50000', starting: 'abc' },
-      'Starting amount must be a number greater than zero, or left blank.'],
+      'Enter a starting amount above ₹0, or leave it blank.'],
   ])('a blocked send (%s) gives one warning and sends nothing', async (_case, fields, message) => {
     await openForm(fields);
     fireEvent.press(screen.getByText('Add Goal'));
@@ -260,7 +260,7 @@ describe('GoalsScreen — creating and deleting goals', () => {
     fireEvent.press(await screen.findByLabelText('Delete Emergency fund'));
     const buttons = alertSpy.mock.calls[0][2]!;
     await act(async () => { buttons.find((b) => b.text === 'Delete')!.onPress!(); });
-    expect(await screen.findByText('Could not delete this goal. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't delete this goal. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
     alertSpy.mockRestore();
   });

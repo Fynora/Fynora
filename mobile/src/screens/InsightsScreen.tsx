@@ -476,7 +476,7 @@ export function InsightsScreen() {
             <Pressable
               onPress={openImport}
               accessibilityRole="button"
-              accessibilityLabel={`Possible gap in your ${monthLabelLong(caveat.month)} history. Import that statement to complete it.`}
+              accessibilityLabel={`Possible gap in your ${monthLabelLong(caveat.month)} history. Import that month's statement.`}
               accessibilityHint="Opens the Import screen"
               style={styles.section}
             >
@@ -497,7 +497,7 @@ export function InsightsScreen() {
           ) : nothingYet ? (
             <Card style={styles.section}>
               <EmptyState
-                message="Upload a statement and Insights will show what needs a look, what is coming up and what you pay regularly."
+                message="Upload statements and Insights will show what needs a look, what's coming up and what you pay regularly."
                 actionLabel="Import a statement"
                 onAction={openImport}
               />
@@ -518,7 +518,7 @@ export function InsightsScreen() {
               <UploadNewsCard style={styles.section} />
               {section('lookAt', insightsFailed ? (
                 <Card>
-                  <Text style={[typography.bodyM, { color: c.mutedInk }]}>Couldn't load what needs a look. Pull down to try again.</Text>
+                  <Text style={[typography.bodyM, { color: c.mutedInk }]}>We couldn&apos;t load what needs a look. Pull down to try again.</Text>
                 </Card>
               ) : (
                 <LookAtSection

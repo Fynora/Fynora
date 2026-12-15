@@ -177,7 +177,7 @@ describe('InsightsScreen', () => {
     recurring.list.mockResolvedValue([]);
     reports.availableMonths.mockResolvedValue([]);
     renderScreen();
-    expect(await screen.findByText('Upload a statement and Insights will show what needs a look, what is coming up and what you pay regularly.')).toBeTruthy();
+    expect(await screen.findByText("Upload statements and Insights will show what needs a look, what's coming up and what you pay regularly.")).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Import a statement' }));
     expect(navigate).toHaveBeenCalledWith('Import');
     expect(screen.queryByText('To look at')).toBeNull();
@@ -187,7 +187,7 @@ describe('InsightsScreen', () => {
   it('says so when insights cannot load, and still shows the repeating payments', async () => {
     insights.get.mockRejectedValue(new Error('down'));
     renderScreen();
-    expect(await screen.findByText("Couldn't load what needs a look. Pull down to try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load what needs a look. Pull down to try again.")).toBeTruthy();
     expect(screen.getByText('Paid regularly')).toBeTruthy();
     expect(screen.queryByText(/Nothing new to look at for/)).toBeNull();
   });
@@ -550,7 +550,7 @@ describe('"To look at" from the server', () => {
     ai.lookAt.mockResolvedValue({ rows: [travel], orderedByAi: false });
     renderScreen();
     expect(await screen.findByText('Travel is ₹5,000 above your usual month')).toBeTruthy();
-    expect(screen.queryByText("Couldn't load what needs a look. Pull down to try again.")).toBeNull();
+    expect(screen.queryByText("We couldn't load what needs a look. Pull down to try again.")).toBeNull();
   });
 
   it('goes back to the plain footnote for another month', async () => {

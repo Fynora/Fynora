@@ -20,8 +20,8 @@ import { reportHandledEvent } from './monitoring';
 export function openMailto(mailtoUrl: string, address: string): void {
   Linking.openURL(mailtoUrl).catch(() => {
     reportHandledEvent('mailto rejected; showing the address instead', 'open-mailto-failed');
-    AppAlert.alert('Could not open your email app', `You can write to ${address} from any email app.`, [
-      { text: 'Copy Address', onPress: () => void Clipboard.setStringAsync(address) },
+    AppAlert.alert("We couldn't open your email app", `You can write to ${address} from any email app.`, [
+      { text: 'Copy address', onPress: () => void Clipboard.setStringAsync(address) },
       { text: 'OK', style: 'cancel' },
     ]);
   });

@@ -60,8 +60,8 @@ export function WaitingForComputerFile({ code, codeId, onReceived, onGone }: Pro
       <SectionHeading title="Waiting for your file" />
       <Text style={[styles.body, { color: c.ink }]} accessibilityLiveRegion="polite">
         {code
-          ? `On your computer, open app.fynora.net/send and type ${code}. The review opens here when your file arrives.`
-          : 'Send your statement from app.fynora.net/send on your computer. The review opens here when it arrives.'}
+          ? `On your computer, open app.fynora.net/send and type ${code}. The review opens here once your file arrives and has been read.`
+          : 'Send your statement from app.fynora.net/send on your computer. The review opens here once it arrives and has been read.'}
       </Text>
       <Button label="Stop waiting" variant="link" onPress={onGone} />
     </Card>

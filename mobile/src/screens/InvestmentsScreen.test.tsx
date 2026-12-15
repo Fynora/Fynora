@@ -150,7 +150,7 @@ describe('InvestmentsScreen: failures', () => {
     renderScreen();
     await loaded();
 
-    expect(screen.getByText('Could not load your net worth.')).toBeTruthy();
+    expect(screen.getByText("We couldn't load your net worth. Please try again.")).toBeTruthy();
     expect(screen.getByText('2 holdings')).toBeTruthy();
   });
 
@@ -158,7 +158,7 @@ describe('InvestmentsScreen: failures', () => {
     accounts.list.mockRejectedValue(new Error('down'));
     renderScreen();
 
-    expect(await screen.findByText('Could not load your investments.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your investments. Please try again.")).toBeTruthy();
     expect(screen.queryByText('₹0')).toBeNull();
     expect(screen.queryByText(/No investments yet/)).toBeNull();
     expect(screen.getByText('₹4,50,000')).toBeTruthy();
@@ -175,15 +175,15 @@ describe('InvestmentsScreen: failures', () => {
 
     expect(queryClient.getQueryState(['accounts'])?.status).toBe('error');
     expect(screen.getByText('Index fund')).toBeTruthy();
-    expect(screen.queryByText('Could not load your investments.')).toBeNull();
+    expect(screen.queryByText("We couldn't load your investments. Please try again.")).toBeNull();
   });
 
   it('says the figures are unavailable offline rather than printing zero', async () => {
     onlineManager.setOnline(false);
     renderScreen();
 
-    expect(await screen.findByText('Could not load your investments.')).toBeTruthy();
-    expect(screen.getByText('Could not load your net worth.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your investments. Please try again.")).toBeTruthy();
+    expect(screen.getByText("We couldn't load your net worth. Please try again.")).toBeTruthy();
     expect(screen.queryByText('₹0')).toBeNull();
   });
 
@@ -230,7 +230,7 @@ describe('InvestmentsScreen: update value', () => {
   it.each([
     ['100.555', 'Enter the current value with at most 2 decimal places.'],
     ['1000000000000', 'Enter a smaller current value.'],
-    ['0', 'Current value must be greater than zero.'],
+    ['0', 'Enter a current value above ₹0.'],
   ])('refuses %j without calling the server', async (typed, message) => {
     renderScreen();
     await openUpdate();
@@ -250,7 +250,7 @@ describe('InvestmentsScreen: update value', () => {
 
     fireEvent.press(screen.getByText('Save value'));
 
-    expect(await screen.findByText('Could not save this value. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't save this value. Please try again.")).toBeTruthy();
     expect(screen.getByText('Save value')).toBeTruthy();
     expectHaptics({ error: 1 });
   });
@@ -307,7 +307,7 @@ describe('InvestmentsScreen: add holding', () => {
     fireEvent.changeText(screen.getByLabelText(/Current value/), '25000');
     pressAddInSheet();
 
-    expect(await screen.findByText('Could not add this holding.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't add this holding. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
@@ -383,7 +383,7 @@ describe('InvestmentsScreen: delete holding', () => {
     await chooseDelete('Index fund');
     await act(async () => { alertSpy.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!(); });
 
-    expect(await screen.findByText('Could not delete this holding.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't delete this holding. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
     alertSpy.mockRestore();
   });
@@ -394,14 +394,14 @@ describe('InvestmentsScreen: delete holding', () => {
     renderScreen();
     await chooseDelete('Index fund');
     await act(async () => { alertSpy.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!(); });
-    await screen.findByText('Could not delete this holding.');
+    await screen.findByText("We couldn't delete this holding. Please try again.");
 
     await openUpdate();
     fireEvent.changeText(screen.getByLabelText(/Current value/), '1,65,000');
     fireEvent.press(screen.getByText('Save value'));
 
     await waitFor(() => expect(screen.queryByText('Save value')).toBeNull());
-    expect(screen.queryByText('Could not delete this holding.')).toBeNull();
+    expect(screen.queryByText("We couldn't delete this holding. Please try again.")).toBeNull();
     alertSpy.mockRestore();
   });
 });

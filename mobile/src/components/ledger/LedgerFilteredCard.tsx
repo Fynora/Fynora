@@ -13,8 +13,8 @@ function noteFor(totals: LedgerFilterTotals): string | null {
   }
   if (totals.notCounted === 0) return null;
   return totals.notCounted === 1
-    ? '1 duplicate or replaced row is not counted.'
-    : `${count(totals.notCounted)} duplicate or replaced rows are not counted.`;
+    ? '1 duplicate or replaced transaction is not counted.'
+    : `${count(totals.notCounted)} duplicate or replaced transactions are not counted.`;
 }
 
 /**
@@ -55,7 +55,7 @@ export function LedgerFilteredCard({
       ) : failed ? (
         // A request that failed is not an answer of zero.
         <View style={styles.failed}>
-          <Text style={[typography.caption, styles.failedText, { color: c.mutedInk }]}>Couldn't add these up.</Text>
+          <Text style={[typography.caption, styles.failedText, { color: c.mutedInk }]}>We couldn't add these up.</Text>
           <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={spacing.sm}>
             <Text style={[typography.labelS, { color: c.primary }]}>Try again</Text>
           </Pressable>

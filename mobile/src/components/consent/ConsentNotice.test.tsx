@@ -35,7 +35,7 @@ describe('ConsentNotice', () => {
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(alertSpy).toHaveBeenCalledTimes(1);
-    expect(alertSpy.mock.calls[0][0]).toBe('Could not open your email app');
+    expect(alertSpy.mock.calls[0][0]).toBe("We couldn't open your email app");
     expect(alertSpy.mock.calls[0][1]).toContain(GRIEVANCE_EMAIL);
   });
 });

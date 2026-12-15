@@ -39,7 +39,7 @@ describe('WaitingForComputerFile', () => {
     renderCard({ code: 'AB3K7M' });
 
     expect(screen.getByText(
-      'On your computer, open app.fynora.net/send and type AB3K7M. The review opens here when your file arrives.',
+      'On your computer, open app.fynora.net/send and type AB3K7M. The review opens here once your file arrives and has been read.',
     )).toBeOnTheScreen();
   });
 
@@ -47,7 +47,7 @@ describe('WaitingForComputerFile', () => {
     renderCard();
 
     expect(screen.getByText(
-      'Send your statement from app.fynora.net/send on your computer. The review opens here when it arrives.',
+      'Send your statement from app.fynora.net/send on your computer. The review opens here once it arrives and has been read.',
     )).toBeOnTheScreen();
   });
 

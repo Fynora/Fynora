@@ -136,7 +136,7 @@ export function BudgetsScreen() {
         void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       } catch (e) {
         reportTransportFailure(e, 'budgets:delete', startedAt);
-        setError(toUserMessage(e, 'Could not remove this budget. Try again.'));
+        setError(toUserMessage(e, "We couldn't remove this budget. Please try again."));
         hapticError();
       }
     });
@@ -187,7 +187,7 @@ export function BudgetsScreen() {
           </SkeletonGroup>
         ) : loadFailed ? (
           <Card>
-            <Text style={[typography.bodyM, { color: c.dangerInk }]}>Could not load budgets.</Text>
+            <Text style={[typography.bodyM, { color: c.dangerInk }]}>We couldn&apos;t load budgets. Please try again.</Text>
           </Card>
         ) : budgets.length === 0 ? (
           <Card>

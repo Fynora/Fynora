@@ -48,7 +48,7 @@ export function AppleSignInButton({
         ],
       });
       if (!credential.identityToken) {
-        onError('Apple sign-in did not return a credential. Please try again.');
+        onError("We couldn't finish signing in with Apple. Please try again.");
         return;
       }
       const fullName = credential.fullName

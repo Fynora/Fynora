@@ -106,7 +106,7 @@ export function ImportMoneyInCard({ statementImportIds, onSeeAll }: {
       {error ? <Text style={[typography.caption, { color: c.dangerInk }]}>{error}</Text> : null}
       {/* Without the choices a row opens to nothing; point at the screen that can retry instead. */}
       {kindsFailed ? (
-        <Text style={[typography.bodyS, { color: c.mutedInk }]}>Couldn't load the choices. See all on the Money not counted page.</Text>
+        <Text style={[typography.bodyS, { color: c.mutedInk }]}>We couldn&apos;t load the choices. See all on the Money not counted page.</Text>
       ) : null}
       {!kindsFailed && senders.slice(0, SHOWN).map((s) => (
         <UnresolvedSenderRow

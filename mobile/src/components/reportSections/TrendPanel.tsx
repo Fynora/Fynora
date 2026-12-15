@@ -83,7 +83,7 @@ export function TrendPanel({ points, selectedMonth }: { points: ReportTrendPoint
         ) : null}
         {anyPartial ? (
           <Text testID="trend-partial-note" style={[typography.caption, { color: c.mutedInk }]}>
-            * Only part of the month is in, so its bars run lower than the real totals
+            * Only part of this month is in, so its totals may change
           </Text>
         ) : null}
       </View>

@@ -36,7 +36,7 @@ export async function pickTicketAttachment(): Promise<RNFile | null> {
 
   const asset = result.assets[0];
   if (asset.size != null && asset.size > MAX_ATTACHMENT_BYTES) {
-    throw new AttachmentTooLargeError('Attachments are limited to 5 MB.');
+    throw new AttachmentTooLargeError('This file is too large. Attach one of 5 MB or smaller.');
   }
 
   return {

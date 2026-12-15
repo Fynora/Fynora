@@ -189,7 +189,7 @@ export function ReportsScreen() {
     try {
       await (kind === 'csv' ? shareCsv(report) : sharePdf(report));
     } catch (e) {
-      setExportError(toUserMessage(e, `Could not export this report as ${kind.toUpperCase()}.`));
+      setExportError(toUserMessage(e, `We couldn't export this report as ${kind.toUpperCase()}. Please try again.`));
     } finally {
       setExporting(null);
     }
@@ -220,7 +220,7 @@ export function ReportsScreen() {
     return (
       <GlassScreen style={styles.centered}>
         <Text style={[styles.message, { color: c.muted }]}>
-          Couldn&apos;t load reports — please try again later.
+          We couldn&apos;t load your reports. Please try again later.
         </Text>
       </GlassScreen>
     );
@@ -313,7 +313,7 @@ export function ReportsScreen() {
       ) : reportError || !report ? (
         <Card style={styles.section}>
           <Text style={[styles.error, { color: c.dangerInk }]}>
-            Couldn&apos;t load {monthLabelLong(month as string)}&apos;s report — pull down to try again.
+            We couldn&apos;t load {monthLabelLong(month as string)}&apos;s report. Pull down to try again.
           </Text>
         </Card>
       ) : tab === 'overview' ? (

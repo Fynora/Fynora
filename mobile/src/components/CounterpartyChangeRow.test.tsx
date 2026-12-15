@@ -57,42 +57,42 @@ describe('CounterpartyChangeRow', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Change who this is' }));
     fireEvent.press(screen.getByRole('button', { name: 'Government' }));
     await waitFor(() => expect(tx.setCounterparty).toHaveBeenCalledWith('txn-1', 'GOVERNMENT'));
-    expect(await screen.findByText('Changed for 3 payments to this payee.')).toBeOnTheScreen();
+    expect(await screen.findByText('Changed for 3 payments to this person or business.')).toBeOnTheScreen();
     expect(invalidateFinancialData).toHaveBeenCalled();
   });
 
-  it('offers Use automatic only when the customer set it', async () => {
+  it("offers Use Fynora's choice only when the customer set it", async () => {
     renderRow({ counterpartyType: 'BUSINESS', setByCustomer: true });
     expect(screen.getByText('You said')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Change who this is' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Use automatic' }));
+    fireEvent.press(screen.getByRole('button', { name: "Use Fynora's choice" }));
     await waitFor(() => expect(tx.setCounterparty).toHaveBeenCalledWith('txn-1', null));
   });
 
-  it('after Use automatic shows the type the server worked out and how many payments went back', async () => {
+  it("after Use Fynora's choice shows the type the server worked out and how many payments went back", async () => {
     tx.setCounterparty.mockResolvedValue({ changed: 3, remembered: false, type: 'UNKNOWN' });
     renderRow({ counterpartyType: 'BUSINESS', setByCustomer: true });
     fireEvent.press(screen.getByRole('button', { name: 'Change who this is' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Use automatic' }));
-    expect(await screen.findByText('Back to the automatic answer for 3 payments.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: "Use Fynora's choice" }));
+    expect(await screen.findByText("Back to Fynora's own choice for 3 payments.")).toBeOnTheScreen();
     expect(screen.getByText('Not known')).toBeOnTheScreen();
     expect(screen.queryByText('Business')).not.toBeOnTheScreen();
     expect(screen.queryByText('You said')).not.toBeOnTheScreen();
   });
 
-  it('after Use automatic on one payment says so without a count', async () => {
+  it("after Use Fynora's choice on one payment says so without a count", async () => {
     tx.setCounterparty.mockResolvedValue({ changed: 1, remembered: false, type: 'PERSON' });
     renderRow({ counterpartyType: 'BUSINESS', setByCustomer: true });
     fireEvent.press(screen.getByRole('button', { name: 'Change who this is' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Use automatic' }));
-    expect(await screen.findByText('Back to the automatic answer.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: "Use Fynora's choice" }));
+    expect(await screen.findByText("Back to Fynora's own choice.")).toBeOnTheScreen();
     expect(screen.getByText('Person')).toBeOnTheScreen();
   });
 
-  it('has no Use automatic when the type is the automatic one', () => {
+  it("has no Use Fynora's choice when the type is the automatic one", () => {
     renderRow();
     fireEvent.press(screen.getByRole('button', { name: 'Change who this is' }));
-    expect(screen.queryByRole('button', { name: 'Use automatic' })).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: "Use Fynora's choice" })).not.toBeOnTheScreen();
   });
 
   it('says it changed this payment only when the payee could not be told apart', async () => {
@@ -108,6 +108,6 @@ describe('CounterpartyChangeRow', () => {
     renderRow();
     fireEvent.press(screen.getByRole('button', { name: 'Change who this is' }));
     fireEvent.press(screen.getByRole('button', { name: 'Bank' }));
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeOnTheScreen();
   });
 });

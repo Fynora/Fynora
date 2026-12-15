@@ -176,11 +176,11 @@ describe('QuickSortPanel', () => {
     expect(await screen.findByText('Sort 10 more')).toBeTruthy();
     expect(screen.getByText('Stop asking about these')).toBeTruthy();
     expect(screen.getByText(
-      '7 payments (₹1,890) stay as Personal Transfer or Other. You can change any of them later from the Ledger.',
+      '7 payments (₹1,890) stay as Personal Transfer or Other. You can change any of them later in Transactions.',
     )).toBeTruthy();
     fireEvent.press(screen.getByText('Stop asking about these'));
     await waitFor(() => expect(tx.quickSortKeepRest).toHaveBeenCalledWith(['r1', 'r2']));
-    expect(await screen.findByText(/All sorted/)).toBeTruthy();
+    expect(await screen.findByText(/That's all for now/)).toBeTruthy();
   });
 
   it('Sort 10 more records it and fetches past the skipped payees', async () => {
@@ -198,7 +198,7 @@ describe('QuickSortPanel', () => {
     expect(await screen.findByText('NEXT SHOP')).toBeTruthy();
     expect(tx.quickSortMore).toHaveBeenCalled();
     expect(tx.quickSort).toHaveBeenLastCalledWith(1);
-    expect(screen.getByText("You've sorted 20% of your waiting money")).toBeTruthy();
+    expect(screen.getByText("You've sorted 20% of the money waiting for a category")).toBeTruthy();
   });
 
   it('never says all sorted while skipped questions are still waiting', async () => {
@@ -208,7 +208,7 @@ describe('QuickSortPanel', () => {
     renderPanel();
     fireEvent.press(await screen.findByText('Skip for now'));
     expect(await screen.findByText("You skipped 1 question. It's still waiting.")).toBeTruthy();
-    expect(screen.queryByText(/All sorted/)).toBeNull();
+    expect(screen.queryByText(/That's all for now/)).toBeNull();
     fireEvent.press(screen.getByText('Ask the skipped ones again'));
     expect(await screen.findByText('ASKED AGAIN')).toBeTruthy();
     expect(tx.quickSort).toHaveBeenLastCalledWith(0);
@@ -229,7 +229,7 @@ describe('QuickSortPanel', () => {
     tx.quickSortAnswer.mockRejectedValue(new Error('boom'));
     renderPanel();
     fireEvent.press(await screen.findByText('Groceries'));
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeTruthy();
     expect(screen.getByText('SAMPLE STORE')).toBeTruthy();
   });
 
@@ -258,7 +258,7 @@ describe('QuickSortPanel', () => {
     expect(await screen.findByText('2 of 2')).toBeTruthy();
     // 1240 of 10000 waiting, floored, as the caption already counts it.
     expect(fill().width).toBe('12%');
-    expect(screen.getByText("You've sorted 12% of your waiting money")).toBeTruthy();
+    expect(screen.getByText("You've sorted 12% of the money waiting for a category")).toBeTruthy();
   });
 
   // "Stop asking about these" clears only the payees after the batch. A question skipped in the
@@ -274,10 +274,10 @@ describe('QuickSortPanel', () => {
     fireEvent.press(await screen.findByText('Stop asking about these'));
     await waitFor(() => expect(tx.quickSortKeepRest).toHaveBeenCalledWith(['r1', 'r2']));
     expect(await screen.findByText("You skipped 1 question. It's still waiting.")).toBeTruthy();
-    expect(screen.queryByText(/All sorted/)).toBeNull();
+    expect(screen.queryByText(/That's all for now/)).toBeNull();
     expect(screen.queryByText('Sort 10 more')).toBeNull();
     // 1240 answered, out of 10000 less the 7520 that stopped waiting.
-    expect(screen.getByText("You've sorted 50% of your waiting money")).toBeTruthy();
+    expect(screen.getByText("You've sorted 50% of the money waiting for a category")).toBeTruthy();
   });
 
   it('after stopping with nothing skipped, says all sorted at 100%', async () => {
@@ -287,8 +287,8 @@ describe('QuickSortPanel', () => {
     renderPanel();
     fireEvent.press(await screen.findByText('Groceries'));
     fireEvent.press(await screen.findByText('Stop asking about these'));
-    expect(await screen.findByText(/All sorted/)).toBeTruthy();
-    expect(screen.getByText("You've sorted 100% of your waiting money")).toBeTruthy();
+    expect(await screen.findByText(/That's all for now/)).toBeTruthy();
+    expect(screen.getByText("You've sorted 100% of the money waiting for a category")).toBeTruthy();
   });
 
   // Amounts carry paise, and summing them in a different order from the server's total can land a
@@ -301,8 +301,8 @@ describe('QuickSortPanel', () => {
     renderPanel();
     fireEvent.press(await screen.findByText('Groceries'));
     fireEvent.press(await screen.findByText('Dining'));
-    expect(await screen.findByText(/All sorted/)).toBeTruthy();
-    expect(screen.getByText("You've sorted 100% of your waiting money")).toBeTruthy();
+    expect(await screen.findByText(/That's all for now/)).toBeTruthy();
+    expect(screen.getByText("You've sorted 100% of the money waiting for a category")).toBeTruthy();
   });
 
   // A tester left Quick sort part-way and came back to 0%: progress counted only this visit. It
@@ -311,14 +311,14 @@ describe('QuickSortPanel', () => {
     tx.quickSort.mockResolvedValue(batch([question(), question({ id: 'b', anchorTransactionId: 'txn-2' })],
       { waitingTotal: 6000, sortedTotal: 4000 }));
     renderPanel();
-    expect(await screen.findByText("You've sorted 40% of your waiting money")).toBeTruthy();
+    expect(await screen.findByText("You've sorted 40% of the money waiting for a category")).toBeTruthy();
     const fill = () => StyleSheet.flatten(
       screen.getByTestId('quick-sort-progress-fill', { includeHiddenElements: true }).props.style,
     );
     expect(fill().width).toBe('40%');
     fireEvent.press(screen.getByText('Groceries'));
     // (4000 + 1240) / 10000, floored.
-    expect(await screen.findByText("You've sorted 52% of your waiting money")).toBeTruthy();
+    expect(await screen.findByText("You've sorted 52% of the money waiting for a category")).toBeTruthy();
     expect(fill().width).toBe('52%');
   });
 
@@ -478,7 +478,7 @@ describe('QuickSortPanel', () => {
     tx.quickSort.mockResolvedValue(batch([question()]));
     renderPanel();
     fireEvent.press(await screen.findByText('Groceries'));
-    expect(await screen.findByText(/All sorted/)).toBeTruthy();
+    expect(await screen.findByText(/That's all for now/)).toBeTruthy();
     expect(screen.getByTestId('quick-sort-payoff')).toHaveTextContent(/Fynora will remember this for SAMPLE STORE\.$/);
   });
 
@@ -495,7 +495,7 @@ describe('QuickSortPanel', () => {
     tx.quickSortAnswer.mockRejectedValue(new Error('boom'));
     renderPanel();
     fireEvent.press(await screen.findByText('Groceries'));
-    expect(await screen.findByText("Couldn't save that answer — please try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't save that answer. Please try again.")).toBeTruthy();
     expect(screen.queryByTestId('quick-sort-payoff')).toBeNull();
   });
 });

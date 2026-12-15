@@ -59,7 +59,7 @@ export function NewTicketSheet({ onClose, onCreated }: {
       if (picked) setFile(picked);
     } catch (e) {
       setFile(null);
-      setFileError(e instanceof AttachmentTooLargeError ? e.message : 'Could not read that file.');
+      setFileError(e instanceof AttachmentTooLargeError ? e.message : "We couldn't read that file. Please try again.");
     }
   }
 
@@ -78,7 +78,7 @@ export function NewTicketSheet({ onClose, onCreated }: {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'new-ticket:save', startedAt);
-        setError(toUserMessage(e, 'Could not submit the ticket.'));
+        setError(toUserMessage(e, "We couldn't submit the ticket. Please try again."));
       } finally {
         setSaving(false);
       }

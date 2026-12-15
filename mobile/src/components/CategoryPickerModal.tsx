@@ -195,7 +195,7 @@ export function CategoryPickerModal({
           />
 
           {categoriesQ.isError ? (
-            <Text style={[styles.notice, { color: c.warningInk }]}>Couldn&apos;t load categories.</Text>
+            <Text style={[styles.notice, { color: c.warningInk }]}>We couldn&apos;t load categories. Please try again.</Text>
           ) : null}
 
           <FlatList

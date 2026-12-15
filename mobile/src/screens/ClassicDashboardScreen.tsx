@@ -359,7 +359,7 @@ export function ClassicDashboardScreen() {
       await transactionsApi.confirmNotDuplicate(transactionId);
       invalidateFinancialData(queryClient);
     } catch {
-      setDuplicateConfirmError("Couldn't update this transaction. Please try again.");
+      setDuplicateConfirmError("We couldn't update this transaction. Please try again.");
     } finally {
       setConfirmingDuplicateId(null);
     }
@@ -430,7 +430,7 @@ export function ClassicDashboardScreen() {
   if (!summaryQ.isLoading && !summary) {
     return (
       <GlassScreen style={styles.centered}>
-        <Text style={[styles.errorText, { color: c.mutedInk }]}>Couldn't load your dashboard.</Text>
+        <Text style={[styles.errorText, { color: c.mutedInk }]}>We couldn&apos;t load your dashboard.</Text>
         <Pressable onPress={refresh} hitSlop={12} accessibilityRole="button">
           <Text style={[styles.retry, { color: c.primary }]}>Try again</Text>
         </Pressable>
@@ -558,7 +558,7 @@ export function ClassicDashboardScreen() {
         <Pressable
           onPress={() => { trackNavigation('import-statement', 'contextual'); navigation.navigate('Import'); }}
           accessibilityRole="button"
-          accessibilityLabel={`Possible gap in your ${monthLabelLong(coverageCaveat.month)} history. Import that statement to complete it.`}
+          accessibilityLabel={`Possible gap in your ${monthLabelLong(coverageCaveat.month)} history. Import that month's statement.`}
           accessibilityHint="Opens the Import screen"
         >
           <Card style={{ ...styles.coverageBanner, backgroundColor: c.warningBg }}>
@@ -602,7 +602,7 @@ export function ClassicDashboardScreen() {
             <View style={styles.nudgeText}>
               <Text style={[typography.labelM, { color: c.ink }]}>{reviewNudgeLabel(reviewCount)}</Text>
               <Text style={[typography.bodyS, { color: c.mutedInk }]} numberOfLines={largeText ? undefined : 2}>
-                Label them once and Fynora remembers the merchant for good.
+                Label them once and Fynora uses it for that merchant from then on.
               </Text>
             </View>
             <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -765,7 +765,7 @@ export function ClassicDashboardScreen() {
             // isError branch. Without this, a persistent failure here would fall through to the
             // empty-state message below and tell someone with years of history they have none.
             <Text style={[typography.bodyM, { color: c.dangerInk }]}>
-              Couldn&apos;t load your transactions — pull down to try again.
+              We couldn&apos;t load your transactions. Pull down to try again.
             </Text>
           ) : recentTxns.length === 0 ? (
             <DashboardEmptyState
@@ -826,8 +826,8 @@ export function ClassicDashboardScreen() {
         <View style={styles.quickActionsGrid}>
           {(
             [
-              { icon: 'cloud-upload-outline', label: 'Import Statement', onPress: () => { trackNavigation('import-statement', 'contextual'); navigation.navigate('Import'); } },
-              { icon: 'add-circle-outline', label: 'Add Transaction', onPress: () => setAddingTransaction(true) },
+              { icon: 'cloud-upload-outline', label: 'Import statement', onPress: () => { trackNavigation('import-statement', 'contextual'); navigation.navigate('Import'); } },
+              { icon: 'add-circle-outline', label: 'Add transaction', onPress: () => setAddingTransaction(true) },
               { icon: 'wallet-outline', label: 'Create Budget', onPress: () => { trackNavigation('budgets', 'contextual'); navigation.navigate('More', { screen: 'Budgets', initial: false }); } },
               { icon: 'bar-chart-outline', label: 'View Reports', onPress: () => { trackNavigation('reports', 'contextual'); navigation.navigate('More', { screen: 'Reports', initial: false }); } },
               { icon: 'flag-outline', label: 'Manage Goals', onPress: () => { trackNavigation('goals', 'contextual'); navigation.navigate('More', { screen: 'Goals', initial: false }); } },
@@ -950,7 +950,7 @@ export function ClassicDashboardScreen() {
         <DashboardCard style={styles.confidenceCard}>
           <View style={styles.confidenceTop}>
             <View style={styles.confidenceText}>
-              <Text accessibilityRole="header" style={[typography.eyebrow, { color: c.mutedInk }]}>Categorization Confidence</Text>
+              <Text accessibilityRole="header" style={[typography.eyebrow, { color: c.mutedInk }]}>Categorization confidence</Text>
               <View style={styles.confidenceRow}>
                 <Text style={[typography.numberL, { color: c.ink }]}>{summary.categorizationConfidenceScore}</Text>
                 <Text style={[typography.bodyS, { color: c.mutedInk }]}>out of 100</Text>
@@ -979,7 +979,7 @@ export function ClassicDashboardScreen() {
           computed here to act on yet. */}
       {!isEmpty && summary ? (
         <DashboardCard style={styles.section}>
-          <DashboardSectionHeader title="Next Actions" />
+          <DashboardSectionHeader title="Next actions" />
           <View style={styles.cardBody}>
             {summary.notifications.length === 0 ? (
               <Text style={[typography.bodyM, { color: c.mutedInk }]}>Nothing needs your attention right now.</Text>
@@ -1004,7 +1004,7 @@ export function ClassicDashboardScreen() {
           is the first mobile UI that calls it. Shown only when something was actually flagged. */}
       {summary && summary.duplicateTransactionCount > 0 ? (
         <DashboardCard style={styles.section}>
-          <DashboardSectionHeader title="Detected Issues" />
+          <DashboardSectionHeader title="Detected issues" />
           <View style={styles.cardBody}>
             <Text style={[typography.bodyS, { color: c.mutedInk, marginBottom: spacing.sm }]}>
               {summary.duplicateTransactionCount === 1
@@ -1101,7 +1101,7 @@ export function ClassicDashboardScreen() {
         {cashFlowSettling ? (
           <SkeletonGroup><SkeletonChart width={chartWidth} /></SkeletonGroup>
         ) : cashFlowUnavailable ? (
-          <Text style={[typography.bodyM, { color: c.dangerInk }]}>Couldn’t load your cash flow.</Text>
+          <Text style={[typography.bodyM, { color: c.dangerInk }]}>We couldn&apos;t load your cash flow. Please try again.</Text>
         ) : (
           <>
             <CashFlowChart points={cashFlowPoints} width={chartWidth} />
@@ -1137,7 +1137,7 @@ export function ClassicDashboardScreen() {
           {budgetsQ.isLoading ? (
             <SkeletonGroup><SkeletonCard lines={2} /></SkeletonGroup>
           ) : budgetsQ.isError ? (
-            <Text style={[typography.bodyM, { color: c.dangerInk }]}>Couldn&apos;t load your budgets.</Text>
+            <Text style={[typography.bodyM, { color: c.dangerInk }]}>We couldn&apos;t load your budgets. Please try again.</Text>
           ) : budgets.length === 0 ? (
             <DashboardEmptyState icon="wallet-outline" message="No budgets set. Create one to track your spending." />
           ) : (
@@ -1200,7 +1200,7 @@ export function ClassicDashboardScreen() {
         onClose={() => setAddingTransaction(false)}
         onSaved={() => {
           setAddingTransaction(false);
-          showToast('Transaction Added', 'Your new transaction is now in your ledger.');
+          showToast('Transaction added');
         }}
       />
     ) : null}

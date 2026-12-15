@@ -173,7 +173,7 @@ describe('BudgetsScreen', () => {
     renderScreen();
 
     expect(await screen.findByText('Groceries')).toBeTruthy();
-    expect(screen.queryByText('Could not load budgets.')).toBeNull();
+    expect(screen.queryByText("We couldn't load budgets. Please try again.")).toBeNull();
   });
 
   describe('New budget sheet', () => {
@@ -242,7 +242,7 @@ describe('BudgetsScreen', () => {
       fireEvent.press(screen.getByText('Save budget'));
       await settle();
 
-      expect(await screen.findByText('Could not save this budget. Try again.')).toBeTruthy();
+      expect(await screen.findByText("We couldn't save this budget. Please try again.")).toBeTruthy();
       expect(screen.getByText('Save budget')).toBeTruthy();
       expect(hapticError).toHaveBeenCalledTimes(1);
       expect(hapticWarning).not.toHaveBeenCalled();
@@ -354,7 +354,7 @@ describe('BudgetsScreen', () => {
 
       expect(api.upsert).not.toHaveBeenCalled();
       expect(hapticWarning).toHaveBeenCalledTimes(4);
-      expect(screen.getByText('Monthly limit must be a number greater than zero.')).toBeTruthy();
+      expect(screen.getByText('Enter a monthly limit above ₹0.')).toBeTruthy();
     });
 
     it.each(['12,50', '1,00', '1,000,00'])('Edit limit asks about the commas in %j without saving', async (typed) => {
@@ -520,7 +520,7 @@ describe('BudgetsScreen — removing a budget', () => {
     const buttons = alertSpy.mock.calls[0][2]!;
     await act(async () => { buttons.find((b) => b.text === 'Remove')!.onPress!(); });
 
-    expect(await screen.findByText('Could not remove this budget. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't remove this budget. Please try again.")).toBeTruthy();
     expect(hapticError).toHaveBeenCalledTimes(1);
     alertSpy.mockRestore();
   });
@@ -573,7 +573,7 @@ describe('BudgetsScreen: edge cases', () => {
 
     expect(queryClient.getQueryState(budgetsQueryKey())?.status).toBe('error');
     expect(screen.getByText('₹461 / day safe')).toBeTruthy();
-    expect(screen.queryByText('Could not load budgets.')).toBeNull();
+    expect(screen.queryByText("We couldn't load budgets. Please try again.")).toBeNull();
   });
 
   it('shows the saved limit at once, before the refresh returns', async () => {

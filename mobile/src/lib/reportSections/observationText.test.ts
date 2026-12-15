@@ -29,13 +29,13 @@ describe('buildObservations', () => {
 
   it('names a category that is new, only when there is history to be new against', () => {
     expect(build(insights([mover('Food', 2), mover('Gym', null, 900, 0)])))
-      .toEqual(['New: Gym, ₹900 in September, with nothing in the months before.']);
+      .toEqual(['New: Gym, ₹900 in September, with none recorded in the earlier months.']);
     expect(build(insights([mover('Food', null, 500, 0), mover('Gym', null, 900, 0)]))).toEqual([]);
   });
 
   it('picks the largest new category when several are new', () => {
     const out = build(insights([mover('Food', 1), mover('Gym', null, 300, 0), mover('Trip', null, 900, 0)]));
-    expect(out).toEqual(['New: Trip, ₹900 in September, with nothing in the months before.']);
+    expect(out).toEqual(['New: Trip, ₹900 in September, with none recorded in the earlier months.']);
   });
 
   it('leaves out the catch-all Uncategorized bucket, as a move or as new', () => {

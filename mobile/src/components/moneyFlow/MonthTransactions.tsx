@@ -25,7 +25,7 @@ export function MonthTransactions({ month, rows, status, retry }: {
   let body;
   if (!rows) {
     body = status === 'failed'
-      ? <SectionFailed text="Couldn't load these transactions." onRetry={retry} />
+      ? <SectionFailed text="We couldn't load these transactions." onRetry={retry} />
       : <RowsLoading label="Loading transactions" count={6} icon="lg" />;
   } else if (rows.length === 0) {
     body = <Text style={[typography.bodyM, styles.none, { color: c.mutedInk }]}>No transactions in {name}.</Text>;

@@ -27,7 +27,7 @@ beforeEach(() => jest.clearAllMocks());
 describe('statusFilterLabel', () => {
   it('names the eight choices as the chips did', () => {
     expect((['ALL', 'OK', ...STATUS_FILTERS] as const).map(statusFilterLabel)).toEqual([
-      'Any status', 'OK', 'Duplicate', 'Transfer', 'Refund', 'Reversed', 'Investment', 'Superseded',
+      'Any status', 'OK', 'Duplicate', 'Transfer', 'Refund', 'Reversed', 'Investment', 'Replaced',
     ]);
   });
 });

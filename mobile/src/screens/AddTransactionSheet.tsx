@@ -98,7 +98,7 @@ export function AddTransactionSheet({ onClose, onSaved }: Props) {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'add-transaction:save', startedAt);
-        setError(toUserMessage(e, 'Could not add this transaction.'));
+        setError(toUserMessage(e, "We couldn't add this transaction. Please try again."));
       } finally {
         setSaving(false);
       }
@@ -116,7 +116,7 @@ export function AddTransactionSheet({ onClose, onSaved }: Props) {
         />
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
-            <Text style={[styles.title, { color: c.ink }]}>Add Transaction</Text>
+            <Text style={[styles.title, { color: c.ink }]}>Add transaction</Text>
 
             {accountsQ.isLoading ? (
               <Text style={[styles.body, { color: c.muted }]}>Loading your accounts…</Text>
@@ -128,7 +128,7 @@ export function AddTransactionSheet({ onClose, onSaved }: Props) {
               // AccountsScreen was still read-only.
               <Text style={[styles.body, { color: c.ink }]}>
                 {allAccounts.length > 0
-                  ? "Manual entry isn't available for credit card accounts — their transactions arrive via statement import. Add a savings or cash account to log this by hand."
+                  ? "You can't add transactions by hand to a credit card account — they come from your card statements. Add a savings or cash account to enter this one by hand."
                   : 'Import a statement or add an account first — a transaction always has to belong to one.'}
               </Text>
             ) : (
@@ -195,7 +195,7 @@ export function AddTransactionSheet({ onClose, onSaved }: Props) {
 
                 {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
                 <View style={styles.action}>
-                  <Button label={saving ? 'Adding…' : 'Add Transaction'} onPress={() => void save()} loading={saving} disabled={!canSave} />
+                  <Button label={saving ? 'Adding…' : 'Add transaction'} onPress={() => void save()} loading={saving} disabled={!canSave} />
                   <Button label="Cancel" variant="link" onPress={onClose} disabled={saving} />
                 </View>
               </>

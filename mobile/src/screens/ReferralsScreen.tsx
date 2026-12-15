@@ -420,7 +420,7 @@ export function ReferralsScreen() {
   if (!data) {
     return (
       <GlassScreen style={styles.centered}>
-        <Text style={[styles.message, { color: c.muted }]}>Couldn&apos;t load your referral code.</Text>
+        <Text style={[styles.message, { color: c.muted }]}>We couldn&apos;t load your referral code.</Text>
         <Pressable
           onPress={() => void refetch()}
           // Design review (Apple HIG / touch-target guidance): a bare 13pt text label with no

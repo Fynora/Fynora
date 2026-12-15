@@ -91,7 +91,7 @@ export function GoogleSignInButton({ onCredential, onError }: Props) {
       if (!isSuccessResponse(response)) return; // user cancelled -- not an error state
       if (!response.data.idToken) {
         reportGoogleSignInFailure(stage, 'NO_ID_TOKEN');
-        onError('Google sign-in did not return a credential. Please try again.');
+        onError("We couldn't finish signing in with Google. Please try again.");
         return;
       }
       stage = 'credential';

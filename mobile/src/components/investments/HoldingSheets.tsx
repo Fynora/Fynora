@@ -17,7 +17,7 @@ const HOLDING_KINDS = ['Mutual Fund', 'Stocks', 'FD', 'PPF/NPS', 'Other'];
 const NAME_MAX = 120;
 
 function valueError(text: string) {
-  return holdingValueProblem(text) ?? 'Current value must be greater than zero.';
+  return holdingValueProblem(text) ?? 'Enter a current value above ₹0.';
 }
 
 /** The three-dot menu. A bank-linked holding's value comes from its link, so it can't be typed over. */
@@ -67,7 +67,7 @@ export function UpdateValueSheet({ holding, money, onClose, onSave }: {
       try {
         await onSave(value);
       } catch (e) {
-        setError(toUserMessage(e, 'Could not save this value. Try again.'));
+        setError(toUserMessage(e, "We couldn't save this value. Please try again."));
         setSaving(false);
       }
     });
@@ -122,7 +122,7 @@ export function AddHoldingSheet({ onClose, onSave }: {
         await onSave({ name: name.trim(), balance, investmentKind: kind });
       } catch (e) {
         // The one failure a person can act on is the holdings limit, whose message says what to do.
-        setFormError(toUserMessage(e, 'Could not add this holding.'));
+        setFormError(toUserMessage(e, "We couldn't add this holding. Please try again."));
         setSaving(false);
       }
     });

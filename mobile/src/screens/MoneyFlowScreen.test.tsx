@@ -351,7 +351,7 @@ describe('when something cannot be loaded', () => {
   it('says so in the hero, and the accounts still load on their own', async () => {
     summaryApi.mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your money flow.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load your money flow.")).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Your money' })).toBeOnTheScreen();
     expect(await screen.findByText('Sample Savings')).toBeOnTheScreen();
     expect(screen.queryByText('Net worth')).toBeNull();
@@ -366,10 +366,10 @@ describe('when something cannot be loaded', () => {
     const time = `${String(saved.getHours()).padStart(2, '0')}:${String(saved.getMinutes()).padStart(2, '0')}`;
     summaryApi.mockRejectedValueOnce(new Error('down'));
     await act(async () => { await client.invalidateQueries({ queryKey: ['dashboard-summary'] }); });
-    expect(await screen.findByText(`Couldn't refresh. Showing figures from ${time}.`)).toBeOnTheScreen();
+    expect(await screen.findByText(`We couldn't refresh. Showing figures from ${time}.`)).toBeOnTheScreen();
     await kept(/^You kept ₹66,446/);
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.queryByText(/Couldn't refresh/)).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByText(/couldn['’]t refresh/i)).not.toBeOnTheScreen());
   });
 
   it('offline, says a month is not on this phone rather than showing another one', async () => {

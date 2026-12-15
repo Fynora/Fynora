@@ -76,7 +76,7 @@ describe('QuickSortPanel on the Dashboard', () => {
       expect(await screen.findByText(payee)).toBeOnTheScreen();
       fireEvent.press(screen.getByRole('button', { name: 'Groceries' }));
     }
-    expect(await screen.findByText('6 payees still waiting')).toBeOnTheScreen();
+    expect(await screen.findByText('6 people or businesses still to sort')).toBeOnTheScreen();
     expect(screen.queryByText('SHOP 4')).not.toBeOnTheScreen();
     expect(tx.quickSortAnswer).toHaveBeenCalledTimes(3);
     fireEvent.press(screen.getByRole('button', { name: 'Open Quick sort' }));
@@ -93,7 +93,7 @@ describe('QuickSortPanel on the Dashboard', () => {
       await waitFor(() => expect(screen.getByTestId('quick-sort-payoff'))
         .toHaveTextContent(new RegExp(`Fynora will remember this for ${payee}\\.$`)));
     }
-    expect(await screen.findByText('6 payees still waiting')).toBeOnTheScreen();
+    expect(await screen.findByText('6 people or businesses still to sort')).toBeOnTheScreen();
     expect(screen.getByTestId('quick-sort-payoff')).toHaveTextContent(/2 payments filed .*SHOP 3\.$/);
   });
 
@@ -109,7 +109,7 @@ describe('QuickSortPanel on the Dashboard', () => {
     tx.quickSort.mockResolvedValue(batch(shops(1), { rest: { questions: 4, payments: 9, amount: 900, transactionIds: ['t9'] } }));
     renderDashboardPanel();
     fireEvent.press(await screen.findByRole('button', { name: 'Groceries' }));
-    expect(await screen.findByText('4 payees still waiting')).toBeOnTheScreen();
+    expect(await screen.findByText('4 people or businesses still to sort')).toBeOnTheScreen();
     expect(screen.queryByText('Stop asking about these')).not.toBeOnTheScreen();
     expect(screen.queryByText('Sort 10 more')).not.toBeOnTheScreen();
   });
@@ -121,7 +121,7 @@ describe('QuickSortPanel on the Dashboard', () => {
     expect(await screen.findByText('SHOP 2')).toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Skip' }));
     fireEvent.press(await screen.findByRole('button', { name: 'Skip' }));
-    expect(await screen.findByText('4 payees still waiting')).toBeOnTheScreen();
+    expect(await screen.findByText('4 people or businesses still to sort')).toBeOnTheScreen();
     expect(tx.quickSortAnswer).not.toHaveBeenCalled();
   });
 

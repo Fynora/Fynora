@@ -112,7 +112,7 @@ export function BankField({ value, onChange, hint, hintIsWarning, startOpen, tes
           ) : banksQ.isError && !banksQ.data ? (
             <View style={styles.loadFailed}>
               <Text style={[styles.hint, { color: c.dangerInk }]}>
-                Couldn&apos;t load the bank list. You can still choose Other bank.
+                We couldn&apos;t load the bank list. You can still choose Other bank.
               </Text>
               <Pressable onPress={() => void banksQ.refetch()} hitSlop={8} accessibilityRole="button">
                 <Text style={[styles.change, { color: c.primary }]}>Retry</Text>

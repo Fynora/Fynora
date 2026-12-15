@@ -69,7 +69,7 @@ export function openWebUrl(path: string): void {
     WebBrowser.openBrowserAsync(url).catch((fallbackErr: unknown) => {
       reportHandledError(err, 'open-web-url');
       reportHandledError(fallbackErr, 'open-web-url-fallback');
-      AppAlert.alert('Could not open this page', 'Try again, or copy the link and open it in a browser.', [
+      AppAlert.alert("We couldn't open this page", 'Try again, or copy the link and open it in a browser.', [
         { text: 'Copy Link', onPress: () => void Clipboard.setStringAsync(url) },
         { text: 'OK', style: 'cancel' },
       ]);

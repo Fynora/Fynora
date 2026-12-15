@@ -52,7 +52,7 @@ describe('RootErrorBoundary', () => {
   it('tells the user their financial data is unaffected', () => {
     renderBoundary(<Boom />);
 
-    expect(screen.getByText(/Nothing has been lost/)).toBeTruthy();
+    expect(screen.getByText(/Your saved accounts and transactions aren't affected/)).toBeTruthy();
   });
 
   it('reports the failure so it is visible without the user filing a report', () => {

@@ -52,7 +52,7 @@ describe('WhatStoppedYou', () => {
     render(<WhatStoppedYou moment="NOT_CONFIRMED" />);
     expect(await screen.findByText('What made you stop?')).toBeOnTheScreen();
     expect(buttonLabels()).toEqual([
-      'The rows looked wrong', 'I uploaded the wrong file', "I'm not ready to save it", "I'll come back to it", 'Skip',
+      'The transactions looked wrong', 'I uploaded the wrong file', "I'm not ready to save it", "I'll come back to it", 'Skip',
     ]);
   });
 

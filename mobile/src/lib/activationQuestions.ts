@@ -28,7 +28,7 @@ export const ACTIVATION_QUESTIONS: Record<ActivationMoment, { question: string; 
   NOT_CONFIRMED: {
     question: 'What made you stop?',
     answers: [
-      { key: 'ROWS_LOOKED_WRONG', label: 'The rows looked wrong' },
+      { key: 'ROWS_LOOKED_WRONG', label: 'The transactions looked wrong' },
       { key: 'WRONG_FILE', label: 'I uploaded the wrong file' },
       { key: 'NOT_READY_TO_SAVE', label: "I'm not ready to save it" },
       { key: 'COME_BACK_LATER', label: "I'll come back to it" },

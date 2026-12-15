@@ -192,7 +192,7 @@ describe('AccountsScreen first load', () => {
   it('after a failed first load, Try again shows the skeleton again and then the accounts', async () => {
     api.list.mockRejectedValueOnce(new Error('down'));
     renderScreen();
-    expect(await screen.findByText('Could not load accounts.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your accounts.")).toBeTruthy();
 
     let resolve!: (a: Account[]) => void;
     api.list.mockReturnValueOnce(new Promise((r) => { resolve = r; }));

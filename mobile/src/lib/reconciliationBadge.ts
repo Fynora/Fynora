@@ -29,6 +29,6 @@ export function reconciliationBadge(
     case 'INVESTMENT_TRANSFER':
       return { label: 'Investment', hint: 'Excluded from spend as an investment transfer', tone: 'primary' };
     case 'SUPERSEDED':
-      return { label: 'Superseded', hint: 'From a statement re-upload that replaced this period', tone: 'muted' };
+      return { label: 'Replaced', hint: 'A newer upload of this statement period replaced it', tone: 'muted' };
   }
 }

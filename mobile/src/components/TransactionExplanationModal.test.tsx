@@ -188,7 +188,7 @@ describe('TransactionExplanationModal (Phase 4)', () => {
 
     renderModal('t-1');
 
-    expect(await screen.findByText("Couldn't load this explanation.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load this explanation.")).toBeTruthy();
   });
 
   it('calls onClose when Close is pressed', async () => {
@@ -213,7 +213,7 @@ describe('TransactionExplanationModal loading states', () => {
   it('after a failed load, Try again refetches', async () => {
     jest.mocked(transactionsApi.explanation).mockRejectedValueOnce(new Error('down'));
     renderModal('t-1');
-    expect(await screen.findByText(/Couldn't load this explanation/)).toBeTruthy();
+    expect(await screen.findByText(/couldn['’]t load this explanation/i)).toBeTruthy();
     jest.mocked(transactionsApi.explanation).mockResolvedValueOnce(explanation());
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Matched your rule for "Big Bazaar".')).toBeTruthy();

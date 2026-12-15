@@ -34,9 +34,9 @@ export function CategorisationSection() {
         {confidenceQ.isLoading ? (
           <SkeletonGroup style={styles.skeleton}>{[0, 1, 2].map((i) => <SkeletonBarRow key={i} />)}</SkeletonGroup>
         ) : confidenceQ.isError && confidenceQ.data === undefined ? (
-          <LoadFailed message="Couldn't load this section." tone="danger" onRetry={() => void confidenceQ.refetch()} />
+          <LoadFailed message="We couldn't load this section." tone="danger" onRetry={() => void confidenceQ.refetch()} />
         ) : confidence.length === 0 ? (
-          <Text style={[typography.bodyS, { color: c.mutedInk }]}>Nothing learned yet. Confirm a few categorisations and this fills in.</Text>
+          <Text style={[typography.bodyS, { color: c.mutedInk }]}>Nothing learned yet. Confirm categories and this fills in.</Text>
         ) : confidence.map((row) => (
           <View key={row.category} style={styles.row} accessible accessibilityLabel={`${row.category}: ${Math.round(row.avgConfidence)} percent, across ${row.merchantCount} merchants`}>
             <View style={styles.line}>
@@ -55,7 +55,7 @@ export function CategorisationSection() {
         {learningQ.isLoading ? (
           <SkeletonGroup style={styles.skeleton}>{[0, 1, 2].map((i) => <SkeletonBarRow key={i} />)}</SkeletonGroup>
         ) : learningQ.isError && learningQ.data === undefined ? (
-          <LoadFailed message="Couldn't load this section." tone="danger" onRetry={() => void learningQ.refetch()} />
+          <LoadFailed message="We couldn't load this section." tone="danger" onRetry={() => void learningQ.refetch()} />
         ) : learning.length === 0 ? (
           <Text style={[typography.bodyS, { color: c.mutedInk }]}>No learning history yet. This fills in as you confirm categorisations over time.</Text>
         ) : learning.map((p) => (

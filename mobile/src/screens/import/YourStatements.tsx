@@ -41,7 +41,7 @@ export function YourStatements({ accounts, today }: { accounts: Account[]; today
               ) : null}
             </View>
             {q.isError ? (
-              <Text style={[typography.bodyS, { color: c.mutedInk }]}>Couldn&apos;t load months</Text>
+              <Text style={[typography.bodyS, { color: c.mutedInk }]}>We couldn&apos;t load the months</Text>
             ) : months && months.chips.length > 0 ? (
               <>
                 <View style={styles.chips}>

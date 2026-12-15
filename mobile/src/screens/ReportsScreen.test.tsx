@@ -211,7 +211,7 @@ describe('ReportsScreen', () => {
     fireEvent.press(screen.getByLabelText('Export as CSV'));
     await settle();
 
-    expect(await screen.findByText(/Could not export this report as CSV/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't export this report as CSV/)).toBeTruthy();
     expect(screen.getByTestId('hero-net')).toBeTruthy();
   });
 
@@ -227,7 +227,7 @@ describe('ReportsScreen', () => {
     api.forMonth.mockReset().mockRejectedValue(new Error('boom'));
     renderScreen();
 
-    expect(await screen.findByText(/Couldn't load July 2026's report/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't load July 2026's report/)).toBeTruthy();
   });
 
   describe('skeleton loading', () => {
@@ -751,7 +751,7 @@ describe('the last months', () => {
     api.trend.mockResolvedValue([point('2026-05', 1000, 400), point('2026-06', 1000, 600), point('2026-07', 1000, 50, false)]);
     renderScreen();
 
-    expect(await screen.findByTestId('trend-partial-note')).toHaveTextContent(/Only part of the month is in/);
+    expect(await screen.findByTestId('trend-partial-note')).toHaveTextContent(/Only part of this month is in/);
     expect(screen.getByTestId('trend-average-note')).toHaveTextContent(/₹500/);
   });
 
