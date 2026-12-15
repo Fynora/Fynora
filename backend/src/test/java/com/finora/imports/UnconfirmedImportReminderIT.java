@@ -88,7 +88,7 @@ class UnconfirmedImportReminderIT extends AbstractIntegrationTest {
             assertThat(text).as("rendered from V269 with its param").contains("Your statement is")
                     .doesNotContain("{{");
         }
-        assertThat((String) sent.get(1).get("message")).contains("Confirm within a day");
+        assertThat((String) sent.get(1).get("message")).contains("Less than a day is left");
     }
 
     @Test
