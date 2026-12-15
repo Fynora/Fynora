@@ -582,6 +582,46 @@ public final class PdfFixtureBuilder {
         return render(List.of(page));
     }
 
+    /** A one-page savings ledger whose printed period is in 2030 -- invented values, laid out the way
+     *  the PDF parser reads a ledger: one text run per cell, a header row, then dated rows. The
+     *  future period is what makes the trust check hold it (TrustPredicate). */
+    public static byte[] buildFuturePeriodLedgerSample() throws IOException {
+        float[] col = {50f, 120f, 330f, 420f, 500f};
+        String[][] rows = {
+                {"DATE", "DETAILS", "REF NO.", "AMOUNT", "BALANCE"},
+                {"02/01/2026", "SAMPLE SALARY", "000000000001", "5,000.00", "6,000.00"},
+                {"05/01/2026", "SAMPLE GROCERY", "000000000002", "-400.00", "5,600.00"},
+                {"09/01/2026", "SAMPLE RENT", "000000000003", "-2,000.00", "3,600.00"},
+        };
+        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 9f);
+                float y = 770f;
+                for (String line : List.of("Sample Bank Savings Account Statement",
+                        "Account Number 000000001234", "Statement Period 01/01/2030 to 31/01/2030")) {
+                    cs.beginText();
+                    cs.newLineAtOffset(50f, y);
+                    cs.showText(line);
+                    cs.endText();
+                    y -= 10f;
+                }
+                for (String[] row : rows) {
+                    for (int i = 0; i < row.length; i++) {
+                        cs.beginText();
+                        cs.newLineAtOffset(col[i], y);
+                        cs.showText(row[i]);
+                        cs.endText();
+                    }
+                    y -= 10f;
+                }
+            }
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
     public static byte[] buildReverseChronologicalRunningBalanceSample() throws IOException {
         float[] col = {LEFT_MARGIN, 130f, 230f, 320f, 400f, 480f};
 

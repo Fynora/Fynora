@@ -645,6 +645,39 @@ public class ImportSessionService {
         };
     }
 
+    /** The unique index behind "one live (STAGED) session per user per document" (V79). */
+    static final String LIVE_CONTENT_INDEX = "idx_import_sessions_live_content";
+
+    /**
+     * True when {@code refused} is a save refused by {@link #LIVE_CONTENT_INDEX}: another session
+     * for the same user and file was saved first. Read from the cause chain -- Hibernate's
+     * constraint name, else the driver's unique-violation (SQLSTATE 23505) message -- so no other
+     * refusal can be mistaken for it.
+     */
+    public static boolean isLiveContentClash(Throwable refused) {
+        // Bounded: a cause chain can in principle loop, and this runs on an error path.
+        Throwable t = refused;
+        for (int depth = 0; t != null && depth < 20; depth++, t = t.getCause()) {
+            if (t instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && LIVE_CONTENT_INDEX.equalsIgnoreCase(violation.getConstraintName())) {
+                return true;
+            }
+            if (t instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())
+                    && sql.getMessage() != null && sql.getMessage().contains("\"" + LIVE_CONTENT_INDEX + "\"")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** This user's staged session for these bytes, if any, read as it stands: unlike
+     *  {@link #findLiveSessionByContentHash}, it never deletes a stale or expired one. */
+    @Transactional(readOnly = true)
+    public Optional<ImportSession> findStagedSessionByContentHash(UUID userId, String contentHash) {
+        return importSessionRepository.findFirstByUserIdAndContentHashAndStatusOrderByCreatedAtDesc(
+                userId, contentHash, ImportSession.STATUS_STAGED);
+    }
+
     /**
      * This user's own live (STAGED, unexpired) session for this exact document, if one exists --
      * the app-level half of V79's duplicate-upload protection for the synchronous stage path
@@ -656,9 +689,10 @@ public class ImportSessionService {
      * <p>Not the correctness guarantee -- this is a read followed by a possible write, so two
      * genuinely simultaneous uploads of the same file can both see no match and both proceed to
      * parse. {@code idx_import_sessions_live_content} (V79) is what actually decides then: the
-     * loser's {@code createSession}/{@code createMultiSection} INSERT hits the constraint and
-     * {@code GlobalExceptionHandler} answers a {@code DataIntegrityViolationException} as 409, the
-     * same shape V74 already established for {@code import_jobs}.
+     * loser's {@code createSession}/{@code createMultiSection} INSERT hits the constraint
+     * ({@link #isLiveContentClash}), and {@code ImportService} answers the loser with the winner's
+     * session, as this method would have had it run a moment later. (It used to reach
+     * {@code GlobalExceptionHandler} as a 409, and the loser's read was recorded as a failure.)
      *
      * <p>An expired match is deleted here rather than returned as a block. The unique index this
      * method serves cannot express "and not expired" -- a partial index predicate must be

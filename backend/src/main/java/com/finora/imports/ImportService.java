@@ -331,8 +331,15 @@ public class ImportService {
             // FYN-04: the last point a job past its deadline can stop without leaving a session
             // behind. A no-op outside an import job. See ParseDeadline.enterPersistence.
             ParseDeadline.enterPersistence();
-            var session = importSessionService.createSession(userId, fileName, fileContent, shown.rows(), shown.detectedAccount(),
-                    result.documentContext(), null, null, null, shown.verification());
+            Saved saved = saveUnlessStagedConcurrently(userId, fileContent, () ->
+                    importSessionService.createSession(userId, fileName, fileContent, shown.rows(), shown.detectedAccount(),
+                            result.documentContext(), null, null, null, shown.verification()));
+            if (saved.byAnotherUpload()) {
+                // Answered exactly as the "already staged" check at the top of this method answers.
+                return new StagingSessionResponse(saved.session().getId(), rebuildStagingResponse(saved.session()),
+                        previousImportOf(userId, saved.session().getContentHash()));
+            }
+            var session = saved.session();
             String reference = analysisRecorder.recordParsed(userId, StatementAnalysisSession.Source.CUSTOMER_IMPORT, fileName,
                     "CSV", fileContent.length, fingerprint, 1, System.currentTimeMillis() - startedAtMs,
                     diagnostics, session.getId());
@@ -541,8 +548,11 @@ public class ImportService {
                         : toStagingResponse(sections.get(0));
                 ProfileBankFiller.Filled<StagingResponse> filled = fillBank(fingerprint, staged);
                 StagingResponse shown = filled.value();
-                var session = importSessionService.createSession(userId, fileName, fileContent, shown.rows(), shown.detectedAccount(),
-                        result.documentContext(), null, null, result.creditCardSummary(), shown.verification());
+                Saved saved = saveUnlessStagedConcurrently(userId, fileContent, () ->
+                        importSessionService.createSession(userId, fileName, fileContent, shown.rows(), shown.detectedAccount(),
+                                result.documentContext(), null, null, result.creditCardSummary(), shown.verification()));
+                if (saved.byAnotherUpload()) return rebuildPdfStagingSessionResponse(userId, saved.session());
+                var session = saved.session();
                 recordPdfParsed(userId, fileName, fileContent.length, fingerprint, sections.size(), startedAtMs,
                         diagnostics, session.getId(),
                         java.util.Collections.singletonList(staged.verification()), staged.rows(),
@@ -554,8 +564,11 @@ public class ImportService {
             }
 
             ProfileBankFiller.Filled<List<StagedAccountSection>> filledSections = fillBank(fingerprint, sections);
-            var session = importSessionService.createMultiSection(userId, fileName, fileContent, filledSections.value(),
-                    result.documentContext(), result.creditCardSummary());
+            Saved saved = saveUnlessStagedConcurrently(userId, fileContent, () ->
+                    importSessionService.createMultiSection(userId, fileName, fileContent, filledSections.value(),
+                            result.documentContext(), result.creditCardSummary()));
+            if (saved.byAnotherUpload()) return rebuildPdfStagingSessionResponse(userId, saved.session());
+            var session = saved.session();
             // Per section, in section order, because a composite statement's sections have separate
             // balance chains and one can verify while another does not -- collapsing them into one
             // report would lose exactly the distinction the verification framework computes.
@@ -920,6 +933,42 @@ public class ImportService {
      *  .openReviewForHoldWithoutRecord}); parses nothing. */
     public PdfStagingSessionResponse stagedResponseOf(UUID userId, ImportSession session) {
         return rebuildPdfStagingSessionResponse(userId, session);
+    }
+
+    /** The staged statement an upload ends with: the one it saved, or the one another upload of the
+     *  same file saved while this one was being read ({@code byAnotherUpload}). */
+    private record Saved(ImportSession session, boolean byAnotherUpload) {}
+
+    /**
+     * Saves this upload's staged statement, unless another upload of the same file by the same user
+     * saved one first -- then that one, which the caller answers with as the "already staged" check
+     * at the top of the stage methods would have.
+     *
+     * <p>That check runs before reading the file and cannot see an upload still being read. The
+     * phone's upload retry ({@code stageWithRetry}) sends the file again when a dropped connection
+     * hides the first attempt's answer, while the server may still be reading the first copy. Both
+     * copies pass the check, and the second save runs into the one-live-session-per-file rule
+     * (V79). It used to fail there: a 409 to whichever request lost, and a failed read in the
+     * user's "Recent failed imports" for a statement that had staged.
+     *
+     * <p>Nothing is recorded for the losing copy, as nothing is for a replay: the winner recorded
+     * the read. Any other refusal, or a winner no longer there to be found, is thrown as before.
+     *
+     * <p>The winner is read back plainly, not through {@code findLiveSessionByContentHash}: that
+     * check deletes a session staged by a different build, and during a deploy the two copies can
+     * be read by different builds -- the losing copy would delete the statement the winner had
+     * just answered with.
+     */
+    private Saved saveUnlessStagedConcurrently(UUID userId, byte[] fileContent,
+                                               java.util.function.Supplier<ImportSession> save) {
+        try {
+            return new Saved(save.get(), false);
+        } catch (org.springframework.dao.DataIntegrityViolationException refused) {
+            if (!ImportSessionService.isLiveContentClash(refused)) throw refused;
+            return importSessionService.findStagedSessionByContentHash(userId, ContentAddress.hashOf(fileContent))
+                    .map(winner -> new Saved(winner, true))
+                    .orElseThrow(() -> refused);
+        }
     }
 
     /** PDF equivalent of {@link #rebuildStagingResponse} -- branches on the found session's own
