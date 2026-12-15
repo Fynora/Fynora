@@ -43,13 +43,13 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
         return findByUserIdAndStatusIn(userId, List.of(Subscription.STATUS_ACTIVE, Subscription.STATUS_TRIAL));
     }
 
-    List<Subscription> findByUserIdOrderByCreatedAtDesc(UUID userId);
-
     /** EntitlementService: a paid subscription whose renewal payment is being retried (PAST_DUE)
      *  keeps its access until the provider gives up (billing v1 design §3/§5, mobile IAP design §3).
      *  Newest first: the one-active-row index covers only ACTIVE/TRIAL, so nothing in the schema
      *  stops a second row. */
     Optional<Subscription> findFirstByUserIdAndStatusOrderByCreatedAtDesc(UUID userId, String status);
+
+    List<Subscription> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
     Optional<Subscription> findByRazorpaySubscriptionId(String razorpaySubscriptionId);
 
@@ -115,9 +115,8 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
 
     /** LapsedSubscriptionCheckSweepService -- paid rows that still grant access (ACTIVE/TRIAL, and
      *  PAST_DUE while its payment is retried; see EntitlementService) though their paid-until date
-     *  is before {@code cutoff}. Only
-     *  the two providers whose subscription can be asked about; a complimentary admin grant has no
-     *  provider and no end. */
+     *  is before {@code cutoff}. Only the two providers whose subscription can be asked about; a
+     *  complimentary admin grant has no provider and no end. */
     @Query("SELECT s FROM Subscription s WHERE s.status IN ('ACTIVE', 'TRIAL', 'PAST_DUE') " +
            "AND s.paymentProvider IN ('RAZORPAY', 'REVENUECAT') AND s.renewalDate < :cutoff")
     List<Subscription> findPaidAccessPastRenewalDate(@Param("cutoff") LocalDate cutoff);
