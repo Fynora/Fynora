@@ -126,13 +126,13 @@ export function InviteFriendCard({ statementImportIds }: { statementImportIds: s
       aria-labelledby="invite-friend-title">
       <div>
         <p id="invite-friend-title" className="text-sm font-semibold text-ink">Fynora sorted your statement.</p>
-        <p className="text-sm text-ink mt-0.5">Know someone who&apos;d want this?</p>
+        <p className="text-sm text-ink mt-0.5">Know someone who&apos;d like Fynora?</p>
         <p className="text-xs text-muted mt-1">
-          When {REFERRAL_MILESTONE} friends you invite start paying for Plus, you earn a month of Plus free.
+          When {REFERRAL_MILESTONE} friends you invite start paying for Plus, you can redeem a month of Plus free.
         </p>
       </div>
       {state.kind === 'copied' && (
-        <p className="text-xs text-success" role="status">Link copied. Paste it to a friend.</p>
+        <p className="text-xs text-success" role="status">Link copied. Share it with a friend.</p>
       )}
       {state.kind === 'copyFailed' && (
         <div className="space-y-1">

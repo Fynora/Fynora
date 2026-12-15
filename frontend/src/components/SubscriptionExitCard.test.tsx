@@ -64,7 +64,7 @@ describe('SubscriptionExitCard', () => {
     await userEvent.click(screen.getByLabelText('A feature I needed was missing'));
     await userEvent.type(screen.getByLabelText(/Anything else/), '  Family view ');
     expect(screen.getByText('14/1000')).toBeInTheDocument();
-    expect(screen.getByText("Please don't include sensitive financial information.")).toBeInTheDocument();
+    expect(screen.getByText("Please don't include account numbers, card details or passwords.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
 
     expect(api.answer).toHaveBeenCalledWith('s1', 'MISSING_FEATURE', 'Family view');
@@ -88,7 +88,7 @@ describe('SubscriptionExitCard', () => {
     await userEvent.type(screen.getByRole('textbox'), 'Still here');
     await userEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't send that. Please try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't send your feedback. Please try again.");
     expect(screen.getByRole('textbox')).toHaveValue('Still here');
     await userEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
     expect(await screen.findByRole('status')).toBeInTheDocument();

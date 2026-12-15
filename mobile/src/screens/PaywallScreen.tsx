@@ -77,7 +77,7 @@ export function PaywallScreen() {
     <GlassSurface style={styles.card} testID="free-grant-notice">
       <Text style={[styles.planName, { color: c.ink }]}>You have {freeGrant.planName}</Text>
       <Text style={[styles.planPrice, { color: c.muted }]}>
-        Free until {fmtDate(freeGrant.endsAt)}. Nothing to pay and nothing to cancel.
+        Free access until {fmtDate(freeGrant.endsAt)}. Nothing to pay and nothing to cancel.
       </Text>
     </GlassSurface>
   ) : null;
@@ -90,9 +90,9 @@ export function PaywallScreen() {
         <ScrollView contentContainerStyle={padForTabBar(styles.container, tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
           {freeGrantNotice}
           <GlassSurface style={styles.card}>
-            <Text style={[styles.planName, { color: c.ink }]}>Plus is not available to buy in this app yet</Text>
+            <Text style={[styles.planName, { color: c.ink }]}>You can&apos;t buy Plus in this app right now</Text>
             <Text style={[styles.planPrice, { color: c.muted }]}>
-              Everything on your current plan keeps working.
+              Your current plan&apos;s features keep working.
             </Text>
           </GlassSurface>
           <BillingHistorySection paymentProvider={null} hideWhenEmpty />
@@ -131,7 +131,7 @@ export function PaywallScreen() {
       {error && <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text>}
       {activatingPlanName && (
         <Text style={[styles.note, { color: c.muted }]}>
-          Activating your {activatingPlanName} plan… this can take a few seconds.
+          Activating your {activatingPlanName} plan…
         </Text>
       )}
       {PLANS.filter((plan) => isPlanVisible(plan.code)).map((plan) => (

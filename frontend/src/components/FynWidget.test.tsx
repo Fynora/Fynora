@@ -97,7 +97,7 @@ describe('FynWidget', () => {
 
     await openDrawer();
 
-    expect(await screen.findByText(/premium feature/i)).toBeInTheDocument();
+    expect(await screen.findByText(/needs a paid plan/i)).toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/ask about your balance/i)).not.toBeInTheDocument();
   });
 

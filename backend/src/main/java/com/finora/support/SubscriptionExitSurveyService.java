@@ -135,7 +135,7 @@ public class SubscriptionExitSurveyService {
     /** Another customer's survey and one that does not exist look the same from outside. */
     private void requireOwn(UUID userId, UUID id) {
         if (!surveys.existsForUser(id, userId)) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "This question is no longer available.");
+            throw new ApiException(HttpStatus.NOT_FOUND, "This question is no longer available; you don't need to answer it.");
         }
     }
 

@@ -150,7 +150,7 @@ function ExitSurveyForm({ card, onStarted, onWriting, onNotNow, onSent }: {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'subscription-exit:answer', startedAt);
-        setError(toUserMessage(e, "We couldn't send that. Please try again."));
+        setError(toUserMessage(e, "We couldn't send your feedback. Please try again."));
         setSending(false);
       }
     });
@@ -198,7 +198,7 @@ function ExitSurveyForm({ card, onStarted, onWriting, onNotNow, onSent }: {
             style={[styles.textarea, { color: c.ink, backgroundColor: c.inputBg, borderColor: c.border }]}
           />
           <View style={styles.hintRow}>
-            <Text style={[styles.hint, styles.flex, { color: c.muted }]}>Please don&apos;t include sensitive financial information.</Text>
+            <Text style={[styles.hint, styles.flex, { color: c.muted }]}>Please don&apos;t include account numbers, card details or passwords.</Text>
             <Text style={[styles.hint, { color: c.muted }]}>{comment.length}/{EXIT_SURVEY_MAX_COMMENT}</Text>
           </View>
         </View>

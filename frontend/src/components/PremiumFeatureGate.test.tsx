@@ -56,7 +56,7 @@ describe('PremiumFeatureGate', () => {
     vi.mocked(entitlementsApi.mine).mockResolvedValue(entitlements({ features: {} }));
     renderGate('FINO_AI');
 
-    expect(await screen.findByText('This is a premium feature')).toBeInTheDocument();
+    expect(await screen.findByText('This feature needs a paid plan')).toBeInTheDocument();
     expect(screen.queryByText('Secret premium content')).not.toBeInTheDocument();
   });
 
@@ -64,7 +64,7 @@ describe('PremiumFeatureGate', () => {
     vi.mocked(entitlementsApi.mine).mockResolvedValue(entitlements({ features: { FINO_AI: false } }));
     renderGate('FINO_AI');
 
-    expect(await screen.findByText('This is a premium feature')).toBeInTheDocument();
+    expect(await screen.findByText('This feature needs a paid plan')).toBeInTheDocument();
   });
 
   it('renders a custom fallback instead of the default prompt when one is provided', async () => {
@@ -72,6 +72,6 @@ describe('PremiumFeatureGate', () => {
     renderGate('FINO_AI', <p>Custom locked message</p>);
 
     expect(await screen.findByText('Custom locked message')).toBeInTheDocument();
-    expect(screen.queryByText('This is a premium feature')).not.toBeInTheDocument();
+    expect(screen.queryByText('This feature needs a paid plan')).not.toBeInTheDocument();
   });
 });

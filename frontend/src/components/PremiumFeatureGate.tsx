@@ -36,8 +36,8 @@ function DefaultUpgradePrompt() {
       <div className="w-10 h-10 rounded-full bg-primary-light flex items-center justify-center mb-3">
         <Lock size={16} className="text-primary" />
       </div>
-      <p className="text-sm font-semibold text-ink mb-1">This is a premium feature</p>
-      <p className="text-xs text-muted">Upgrade your plan to unlock this.</p>
+      <p className="text-sm font-semibold text-ink mb-1">This feature needs a paid plan</p>
+      <p className="text-xs text-muted">Upgrade your plan to use it.</p>
     </div>
   );
 }

@@ -33,8 +33,8 @@ export function StoreSubscriptionDeletionWarning() {
     return (
       <View style={[sheetStyles.notice, { backgroundColor: c.primaryLight }]}>
         <Text style={[sheetStyles.noticeText, { color: c.ink }]}>
-          If you subscribed to Plus through the App Store or Google Play, deleting your account
-          doesn&apos;t cancel it. Cancel it in the store, or you&apos;ll keep being charged.
+          Deleting your Fynora account doesn&apos;t cancel a subscription bought through the App Store
+          or Google Play. Cancel it there to stop future charges.
         </Text>
       </View>
     );
@@ -45,7 +45,6 @@ export function StoreSubscriptionDeletionWarning() {
 
   const apple = s.storePlatform === 'IOS';
   const storeName = apple ? 'the App Store' : 'Google Play';
-  const company = apple ? 'Apple' : 'Google';
   // A link only works on the store's own platform: an iPhone cannot open Google Play's page.
   const canOpenStore = apple ? Platform.OS === 'ios' : Platform.OS === 'android';
 
@@ -67,8 +66,8 @@ export function StoreSubscriptionDeletionWarning() {
         Cancel your Plus subscription first
       </Text>
       <Text style={[sheetStyles.noticeText, { color: c.ink }]}>
-        You subscribed through {storeName}. Deleting your account doesn&apos;t cancel it —{' '}
-        {company} will keep charging you until you cancel it there.
+        You subscribed through {storeName}. Deleting your Fynora account doesn&apos;t cancel it.
+        Cancel it there to stop future charges.
       </Text>
       {canOpenStore ? (
         <Button

@@ -74,7 +74,7 @@ export function ReferralCodePrompt() {
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
           <Text style={[styles.title, { color: c.ink }]}>Have a referral code?</Text>
           <Text style={[styles.subtitle, { color: c.muted }]}>
-            If a friend invited you, enter their code so it counts for them. You can only use one code.
+            If a friend invited you, enter their referral code so they get credit. You can only use one code, and only before you first pay for a plan.
           </Text>
 
           <TextInput

@@ -158,7 +158,7 @@ describe('BillingHistorySection', () => {
 
       await waitFor(() => expect(mockedBillingApi.history).toHaveBeenCalled());
       await act(async () => {});
-      expect(screen.queryByText(/Couldn't load your billing history/)).toBeNull();
+      expect(screen.queryByText(/couldn't load your billing history/)).toBeNull();
     });
 
     it('still lists past payments and their invoices for a lapsed payer', async () => {
@@ -181,7 +181,7 @@ describe('BillingHistorySection', () => {
       await act(async () => {});
 
       expect(screen.queryByText(/No billing history yet/)).toBeNull();
-      expect(screen.getByText(/Couldn't load your billing history/)).toBeTruthy();
+      expect(screen.getByText(/couldn't load your billing history/)).toBeTruthy();
     } finally {
       onlineManager.setOnline(true);
     }
@@ -220,8 +220,8 @@ describe('BillingHistorySection', () => {
     expect(queryClient.getQueryState(['billing-history'])?.status).toBe('error');
     expect(screen.getByText('₹399')).toBeTruthy();
     expect(screen.getByText('Invoice')).toBeTruthy();
-    expect(screen.getByText(/Couldn't refresh/)).toBeTruthy();
-    expect(screen.queryByText(/Couldn't load your billing history/)).toBeNull();
+    expect(screen.getByText(/couldn't refresh your billing history/)).toBeTruthy();
+    expect(screen.queryByText(/couldn't load your billing history/)).toBeNull();
   });
 
   it('keeps the Paywall list of past payments when a refetch fails', async () => {
@@ -245,7 +245,7 @@ describe('BillingHistorySection', () => {
   it('shows a load failure rather than a false empty state', async () => {
     mockedBillingApi.history.mockRejectedValue(new Error('network'));
     renderSection();
-    expect(await screen.findByText(/Couldn't load your billing history/)).toBeTruthy();
+    expect(await screen.findByText(/couldn't load your billing history/)).toBeTruthy();
     expect(screen.queryByText(/No billing history yet/)).toBeNull();
   });
 });

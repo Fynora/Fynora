@@ -52,7 +52,7 @@ describe('PremiumFeatureGate (mobile)', () => {
   it('renders the default upgrade prompt when the feature is absent', async () => {
     mockedEntitlementsApi.mine.mockResolvedValue(entitlements({ features: {} }));
     renderGate('FINO_AI');
-    expect(await screen.findByText('This is a premium feature')).toBeTruthy();
+    expect(await screen.findByText('This feature needs a paid plan')).toBeTruthy();
   });
 
   it('renders a custom fallback when provided', async () => {

@@ -35,8 +35,8 @@ describe('InviteFriendCard', () => {
     render(<InviteFriendCard statementImportIds={['imp-1']} />);
 
     expect(await screen.findByText('Fynora sorted your statement.')).toBeInTheDocument();
-    expect(screen.getByText("Know someone who'd want this?")).toBeInTheDocument();
-    expect(screen.getByText('When 7 friends you invite start paying for Plus, you earn a month of Plus free.'))
+    expect(screen.getByText("Know someone who'd like Fynora?")).toBeInTheDocument();
+    expect(screen.getByText('When 7 friends you invite start paying for Plus, you can redeem a month of Plus free.'))
       .toBeInTheDocument();
     expect(check).toHaveBeenCalledWith(['imp-1']);
     await waitFor(() => expect(event).toHaveBeenCalledWith('SHOWN'));
@@ -108,7 +108,7 @@ describe('InviteFriendCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Share' }));
 
     expect(writeText).toHaveBeenCalledWith(inviteSignupLink(origin, 'AB12CD34'));
-    expect(await screen.findByText('Link copied. Paste it to a friend.')).toBeInTheDocument();
+    expect(await screen.findByText('Link copied. Share it with a friend.')).toBeInTheDocument();
   });
 
   it('copies the sign-up link where there is no share sheet', async () => {
@@ -119,7 +119,7 @@ describe('InviteFriendCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Share' }));
 
     expect(writeText).toHaveBeenCalledWith(inviteSignupLink(origin, 'AB12CD34'));
-    expect(await screen.findByText('Link copied. Paste it to a friend.')).toBeInTheDocument();
+    expect(await screen.findByText('Link copied. Share it with a friend.')).toBeInTheDocument();
     expect(event).toHaveBeenCalledWith('SHARE_TAPPED');
   });
 

@@ -33,8 +33,8 @@ export function PremiumFeatureGate({ featureKey, children, fallback }: PremiumFe
       <View style={[styles.iconCircle, { backgroundColor: c.primaryLight }]}>
         <Ionicons name="lock-closed-outline" size={16} color={c.primary} />
       </View>
-      <Text style={[styles.title, { color: c.ink }]}>This is a premium feature</Text>
-      <Text style={[styles.subtitle, { color: c.muted }]}>Upgrade your plan to unlock this.</Text>
+      <Text style={[styles.title, { color: c.ink }]}>This feature needs a paid plan</Text>
+      <Text style={[styles.subtitle, { color: c.muted }]}>Upgrade your plan to use it.</Text>
     </View>
   );
 }

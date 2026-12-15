@@ -52,7 +52,7 @@ function FriendCodeCard() {
     <section data-testid="friend-code-card">
     <FinoraCard padding="lg">
       <p className="text-sm font-semibold text-ink">Were you invited by a friend?</p>
-      <p className="text-xs text-muted mb-3">Enter their code so it counts for them. You can only use one code, before you subscribe.</p>
+      <p className="text-xs text-muted mb-3">Enter your friend's referral code so they get credit. You can only use one code, and only before you first pay for a plan.</p>
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {
@@ -66,7 +66,7 @@ function FriendCodeCard() {
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           autoComplete="off"
-          placeholder="Friend's code"
+          placeholder="Friend's referral code"
           className="flex-1 min-w-0 border border-border rounded-lg px-3 py-2 text-sm bg-bg text-ink tracking-wider"
         />
         <button
@@ -92,7 +92,7 @@ const REFERRAL_MILESTONE = 7;
  *  was redeemed. The month is kept; the next referrals repay the refunded ones first (the API's
  *  referralsOwed -- premiumMilestoneCounter itself never goes below 0). */
 export function owedText(owed: number): string {
-  return `${owed} refunded ${owed === 1 ? 'referral' : 'referrals'} to make up before your count grows again.`;
+  return `${owed} refunded ${owed === 1 ? 'payment' : 'payments'} to make up before your count goes up again.`;
 }
 
 function MilestoneRow({
@@ -104,8 +104,8 @@ function MilestoneRow({
   if (counter >= threshold) {
     return (
       <FinoraCard padding="lg">
-        <p className="text-sm font-semibold text-ink mb-2">You&apos;ve unlocked a reward!</p>
-        <p className="text-xs text-muted mb-3">Redeem 1 month of {label}, free.</p>
+        <p className="text-sm font-semibold text-ink mb-2">Your reward is ready.</p>
+        <p className="text-xs text-muted mb-3">Redeem one free month of {label}.</p>
         <button
           type="button"
           className="text-sm font-semibold px-4 py-2 rounded-lg bg-primary text-on-primary disabled:opacity-50"
@@ -192,7 +192,9 @@ export default function Referrals() {
     <div className="space-y-4">
       <div className="mb-2">
         <h1 className="text-xl font-bold text-ink">Refer & Earn</h1>
-        <p className="text-sm text-muted">Share Fynora with friends and earn rewards when they join.</p>
+        <p className="text-sm text-muted">
+          Share Fynora with friends. When {REFERRAL_MILESTONE} of them subscribe to Plus, you can redeem a month of Plus free.
+        </p>
       </div>
 
       {celebratingTier && (
@@ -208,7 +210,7 @@ export default function Referrals() {
           </div>
           <div>
             <p className="text-sm font-semibold text-ink">Your referral link</p>
-            <p className="text-xs text-muted">Anyone who signs up with this link is credited to you.</p>
+            <p className="text-xs text-muted">Anyone who signs up with this link shows up in your referrals.</p>
           </div>
         </div>
         {isLoading ? (
@@ -236,7 +238,7 @@ export default function Referrals() {
       {mine?.canApplyCode && <FriendCodeCard />}
 
       <FinoraCard padding="lg">
-        <p className="text-xs uppercase text-muted mb-1">Wallet balance</p>
+        <p className="text-xs uppercase text-muted mb-1">Earned from referrals</p>
         <p className="text-2xl font-bold text-ink">{isLoading ? '—' : fmt(mine?.walletBalance ?? 0)}</p>
       </FinoraCard>
 
@@ -262,7 +264,7 @@ export default function Referrals() {
                     another free month -- and the hourly sweep starts it once they are not. For a
                     paying subscriber that can be never, so "activates automatically" misled. */}
                 <span className="text-xs text-muted">
-                  starts when you&apos;re not already on {visiblePlanCode(g.tier) === 'PREMIUM' ? 'Premium' : 'Plus'}
+                  starts once you&apos;re no longer on {visiblePlanCode(g.tier) === 'PREMIUM' ? 'Premium' : 'Plus'}
                 </span>
               </div>
             ))}

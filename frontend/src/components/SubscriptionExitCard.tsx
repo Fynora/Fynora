@@ -122,7 +122,7 @@ function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
       await exitSurveyApi.answer(card.id, reason, comment.trim() || null);
       onSent();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? "We couldn't send that. Please try again.");
+      setError(e.response?.data?.message ?? "We couldn't send your feedback. Please try again.");
       setSending(false);
     } finally {
       inFlight.current = false;
@@ -173,7 +173,7 @@ function ExitSurveyForm({ card, onStarted, onNotNow, onSent }: {
             className="mt-2 w-full resize-y rounded-lg border border-border bg-card px-3 py-2 text-sm text-ink"
           />
           <div className="mt-1 flex justify-between gap-3 text-xs text-muted">
-            <span id={`${id}-help`}>Please don&apos;t include sensitive financial information.</span>
+            <span id={`${id}-help`}>Please don&apos;t include account numbers, card details or passwords.</span>
             <span id={`${id}-count`} className="shrink-0 tabular-nums">{comment.length}/{EXIT_SURVEY_MAX_COMMENT}</span>
           </div>
         </div>

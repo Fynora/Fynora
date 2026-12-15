@@ -68,7 +68,7 @@ function PromptDialog({ onDone }: { onDone: () => void }) {
       >
         <h2 id="referral-code-prompt-title" className="text-lg font-semibold text-ink">Have a referral code?</h2>
         <p className="text-sm text-muted mt-1">
-          If a friend invited you, enter their code so it counts for them. You can only use one code.
+          If a friend invited you, enter their referral code so they get credit. You can only use one code, and only before you first pay for a plan.
         </p>
         <form
           className="mt-4"
