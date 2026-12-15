@@ -233,7 +233,7 @@ export function rowAccountingCopy(finding: VerificationFinding): CheckCopy {
     // than this finding's, since rows from a table that turned out not to be an account are
     // carried onto this one after the check has run (StagedAccountSectionFilter).
     + (unreadable > 0
-      ? 'Rows in the table that could not be read are counted separately on this screen and will not be imported. '
+      ? "Lines in the table that weren't recognized as transactions are listed separately on this screen and won't be imported. "
       : '');
 
   // Says what this check found, not that nothing was missed: it sees only lines the reader

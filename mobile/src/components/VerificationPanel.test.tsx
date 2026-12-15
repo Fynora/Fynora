@@ -611,7 +611,7 @@ describe('VerificationPanel', () => {
           },
         },
         label: 'Lines outside the transaction table', tag: 'verified',
-        body: /^42 transactions were read\. Rows in the table that could not be read are counted separately on this screen and will not be imported\. This check found no line/,
+        body: /^42 transactions were read\. Lines in the table that weren't recognized as transactions are listed separately on this screen and won't be imported\. This check found no line/,
       },
       {
         name: 'a line that looks like a transaction was left out',
