@@ -112,6 +112,6 @@ describe('CounterpartyChange', () => {
     renderChange();
     await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     await userEvent.click(screen.getByRole('button', { name: 'Bank' }));
-    expect(await screen.findByText("Couldn't save that. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't save that. Please try again.")).toBeInTheDocument();
   });
 });

@@ -148,7 +148,7 @@ describe('useCategoryScopePrompt, a payment its person\'s tag filed', () => {
     render(<Harness change={toGroceries} />);
     await userEvent.click(screen.getByText('save'));
     await userEvent.click(await screen.findByRole('button', { name: 'No' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save that. Please try again.");
     expect(screen.getByTestId('answer')).toHaveTextContent('none yet');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('closed'));

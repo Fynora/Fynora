@@ -59,7 +59,7 @@ export function CounterpartyChange({ transactionId, direction, counterpartyType,
       setOpen(false);
       for (const key of AFFECTED_QUERIES) void queryClient.invalidateQueries({ queryKey: [key] });
     } catch {
-      setError("Couldn't save that. Try again.");
+      setError("We couldn't save that. Please try again.");
     } finally {
       setSaving(false);
     }

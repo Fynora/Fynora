@@ -163,7 +163,7 @@ function TagDriftDialog({ drift, onAnswer }: { drift: Drift; onAnswer: (answer: 
       void queryClient?.invalidateQueries({ queryKey: ['people'] });
       onAnswer('SIMILAR');
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
       setBusy(false);
     }
   }
