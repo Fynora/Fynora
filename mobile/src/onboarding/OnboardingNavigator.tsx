@@ -11,7 +11,7 @@ import { SuccessScreen } from './SuccessScreen';
 import { GlassScreen } from '../components/GlassScreen';
 import { useMarkAppInteractive } from '../lib/observe';
 
-const ERROR_MESSAGE = "Something went wrong. Check your connection and try again.";
+const ERROR_MESSAGE = "We couldn't save that. Please try again.";
 
 // Renders every onboarding step EXCEPT 'tour' -- RootNavigator intercepts that one directly and
 // renders the real AppTabs plus TourOverlay on top instead, so the tour spotlights the live app
@@ -70,9 +70,9 @@ export function OnboardingNavigator() {
       <GlassScreen style={styles.container}>
         <Text style={[styles.title, { color: c.ink }]}>Let's take a quick tour</Text>
         <Text style={[styles.subtitle, { color: c.muted }]}>
-          This will only take about 30 seconds and will help you get the most out of Fynora.
+          This short tour shows you Fynora&apos;s main features.
         </Text>
-        <Button label="Start Tour" onPress={() => setStep('tour')} />
+        <Button label="Start tour" onPress={() => setStep('tour')} />
         <View style={{ height: 8 }} />
         <Button label="Skip" onPress={() => setStep('success')} variant="link" />
       </GlassScreen>

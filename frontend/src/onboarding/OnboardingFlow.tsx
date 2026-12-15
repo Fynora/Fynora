@@ -7,7 +7,7 @@ import { WelcomeScreen } from './WelcomeScreen';
 import { FinancialFocusScreen } from './FinancialFocusScreen';
 import { SuccessScreen } from './SuccessScreen';
 
-const ERROR_MESSAGE = "Something went wrong. Check your connection and try again.";
+const ERROR_MESSAGE = "We couldn't save that. Please try again.";
 
 export function OnboardingFlow() {
   const { step, setStep } = useOnboardingUI();
@@ -66,10 +66,10 @@ export function OnboardingFlow() {
       <div className="flex flex-col items-center justify-center min-h-screen px-6 text-center">
         <h1 className="text-2xl font-bold text-ink mb-2">Let's take a quick tour</h1>
         <p className="text-muted mb-8">
-          This will only take about 30 seconds and will help you get the most out of Fynora.
+          This short tour shows you Fynora&apos;s main features.
         </p>
         <div className="flex gap-3">
-          <Button variant="primary" onClick={() => setStep('tour')}>Start Tour</Button>
+          <Button variant="primary" onClick={() => setStep('tour')}>Start tour</Button>
           <Button variant="secondary" onClick={() => setStep('success')}>Skip</Button>
         </div>
       </div>

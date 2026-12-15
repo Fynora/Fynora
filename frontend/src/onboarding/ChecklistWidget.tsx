@@ -86,7 +86,7 @@ export function ChecklistWidget({ startCollapsed = false, onAvailable }: {
           <div className="w-8 h-8 rounded-full bg-primary-light flex items-center justify-center">
             <ListChecks size={15} className="text-primary" />
           </div>
-          <h2 className="font-semibold text-ink">Getting Started</h2>
+          <h2 className="font-semibold text-ink">Getting started</h2>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-muted bg-bg rounded-full px-2.5 py-1">

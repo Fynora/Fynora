@@ -21,10 +21,10 @@ export function SuccessScreen({ onDone, error }: Props) {
   return (
     <GlassScreen style={styles.glassRoot}>
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={[styles.title, { color: c.ink }]}>You're Ready to Go 🚀</Text>
+      <Text style={[styles.title, { color: c.ink }]}>You're ready to go 🚀</Text>
       <Text style={[styles.subtitle, { color: c.muted }]}>
-        Start by importing your first bank statement or connecting an account. The more data you
-        add, the smarter Fynora becomes.
+        Import your first statement to get started. The more statements you add, the fuller your
+        picture.
       </Text>
       <View style={styles.checklist}>
         <Text style={[styles.checklistTitle, { color: c.ink }]}>Next steps:</Text>
@@ -35,9 +35,9 @@ export function SuccessScreen({ onDone, error }: Props) {
       {error ? <Text style={[styles.error, { color: c.dangerInk }]}>{error}</Text> : null}
       <Button label="Import statement" onPress={onDone} />
       <View style={{ height: 8 }} />
-      <Button label="Connect Account" onPress={onDone} variant="link" />
+      <Button label="Add account" onPress={onDone} variant="link" />
       <View style={{ height: 8 }} />
-      <Button label="Go to Dashboard" onPress={onDone} variant="link" />
+      <Button label="Go to Home" onPress={onDone} variant="link" />
     </ScrollView>
     </GlassScreen>
   );

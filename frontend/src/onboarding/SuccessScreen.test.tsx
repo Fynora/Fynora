@@ -28,10 +28,10 @@ describe('SuccessScreen', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
-  it('calls onDone when "Connect Account" is clicked', () => {
+  it('calls onDone when "Add account" is clicked', () => {
     const onDone = vi.fn();
     render(<MemoryRouter><SuccessScreen onDone={onDone} /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }));
     expect(onDone).toHaveBeenCalled();
   });
 
@@ -40,7 +40,7 @@ describe('SuccessScreen', () => {
   // onboardingApi.complete() before flipping onboardingCompleted, navigating first meant
   // ProtectedRoute -- which gates on that flag, not the URL -- still rendered onboarding's own
   // Success screen at the destination route until the completion call resolved. Import
-  // Statement/Connect Account must not navigate until onDone's promise settles.
+  // Statement/Add account must not navigate until onDone's promise settles.
   it('waits for onDone to resolve before navigating to the destination route', async () => {
     let resolveOnDone: () => void = () => {};
     const onDone = vi.fn(() => new Promise<void>((resolve) => { resolveOnDone = resolve; }));
@@ -80,7 +80,7 @@ describe('SuccessScreen', () => {
   // Bug fix regression test: onDone (OnboardingFlow's finishOnboarding) can reject -- it rethrows
   // after recording the error via setError, specifically so callers like this one can tell the
   // difference between "completed" and "failed" -- and this component used to have no catch at
-  // all, so a rejected onDone() both left an unhandled rejection AND (for Import Statement/Connect
+  // all, so a rejected onDone() both left an unhandled rejection AND (for Import statement/Connect
   // Account) still needed to skip navigate(), which a bare `await onDone(); navigate(path)` cannot
   // do on its own.
   it('does not navigate when onDone rejects', async () => {

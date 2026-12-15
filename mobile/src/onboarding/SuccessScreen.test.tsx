@@ -19,17 +19,17 @@ describe('SuccessScreen', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
-  it('calls onDone when Connect Account is pressed', () => {
+  it('calls onDone when Add account is pressed', () => {
     const onDone = jest.fn();
     render(<SuccessScreen onDone={onDone} />);
-    fireEvent.press(screen.getByText('Connect Account'));
+    fireEvent.press(screen.getByText('Add account'));
     expect(onDone).toHaveBeenCalled();
   });
 
-  it('calls onDone when Go to Dashboard is pressed', () => {
+  it('calls onDone when Go to Home is pressed', () => {
     const onDone = jest.fn();
     render(<SuccessScreen onDone={onDone} />);
-    fireEvent.press(screen.getByText('Go to Dashboard'));
+    fireEvent.press(screen.getByText('Go to Home'));
     expect(onDone).toHaveBeenCalled();
   });
 

@@ -56,7 +56,7 @@ describe('OnboardingNavigator', () => {
       fireEvent.press(screen.getByText('Skip for Now'));
 
       await waitFor(() => expect(setOnboardingCompleted).toHaveBeenCalledWith(true));
-      expect(screen.queryByText(/went wrong/i)).toBeNull();
+      expect(screen.queryByText(/couldn't save that/i)).toBeNull();
     });
 
     it('shows an error and does not complete onboarding when Skip fails', async () => {
@@ -65,7 +65,7 @@ describe('OnboardingNavigator', () => {
 
       fireEvent.press(screen.getByText('Skip for Now'));
 
-      await waitFor(() => expect(screen.getByText(/went wrong/i)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/couldn't save that/i)).toBeTruthy());
       expect(setOnboardingCompleted).not.toHaveBeenCalled();
       // Still there and pressable -- the whole point is that retrying works.
       expect(screen.getByText('Skip for Now')).toBeTruthy();
@@ -88,17 +88,17 @@ describe('OnboardingNavigator', () => {
 
       fireEvent.press(screen.getByText('Continue'));
 
-      await waitFor(() => expect(screen.getByText(/went wrong/i)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/couldn't save that/i)).toBeTruthy());
       expect(setStep).not.toHaveBeenCalled();
     });
   });
 
   describe('success step', () => {
-    it('completes onboarding when "Go to Dashboard" succeeds', async () => {
+    it('completes onboarding when "Go to Home" succeeds', async () => {
       (onboardingApi.complete as jest.Mock).mockResolvedValue(undefined);
       renderAtStep('success');
 
-      fireEvent.press(screen.getByText('Go to Dashboard'));
+      fireEvent.press(screen.getByText('Go to Home'));
 
       await waitFor(() => expect(setOnboardingCompleted).toHaveBeenCalledWith(true));
     });
@@ -107,9 +107,9 @@ describe('OnboardingNavigator', () => {
       (onboardingApi.complete as jest.Mock).mockRejectedValue(new Error('network error'));
       renderAtStep('success');
 
-      fireEvent.press(screen.getByText('Go to Dashboard'));
+      fireEvent.press(screen.getByText('Go to Home'));
 
-      await waitFor(() => expect(screen.getByText(/went wrong/i)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/couldn't save that/i)).toBeTruthy());
       expect(setOnboardingCompleted).not.toHaveBeenCalled();
     });
   });

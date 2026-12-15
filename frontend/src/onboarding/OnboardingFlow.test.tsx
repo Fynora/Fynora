@@ -55,7 +55,7 @@ describe('OnboardingFlow', () => {
       });
 
       expect(setOnboardingCompleted).toHaveBeenCalledWith(true);
-      expect(screen.queryByText(/went wrong/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/couldn't save that/i)).not.toBeInTheDocument();
     });
 
     it('shows an error and does not complete onboarding when Skip fails', async () => {
@@ -67,7 +67,7 @@ describe('OnboardingFlow', () => {
       });
 
       expect(setOnboardingCompleted).not.toHaveBeenCalled();
-      expect(screen.getByText(/went wrong/i)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't save that/i)).toBeInTheDocument();
       // The button must still be there and clickable -- the whole point is that retrying works,
       // not that the screen is now stuck showing only an error.
       expect(screen.getByRole('button', { name: 'Skip for Now' })).toBeInTheDocument();
@@ -81,12 +81,12 @@ describe('OnboardingFlow', () => {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Skip for Now' }));
       });
-      expect(screen.getByText(/went wrong/i)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't save that/i)).toBeInTheDocument();
 
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Skip for Now' }));
       });
-      expect(screen.queryByText(/went wrong/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/couldn't save that/i)).not.toBeInTheDocument();
       expect(setOnboardingCompleted).toHaveBeenCalledWith(true);
     });
   });
@@ -112,7 +112,7 @@ describe('OnboardingFlow', () => {
       });
 
       expect(setStep).not.toHaveBeenCalled();
-      expect(screen.getByText(/went wrong/i)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't save that/i)).toBeInTheDocument();
     });
   });
 
@@ -137,7 +137,7 @@ describe('OnboardingFlow', () => {
       });
 
       expect(setOnboardingCompleted).not.toHaveBeenCalled();
-      expect(screen.getByText(/went wrong/i)).toBeInTheDocument();
+      expect(screen.getByText(/couldn't save that/i)).toBeInTheDocument();
     });
   });
 });
