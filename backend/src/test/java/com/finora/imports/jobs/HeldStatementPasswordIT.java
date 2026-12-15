@@ -821,12 +821,14 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         UUID jobId = lockedHold(owner);
         HeldStatement held = holdOf(jobId);
         jdbc.update("UPDATE held_statements SET password_requested_at = NULL WHERE id = ?", held.getId());
-        Instant now = Instant.now().plusSeconds(5);
+        // The column keeps microseconds and the saved value comes back rounded, not truncated (CI saw
+        // .797445 expected, .797446 stored). Starting at whole microseconds stores it exactly.
+        Instant now = Instant.now().plusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 
         assertThat(heldStatementService.askForPasswordIfNotAsked(held.getHeldId(), now)).isTrue();
-        assertThat(holdOf(jobId).getPasswordRequestedAt()).isEqualTo(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        assertThat(holdOf(jobId).getPasswordRequestedAt()).isEqualTo(now);
         assertThat(heldStatementService.askForPasswordIfNotAsked(held.getHeldId(), now.plusSeconds(60))).isFalse();
-        assertThat(holdOf(jobId).getPasswordRequestedAt()).isEqualTo(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        assertThat(holdOf(jobId).getPasswordRequestedAt()).isEqualTo(now);
 
         // One with its password is not asked.
         User other = user();
