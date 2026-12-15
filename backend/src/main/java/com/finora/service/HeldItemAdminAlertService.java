@@ -138,6 +138,33 @@ public class HeldItemAdminAlertService {
     }
 
     /**
+     * The customer added the password of a locked held statement (V379): the file can now be opened,
+     * re-run and copied, and its 48-hour promise starts now. Re-reads the record fresh by its Held
+     * ID, as {@link #alertTrustReviewHeld} does; never names or carries the password.
+     */
+    public void alertHeldPasswordAdded(String heldId) {
+        Optional<HeldStatement> found = heldStatementRepository.findByHeldId(heldId);
+        if (found.isEmpty()) {
+            log.warn("Could not send a password-added admin alert for held statement {}: it no longer exists", heldId);
+            return;
+        }
+        HeldStatement held = found.get();
+        Instant added = held.getPasswordAddedAt() != null ? held.getPasswordAddedAt() : Instant.now();
+        String subject = "Password added to held statement — " + held.getHeldId();
+        String html = "<p>The customer added the password of a password-protected statement held for "
+                + "review. It can now be opened, re-run and copied.</p>"
+                + "<ul>"
+                + "<li><strong>Held ID:</strong> " + escape(held.getHeldId()) + "</li>"
+                + "<li><strong>Reason held:</strong> " + escape(held.getTriggerSummary()) + "</li>"
+                + "<li><strong>Password added:</strong> " + escape(formatTimestamp(added)) + "</li>"
+                + answerByLine(added)
+                + "</ul>"
+                + "<p><a href=\"" + adminBaseUrl() + "/held-statements/" + escape(held.getHeldId())
+                + "\">Open this held statement</a></p>";
+        sendToRecipients(TRUST_REVIEW_MANAGE, subject, html);
+    }
+
+    /**
      * A hold has passed the 48-hour promise its user was given, with no decision (Gate 1 spec §4).
      * Sent once per hold entry by {@code HoldOverdueEscalationService}; never decides anything.
      *

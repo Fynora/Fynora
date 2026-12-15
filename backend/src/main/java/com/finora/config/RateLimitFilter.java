@@ -563,6 +563,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 // no parsing. This bounds how often an upload may be ACCEPTED, which is a different
                 // question and was simply not being asked.
                 new LimitedEndpoint(PARSER.parse("/api/v1/import/jobs"), importStageLimiter),
+                // A held statement's password (V379): each call tries a password on a stored file.
+                // HeldStatementPasswordService counts failed tries per account and per statement;
+                // this bounds calls per address, with the budget password changes have.
+                new LimitedEndpoint(PARSER.parse("/api/v1/import/jobs/{jobId}/password"), passwordChangeLimiter),
                 new LimitedEndpoint(PARSER.parse("/api/v1/send"), sendStatementLimiter),
                 // The free converter. Its real limits (3 an hour, 10 a day, 300 a day for everyone)
                 // are counted after Turnstile, in ConverterLimits. This one only stops a flood of

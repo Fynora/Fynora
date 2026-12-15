@@ -9,7 +9,8 @@ import com.finora.dto.HeldStatementStagedRowsDto;
 import com.finora.dto.HoldWithoutReviewRecordDto;
 import com.finora.dto.PagedResponse;
 import com.finora.entity.HeldStatement;
-import com.finora.dto.HeldStatementDetailDto;
+import com.finora.exception.ApiException;
+import org.springframework.http.HttpStatus;
 import com.finora.security.CurrentUser;
 import com.finora.service.FynImportDiagnosisService;
 import com.finora.service.HeldStatementFilter;
@@ -204,12 +205,23 @@ public class AdminHeldStatementController {
     }
 
     /** Ends the review the other way: these rows never reach the ledger, and the import lands in
-     *  FAILED carrying a reason the user can read. */
+     *  FAILED carrying a reason the user can read. An optional {@code cause}
+     *  ({@code PASSWORD_NOT_PROVIDED}, for a locked statement only) lets the customer's password
+     *  reopen it later (V379). */
     @PostMapping("/{heldId}/reject")
     public ApiResponse<HeldStatementDto> reject(@PathVariable String heldId,
                                                 @RequestBody(required = false) Map<String, String> body) {
         String reason = body == null ? null : body.get("reason");
-        return ApiResponse.ok(heldStatementService.reject(currentUser.id(), heldId, reason),
+        String causeName = body == null ? null : body.get("cause");
+        HeldStatement.RejectionCause cause = null;
+        if (causeName != null && !causeName.isBlank()) {
+            try {
+                cause = HeldStatement.RejectionCause.valueOf(causeName.trim());
+            } catch (IllegalArgumentException e) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown rejection cause.");
+            }
+        }
+        return ApiResponse.ok(heldStatementService.reject(currentUser.id(), heldId, reason, cause),
                 "Import rejected");
     }
 }

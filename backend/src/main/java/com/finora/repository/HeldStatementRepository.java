@@ -163,4 +163,23 @@ public interface HeldStatementRepository extends JpaRepository<HeldStatement, UU
             WHERE resolved_at IS NOT NULL
            """, nativeQuery = true)
     Double telemetryMedianResolutionHours();
+
+    /**
+     * Open holds created locked whose password was never given and whose 7-day wait for it has
+     * passed, oldest first, for
+     * {@code LockedHoldPasswordWaitService}. Whether a password has been kept since is checked per
+     * hold under the review lock; this only narrows the candidates.
+     */
+    @org.springframework.data.jpa.repository.Query("""
+           SELECT h FROM HeldStatement h
+            WHERE h.lockedWithoutPassword = true
+              AND h.passwordAddedAt IS NULL
+              AND h.status NOT IN (com.finora.entity.HeldStatement.Status.IMPORTED,
+                                   com.finora.entity.HeldStatement.Status.REJECTED)
+              AND h.passwordRequestedAt < :cutoff
+            ORDER BY h.passwordRequestedAt ASC
+           """)
+    java.util.List<HeldStatement> findLockedHoldsPastPasswordWait(
+            @org.springframework.data.repository.query.Param("cutoff") java.time.Instant cutoff,
+            org.springframework.data.domain.Pageable page);
 }

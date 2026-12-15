@@ -99,6 +99,7 @@ public class HeldStatementService {
     private final ApplicationEventPublisher events;
     private final com.finora.imports.passwords.StatementPasswordService statementPasswordService;
     private final com.finora.imports.pdf.StatementPdfChecks pdf;
+    private final jakarta.persistence.EntityManager entityManager;
 
     public HeldStatementService(HeldStatementRepository repository,
                                 HeldStatementEventRepository eventRepository,
@@ -119,8 +120,10 @@ public class HeldStatementService {
                                 ApplicationEventPublisher events,
                                 com.finora.imports.fix.FixJobStarter fixJobStarter,
                                 com.finora.imports.fix.ClaudeFixStatusLookup claudeFix,
-                                com.finora.imports.pdf.StatementPdfChecks pdf) {
+                                com.finora.imports.pdf.StatementPdfChecks pdf,
+                                jakarta.persistence.EntityManager entityManager) {
         this.pdf = pdf;
+        this.entityManager = entityManager;
         this.fixJobStarter = fixJobStarter;
         this.claudeFix = claudeFix;
         this.originalViewHistory = originalViewHistory;
@@ -329,6 +332,8 @@ public class HeldStatementService {
         HeldStatement held = openHold(job, staged, decision, parserVersion);
         if (lockedWithoutPassword) {
             held.markLockedWithoutPassword();
+            // Asked right at the hold (owner's decision, 2026-12-15) -- when customers are asked.
+            if (askCustomerForPassword) held.recordPasswordRequested(now);
             repository.save(held);
         }
         job.attachReviewRecord(held.getId());
@@ -905,6 +910,8 @@ public class HeldStatementService {
         // Before anything is decided, so a worker job riding this review is either already held
         // (and carried below) or settles against the decision once it commits -- settleRidingJob.
         importSessionService.lockForReview(job.getImportSessionId());
+        readAgainUnderTheLock(held, job);
+        refuseIfResolved(held, "approved");
         refuseIfUploadedAgain(held, job, "approved");
         // A rejected-then-reopened hold's session may have been swept while its job was failed;
         // releasing it would send the user to rows that no longer exist.
@@ -942,6 +949,9 @@ public class HeldStatementService {
         // is ready and letting the next sweep delete it minutes later is the same broken promise,
         // moved. They have not seen these rows yet; the wait was ours.
         importSessionService.renewExpiry(job.getImportSessionId());
+        // The review is over: a password given for it alone goes now (V379, owner's decision
+        // 2026-12-15). Confirming needs only the staged rows, never the file.
+        statementPasswordService.deleteReviewOnlyForJob(job.getId());
 
         notifyStatementReady(job);
         return dto(held);
@@ -963,39 +973,64 @@ public class HeldStatementService {
      */
     @Transactional
     public HeldStatementDto reject(UUID actingAdminId, String heldId, String reason) {
+        return reject(actingAdminId, heldId, reason, null);
+    }
+
+    /**
+     * As {@link #reject(UUID, String, String)}, recording why when the product acts on it.
+     * {@link HeldStatement.RejectionCause#PASSWORD_NOT_PROVIDED} is accepted only for a hold that is
+     * locked now ({@link #isLockedWithoutPassword}), checked under the review lock; a working
+     * password added afterwards reopens the review ({@link #keepCustomerPassword}). A null actor is
+     * the system: the 7-day wait for a password ({@code LockedHoldPasswordWaitService}).
+     */
+    @Transactional
+    public HeldStatementDto reject(UUID actingAdminId, String heldId, String reason,
+                                   HeldStatement.RejectionCause cause) {
         HeldStatement held = require(heldId);
         refuseIfResolved(held, "rejected");
 
         ImportJob job = requireJob(held);
         importSessionService.lockForReview(job.getImportSessionId()); // as in approve
+        readAgainUnderTheLock(held, job);
+        refuseIfResolved(held, "rejected");
+        if (cause == HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED && !isLockedWithoutPassword(held)) {
+            throw new ApiException(HttpStatus.CONFLICT, held.getHeldId() + " has its password now, so it cannot be "
+                    + "rejected for a missing one. Re-run or open it, then decide on what the review finds.");
+        }
         // Read before the job fails: a superseded hold is the one the re-upload guards tell the
         // operator to reject, and its user has already moved on with their own upload.
         String uploadedAgain = uploadedAgain(job);
         Instant now = Instant.now();
         HeldStatement.Status from = held.getStatus();
 
-        held.reject(actingAdminId, now);
+        held.reject(actingAdminId, now, cause);
         job.rejectAfterTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now);
         repository.save(held);
         importJobRepository.save(job);
         List<UUID> covered = resolveHoldsWithNoRecord(job,
                 other -> other.rejectAfterTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now));
 
+        // The review is over: a password given for it alone goes now (V379).
+        statementPasswordService.deleteReviewOnlyForJob(job.getId());
+
         eventRepository.save(new HeldStatementEvent(held, actingAdminId, "REJECTED",
                 from.name(), held.getStatus().name(), reason));
-        auditService.record(actingAdminId, "TRUST_REVIEW_REJECTED", "HeldStatement", held.getId(),
-                Map.of("actorId", actingAdminId.toString(),
-                        "subjectUserId", held.getUserId().toString(),
-                        "heldId", held.getHeldId(),
-                        "reason", reason == null ? "" : reason,
-                        "coveredJobIds", covered.toString(),
-                        "userNotified", uploadedAgain == null));
+        Map<String, Object> details = new LinkedHashMap<>();
+        if (actingAdminId == null) details.put("actor", "system");
+        else details.put("actorId", actingAdminId.toString());
+        details.put("subjectUserId", held.getUserId().toString());
+        details.put("heldId", held.getHeldId());
+        details.put("reason", reason == null ? "" : reason);
+        details.put("cause", cause == null ? "" : cause.name());
+        details.put("coveredJobIds", covered.toString());
+        details.put("userNotified", uploadedAgain == null);
+        auditService.record(actingAdminId, "TRUST_REVIEW_REJECTED", "HeldStatement", held.getId(), details);
         // An outbox write in this transaction, like notifyStatementReady in approve: a rejection
         // that rolls back tells nobody. Not when the user has uploaded the statement again: "your
         // statement wasn't imported, nothing was added" would be wrong about the copy they have
         // imported or are importing now.
         if (uploadedAgain == null) {
-            statementStatusNotifier.notifyRejected(job);
+            statementStatusNotifier.notifyRejected(job, reopenedByPassword(held));
         }
         return dto(held);
     }
@@ -1038,8 +1073,14 @@ public class HeldStatementService {
                     + ", so it cannot be read again. Ask the user to upload it again.");
         }
 
+        reopenRejected(held, job, actingAdminId, reason, Instant.now());
+        return dto(held);
+    }
+
+    /** Takes a rejection back: the hold, its job and every job it rejected alongside. A null actor
+     *  is the system -- a working password arriving for a hold closed for want of one. */
+    private void reopenRejected(HeldStatement held, ImportJob job, UUID actingAdminId, String reason, Instant now) {
         HeldStatement.Status from = held.getStatus();
-        Instant now = Instant.now();
         held.reopen();
         job.reopenTrustReview(ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name(), now);
         repository.save(held);
@@ -1053,12 +1094,13 @@ public class HeldStatementService {
 
         eventRepository.save(new HeldStatementEvent(held, actingAdminId, "REOPENED",
                 from.name(), held.getStatus().name(), reason));
-        auditService.record(actingAdminId, "TRUST_REVIEW_REOPENED", "HeldStatement", held.getId(),
-                Map.of("actorId", actingAdminId.toString(),
-                        "subjectUserId", held.getUserId().toString(),
-                        "heldId", held.getHeldId(),
-                        "reason", reason == null ? "" : reason));
-        return dto(held);
+        Map<String, Object> details = new LinkedHashMap<>();
+        if (actingAdminId == null) details.put("actor", "system");
+        else details.put("actorId", actingAdminId.toString());
+        details.put("subjectUserId", held.getUserId().toString());
+        details.put("heldId", held.getHeldId());
+        details.put("reason", reason == null ? "" : reason);
+        auditService.record(actingAdminId, "TRUST_REVIEW_REOPENED", "HeldStatement", held.getId(), details);
     }
 
     /**
@@ -1400,6 +1442,265 @@ public class HeldStatementService {
             return "has uploaded this statement again, and that upload's rows are still staged.";
         }
         return null;
+    }
+
+    // --- the customer adds a locked hold's password (V379) -------------------------------------------
+
+    /** How long a locked hold waits for its password before it may be closed (owner's decision,
+     *  2026-12-15). Counted from {@link HeldStatement#getPasswordRequestedAt}. */
+    public static final java.time.Duration PASSWORD_WAIT = java.time.Duration.ofDays(7);
+
+    /**
+     * Whether customers are asked for a locked hold's password (the import screens and the emails).
+     * Until they are, a locked hold behaves as before: its 48 hours run from the hold, it is
+     * escalated when they pass, and the import screen is not told it is waiting -- otherwise a hold
+     * nobody asked about would sit unescalated. Adding a password works either way.
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.locked-hold.ask-customer.enabled:false}")
+    private boolean askCustomerForPassword;
+
+    public boolean asksCustomerForPassword() { return askCustomerForPassword; }
+
+    /**
+     * What the customer's import screen is told about a hold that was created locked. All from the
+     * server's clock, like {@code holdOverdue}.
+     *
+     * @param lockedWithoutPassword no working password is kept: the team cannot open the statement
+     * @param canAddPassword        the customer can add one now ({@link #keepCustomerPassword} would
+     *                              take it): saving is switched on and the review is open, or closed
+     *                              only for want of the password
+     * @param passwordNeededBy      when the wait for the password ends; null once one is kept
+     * @param reviewDueAt           the 48-hour promise, counted from the password; null while waiting
+     */
+    public record PasswordState(boolean lockedWithoutPassword, boolean canAddPassword,
+                                Instant passwordNeededBy, Instant reviewDueAt) {}
+
+    /** What the customer adds a password to: the hold a job of theirs leads to, and its stored file. */
+    public record PasswordTarget(String heldId, byte[] content) {}
+
+    /** What adding a password did. */
+    public enum PasswordOutcome {
+        /** Kept; the review can now open the statement. */
+        ADDED,
+        /** A password that opens the statement was already kept: nothing changed. */
+        UNCHANGED,
+        /** Kept, and the review closed for want of it was reopened. */
+        REOPENED
+    }
+
+    /**
+     * The password state of the hold {@code job} leads to, or null when that hold was not created
+     * locked (or there is none). For the customer's progress screen: a job riding another upload's
+     * review is told about that review.
+     */
+    @Transactional(readOnly = true)
+    public PasswordState passwordStateFor(ImportJob job) {
+        Optional<HeldStatement> found = reviewRecordFor(job);
+        if (found.isEmpty() || !found.get().wasLockedWithoutPasswordWhenHeld()) return null;
+        HeldStatement held = found.get();
+        boolean locked = isLockedWithoutPassword(held);
+        boolean open = !held.getStatus().isResolved();
+        boolean canAdd = locked && statementPasswordService.enabled() && (open || closedForWantOfPassword(held));
+        // The 7-day wait is for a password never given; one given and later removed in Settings is
+        // left to the reviewer (LockedHoldPasswordWaitService closes only the never-given).
+        Instant neededBy = locked && open && held.getPasswordAddedAt() == null && held.getPasswordRequestedAt() != null
+                ? held.getPasswordRequestedAt().plus(PASSWORD_WAIT) : null;
+        Instant dueAt = null;
+        if (!locked && open) {
+            dueAt = importJobRepository.findById(held.getImportJobId())
+                    .map(ImportJob::getFinishedAt)
+                    .map(start -> start.plus(ImportJob.HOLD_PROMISE))
+                    .orElse(null);
+        }
+        return new PasswordState(locked, canAdd, neededBy, dueAt);
+    }
+
+    /**
+     * Whether the hold this job leads to is open and still waiting for its password: its 48-hour
+     * promise has not started (owner's decision, 2026-12-15), so nothing about it is overdue. Joins
+     * the caller's transaction, read-write or not.
+     */
+    public boolean isWaitingForPassword(ImportJob job) {
+        if (!askCustomerForPassword) return false;
+        return reviewRecordFor(job)
+                .filter(held -> !held.getStatus().isResolved())
+                .filter(this::isLockedWithoutPassword)
+                .isPresent();
+    }
+
+    /**
+     * The hold a customer's job leads to, checked for adding a password, with its stored file --
+     * read here so the caller can test the password against it outside any lock. 404 when the job
+     * is not the caller's; 409 when it is not waiting for a password.
+     */
+    @Transactional(readOnly = true)
+    public PasswordTarget passwordTargetFor(UUID userId, UUID jobId) {
+        ImportJob job = importJobRepository.findById(jobId)
+                .filter(found -> found.getUserId().equals(userId))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Import not found."));
+        HeldStatement held = reviewRecordFor(job)
+                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, NOT_WAITING_FOR_A_PASSWORD));
+        refuseUnlessPasswordCanBeAdded(held);
+        ImportJob owner = requireJob(held);
+        return new PasswordTarget(held.getHeldId(), readStatement(held, owner));
+    }
+
+    static final String NOT_WAITING_FOR_A_PASSWORD = "This statement isn't waiting for a password.";
+
+    /**
+     * Keeps a password the customer gave a locked hold, for that review only (owner's decision,
+     * 2026-12-15). The caller has checked it opens the stored file ({@link #passwordTargetFor});
+     * this re-checks everything under the review lock approve and reject take, so a decision made
+     * meanwhile wins and nothing is saved for a closed review.
+     *
+     * <p>A password already kept is left alone ({@link PasswordOutcome#UNCHANGED}): every password
+     * kept on a job was shown to open its file before it was saved, so a double tap, a retry or a
+     * second upload changes nothing and alerts nobody. The first working password starts
+     * the hold's 48-hour promise; a replacement does not move it. A hold closed for want of the
+     * password ({@link HeldStatement.RejectionCause#PASSWORD_NOT_PROVIDED}) is reopened. Reviewers are
+     * told, and a Claude fix that could not start on the locked file is tried again, after commit.
+     */
+    @Transactional
+    public PasswordOutcome keepCustomerPassword(UUID userId, String heldId, String password) {
+        HeldStatement held = require(heldId);
+        ImportJob job = requireJob(held);
+        if (!held.getUserId().equals(userId)) throw new ApiException(HttpStatus.NOT_FOUND, "Import not found.");
+        // The customer's password lock before the review lock: the order a queued upload keeping its
+        // password takes them in (ImportJobService.accept -> saveForJob -> passwordKeptByUpload), so
+        // the two cannot deadlock.
+        statementPasswordService.lockUserPasswords(userId);
+        importSessionService.lockForReview(job.getImportSessionId());
+        readAgainUnderTheLock(held, job);
+        refuseUnlessPasswordCanBeAdded(held);
+        if (statementPasswordService.hasJobPassword(job.getId())) {
+            return PasswordOutcome.UNCHANGED;
+        }
+        boolean reopening = held.getStatus() == HeldStatement.Status.REJECTED;
+        if (reopening) refuseIfUploadedAgain(held, job, "reopened");
+
+        Instant now = Instant.now();
+        statementPasswordService.saveForHeldReview(userId, job.getId(), password);
+        return recordPasswordAdded(held, job, now, reopening);
+    }
+
+    /**
+     * The same file was queued again with "Keep this password" and followed this held job
+     * ({@code ImportJobService.accept}), which saved the password on it. For a hold created locked
+     * that is the customer adding the password, so it does what {@link #keepCustomerPassword} does
+     * after saving: starts the promise, reopens a hold closed for want of it, tells reviewers.
+     * Joins the caller's transaction; takes the review lock first.
+     */
+    @Transactional
+    public void passwordKeptByUpload(UUID jobId) {
+        ImportJob job = importJobRepository.findById(jobId).orElse(null);
+        if (job == null || job.getHeldStatementId() == null) return;
+        HeldStatement held = repository.findById(job.getHeldStatementId()).orElse(null);
+        if (held == null || !held.wasLockedWithoutPasswordWhenHeld()) return;
+        importSessionService.lockForReview(job.getImportSessionId());
+        readAgainUnderTheLock(held, job);
+        boolean open = !held.getStatus().isResolved();
+        if (!open && !closedForWantOfPassword(held)) return;
+        boolean reopening = !open;
+        if (reopening && uploadedAgain(job) != null) return;
+        recordPasswordAdded(held, job, Instant.now(), reopening);
+    }
+
+    private PasswordOutcome recordPasswordAdded(HeldStatement held, ImportJob job, Instant now, boolean reopening) {
+        boolean first = held.recordPasswordAdded(now);
+        HeldStatement.Status from = held.getStatus();
+        if (reopening) {
+            repository.save(held);
+            reopenRejected(held, job, null, "The customer added the statement's password.", now);
+        } else {
+            if (job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW) {
+                if (first) job.restartHoldClock(now);
+                else job.recheckHoldOverdue();
+            }
+            repository.save(held);
+            importJobRepository.save(job);
+        }
+        eventRepository.save(new HeldStatementEvent(held, null, "PASSWORD_ADDED",
+                from.name(), held.getStatus().name(), "The customer added the statement's password."));
+        auditService.record(held.getUserId(), "TRUST_REVIEW_PASSWORD_ADDED", "HeldStatement", held.getId(),
+                Map.of("subjectUserId", held.getUserId().toString(),
+                        "heldId", held.getHeldId(),
+                        "first", first,
+                        "reopened", reopening));
+        String heldId = held.getHeldId();
+        UUID jobId = job.getId();
+        AfterCommit.run("held password added alert", () -> heldItemAdminAlertService.alertHeldPasswordAdded(heldId));
+        AfterCommit.run("claude fix retry (password added)", () -> fixJobStarter.retryAfterPasswordAdded(jobId));
+        return reopening ? PasswordOutcome.REOPENED : PasswordOutcome.ADDED;
+    }
+
+    /**
+     * The hold and its job as the database has them now. Both are read before the review lock is
+     * taken (the lock needs the job's session), so a decision or a password committed while this
+     * waited for it would otherwise be checked against a stale copy -- and the save would fail on
+     * its version instead of being refused for what happened. Nothing is changed on either yet.
+     */
+    private void readAgainUnderTheLock(HeldStatement held, ImportJob job) {
+        entityManager.refresh(held);
+        entityManager.refresh(job);
+    }
+
+    /** Open and created locked, or closed only for want of the password; and saving switched on. */
+    private void refuseUnlessPasswordCanBeAdded(HeldStatement held) {
+        if (!held.wasLockedWithoutPasswordWhenHeld()
+                || (held.getStatus().isResolved() && !closedForWantOfPassword(held))) {
+            throw new ApiException(HttpStatus.CONFLICT, NOT_WAITING_FOR_A_PASSWORD);
+        }
+        if (!statementPasswordService.enabled()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Fynora can't keep statement passwords right now.");
+        }
+    }
+
+    /**
+     * The customer's newest job on this file whose review was closed only because its password
+     * never arrived, if there is one: an upload of the same file keeping its password follows it
+     * ({@code ImportJobService.accept}) and {@link #passwordKeptByUpload} reopens it, instead of a
+     * new job that would replay the rejected session and be failed the same way.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ImportJob> jobClosedForWantOfPassword(UUID userId, String contentHash) {
+        if (contentHash == null) return Optional.empty();
+        return importJobRepository
+                .findByUserIdAndContentHashAndStatusNotInOrderByCreatedAtDesc(
+                        userId, contentHash, java.util.EnumSet.of(ImportJob.Status.CANCELLED)).stream()
+                .filter(HeldStatementService::isRejectedByReview)
+                .filter(job -> job.getHeldStatementId() != null)
+                .filter(job -> repository.findById(job.getHeldStatementId())
+                        .filter(HeldStatementService::closedForWantOfPassword)
+                        .isPresent())
+                // Only one that will reopen: if this statement was imported since, or another copy
+                // is in flight, the upload goes its own way.
+                .filter(job -> uploadedAgain(job) == null)
+                .findFirst();
+    }
+
+    /** How many times the customer's password reopened this review (V379). */
+    private int reopenedByPassword(HeldStatement held) {
+        return (int) eventRepository.findByHeldStatementIdOrderByCreatedAtAsc(held.getId()).stream()
+                .filter(event -> "PASSWORD_ADDED".equals(event.getEventType())
+                        && HeldStatement.Status.REJECTED.name().equals(event.getFromStatus()))
+                .count();
+    }
+
+    private static boolean closedForWantOfPassword(HeldStatement held) {
+        return held.getStatus() == HeldStatement.Status.REJECTED
+                && held.getRejectionCause() == HeldStatement.RejectionCause.PASSWORD_NOT_PROVIDED;
+    }
+
+    /** The review record a customer's job leads to: its own, or the one the upload it rides on has. */
+    private Optional<HeldStatement> reviewRecordFor(ImportJob job) {
+        if (job.getHeldStatementId() != null) return repository.findById(job.getHeldStatementId());
+        if (job.getImportSessionId() == null) return Optional.empty();
+        List<UUID> recordIds = importJobRepository.findByImportSessionId(job.getImportSessionId()).stream()
+                .map(ImportJob::getHeldStatementId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        return repository.findAllById(recordIds).stream()
+                .max(java.util.Comparator.comparing(HeldStatement::getCreatedAt));
     }
 
     /**

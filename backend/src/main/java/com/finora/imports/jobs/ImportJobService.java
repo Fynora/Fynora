@@ -2,6 +2,7 @@ package com.finora.imports.jobs;
 
 import com.finora.entity.ImportJob;
 import com.finora.exception.ApiException;
+import com.finora.exception.ErrorCode;
 import com.finora.imports.StatementUpload;
 import com.finora.imports.original.StatementOriginalViewRepository;
 import com.finora.imports.storage.ContentAddress;
@@ -81,6 +82,7 @@ public class ImportJobService {
     private final com.finora.imports.blanked.LayoutUploadBlankedCopyRepository blankedCopies;
     private final ImportJobReviewStates reviewStates;
     private final com.finora.imports.analysis.StatementAnalysisRecorder analysisRecorder;
+    private final com.finora.service.HeldStatementService heldStatementService;
 
     @org.springframework.beans.factory.annotation.Value("${app.import.queue.enabled:false}")
     private boolean queueEnabled;
@@ -96,8 +98,10 @@ public class ImportJobService {
                              StatementOriginalViewRepository originalViews,
                              com.finora.imports.blanked.LayoutUploadBlankedCopyRepository blankedCopies,
                              ImportJobReviewStates reviewStates,
-                             com.finora.imports.analysis.StatementAnalysisRecorder analysisRecorder) {
+                             com.finora.imports.analysis.StatementAnalysisRecorder analysisRecorder,
+                             com.finora.service.HeldStatementService heldStatementService) {
         this.analysisRecorder = analysisRecorder;
+        this.heldStatementService = heldStatementService;
         this.reviewStates = reviewStates;
         this.jobStore = jobStore;
         this.repository = repository;
@@ -224,10 +228,22 @@ public class ImportJobService {
         // which is the guarantee ImportJobStore.enqueue's own comment depends on, and it is
         // unchanged.
         ImportJob queued = transactionTemplate.execute(status -> {
-            ImportJob job = enqueueStoredUpload(userId, file.getOriginalFilename(), address, sourceFormat, stored.encryptionKeyId());
+            ImportJob job = enqueueStoredUpload(userId, file.getOriginalFilename(), address, sourceFormat,
+                    stored.encryptionKeyId(), savedPassword != null);
             // Also when the same file was already queued: the job returned is that one, and its
             // worker needs the password just the same.
-            if (savedPassword != null) statementPasswordService.saveForJob(userId, job.getId(), savedPassword);
+            if (savedPassword != null) {
+                // The job followed may be a hold that was created locked: this upload is then the
+                // customer adding its password (V379) -- the review starts its 48 hours now, or one
+                // closed for want of it reopens. Only if no password was kept on it already, read
+                // under the customer's password lock, which adding one from the import screen also
+                // takes first (HeldStatementService.keepCustomerPassword).
+                boolean followsHold = job.getHeldStatementId() != null;
+                if (followsHold) statementPasswordService.lockUserPasswords(userId);
+                boolean hadOne = followsHold && statementPasswordService.hasJobPassword(job.getId());
+                statementPasswordService.saveForJob(userId, job.getId(), savedPassword);
+                if (followsHold && !hadOne) heldStatementService.passwordKeptByUpload(job.getId());
+            }
             return job;
         });
         // V343: a password kept for these bytes is what the synchronous path's review offer asks
@@ -323,7 +339,8 @@ public class ImportJobService {
     }
 
     private ImportJob enqueueStoredUpload(UUID userId, String fileName, ContentAddress address,
-                                          StatementUpload.Format sourceFormat, String encryptionKeyId) {
+                                          StatementUpload.Format sourceFormat, String encryptionKeyId,
+                                          boolean keepsPassword) {
         // BH-019. The same document submitted twice used to become two jobs and two staged
         // sessions, and confirming both imported the statement twice. A double-clicked upload
         // button and a client retrying a request whose 202 was lost both produce exactly that.
@@ -353,6 +370,14 @@ public class ImportJobService {
                 .findFirst();
         if (alreadyQueued.isPresent()) {
             return alreadyQueued.get();
+        }
+        // V379. A locked statement whose review was closed because its password never arrived: this
+        // upload brings the password, so it follows that job and the caller reopens its review. A
+        // new job would replay the rejected session and be failed the same way (the worker carries
+        // a rejection over to every job on the session).
+        if (keepsPassword) {
+            Optional<ImportJob> waiting = heldStatementService.jobClosedForWantOfPassword(userId, address.hash());
+            if (waiting.isPresent()) return waiting.get();
         }
 
         ImportJob job = jobStore.enqueue(
@@ -406,8 +431,21 @@ public class ImportJobService {
      */
     public ImportJobDto.Progress progress(UUID userId, UUID jobId) {
         return repository.findByIdAndUserId(jobId, userId)
-                .map(job -> ImportJobDto.Progress.of(job, reviewStates.of(job, Instant.now())))
+                .map(job -> ImportJobDto.Progress.of(job, reviewStates.of(job, Instant.now()), lockedHold(job)))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Import job not found."));
+    }
+
+    /** Only a job held for trust review, or rejected by one, can lead to a locked hold: the others
+     *  are not looked up. Null until customers are asked for the password
+     *  ({@code app.locked-hold.ask-customer.enabled}), so the screen and its overdue flag are as before. */
+    private ImportJobDto.LockedHold lockedHold(ImportJob job) {
+        boolean heldOrRejected = job.getStatus() == ImportJob.Status.HELD_FOR_TRUST_REVIEW
+                || (job.getStatus() == ImportJob.Status.FAILED
+                        && ErrorCode.IMPORT_TRUST_REVIEW_REJECTED.name().equals(job.getFailureCode()));
+        if (!heldOrRejected || !heldStatementService.asksCustomerForPassword()) return null;
+        var state = heldStatementService.passwordStateFor(job);
+        return state == null ? null : new ImportJobDto.LockedHold(state.lockedWithoutPassword(),
+                state.canAddPassword(), state.passwordNeededBy(), state.reviewDueAt());
     }
 
     /**
@@ -466,7 +504,9 @@ public class ImportJobService {
         int size = com.finora.util.PageBounds.safeSize(limit, 50);
         List<ImportJob> jobs = repository.findRecentForOwner(userId, PageRequest.of(0, size));
         java.util.Map<UUID, ImportJobDto.ReviewState> states = reviewStates.of(jobs, Instant.now());
-        return jobs.stream().map(job -> ImportJobDto.Progress.of(job, states.get(job.getId()))).toList();
+        return jobs.stream()
+                .map(job -> ImportJobDto.Progress.of(job, states.get(job.getId()), lockedHold(job)))
+                .toList();
     }
 
     /**

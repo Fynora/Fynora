@@ -167,12 +167,23 @@ public class StatementStatusNotifier {
      * they were already told.
      */
     public void notifyRejected(ImportJob job) {
+        notifyRejected(job, 0);
+    }
+
+    /**
+     * As {@link #notifyRejected(ImportJob)}, after the customer's own password reopened the review
+     * {@code reopenedByPassword} times (V379). The customer was told the review started again, so a
+     * later "no" is news and gets a key of its own; an admin's reopen tells them nothing and keeps
+     * the job's key.
+     */
+    public void notifyRejected(ImportJob job, int reopenedByPassword) {
+        String key = "IMPORT_REJECTED_" + job.getId() + (reopenedByPassword > 0 ? "_" + reopenedByPassword : "");
         notificationService.request(NotificationRequest.of(
                 job.getUserId(),
                 NotificationType.IMPORT_STATEMENT_REJECTED,
                 NotificationCategory.FINANCIAL,
                 NotificationPriority.NORMAL,
-                "IMPORT_REJECTED_" + job.getId(),
+                key,
                 Set.of(NotificationChannel.PUSH, NotificationChannel.EMAIL),
                 Map.of("jobId", job.getId().toString())));
     }

@@ -46,6 +46,10 @@ public class StatementPasswordService {
     /** What the user agreed to. Bump when the consent wording changes materially. */
     public static final String CONSENT_VERSION = "2026-09-statement-password-v1";
 
+    /** What the customer agreed to when giving a held review its password: for that review only,
+     *  deleted when it ends (owner's decision, 2026-12-15). Bump when that wording changes. */
+    public static final String HELD_REVIEW_CONSENT_VERSION = "2026-12-held-review-v1";
+
     private final StatementPasswordRepository repository;
     private final EncryptionService encryptionService;
     private final AuditService auditService;
@@ -75,6 +79,7 @@ public class StatementPasswordService {
     @Transactional
     public void saveForJob(UUID userId, UUID importJobId, String password) {
         requireEnabled();
+        lockUserPasswords(userId);
         var value = encryptionService.encrypt(password);
         Instant now = Instant.now();
         StatementPassword row = repository.findByImportJobId(importJobId)
@@ -83,6 +88,43 @@ public class StatementPasswordService {
         repository.save(row);
         auditService.record(userId, "STATEMENT_PASSWORD_SAVED", "ImportJob", importJobId,
                 Map.of("consentVersion", CONSENT_VERSION));
+    }
+
+    /**
+     * Saves a password the customer gave a held review, for that review only ({@link
+     * #HELD_REVIEW_CONSENT_VERSION}); {@link #deleteReviewOnlyForJob} removes it when the review
+     * ends. Replaces whatever the job held. The caller has already checked it opens the file. Takes
+     * the same per-customer lock as {@link #removeAll}, so a save racing a removal lands before it
+     * (and is removed) or after it -- never resurrected by a removal that read before it.
+     */
+    @Transactional
+    public void saveForHeldReview(UUID userId, UUID importJobId, String password) {
+        requireEnabled();
+        lockUserPasswords(userId);
+        var value = encryptionService.encrypt(password);
+        Instant now = Instant.now();
+        StatementPassword row = repository.findByImportJobId(importJobId)
+                .map(existing -> { existing.replace(value, HELD_REVIEW_CONSENT_VERSION, now, true); return existing; })
+                .orElseGet(() -> StatementPassword.forHeldReview(userId, importJobId, value,
+                        HELD_REVIEW_CONSENT_VERSION, now));
+        repository.save(row);
+        auditService.record(userId, "STATEMENT_PASSWORD_SAVED", "ImportJob", importJobId,
+                Map.of("consentVersion", HELD_REVIEW_CONSENT_VERSION, "reviewOnly", true));
+    }
+
+    /** The held review this job's password was given for has ended. Joins the caller's transaction. */
+    @Transactional
+    public int deleteReviewOnlyForJob(UUID importJobId) {
+        return repository.deleteReviewOnlyByImportJobId(importJobId);
+    }
+
+    /**
+     * Holds this customer's password lock until the caller's transaction ends: what every save and
+     * "Remove all" take first. A caller that also takes a review lock takes this one before it.
+     */
+    @Transactional
+    public void lockUserPasswords(UUID userId) {
+        repository.lockUserPasswords("statement-passwords:" + userId);
     }
 
     /** The password a queued upload was accepted with, if the user saved one. */
@@ -106,7 +148,13 @@ public class StatementPasswordService {
         if (importSessionId == null || statementImportIds.isEmpty()) return;
         List<StatementPassword> jobRows = repository.findHeldByJobsOfSession(importSessionId);
         if (jobRows.isEmpty()) return;
-        StatementPassword source = jobRows.get(0);
+        // A password given for a held review only is never carried onto a statement (V379): it goes
+        // with the job rows below.
+        StatementPassword source = jobRows.stream().filter(row -> !row.isReviewOnly()).findFirst().orElse(null);
+        if (source == null) {
+            repository.deleteAll(jobRows);
+            return;
+        }
         for (UUID statementId : statementImportIds) {
             repository.findByStatementImportId(statementId).ifPresent(repository::delete);
             repository.flush();
@@ -231,6 +279,7 @@ public class StatementPasswordService {
     /** Removes every saved password, including any held by an upload still in the queue. */
     @Transactional
     public int removeAll(UUID userId) {
+        lockUserPasswords(userId);
         int removed = repository.deleteByUserId(userId);
         auditService.record(userId, "STATEMENT_PASSWORDS_REMOVED_ALL", "User", userId, Map.of("removed", removed));
         return removed;

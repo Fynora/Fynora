@@ -267,6 +267,11 @@ public enum ErrorCode {
     // so ImportJobWorker holds it for an operator rather than handing the user a dead end.
     IMPORT_PARSE_TIMED_OUT("IMPORT_026", HttpStatus.UNPROCESSABLE_ENTITY,
             "This statement took too long to read and was stopped."),
+    // A held statement's password, added from the import screen (V379): too many that did not open
+    // it, from this account or for this statement. A password that works gives its try back, so
+    // this is reached only by guessing.
+    IMPORT_HELD_PASSWORD_BLOCKED("IMPORT_027", HttpStatus.TOO_MANY_REQUESTS,
+            "Too many passwords didn't open this statement. Try again in 15 minutes."),
     // Deliberately separate from IMPORT_007 even though both are thrown from the exact same
     // zero-staged-rows call site (ExtractionCheck.rejectIfNothingWasExtracted) -- they are not the
     // same event. 007 means the table WAS found and every row inside it was rejected: a real
