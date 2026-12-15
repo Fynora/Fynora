@@ -821,7 +821,9 @@ class HeldStatementPasswordIT extends AbstractIntegrationTest {
         UUID jobId = lockedHold(owner);
         HeldStatement held = holdOf(jobId);
         jdbc.update("UPDATE held_statements SET password_requested_at = NULL WHERE id = ?", held.getId());
-        Instant now = Instant.now().plusSeconds(5);
+        // The database keeps microseconds and rounds; Linux clocks give nanoseconds. A time with
+        // nanoseconds could round up and never equal its truncation, so start from microseconds.
+        Instant now = Instant.now().plusSeconds(5).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 
         assertThat(heldStatementService.askForPasswordIfNotAsked(held.getHeldId(), now)).isTrue();
         assertThat(holdOf(jobId).getPasswordRequestedAt()).isEqualTo(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
