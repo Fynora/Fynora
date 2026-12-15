@@ -157,7 +157,7 @@ class StatementMonthStartNudgeIT extends AbstractIntegrationTest {
             assertThat(n.get("type")).isEqualTo("STATEMENT_MONTH_START_NEXT");
             assertThat(n.get("title")).isEqualTo("A new statement");
             assertThat(n.get("message")).isEqualTo(
-                    "A new month has started. If your bank has sent a new statement, add it to keep your spending up to date.");
+                    "Your latest statement for one of your accounts is more than a month old. If your bank has sent a newer one, add it to keep your spending up to date.");
         });
     }
 

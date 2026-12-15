@@ -14,13 +14,15 @@
 --     The push now makes the same promise as the email ("up to 48 hours").
 --   * ready: "review and confirm", the words the app uses for that step.
 --   * rejected: no "if we're able to import it later" -- nothing reopens a rejected statement on
---     its own; the email offers a reply to support instead.
+--     its own. The email's support footer ("Questions? Reply to this email.") is the way to ask.
 --   * confirm reminder: says imported statements are not affected; the push no longer implies a
 --     full day is left.
 --   * opened for fix (push): a title that does not alarm on a lock screen.
 --   * refresh available: an update is ready, not "reads more accurately" -- the notice is sent when
 --     a re-read would change a statement, which is not proof each one is better.
---   * month start: no claim that the bank has issued the statement, no time estimate.
+--   * month start: no claim that the bank has issued the statement, no time estimate. The has-data
+--     nudge is sent on any day of the month (34+ days after an account's latest statement period
+--     ended -- see StatementMonthStartNudge), so its push says that, not "a new month has started".
 --   * new sign-in, sign-in codes paused: active wording; the push names the device step.
 --   * referrals: "3 of 7", not "3/7"; a reversed referral is "progress updated", not "refunded".
 --   * support: no "our team is working on it" on a request nobody has picked up yet; "marked as
@@ -101,7 +103,7 @@ INSERT INTO notification_templates (id, type, channel, title_template, body_temp
      'Your statement wasn''t imported',
      'We''ve finished double-checking your statement. We couldn''t confirm that every transaction in '
      'it was read correctly, so to keep your accounts accurate we haven''t imported it. Nothing was '
-     'added to your accounts. If you have questions, reply to this email and our team will help.'),
+     'added to your accounts.'),
     (gen_random_uuid(), 'NEW_SIGN_IN', 'EMAIL',
      'New sign-in to your Fynora account',
      'There was a new sign-in to your Fynora account on {{time}}. Device: {{device}}. App or '
@@ -149,8 +151,8 @@ INSERT INTO notification_templates (id, type, channel, title_template, body_temp
      'If your {{month}} statement is available, add it to get started.'),
     (gen_random_uuid(), 'STATEMENT_MONTH_START_NEXT', 'PUSH',
      'A new statement',
-     'A new month has started. If your bank has sent a new statement, add it to keep your spending '
-     'up to date.'),
+     'Your latest statement for one of your accounts is more than a month old. If your bank has sent '
+     'a newer one, add it to keep your spending up to date.'),
     (gen_random_uuid(), 'STATEMENT_REFRESH_AVAILABLE', 'EMAIL',
      'Some of your statements can be updated',
      'We''ve improved how Fynora reads bank statements, and an update is ready for some of the '

@@ -740,8 +740,9 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>We couldn't confirm that every transaction in it was read correctly, so to keep your
                 accounts accurate we haven't imported it.</p>
                 <p>Nothing was added to your accounts.</p>
-                <p>If you have questions, reply to this email and our team will help.</p>
                 """;
+        // No reply line in the body: the SUPPORT_REPLY footer already says "Questions? Reply to this
+        // email.", and saying it twice reads as filler.
         String html = EmailLayout.wrap("Your statement wasn't imported", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
                 notificationSettingsUrl());

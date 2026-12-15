@@ -463,6 +463,10 @@ class ResendEmailProviderTest {
         assertThat(message.html()).contains("Nothing was added to your accounts.");
         assertThat(message.html()).doesNotContain("Review statement");
         assertThat(message.sender()).isEqualTo(EmailMessage.Sender.SUPPORT);
+        // It never promises a later import (nothing reopens a rejected statement), and the support
+        // footer is its one invitation to reply -- not a second line in the body saying the same.
+        assertThat(message.html()).doesNotContain("import it later");
+        assertThat(message.html().toLowerCase().split("reply to this email", -1)).hasSize(2);
     }
 
     @Test
