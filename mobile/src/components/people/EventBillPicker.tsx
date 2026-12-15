@@ -85,7 +85,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
       onClose();
     } catch (err) {
       if (!move && isTaken(err)) setAsking(takenOf(err));
-      else setFailed(toUserMessage(err, "Couldn't add those payments. Try again."));
+      else setFailed(toUserMessage(err, "We couldn't add those payments. Please try again."));
     } finally {
       setBusy(false);
     }

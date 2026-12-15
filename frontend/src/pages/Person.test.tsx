@@ -132,7 +132,7 @@ describe('Person', () => {
   it('says so when the page cannot be loaded', async () => {
     person.mockRejectedValue(new Error('offline'));
     show();
-    expect(await screen.findByText("Couldn't load this person. Try again later.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load this person. Refresh the page to try again.")).toBeInTheDocument();
   });
 });
 

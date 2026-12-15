@@ -862,7 +862,7 @@ describe('correcting a category from the ledger', () => {
     fireEvent.press(await screen.findByText('Travel'));
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(
-      'Change the others from this payee too?', expect.stringContaining('2 other transactions'),
+      'Change the others from this person or business too?', expect.stringContaining('2 other transactions'),
       expect.anything(), expect.anything()));
     expect(transactions.updateCategory).not.toHaveBeenCalled();
     const buttons = alertSpy.mock.calls[0][2]!;

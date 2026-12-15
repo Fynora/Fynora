@@ -118,7 +118,7 @@ function AskSheet({ who, upiId, fullName, onClose, onChangeUpiId }: {
     setSharing(false);
     if (result === 'failed') {
       hapticError();
-      setMessage("Couldn't make the QR image. Try again.");
+      setMessage("We couldn't make the QR image. Please try again.");
     }
   }
 
@@ -227,7 +227,7 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
       onSaved(upi);
     } catch {
       hapticError();
-      setError("Couldn't save it. Try again.");
+      setError("We couldn't save it. Please try again.");
       setSaving(false);
     }
   }

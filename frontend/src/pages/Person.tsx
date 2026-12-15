@@ -244,7 +244,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         </Skeleton.Region>
       ) : !p ? (
         <FinoraCard>
-          <p className="text-muted text-sm">Couldn&apos;t load this person. Try again later.</p>
+          <p className="text-muted text-sm">We couldn&apos;t load this person. Refresh the page to try again.</p>
         </FinoraCard>
       ) : (
         <>

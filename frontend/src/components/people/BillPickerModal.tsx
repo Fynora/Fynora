@@ -206,7 +206,7 @@ export function BillPickerModal(props: Props) {
       // Several at once: no "every month?" here; Insights still asks it of each.
       setLinked({ shares, option: tickedCredits[0], billLeft, replaced: tickedCredits.reduce((sum, o) => sum + earlierOf(o.id), 0) });
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't link them. Try again."));
+      setFailed(serverMessage(err, "We couldn't link them. Please try again."));
     } finally {
       inFlight.current = false;
       setLinking(false);
@@ -231,7 +231,7 @@ export function BillPickerModal(props: Props) {
       }).catch(() => null);
       setEveryMonth(next?.items.find((s) => s.kind === 'EVERY_MONTH' && s.txnId === creditId) ?? null);
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't link it. Try again."));
+      setFailed(serverMessage(err, "We couldn't link it. Please try again."));
     } finally {
       inFlight.current = false;
       setLinking(false);

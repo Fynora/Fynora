@@ -131,7 +131,7 @@ describe('SplitBillSheet, office reimbursements (Part 12)', () => {
     payers.mockRejectedValue(new Error('offline'));
     show();
     fireEvent.press(await screen.findByRole('tab', { name: 'Reimbursable' }));
-    expect(await screen.findByText("Couldn't load who has paid you before. Type a name instead.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load who has paid you before. Type a name instead.")).toBeOnTheScreen();
     expect(screen.getByText('Someone else')).toBeOnTheScreen();
   });
 

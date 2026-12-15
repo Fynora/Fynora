@@ -119,7 +119,7 @@ export function TripSettleSheet({ person, trip, onClose }: { person: EventPerson
               <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text>
             ) : !p ? (
               <>
-                <Text style={[typography.bodyS, { color: c.dangerInk }]}>Couldn&apos;t load this.</Text>
+                <Text style={[typography.bodyS, { color: c.dangerInk }]}>We couldn&apos;t load this.</Text>
                 <Button label="Try again" variant="secondary" onPress={() => void personQ.refetch()} />
               </>
             ) : (

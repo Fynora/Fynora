@@ -105,9 +105,9 @@ export async function askCategoryScope(id: string, change?: CategoryChange): Pro
     ? ` ${plural(summary.keptByUser, 'transaction', 'transactions')} you categorised yourself will keep ${summary.keptByUser === 1 ? 'its' : 'their'} category.`
     : '';
   const message = `${plural(summary.similar, 'other transaction', 'other transactions')} from the same payee can take this category. `
-    + `Choosing all also uses it for this payee's future transactions.${kept}`;
+    + `Choosing all also uses it for their future transactions.${kept}`;
   return new Promise<ScopeAnswer>((resolve) => {
-    AppAlert.alert('Change the others from this payee too?', message, [
+    AppAlert.alert('Change the others from this person or business too?', message, [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
       { text: 'Only this one', onPress: () => resolve('ONLY_THIS') },
       { text: `All ${summary.similar + 1}`, onPress: () => resolve('SIMILAR') },

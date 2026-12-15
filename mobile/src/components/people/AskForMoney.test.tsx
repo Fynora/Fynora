@@ -101,14 +101,14 @@ describe('useAskForMoney', () => {
     await openSheet();
     fireEvent.press(screen.getByRole('button', { name: 'Share QR' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Couldn't make the QR image. Try again.")).not.toBeOnTheScreen();
+    expect(screen.queryByText("We couldn't make the QR image. Please try again.")).not.toBeOnTheScreen();
   });
 
   it('says so when the card cannot be made or shared', async () => {
     share.mockResolvedValue('failed');
     await openSheet();
     fireEvent.press(screen.getByRole('button', { name: 'Share QR' }));
-    expect(await screen.findByText("Couldn't make the QR image. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't make the QR image. Please try again.")).toBeOnTheScreen();
   });
 
   it('asks for another amount, and refuses more than is owed', async () => {

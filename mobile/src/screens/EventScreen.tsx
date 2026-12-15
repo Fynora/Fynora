@@ -105,7 +105,7 @@ function EventPage({ eventId }: { eventId: string }) {
           <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"This event isn't there any more."}</Text>
         ) : (
           <>
-            <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"Couldn't load this event."}</Text>
+            <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"We couldn't load this event."}</Text>
             <View style={styles.retry}>
               <Button label="Try again" variant="secondary" onPress={() => void eventQ.refetch()} />
             </View>

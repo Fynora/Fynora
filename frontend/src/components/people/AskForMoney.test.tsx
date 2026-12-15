@@ -193,7 +193,7 @@ describe('useAskForMoney', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const dialog = await openSheet();
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Share QR' }));
-    expect(await within(dialog).findByText("Couldn't share the QR. Download it instead.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("We couldn't share the QR code. Download it instead.")).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Download QR' })).toBeInTheDocument();
     expect(JSON.stringify(errors.mock.calls)).not.toContain('okbank');
   });
@@ -203,7 +203,7 @@ describe('useAskForMoney', () => {
     const dialog = await openSheet();
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Share QR' }));
     await waitFor(() => expect(share).toHaveBeenCalled());
-    expect(within(dialog).queryByText("Couldn't share the QR. Download it instead.")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("We couldn't share the QR code. Download it instead.")).not.toBeInTheDocument();
   });
 
   it('asks once for the UPI id, saves it, then opens Ask', async () => {

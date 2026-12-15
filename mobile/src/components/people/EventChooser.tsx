@@ -66,7 +66,7 @@ export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eve
       if (current) setAsking({ to, from: current.name });
       else await write(() => eventsApi.addBills(to.id, [billId], false), () => setAsking({ to, from: null }));
     } catch (err) {
-      setFailed(toUserMessage(err, "Couldn't save the event. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save the event. Please try again."));
       setBusy(false);
     }
   }

@@ -86,7 +86,7 @@ export default function EventPage() {
             </>
           ) : (
             <>
-              <p className="text-sm text-muted">Couldn&apos;t load this event.</p>
+              <p className="text-sm text-muted">We couldn&apos;t load this event.</p>
               <Button className="mt-3" size="sm" variant="secondary" onClick={() => void eventQ.refetch()}>Try again</Button>
             </>
           )}

@@ -224,7 +224,7 @@ export function BillPickerSheet(props: Props) {
       setLinked({ shares, option: tickedCredits[0], billLeft, replaced: tickedCredits.reduce((sum, o) => sum + earlierOf(o.id), 0) });
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't link them. Try again."));
+      setFailed(toUserMessage(err, "We couldn't link them. Please try again."));
     } finally {
       inFlight.current = false;
       setLinking(false);
@@ -251,7 +251,7 @@ export function BillPickerSheet(props: Props) {
       setEveryMonth(next?.items.find((s) => s.kind === 'EVERY_MONTH' && s.txnId === creditId) ?? null);
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't link it. Try again."));
+      setFailed(toUserMessage(err, "We couldn't link it. Please try again."));
     } finally {
       inFlight.current = false;
       setLinking(false);

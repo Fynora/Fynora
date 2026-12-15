@@ -124,7 +124,7 @@ function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
       // error itself is not shown or logged, as nothing in it helps and the card holds a UPI id.
       if ((err as { name?: string } | null)?.name === 'AbortError') return;
       setShareFailed(true);
-      setMessage("Couldn't share the QR. Download it instead.");
+      setMessage("We couldn't share the QR code. Download it instead.");
     }
   }
 
@@ -269,7 +269,7 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
       await peopleApi.setOwnUpiId(upi);
       onSaved(upi);
     } catch (err) {
-      setError(serverMessage(err, "Couldn't save it. Try again."));
+      setError(serverMessage(err, "We couldn't save it. Please try again."));
       setSaving(false);
     }
   }

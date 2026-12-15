@@ -34,7 +34,7 @@ export default function People() {
         </Skeleton.Region>
       ) : !peopleQ.data ? (
         <FinoraCard>
-          <p className="text-sm text-muted">Couldn&apos;t load your people.</p>
+          <p className="text-sm text-muted">We couldn&apos;t load your people.</p>
           <Button className="mt-3" size="sm" variant="secondary" onClick={() => void peopleQ.refetch()}>Try again</Button>
         </FinoraCard>
       ) : peopleQ.data.length === 0 ? (

@@ -45,7 +45,7 @@ export function WhoIsThisModal({ month, open, onClose }: { month: string; open: 
     setError(null);
     transactionsApi.quickSortWho(month, 0)
       .then((b) => { if (!cancelled) setQuestions(b.questions); })
-      .catch(() => { if (!cancelled) setError("Couldn't load the payees. Try again."); });
+      .catch(() => { if (!cancelled) setError("We couldn't load the payees. Please try again."); });
     return () => { cancelled = true; };
   }, [open, month]);
 

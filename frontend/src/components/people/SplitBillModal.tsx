@@ -181,7 +181,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
     return (
       <Frame panelRef={panelRef} t={t} busy={busy} onClose={onClose}>
         <p className="text-xs text-muted">
-          {splitQ.isError ? "Couldn't load this split. Close and try again." : 'Loading…'}
+          {splitQ.isError ? "We couldn't load this split. Close this and try again." : 'Loading…'}
         </p>
       </Frame>
     );
@@ -337,7 +337,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
               <ul>
                 {payersQ.isLoading && <li className="text-xs text-muted">Loading…</li>}
                 {payersQ.isError && !payersQ.data && (
-                  <li className="text-xs text-muted">Couldn't load who has paid you before. Type a name instead.</li>
+                  <li className="text-xs text-muted">We couldn't load who has paid you before. Type a name instead.</li>
                 )}
                 {(payersQ.data ?? []).map((p) => (
                   <li key={p.personKey}>

@@ -215,7 +215,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
   if (!data) {
     body = (
       <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-        {splitQ.isError ? "Couldn't load this split. Close and try again." : 'Loading…'}
+        {splitQ.isError ? "We couldn't load this split. Close this and try again." : 'Loading…'}
       </Text>
     );
   } else if (!data.canSplit && data.mode == null) {
@@ -366,7 +366,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
                 {payersQ.isLoading ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text> : null}
                 {payersQ.isError && !payersQ.data ? (
                   <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-                    Couldn't load who has paid you before. Type a name instead.
+                    We couldn't load who has paid you before. Type a name instead.
                   </Text>
                 ) : null}
                 {(payersQ.data ?? []).map((p) => {

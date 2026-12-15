@@ -131,7 +131,7 @@ export function TripSettle({ person, trip, onClose }: { person: EventPerson; tri
             <p className="text-sm text-muted">Loading…</p>
           ) : !p ? (
             <div className="space-y-2">
-              <p className="text-sm text-danger">Couldn&apos;t load this.</p>
+              <p className="text-sm text-danger">We couldn&apos;t load this.</p>
               <Button size="sm" variant="secondary" onClick={() => void personQ.refetch()}>Try again</Button>
             </div>
           ) : (

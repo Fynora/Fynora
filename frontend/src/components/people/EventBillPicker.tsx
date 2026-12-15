@@ -80,7 +80,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
       onClose();
     } catch (err) {
       if (!move && isTaken(err)) setAsking(takenOf(err));
-      else setFailed(serverMessage(err, "Couldn't add those payments. Try again."));
+      else setFailed(serverMessage(err, "We couldn't add those payments. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -115,7 +115,7 @@ export function EventBillPicker({ event, onClose }: { event: TripEvent; onClose:
             {paymentsQ.isLoading ? (
               <p className="text-sm text-muted py-2">Loading payments…</p>
             ) : !paymentsQ.data ? (
-              <p className="text-sm text-muted py-2">Couldn&apos;t load your payments.</p>
+              <p className="text-sm text-muted py-2">We couldn&apos;t load your payments.</p>
             ) : payments.length === 0 ? (
               <p className="text-sm text-muted py-2">No payments here.</p>
             ) : (

@@ -103,7 +103,7 @@ describe('People', () => {
     const user = userEvent.setup();
     all.mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your people.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your people.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(personLinks()).toHaveLength(5));
     expect(all).toHaveBeenCalledTimes(2);

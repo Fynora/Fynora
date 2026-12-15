@@ -156,19 +156,19 @@ describe('askCategoryScope, a payment its person\'s tag filed', () => {
   it('asks the usual question when the new category is the tag\'s own', async () => {
     tagged('COOK');
     void askCategoryScope('t1', { ...toGroceries, category: 'household help' });
-    expect((await shownAlert()).title).toBe('Change the others from this payee too?');
+    expect((await shownAlert()).title).toBe('Change the others from this person or business too?');
   });
 
   it('does not ask about a tag that files nothing', async () => {
     tagged('SPOUSE');
     void askCategoryScope('t1', toGroceries);
-    expect((await shownAlert()).title).toBe('Change the others from this payee too?');
+    expect((await shownAlert()).title).toBe('Change the others from this person or business too?');
   });
 
   it('does not ask about money in, which a tag never files', async () => {
     tagged('COOK');
     void askCategoryScope('t1', { ...toGroceries, type: 'INCOME' });
-    expect((await shownAlert()).title).toBe('Change the others from this payee too?');
+    expect((await shownAlert()).title).toBe('Change the others from this person or business too?');
     expect(personOf).not.toHaveBeenCalled();
   });
 
@@ -176,6 +176,6 @@ describe('askCategoryScope, a payment its person\'s tag filed', () => {
     tagged('COOK');
     personOf.mockRejectedValue(new Error('not one payee'));
     void askCategoryScope('t1', toGroceries);
-    expect((await shownAlert()).title).toBe('Change the others from this payee too?');
+    expect((await shownAlert()).title).toBe('Change the others from this person or business too?');
   });
 });

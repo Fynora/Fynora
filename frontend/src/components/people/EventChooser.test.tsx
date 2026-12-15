@@ -98,7 +98,7 @@ describe('EventChooser', () => {
   it('lookupFailedSaysSo: never claims "Not in an event" when it could not check', async () => {
     ofBill.mockRejectedValue(new Error('offline'));
     show();
-    expect(await screen.findByText("Couldn't check which event this is in.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't check which event this is in.")).toBeInTheDocument();
     expect(screen.queryByText('Not in an event')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add to event' })).toBeNull();
   });
