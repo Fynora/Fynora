@@ -26,7 +26,7 @@ class ReferralSingleMilestoneCopyIT extends AbstractIntegrationTest {
         for (NotificationChannel channel : new NotificationChannel[] {NotificationChannel.EMAIL, NotificationChannel.PUSH}) {
             RenderedMessage m = renderer.render(NotificationType.REFERRAL_FRIEND_SUBSCRIBED, channel, Map.of("count", "4"));
             String all = m.title() + " " + m.body();
-            assertThat(all).as(channel.name()).contains("4/7").contains("Plus")
+            assertThat(all).as(channel.name()).contains("4 of 7").contains("Plus")
                     .doesNotContain("{{").doesNotContain("Premium").doesNotContain("/3");
         }
     }
@@ -58,13 +58,13 @@ class ReferralSingleMilestoneCopyIT extends AbstractIntegrationTest {
         }
     }
 
-    /** V241's REFERRAL_REVERSED copy, with the one param ReferralService.onChargeReversed sends. */
+    /** V241's REFERRAL_REVERSED copy (worded "2 of 7" since V380), with the one param ReferralService.onChargeReversed sends. */
     @Test
     void referralReversedRendersTheCountTowardPlus() {
         for (NotificationChannel channel : new NotificationChannel[] {NotificationChannel.EMAIL, NotificationChannel.PUSH}) {
             RenderedMessage m = renderer.render(NotificationType.REFERRAL_REVERSED, channel, Map.of("count", "2"));
             String all = m.title() + " " + m.body();
-            assertThat(all).as(channel.name()).contains("2/7").contains("refunded")
+            assertThat(all).as(channel.name()).contains("2 of 7").contains("refunded")
                     .doesNotContain("{{").doesNotContain("Premium");
         }
     }
@@ -79,7 +79,8 @@ class ReferralSingleMilestoneCopyIT extends AbstractIntegrationTest {
                 SELECT count(*) FROM notification_templates
                 WHERE type IN ('REFERRAL_FRIEND_SUBSCRIBED', 'REFERRAL_MILESTONE_REACHED') AND active = true
                 """, Integer.class);
-        assertThat(retired).isEqualTo(4);
+        // V230 retired 4; V380 (copy review) retired the friend-subscribed email and push.
+        assertThat(retired).isEqualTo(6);
         assertThat(active).isEqualTo(4);
     }
 }

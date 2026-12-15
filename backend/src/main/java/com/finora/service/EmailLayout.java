@@ -122,7 +122,7 @@ public final class EmailLayout {
         String safeHeading = HtmlUtils.htmlEscape(heading);
         String safeSupportAddress = HtmlUtils.htmlEscape(supportAddress);
         String footerLine = switch (footer) {
-            case SUPPORT_REPLY -> "Questions? Just reply to this email and it'll reach us.";
+            case SUPPORT_REPLY -> "Questions? Reply to this email.";
             case SUPPORT_LINK -> "Need help? Email <a href=\"mailto:" + safeSupportAddress
                     + "\" style=\"color:" + GRAPHITE + ";\">" + safeSupportAddress + "</a>.";
             case NONE -> "";

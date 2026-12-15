@@ -25,7 +25,7 @@ const IN_FLIGHT: ImportJobProgress['status'][] = [
  * names a time and says "by hand", and what has to change with it if the 48 hours ever does.
  */
 export const HELD_LABEL = "We're double-checking this statement";
-export const HELD_DETAIL = 'Our team is checking it by hand to make sure every transaction is read '
+export const HELD_DETAIL = 'Our team is checking by hand that every transaction was read '
   + "correctly. This takes up to 48 hours, and we'll notify you as soon as it's done. You can keep "
   + 'using Fynora in the meantime.';
 

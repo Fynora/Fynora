@@ -257,7 +257,7 @@ describe('ImportDetail', () => {
     await user.click(screen.getByRole('button', { name: 'Add password' }));
 
     expect(api.addHeldPassword).toHaveBeenCalledWith('job-1', 'SYNTH-LATER-PW');
-    await waitFor(() => expect(screen.getByTestId('import-detail-held')).toHaveTextContent(/checking it by hand/));
+    await waitFor(() => expect(screen.getByTestId('import-detail-held')).toHaveTextContent(/checking by hand/));
     expect(screen.queryByTestId('held-password-panel')).not.toBeInTheDocument();
     expect(api.timeline.mock.calls.length).toBeGreaterThan(1);
   });

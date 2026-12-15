@@ -34,7 +34,7 @@ class PlusGiftEmailTest {
         EmailMessage m = provider.buildPlusGiftMessage("customer@example.test", "Asha", 3, ENDS);
 
         assertThat(m.to()).isEqualTo("customer@example.test");
-        assertThat(m.subject()).isEqualTo("3 months of Fynora Plus, on us");
+        assertThat(m.subject()).isEqualTo("3 months of Fynora Plus, free");
         assertThat(m.sender()).isEqualTo(EmailMessage.Sender.DEFAULT);
         assertThat(m.html())
                 .contains("Hi Asha,")
@@ -43,7 +43,7 @@ class PlusGiftEmailTest {
                 .contains("nothing to pay and nothing to cancel")
                 .contains("goes back to the Free plan")
                 .contains("src=\"https://app.fynora.net/email/plus-gift-3-months.gif\"")
-                .contains("alt=\"3 months of Plus, on us\"")
+                .contains("alt=\"3 months of Plus, free\"")
                 .contains("https://app.fynora.net/app/dashboard")
                 .contains("support@example.test")
                 // Both store listings, the same URLs the website's open-in-app banner uses.
@@ -56,7 +56,7 @@ class PlusGiftEmailTest {
                 .contains("<strong>Send feedback</strong>")
                 // The real referral reward (ReferralService.MILESTONE_REFERRALS), by the page's label.
                 .contains("<strong>Refer &amp; Earn</strong>")
-                .contains("Every " + ReferralService.MILESTONE_REFERRALS + " friends who join with it and subscribe to Plus earn you another free month of Plus.");
+                .contains("Each time " + ReferralService.MILESTONE_REFERRALS + " friends sign up with your code and subscribe to Plus, you get another free month of Plus.");
 
         // Opt-in local preview for review: -Dplusgift.preview=<dir>
         String dir = System.getProperty("plusgift.preview");
@@ -79,7 +79,7 @@ class PlusGiftEmailTest {
         }
         assertThat(ResendEmailProvider.plusGiftGifPath(1)).isEqualTo("/email/plus-gift-1-month.gif");
         assertThat(provider.buildPlusGiftMessage("c@example.test", "A", 1, ENDS).subject())
-                .isEqualTo("1 month of Fynora Plus, on us");
+                .isEqualTo("1 month of Fynora Plus, free");
     }
 
     @Test

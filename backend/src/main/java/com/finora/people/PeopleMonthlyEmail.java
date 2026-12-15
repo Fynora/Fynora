@@ -48,11 +48,11 @@ public class PeopleMonthlyEmail {
 
     static EmailMessage render(String to, PeopleMonthly s, String baseUrl, String supportAddress) {
         String monthName = s.month().format(MONTH);
-        String subject = "Your month with people: " + monthName;
+        String subject = "Your monthly summary of money with people: " + monthName;
         String peopleUrl = baseUrl + PEOPLE_PATH;
         String manageUrl = baseUrl + EmailLayout.NOTIFICATION_SETTINGS_PATH;
         StringBuilder html = new StringBuilder();
-        StringBuilder text = new StringBuilder("Your month with people\n").append(monthName).append("\n");
+        StringBuilder text = new StringBuilder("Your monthly summary of money with people\n").append(monthName).append("\n");
         html.append(p(esc(monthName), "color:#6b6b6b;margin:0 0 16px 0;"));
 
         if (!s.lastMonth().isEmpty()) {
@@ -60,7 +60,7 @@ public class PeopleMonthlyEmail {
             list(html, text, s.lastMonth(), r -> new String[] {r.name(), phrase(r.kind()), Rupees.format(r.amount())});
         }
         if (!s.owedToYou().isEmpty() || !s.youOwe().isEmpty() || !s.reimbursements().isEmpty()) {
-            heading(html, text, "Still open");
+            heading(html, text, "Still to settle");
             if (!s.owedToYou().isEmpty()) {
                 sub(html, text, "Owed to you: " + Rupees.format(s.owedToYouTotal()) + " from " + count(s.owedToYou().size()));
                 list(html, text, s.owedToYou(), r -> new String[] {r.name(), Rupees.format(r.amount()), when(r)});
@@ -70,7 +70,7 @@ public class PeopleMonthlyEmail {
                 list(html, text, s.youOwe(), r -> new String[] {r.name(), Rupees.format(r.amount()), when(r)});
             }
             if (!s.reimbursements().isEmpty()) {
-                sub(html, text, "Office reimbursements waiting: " + Rupees.format(s.reimbursementsTotal()));
+                sub(html, text, "Office reimbursements still pending: " + Rupees.format(s.reimbursementsTotal()));
                 list(html, text, s.reimbursements(),
                         r -> new String[] {r.employerName(), Rupees.format(r.left()), "bill of " + r.billDate().format(DAY)});
             }
@@ -78,7 +78,7 @@ public class PeopleMonthlyEmail {
         text.append("\nOpen People: ").append(peopleUrl).append("\n\n")
                 .append("You get this because you turned on the monthly email about money with people. ")
                 .append("Turn it off in your notification settings: ").append(manageUrl);
-        String body = EmailLayout.wrap("Your month with people", html.toString(),
+        String body = EmailLayout.wrap("Your monthly summary of money with people", html.toString(),
                 new EmailLayout.CtaButton("Open People", peopleUrl), EmailLayout.Footer.SUPPORT_LINK, supportAddress, manageUrl);
         return new EmailMessage(to, subject, body, text.toString(), null, null, EmailMessage.Sender.DEFAULT);
     }

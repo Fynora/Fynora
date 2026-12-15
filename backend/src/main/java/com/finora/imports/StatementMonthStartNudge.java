@@ -31,7 +31,7 @@ import java.util.UUID;
  *   <li><b>No data yet</b> -- no statement ever imported, deleted ones included
  *       ({@code ActivationFacts.hasEverImported}'s rule): on the 3rd of each month from 10:00 India
  *       time, to users who already had an account then; a run missed on the 3rd catches up until the
- *       9th. "Your April statement is out ..." on 3 May.</li>
+ *       9th. "Ready to add your April statement?" on 3 May.</li>
  *   <li><b>Has data</b> -- some live savings or credit card account (the ones a bank sends a monthly
  *       statement for) whose latest live statement's period ended more than 33
  *       days ago (today minus the period end is 34 days or more), with nothing newer for it and no
@@ -69,7 +69,7 @@ public class StatementMonthStartNudge {
     /** The no-data nudge is due on this day of the month (spec §6: the 3rd). */
     static final int FIRST_DAY_OF_MONTH = 3;
     /** The last day a missed no-data nudge is still sent (a deploy or an outage on the 3rd). After it
-     *  the month is skipped: "your April statement is out" reads oddly in late May. */
+     *  the month is skipped: "ready to add your April statement?" reads oddly in late May. */
     static final int LAST_CATCH_UP_DAY = 9;
     /** An overdue account whose latest statement was imported within this many days is left alone. */
     static final int RECENT_IMPORT_GRACE_DAYS = 3;

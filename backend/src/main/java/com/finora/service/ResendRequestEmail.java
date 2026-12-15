@@ -16,12 +16,16 @@ import java.util.Set;
  * whose file has none; the "Keep password and send for review" button is offered for a
  * password-protected PDF the reader could not read, and the paragraph after the steps covers the
  * case where it does not appear.
+ *
+ * <p>Reworded in the 2026-12-15 copy review (Sid approved): a plain subject and opening instead of
+ * the marketing tone, and no promise of an outcome ("lands exactly right", "take care of the rest",
+ * "as soon as it's ready") -- a statement checked by hand can still be turned down.
  */
 public final class ResendRequestEmail {
 
     private ResendRequestEmail() {}
 
-    public static final String SUBJECT = "Let's get your statement into Fynora";
+    public static final String SUBJECT = "Please send us your statement again";
 
     /** What the admin preview shows instead of the customer's name, which the page never shows. */
     public static final String NAME_PLACEHOLDER = "[first name]";
@@ -50,20 +54,20 @@ public final class ResendRequestEmail {
                 SUBJECT,
                 greeting(firstName),
                 List.of(
-                        "Thanks for trying Fynora! We saw that your statement upload on " + DAY_MONTH.format(failedOn)
-                                + " didn't go through, and we'd love to get it working for you.",
-                        "Our team gives statements like yours a personal check, so every transaction lands exactly"
-                                + " right. Send it to us once and we'll take care of the rest. It takes about a minute:"),
+                        "Your statement upload on " + DAY_MONTH.format(failedOn)
+                                + " didn't go through. We'd like to help you get it into Fynora.",
+                        "Our team can check statements like yours by hand. Send it to us once, following these"
+                                + " steps. It takes about a minute:"),
                 List.of(
                         "Open Fynora, go to Import, and choose the same statement.",
                         "If it asks for a password, enter it, then tap Upload statement.",
                         "When you see \"We'd like to take a closer look\", tap Keep password and send for review.",
-                        "We'll check it within 48 hours and let you know as soon as it's ready."),
+                        "We'll check it within 48 hours and let you know when it's done."),
                 List.of(
                         "Your password is stored encrypted and used only for this statement. You can remove it any"
                                 + " time in Settings > Data.",
                         "Don't see that button? Make sure the app is up to date, or try it on the web at " + webUrl
-                                + ". If it still doesn't appear, just reply to this email and we'll sort it out with you.",
+                                + ". If it still doesn't appear, reply to this email and we'll help.",
                         "Thanks again for choosing Fynora. We're glad you're here."),
                 "Team Fynora");
     }

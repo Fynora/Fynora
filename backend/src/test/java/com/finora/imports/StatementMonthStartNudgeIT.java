@@ -130,9 +130,9 @@ class StatementMonthStartNudgeIT extends AbstractIntegrationTest {
             assertThat(n.get("channel")).isEqualTo("PUSH");
             // A month-start batch waits behind everyone's own notifications ("your statement is ready").
             assertThat(n.get("priority")).isEqualTo("LOW");
-            assertThat(n.get("title")).isEqualTo("Your April statement is out");
+            assertThat(n.get("title")).isEqualTo("Ready to add your April statement?");
             assertThat(n.get("message")).isEqualTo(
-                    "Your April statement is out. It's a good one to start with, and takes a couple of minutes.");
+                    "If your April statement is available, add it to get started.");
         });
     }
 
@@ -157,7 +157,7 @@ class StatementMonthStartNudgeIT extends AbstractIntegrationTest {
             assertThat(n.get("type")).isEqualTo("STATEMENT_MONTH_START_NEXT");
             assertThat(n.get("title")).isEqualTo("A new statement");
             assertThat(n.get("message")).isEqualTo(
-                    "A new statement has probably arrived for one of your accounts. Add it to keep your months complete.");
+                    "Your latest statement for one of your accounts is more than a month old. If your bank has sent a newer one, add it to keep your spending up to date.");
         });
     }
 

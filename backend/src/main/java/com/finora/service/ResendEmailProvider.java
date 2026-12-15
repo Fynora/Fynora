@@ -12,7 +12,7 @@ import org.springframework.web.util.HtmlUtils;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -59,6 +59,11 @@ public class ResendEmailProvider implements EmailProvider {
      *  this renders server-side into an email every recipient sees identically. */
     private static final DateTimeFormatter DEACTIVATED_AT_FORMAT =
             DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH);
+
+    /** Security emails give times in India time, labelled "(IST)": Fynora's customers are in India,
+     *  and someone reading a security alert should not have to convert from UTC to know whether the
+     *  time was theirs. The new-sign-in notice already uses India time. */
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
     public ResendEmailProvider(EmailProperties emailProperties) {
         this.emailProperties = emailProperties;
@@ -159,7 +164,7 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>If you didn't make this request, you can safely ignore this email.</p>
                 """;
         String html = EmailLayout.wrap("Reset your password", bodyHtml,
-                new EmailLayout.CtaButton("Reset Password", resetLink), EmailLayout.Footer.SUPPORT_LINK,
+                new EmailLayout.CtaButton("Reset password", resetLink), EmailLayout.Footer.SUPPORT_LINK,
                 emailProperties.getSupportFromAddress());
         return EmailMessage.html(toEmail, "Reset your Fynora password", html);
     }
@@ -176,7 +181,7 @@ public class ResendEmailProvider implements EmailProvider {
                 <p>If you didn't create a Fynora account, you can safely ignore this email.</p>
                 """;
         String html = EmailLayout.wrap("Verify your email", bodyHtml,
-                new EmailLayout.CtaButton("Verify Email", verifyLink), EmailLayout.Footer.SUPPORT_LINK,
+                new EmailLayout.CtaButton("Verify email", verifyLink), EmailLayout.Footer.SUPPORT_LINK,
                 emailProperties.getSupportFromAddress());
         return EmailMessage.html(toEmail, "Verify your email address", html);
     }
@@ -190,11 +195,11 @@ public class ResendEmailProvider implements EmailProvider {
         String bodyHtml = """
                 <p>Confirm this email address to complete the email change for your Fynora account.</p>
                 <p>This confirmation link expires in 15 minutes.</p>
-                <p>If you didn't request this change, you can safely ignore this email. Your account
-                email address will not change unless you click the button above.</p>
+                <p>If you didn't request this change, you can safely ignore this email. Your account's
+                email address changes only when this new address is confirmed.</p>
                 """;
         String html = EmailLayout.wrap("Confirm your new email address", bodyHtml,
-                new EmailLayout.CtaButton("Confirm Email", verifyLink), EmailLayout.Footer.SUPPORT_LINK,
+                new EmailLayout.CtaButton("Confirm email", verifyLink), EmailLayout.Footer.SUPPORT_LINK,
                 emailProperties.getSupportFromAddress());
         return EmailMessage.html(toEmail, "Confirm your new email address", html);
     }
@@ -208,7 +213,7 @@ public class ResendEmailProvider implements EmailProvider {
         String bodyHtml = """
                 <p>Use this code to sign in to your Fynora account:</p>
                 <p style="font-size:28px;font-weight:700;letter-spacing:0.3em;text-align:center;margin:24px 0;">%s</p>
-                <p>This code expires in 5 minutes. If you didn't request this, you can safely ignore this email.</p>
+                <p>This code expires in 5 minutes. Don't share it with anyone. If you didn't request this, you can safely ignore this email.</p>
                 """.formatted(escaped(code));
         String html = EmailLayout.wrap("Your Fynora sign-in code", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
@@ -236,7 +241,7 @@ public class ResendEmailProvider implements EmailProvider {
                 """.formatted(escaped(fullName));
         String verifyPhoneUrl = emailProperties.resolveBaseUrl(null) + "/verify-phone";
         String html = EmailLayout.wrap("Welcome to Fynora", bodyHtml,
-                new EmailLayout.CtaButton("Verify Phone", verifyPhoneUrl), EmailLayout.Footer.SUPPORT_LINK,
+                new EmailLayout.CtaButton("Verify phone number", verifyPhoneUrl), EmailLayout.Footer.SUPPORT_LINK,
                 emailProperties.getSupportFromAddress());
         return EmailMessage.html(toEmail, "Welcome to Fynora", html);
     }
@@ -250,11 +255,11 @@ public class ResendEmailProvider implements EmailProvider {
         String bodyHtml = """
                 <p>Your Fynora password was changed.</p>
                 <p>If you made this change, no further action is needed.</p>
-                <p>If this wasn't you, change your password again immediately.</p>
+                <p>If this wasn't you, reset your password straight away using Forgot password on the sign-in page, then contact us.</p>
                 """;
         String securityUrl = emailProperties.resolveBaseUrl(null) + "/app/settings";
         String html = EmailLayout.wrap("Password changed", bodyHtml,
-                new EmailLayout.CtaButton("Review Account Security", securityUrl),
+                new EmailLayout.CtaButton("Review account security", securityUrl),
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
         return EmailMessage.html(toEmail, "Your Fynora password was changed", html);
     }
@@ -265,16 +270,16 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildEmailAddressChangedMessage(String toOldEmail, Instant changedAt) {
-        String when = DEACTIVATED_AT_FORMAT.format(changedAt.atZone(ZoneOffset.UTC));
+        String when = DEACTIVATED_AT_FORMAT.format(changedAt.atZone(INDIA));
         // No button and no link to the app: someone who did not make this change may already be
         // signed out everywhere, and a password reset would now go to the new address. A reply is
         // the one thing this reader can certainly still do, so the message goes out from support@.
         // No device, network address or new address either: see EmailProvider for who may be reading.
         String bodyHtml = """
-                <p>The email address on your Fynora account was changed on %s (UTC).</p>
+                <p>The email address on your Fynora account was changed on %s (IST).</p>
                 <p>Messages about the account, including password reset links, now go to the new address and no longer to this one.</p>
                 <p>If you made this change, no further action is needed.</p>
-                <p>If this wasn't you, reply to this email straight away and we'll help you get the account back.</p>
+                <p>If this wasn't you, reply to this email straight away so we can help you secure your account.</p>
                 """.formatted(when);
         String subject = "The email address on your Fynora account was changed";
         String html = EmailLayout.wrap("Email address changed", bodyHtml, null,
@@ -290,12 +295,12 @@ public class ResendEmailProvider implements EmailProvider {
 
     EmailMessage buildPhoneNumberChangedMessage(String toEmail, String newPhoneNumber, boolean replaced,
                                                 boolean bySupport, Instant changedAt, String device, String ip) {
-        String when = DEACTIVATED_AT_FORMAT.format(changedAt.atZone(ZoneOffset.UTC));
+        String when = DEACTIVATED_AT_FORMAT.format(changedAt.atZone(INDIA));
         String ending = lastDigits(newPhoneNumber);
         String whatHappened = replaced
-                ? "The phone number on your Fynora account was changed%s on %s (UTC)."
+                ? "The phone number on your Fynora account was changed%s on %s (IST)."
                         .formatted(ending.isEmpty() ? "" : " to one ending in " + ending, when)
-                : "A phone number%s was added to your Fynora account on %s (UTC)."
+                : "A phone number%s was added to your Fynora account on %s (IST)."
                         .formatted(ending.isEmpty() ? "" : " ending in " + ending, when);
         // An admin's device and address say nothing to the customer about who is on their account,
         // so they are never shown for a change support made, whatever the caller passed.
@@ -346,9 +351,8 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildAccountDeactivatedMessage(String toEmail, Instant deactivatedAt, String device, String ip) {
-        // UTC, not the account's own timezone -- this method has no access to it, and a plain,
-        // explicitly-labelled UTC timestamp is unambiguous where a bare local-looking one would not be.
-        String when = DEACTIVATED_AT_FORMAT.format(deactivatedAt.atZone(ZoneOffset.UTC));
+        // India time, explicitly labelled (see INDIA): a bare local-looking time would be ambiguous.
+        String when = DEACTIVATED_AT_FORMAT.format(deactivatedAt.atZone(INDIA));
         // Best-effort labels degrade to omission, not a placeholder like "Unknown" that would read
         // as a real (if unhelpful) fact about the request.
         String deviceLine = (device != null && !device.isBlank())
@@ -356,10 +360,10 @@ public class ResendEmailProvider implements EmailProvider {
         String ipLine = (ip != null && !ip.isBlank())
                 ? "<p>IP address: %s</p>".formatted(escaped(ip)) : "";
         String bodyHtml = """
-                <p>Your Fynora account was deactivated on %s (UTC).</p>
+                <p>Your Fynora account was deactivated on %s (IST).</p>
                 %s%s
-                <p>Your data is retained securely. Sign in again at any time to reactivate your account.</p>
-                <p>If you didn't do this, act now.</p>
+                <p>Your data is kept while your account is deactivated. Sign in again at any time to reactivate your account.</p>
+                <p>If this wasn't you, sign in, change your password and contact us straight away.</p>
                 """.formatted(when, deviceLine, ipLine);
         String html = EmailLayout.wrap("Account deactivated", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
@@ -372,8 +376,8 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildAccountLockedMessage(String toEmail, Instant lockedAt, Instant unlocksAt, String device, String ip) {
-        String locked = DEACTIVATED_AT_FORMAT.format(lockedAt.atZone(ZoneOffset.UTC));
-        String unlocks = DEACTIVATED_AT_FORMAT.format(unlocksAt.atZone(ZoneOffset.UTC));
+        String locked = DEACTIVATED_AT_FORMAT.format(lockedAt.atZone(INDIA));
+        String unlocks = DEACTIVATED_AT_FORMAT.format(unlocksAt.atZone(INDIA));
         // The labels are HTML-escaped, as in the deactivated email above: they describe a request
         // made by someone who is, in this email, a suspected attacker, and the IP comes from a
         // request header. Omitted when unavailable, never a placeholder.
@@ -386,14 +390,14 @@ public class ResendEmailProvider implements EmailProvider {
                 ? "<p>IP address: %s (shared networks and VPNs can make an address look unfamiliar)</p>"
                         .formatted(HtmlUtils.htmlEscape(ip)) : "";
         String bodyHtml = """
-                <p>Someone entered the wrong password for your Fynora account too many times, so we locked it on %s (UTC).</p>
+                <p>The wrong password was entered for your Fynora account too many times, so we locked it on %s (IST).</p>
                 %s%s
-                <p>None of those attempts got in. The account unlocks by itself at %s (UTC).</p>
+                <p>None of those attempts got in. The account unlocks by itself at %s (IST).</p>
                 <p>If this was you, wait until then and sign in again. If it wasn't you, change your password and sign out of other devices once you are back in.</p>
                 """.formatted(locked, deviceLine, ipLine, unlocks);
         String html = EmailLayout.wrap("Account locked", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
-        return EmailMessage.html(toEmail, "Your Fynora account was locked after wrong passwords", html);
+        return EmailMessage.html(toEmail, "Your Fynora account is locked for now", html);
     }
 
     @Override
@@ -402,8 +406,8 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildTwoStepPausedMessage(String toEmail, Instant pausedAt, Instant resumesAt, String device, String ip) {
-        String paused = DEACTIVATED_AT_FORMAT.format(pausedAt.atZone(ZoneOffset.UTC));
-        String resumes = DEACTIVATED_AT_FORMAT.format(resumesAt.atZone(ZoneOffset.UTC));
+        String paused = DEACTIVATED_AT_FORMAT.format(pausedAt.atZone(INDIA));
+        String resumes = DEACTIVATED_AT_FORMAT.format(resumesAt.atZone(INDIA));
         // Escaped and omitted when missing, exactly as in the account-locked email above.
         String deviceLine = (device != null && !device.isBlank())
                 ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
@@ -411,10 +415,10 @@ public class ResendEmailProvider implements EmailProvider {
                 ? "<p>IP address: %s (shared networks and VPNs can make an address look unfamiliar)</p>"
                         .formatted(HtmlUtils.htmlEscape(ip)) : "";
         String bodyHtml = """
-                <p>Someone signed in to your Fynora account and then entered too many wrong codes from your authenticator app, so we paused two-step sign-in on %s (UTC).</p>
+                <p>Too many incorrect codes from your authenticator app were entered for your Fynora account, so we paused two-step sign-in on %s (IST).</p>
                 %s%s
-                <p>None of those codes got in. You can sign in again from %s (UTC).</p>
-                <p>To reach the code step, they first got past your password, a sign-in code, or your Google or Apple sign-in. If this wasn't you, change your password and secure your email and Google or Apple account as soon as you can.</p>
+                <p>None of those codes worked. You can try signing in again from %s (IST).</p>
+                <p>To reach the code step, someone first had to sign in with your password, a sign-in code, or your Google or Apple account. If this wasn't you, change your password and secure your email and Google or Apple account as soon as you can.</p>
                 """.formatted(paused, deviceLine, ipLine, resumes);
         String html = EmailLayout.wrap("Two-step sign-in paused", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
@@ -427,7 +431,7 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildTwoStepChangedMessage(String toEmail, TwoStepChange change, Instant at, String device, String ip) {
-        String when = DEACTIVATED_AT_FORMAT.format(at.atZone(ZoneOffset.UTC));
+        String when = DEACTIVATED_AT_FORMAT.format(at.atZone(INDIA));
         // Escaped and omitted when missing, exactly as in the account-locked email above.
         String deviceLine = (device != null && !device.isBlank())
                 ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
@@ -441,17 +445,17 @@ public class ResendEmailProvider implements EmailProvider {
             case TURNED_ON -> {
                 heading = "Two-step sign-in is on";
                 subject = "Two-step sign-in is now on for your Fynora account";
-                what = "Two-step sign-in was turned on for your Fynora account on %s (UTC). Signing in now also needs a code from your authenticator app, and every other device was signed out.";
+                what = "Two-step sign-in was turned on for your Fynora account on %s (IST). Signing in now also needs a code from your authenticator app, or one of your recovery codes, and every other device was signed out.";
             }
             case TURNED_OFF -> {
                 heading = "Two-step sign-in is off";
                 subject = "Two-step sign-in was turned off for your Fynora account";
-                what = "Two-step sign-in was turned off for your Fynora account on %s (UTC). Signing in no longer needs a code from your authenticator app, and every other device was signed out.";
+                what = "Two-step sign-in was turned off for your Fynora account on %s (IST). Signing in no longer needs a code from your authenticator app, and every other device was signed out.";
             }
             default -> {
                 heading = "New recovery codes";
                 subject = "New two-step recovery codes for your Fynora account";
-                what = "New recovery codes were made for your Fynora account on %s (UTC). The old ones no longer work.";
+                what = "New recovery codes were made for your Fynora account on %s (IST). The old ones no longer work.";
             }
         }
         String bodyHtml = """
@@ -470,7 +474,7 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildTwoStepSkippedMessage(String toEmail, Instant signedInAt, String device, String ip) {
-        String at = DEACTIVATED_AT_FORMAT.format(signedInAt.atZone(ZoneOffset.UTC));
+        String at = DEACTIVATED_AT_FORMAT.format(signedInAt.atZone(INDIA));
         // Escaped and omitted when missing, exactly as in the account-locked email above.
         String deviceLine = (device != null && !device.isBlank())
                 ? "<p>Device: %s</p>".formatted(HtmlUtils.htmlEscape(device)) : "";
@@ -478,14 +482,14 @@ public class ResendEmailProvider implements EmailProvider {
                 ? "<p>IP address: %s (shared networks and VPNs can make an address look unfamiliar)</p>"
                         .formatted(HtmlUtils.htmlEscape(ip)) : "";
         String bodyHtml = """
-                <p>Your Fynora account was signed in to on %s (UTC) without the code from your authenticator app.</p>
+                <p>There was a sign-in to your Fynora account on %s (IST) without a code from your authenticator app.</p>
                 %s%s
-                <p>We turned the code step off for a short time while we fix a problem with it. Your two-step setting is unchanged, and the code step will come back on its own.</p>
+                <p>We've switched the code step off for now while we fix a problem with it. Your two-step setting hasn't changed, and the code step will come back on without you doing anything.</p>
                 <p>If this sign-in wasn't you, change your password and secure your email and Google or Apple account as soon as you can, then contact us.</p>
                 """.formatted(at, deviceLine, ipLine);
         String html = EmailLayout.wrap("Signed in without your two-step code", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
-        return EmailMessage.html(toEmail, "Your Fynora account was signed in to without your two-step code", html);
+        return EmailMessage.html(toEmail, "A sign-in to your Fynora account skipped the two-step code", html);
     }
 
     @Override
@@ -499,21 +503,21 @@ public class ResendEmailProvider implements EmailProvider {
         String messageLine = (message != null && !message.isBlank())
                 ? "<p>Message from Fynora: %s</p>".formatted(HtmlUtils.htmlEscape(message.strip())) : "";
         String storeLine = storeName != null
-                ? ("<p>Your Fynora Plus subscription is paid through %s. Fynora can't stop it, so cancel it "
+                ? ("<p>You pay for Fynora Plus through %s. Fynora can't stop it, so cancel it "
                         + "in %s if you don't want to be charged again.</p>")
                         .formatted(escaped(storeName), escaped(storeName))
                 : "";
         String bodyHtml = """
                 <p>We've suspended your Fynora account. %s</p>
                 %s
-                <p>While your account is suspended, you can't use Fynora. When you sign in on the Fynora website, you can still:</p>
+                <p>While your account is suspended, you can't use Fynora's features. When you sign in on the Fynora website, you can still:</p>
                 <ul>
                 <li>read why it was suspended,</li>
                 <li>appeal, if you think this is a mistake,</li>
                 <li>download a copy of your data, and</li>
                 <li>ask us to delete your account.</li>
                 </ul>
-                <p>If you pay for Fynora Plus on our website, it won't renew. You keep it until the end of the period you've paid for.</p>
+                <p>If you pay for Fynora Plus on our website, it won't renew. It stays paid until the end of the period you've paid for.</p>
                 %s
                 """.formatted(HtmlUtils.htmlEscape(reasonText), messageLine, storeLine);
         // The website, not "sign in" in general: the apps already in the stores show only the old
@@ -533,7 +537,7 @@ public class ResendEmailProvider implements EmailProvider {
     EmailMessage buildSuspensionLiftedMessage(String toEmail) {
         String bodyHtml = """
                 <p>We've lifted the suspension on your Fynora account. You can sign in and use Fynora again.</p>
-                <p>If you pay for Fynora Plus on our website, its renewal was switched off when your account was suspended. Settings shows whether you can still switch it back on; if not, you can subscribe again when your current period ends.</p>
+                <p>If you pay for Fynora Plus on our website, its automatic renewal was turned off when your account was suspended. Settings shows whether you can turn renewal back on; if not, you can subscribe again when your current period ends.</p>
                 """;
         String html = EmailLayout.wrap("Suspension lifted", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
@@ -548,7 +552,7 @@ public class ResendEmailProvider implements EmailProvider {
     EmailMessage buildAccountReactivatedMessage(String toEmail) {
         String bodyHtml = """
                 <p>Your Fynora account has been reactivated.</p>
-                <p>If you didn't do this, act now.</p>
+                <p>If this wasn't you, change your password straight away and contact us.</p>
                 """;
         String html = EmailLayout.wrap("Welcome back", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
@@ -561,10 +565,10 @@ public class ResendEmailProvider implements EmailProvider {
     }
 
     EmailMessage buildAccountDeletedMessage(String toEmail, Instant deletedAt) {
-        String when = DEACTIVATED_AT_FORMAT.format(deletedAt.atZone(ZoneOffset.UTC));
+        String when = DEACTIVATED_AT_FORMAT.format(deletedAt.atZone(INDIA));
         String bodyHtml = """
-                <p>Your Fynora account and all your data were permanently deleted on %s (UTC).</p>
-                <p>This cannot be undone.</p>
+                <p>Your Fynora account and its data were deleted on %s (IST).</p>
+                <p>This cannot be undone. Our privacy policy explains the few records we keep.</p>
                 <p>If you didn't do this, contact us immediately.</p>
                 """.formatted(when);
         String html = EmailLayout.wrap("Account deleted", bodyHtml, null,
@@ -618,13 +622,13 @@ public class ResendEmailProvider implements EmailProvider {
         String baseUrl = emailProperties.resolveBaseUrl(null);
         String greeting = firstName == null || firstName.isBlank() ? "Hi," : "Hi " + HtmlUtils.htmlEscape(firstName) + ",";
         String hero = months < 1 || months > 12 ? "" : """
-                <p style="margin:0 0 20px 0;"><img src="%s" width="416" alt="%s of Plus, on us" \
+                <p style="margin:0 0 20px 0;"><img src="%s" width="416" alt="%s of Plus, free" \
                 style="display:block;width:100%%;max-width:416px;height:auto;border:0;border-radius:10px;"></p>
                 """.formatted(HtmlUtils.htmlEscape(baseUrl + plusGiftGifPath(months)), length);
         String li = "<li style=\"margin:0 0 6px 0;\">";
         String bodyHtml = hero + """
                 <p>%s</p>
-                <p>Thank you for using Fynora. As a thank-you, we've added <strong>%s of \
+                <p>Thank you for using Fynora. We've added <strong>%s of \
                 Fynora Plus</strong> to your account, free.</p>
                 <p style="margin:16px 0 6px 0;"><strong>What Plus adds</strong></p>
                 <ul style="margin:0 0 16px 0;padding-left:20px;">
@@ -637,7 +641,7 @@ public class ResendEmailProvider implements EmailProvider {
                 its own on <strong>%s</strong>, and your account goes back to the Free plan. Everything \
                 you've added stays.</p>
                 <p style="margin:20px 0 8px 0;"><strong>Fynora on your phone</strong></p>
-                <p style="margin:0 0 8px 0;">Plus works in the app too. Sign in with this same account.</p>
+                <p style="margin:0 0 8px 0;">You can use Plus in the Fynora phone app too. Sign in with this same account.</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px 0;">
                   <tr>
                     <td style="padding:0 8px 8px 0;"><a href="%s" style="display:inline-block;padding:10px 16px;\
@@ -653,11 +657,11 @@ public class ResendEmailProvider implements EmailProvider {
                 app, open <strong>Settings &rarr; Send Feedback</strong>; on the web, tap the <strong>?</strong> \
                 at the top and choose <strong>Send feedback</strong>.</p>
                 <p style="margin:20px 0 8px 0;"><strong>Earn more Plus</strong></p>
-                <p>Share your code from <strong>Refer &amp; Earn</strong>. Every %d friends who join with \
-                it and subscribe to Plus earn you another free month of Plus.</p>
+                <p>Share your code from <strong>Refer &amp; Earn</strong>. Each time %d friends sign up with \
+                your code and subscribe to Plus, you get another free month of Plus.</p>
                 """.formatted(greeting, length, li, li, li, li, endDate, PLAY_STORE_URL, APP_STORE_URL,
                         ReferralService.MILESTONE_REFERRALS);
-        String subject = length + " of Fynora Plus, on us";
+        String subject = length + " of Fynora Plus, free";
         String html = EmailLayout.wrap("A gift from Fynora: " + length + " of Plus", bodyHtml,
                 new EmailLayout.CtaButton("Open Fynora", baseUrl + "/app/dashboard"),
                 EmailLayout.Footer.SUPPORT_LINK, emailProperties.getSupportFromAddress());
@@ -693,11 +697,11 @@ public class ResendEmailProvider implements EmailProvider {
     EmailMessage buildStatementReadyMessage(String toEmail, String bankName, String jobId) {
         String bodyHtml = """
                 <p>We've finished double-checking your %s statement.</p>
-                <p>It's now ready for review and import in Fynora.</p>
+                <p>It's ready for you to review and confirm in Fynora.</p>
                 """.formatted(escaped(bankName));
         String statementUrl = emailProperties.resolveBaseUrl(null) + "/app/imports/" + jobId;
         String html = EmailLayout.wrap("Statement ready", bodyHtml,
-                new EmailLayout.CtaButton("Review Statement", statementUrl),
+                new EmailLayout.CtaButton("Review statement", statementUrl),
                 EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
                 notificationSettingsUrl());
         return EmailMessage.html(toEmail, "Your " + bankName + " statement is ready", html,
@@ -711,7 +715,7 @@ public class ResendEmailProvider implements EmailProvider {
 
     EmailMessage buildStatementHeldMessage(String toEmail) {
         String bodyHtml = """
-                <p>We're double-checking your statement by hand to make sure every transaction is
+                <p>We're double-checking your statement by hand to check that every transaction was
                 read correctly.</p>
                 <p>This takes up to 48 hours, and we'll notify you as soon as it's done.</p>
                 <p>There's nothing you need to do, and you can keep using Fynora in the meantime.</p>
@@ -733,11 +737,12 @@ public class ResendEmailProvider implements EmailProvider {
     EmailMessage buildStatementRejectedMessage(String toEmail) {
         String bodyHtml = """
                 <p>We've finished double-checking your statement.</p>
-                <p>To keep your accounts accurate, we haven't imported it: we couldn't confirm that
-                every transaction in it was read correctly.</p>
+                <p>We couldn't confirm that every transaction in it was read correctly, so to keep your
+                accounts accurate we haven't imported it.</p>
                 <p>Nothing was added to your accounts.</p>
-                <p>If we're able to import it later, we'll let you know.</p>
                 """;
+        // No reply line in the body: the SUPPORT_REPLY footer already says "Questions? Reply to this
+        // email.", and saying it twice reads as filler.
         String html = EmailLayout.wrap("Your statement wasn't imported", bodyHtml, null,
                 EmailLayout.Footer.SUPPORT_REPLY, emailProperties.getSupportFromAddress(),
                 notificationSettingsUrl());
@@ -756,7 +761,8 @@ public class ResendEmailProvider implements EmailProvider {
         String bodyHtml = """
                 <p>%s ready and waiting for you.</p>
                 <p>Transactions are added to your accounts only when you review and confirm them, and
-                statements that aren't confirmed are removed 48 hours after they're ready.</p>
+                statements that aren't confirmed are removed 48 hours after they're ready. Statements
+                you've already imported aren't affected.</p>
                 <p>There's less than a day left. Confirm in Fynora, or upload %s again later.</p>
                 """.formatted(waiting, one ? "it" : "them");
         String importUrl = emailProperties.resolveBaseUrl(null) + "/app/import";
@@ -804,8 +810,8 @@ public class ResendEmailProvider implements EmailProvider {
         String reference = HtmlUtils.htmlEscape(ticketNumber == null ? "" : ticketNumber);
         String bodyHtml = """
                 <p>Thanks for contacting Fynora support.</p>
-                <p>We have received your request, reference <strong>%s</strong>, and our team is
-                working on it. We will get back to you by email as soon as we have an update.</p>
+                <p>We have received your request, reference <strong>%s</strong>. We'll email you when
+                we have an update.</p>
                 """.formatted(reference);
         EmailLayout.CtaButton button = ticketId == null || ticketId.isBlank() ? null
                 : new EmailLayout.CtaButton("View your request",
@@ -829,12 +835,12 @@ public class ResendEmailProvider implements EmailProvider {
                                                    boolean resolved, String message) {
         String reference = HtmlUtils.htmlEscape(ticketNumber == null ? "" : ticketNumber);
         String outcome = resolved ? "resolved" : "closed";
-        String nextStep = resolved
-                ? "If something is still not right, reply to this email and mention your reference."
-                : "If you still need help with it, reply to this email and mention your reference.";
+        // "Marked as resolved", not "resolved": marking it is what we did; whether the problem is
+        // gone is the customer's to say, and both endings offer the same next step.
+        String nextStep = "If you still need help with it, reply to this email and mention your reference.";
         StringBuilder bodyHtml = new StringBuilder()
-                .append("<p>We have ").append(outcome).append(" your support request <strong>")
-                .append(reference).append("</strong>.</p>");
+                .append(resolved ? "<p>We've marked your support request <strong>" : "<p>We have closed your support request <strong>")
+                .append(reference).append(resolved ? "</strong> as resolved.</p>" : "</strong>.</p>");
         if (message != null && !message.isBlank()) {
             bodyHtml.append("<p>A note from our team:</p><blockquote style=\"margin:0 0 16px;padding-left:12px;"
                             + "border-left:3px solid #d0d0d0;\">")
