@@ -37,7 +37,8 @@ function DefaultUpgradePrompt() {
         <Lock size={16} className="text-primary" />
       </div>
       {/* Not "needs a paid plan": the only default-prompt use today is Ask Fyn, which every plan
-          includes, so it shows only when there is no current plan at all, e.g. while paused. */}
+          includes (a paused or past-due subscription keeps Free's features), so a paid plan is not
+          what is missing when it shows. */}
       <p className="text-sm font-semibold text-ink mb-1">This feature isn&apos;t included in your plan right now</p>
       <p className="text-xs text-muted">See your plan and options on the Billing page.</p>
     </div>
