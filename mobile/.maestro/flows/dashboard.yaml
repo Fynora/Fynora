@@ -39,6 +39,6 @@ env:
 - assertNotVisible: "Where you stand today"
 - scrollUntilVisible:
     element:
-      text: "Getting Started"
+      text: "Getting started"
     direction: DOWN
-- assertVisible: "Getting Started"
+- assertVisible: "Getting started"
