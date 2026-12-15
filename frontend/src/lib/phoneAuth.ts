@@ -75,7 +75,7 @@ export function resetPhoneVerification() {
 export function friendlySendError(err: any): string {
   switch (err?.code) {
     case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a few minutes before trying again.';
+      return 'Too many attempts. Please try again later.';
     case 'auth/quota-exceeded':
       return 'SMS delivery is temporarily unavailable. Please try again shortly.';
     case 'auth/invalid-phone-number':
