@@ -881,14 +881,9 @@ jobs:
 
       # For backend-integration-summary, on a run that also runs the integration tests: it merges
       # these unit reports with every shard's, so its summary and Guardian report cover the whole
-      # suite rather than only the ITs. The condition is backend-integration's own event condition.
+      # suite rather than only the ITs. No condition of its own: backend-integration's `if:` is this
+      # job's, so whenever this job runs, so do the integration tests.
       - name: Hand unit reports to the integration summary
-        if: >-
-          success() && (
-            github.event_name != 'pull_request' ||
-            (github.event.repository.private &&
-              contains(github.event.pull_request.labels.*.name, 'full-ci'))
-          )
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: backend-unit-reports
@@ -905,10 +900,16 @@ jobs:
   # subclass shares one Postgres. Each shard here is its own VM with its own Testcontainers Postgres,
   # so @Isolated still holds inside a shard, and nothing is shared between shards.
   #
-  # Same runs as the old `./mvnw verify` path: every push to main and by-hand run, and a `full-ci`
-  # PR while the repository is private (see "Repository visibility" above `jobs:` -- a private push
-  # to main runs only repo-hygiene, so without that clause the integration tests would never run
-  # while private). A public PR still runs unit tests only, as since 2026-09-02.
+  # Runs whenever the backend job runs: the same draft, changed-area and visibility-profile clauses.
+  # So a public PR that touches the backend (or shared config) runs them, as does every push to
+  # main, by-hand and weekly run; while the repository is private, only a `full-ci` PR, by-hand and
+  # weekly run do (see "Repository visibility" above `jobs:`).
+  #
+  # Public PRs used to skip them (2026-09-02 to 2026-12-15, RFC-CI-02 in
+  # docs/architecture/infrastructure/ci-cd-deferred-work.md): then they ran one class at a time
+  # inside the backend job, and every PR waited on them. Once sharded, the cost of running them on
+  # a PR is wall-clock only -- standard runners are free in a public repository. Skipping them let
+  # #2860 merge with four failing ITs, which turned main's run 7303 red after the merge.
   #
   # scripts/shard-integration-tests.py splits the *IT classes by Spring context configuration, so a
   # configuration is booted in one shard rather than in each, and balances the shards by measured
@@ -930,10 +931,6 @@ jobs:
         needs.changes.result != 'success' ||
         needs.changes.outputs.backend == 'true' ||
         needs.changes.outputs.shared_config == 'true'
-      ) && (
-        github.event_name != 'pull_request' ||
-        (github.event.repository.private &&
-          contains(github.event.pull_request.labels.*.name, 'full-ci'))
       ) && (
         !github.event.repository.private || github.event_name == 'workflow_dispatch' ||
         github.event_name == 'schedule' ||
