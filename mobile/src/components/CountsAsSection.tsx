@@ -53,7 +53,7 @@ export function CountsAsSection({ transactionId }: { transactionId: string }) {
   }
   if (countsAsQ.isError || !countsAsQ.data) {
     return (
-      <LoadFailed message="Couldn't load what this payment counts as." tone="danger" onRetry={() => void countsAsQ.refetch()} />
+      <LoadFailed message="We couldn't load what this payment counts as." tone="danger" onRetry={() => void countsAsQ.refetch()} />
     );
   }
   const countsAs = countsAsQ.data;

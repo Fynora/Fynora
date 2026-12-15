@@ -120,7 +120,7 @@ describe('CountsAsSection loading states', () => {
   it('after a failed load, Try again refetches', async () => {
     inflow.countsAs.mockRejectedValueOnce(new Error('down'));
     renderSection();
-    expect(await screen.findByText("Couldn't load what this payment counts as.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load what this payment counts as.")).toBeTruthy();
     inflow.countsAs.mockResolvedValueOnce(unresolved);
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('counts-as-section')).toBeTruthy();
