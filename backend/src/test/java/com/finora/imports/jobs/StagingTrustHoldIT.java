@@ -16,12 +16,6 @@ import com.finora.repository.ImportJobRepository;
 import com.finora.repository.UserRepository;
 import com.finora.security.JwtService;
 import com.finora.service.HeldStatementService;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -37,7 +31,6 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
@@ -378,7 +371,7 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
     @Test
     void aLockedPdfStagedWithAPasswordThatWasNotKeptIsHeldAndReviewedFromItsRows() throws Exception {
         User owner = user();
-        byte[] locked = PdfFixtureBuilder.encrypt(futurePeriodStatementPdf(), PASSWORD);
+        byte[] locked = PdfFixtureBuilder.encrypt(PdfFixtureBuilder.buildFuturePeriodLedgerSample(), PASSWORD);
 
         ResponseEntity<String> response = stage(owner, "/api/v1/import/pdf/stage", locked, "statement.pdf", PASSWORD);
         assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.OK);
@@ -458,7 +451,7 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
     @Test
     void aRejectedLockedDirectHoldCannotBeReopenedBecauseNothingCanReadItAgain() throws Exception {
         User owner = user();
-        byte[] locked = PdfFixtureBuilder.encrypt(futurePeriodStatementPdf(), PASSWORD);
+        byte[] locked = PdfFixtureBuilder.encrypt(PdfFixtureBuilder.buildFuturePeriodLedgerSample(), PASSWORD);
         JsonNode staged = mapper.readTree(stage(owner, "/api/v1/import/pdf/stage", locked, "statement.pdf", PASSWORD)
                 .getBody()).get("data");
         HeldStatement held = holdOf(onlyHeldJob(owner, sessionIdOf(staged)));
@@ -468,44 +461,5 @@ class StagingTrustHoldIT extends AbstractIntegrationTest {
         assertThatThrownBy(() -> heldStatementService.reopen(admin, held.getHeldId(), null))
                 .isInstanceOf(ApiException.class).hasMessageContaining("its password was never kept");
         assertNotConfirmable(owner, sessionIdOf(staged));
-    }
-
-    /** A one-page savings ledger whose printed period is in 2030 -- invented values, laid out the way
-     *  the PDF parser reads a ledger: one text run per cell, a header row, then dated rows. */
-    private static byte[] futurePeriodStatementPdf() throws Exception {
-        float[] col = {50f, 120f, 330f, 420f, 500f};
-        String[][] rows = {
-                {"DATE", "DETAILS", "REF NO.", "AMOUNT", "BALANCE"},
-                {"02/01/2026", "SAMPLE SALARY", "000000000001", "5,000.00", "6,000.00"},
-                {"05/01/2026", "SAMPLE GROCERY", "000000000002", "-400.00", "5,600.00"},
-                {"09/01/2026", "SAMPLE RENT", "000000000003", "-2,000.00", "3,600.00"},
-        };
-        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            PDPage page = new PDPage(PDRectangle.A4);
-            doc.addPage(page);
-            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
-                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 9f);
-                float y = 770f;
-                for (String line : List.of("Sample Bank Savings Account Statement",
-                        "Account Number 000000001234", "Statement Period 01/01/2030 to 31/01/2030")) {
-                    cs.beginText();
-                    cs.newLineAtOffset(50f, y);
-                    cs.showText(line);
-                    cs.endText();
-                    y -= 10f;
-                }
-                for (String[] row : rows) {
-                    for (int i = 0; i < row.length; i++) {
-                        cs.beginText();
-                        cs.newLineAtOffset(col[i], y);
-                        cs.showText(row[i]);
-                        cs.endText();
-                    }
-                    y -= 10f;
-                }
-            }
-            doc.save(out);
-            return out.toByteArray();
-        }
     }
 }

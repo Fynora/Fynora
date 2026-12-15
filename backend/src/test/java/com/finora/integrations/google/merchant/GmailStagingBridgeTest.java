@@ -150,6 +150,36 @@ class GmailStagingBridgeTest {
     }
 
     @Test
+    @DisplayName("a receipt another run saved at the same moment is already staged, not an error")
+    void aReceiptSavedConcurrentlyByAnotherRunIsAlreadyStaged() {
+        when(importSessionService.createSession(any(), anyString(), any(), any(), any(), any(), anyString(), anyString()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("could not execute batch",
+                        new java.sql.SQLException(
+                                "ERROR: duplicate key value violates unique constraint \"idx_import_sessions_live_content\"",
+                                "23505")));
+
+        GmailStagingBridge.Result result = bridge.stage(userId,
+                receipt("msg-1", "amazon.in", Money.of(new BigDecimal("500.00")),
+                        LocalDate.of(2026, 8, 10), 0.9));
+
+        assertThat(result).isEqualTo(GmailStagingBridge.Result.ALREADY_STAGED);
+    }
+
+    @Test
+    @DisplayName("any other refused save still fails")
+    void anyOtherRefusedSaveStillFails() {
+        var refused = new org.springframework.dao.DataIntegrityViolationException("could not execute batch",
+                new java.sql.SQLException("ERROR: value too long for type character varying(255)", "22001"));
+        when(importSessionService.createSession(any(), anyString(), any(), any(), any(), any(), anyString(), anyString()))
+                .thenThrow(refused);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bridge.stage(userId,
+                        receipt("msg-1", "amazon.in", Money.of(new BigDecimal("500.00")),
+                                LocalDate.of(2026, 8, 10), 0.9)))
+                .isSameAs(refused);
+    }
+
+    @Test
     void aNewReceiptReturnsStaged() {
         GmailStagingBridge.Result result = bridge.stage(userId,
                 receipt("msg-1", "amazon.in", Money.of(new BigDecimal("500.00")),

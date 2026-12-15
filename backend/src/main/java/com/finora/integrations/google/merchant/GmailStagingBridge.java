@@ -115,9 +115,16 @@ public class GmailStagingBridge {
                 RowKind.TRANSACTION,
                 receipt.confidence());
 
-        importSessionService.createSession(userId, fileNameFor(receipt), identity,
-                List.of(row), unknownAccount(), null, ImportSession.SOURCE_GMAIL,
-                receipt.merchantDomain());
+        try {
+            importSessionService.createSession(userId, fileNameFor(receipt), identity,
+                    List.of(row), unknownAccount(), null, ImportSession.SOURCE_GMAIL,
+                    receipt.merchantDomain());
+        } catch (org.springframework.dao.DataIntegrityViolationException refused) {
+            // Two runs staging the same receipt at the same moment both pass the check above; the
+            // index lets one save, and the other is the replay the doc comment promises, not an error.
+            if (!ImportSessionService.isLiveContentClash(refused)) throw refused;
+            return Result.ALREADY_STAGED;
+        }
         return Result.STAGED;
     }
 
