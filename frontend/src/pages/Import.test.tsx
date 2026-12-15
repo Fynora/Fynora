@@ -778,7 +778,7 @@ describe('Import — what stopped you', () => {
     await user.click(await screen.findByRole('button', { name: 'Discard' }));
 
     expect(await screen.findByText('What made you stop?')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'The rows looked wrong' }));
+    await user.click(screen.getByRole('button', { name: 'The transactions looked wrong' }));
     expect(activationApi.answer).toHaveBeenCalledWith('NOT_CONFIRMED', 'ROWS_LOOKED_WRONG');
   });
 
@@ -2662,7 +2662,7 @@ describe('Import — multi-account summary screen warnings', () => {
     await screen.findByText(/this statement covers 2 accounts/i);
     await user.click(confirmAll());
 
-    expect(await screen.findByText('AI can sort 4 shop payments (₹1,200)')).toBeInTheDocument();
+    expect(await screen.findByText('AI can help sort 4 shop payments (₹1,200)')).toBeInTheDocument();
     expect(aiSortApi.offer).toHaveBeenCalledWith(['stmt-Savings', 'stmt-Credit Card']);
   });
 

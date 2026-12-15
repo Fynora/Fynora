@@ -65,7 +65,7 @@ export default function FinancialMemory() {
         // to a genuinely brand-new account with nothing imported yet. Same pattern
         // Dashboard.tsx's KPI cards already use for the same failure mode.
         <p className="text-sm text-muted">
-          {(error as any)?.response?.data?.message ?? "Couldn't load your financial memory — please try again later."}
+          {(error as any)?.response?.data?.message ?? "We couldn't load your financial memory. Please try again."}
         </p>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -86,7 +86,7 @@ export default function FinancialMemory() {
             caption="months covered, no gaps"
           />
           <MetricCard
-            label="Accounts connected"
+            label="Accounts tracked"
             value={String(data?.totalAccounts ?? 0)}
             icon={Wallet}
             iconBg="bg-primary/10"
@@ -135,7 +135,7 @@ export default function FinancialMemory() {
       {showRecurringSkeleton ? (
         <Skeleton.Card />
       ) : recurringQ.isError ? (
-        <p className="text-sm text-muted">Couldn't load your recurring payments — please try again later.</p>
+        <p className="text-sm text-muted">We couldn't load your recurring payments. Please try again.</p>
       ) : (recurringQ.data ?? []).length === 0 ? (
         <FinoraCard padding="sm">
           <EmptyState

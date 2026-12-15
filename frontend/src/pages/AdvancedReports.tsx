@@ -55,7 +55,7 @@ function UpgradePrompt() {
         iconBg="bg-primary-light"
         iconColor="text-primary"
         title="Advanced Reports is a Plus & Premium feature"
-        desc="How your income, spending, categories and merchants have changed over months and years, compared with the period before -- all built from your own transaction history."
+        desc="How your income, spending, categories and merchants have changed over months and years, compared with the period before — all built from your own transaction history."
         cta={
           <Link
             to="/app/billing" onClick={() => trackNavigation('subscription', 'contextual')}

@@ -280,8 +280,8 @@ export function holdingValueProblem(text: string): string | null {
   if (!VALUE_FORMAT.test(trimmed)) {
     return /^[\d,]*,[\d,]*(\.\d*)?$/.test(trimmed) ? 'Check the commas in this amount. For paise, use a point: 12.50.' : null;
   }
-  if (/\.\d{3,}$/.test(trimmed)) return 'Current value can have at most 2 decimal places.';
-  return Number(trimmed.replace(/,/g, '')) > MAX_VALUE ? 'Current value is too large.' : null;
+  if (/\.\d{3,}$/.test(trimmed)) return 'Enter the current value with at most 2 decimal places.';
+  return Number(trimmed.replace(/,/g, '')) > MAX_VALUE ? 'Enter a smaller current value.' : null;
 }
 
 /**

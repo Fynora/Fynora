@@ -56,9 +56,9 @@ export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
       const script = existing ?? document.createElement('script');
       script.addEventListener('load', () => {
         if (window.Razorpay) resolve(window.Razorpay);
-        else reject(new Error('Razorpay Checkout loaded but window.Razorpay is missing.'));
+        else reject(new Error("We couldn't open the payment page. Please try again."));
       });
-      script.addEventListener('error', () => reject(new Error('Failed to load Razorpay Checkout.')));
+      script.addEventListener('error', () => reject(new Error("We couldn't load the payment page. Please try again.")));
       if (!existing) {
         script.src = SCRIPT_SRC;
         script.async = true;

@@ -80,7 +80,7 @@ export class ErrorBoundary extends Component<Props, State> {
       <div role="alert" className="bg-card rounded-xl2 shadow-card p-8 text-center max-w-md mx-auto my-12">
         <p className="text-ink font-medium">This page didn't load correctly</p>
         <p className="text-muted text-sm mt-1">
-          Nothing has been lost — your accounts and transactions are unaffected. Try again, or use
+          Your saved accounts and transactions aren't affected. Try loading this page again. Try again, or use
           the menu to go somewhere else.
         </p>
         <button

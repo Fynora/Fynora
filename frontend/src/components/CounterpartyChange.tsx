@@ -54,8 +54,8 @@ export function CounterpartyChange({ transactionId, direction, counterpartyType,
       setType(result.type ?? next ?? type);
       setByCustomerState(next !== null);
       setMessage(next
-        ? (result.remembered && result.changed > 1 ? `Changed for ${result.changed} payments to this payee.` : 'Changed for this payment only.')
-        : (result.changed > 1 ? `Back to the automatic answer for ${result.changed} payments.` : 'Back to the automatic answer.'));
+        ? (result.remembered && result.changed > 1 ? `Changed for ${result.changed} payments to this person or business.` : 'Changed for this payment only.')
+        : (result.changed > 1 ? `Back to Fynora's own choice for ${result.changed} payments.` : "Back to Fynora's own choice."));
       setOpen(false);
       for (const key of AFFECTED_QUERIES) void queryClient.invalidateQueries({ queryKey: [key] });
     } catch {
@@ -97,7 +97,7 @@ export function CounterpartyChange({ transactionId, direction, counterpartyType,
             <button type="button" disabled={saving}
               className="rounded-full border border-dashed border-border px-3 py-1.5 text-sm text-muted disabled:opacity-60"
               onClick={() => void choose(null)}>
-              Use automatic
+              Use Fynora's choice
             </button>
           )}
         </div>

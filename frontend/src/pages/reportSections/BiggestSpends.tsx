@@ -28,7 +28,7 @@ export function BiggestSpends({ items }: { items: BiggestSpend[] | undefined }) 
           <li key={s.id}>
             <Link
               to={ledgerLinkFor(s)}
-              aria-label={`${s.label}, ${fmt(s.amount)} on ${shortDate(s.date)}, ${s.category}. Open it in the ledger.`}
+              aria-label={`${s.label}, ${fmt(s.amount)} on ${shortDate(s.date)}, ${s.category}. Open it in Transactions.`}
               className="flex items-center justify-between gap-3 rounded-md py-2 hover:bg-primary-light/40"
             >
               <span className="min-w-0">

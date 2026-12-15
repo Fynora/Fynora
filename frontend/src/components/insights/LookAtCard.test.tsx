@@ -78,7 +78,7 @@ describe('LookAtCard rows', () => {
   it('names the card and the month of a missing card statement, and links to Import', () => {
     renderCard({ rows: [CARD] });
     expect(screen.getByText(
-      'You paid ₹21,400 toward your Sample Card ending 0001 in September 2026 with no card statement uploaded for it. Upload it to see what you bought.',
+      'You paid ₹21,400 toward your Sample Card ending 0001 in September 2026 with no card statement uploaded for it. Upload it to see what you spent it on.',
     )).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Upload statement' })).toHaveAttribute('href', '/app/import');
   });
@@ -182,7 +182,7 @@ describe('LookAtCard states', () => {
   it('asks for last month\'s statement when there is only one month to go on', () => {
     renderCard({ rows: [], firstMonth: true });
     expect(screen.getByText(
-      'Nothing to compare September 2026 with yet. Add the month before and Fynora can tell you what changed.',
+      'Nothing to compare September 2026 with yet. Add the month before to compare.',
     )).toBeInTheDocument();
     expect(screen.getByRole('link', { name: "Upload last month's statement" })).toHaveAttribute('href', '/app/import');
   });

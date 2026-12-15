@@ -12,7 +12,7 @@ function serverMessage(e: unknown, fallback: string) {
 }
 
 function valueError(text: string) {
-  return holdingValueProblem(text) ?? 'Current value must be greater than zero.';
+  return holdingValueProblem(text) ?? 'Enter a current value above ₹0.';
 }
 
 function DialogShell({ titleId, title, saving, onClose, children }: {
@@ -133,7 +133,7 @@ export function AddHoldingDialog({ onClose, onSave }: {
       await onSave({ name: name.trim(), balance, investmentKind: kind });
     } catch (e) {
       // The one failure a person can act on is the holdings limit, whose message says what to do.
-      setError(serverMessage(e, 'Could not add this holding.'));
+      setError(serverMessage(e, "We couldn't add this holding. Please try again."));
       inFlight.current = false;
       setSaving(false);
     }

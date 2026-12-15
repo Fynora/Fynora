@@ -9,14 +9,14 @@ import { BrandMark } from '../../components/BrandMark';
 // Lifted verbatim from Login.tsx/Register.tsx, which had the identical array duplicated in
 // both -- one copy now, shared by every step that shows the marketing panel.
 const FEATURES = [
-  { icon: ShieldCheck, iconBg: 'bg-accent-blue-bg', iconColor: 'text-accent-blue', title: 'Secure & Private', desc: 'Statements are stored encrypted, every connection uses HTTPS, and your data is never sold.' },
-  { icon: UploadCloud, iconBg: 'bg-accent-green-bg', iconColor: 'text-accent-green', title: 'Auto Statement Import', desc: 'Import bank & credit card statements in seconds.' },
-  { icon: TrendingUp, iconBg: 'bg-accent-orange-bg', iconColor: 'text-accent-orange', title: 'AI Financial Insights', desc: 'AI-powered insights to help you save more.' },
-  { icon: PiggyBank, iconBg: 'bg-accent-purple-bg', iconColor: 'text-accent-purple', title: 'Budget Tracking', desc: 'Set budgets and stay effortlessly on track.' },
-  { icon: Target, iconBg: 'bg-accent-blue-bg', iconColor: 'text-accent-blue', title: 'Goal Management', desc: 'Plan and reach your financial goals faster.' },
+  { icon: ShieldCheck, iconBg: 'bg-accent-blue-bg', iconColor: 'text-accent-blue', title: 'Secure and private', desc: 'Statements are stored encrypted, and your data is never sold.' },
+  { icon: UploadCloud, iconBg: 'bg-accent-green-bg', iconColor: 'text-accent-green', title: 'Statement import', desc: 'Import bank and credit card statements to see every account in one place.' },
+  { icon: TrendingUp, iconBg: 'bg-accent-orange-bg', iconColor: 'text-accent-orange', title: 'Spending insights', desc: 'See where your money goes and what changed.' },
+  { icon: PiggyBank, iconBg: 'bg-accent-purple-bg', iconColor: 'text-accent-purple', title: 'Budgets', desc: 'Set budgets and track your spending against them.' },
+  { icon: Target, iconBg: 'bg-accent-blue-bg', iconColor: 'text-accent-blue', title: 'Goals', desc: 'Set financial goals and track your progress.' },
   // Not "Investment Tracking": investments are a small free side feature and are not marketed
   // (Product, 2026-09-21), and this panel is public. Net worth is real -- the Dashboard totals it.
-  { icon: LineChart, iconBg: 'bg-accent-teal-bg', iconColor: 'text-accent-teal', title: 'Net Worth', desc: 'See your accounts and net worth in one place.' },
+  { icon: LineChart, iconBg: 'bg-accent-teal-bg', iconColor: 'text-accent-teal', title: 'Net worth', desc: 'See your accounts and net worth in one place.' },
 ];
 
 interface MarketingPanelProps {

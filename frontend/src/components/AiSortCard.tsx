@@ -85,8 +85,8 @@ export function AiSortCard({ statementImportIds, onSorted }: {
   if (gone || !offer?.show || !offer.mode) return null;
 
   const line = offer.payments === 1
-    ? `AI can sort 1 shop payment (${rupees(offer.amount)})`
-    : `AI can sort ${offer.payments} shop payments (${rupees(offer.amount)})`;
+    ? `AI can help sort 1 shop payment (${rupees(offer.amount)})`
+    : `AI can help sort ${offer.payments} shop payments (${rupees(offer.amount)})`;
 
   return (
     <div className="mb-5 rounded-xl2 border border-border bg-bg p-4 space-y-3" data-testid="ai-sort-card">

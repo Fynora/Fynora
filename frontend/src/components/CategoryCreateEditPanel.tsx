@@ -81,7 +81,7 @@ export function CategoryCreateEditPanel({
       if (mode === 'edit') void queryClient.invalidateQueries({ queryKey: ['transactions'] });
       onSaved(saved);
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? 'Could not save this category.');
+      setError(e?.response?.data?.message ?? "We couldn't save this category. Please try again.");
     } finally {
       setSaving(false);
     }

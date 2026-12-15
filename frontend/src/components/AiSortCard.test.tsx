@@ -45,7 +45,7 @@ describe('AiSortCard', () => {
   it('offers a customer who said yes to sort the shop payments', async () => {
     renderCard();
 
-    expect(await screen.findByText('AI can sort 12 shop payments (₹8,400)')).toBeInTheDocument();
+    expect(await screen.findByText('AI can help sort 12 shop payments (₹8,400)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sort with AI' })).toBeInTheDocument();
     expect(offer).toHaveBeenCalledWith(['imp-1', 'imp-2']);
   });
@@ -54,7 +54,7 @@ describe('AiSortCard', () => {
     offer.mockResolvedValue(sortOffer({ payments: 1, amount: 99 }));
     renderCard();
 
-    expect(await screen.findByText('AI can sort 1 shop payment (₹99)')).toBeInTheDocument();
+    expect(await screen.findByText('AI can help sort 1 shop payment (₹99)')).toBeInTheDocument();
   });
 
   it('asks a customer who said no, one more time', async () => {

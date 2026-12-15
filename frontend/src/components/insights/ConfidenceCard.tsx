@@ -7,7 +7,7 @@ function tier(score: number): { word: string; colour: string } {
   if (score >= 80) return { word: 'Excellent', colour: 'text-success' };
   if (score >= 60) return { word: 'Good', colour: 'text-primary' };
   if (score >= 40) return { word: 'Fair', colour: 'text-warning' };
-  return { word: 'Needs Attention', colour: 'text-danger' };
+  return { word: 'Needs attention', colour: 'text-danger' };
 }
 
 /**

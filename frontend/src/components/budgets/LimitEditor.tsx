@@ -30,7 +30,7 @@ export function LimitEditor({
     if (inFlight.current) return;
     const limit = parseLimit(value);
     if (limit === null) {
-      setError(limitProblem(value) ?? 'Monthly limit must be greater than zero.');
+      setError(limitProblem(value) ?? 'Enter a monthly limit above ₹0.');
       return;
     }
     inFlight.current = true;

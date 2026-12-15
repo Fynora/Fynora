@@ -10,7 +10,7 @@ export default function Wrapped() {
 
   return (
     <FinoraCard padding="lg" className="max-w-md mx-auto bg-ink text-on-primary">
-      <p className="text-sm opacity-70">Your Financial Journey</p>
+      <p className="text-sm opacity-70">Your financial journey</p>
       <h1 className="text-4xl font-bold mb-4">{data.year}</h1>
       <p className="text-lg mb-1">{data.goalContributions}</p>
       <p className="text-sm opacity-70 mb-4">goal contributions this year</p>

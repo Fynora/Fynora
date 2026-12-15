@@ -194,7 +194,7 @@ describe('Insights — section-scoped loading', () => {
 
     renderInsights();
 
-    expect(await screen.findAllByText("Couldn't load your repeating payments.")).toHaveLength(2);
+    expect(await screen.findAllByText("We couldn't load your repeating payments. Please try again.")).toHaveLength(2);
     expect(screen.getByText(/You spent more on Food/)).toBeInTheDocument();
   });
 
@@ -205,7 +205,7 @@ describe('Insights — section-scoped loading', () => {
     renderInsights();
 
     expect(await screen.findByRole('listitem', { name: /^netflix, Monthly/ })).toBeInTheDocument();
-    expect(screen.getAllByText(/Couldn't load your insights/)).toHaveLength(1);
+    expect(screen.getAllByText(/We couldn't load your insights/)).toHaveLength(1);
   });
 
   /**
@@ -422,7 +422,7 @@ describe('Insights — the new layout', () => {
     vi.mocked(reportsApi.availableMonths).mockResolvedValueOnce(['2026-09']);
     renderInsights();
     expect(await screen.findByText(
-      'Nothing to compare September 2026 with yet. Add the month before and Fynora can tell you what changed.',
+      'Nothing to compare September 2026 with yet. Add the month before to compare.',
     )).toBeInTheDocument();
   });
 

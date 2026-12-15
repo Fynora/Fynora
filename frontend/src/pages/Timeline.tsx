@@ -25,7 +25,7 @@ export default function Timeline() {
 
   return (
     <div>
-      <SectionHeader title="Your Journey" />
+      <SectionHeader title="Your journey" />
       {!isLoading && groups.length === 0 && (
         <EmptyState
           icon={Sparkles}

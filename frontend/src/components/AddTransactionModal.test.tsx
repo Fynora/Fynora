@@ -78,7 +78,7 @@ describe('AddTransactionModal', () => {
       { id: 'a-2', name: 'HDFC Credit Card', accountType: 'CREDIT_CARD' },
     ] as never);
     renderModal();
-    expect(await screen.findByText(/Manual entry isn't available for credit card accounts/)).toBeTruthy();
+    expect(await screen.findByText(/You can't add transactions by hand to a credit card account/)).toBeTruthy();
     expect(screen.queryByLabelText('Account')).toBeNull();
   });
 
@@ -87,7 +87,7 @@ describe('AddTransactionModal', () => {
     const onClose = vi.fn();
     renderModal(onClose);
 
-    const dialog = screen.getByRole('dialog', { name: 'Add Transaction' });
+    const dialog = screen.getByRole('dialog', { name: 'Add transaction' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
 

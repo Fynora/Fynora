@@ -273,7 +273,7 @@ describe('AdvancedReports', () => {
       renderPage();
       const card = await screen.findByTestId('kpi-savings');
       expect(card).toHaveTextContent('—');
-      expect(card.parentElement).toHaveTextContent('more credits are unclassified');
+      expect(card.parentElement).toHaveTextContent('more of the money that came in is unsorted');
     });
 
     describe('when there is nothing to show', () => {

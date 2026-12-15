@@ -87,7 +87,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
       attemptKey.current = null;
       onSaved();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not add this transaction.');
+      setError(e.response?.data?.message ?? "We couldn't add this transaction. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -101,7 +101,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
       <div className="fixed inset-0 z-40 flex items-center justify-center p-4 pointer-events-none">
         <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="add-transaction-title" tabIndex={-1} className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 pointer-events-auto">
           <div className="flex items-center justify-between mb-4">
-            <h3 id="add-transaction-title" className="font-semibold text-ink text-sm">Add Transaction</h3>
+            <h3 id="add-transaction-title" className="font-semibold text-ink text-sm">Add transaction</h3>
             <button type="button" onClick={onClose} aria-label="Close" className="text-muted hover:text-ink">
               <X size={18} />
             </button>
@@ -116,7 +116,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
             <div className="text-sm text-ink">
               <p className="mb-3">
                 {allAccounts.length > 0
-                  ? "Manual entry isn't available for credit card accounts — their transactions arrive via statement import. Add a savings or cash account to log this by hand."
+                  ? "You can't add transactions by hand to a credit card account — they come from your card statements. Add a savings or cash account to enter this one by hand."
                   : "You'll need an account before adding a transaction by hand."}
               </p>
               <Link
@@ -167,7 +167,7 @@ export function AddTransactionModal({ onClose, onSaved }: { onClose: () => void;
                     {categories.map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                   {categoriesQ.isError && (
-                    <p className="text-2xs text-warning mt-1">Couldn't load categories — leave blank to auto-categorize.</p>
+                    <p className="text-2xs text-warning mt-1">We couldn't load categories. Leave this blank and Fynora will categorize it.</p>
                   )}
                 </div>
               </div>

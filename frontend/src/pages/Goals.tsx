@@ -49,7 +49,7 @@ export default function Goals() {
 
   function load() {
     setLoading(true);
-    goalsApi.list().then(setGoals).catch(() => setError('Could not load goals.')).finally(() => setLoading(false));
+    goalsApi.list().then(setGoals).catch(() => setError("We couldn't load your goals. Please try again.")).finally(() => setLoading(false));
   }
   useEffect(load, []);
   const showSkeleton = useDelayedLoading(loading);
@@ -98,7 +98,7 @@ export default function Goals() {
       load();
       invalidateSharedCaches();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not create this goal. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't create this goal. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -120,7 +120,7 @@ export default function Goals() {
       load();
       invalidateSharedCaches();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not record this contribution. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't record this contribution. Please try again.");
     }
   }
 
@@ -130,7 +130,7 @@ export default function Goals() {
       load();
       invalidateSharedCaches();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not delete this goal. Try again.');
+      setError(e.response?.data?.message ?? "We couldn't delete this goal. Please try again.");
     }
   }
 

@@ -30,9 +30,9 @@ export function CategorisationPanel() {
           {confidenceQ.isLoading ? (
             <Skeleton.Region label="Loading confidence"><Skeleton.Block className="h-40 w-full" /></Skeleton.Region>
           ) : confidenceQ.isError && confidenceQ.data === undefined ? (
-            <p className="text-sm text-muted">Couldn’t load this just now.</p>
+            <p className="text-sm text-muted">We couldn’t load this. Please try again.</p>
           ) : confidence.length === 0 ? (
-            <EmptyState icon={Brain} iconBg="bg-surface" iconColor="text-ink" title="Nothing learned yet" desc="Confirm a few categorisations and this fills in." />
+            <EmptyState icon={Brain} iconBg="bg-surface" iconColor="text-ink" title="Nothing learned yet" desc="Confirm categories and this fills in." />
           ) : (
             <ul className="space-y-3" data-testid="confidence-rows">
               {confidence.map((c) => (
@@ -57,7 +57,7 @@ export function CategorisationPanel() {
           {learningQ.isLoading ? (
             <Skeleton.Region label="Loading learning history"><Skeleton.Block className="h-40 w-full" /></Skeleton.Region>
           ) : learningQ.isError && learningQ.data === undefined ? (
-            <p className="text-sm text-muted">Couldn’t load this just now.</p>
+            <p className="text-sm text-muted">We couldn’t load this. Please try again.</p>
           ) : learning.length === 0 ? (
             <EmptyState icon={Brain} iconBg="bg-surface" iconColor="text-ink" title="No learning history yet" desc="This fills in as you confirm categorisations over time." />
           ) : (

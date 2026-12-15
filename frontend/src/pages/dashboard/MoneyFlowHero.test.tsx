@@ -271,7 +271,7 @@ describe('MoneyFlowHero', () => {
   it('says so when nothing could be loaded, and tries again', async () => {
     const onRetry = vi.fn();
     show({ status: 'failed', flow: null, onRetry });
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your money flow. Your data is safe. This is usually a connection problem.");
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your money flow. Your saved data isn't affected. Check your connection and try again.");
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });

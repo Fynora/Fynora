@@ -143,7 +143,7 @@ export function LookAtCard({ status, rows, month, firstMonth, onAck, onRetry, on
             <RowIcon icon={FileText} tone="warning" />
             <div className="flex-1 min-w-0 space-y-2">
               <p className="text-sm text-ink">
-                {`You paid ${rupees(row.total)} toward ${cardPhrase(row)} in ${name} with no card statement uploaded for it. Upload it to see what you bought.`}
+                {`You paid ${rupees(row.total)} toward ${cardPhrase(row)} in ${name} with no card statement uploaded for it. Upload it to see what you spent it on.`}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Link
@@ -257,7 +257,7 @@ export function LookAtCard({ status, rows, month, firstMonth, onAck, onRetry, on
       ) : rows.length === 0 ? (
         firstMonth && name ? (
           <div className="space-y-2">
-            <p className="text-sm text-ink">{`Nothing to compare ${name} with yet. Add the month before and Fynora can tell you what changed.`}</p>
+            <p className="text-sm text-ink">{`Nothing to compare ${name} with yet. Add the month before to compare.`}</p>
             <Link
               to="/app/import"
               onClick={() => trackNavigation('import-statement', 'contextual')}

@@ -130,7 +130,7 @@ describe('TopBar — Add Transaction', () => {
       await user.click(modal.getByRole('button', { name: /^add transaction$/i }));
       await waitFor(() => expect(transactionsApi.create).toHaveBeenCalledTimes(1));
       // findBy, not getBy: the button reads differently while the request is in flight, and it only
-      // goes back to "Add Transaction" in the render after the failure. The mock having been called
+      // goes back to "Add transaction" in the render after the failure. The mock having been called
       // says the request was sent, not that the form is ready for a retry.
       await user.click(await modal.findByRole('button', { name: /^add transaction$/i }));
       await waitFor(() => expect(transactionsApi.create).toHaveBeenCalledTimes(2));
@@ -211,7 +211,7 @@ describe('TopBar — phone menu button', () => {
   // The label is visually hidden below `lg`, where the button is only a plus sign.
   it('keeps the Add Transaction name for screen readers', () => {
     renderWithMenu(vi.fn());
-    expect(screen.getByRole('button', { name: 'Add Transaction' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add transaction' })).toBeInTheDocument();
   });
 });
 

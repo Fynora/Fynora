@@ -31,7 +31,7 @@ export function NewBudgetDialog({ budgets, money, onClose, onSave }: {
     }
     const limit = parseLimit(limitText);
     if (limit === null) {
-      setError(limitProblem(limitText) ?? 'Monthly limit must be greater than zero.');
+      setError(limitProblem(limitText) ?? 'Enter a monthly limit above ₹0.');
       return;
     }
     inFlight.current = true;

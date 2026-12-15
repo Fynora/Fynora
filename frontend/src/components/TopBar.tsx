@@ -145,7 +145,7 @@ export function TopBar({ onOpenMenu, glass = false }: { onOpenMenu?: () => void;
           onClick={() => setShowAddModal(true)}
           className="flex items-center gap-1.5 bg-primary text-on-primary hover:bg-primary-dark rounded-lg px-4 py-2.5 text-sm font-semibold max-lg:w-10 max-lg:h-10 max-lg:p-0 max-lg:justify-center max-lg:rounded-full"
         >
-          <Plus size={16} /> <span className="max-lg:sr-only">Add Transaction</span>
+          <Plus size={16} /> <span className="max-lg:sr-only">Add transaction</span>
         </button>
 
         {/* Ask Fyn -- promoted from its own sidebar page to a header icon (see FynWidget's own

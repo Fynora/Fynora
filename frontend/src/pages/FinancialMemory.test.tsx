@@ -88,7 +88,7 @@ describe('FinancialMemory', () => {
 
     renderWithClient(<FinancialMemory />);
 
-    expect(await screen.findByText(/Couldn't load your financial memory/)).toBeInTheDocument();
+    expect(await screen.findByText(/We couldn't load your financial memory/)).toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
@@ -123,6 +123,6 @@ describe('FinancialMemory', () => {
     renderWithClient(<FinancialMemory />);
 
     expect(await screen.findByText('91%')).toBeInTheDocument();
-    expect(await screen.findByText(/Couldn't load your recurring payments/)).toBeInTheDocument();
+    expect(await screen.findByText(/We couldn't load your recurring payments/)).toBeInTheDocument();
   });
 });

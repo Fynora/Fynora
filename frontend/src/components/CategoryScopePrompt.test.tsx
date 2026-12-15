@@ -50,7 +50,7 @@ describe('useCategoryScopePrompt', () => {
     await userEvent.click(screen.getByText('save'));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(/4 other transactions from the same payee/)).toBeInTheDocument();
+    expect(screen.getByText(/4 other transactions from the same person or business/)).toBeInTheDocument();
     expect(screen.getByText(/1 transaction you categorised yourself will keep its category/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'All 5' }));
     await waitFor(() => expect(screen.getByTestId('answer')).toHaveTextContent('SIMILAR'));
@@ -158,14 +158,14 @@ describe('useCategoryScopePrompt, a payment its person\'s tag filed', () => {
     tagged('COOK');
     render(<Harness change={{ category: 'household help', type: 'EXPENSE' }} />);
     await userEvent.click(screen.getByText('save'));
-    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this person or business too?' })).toBeInTheDocument();
   });
 
   it('does not ask about a tag that files nothing', async () => {
     tagged('SPOUSE');
     render(<Harness change={toGroceries} />);
     await userEvent.click(screen.getByText('save'));
-    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this person or business too?' })).toBeInTheDocument();
   });
 
   it('does not ask about money in, which a tag never files', async () => {
@@ -173,7 +173,7 @@ describe('useCategoryScopePrompt, a payment its person\'s tag filed', () => {
     vi.mocked(peopleApi.personOf).mockClear();
     render(<Harness change={{ category: 'Groceries', type: 'INCOME' }} />);
     await userEvent.click(screen.getByText('save'));
-    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this person or business too?' })).toBeInTheDocument();
     expect(peopleApi.personOf).not.toHaveBeenCalled();
   });
 
@@ -182,6 +182,6 @@ describe('useCategoryScopePrompt, a payment its person\'s tag filed', () => {
     vi.mocked(peopleApi.personOf).mockRejectedValue(new Error('not one payee'));
     render(<Harness change={toGroceries} />);
     await userEvent.click(screen.getByText('save'));
-    expect(await screen.findByRole('dialog', { name: 'Change the others from this payee too?' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Change the others from this person or business too?' })).toBeInTheDocument();
   });
 });

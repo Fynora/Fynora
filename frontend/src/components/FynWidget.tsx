@@ -177,7 +177,7 @@ function FynChat() {
 
   function onErrorMessage(err: unknown): string {
     const response = (err as { response?: { data?: { message?: string } } })?.response;
-    return response?.data?.message ?? 'Fyn could not answer that right now.';
+    return response?.data?.message ?? "Fyn couldn't answer that right now. Please try again.";
   }
 
   function onFileSelected(e: ChangeEvent<HTMLInputElement>) {
@@ -189,7 +189,7 @@ function FynChat() {
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setError('Screenshot is too large -- please attach one under 8MB.');
+      setError('This screenshot is too large. Choose one under 8 MB.');
       return;
     }
     setError(null);

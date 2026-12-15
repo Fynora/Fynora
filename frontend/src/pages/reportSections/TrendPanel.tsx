@@ -83,7 +83,7 @@ export function TrendPanel({ points, selectedMonth }: { points: ReportTrendPoint
             Some money isn't counted yet: {uncounted.map((p) => `${shortMonth(p.month)} ${trendLabel(p)}`).join(', ')}
           </span>
         )}
-        {anyPartial && <span data-testid="trend-partial-note">* Only part of the month is in, so its bars run lower than the real totals</span>}
+        {anyPartial && <span data-testid="trend-partial-note">* Only part of this month is in, so its totals may change</span>}
       </div>
     </FinoraCard>
   );
