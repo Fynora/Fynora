@@ -152,7 +152,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose, find }: {
       {candidatesQ.isLoading ? (
         <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text>
       ) : candidatesQ.isError && !candidatesQ.data ? (
-        <Text style={[typography.bodyS, { color: c.mutedInk }]}>Couldn't load your people. Close and try again.</Text>
+        <Text style={[typography.bodyS, { color: c.mutedInk }]}>We couldn&apos;t load your people. Close this and try again.</Text>
       ) : list.length === 0 ? (
         <Text style={[typography.bodyS, { color: c.mutedInk }]}>{debounced ? 'No one by that name.' : 'No people yet.'}</Text>
       ) : (

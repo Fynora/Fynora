@@ -124,7 +124,7 @@ describe('BillPickerModal: which bill', () => {
     link.mockRejectedValueOnce(new Error('offline'));
     const { onClose } = show();
     await press('Link to 1 Oct Rent');
-    expect(await screen.findByText("Couldn't link it. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't link it. Please try again.")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(refreshed).not.toHaveBeenCalled();
   });

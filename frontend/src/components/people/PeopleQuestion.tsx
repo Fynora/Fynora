@@ -86,7 +86,7 @@ export function PeopleQuestion({ item, today, paidBackKindId, onAck, onGotIt, on
       refreshFigures();
       onAnswered?.();
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
       // The server refused because things changed since this question was asked (answered in another
       // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
       if (refusedByServer(err)) refreshFigures();

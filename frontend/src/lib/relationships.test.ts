@@ -40,7 +40,7 @@ describe('relationships', () => {
 
   it('says what the tag does: the category for service, no loan questions for family, nothing otherwise', () => {
     expect(relationshipHelper('COOK', 'Sample Cook')).toBe('Payments to Sample Cook file as Household help.');
-    expect(relationshipHelper('SPOUSE', 'Sample Cook')).toBe('Money with family is never asked about as a loan.');
+    expect(relationshipHelper('SPOUSE', 'Sample Cook')).toBe("Fynora doesn't ask whether money with family is a loan.");
     expect(relationshipHelper('FRIEND', 'Sample Cook')).toBeNull();
     expect(relationshipHelper('OTHER', 'Sample Cook')).toBeNull();
     expect(relationshipHelper(null, 'Sample Cook')).toBeNull();

@@ -85,7 +85,7 @@ function draw(ctx: CanvasRenderingContext2D, card: CardContent) {
 
   ctx.fillStyle = INK;
   ctx.font = `600 36px ${TEXT}`;
-  ctx.fillText('Scan or upload in any UPI app', W / 2, 1240);
+  ctx.fillText('Scan with a UPI app, or pay to the UPI ID', W / 2, 1240);
   ctx.fillStyle = MUTED;
   ctx.font = `500 30px ${TEXT}`;
   ctx.fillText('Check the name before you pay.', W / 2, 1294);

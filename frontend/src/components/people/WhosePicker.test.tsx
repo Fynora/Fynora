@@ -132,6 +132,6 @@ describe('WhosePicker', () => {
     await client.invalidateQueries({ queryKey: ['people'] });
     await waitFor(() => expect(whose).toHaveBeenCalledTimes(2));
     expect(screen.getByRole('button', { name: /Flatmate C/ })).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load your people. Close and try again.")).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load your people. Close this and try again.")).not.toBeInTheDocument();
   });
 });

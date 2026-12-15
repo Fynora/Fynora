@@ -115,7 +115,7 @@ describe('SplitBillModal, office reimbursements (Part 12)', () => {
     payers.mockRejectedValue(new Error('offline'));
     show();
     await userEvent.click(await screen.findByRole('tab', { name: 'Reimbursable' }));
-    expect(await screen.findByText("Couldn't load who has paid you before. Type a name instead.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load who has paid you before. Type a name instead.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Someone else' })).toBeInTheDocument();
   });
 
@@ -432,7 +432,7 @@ describe('SplitBillModal', () => {
     billSplit.mockResolvedValueOnce(splitWith([part()])).mockRejectedValue(new Error('offline'));
     show();
     expect(await screen.findByRole('group', { name: 'Friend A' })).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load this split. Close and try again.")).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load this split. Close this and try again.")).not.toBeInTheDocument();
   });
 
   it('says why a bill can\'t be split', async () => {

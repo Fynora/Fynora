@@ -32,7 +32,7 @@ describe('PaymentCard', () => {
     render(<PaymentCard card={CARD} onBlob={onBlob} />);
     await waitFor(() => expect(onBlob).toHaveBeenCalledWith(expect.any(Blob)));
     expect(texts).toEqual(expect.arrayContaining([
-      '₹1,250.00', 'Pay to Meera Test', 'meera.test@okbank', 'Scan or upload in any UPI app', 'Check the name before you pay.', '10 Dec 2026',
+      '₹1,250.00', 'Pay to Meera Test', 'meera.test@okbank', 'Scan with a UPI app, or pay to the UPI ID', 'Check the name before you pay.', '10 Dec 2026',
     ]));
     expect(putImageData).toHaveBeenCalledTimes(1);
   });

@@ -43,7 +43,7 @@ export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eve
       await queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
     } catch (err) {
       if (onTaken && isTaken(err)) onTaken();
-      else setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      else setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -66,7 +66,7 @@ export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eve
       if (current) setAsking({ to, from: current.name });
       else await write(() => eventsApi.addBills(to.id, [billId], false), () => setAsking({ to, from: null }));
     } catch (err) {
-      setFailed(toUserMessage(err, "Couldn't save the event. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save the event. Please try again."));
       setBusy(false);
     }
   }
@@ -86,7 +86,7 @@ export function EventChooser({ billId, onOpen }: { billId: string; onOpen?: (eve
         ) : (
           <Text numberOfLines={1} style={[typography.labelM, styles.grow, { color: current ? c.ink : c.mutedInk }]}>
             {/* Not knowing is not the same as "Not in an event", and offering to add could move it unasked. */}
-            {current ? `In ${current.name}` : currentQ.isError ? "Couldn't check which event this is in." : 'Not in an event'}
+            {current ? `In ${current.name}` : currentQ.isError ? "We couldn't check which event this is in." : 'Not in an event'}
           </Text>
         )}
         {!open && !currentQ.isError ? (

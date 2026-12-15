@@ -50,8 +50,8 @@ async function openSheet(owed?: number) {
   return screen.findByRole('dialog', { name: 'Ask Friend K' });
 }
 
-const LIMIT_NOTE = 'One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.';
-const NOTICE = 'Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.';
+const LIMIT_NOTE = 'Each request here can be for up to ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.';
+const NOTICE = 'Saved images can pay only up to ₹2,000 in some apps (Google Pay). For more than that, scan the code with the camera or pay to the UPI ID.';
 
 let share: ReturnType<typeof vi.fn>;
 let canShare: ReturnType<typeof vi.fn>;
@@ -110,7 +110,7 @@ describe('useAskForMoney', () => {
     const dialog = await openSheet(150000);
     await userEvent.click(within(dialog).getByRole('radio', { name: 'Other amount' }));
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Amount in rupees' }), '120000');
-    expect(await within(dialog).findByText('One UPI payment can be at most ₹1,00,000.00. Ask for the rest once this is paid.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Each request here can be for up to ₹1,00,000.00. Ask for the rest once this is paid.')).toBeInTheDocument();
     expect(screen.queryByTestId('card')).not.toBeInTheDocument();
   });
 
@@ -178,8 +178,8 @@ describe('useAskForMoney', () => {
   it('changes the UPI id, and the card and link use the new one', async () => {
     const dialog = await openSheet();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Change UPI ID' }));
-    const prompt = await screen.findByRole('dialog', { name: 'Change your UPI id' });
-    await userEvent.type(within(prompt).getByRole('textbox', { name: 'Your UPI id' }), 'new.sample@okbank');
+    const prompt = await screen.findByRole('dialog', { name: 'Change your UPI ID' });
+    await userEvent.type(within(prompt).getByRole('textbox', { name: 'Your UPI ID' }), 'new.sample@okbank');
     await userEvent.click(within(prompt).getByRole('button', { name: 'Save' }));
     expect(setOwnUpiId).toHaveBeenCalledWith('new.sample@okbank');
     const again = await screen.findByRole('dialog', { name: 'Ask Friend K' });
@@ -193,7 +193,7 @@ describe('useAskForMoney', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const dialog = await openSheet();
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Share QR' }));
-    expect(await within(dialog).findByText("Couldn't share the QR. Download it instead.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("We couldn't share the QR code. Download it instead.")).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Download QR' })).toBeInTheDocument();
     expect(JSON.stringify(errors.mock.calls)).not.toContain('okbank');
   });
@@ -203,7 +203,7 @@ describe('useAskForMoney', () => {
     const dialog = await openSheet();
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Share QR' }));
     await waitFor(() => expect(share).toHaveBeenCalled());
-    expect(within(dialog).queryByText("Couldn't share the QR. Download it instead.")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("We couldn't share the QR code. Download it instead.")).not.toBeInTheDocument();
   });
 
   it('asks once for the UPI id, saves it, then opens Ask', async () => {
@@ -211,7 +211,7 @@ describe('useAskForMoney', () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'ask' }));
     const prompt = await screen.findByRole('dialog', { name: 'Ask Friend K for ₹1,250' });
-    await userEvent.type(within(prompt).getByRole('textbox', { name: 'Your UPI id' }), ID);
+    await userEvent.type(within(prompt).getByRole('textbox', { name: 'Your UPI ID' }), ID);
     await userEvent.click(within(prompt).getByRole('button', { name: 'Save' }));
     expect(setOwnUpiId).toHaveBeenCalledWith(ID);
     await screen.findByRole('dialog', { name: 'Ask Friend K' });
@@ -223,9 +223,9 @@ describe('useAskForMoney', () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'ask' }));
     const prompt = await screen.findByRole('dialog', { name: 'Ask Friend K for ₹1,250' });
-    await userEvent.type(within(prompt).getByRole('textbox', { name: 'Your UPI id' }), 'not an id');
+    await userEvent.type(within(prompt).getByRole('textbox', { name: 'Your UPI ID' }), 'not an id');
     await userEvent.click(within(prompt).getByRole('button', { name: 'Save' }));
-    expect(await within(prompt).findByRole('alert')).toHaveTextContent("That doesn't look like a UPI id, such as name@bank.");
+    expect(await within(prompt).findByRole('alert')).toHaveTextContent("Enter a UPI ID like name@bank.");
     expect(setOwnUpiId).not.toHaveBeenCalled();
   });
 

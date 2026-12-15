@@ -124,7 +124,7 @@ function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
       // error itself is not shown or logged, as nothing in it helps and the card holds a UPI id.
       if ((err as { name?: string } | null)?.name === 'AbortError') return;
       setShareFailed(true);
-      setMessage("Couldn't share the QR. Download it instead.");
+      setMessage("We couldn't share the QR code. Download it instead.");
     }
   }
 
@@ -133,7 +133,7 @@ function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
       await navigator.clipboard.writeText(text);
       setMessage('Copied.');
     } catch {
-      setMessage("Couldn't copy it. Your browser didn't allow it.");
+      setMessage("Your browser didn't allow copying. Select the text and copy it instead.");
     }
   }
 
@@ -194,12 +194,12 @@ function AskDialog({ who, upiId, fullName, onClose, onChangeUpiId }: {
           {card && <PaymentCard card={card} onBlob={onBlob} />}
           {overLimit && (
             <p className="text-xs text-muted">
-              One UPI payment can be at most ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.
+              Each request here can be for up to ₹1,00,000 (some banks allow less). Ask for the rest once this is paid.
             </p>
           )}
           {ready && showsGalleryNotice(amountPaise ?? null) && (
             <p className="text-xs text-muted">
-              Saved images can pay only up to ₹2,000 in some apps (Google Pay). Above that, scanning live or paying to the UPI ID works.
+              Saved images can pay only up to ₹2,000 in some apps (Google Pay). For more than that, scan the code with the camera or pay to the UPI ID.
             </p>
           )}
           {canShareFiles && !shareFailed ? (
@@ -260,7 +260,7 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
   async function save() {
     const upi = value.trim();
     if (!UPI_ID.test(upi)) {
-      setError("That doesn't look like a UPI id, such as name@bank.");
+      setError("Enter a UPI ID like name@bank.");
       return;
     }
     setSaving(true);
@@ -269,7 +269,7 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
       await peopleApi.setOwnUpiId(upi);
       onSaved(upi);
     } catch (err) {
-      setError(serverMessage(err, "Couldn't save it. Try again."));
+      setError(serverMessage(err, "We couldn't save it. Please try again."));
       setSaving(false);
     }
   }
@@ -287,15 +287,15 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
           className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-sm p-5 pointer-events-auto space-y-3"
         >
           <div className="flex items-center justify-between">
-            <h3 id="upi-id-title" className="font-semibold text-ink text-sm">{change ? 'Change your UPI id' : `Ask ${who.label} for ${rupees(who.owed)}`}</h3>
+            <h3 id="upi-id-title" className="font-semibold text-ink text-sm">{change ? 'Change your UPI ID' : `Ask ${who.label} for ${rupees(who.owed)}`}</h3>
             <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="text-muted hover:text-ink">
               <X size={18} />
             </button>
           </div>
           <p className="text-xs text-muted">
             {change
-              ? 'The new UPI id goes in the QR from now on, so the money comes to it.'
-              : 'Your UPI id goes in the QR, so the money comes to you. You send it yourself; Fynora sends nothing. Asked once.'}
+              ? 'New QR codes will use this UPI ID.'
+              : "The QR uses your UPI ID, so payments go to it. Check it's yours. You share the request yourself; Fynora doesn't send anything."}
           </p>
           <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-3">
             <input
@@ -303,7 +303,7 @@ function UpiIdPrompt({ who, change, onClose, onSaved }: { who: Ask; change: bool
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder="name@bank"
-              aria-label="Your UPI id"
+              aria-label="Your UPI ID"
               autoComplete="off"
               autoFocus
               className="w-full border border-border rounded-lg px-3 py-2 text-sm"

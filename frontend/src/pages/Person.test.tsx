@@ -132,7 +132,7 @@ describe('Person', () => {
   it('says so when the page cannot be loaded', async () => {
     person.mockRejectedValue(new Error('offline'));
     show();
-    expect(await screen.findByText("Couldn't load this person. Try again later.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load this person. Refresh the page to try again.")).toBeInTheDocument();
   });
 });
 
@@ -253,7 +253,7 @@ describe('Person: undoing a history line', () => {
     deleteEntry.mockRejectedValueOnce(new Error('network'));
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Undo you lent ₹2,000' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save that. Please try again.");
     expect(screen.queryByText('Undone.')).toBeNull();
   });
 });
@@ -527,7 +527,7 @@ describe('Person: share a summary (people spec Part 10)', () => {
     await openAndShare();
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share.mock.calls[0][0].text).not.toContain('upi://');
-    expect(screen.queryByLabelText('Your UPI id')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Your UPI ID')).not.toBeInTheDocument();
   });
 
   it('when the user owes them, says so and never adds a pay link', async () => {
@@ -597,7 +597,7 @@ describe('Person page, who they are to you', () => {
     person.mockResolvedValue(detail({ family: true }));
     show();
     expect(await picker()).toHaveValue('RELATIVE');
-    expect(screen.getByText('Money with family is never asked about as a loan.')).toBeInTheDocument();
+    expect(screen.getByText("Fynora doesn't ask whether money with family is a loan.")).toBeInTheDocument();
   });
 
   it('asks before a service tag files their payments, then saves it and offers Undo', async () => {
@@ -680,7 +680,7 @@ describe('Person page, who they are to you', () => {
     undoRelationship.mockResolvedValue({ restored: 0 });
     person.mockResolvedValue(detail({ relationship: 'COLLEAGUE' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText('Nothing to undo: who they are was changed since.')).toBeInTheDocument();
+    expect(await screen.findByText("This can't be undone: who they are has changed since.")).toBeInTheDocument();
     expect(screen.queryByText('Undone.')).not.toBeInTheDocument();
   });
 
@@ -706,7 +706,7 @@ describe('Person page, who they are to you', () => {
     setRelationship.mockRejectedValue(new Error('offline'));
     show();
     await userEvent.selectOptions(await picker(), 'SPOUSE');
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't save that. Please try again.");
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 });

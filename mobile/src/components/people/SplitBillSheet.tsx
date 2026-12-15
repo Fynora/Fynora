@@ -182,7 +182,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
       after?.();
     } catch (err) {
       hapticError();
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -215,7 +215,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
   if (!data) {
     body = (
       <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-        {splitQ.isError ? "Couldn't load this split. Close and try again." : 'Loading…'}
+        {splitQ.isError ? "We couldn't load this split. Close this and try again." : 'Loading…'}
       </Text>
     );
   } else if (!data.canSplit && data.mode == null) {
@@ -366,7 +366,7 @@ export function SplitBillSheet({ transaction: t, onClose, onLinkIt }: {
                 {payersQ.isLoading ? <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text> : null}
                 {payersQ.isError && !payersQ.data ? (
                   <Text style={[typography.bodyS, { color: c.mutedInk }]}>
-                    Couldn't load who has paid you before. Type a name instead.
+                    We couldn't load who has paid you before. Type a name instead.
                   </Text>
                 ) : null}
                 {(payersQ.data ?? []).map((p) => {
@@ -692,7 +692,7 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, link, on
           {creditsQ.isLoading ? (
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>Loading…</Text>
           ) : creditsQ.isError && !creditsQ.data ? (
-            <Text style={[typography.bodyS, { color: c.mutedInk }]}>Couldn't load the money that came in.</Text>
+            <Text style={[typography.bodyS, { color: c.mutedInk }]}>We couldn&apos;t load the money that came in. Close this and try again.</Text>
           ) : credits.length === 0 ? (
             <Text style={[typography.bodyS, { color: c.mutedInk }]}>No money came in around then.</Text>
           ) : (

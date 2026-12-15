@@ -152,7 +152,7 @@ export function WhosePicker({ txnId, disabled, onPick, onClose, find }: {
         <p className="text-xs text-muted">Loading…</p>
       ) : candidatesQ.isError && !candidatesQ.data ? (
         // A failed refresh keeps the people already shown.
-        <p className="text-xs text-muted">Couldn't load your people. Close and try again.</p>
+        <p className="text-xs text-muted">We couldn&apos;t load your people. Close this and try again.</p>
       ) : list.length === 0 ? (
         <p className="text-xs text-muted">{debounced ? 'No one by that name.' : 'No people yet.'}</p>
       ) : (

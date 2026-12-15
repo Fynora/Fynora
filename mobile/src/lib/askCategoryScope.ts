@@ -60,7 +60,7 @@ async function driftOf(id: string, change: CategoryChange): Promise<Drift | null
 function askDrift(drift: Drift, change: CategoryChange, failed = false): Promise<ScopeAnswer> {
   const { person, tag, filesInto } = drift;
   const label = relationshipLabel(tag);
-  const message = (failed ? "Couldn't save that. Try again.\n\n" : '')
+  const message = (failed ? "We couldn't save that. Please try again.\n\n" : '')
     + `Yes: only this payment changes. Payments to ${person.label} keep filing as ${filesInto}.\n\n`
     + `No: the ${label} tag comes off, and all of ${person.label}'s payments take this category.`;
   return new Promise<ScopeAnswer>((resolve) => {
@@ -105,9 +105,9 @@ export async function askCategoryScope(id: string, change?: CategoryChange): Pro
     ? ` ${plural(summary.keptByUser, 'transaction', 'transactions')} you categorised yourself will keep ${summary.keptByUser === 1 ? 'its' : 'their'} category.`
     : '';
   const message = `${plural(summary.similar, 'other transaction', 'other transactions')} from the same payee can take this category. `
-    + `Choosing all also uses it for this payee's future transactions.${kept}`;
+    + `Choosing all also uses it for their future transactions.${kept}`;
   return new Promise<ScopeAnswer>((resolve) => {
-    AppAlert.alert('Change the others from this payee too?', message, [
+    AppAlert.alert('Change the others from this person or business too?', message, [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
       { text: 'Only this one', onPress: () => resolve('ONLY_THIS') },
       { text: `All ${summary.similar + 1}`, onPress: () => resolve('SIMILAR') },

@@ -144,7 +144,7 @@ describe('BillPickerSheet: which bill', () => {
     const { onClose } = show();
     await screen.findByLabelText('Share amount (₹)');
     press('Link to 1 Oct Rent');
-    expect(await screen.findByText("Couldn't link it. Try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't link it. Please try again.")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     expect(invalidateFinancialData).not.toHaveBeenCalled();
   });

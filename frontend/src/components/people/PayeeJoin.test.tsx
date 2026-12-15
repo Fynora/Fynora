@@ -75,7 +75,7 @@ describe('PayeeJoin', () => {
     });
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Same person as…' }));
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Find a payee' }), 'kumar');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Find a person or business' }), 'kumar');
     await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith('t-ravi', 'kumar'));
     await userEvent.click(await screen.findByRole('button', { name: /Ravi Kumar/ }));
 
@@ -139,7 +139,7 @@ describe('PayeeJoin', () => {
     api.candidates.mockResolvedValue([]);
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Same person as…' }));
-    expect(await screen.findByText('No other payees to join.')).toBeInTheDocument();
+    expect(await screen.findByText('No one else to join.')).toBeInTheDocument();
   });
 
   it('undoes a join after showing both balances', async () => {

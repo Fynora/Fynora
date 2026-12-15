@@ -40,7 +40,7 @@ export function EventChooser({ billId }: { billId: string }) {
       await queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
     } catch (err) {
       if (onTaken && isTaken(err)) onTaken();
-      else setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      else setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -63,7 +63,7 @@ export function EventChooser({ billId }: { billId: string }) {
       else await write(() => eventsApi.addBills(made.id, [billId], false),
         () => setAsking({ to: { id: made.id, name: made.name ?? req.name }, from: null }));
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save the event. Try again."));
+      setFailed(serverMessage(err, "We couldn't save the event. Please try again."));
       setBusy(false);
     }
   }
@@ -79,7 +79,7 @@ export function EventChooser({ billId }: { billId: string }) {
           <Link to={eventPath(current.id)} className="flex-1 truncate text-sm text-ink hover:underline">{`In ${current.name}`}</Link>
         ) : currentQ.isError ? (
           // Not knowing is not the same as "Not in an event", and offering to add could move it unasked.
-          <span className="flex-1 text-sm text-muted">Couldn&apos;t check which event this is in.</span>
+          <span className="flex-1 text-sm text-muted">We couldn&apos;t check which event this is in.</span>
         ) : (
           <span className="flex-1 text-sm text-muted">Not in an event</span>
         )}

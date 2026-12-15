@@ -102,7 +102,7 @@ export function PeopleLookAtRow({
     } catch (err) {
       hapticError();
       // The server's own sentence when it refuses (a sender it cannot tell apart, nothing left).
-      setFailed(toUserMessage(err, "Couldn't save that. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save that. Please try again."));
       // The server refused because things changed since this question was asked (answered in another
       // tab, say): reload the questions, so a stale one is replaced instead of refusing every tap.
       if (refusedByServer(err)) invalidateFinancialData(queryClient);

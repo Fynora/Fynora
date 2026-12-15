@@ -113,7 +113,7 @@ describe('TripSettleSheet (Part 16 PR 4)', () => {
   it('read failure offers retry, no buttons', async () => {
     person.mockRejectedValueOnce(new Error('offline'));
     show();
-    expect(await screen.findByText("Couldn't load this.")).toBeOnTheScreen();
+    expect(await screen.findByText("We couldn't load this.")).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Paid in cash' })).not.toBeOnTheScreen();
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Owes you ₹2,500 in all')).toBeOnTheScreen();

@@ -79,7 +79,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       void queryClient.invalidateQueries({ queryKey: ['people'] });
       setSaved(typeof done === 'function' ? done() : done);
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -162,7 +162,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       await u.run();
       const now = await peopleApi.person(personKey);
       undone = shownRelationship(now) === u.previous;
-    }, () => (undone ? 'Undone.' : 'Nothing to undo: who they are was changed since.'));
+    }, () => (undone ? 'Undone.' : "This can't be undone: who they are has changed since."));
   }
 
   async function chooseTag(tag: Relationship | null) {
@@ -182,7 +182,7 @@ function PersonPage({ personKey }: { personKey: string }) {
     try {
       preview = await peopleApi.relationshipPreview(personKey, tag);
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
       return;
     } finally {
       inFlight.current = false;
@@ -219,7 +219,7 @@ function PersonPage({ personKey }: { personKey: string }) {
       setSaved(name !== null && kept.label === name.trim() ? 'Name saved.' : "Back to the bank's name.");
     } catch (err) {
       // The field stays open with what was typed, so it can be fixed.
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -244,7 +244,7 @@ function PersonPage({ personKey }: { personKey: string }) {
         </Skeleton.Region>
       ) : !p ? (
         <FinoraCard>
-          <p className="text-muted text-sm">Couldn&apos;t load this person. Try again later.</p>
+          <p className="text-muted text-sm">We couldn&apos;t load this person. Refresh the page to try again.</p>
         </FinoraCard>
       ) : (
         <>

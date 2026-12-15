@@ -50,7 +50,7 @@ describe('parseAmount', () => {
   });
   it('allows ₹1,00,000, the most one UPI payment can be, and refuses a paisa more', () => {
     expect(parseAmount('100000', 25000000)).toEqual({ paise: 10000000 });
-    expect(parseAmount('100000.01', 25000000)).toEqual({ error: 'One UPI payment can be at most ₹1,00,000.00. Ask for the rest once this is paid.' });
+    expect(parseAmount('100000.01', 25000000)).toEqual({ error: 'Each request here can be for up to ₹1,00,000.00. Ask for the rest once this is paid.' });
   });
 });
 

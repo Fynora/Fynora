@@ -47,7 +47,7 @@ export function EventsScreen() {
       setAdding(false);
       navigation.navigate('Event', { eventId: made.id });
     } catch (err) {
-      setFailed(toUserMessage(err, "Couldn't save the event. Try again."));
+      setFailed(toUserMessage(err, "We couldn't save the event. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -84,7 +84,7 @@ export function EventsScreen() {
   } else if (!eventsQ.data) {
     body = (
       <Card>
-        <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"Couldn't load your events."}</Text>
+        <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"We couldn't load your events."}</Text>
         <View style={styles.retry}>
           <Button label="Try again" variant="secondary" onPress={() => void eventsQ.refetch()} />
         </View>

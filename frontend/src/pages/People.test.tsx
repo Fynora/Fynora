@@ -95,7 +95,7 @@ describe('People', () => {
   it('invites an import when there is no one yet, without a search box', async () => {
     all.mockResolvedValue([]);
     show();
-    expect(await screen.findByText('People you pay or get money from show up here after you import a statement.')).toBeInTheDocument();
+    expect(await screen.findByText('People Fynora finds in your payments show up here after you import a statement.')).toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
@@ -103,7 +103,7 @@ describe('People', () => {
     const user = userEvent.setup();
     all.mockRejectedValueOnce(new Error('down'));
     show();
-    expect(await screen.findByText("Couldn't load your people.")).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load your people.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(personLinks()).toHaveLength(5));
     expect(all).toHaveBeenCalledTimes(2);

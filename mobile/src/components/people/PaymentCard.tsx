@@ -66,7 +66,7 @@ export function PaymentCard({ card, ref }: { card: CardContent; ref?: Ref<CardRe
           <Path testID="payment-qr" d={qrPath(modules, cell)} fill="#000000" />
         </Svg>
       </View>
-      <Text style={styles.how}>Scan or upload in any UPI app</Text>
+      <Text style={styles.how}>Scan with a UPI app, or pay to the UPI ID</Text>
       <Text style={styles.check}>Check the name before you pay.</Text>
       <Text style={styles.date}>{cardDate(card.created)}</Text>
     </View>

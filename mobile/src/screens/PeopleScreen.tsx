@@ -65,7 +65,7 @@ export function PeopleScreen() {
   } else if (!peopleQ.data) {
     body = (
       <Card>
-        <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"Couldn't load your people."}</Text>
+        <Text style={[typography.bodyM, { color: c.mutedInk }]}>{"We couldn't load your people."}</Text>
         <View style={styles.retry}>
           <Button label="Try again" variant="secondary" onPress={() => void peopleQ.refetch()} />
         </View>
@@ -75,7 +75,7 @@ export function PeopleScreen() {
     body = (
       <Card>
         <Text style={[typography.bodyM, { color: c.mutedInk }]}>
-          People you pay or get money from show up here after you import a statement.
+          People Fynora finds in your payments show up here after you import a statement.
         </Text>
       </Card>
     );

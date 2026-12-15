@@ -31,7 +31,7 @@ export default function Events() {
       await queryClient.invalidateQueries({ queryKey: ['people', 'events'] });
       void navigate(eventPath(made.id));
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save the event. Try again."));
+      setFailed(serverMessage(err, "We couldn't save the event. Please try again."));
       setBusy(false);
     }
   }
@@ -59,7 +59,7 @@ export default function Events() {
         </Skeleton.Region>
       ) : !eventsQ.data ? (
         <FinoraCard>
-          <p className="text-sm text-muted">Couldn&apos;t load your events.</p>
+          <p className="text-sm text-muted">We couldn&apos;t load your events.</p>
           <Button className="mt-3" size="sm" variant="secondary" onClick={() => void eventsQ.refetch()}>Try again</Button>
         </FinoraCard>
       ) : eventsQ.data.length === 0 ? (

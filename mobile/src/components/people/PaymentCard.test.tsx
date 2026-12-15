@@ -17,7 +17,7 @@ describe('qrPath', () => {
 describe('PaymentCard', () => {
   it('shows the amount, who is paid, the UPI id, how to pay, a warning and the date', () => {
     render(<PaymentCard card={CARD} />);
-    for (const text of ['₹1,250.00', 'Pay to Meera Test', 'meera.test@okbank', 'Scan or upload in any UPI app', 'Check the name before you pay.', '10 Dec 2026']) {
+    for (const text of ['₹1,250.00', 'Pay to Meera Test', 'meera.test@okbank', 'Scan with a UPI app, or pay to the UPI ID', 'Check the name before you pay.', '10 Dec 2026']) {
       expect(screen.getByText(text)).toBeOnTheScreen();
     }
   });

@@ -45,7 +45,7 @@ export function WhoIsThisModal({ month, open, onClose }: { month: string; open: 
     setError(null);
     transactionsApi.quickSortWho(month, 0)
       .then((b) => { if (!cancelled) setQuestions(b.questions); })
-      .catch(() => { if (!cancelled) setError("Couldn't load the payees. Try again."); });
+      .catch(() => { if (!cancelled) setError("We couldn't load the payees. Please try again."); });
     return () => { cancelled = true; };
   }, [open, month]);
 
@@ -66,7 +66,7 @@ export function WhoIsThisModal({ month, open, onClose }: { month: string; open: 
       try {
         await transactionsApi.setCounterparty(current.anchorTransactionId, who);
       } catch {
-        setError("Couldn't save that. Try again.");
+        setError("We couldn't save that. Please try again.");
         return;
       } finally {
         setSaving(false);

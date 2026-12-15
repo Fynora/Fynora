@@ -162,7 +162,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
       }
       after?.();
     } catch (err) {
-      setFailed(serverMessage(err, "Couldn't save that. Try again."));
+      setFailed(serverMessage(err, "We couldn't save that. Please try again."));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -181,7 +181,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
     return (
       <Frame panelRef={panelRef} t={t} busy={busy} onClose={onClose}>
         <p className="text-xs text-muted">
-          {splitQ.isError ? "Couldn't load this split. Close and try again." : 'Loading…'}
+          {splitQ.isError ? "We couldn't load this split. Close this and try again." : 'Loading…'}
         </p>
       </Frame>
     );
@@ -337,7 +337,7 @@ export function SplitBillModal({ transaction: t, onClose, onLinkIt }: {
               <ul>
                 {payersQ.isLoading && <li className="text-xs text-muted">Loading…</li>}
                 {payersQ.isError && !payersQ.data && (
-                  <li className="text-xs text-muted">Couldn't load who has paid you before. Type a name instead.</li>
+                  <li className="text-xs text-muted">We couldn't load who has paid you before. Type a name instead.</li>
                 )}
                 {(payersQ.data ?? []).map((p) => (
                   <li key={p.personKey}>
@@ -614,7 +614,7 @@ function PartActions({ part, reimbursement = false, busy, paying, cash, onPay, o
           {creditsQ.isLoading ? (
             <p className="text-xs text-muted">Loading…</p>
           ) : creditsQ.isError && !creditsQ.data ? (
-            <p className="text-xs text-muted">Couldn't load the money that came in.</p>
+            <p className="text-xs text-muted">We couldn&apos;t load the money that came in. Close this and try again.</p>
           ) : (creditsQ.data ?? []).length === 0 ? (
             <p className="text-xs text-muted">No money came in around then.</p>
           ) : (
