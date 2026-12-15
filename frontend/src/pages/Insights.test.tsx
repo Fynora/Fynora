@@ -732,7 +732,7 @@ describe('Insights: money with people', () => {
     });
     renderInsights();
     const card = await screen.findByRole('region', { name: 'From your latest upload' });
-    expect(within(card).getByText('1 share for Rent (Aug) linked')).toBeInTheDocument();
+    expect(within(card).getByText('Matched 1 share of Rent (Aug) to payments received')).toBeInTheDocument();
     const lookAt = await screen.findByRole('heading', { name: 'To look at' });
     expect(card.compareDocumentPosition(lookAt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

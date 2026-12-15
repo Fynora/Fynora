@@ -48,7 +48,7 @@ describe('ImportMoneyInCard', () => {
     renderCard(['imp-1']);
 
     expect(await screen.findByText("2 payments you received aren't counted as income")).toBeOnTheScreen();
-    expect(screen.getByText('What were they? This decides if they count as income.')).toBeOnTheScreen();
+    expect(screen.getByText('What were these payments? Your answer decides whether they count as income.')).toBeOnTheScreen();
     expect(inflow.unresolvedForImport).toHaveBeenCalledWith('imp-1');
   });
 

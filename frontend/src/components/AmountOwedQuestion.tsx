@@ -27,7 +27,7 @@ export function AmountOwedQuestion({
   if (skipped) {
     return (
       <div data-testid={`${idPrefix}-amount-owed-skipped`} className="bg-bg border border-border rounded-xl p-4 text-sm text-muted">
-        Skipped. Until you add it, the card will show "Amount owed not known" and stays out of your totals.{' '}
+        Skipped. Until you add it, this card shows "Amount owed not known" and isn't counted in your totals.{' '}
         <button type="button" onClick={onUndoSkip} className="text-primary font-medium hover:underline">
           Answer now
         </button>
@@ -39,7 +39,7 @@ export function AmountOwedQuestion({
     <div data-testid={`${idPrefix}-amount-owed`} className="bg-bg border border-border rounded-xl p-4 space-y-2">
       <p className="text-sm font-semibold text-ink">How much do you owe on this card today?</p>
       <p className="text-xs text-muted">
-        This statement doesn't show your balance. Your card app or latest bill has it.
+        This statement doesn't show your balance. Check the amount owed today in your card app.
       </p>
       <div className="flex items-end gap-3 flex-wrap">
         <div className="flex-1 min-w-[10rem]">

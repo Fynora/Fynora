@@ -62,7 +62,7 @@ export function SuccessScreen({ onDone, error }: Props) {
       </div>
       {error && <p className="text-danger text-sm mb-4">{error}</p>}
       <div className="flex flex-col sm:flex-row gap-3">
-        <Button variant="primary" onClick={() => goThenNavigate('/app/import')}>Import Statement</Button>
+        <Button variant="primary" onClick={() => goThenNavigate('/app/import')}>Import statement</Button>
         <Button variant="secondary" onClick={() => goThenNavigate('/app/accounts')}>Connect Account</Button>
         <Button variant="secondary" onClick={goDone}>Go to Dashboard</Button>
       </div>

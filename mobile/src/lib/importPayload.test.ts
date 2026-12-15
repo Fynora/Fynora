@@ -326,7 +326,7 @@ describe('buildNewAccountPayload', () => {
   });
 
   it('falls back to a placeholder name rather than sending an empty one', () => {
-    expect(buildNewAccountPayload({ ...form, name: '   ' }, detected()).name).toBe('Imported Account');
+    expect(buildNewAccountPayload({ ...form, name: '   ' }, detected()).name).toBe('Imported account');
   });
 
   it('survives having no detected account at all', () => {

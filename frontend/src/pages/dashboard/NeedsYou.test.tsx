@@ -143,7 +143,7 @@ describe('NeedsYou', () => {
   it('adds the old-statement refresh to the statement row, as one thing', async () => {
     vi.mocked(statementRefreshApi.overview).mockResolvedValue(overview(2, 1));
     show([action('STATEMENT', { name: 'SBI Savings', date: '2026-11-10' })]);
-    expect(await screen.findByText('We now read 2 of your statements more accurately')).toBeInTheDocument();
+    expect(await screen.findByText('An updated reading is ready for 2 of your statements')).toBeInTheDocument();
     expect(screen.getByTestId('count')).toHaveTextContent('1');
     await userEvent.click(screen.getByRole('button', { name: 'Enter the password for locked0.pdf' }));
     expect(screen.getByRole('dialog', { name: 'Update this statement' })).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe('NeedsYou', () => {
   it('counts the refresh as a row of its own when no statement is missing', async () => {
     vi.mocked(statementRefreshApi.overview).mockResolvedValue(overview(1));
     show([]);
-    expect(await screen.findByText('We now read one of your statements more accurately')).toBeInTheDocument();
+    expect(await screen.findByText('An updated reading is ready for one of your statements')).toBeInTheDocument();
     expect(screen.getByTestId('count')).toHaveTextContent('1');
     expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
   });

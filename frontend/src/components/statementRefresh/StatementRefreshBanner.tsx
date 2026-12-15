@@ -80,12 +80,12 @@ export function StatementRefreshBanner({ plain = false }: {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-ink">
                 {updatable.length > 0
-                  ? `We now read ${updatable.length === 1 ? 'one' : updatable.length} of your statements more accurately`
+                  ? `An updated reading is ready for ${updatable.length === 1 ? 'one' : updatable.length} of your statements`
                   : 'Some of your statements need their password to be checked'}
               </p>
               <p className="text-xs text-muted mt-0.5">
                 {updatable.length > 0
-                  ? "Updating corrects them from the files you already uploaded — nothing is re-uploaded, and your own edits, categories and notes are kept. You'll see exactly what changed."
+                  ? "Updating reads the files you already uploaded again; you don't need to upload them. Your own edits, categories and notes stay on every transaction that's still found, and you'll see what changed."
                   : "We improved how statements are read, but these are password protected, so we couldn't check them."}
               </p>
             </div>

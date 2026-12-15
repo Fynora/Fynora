@@ -154,7 +154,7 @@ function emailHint(): string {
 /** A statement covering more than one account, staged from the phone (Sid, 2026-11-17): kept, and
  *  finished on the website, which reviews composite statements. */
 export const MULTI_ACCOUNT_ON_WEB =
-  'This statement covers more than one account, which the phone app can’t import yet. It’s saved: open Fynora on the web and continue it from “Continue a previous import” within 48 hours.';
+  'This statement covers more than one account, which the phone app can’t import yet. We’ve kept it: open Fynora on the web and continue it from “Unfinished imports” within 48 hours.';
 
 export function ImportScreen() {
   const c = useTheme();
@@ -768,7 +768,7 @@ export function ImportScreen() {
       // A file of the wrong type was still chosen, and the funnel counts it (spec §3); a picker
       // that failed on its own was not.
       if (isUnsupportedStatementFile(e)) trackFunnelOnce(funnelSent.current, 'FILE_CHOSEN');
-      setError(e instanceof Error ? e.message : 'Could not read that file.');
+      setError(e instanceof Error ? e.message : "We couldn't read that file. Please try again.");
       return;
     }
     // A dismissed picker is not an error and must not show one.
@@ -862,7 +862,7 @@ export function ImportScreen() {
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'import:discard-unfinished', startedAt);
-      setError(toUserMessage(e, 'Could not discard that import.'));
+      setError(toUserMessage(e, "We couldn't discard that import. Please try again."));
     } finally {
       setDiscardingId(null);
     }
@@ -917,7 +917,7 @@ export function ImportScreen() {
     } catch (e) {
       reportTransportFailure(e, 'import:job-ready', startedAt);
       setJobId(null);
-      setError(toUserMessage(e, 'Your statement was imported, but the review could not be loaded. Open it from your unfinished imports.'));
+      setError(toUserMessage(e, "Your statement was read, but we couldn't open its review. Open it from your unfinished imports."));
     }
   }
 
@@ -981,7 +981,7 @@ export function ImportScreen() {
             setPasswordState(code === PDF_PASSWORD_INVALID ? 'invalid' : 'required');
             setPendingPdf(file);
           } else {
-            setError(importFailureMessage(apiErrorCode(e)) ?? toUserMessage(e, 'Could not read that statement.'));
+            setError(importFailureMessage(apiErrorCode(e)) ?? toUserMessage(e, "We couldn't read that statement. Please try again."));
             // A refusal only when the server refused the statement, never a crash, a rate limit,
             // sign-in or a network failure.
             if (isStatementRefusal(apiErrorCode(e))) setAskMoment('REFUSED');
@@ -1058,7 +1058,7 @@ export function ImportScreen() {
     } catch (e) {
       // A cancel is the user getting what they asked for, not a failure -- no error banner. Checked
       // before everything else because a cancelled request otherwise reads as a network error
-      // (no response, see isCanceled's own comment) and would print "Could not read that statement."
+      // (no response, see isCanceled's own comment) and would print "We couldn't read that statement."
       if (isCanceled(e)) return;
       reportTransportFailure(e, 'import:upload-sync', startedAt);
       const code = apiErrorCode(e);
@@ -1078,7 +1078,7 @@ export function ImportScreen() {
           setAskMoment('REFUSED');
         }
       } else {
-        setError(importFailureMessage(apiErrorCode(e)) ?? toUserMessage(e, 'Could not read that statement.'));
+        setError(importFailureMessage(apiErrorCode(e)) ?? toUserMessage(e, "We couldn't read that statement. Please try again."));
         if (isStatementRefusal(apiErrorCode(e))) setAskMoment('REFUSED');
       }
     } finally {
@@ -1120,14 +1120,14 @@ export function ImportScreen() {
 
   function confirmOwnershipMismatch() {
     AppAlert.alert(
-      'Statement Check',
-      `The statement holder name ("${detected?.accountHolderName}") differs from your Fynora ` +
+      "Check the account holder's name",
+      `The name on this statement ("${detected?.accountHolderName}") is different from your ` +
         `profile name ("${fullName}"). If this is your account, Fynora will save your name on it. ` +
-        'If it belongs to someone else, continue anyway and the printed name is kept.',
+        "If it belongs to someone else, keep the statement's name.",
       [
-        { text: 'Upload Different Statement', style: 'cancel', onPress: () => resetToUpload() },
+        { text: 'Upload a different statement', style: 'cancel', onPress: () => resetToUpload() },
         {
-          text: 'Continue anyway',
+          text: "Keep the statement's name",
           onPress: () => { ownershipAcknowledged.current = true; void confirmImport(); },
         },
         {
@@ -1289,7 +1289,7 @@ export function ImportScreen() {
       }
     } catch (e) {
       reportTransportFailure(e, 'import:confirm', startedAt);
-      const message = toUserMessage(e, 'Could not complete the import.');
+      const message = toUserMessage(e, "We couldn't complete the import. Check your transactions before trying again.");
       setError(message);
       // A Free-plan limit is the one refusal the person can act on from here: offer the plans.
       const code = apiErrorCode(e);
@@ -1415,7 +1415,7 @@ export function ImportScreen() {
                         <Text
                           testID={`finish-on-web-${sess.id}`}
                           style={[styles.unfinishedAction, { color: c.muted }]}
-                          accessibilityLabel={`${sess.fileName} covers more than one account. Finish it on the Fynora website.`}
+                          accessibilityLabel={`${sess.fileName} covers more than one account. Finish this import on the Fynora website.`}
                         >
                           Finish on the web
                         </Text>
@@ -1501,7 +1501,7 @@ export function ImportScreen() {
             {uploadProgress === null && !hasStatementAccounts && (
               // Sid's choice (2026-10-24) after the corpus check: the generic line, no issuer named.
               <Text style={[styles.helpText, { color: c.muted }]}>
-                No bank statement to hand? A credit card statement works too.
+                Don&apos;t have a bank statement? A credit card statement works too.
               </Text>
             )}
             {uploadProgress === null && (
@@ -1527,7 +1527,7 @@ export function ImportScreen() {
                     Two buttons, not links inside a sentence, so a screen reader can reach each. */}
                 {uploadProgress === null && (
                   <View style={styles.otherWays} testID="other-ways">
-                    <Text style={[styles.fieldLabel, { color: c.muted }]}>Other ways</Text>
+                    <Text style={[styles.fieldLabel, { color: c.muted }]}>Other ways to upload</Text>
                     <View style={styles.otherWaysRow}>
                       <Button
                         label="From your email"
@@ -1666,9 +1666,8 @@ export function ImportScreen() {
                     produces zero rows. Idea B folds it with the line above: both answer "which
                     files work?", and neither is needed to pick one. */}
                 <Text style={[styles.helpText, { color: c.muted }]}>
-                  PDF support covers digital, text-based statements for now — a scanned or
-                  photographed PDF won&apos;t have selectable text for us to read, so those still need a
-                  CSV export instead.
+                  Use a PDF whose text you can select. If yours is a scan or photo, download a CSV from
+                  your bank instead.
                 </Text>
               </FoldLine>
             )}
@@ -1690,7 +1689,7 @@ export function ImportScreen() {
             <Card style={styles.unfinishedCard}>
               <SectionHeading title="Recent failed imports" />
               <Text style={[styles.body, { color: c.muted }]}>
-                These couldn&apos;t be read. Nothing was added to your accounts.
+                These couldn&apos;t be completed. Nothing was added to your accounts.
               </Text>
               {recentFailures.map((f) => (
                 <View
@@ -1763,7 +1762,7 @@ export function ImportScreen() {
               what the statement's month now shows, then what to do next. */}
           <Card>
             {summary.account?.name ? (
-              <Text style={[styles.body, { color: c.ink }]}>{`Into ${summary.account.name}`}</Text>
+              <Text style={[styles.body, { color: c.ink }]}>{`Imported into ${summary.account.name}`}</Text>
             ) : null}
             {doneCountsLine(summary.skipped, summary.duplicatesDetected) ? (
               <Text style={[styles.body, { color: c.muted }]}>
@@ -1830,7 +1829,7 @@ export function ImportScreen() {
               </SkeletonGroup>
             ) : (
               <Button
-                label="See Insights"
+                label="See insights"
                 variant={quickSortCount > 0 ? 'secondary' : 'primary'}
                 testID={quickSortCount > 0 ? 'summary-see-insights' : 'summary-see-insights-primary'}
                 onPress={() => {
@@ -1840,14 +1839,14 @@ export function ImportScreen() {
                 }}
               />
             )}
-            <Button label="Import another" variant="link" onPress={resetToUpload} />
+            <Button label="Import another statement" variant="link" onPress={resetToUpload} />
               {/* Track C/C6. Depended on C4's Ledger filters existing at all -- without them this
                   would land on the whole, unfiltered ledger, no more useful than the Transactions
                   tab a user could already reach on their own. account can genuinely be null (see
                   ImportSummary's own type); the period alone still narrows down to this import
                   when it is. */}
               <Button
-                label="See them in Transactions"
+                label="View in Transactions"
                 variant="link"
                 onPress={() => {
                   const period = summary.statementPeriodStart && summary.statementPeriodEnd
@@ -2006,7 +2005,7 @@ export function ImportScreen() {
               />
             </View>
             <Text testID="review-promise" accessibilityRole="text" style={[styles.body, styles.section, { color: c.ink }]}>
-              {approvedAfterReview ? 'Approved. Nothing is saved until you confirm.' : 'Nothing is saved until you confirm.'}
+              {approvedAfterReview ? 'Our team has checked this statement. No transactions are added until you confirm.' : 'No transactions are added until you confirm.'}
             </Text>
 
             {verification ? (
@@ -2018,7 +2017,7 @@ export function ImportScreen() {
             {freePlanLimit && !reimport && latestMonthOnly && latestMonth ? (
               // Chosen: what is being imported, why the rest is left out, and what Plus would do instead.
               <View style={[styles.section, styles.limitNotice]} testID="free-plan-limit-notice" accessibilityRole="text">
-                <Text style={[styles.body, { color: c.ink }]}>{`Importing only ${latestMonth}: ${latestMonthCount}.`}</Text>
+                <Text style={[styles.body, { color: c.ink }]}>{`Selected for import: ${latestMonth} (${latestMonthCount}).`}</Text>
                 <Text style={[styles.body, { color: c.muted }]}>
                   The Free plan imports one month per statement, so the other months in this file are left out. With
                   Plus, you can import the whole statement in one go.
@@ -2036,8 +2035,8 @@ export function ImportScreen() {
                 <Text style={[styles.body, { color: c.warningInk }]}>
                   {latestMonth
                     ? `The Free plan imports one month per statement. Import just ${latestMonth} now, or upgrade to Plus to import the whole statement.`
-                    : "You can't import this statement on the Free plan. Upload a statement covering one month, or upgrade."}{' '}
-                  Your upload stays under "Continue a previous import" for 48 hours.
+                    : 'On the Free plan you can import a statement covering up to one month. Upload a shorter statement or upgrade to Plus.'}{' '}
+                  Your upload stays under "Ready to review" for 48 hours.
                 </Text>
                 {latestMonth && (freePlanLimit.latestMonthRows ?? 0) > 0 ? (
                   <Button
@@ -2057,8 +2056,8 @@ export function ImportScreen() {
               <View style={styles.section} testID="previous-import-notice" accessibilityRole="text">
                 <Text style={[styles.body, { color: c.ink }]}>
                   You already imported this file on {fmtDate(previousImport.importedAt) ?? previousImport.importedAt}
-                  {previousImport.accountName ? ` into ${previousImport.accountName}` : ''}. Rows already in Fynora are
-                  marked as duplicates — you can still import them.
+                  {previousImport.accountName ? ` into ${previousImport.accountName}` : ''}. Transactions already in Fynora
+                  are marked as possible duplicates. You can still import them, but they may then count twice.
                 </Text>
               </View>
             ) : null}
@@ -2068,7 +2067,7 @@ export function ImportScreen() {
               // "Change" opens today's full form in place; a re-import's account is fixed.
               <Card style={styles.section} testID="file-into-line">
                 <View style={styles.fileIntoLine}>
-                  <Text style={[styles.body, styles.fileIntoText, { color: c.ink }]}>{`File into: ${fileIntoName}`}</Text>
+                  <Text style={[styles.body, styles.fileIntoText, { color: c.ink }]}>{`Import into: ${fileIntoName}`}</Text>
                   {!isReimport ? (
                     <Pressable
                       onPress={() => setFileIntoOpen(true)}
@@ -2083,20 +2082,20 @@ export function ImportScreen() {
               </Card>
             ) : reimport ? (
               <Card style={styles.section}>
-                <SectionHeading title="File into" />
+                <SectionHeading title="Import into" />
                 {/* No choice to offer: a re-import replays this statement into the account it
                     already belongs to. Stated rather than hidden, so it is obvious where these
                     rows are going. */}
                 <Text style={[styles.body, { color: c.ink }]}>{reimport.accountName}</Text>
                 <Text style={[styles.body, { color: c.muted }]}>
-                  The account this statement was originally imported into. Duplicate detection below
-                  runs against everything already on the books, including this statement&apos;s own
-                  earlier transactions.
+                  The account this statement was originally imported into. We check for duplicates
+                  against the transactions already in all your accounts, including those from the earlier
+                  import.
                 </Text>
               </Card>
             ) : (
             <Card style={styles.section}>
-              <SectionHeading title="File into" />
+              <SectionHeading title="Import into" />
               <View style={styles.choiceRow}>
                 {(['existing', 'new'] as AccountChoice[]).map((choice) => {
                   const disabled = choice === 'existing' && existingAccounts.length === 0;
@@ -2124,7 +2123,7 @@ export function ImportScreen() {
 
               {accountsUnavailable ? (
                 <Text style={[styles.helpText, { color: c.dangerInk }]}>
-                  Couldn&apos;t load your existing accounts, so this can only be filed as a new one.
+                  We couldn&apos;t load your existing accounts, so this can only go into a new account. If it belongs to an existing account, go back and try again.
                   If this statement belongs to an account you already have, go back and retry rather
                   than importing it here — filing it as new would split that account&apos;s history.
                 </Text>
@@ -2194,7 +2193,7 @@ export function ImportScreen() {
                   <TextInput
                     value={accountForm.name}
                     onChangeText={(name) => { setNameEdited(true); setAccountForm((f) => ({ ...f, name })); }}
-                    placeholder="Imported Account"
+                    placeholder="Imported account"
                     placeholderTextColor={c.muted}
                     accessibilityLabel="Account name"
                     style={[styles.input, { color: c.ink, borderColor: c.border, backgroundColor: c.inputBg }]}
@@ -2268,10 +2267,9 @@ export function ImportScreen() {
                     && accountForm.accountType === 'CREDIT_CARD'
                     && detected?.totalAmountDue != null ? (
                     <Text style={[styles.helpText, { color: c.muted, marginTop: 4 }]}>
-                      The statement's own previous balance wasn't read, or didn't add up with these
-                      transactions, so this is worked backwards from the detected total amount due (
-                      {fmtCurrency(detected.totalAmountDue)}) minus these transactions. Check it
-                      against the statement before confirming.
+                      We couldn&apos;t read or check the previous balance, so we worked it out from the
+                      total amount due ({fmtCurrency(detected.totalAmountDue)}) minus these transactions.
+                      Check it against your statement before you confirm.
                     </Text>
                   ) : null}
                   </>
@@ -2308,7 +2306,7 @@ export function ImportScreen() {
                       This is my account. Save my name ({fullName}) as the account holder.
                     </Text>
                     <Text style={[styles.helpText, { color: c.muted }]}>
-                      Fynora could not read a holder name from this statement.
+                      We couldn&apos;t read the account holder&apos;s name from this statement.
                     </Text>
                   </View>
                   <AppSwitch
@@ -2342,7 +2340,7 @@ export function ImportScreen() {
                 </Text>
               ) : questions.length > 0 ? (
                 <Text accessibilityRole="header" style={[styles.rowsTitle, styles.needYouTitle, { color: c.ink }]}>
-                  {`${questions.length} need${questions.length === 1 ? 's' : ''} you`}
+                  {`${questions.length} need${questions.length === 1 ? 's' : ''} your review`}
                 </Text>
               ) : null}
             </View>
@@ -2354,7 +2352,7 @@ export function ImportScreen() {
             {flaggedIndexes.has(i) && !dismissedFlags.has(i) ? (
               <View style={styles.looksRight}>
                 <Button
-                  label="Looks right"
+                  label="No issues found"
                   variant="link"
                   onPress={() => setDismissedFlags((prev) => new Set(prev).add(i))}
                 />
@@ -2367,7 +2365,7 @@ export function ImportScreen() {
             <Card style={styles.section} testID="look-fine">
               <View style={styles.fileIntoLine}>
                 <Text style={[styles.rowsTitle, styles.fileIntoText, { color: c.ink }]}>
-                  {`${lookFine} look${lookFine === 1 ? 's' : ''} fine`}
+                  {`No issues found in ${lookFine} transaction${lookFine === 1 ? '' : 's'}`}
                 </Text>
                 <Pressable
                   onPress={() => setShowAllRows((open) => !open)}
@@ -2385,8 +2383,8 @@ export function ImportScreen() {
             {guesses > 0 ? (
               <Text testID="category-guesses" style={[styles.body, styles.section, { color: c.muted }]}>
                 {guesses === 1
-                  ? '1 category is a guess — sort it after import'
-                  : `${guesses} categories are guesses — sort them after import`}
+                  ? '1 category may need changing; you can change it after importing'
+                  : `${guesses} categories may need changing; you can change them after importing`}
               </Text>
             ) : null}
 
@@ -2396,7 +2394,7 @@ export function ImportScreen() {
               <Card style={styles.section}>
                 <SectionHeading title={`${unparseableRows.length} rows couldn't be read`} />
                 <Text style={[styles.body, { color: c.muted }]}>
-                  These are shown so nothing disappears without explanation. They won't be imported.
+                  They won&apos;t be imported. Check them against your statement.
                 </Text>
                 {unparseableRows.slice(0, 5).map((u, i) => (
                   <Text key={i} style={[styles.unparseable, { color: c.muted }]} numberOfLines={2}>

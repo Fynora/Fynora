@@ -15,7 +15,7 @@ describe('importFailureMessage', () => {
   });
 
   it('says what to do when a PDF has too many pages, rather than nothing', () => {
-    expect(importFailureMessage(PDF_TOO_LARGE)).toMatch(/too many pages.*smaller files/i);
+    expect(importFailureMessage(PDF_TOO_LARGE)).toMatch(/too many pages.*shorter date ranges/i);
   });
 
   it('says what to do when a queued job failed for want of a password, not nothing', () => {
@@ -49,14 +49,14 @@ describe('importFailureMessage', () => {
   });
 
   it('says the dates disagree about their order and what to do instead', () => {
-    expect(importFailureMessage('IMPORT_023')).toMatch(/two different orders/i);
-    expect(importFailureMessage('IMPORT_023')).toMatch(/export the statement again/i);
-    expect(importFailureTitle('IMPORT_023')).toBe('The dates in this file disagree');
+    expect(importFailureMessage('IMPORT_023')).toMatch(/day first and others put the month first/i);
+    expect(importFailureMessage('IMPORT_023')).toMatch(/download a fresh copy from your bank/i);
+    expect(importFailureTitle('IMPORT_023')).toBe('Mixed date formats');
   });
 
   it('says the file is a payment app history and what to import instead', () => {
     expect(importFailureMessage('IMPORT_018')).toMatch(/payment app history.*not a bank statement/i);
-    expect(importFailureMessage('IMPORT_018')).toMatch(/import those bank statements instead/i);
+    expect(importFailureMessage('IMPORT_018')).toMatch(/upload those statements instead/i);
     expect(importFailureTitle('IMPORT_018')).toBe('This is a payment app history');
     // Names no app: the backend recognises a UPI app's history by its row grammar, not its brand,
     // so the copy must stay true whichever app produced the file.
@@ -64,7 +64,7 @@ describe('importFailureMessage', () => {
   });
 
   it('says what to do when a CSV is malformed, in plain words', () => {
-    expect(importFailureMessage('IMPORT_017')).toMatch(/damaged or cut short.*downloading it again/i);
+    expect(importFailureMessage('IMPORT_017')).toMatch(/damaged or cut short.*download a fresh copy/i);
     expect(importFailureTitle('IMPORT_017')).toBe('This file looks damaged');
   });
 

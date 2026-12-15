@@ -67,7 +67,7 @@ export function cardSummaryCopy(finding: VerificationFinding): CheckCopy {
       return {
         body: `The figures in this statement's summary do not add up to its ${total}, because its `
           + 'payments and credits leave out a credit, such as a refund, that the total includes. '
-          + 'The transactions read from it account for that credit exactly, so nothing was misread.',
+          + 'The transactions we read account for that difference exactly.',
       };
     }
     // A summary that was read, set aside for a reason this build does not know. "No summary was
@@ -96,7 +96,7 @@ export function cardSummaryCopy(finding: VerificationFinding): CheckCopy {
     }
     return {
       body: `The figures read from this statement's summary do not add up to its ${total}.`,
-      note: `This usually means one of the summary figures was read incorrectly. ${SUMMARY_ONLY}`,
+      note: `One of the summary figures may have been read incorrectly. ${SUMMARY_ONLY}`,
     };
   }
 
@@ -112,7 +112,7 @@ export function cardFlowCopy(finding: VerificationFinding): CheckCopy {
     // and outstanding balances instead (a real HSBC card).
     if (d.rowsCarryOpeningToOutstanding === true) {
       return {
-        body: 'The transactions read from this statement take its opening balance exactly to its '
+        body: "The opening balance and the transactions we read add up exactly to the statement's "
           + 'outstanding balance.',
       };
     }
@@ -122,7 +122,7 @@ export function cardFlowCopy(finding: VerificationFinding): CheckCopy {
       return {
         body: "Purchases match this statement's summary. Its payments and credits figure leaves out a "
           + 'credit, such as a refund, that its total due includes. Counting that credit, the '
-          + 'transactions read from it take the previous balance exactly to the total due.',
+          + 'previous balance and the transactions we read add up exactly to the total due.',
       };
     }
     const instalments = typeof d.instalmentRowsSetAside === 'number' ? d.instalmentRowsSetAside : 0;
@@ -174,11 +174,11 @@ export function cardFlowCopy(finding: VerificationFinding): CheckCopy {
   // The validator only ever warns. A FAILED from a later backend would still be a disagreement,
   // and is worded as one rather than as a check that never ran.
   if (finding.outcome === 'WARNING' || finding.outcome === 'FAILED') {
-    const note = 'This check cannot tell which side is off. Compare the transactions with your '
-      + 'statement before you import.';
+    const note = "This check can't tell whether the difference is in the transactions or in the summary. "
+      + 'Compare the transactions with your statement before you import.';
     if (d.rowsCarryOpeningToOutstanding === false) {
       return {
-        body: 'The transactions read from this statement do not take its opening balance to its '
+        body: "The opening balance and the transactions we read don't add up to the statement's "
           + 'outstanding balance. A transaction may be missing or misread.',
         note,
       };
@@ -190,7 +190,7 @@ export function cardFlowCopy(finding: VerificationFinding): CheckCopy {
       const found = d.instalmentRowsRecognised;
       return {
         body: "Payments and credits match this statement's summary, but the purchases and charges "
-          + 'read from it add up to more than the summary counts.'
+          + 'we read add up to more than the amount shown in the summary.'
           + (found > 0
             ? ` The ${found === 1 ? 'one instalment (EMI) transaction' : `${found} instalment (EMI) transactions`} `
               + `found on it ${found === 1 ? 'does' : 'do'} not account for the difference exactly.`
@@ -222,7 +222,7 @@ export function rowAccountingCopy(finding: VerificationFinding): CheckCopy {
   const d = detailsOf(finding);
 
   if (finding.outcome === 'NOT_APPLICABLE') {
-    return { body: 'No transaction table was found, so there were no rows to account for.' };
+    return { body: "We couldn't find a transaction table, so this check couldn't be run." };
   }
 
   const read = countOf(d.stagedTransactionCount);
@@ -233,7 +233,7 @@ export function rowAccountingCopy(finding: VerificationFinding): CheckCopy {
     // than this finding's, since rows from a table that turned out not to be an account are
     // carried onto this one after the check has run (StagedAccountSectionFilter).
     + (unreadable > 0
-      ? 'Rows in the table that could not be read are counted separately on this screen and will not be imported. '
+      ? "Lines in the table that weren't recognized as transactions are listed separately on this screen and won't be imported. "
       : '');
 
   // Says what this check found, not that nothing was missed: it sees only lines the reader
@@ -247,8 +247,8 @@ export function rowAccountingCopy(finding: VerificationFinding): CheckCopy {
   // The validator only ever warns; a FAILED from a later backend is the same finding, said louder.
   if (finding.outcome === 'WARNING' || finding.outcome === 'FAILED') {
     return {
-      body: `${opening}At least one line outside the transaction table has both a date and an amount, `
-        + 'and was left out. It may not be a transaction, but nothing confirmed that.',
+      body: `${opening}We found at least one line outside the transaction table with a date and an amount. `
+        + "We left it out because we couldn't tell whether it was a transaction.",
       note: 'Compare this import with your statement for any transaction that is missing.',
     };
   }
@@ -271,7 +271,7 @@ export function rowAccountingCopy(finding: VerificationFinding): CheckCopy {
  */
 export function descriptionCopy(finding: VerificationFinding, markedInList = false): CheckCopy {
   const d = detailsOf(finding);
-  const pickedUp = 'picked up text that is not part of the transaction, such as a page footer';
+  const pickedUp = 'included extra text from the page, such as a footer';
 
   if (finding.outcome === 'NOT_APPLICABLE') {
     return {
@@ -286,7 +286,7 @@ export function descriptionCopy(finding: VerificationFinding, markedInList = fal
       body: (checked === null
         ? "Every transaction's description was checked. "
         : `The ${checked === 1 ? 'description of 1 transaction was' : `descriptions of ${checked} transactions were`} checked. `)
-        + 'None looks like it picked up text from elsewhere on the page, such as a footer.',
+        + 'None seems to include extra text from elsewhere on the page, such as a footer.',
     };
   }
 
@@ -303,7 +303,7 @@ export function descriptionCopy(finding: VerificationFinding, markedInList = fal
       return {
         body: 'One transaction has a description much longer than the others here, and it reads '
           + `like more than one sentence. It may have ${pickedUp}.`
-          + (sized ? ` It is ${lengths[0]} characters long, where a typical one here is about ${typical}.` : ''),
+          + (sized ? ` It is ${lengths[0]} characters long; most in this statement are about ${typical}.` : ''),
         note: markedInList
           ? `It is marked "${ROW_FLAG_LABEL.description}" in the list below. Read it before you import.`
           : 'Find that description in the list and read it before you import.',
@@ -314,7 +314,7 @@ export function descriptionCopy(finding: VerificationFinding, markedInList = fal
         body: `${outliers.length} transactions have descriptions much longer than the others here, and they `
           + `read like more than one sentence. They may have ${pickedUp}.`
           + (sized
-            ? ` Each is at least ${Math.min(...lengths)} characters long, where a typical one here is about ${typical}.`
+            ? ` Each is at least ${Math.min(...lengths)} characters long; most in this statement are about ${typical}.`
             : ''),
         note: markedInList
           ? `They are marked "${ROW_FLAG_LABEL.description}" in the list below. Read them before you import.`

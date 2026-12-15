@@ -184,7 +184,7 @@ public enum ErrorCode {
     IMPORT_EMPTY_FILE("IMPORT_021", HttpStatus.BAD_REQUEST,
             "This file is empty. Download the statement again from your bank and choose the new copy.", true),
     IMPORT_WRONG_FILE_TYPE("IMPORT_022", HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-            "This file's contents don't match its name, so Fynora can't read it. "
+            "This file's contents don't match its file type, so Fynora can't read it. "
                     + "Download the statement again from your bank and choose the new copy.", true),
     // A CSV whose dates contradict each other about their order: one date can only be read
     // day-first ("13/01/2026") and another only month-first ("01/13/2026"), so no single reading
@@ -193,9 +193,8 @@ public enum ErrorCode {
     // because only the user can fix the file: export it again with one date format. Never retried:
     // the same bytes contradict themselves every time.
     IMPORT_DATE_ORDER_CONFLICT("IMPORT_023", HttpStatus.UNPROCESSABLE_ENTITY,
-            "The dates in this file are written in two different orders (some day first, some month "
-                    + "first), so we can't tell which date each transaction belongs to. Please export the "
-                    + "statement again and upload that file.", true),
+            "Some dates in this file put the day first and others put the month first, so we can't "
+                    + "read them reliably. Download a fresh copy from your bank and try again.", true),
     // Gate 2b spec §7: send a statement from your computer (StatementSendService). One message for a
     // wrong, expired, used or cancelled code, on purpose: telling them apart would tell a guesser
     // which codes exist. Copy new in the plan, shown to Sid in the PR.
@@ -256,10 +255,12 @@ public enum ErrorCode {
     // graph -- a small, spec-valid PDF with an extreme page count is not caught by that cap.
     // PdfTextExtractor checks this immediately after Loader.loadPDF, before the expensive
     // full-document stripper.getText() pass. Same treatment as IMPORT_CORRUPT_PDF: userActionRequired
-    // because "split it up" is a real, followable instruction, unlike a genuinely corrupt file.
+    // because "download shorter date ranges" is a real, followable instruction, unlike a genuinely
+    // corrupt file. (Not "split the PDF": a hand-split file loses the opening balance and totals the
+    // checks rely on -- 2026-12-15 copy review.)
     IMPORT_PDF_TOO_LARGE("IMPORT_013", HttpStatus.UNPROCESSABLE_ENTITY,
-            "This PDF has too many pages to process. Split it into smaller files (e.g. by date range) "
-                    + "and import each one separately.", true),
+            "This PDF has too many pages to process. Download statements for shorter date ranges from "
+                    + "your bank and upload them separately.", true),
     // FYN-04. An import job's parse ran past its wall-clock deadline (ParseDeadline,
     // app.import.parse-deadline-seconds) and was stopped. FAIL_FAST: the same bytes on the same
     // build take the same time, and a retry would hold a worker for another full deadline. Not
@@ -316,7 +317,7 @@ public enum ErrorCode {
     // support load nobody wants pre-launch). Changing either half is a product call, not a tidy-up.
     IMPORT_TRUST_REVIEW_REJECTED("IMPORT_015", HttpStatus.UNPROCESSABLE_ENTITY,
             "We checked this statement and could not read it accurately enough to import it. "
-                    + "Nothing was added to your accounts.", true),
+                    + "Nothing was added to your accounts. Contact support if you need help with this statement.", true),
 
     // Thrown by ImportSessionService.claimForConfirmation when the session's job is
     // HELD_FOR_TRUST_REVIEW -- TrustPredicate found a reason not to trust the extraction, and the

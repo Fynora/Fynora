@@ -64,7 +64,7 @@ describe('DuplicateReview', () => {
     );
 
     expect(screen.getByText('In this statement')).toBeInTheDocument();
-    expect(screen.getByText('Already in your ledger')).toBeInTheDocument();
+    expect(screen.getByText('Matches a transaction you already have')).toBeInTheDocument();
     expect(screen.getByText(/Same date and amount, and a matching description/)).toBeInTheDocument();
     // When the existing one was imported: the strongest signal for "did I already load this
     // statement?", which is the question the user is actually trying to answer.
@@ -99,7 +99,7 @@ describe('DuplicateReview', () => {
       <DuplicateReview rows={[row()]} decisions={['import']} onDecide={vi.fn()} onApplyToSimilar={vi.fn()} />
     );
 
-    expect(screen.getByText('All duplicates resolved.')).toBeInTheDocument();
+    expect(screen.getByText("You've reviewed every possible duplicate.")).toBeInTheDocument();
   });
 
   it('reports both decisions explicitly rather than as a checkbox', async () => {
@@ -111,7 +111,7 @@ describe('DuplicateReview', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Import anyway' }));
     expect(onDecide).toHaveBeenCalledWith(0, 'import');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Skip this row' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Skip this transaction' }));
     expect(onDecide).toHaveBeenCalledWith(0, 'skip');
   });
 
@@ -131,7 +131,7 @@ describe('DuplicateReview', () => {
     );
 
     expect(screen.getByText(/already have 3 transactions matching this/)).toBeInTheDocument();
-    expect(screen.getByText(/importing is probably right/)).toBeInTheDocument();
+    expect(screen.getByText(/may be a separate payment/)).toBeInTheDocument();
   });
 
   /** Offering a bulk action with nothing to apply invites a click that silently does nothing. */
@@ -152,7 +152,7 @@ describe('DuplicateReview', () => {
     expect(onApplyToSimilar).toHaveBeenCalledWith(0);
   });
 
-  /** A long duplicate list should not force clicking "Skip this row" one at a time -- but with
+  /** A long duplicate list should not force clicking "Skip this transaction" one at a time -- but with
    *  only one outstanding row, a bulk button would be a second way to do the exact same click. */
   describe('bulk resolve (onDecideAll)', () => {
     it('is not offered when onDecideAll is omitted', () => {
@@ -209,6 +209,6 @@ describe('DuplicateReview', () => {
       <DuplicateReview rows={[row()]} decisions={['unresolved']} onDecide={vi.fn()} onApplyToSimilar={vi.fn()} />
     );
 
-    expect(screen.getByText(/nothing changes in your ledger until you confirm/)).toBeInTheDocument();
+    expect(screen.getByText(/nothing changes in your transactions until you confirm/)).toBeInTheDocument();
   });
 });

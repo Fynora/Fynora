@@ -29,7 +29,7 @@ export function AmountOwedQuestion({
     return (
       <View style={[styles.box, { borderColor: c.border }]} testID="import-amount-owed-skipped">
         <Text style={[styles.help, { color: c.muted }]}>
-          Skipped. Until you add it, the card will show "Amount owed not known" and stays out of your totals.
+          Skipped. Until you add it, this card shows "Amount owed not known" and isn't counted in your totals.
         </Text>
         <Pressable onPress={onUndoSkip} accessibilityRole="button" accessibilityLabel="Answer now" hitSlop={8}>
           <Text style={[styles.link, { color: c.primary }]}>Answer now</Text>
@@ -42,7 +42,7 @@ export function AmountOwedQuestion({
     <View style={[styles.box, { borderColor: c.border }]} testID="import-amount-owed">
       <Text style={[styles.question, { color: c.ink }]}>How much do you owe on this card today?</Text>
       <Text style={[styles.help, { color: c.muted }]}>
-        This statement doesn't show your balance. Your card app or latest bill has it.
+        This statement doesn't show your balance. Check the amount owed today in your card app.
       </Text>
       <TextField
         label="Amount owed today (₹)"

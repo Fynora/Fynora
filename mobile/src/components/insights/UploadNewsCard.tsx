@@ -18,7 +18,9 @@ function missingWhen(m: UploadMissingLine): string {
 
 function missingTitle(m: UploadMissingLine): string {
   const what = m.forLabel ?? 'a bill';
-  return m.kind === 'SHARE' ? `${m.label}'s share for ${what} hasn't come yet.` : `${m.label}'s part of ${what} hasn't come yet.`;
+  return m.kind === 'SHARE'
+    ? `No payment from ${m.label} for their share of ${what} has shown up in your statements yet.`
+    : `No payment from ${m.label} for their part of ${what} has shown up in your statements yet.`;
 }
 
 /** "Oct": the bill's short month, Sep never Sept. */
@@ -71,7 +73,7 @@ export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
         <View key={l.billId} style={[styles.row, { borderBottomColor: c.border }]}>
           <Ionicons name="arrow-down" size={16} color={c.primary} />
           <Text style={[typography.bodyM, styles.text, { color: c.ink }]}>
-            {`${l.shares} ${l.shares === 1 ? 'share' : 'shares'} for ${l.billLabel} (${shortMonth(l.billDate)}) linked`}
+            {`Matched ${l.shares} ${l.shares === 1 ? 'share' : 'shares'} of ${l.billLabel} (${shortMonth(l.billDate)}) to payments received`}
           </Text>
           <Text style={[typography.numberS, { color: c.successInk }]}>{`+${fmtCurrency(l.amount)}`}</Text>
         </View>
@@ -90,12 +92,12 @@ export function UploadNewsCard({ style }: { style?: ViewStyle } = {}) {
       ))}
       {news.toAnswer > 0 ? (
         <Text style={[typography.bodyM, styles.answer, { color: c.ink }]}>
-          {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to answer below.`}
+          {`${news.toAnswer} ${news.toAnswer === 1 ? 'payment' : 'payments'} with people to review below.`}
         </Text>
       ) : null}
       {failed ? (
         <Text accessibilityRole="alert" style={[typography.bodyS, styles.answer, { color: c.dangerInk }]}>
-          Couldn't hide it. Try again.
+          We couldn't hide this update. Please try again.
         </Text>
       ) : null}
     </Card>

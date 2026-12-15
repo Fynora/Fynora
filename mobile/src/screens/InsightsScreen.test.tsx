@@ -128,7 +128,7 @@ describe('InsightsScreen', () => {
       linked: [{ billId: 'b1', billLabel: 'Rent', billDate: '2026-09-01', shares: 1, amount: 7500 }], toAnswer: 0, missing: [],
     });
     renderScreen();
-    await screen.findByText('1 share for Rent (Sep) linked');
+    await screen.findByText('Matched 1 share of Rent (Sep) to payments received');
     expect(screen.getByText('From your latest upload')).toBeOnTheScreen();
     const texts = screen.UNSAFE_root.findAll((n) => typeof n.props.children === 'string' && n.type === 'Text' as never)
       .map((n) => n.props.children as string);

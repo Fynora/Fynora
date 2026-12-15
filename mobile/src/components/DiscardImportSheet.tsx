@@ -30,10 +30,10 @@ export function DiscardImportSheet({ fileName, onDiscard, onClose }: Props) {
         <GlassSurface style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
           <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>Discard this import?</Text>
           <Text style={[styles.body, { color: c.muted }]}>
-            {`"${fileName}" and everything reviewed so far will be removed. The statement itself isn't affected.`}
+            {`This discards the import of "${fileName}" and your review so far. Your bank statement file isn't affected.`}
           </Text>
           <Text style={[styles.label, { color: c.ink }]}>
-            Why? <Text style={{ color: c.muted }}>(optional)</Text>
+            Why are you discarding it? <Text style={{ color: c.muted }}>(optional)</Text>
           </Text>
           <View style={styles.chips}>
             {DISCARD_REASONS.map((r) => {

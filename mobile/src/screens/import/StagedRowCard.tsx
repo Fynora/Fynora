@@ -154,7 +154,7 @@ function StagedRowCardInner({
             person-to-person detection. Worth surfacing, because those are the rows actually worth a
             human look. See importReview.isUnconfirmedGuess. */}
         {isUnconfirmedGuess(row.categorySource) ? (
-          <Text style={[styles.badge, { color: c.muted, backgroundColor: c.bg /* glass-exempt: badge/match box inside a glass card; opaque bg is its contrast against the card */ }]}>Needs a look</Text>
+          <Text style={[styles.badge, { color: c.muted, backgroundColor: c.bg /* glass-exempt: badge/match box inside a glass card; opaque bg is its contrast against the card */ }]}>Needs review</Text>
         ) : null}
 
         {/* Track C/C3: the confident half of the same provenance -- see confidentSourceLabel's own
@@ -190,9 +190,9 @@ function StagedRowCardInner({
         {row.likelyDuplicate ? (
           <Text style={[styles.badge, { color: c.warningInk, backgroundColor: c.warningBg }]}>
             {decision === 'import'
-              ? 'Duplicate — importing'
+              ? 'Possible duplicate — importing'
               : decision === 'skip'
-                ? 'Duplicate — skipped'
+                ? 'Possible duplicate — skipped'
                 : 'Possible duplicate'}
           </Text>
         ) : null}
@@ -211,8 +211,8 @@ function StagedRowCardInner({
           <View style={[styles.matchBox, { backgroundColor: c.bg /* glass-exempt: badge/match box inside a glass card; opaque bg is its contrast against the card */, borderColor: c.border }]}>
             <Text style={[styles.matchLabel, { color: c.muted }]}>
               {match.matchCount > 1
-                ? `Already in your ledger (${match.matchCount} matches)`
-                : 'Already in your ledger'}
+                ? `Matches a transaction you already have (${match.matchCount} matches)`
+                : 'Matches a transaction you already have'}
             </Text>
             <View style={styles.matchLine}>
               <Text style={[styles.matchText, { color: c.ink }]} numberOfLines={1}>
@@ -238,10 +238,10 @@ function StagedRowCardInner({
             <Pressable
               onPress={() => onDecide('skip')}
               accessibilityRole="button"
-              accessibilityLabel={`Skip this row: ${row.description || 'this transaction'}`}
+              accessibilityLabel={`Skip this transaction: ${row.description || 'this transaction'}`}
               style={[styles.reviewButton, { borderColor: c.border }]}
             >
-              <Text style={[styles.reviewButtonText, { color: c.muted }]}>Skip this row</Text>
+              <Text style={[styles.reviewButtonText, { color: c.muted }]}>Skip this transaction</Text>
             </Pressable>
           </View>
         </View>
@@ -255,11 +255,11 @@ function StagedRowCardInner({
         <Pressable
           onPress={onApplyToSimilar}
           accessibilityRole="button"
-          accessibilityLabel={`Apply this answer to ${similarUnresolved} identical row${similarUnresolved === 1 ? '' : 's'}`}
+          accessibilityLabel={`Apply this answer to ${similarUnresolved} matching transaction${similarUnresolved === 1 ? '' : 's'}`}
           style={[styles.applySimilar, { borderTopColor: c.border }]}
         >
           <Text style={[styles.applySimilarText, { color: c.primary }]}>
-            Apply to {similarUnresolved} identical row{similarUnresolved === 1 ? '' : 's'}
+            Apply to {similarUnresolved} matching transaction{similarUnresolved === 1 ? '' : 's'}
           </Text>
         </Pressable>
       ) : null}

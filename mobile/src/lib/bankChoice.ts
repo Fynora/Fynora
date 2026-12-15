@@ -64,7 +64,7 @@ export function initialBankChoice(detected: DetectedAccountInfo | null | undefin
 /** The short line under the import review's Bank field. */
 export function importBankHint(source: BankSource, chosen: BankOption | null, prefilled: BankOption | null): string | null {
   if (!chosen) {
-    return "This statement doesn't say which bank it's from. Choose the bank, or Other bank, to import it.";
+    return "We couldn't tell which bank this statement is from. Choose the bank, or Other bank, to import it.";
   }
   // Only while the pre-filled bank is still the one shown: once the person picks another, the
   // statement is no longer the source of what is on screen.

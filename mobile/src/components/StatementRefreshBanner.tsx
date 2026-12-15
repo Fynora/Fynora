@@ -83,12 +83,12 @@ export function StatementRefreshBanner({ plain = false }: {
         <Frame style={plain ? styles.plain : { ...styles.banner, borderColor: c.primary }} testID="statement-refresh-banner">
           <Text style={[styles.title, { color: c.ink }]}>
             {updatable.length > 0
-              ? `We now read ${updatable.length === 1 ? 'one' : updatable.length} of your statements more accurately`
+              ? `An updated reading is ready for ${updatable.length === 1 ? 'one' : updatable.length} of your statements`
               : 'Some of your statements need their password to be checked'}
           </Text>
           <Text style={[styles.body, { color: c.muted }]}>
             {updatable.length > 0
-              ? "Updating corrects them from the files you already uploaded — nothing is re-uploaded, and your own edits, categories and notes are kept. You'll see exactly what changed."
+              ? "Updating reads the files you already uploaded again; you don't need to upload them. Your own edits, categories and notes stay on every transaction that's still found, and you'll see what changed."
               : "We improved how statements are read, but these are password protected, so we couldn't check them."}
           </Text>
           {updatable.length > 0 ? (
@@ -313,7 +313,7 @@ function ResultCard({ result: r }: { result: RefreshRunDetail }) {
         </Section>
       ) : null}
       {r.removed.length > 0 ? (
-        <Section title="Removed — not on the statement">
+        <Section title="Removed — not found when the statement was read again">
           {r.removed.map((m, i) => (
             <View key={m.transactionId ?? i}>
               <RowLine row={m} />

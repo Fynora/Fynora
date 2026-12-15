@@ -54,7 +54,7 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
       refresh();
     } catch (e) {
       hapticError();
-      setError(toUserMessage(e, 'Could not save this choice.'));
+      setError(toUserMessage(e, "We couldn't save this choice. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -69,7 +69,7 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
       refresh();
     } catch (e) {
       hapticError();
-      setError(toUserMessage(e, 'Could not undo that choice.'));
+      setError(toUserMessage(e, "We couldn't undo that choice. Please try again."));
     }
   }
 
@@ -79,7 +79,7 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md, paddingBottom: spacing.lg }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}>
       <SectionHeading title="Money not counted yet" />
       <Text style={[styles.small, { color: c.muted }]}>
-        {start} – {end}. Tell Fynora what each payment was; it remembers the sender.
+        {start} – {end}. Tell Fynora what each payment was. You can apply your answer to every payment from that sender.
       </Text>
       {undo ? (
         <Card style={styles.undo}>
@@ -88,8 +88,8 @@ export function MoneyReviewScreen({ route }: { route: RouteProp<MoreStackParamLi
         </Card>
       ) : null}
       {error ? <Text style={[styles.small, { color: c.dangerInk }]}>{error}</Text> : null}
-      {sendersQ.isError ? <EmptyState message={toUserMessage(sendersQ.error, "Couldn't load this list.")} /> : null}
-      {sendersQ.data && sendersQ.data.length === 0 ? <EmptyState message="Everything's sorted" /> : null}
+      {sendersQ.isError ? <EmptyState message={toUserMessage(sendersQ.error, "We couldn't load this list. Please try again.")} /> : null}
+      {sendersQ.data && sendersQ.data.length === 0 ? <EmptyState message="No payments waiting for review" /> : null}
       {sendersQ.data?.map((s) => (
         <UnresolvedSenderRow
           key={s.sampleTransactionId}

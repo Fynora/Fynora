@@ -87,7 +87,7 @@ export function MoreNavigator() {
       <MoreStack.Screen name="People" component={PeopleScreen} options={{ title: '' }} />
       <MoreStack.Screen name="Events" component={EventsScreen} options={{ title: '' }} />
       <MoreStack.Screen name="Event" component={EventScreen} options={{ title: '' }} />
-      <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false, title: 'Gmail Transactions' }} />
+      <MoreStack.Screen name="GmailReview" component={GmailReviewScreen} options={{ headerShown: false, title: 'Gmail receipts' }} />
       <MoreStack.Screen name="Statements" component={StatementHistoryScreen} options={{ headerShown: false, title: 'Statement History' }} />
       {/* Header shown, unlike Accounts/Statements above: these five render no title of their own
           and rely on it for both the screen name and the back button. A pushed screen with neither

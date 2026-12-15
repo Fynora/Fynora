@@ -65,7 +65,7 @@ export function VerificationPanel({
       >
         {expanded ? <ChevronDown size={15} className="text-muted flex-shrink-0" />
                   : <ChevronRight size={15} className="text-muted flex-shrink-0" />}
-        <span className="text-sm font-semibold text-ink">Statement verification</span>
+        <span className="text-sm font-semibold text-ink">Statement checks</span>
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs">
           {verification.reliabilityStatus === 'CLEAN' ? (
             <span className="inline-flex items-center gap-1.5 text-success">
@@ -83,7 +83,7 @@ export function VerificationPanel({
             </span>
           ) : allClear ? (
             <span className="inline-flex items-center gap-1.5 text-success">
-              <CheckCircle2 size={14} /> Running balance verified
+              <CheckCircle2 size={14} /> Running balances add up
             </span>
           ) : notable.length > 0 ? (
             <span className="inline-flex items-center gap-1.5 text-warning">
@@ -106,8 +106,9 @@ export function VerificationPanel({
               point at. */}
           {(verification.textSource === 'OCR' || verification.textSource === 'NATIVE_PLUS_OCR') && (
             <p className="text-xs text-muted">
-              This statement was read using OCR (scanned-image recognition), not the document's own
-              text. Recognition can misread characters in ways a text-based read cannot.
+              {verification.textSource === 'OCR'
+                ? 'We read this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'
+                : 'We read part of this statement from images of its pages, not from its text, so some letters or numbers may be wrong.'}
             </p>
           )}
           {findings.map((finding, i) => <Finding key={`${finding.rule}-${i}`} finding={finding} flagged={flagged} />)}
@@ -132,7 +133,7 @@ function Finding({ finding, flagged }: { finding: VerificationFinding; flagged: 
         {/* A balance warning the server found wholly explained by same-day order is not a problem
             to review: every amount and balance is right (spec 2026-11-09). Muted, not amber. */}
         {isSameDayOrderOnly(finding)
-          ? <span className="ml-2 font-normal text-muted">· same-day order</span>
+          ? <span className="ml-2 font-normal text-muted">· same-day order differs</span>
           : <OutcomeTag outcome={finding.outcome} />}
       </p>
       {renderer
@@ -141,7 +142,7 @@ function Finding({ finding, flagged }: { finding: VerificationFinding; flagged: 
           // A rule this build has no renderer for -- a newer backend, most likely. Naming it beats
           // hiding it or dumping raw JSON at the user.
           <p className="text-xs text-muted">
-            This check reported an outcome this version of the app doesn't know how to display yet.
+            We couldn't show the result of this check. Refresh the page to try again.
           </p>
         )}
     </div>
@@ -158,7 +159,7 @@ function OutcomeTag({ outcome }: { outcome: VerificationFinding['outcome'] }) {
   const labels: Record<VerificationFinding['outcome'], string> = {
     VERIFIED: 'verified',
     WARNING: 'needs review',
-    FAILED: 'did not reconcile',
+    FAILED: 'did not add up',
     NOT_APPLICABLE: 'not applicable',
   };
   return <span className={`ml-2 font-normal ${styles[outcome]}`}>· {labels[outcome]}</span>;
@@ -172,7 +173,7 @@ const RULE_RENDERERS: Record<string, {
   // Reported only for a file the parser had to throw content away from -- see the backend's
   // ContentIntegrityValidator. Fixed copy rather than the server's sentence, so the wording is ours.
   CONTENT_INTEGRITY: {
-    label: 'File integrity',
+    label: 'File check',
     render: (finding) => {
       const pages = (finding.details as { damagedPages?: number[] })?.damagedPages ?? [];
       return (
@@ -197,8 +198,8 @@ const RULE_RENDERERS: Record<string, {
         return (
           <>
             <p className="text-xs text-muted">
-              A few transactions from the same day are listed in a different order from the one your
-              bank applied them. In your bank's order every balance adds up, so nothing is missing or wrong.
+              Some transactions from the same day are listed in a different order from your bank's. In
+              your bank's order, every running balance adds up.
             </p>
             {marked !== null && (
               <p className="text-xs text-muted mt-2">
@@ -215,13 +216,13 @@ const RULE_RENDERERS: Record<string, {
       return (
         <>
           <p className="text-xs text-muted">
-            {details?.rowsChecked ?? 0} transaction(s) checked against the statement's own running balance.
+            Checked {details?.rowsChecked ?? 0} transaction(s) against the balance printed after each one.
             {' '}
             {/* Stated plainly because it is a real limit on the evidence: without an opening
                 balance the first transaction has nothing before it to check against. */}
             {details?.anchoredOnOpeningBalance
-              ? 'Checked from the opening balance, so the first transaction is covered too.'
-              : 'The statement gave no opening balance, so the first transaction could not be checked.'}
+              ? 'We used the opening balance to check the first transaction too.'
+              : "The statement shows no opening balance, so the first transaction couldn't be checked."}
           </p>
           {discrepancies.length > 0 && (
             <div className="mt-2 overflow-x-auto">
@@ -343,7 +344,7 @@ const RULE_RENDERERS: Record<string, {
     },
   },
   COLUMN_AMBIGUITY: {
-    label: 'Rows that could be read two ways',
+    label: 'Transactions that could be read two ways',
     render: (finding) => {
       const d = finding.details as {
         reason?: string; explanation?: string; rowsChecked?: number; ambiguousRows?: number;
@@ -360,7 +361,7 @@ const RULE_RENDERERS: Record<string, {
       if (rows.length === 0) {
         return (
           <p className="text-xs text-muted">
-            Every transaction's amount and direction was stated by the document, not assumed.
+            For every transaction we read, the statement showed the amount and whether money came in or went out.
           </p>
         );
       }
@@ -373,7 +374,7 @@ const RULE_RENDERERS: Record<string, {
                 <tr className="text-muted text-left">
                   {numbered && <th className="pr-3 font-medium py-1">Row</th>}
                   <th className="pr-3 font-medium py-1">Column</th>
-                  <th className="font-medium py-1">What the document had</th>
+                  <th className="font-medium py-1">Statement shows</th>
                 </tr>
               </thead>
               <tbody>
@@ -382,7 +383,7 @@ const RULE_RENDERERS: Record<string, {
                     {/* The list's own # for that transaction, counted from 1. A row that is not in
                         the list has no number to give. */}
                     {numbered && (
-                      <td className="pr-3 py-1">{typeof a.rowIndex === 'number' ? a.rowIndex + 1 : 'Not in the list'}</td>
+                      <td className="pr-3 py-1">{typeof a.rowIndex === 'number' ? a.rowIndex + 1 : 'Not in the transaction list'}</td>
                     )}
                     <td className="pr-3 py-1 text-muted">{a.column}</td>
                     <td className="py-1 text-warning">{a.value}</td>
@@ -398,7 +399,7 @@ const RULE_RENDERERS: Record<string, {
   // The rest word themselves through verificationCopy -- see that file for why they cannot show
   // the server's own sentences. These two are the sentences alone.
   ROW_ACCOUNTING: {
-    label: 'Rows accounted for',
+    label: 'Lines outside the transaction table',
     render: (finding) => <CopyLines copy={rowAccountingCopy(finding)} finding={finding} />,
   },
   DESCRIPTION_CORRUPTION: {

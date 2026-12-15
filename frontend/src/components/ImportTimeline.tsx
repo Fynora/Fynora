@@ -92,7 +92,7 @@ export function ImportTimeline({
         // something that isn't coming, when the truth is Refresh is the only way to try again.
         setPollError(
           autoRefresh
-            ? 'Lost contact with the server -- still trying.'
+            ? 'We lost connection to Fynora and are trying again.'
             : "Couldn't load the timeline. Try Refresh above."
         );
         schedule();
@@ -239,7 +239,7 @@ export function ImportTimeline({
               from it), so the truth for a LATER failed refresh is "couldn't refresh", not
               "couldn't load", and contradicts the timeline visibly sitting right above it.
               Polling mode's text stays as-is: "still trying" is accurate there, since it will. */}
-          {autoRefresh ? pollError : "Couldn't refresh -- showing the last known status."}
+          {autoRefresh ? pollError : "We couldn't get the latest status. This may be out of date; select Refresh to try again."}
         </p>
       )}
     </div>

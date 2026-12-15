@@ -125,7 +125,7 @@ export function ImportProgressCard({
         else onGaveUp(next);
       } catch {
         if (stopped) return;
-        setPollError('Lost contact with the server — still trying. Your import is safe.');
+        setPollError('We lost connection to Fynora and are trying again. Your import keeps running on our side.');
         schedule();
       }
     };
@@ -152,7 +152,7 @@ export function ImportProgressCard({
     } catch (e) {
       setPollError(
         (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-          ?? 'Could not cancel this import.'
+          ?? "We couldn't cancel this import. Refresh to see where it stands, then try again."
       );
     } finally {
       setCancelling(false);

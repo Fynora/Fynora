@@ -37,7 +37,7 @@ export function CountsAsSection({ transactionId }: { transactionId: string }) {
       invalidateFinancialData(queryClient);
     } catch (e) {
       hapticError();
-      setError(toUserMessage(e, 'Could not save this choice.'));
+      setError(toUserMessage(e, "We couldn't save this choice. Please try again."));
     } finally {
       setBusy(false);
     }

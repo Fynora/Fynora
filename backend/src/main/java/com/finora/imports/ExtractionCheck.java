@@ -225,9 +225,9 @@ public final class ExtractionCheck {
 
     private static ApiException paymentAppHistory() {
         return new ApiException(ErrorCode.IMPORT_PAYMENT_APP_HISTORY,
-                "This is a payment app history, not a bank statement. Each payment in it was made "
-                        + "from one of your bank accounts and is already in that bank's own "
-                        + "statement, so import those bank statements instead.");
+                "This is a payment app history, not a bank statement. Its payments come from your "
+                        + "bank accounts, cards or wallets, and they appear in those accounts' own "
+                        + "statements. Upload those statements instead.");
     }
 
     /**

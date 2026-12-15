@@ -85,7 +85,7 @@ export function toNewAccountPayload(
 ): NewAccountPayload {
   const isCard = form.newType === 'CREDIT_CARD';
   return {
-    name: form.newName.trim() || 'Imported Account',
+    name: form.newName.trim() || 'Imported account',
     accountType: form.newType,
     openingBalance: form.newOpeningBalance ? parseFloat(form.newOpeningBalance) : null,
     // Both card-only: a savings account with a stale credit-limit box left over from a previous

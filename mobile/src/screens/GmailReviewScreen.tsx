@@ -22,7 +22,7 @@ import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 
 function confidenceLabel(confidence: number | null): string | null {
   if (confidence === null) return null;
-  return `${Math.round(confidence * 100)}% confidence`;
+  return `Read with ${Math.round(confidence * 100)}% confidence — check the details`;
 }
 
 /**
@@ -106,7 +106,7 @@ export function GmailReviewScreen() {
         afterResolved();
       } catch (e) {
         reportTransportFailure(e, 'gmail-review:approve', startedAt);
-        setRowError((prev) => ({ ...prev, [item.sessionId]: toUserMessage(e, "Couldn't approve this receipt -- try again.") }));
+        setRowError((prev) => ({ ...prev, [item.sessionId]: toUserMessage(e, "We couldn't approve this receipt. Please try again.") }));
         hapticError();
       } finally {
         setRowBusy(item.sessionId, false);
@@ -126,7 +126,7 @@ export function GmailReviewScreen() {
         afterResolved();
       } catch (e) {
         reportTransportFailure(e, 'gmail-review:reject', startedAt);
-        setRowError((prev) => ({ ...prev, [item.sessionId]: toUserMessage(e, "Couldn't discard this receipt -- try again.") }));
+        setRowError((prev) => ({ ...prev, [item.sessionId]: toUserMessage(e, "We couldn't discard this receipt. Please try again.") }));
         hapticError();
       } finally {
         setRowBusy(item.sessionId, false);
@@ -140,9 +140,9 @@ export function GmailReviewScreen() {
       contentContainerStyle={padForTabBar([styles.content, { paddingTop: insets.top + spacing.md }], tabBar)} scrollIndicatorInsets={{ bottom: tabBar }}
       refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.primary} />}
     >
-      <Text style={[styles.title, { color: c.ink }]}>Gmail Transactions</Text>
+      <Text style={[styles.title, { color: c.ink }]}>Gmail receipts</Text>
       <Text style={[styles.subtitle, { color: c.muted }]}>
-        Receipts Fynora found in your inbox. Nothing here is added to your ledger until you approve it.
+        Receipts Fynora found in your inbox. Nothing here is added to your transactions until you approve it.
       </Text>
 
       {itemsQ.isLoading ? (
@@ -154,7 +154,7 @@ export function GmailReviewScreen() {
         </Card>
       ) : itemsQ.isError && items.length === 0 ? (
         <Card style={styles.section}>
-          <Text style={[styles.error, { color: c.dangerInk }]}>Couldn&apos;t load your Gmail receipts — please try again later.</Text>
+          <Text style={[styles.error, { color: c.dangerInk }]}>We couldn&apos;t load your Gmail receipts. Please try again later.</Text>
           <Pressable onPress={() => void refresh()} hitSlop={12} accessibilityRole="button">
             <Text style={[styles.retry, { color: c.primary }]}>Try again</Text>
           </Pressable>
@@ -219,9 +219,9 @@ export function GmailReviewScreen() {
                       onPress={() => void reject(item)}
                       style={[styles.actionButton, styles.rejectButton, { borderColor: c.border }]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Reject ${item.merchant}`}
+                      accessibilityLabel={`Discard ${item.merchant}`}
                     >
-                      <Text style={[styles.actionButtonText, { color: c.ink }]}>Reject</Text>
+                      <Text style={[styles.actionButtonText, { color: c.ink }]}>Discard</Text>
                     </Pressable>
                   </>
                 )}

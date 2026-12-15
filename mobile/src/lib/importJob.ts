@@ -112,7 +112,7 @@ const LABELS: Record<ImportJobProgress['status'], string> = {
   ANALYZING: 'Finding the transactions',
   DEDUPING: 'Checking for duplicates',
   IMPORTING: 'Adding them to your account',
-  LEARNING: 'Learning your merchants',
+  LEARNING: 'Recognizing your merchants',
   COMPLETED: 'Ready to review',
   FAILED: "Couldn't finish",
   HELD_FOR_REVIEW: HELD_LABEL,
@@ -126,7 +126,7 @@ export function label(job: ImportJobProgress): string {
     return job.lockedHold?.canAddPassword ? LOCKED_LABEL : LOCKED_CANNOT_ADD_LABEL;
   }
   if (job.status === 'COMPLETED' && job.reviewState === 'IMPORTED') return 'Imported';
-  return LABELS[job.status] ?? 'Working';
+  return LABELS[job.status] ?? 'Processing';
 }
 
 export function isSettled(job: { status: ImportJobProgress['status'] }): boolean {

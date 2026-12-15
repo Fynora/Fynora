@@ -97,7 +97,7 @@ export function AddAmountOwedSheet({
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
             <Text style={[styles.title, { color: c.ink }]}>How much do you owe on {account.name} today?</Text>
             <Text style={[styles.help, { color: c.muted }]}>
-              Your statements don't show this card's balance. Your card app or latest bill has it.
+              Your statements don't show this card's balance. Check the amount owed today in your card app.
             </Text>
             <TextField
               label="Amount owed today (₹)"

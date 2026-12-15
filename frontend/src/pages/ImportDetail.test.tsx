@@ -218,7 +218,7 @@ describe('ImportDetail', () => {
    * (`progressQuery.isError || !progressQuery.data`), but React Query keeps the last-good `data`
    * around across a failed REFETCH rather than clearing it -- so a transient blip on this page's
    * only real interaction (the Refresh button) replaced a working, correctly-rendered import with
-   * "This import doesn't exist, or isn't yours to view," which is actively wrong, not just an
+   * "Import not found," which is actively wrong, not just an
    * unpolished error state. Fixed by checking `!progressQuery.data` alone -- true only when the
    * import has never loaded successfully at all.
    */
@@ -234,7 +234,7 @@ describe('ImportDetail', () => {
     await waitFor(() => expect(api.progress).toHaveBeenCalledTimes(2));
     expect(screen.getByText('hdfc-july.pdf')).toBeInTheDocument();
     expect(screen.queryByText('Import not found')).not.toBeInTheDocument();
-    expect(screen.getByText(/couldn't refresh/i)).toBeInTheDocument();
+    expect(screen.getByText(/couldn't get the latest status/i)).toBeInTheDocument();
   });
 
   // V379: someone coming back from Statement History to a locked statement adds its password here.

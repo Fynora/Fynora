@@ -63,7 +63,7 @@ describe('StatementRefreshBanner (mobile)', () => {
       .mockResolvedValueOnce({ results: [detail('s2', { status: 'NO_CHANGES', changed: [], rowsChanged: 0, balanceChange: null })], remaining: 0 });
     renderBanner();
 
-    expect(await screen.findByText('We now read 2 of your statements more accurately')).toBeOnTheScreen();
+    expect(await screen.findByText('An updated reading is ready for 2 of your statements')).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId('statement-refresh-update-all'));
 
     const summary = await screen.findByTestId('refresh-summary');
@@ -93,7 +93,7 @@ describe('StatementRefreshBanner (mobile)', () => {
     api.applyAll.mockResolvedValue({ results: [], remaining: 1 });
     renderBanner();
 
-    expect(await screen.findByText('We now read one of your statements more accurately')).toBeOnTheScreen();
+    expect(await screen.findByText('An updated reading is ready for one of your statements')).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId('statement-refresh-update-all'));
 
     // Wait for the update to finish (the button's label comes back), then count: a waitFor on the

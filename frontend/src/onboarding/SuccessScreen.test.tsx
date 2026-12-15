@@ -21,10 +21,10 @@ describe('SuccessScreen', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
-  it('calls onDone when "Import Statement" (the primary CTA) is clicked', () => {
+  it('calls onDone when "Import statement" (the primary CTA) is clicked', () => {
     const onDone = vi.fn();
     render(<MemoryRouter><SuccessScreen onDone={onDone} /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Import Statement' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import statement' }));
     expect(onDone).toHaveBeenCalled();
   });
 
@@ -54,7 +54,7 @@ describe('SuccessScreen', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Import Statement' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import statement' }));
     expect(onDone).toHaveBeenCalled();
     // Still on /success -- the destination route must not have rendered yet.
     expect(screen.queryByText('Import page')).not.toBeInTheDocument();
@@ -96,7 +96,7 @@ describe('SuccessScreen', () => {
     );
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Import Statement' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Import statement' }));
       await Promise.resolve();
       await Promise.resolve();
     });

@@ -27,8 +27,9 @@ export const CORRUPT_PDF = 'IMPORT_011';
 // The CSV twin of CORRUPT_PDF: an unterminated quote or an otherwise unreadable CSV.
 export const MALFORMED_CSV = 'IMPORT_017';
 // A payment app's own payment history (Paytm's "Passbook Payments History", or a UPI app's
-// "Paid to / Received from" transaction history) rather than a bank statement. It spans several bank accounts and every payment in it is already in that bank's own
-// statement, so the fix is to import those instead. Audit F-08.
+// "Paid to / Received from" transaction history) rather than a bank statement. It spans several bank accounts and each payment in it
+// appears in the statement of the bank account, card or wallet it came from, so the fix is to import
+// those instead. Audit F-08.
 export const PAYMENT_APP_HISTORY = 'IMPORT_018';
 // A CSV whose Account column names more than one account: a ledger combined from several
 // statements, not one account's statement. Refused for the same reason as PAYMENT_APP_HISTORY.

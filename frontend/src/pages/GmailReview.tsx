@@ -18,7 +18,7 @@ function formatAmount(amount: number): string {
 
 function confidenceLabel(confidence: number | null): string | null {
   if (confidence === null) return null;
-  return `${Math.round(confidence * 100)}% confidence`;
+  return `Read with ${Math.round(confidence * 100)}% confidence — check the details`;
 }
 
 export default function GmailReview() {
@@ -53,7 +53,7 @@ export default function GmailReview() {
       await gmailApi.approve(item.sessionId, category && category !== item.category ? category : undefined);
       setItems((prev) => prev.filter((i) => i.sessionId !== item.sessionId));
     } catch {
-      setRowError((prev) => ({ ...prev, [item.sessionId]: "Couldn't approve this receipt -- try again." }));
+      setRowError((prev) => ({ ...prev, [item.sessionId]: "We couldn't approve this receipt. Please try again." }));
     } finally {
       setBusyId(null);
     }
@@ -66,7 +66,7 @@ export default function GmailReview() {
       await gmailApi.reject(item.sessionId);
       setItems((prev) => prev.filter((i) => i.sessionId !== item.sessionId));
     } catch {
-      setRowError((prev) => ({ ...prev, [item.sessionId]: "Couldn't discard this receipt -- try again." }));
+      setRowError((prev) => ({ ...prev, [item.sessionId]: "We couldn't discard this receipt. Please try again." }));
     } finally {
       setBusyId(null);
     }
@@ -85,16 +85,16 @@ export default function GmailReview() {
         >
           <ArrowLeft size={13} /> Settings
         </button>
-        <h1 className="text-2xl font-semibold text-ink">Gmail Transactions</h1>
+        <h1 className="text-2xl font-semibold text-ink">Gmail receipts</h1>
         <p className="text-sm text-muted mt-1">
-          Receipts Fynora found in your inbox. Nothing here is added to your ledger until you approve it.
+          Receipts Fynora found in your inbox. Nothing here is added to your transactions until you approve it.
         </p>
       </div>
 
       {loading ? (
         <p className="text-muted text-sm">Loading…</p>
       ) : loadError ? (
-        <p className="text-sm text-danger">Couldn't load your Gmail receipts — please try again later.</p>
+        <p className="text-sm text-danger">We couldn't load your Gmail receipts. Please try again later.</p>
       ) : items.length === 0 ? (
         <p className="text-sm text-muted italic">Nothing waiting for review right now.</p>
       ) : (
@@ -154,7 +154,7 @@ export default function GmailReview() {
                   onClick={() => reject(item)}
                   className="border border-border rounded-lg px-3 py-1.5 text-xs uppercase font-medium text-ink hover:bg-black/5 disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
-                  <X size={13} /> Reject
+                  <X size={13} /> Discard
                 </button>
               </div>
             </div>

@@ -60,7 +60,7 @@ class PaymentAppHistoryDocumentTest {
         assertThat(e.getCode()).isEqualTo(ErrorCode.IMPORT_PAYMENT_APP_HISTORY);
         assertThat(e.getMessage()).containsIgnoringCase("payment app history")
                 .containsIgnoringCase("not a bank statement")
-                .containsIgnoringCase("import those bank statements instead");
+                .containsIgnoringCase("upload those statements instead");
     }
 
     @Test

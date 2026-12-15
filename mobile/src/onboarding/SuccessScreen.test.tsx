@@ -15,7 +15,7 @@ describe('SuccessScreen', () => {
   it('calls onDone when Import Statement is pressed', () => {
     const onDone = jest.fn();
     render(<SuccessScreen onDone={onDone} />);
-    fireEvent.press(screen.getByText('Import Statement'));
+    fireEvent.press(screen.getByText('Import statement'));
     expect(onDone).toHaveBeenCalled();
   });
 

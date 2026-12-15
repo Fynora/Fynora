@@ -56,7 +56,7 @@ export function ImportMoneyInCard({ statementImportIds, onSeeAll }: {
       refresh();
     } catch (e) {
       hapticError();
-      setError(toUserMessage(e, 'Could not save this choice.'));
+      setError(toUserMessage(e, "We couldn't save this choice. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -71,7 +71,7 @@ export function ImportMoneyInCard({ statementImportIds, onSeeAll }: {
       refresh();
     } catch (e) {
       hapticError();
-      setError(toUserMessage(e, 'Could not undo that choice.'));
+      setError(toUserMessage(e, "We couldn't undo that choice. Please try again."));
     }
   }
 
@@ -94,7 +94,7 @@ export function ImportMoneyInCard({ statementImportIds, onSeeAll }: {
               ? "1 payment you received isn't counted as income"
               : `${payments} payments you received aren't counted as income`}
           </Text>
-          <Text style={[typography.caption, { color: c.mutedInk }]}>What were they? This decides if they count as income.</Text>
+          <Text style={[typography.caption, { color: c.mutedInk }]}>What were these payments? Your answer decides whether they count as income.</Text>
         </View>
       ) : null}
       {undo ? (

@@ -71,7 +71,7 @@ export default function ImportDetail() {
         <FileQuestion size={28} className="mx-auto text-muted" />
         <p className="text-sm font-medium text-ink mt-3">Import not found</p>
         <p className="text-xs text-muted mt-1">
-          This import doesn't exist, or isn't yours to view.
+          We couldn't find this import.
         </p>
         <Link
           to="/app/statements" onClick={() => trackNavigation('statement-history', 'contextual')}
@@ -134,7 +134,7 @@ export default function ImportDetail() {
 
         {progressQuery.isError && (
           <p className="text-xs text-danger mt-2">
-            Couldn't refresh -- showing the last known status.
+            We couldn't get the latest status. This may be out of date; select Refresh to try again.
           </p>
         )}
 

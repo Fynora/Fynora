@@ -40,8 +40,8 @@ function daysUntilRemoved(deletedAt: string): string {
   const deletedMs = new Date(deletedAt).getTime();
   const removedAtMs = deletedMs + 7 * 24 * 60 * 60 * 1000;
   const daysLeft = Math.max(0, Math.ceil((removedAtMs - Date.now()) / (24 * 60 * 60 * 1000)));
-  if (daysLeft === 0) return 'removing today';
-  return `removing in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
+  if (daysLeft === 0) return 'hidden from this page today';
+  return `hidden from this page in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
 }
 
 export default function StatementHistory() {
@@ -210,7 +210,7 @@ export default function StatementHistory() {
         // one-character typo is a correction rather than a retype.
         setPasswordPrompt({ statement, wrong: code === PDF_PASSWORD_INVALID });
       } else {
-        setError(e.response?.data?.message ?? 'Could not re-import this statement.');
+        setError(e.response?.data?.message ?? "We couldn't re-import this statement. Please try again.");
       }
     } finally {
       setBusyId(null);
@@ -224,7 +224,7 @@ export default function StatementHistory() {
       await statementImportsApi.remove(statement.id);
       invalidateEverything();
     } catch (e: any) {
-      setError(e.response?.data?.message ?? 'Could not delete this statement import.');
+      setError(e.response?.data?.message ?? "We couldn't delete this statement. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -234,7 +234,7 @@ export default function StatementHistory() {
     try {
       await statementImportsApi.downloadFile(statement.id, statement.fileName);
     } catch {
-      setError('Could not download the original file.');
+      setError("We couldn't download the original file. Please try again.");
     }
   }
 
@@ -387,7 +387,7 @@ export default function StatementHistory() {
                     onClick={clearFilters}
                     className="border border-border rounded-lg px-4 py-2 text-xs font-semibold text-ink hover:bg-bg"
                   >
-                    Clear Filters
+                    Clear filters
                   </button>
                 }
               />
@@ -420,7 +420,7 @@ export default function StatementHistory() {
                   {group.primarySource === 'ACCOUNT_AGGREGATOR' && (
                     <span
                       className="text-2xs uppercase text-muted bg-bg border border-border rounded px-1.5 py-0.5"
-                      title="This account syncs automatically via Bank Sync. Re-importing a statement into it isn't available."
+                      title="This account uses Bank Sync, so you can't re-import statements into it."
                     >
                       Bank Sync active
                     </span>
@@ -459,7 +459,7 @@ export default function StatementHistory() {
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
-                        <ActionButton title="View Import Summary" onClick={() => setViewing({ mode: 'summary', statement: s })}>
+                        <ActionButton title="View import summary" onClick={() => setViewing({ mode: 'summary', statement: s })}>
                           <Eye size={14} />
                         </ActionButton>
                         <ActionButton title="View Imported Transactions" onClick={() => setViewing({ mode: 'transactions', statement: s })}>
@@ -468,9 +468,9 @@ export default function StatementHistory() {
                         <ActionButton
                           title={
                             group.deleted
-                              ? "Re-import isn't available — the account this statement belongs to has been deleted"
+                              ? "You can't re-import this statement because its account was deleted."
                               : group.primarySource === 'ACCOUNT_AGGREGATOR'
-                              ? "Re-import isn't available — this account syncs automatically via Bank Sync"
+                              ? "You can't re-import into an account that uses Bank Sync."
                               : 'Re-import Statement'
                           }
                           onClick={() => handleReimport(s)}
@@ -479,10 +479,10 @@ export default function StatementHistory() {
                         >
                           <RefreshCw size={14} />
                         </ActionButton>
-                        <ActionButton title="Download Original File" onClick={() => handleDownload(s)}>
+                        <ActionButton title="Download original file" onClick={() => handleDownload(s)}>
                           <Download size={14} />
                         </ActionButton>
-                        <ActionButton title="Delete Statement Import" onClick={() => setConfirmDelete(s)} busy={busyId === s.id} danger>
+                        <ActionButton title="Delete statement" onClick={() => setConfirmDelete(s)} busy={busyId === s.id} danger>
                           <Trash2 size={14} />
                         </ActionButton>
                       </div>
@@ -502,13 +502,13 @@ export default function StatementHistory() {
             <div className="grid grid-cols-2 gap-3">
               <QuickActionCard
                 icon={UploadCloud}
-                label="Import Statement"
+                label="Import statement"
                 to="/app/import"
                 onClick={() => trackNavigation('import-statement', 'contextual')}
               />
               <QuickActionCard
                 icon={Landmark}
-                label="Manage Banks"
+                label="Manage banks"
                 to="/app/accounts"
                 onClick={() => trackNavigation('accounts', 'contextual')}
               />
@@ -519,7 +519,7 @@ export default function StatementHistory() {
             <div className="w-10 h-10 rounded-full bg-primary-light flex items-center justify-center mx-auto mb-3">
               <Sparkles size={16} className="text-primary" />
             </div>
-            <p className="text-sm font-semibold text-ink mb-1">Your financial history, always ready.</p>
+            <p className="text-sm font-semibold text-ink mb-1">Your statements in one place</p>
             <p className="text-xs text-muted">Revisit, analyze, and make smarter decisions.</p>
           </FinoraCard>
         </div>
@@ -530,7 +530,7 @@ export default function StatementHistory() {
       {confirmDelete && (
         <ConfirmDialog
           title={`Delete "${confirmDelete.fileName}"?`}
-          message={`This removes only the ${confirmDelete.transactionsImported} transaction(s) it imported — nothing else.`}
+          message={`This deletes the statement and the ${confirmDelete.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`}
           confirmLabel="Delete"
           danger
           onConfirm={() => {
@@ -575,21 +575,12 @@ function Hero() {
           All your statements, <span className="text-primary">in one place</span>
         </h1>
         <p className="text-sm text-muted mt-1">
-          View, download, and manage all your imported statements. Revisit anytime, stay organized.
+          View and manage your imported statements, and download the original files.
         </p>
       </div>
 
       <div className="hidden md:flex items-center gap-5 flex-shrink-0">
         <div className="relative">
-          <div className="hidden lg:block absolute -top-9 -left-20 w-36 -rotate-3" aria-hidden="true">
-            <p className="font-handwriting text-xl leading-none text-primary">
-              Your financial journey, always with you
-            </p>
-            <svg width="46" height="30" viewBox="0 0 46 30" fill="none" className="text-primary ml-8 mt-1">
-              <path d="M2 3C16 2 32 9 41 22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              <path d="M32 19L42 24L42 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
           <img
             src={heroIllustration}
             alt=""
@@ -598,13 +589,6 @@ function Hero() {
           />
         </div>
 
-        <div className="hidden lg:flex items-start gap-2.5 bg-card border border-border rounded-xl2 shadow-card px-4 py-3.5 max-w-[210px]">
-          <Sparkles size={16} className="text-primary flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm text-ink font-medium leading-snug">"Past statements power better decisions."</p>
-            <p className="text-xs text-muted mt-1">— Fynora</p>
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -781,7 +765,7 @@ function RecentImportsSection({ jobs }: { jobs: ImportJobProgress[] }) {
         (current) => current?.filter((j) => j.jobId !== job.jobId));
       void queryClient.invalidateQueries({ queryKey: ['import-jobs-recent'] });
     } catch {
-      setDismissError(`Couldn't dismiss ${job.fileName}. Please try again.`);
+      setDismissError(`We couldn't dismiss ${job.fileName}. Please try again.`);
     } finally {
       setDismissing(null);
     }
@@ -799,7 +783,7 @@ function RecentImportsSection({ jobs }: { jobs: ImportJobProgress[] }) {
           <Clock size={16} className="text-muted" />
           <div>
             <h2 className="font-semibold text-ink text-sm">Recent Imports</h2>
-            <p className="text-xs text-muted">Statements still processing, or that didn't finish.</p>
+            <p className="text-xs text-muted">Imports still in progress or not finished.</p>
           </div>
         </div>
         {expanded
@@ -892,7 +876,7 @@ function StatementDetailModal({
         <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="statement-detail-title" tabIndex={-1} className="bg-card border border-border rounded-xl2 shadow-soft w-full max-w-lg max-h-[80vh] overflow-y-auto p-5 pointer-events-auto">
           <div className="flex items-center justify-between mb-4">
             <h3 id="statement-detail-title" className="font-semibold text-ink text-sm">
-              {viewing.mode === 'summary' ? 'Import Summary' : 'Imported Transactions'} — {viewing.statement.fileName}
+              {viewing.mode === 'summary' ? 'Import summary' : 'Imported transactions'} — {viewing.statement.fileName}
             </h3>
             <button aria-label="Close" type="button" onClick={onClose} className="text-muted hover:text-ink">
               <X size={18} />
@@ -917,7 +901,7 @@ function StatementDetailModal({
               )}
               <Field label="Transactions imported">{viewing.statement.transactionsImported}</Field>
               <Field label="Transactions skipped">{viewing.statement.transactionsSkipped}</Field>
-              <Field label="Duplicates flagged">{viewing.statement.duplicateCount}</Field>
+              <Field label="Possible duplicates found">{viewing.statement.duplicateCount}</Field>
             </div>
           ) : isLoading ? (
             <p className="text-sm text-muted">Loading…</p>

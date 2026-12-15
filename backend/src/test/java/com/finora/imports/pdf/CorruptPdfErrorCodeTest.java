@@ -44,7 +44,7 @@ class CorruptPdfErrorCodeTest {
                     // The user-facing message is unchanged by this fix -- only the code is new.
                     assertThat(api.getMessage())
                             .contains("appears to be damaged or incomplete")
-                            .contains("Downloading it again from your bank usually fixes this");
+                            .contains("Download a fresh copy from your bank and try again");
                 });
     }
 

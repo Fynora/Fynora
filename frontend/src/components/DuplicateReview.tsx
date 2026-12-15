@@ -85,7 +85,7 @@ function DuplicatePair({
           </p>
         </div>
         <div className="rounded-lg bg-surface p-2">
-          <p className="text-2xs uppercase text-muted tracking-wide">Already in your ledger</p>
+          <p className="text-2xs uppercase text-muted tracking-wide">Matches a transaction you already have</p>
           <p className="text-sm font-medium">{match.existingDescription}</p>
           <p className="text-xs text-muted">
             {formatDateDDMMMYYYY(match.existingDate)} · {formatMoney(match.existingAmount)} · imported{' '}
@@ -100,8 +100,8 @@ function DuplicatePair({
           is "you have several of these already", not "this is even more certainly a duplicate". */}
       {match.matchCount > 1 && (
         <p className="text-xs text-warning">
-          You already have {match.matchCount} transactions matching this. If this is something you
-          pay repeatedly, importing is probably right.
+          You already have {match.matchCount} transactions matching this. If you pay this amount
+          regularly, this may be a separate payment. Check before you import or skip it.
         </p>
       )}
 
@@ -126,7 +126,7 @@ function DuplicatePair({
             decision === 'skip' ? 'bg-ink text-on-primary border-ink' : 'border-border hover:bg-surface'
           }`}
         >
-          Skip this row
+          Skip this transaction
         </button>
 
         {/* Only offered once a decision exists -- "apply to similar" with nothing to apply is a
@@ -142,7 +142,7 @@ function DuplicatePair({
         )}
 
         {decision === 'unresolved' && (
-          <span className="text-xs text-danger">Needs a decision</span>
+          <span className="text-xs text-danger">Needs review</span>
         )}
       </div>
     </li>
@@ -198,8 +198,8 @@ export function DuplicateReview({
             {flagged.length} possible duplicate{flagged.length === 1 ? '' : 's'}
           </h3>
           <p className="text-xs text-muted mt-1">
-            These look like transactions already in your ledger. Nothing is imported or skipped until
-            you decide — and nothing changes in your ledger until you confirm the import.
+            These look like transactions you already have. Nothing is imported or skipped until you
+            decide, and nothing changes in your transactions until you confirm the import.
           </p>
         </div>
 
@@ -233,7 +233,7 @@ export function DuplicateReview({
         </p>
       ) : (
         <p className="text-xs text-success" role="status">
-          All duplicates resolved.
+          You&apos;ve reviewed every possible duplicate.
         </p>
       )}
 

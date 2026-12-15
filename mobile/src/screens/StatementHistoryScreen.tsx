@@ -42,8 +42,8 @@ import { padForTabBar, useTabBarSpace } from '../navigation/useTabBarSpace';
 function daysUntilRemoved(deletedAt: string): string {
   const removedAtMs = new Date(deletedAt).getTime() + 7 * 24 * 60 * 60 * 1000;
   const daysLeft = Math.max(0, Math.ceil((removedAtMs - Date.now()) / (24 * 60 * 60 * 1000)));
-  if (daysLeft === 0) return 'removing today';
-  return `removing in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
+  if (daysLeft === 0) return 'hidden from this page today';
+  return `hidden from this page in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
 }
 
 type Detail = { mode: 'summary' | 'transactions'; statement: StatementSummary };
@@ -151,7 +151,7 @@ export function StatementHistoryScreen() {
           setPasswordPrompt({ statement, wrong: code === PDF_PASSWORD_INVALID });
         } else {
           reportTransportFailure(e, 'statement-history:reimport', startedAt);
-          setError(toUserMessage(e, 'Could not re-import this statement.'));
+          setError(toUserMessage(e, "We couldn't re-import this statement. Please try again."));
         }
       } finally {
         setBusyId(null);
@@ -162,7 +162,7 @@ export function StatementHistoryScreen() {
   function confirmDelete(statement: StatementSummary) {
     AppAlert.alert(
       'Delete this import?',
-      `This removes only the ${statement.transactionsImported} transaction(s) "${statement.fileName}" imported — nothing else.`,
+      `This deletes "${statement.fileName}" and the ${statement.transactionsImported} transaction(s) it imported, and moves the account balance back. Your other transactions stay.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void handleDelete(statement) },
@@ -182,7 +182,7 @@ export function StatementHistoryScreen() {
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'statement-history:delete', startedAt);
-      setError(toUserMessage(e, 'Could not delete this statement import.'));
+      setError(toUserMessage(e, "We couldn't delete this statement. Please try again."));
     } finally {
       setBusyId(null);
     }
@@ -196,7 +196,7 @@ export function StatementHistoryScreen() {
       await statementImportsApi.downloadFile(statement.id, statement.fileName);
     } catch (e) {
       reportTransportFailure(e, 'statement-history:share', startedAt);
-      setError(toUserMessage(e, 'Could not open the original file.'));
+      setError(toUserMessage(e, "We couldn't open the original file. Please try again."));
     } finally {
       setBusyId(null);
     }
@@ -215,7 +215,7 @@ export function StatementHistoryScreen() {
       >
         <Text style={[styles.title, { color: c.ink }]}>Statement History</Text>
         <Text style={[styles.body, { color: c.muted, marginBottom: spacing.md }]}>
-          Every imported statement, organized by account — not by which file you uploaded.
+          Your imported statements, grouped by account.
         </Text>
 
         <StatementRefreshBanner />
@@ -242,7 +242,7 @@ export function StatementHistoryScreen() {
           </SkeletonGroup>
         ) : isError ? (
           <Card style={styles.section}>
-            <LoadFailed message="Couldn't load your statement history." onRetry={() => void refetch()} />
+            <LoadFailed message="We couldn't load your statement history." onRetry={() => void refetch()} />
           </Card>
         ) : groups.length === 0 ? (
           <Card style={styles.section}>
@@ -308,7 +308,7 @@ function RecentImportsCard({ jobs, onUploadAnother }: { jobs: ImportJobProgress[
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'statement-history:dismiss-import', startedAt);
-      setDismissError(toUserMessage(e, `Couldn't dismiss ${job.fileName}. Please try again.`));
+      setDismissError(toUserMessage(e, `We couldn't dismiss ${job.fileName}. Please try again.`));
     } finally {
       setDismissing(null);
     }
@@ -318,7 +318,7 @@ function RecentImportsCard({ jobs, onUploadAnother }: { jobs: ImportJobProgress[
     <Card style={styles.section}>
       <SectionHeading title="Recent imports" />
       <Text style={[styles.body, { color: c.muted }]}>
-        Statements still processing, or that didn&apos;t finish.
+        Imports still in progress or not finished.
       </Text>
       {dismissError ? (
         <Text style={[styles.body, { color: c.dangerInk }]} accessibilityRole="alert">{dismissError}</Text>
@@ -597,7 +597,7 @@ function StatementDetailModal({ detail, onClose }: { detail: Detail; onClose: ()
     <AppModal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <Card style={styles.detailCard}>
-          <SectionHeading title={mode === 'summary' ? 'Import Summary' : 'Imported Transactions'} />
+          <SectionHeading title={mode === 'summary' ? 'Import summary' : 'Imported transactions'} />
           <Text style={[styles.body, { color: c.muted }]} numberOfLines={2}>{statement.fileName}</Text>
 
           {mode === 'summary' ? (
@@ -617,16 +617,16 @@ function StatementDetailModal({ detail, onClose }: { detail: Detail; onClose: ()
               <DetailField label="Closing balance" value={statement.closingBalance != null ? fmtCurrency(statement.closingBalance) : '—'} />
               <DetailField label="Transactions imported" value={String(statement.transactionsImported)} />
               <DetailField label="Transactions skipped" value={String(statement.transactionsSkipped)} />
-              <DetailField label="Duplicates flagged" value={String(statement.duplicateCount)} />
+              <DetailField label="Possible duplicates found" value={String(statement.duplicateCount)} />
             </View>
           ) : isLoading ? (
             <SkeletonGroup style={styles.detailLoading}>
               {[0, 1, 2, 3].map((i) => <SkeletonTransactionRow key={i} />)}
             </SkeletonGroup>
           ) : isError && transactions === undefined ? (
-            <LoadFailed message="Couldn't load this import's transactions." tone="danger" onRetry={() => void refetch()} />
+            <LoadFailed message="We couldn't load this import's transactions." tone="danger" onRetry={() => void refetch()} />
           ) : !transactions || transactions.length === 0 ? (
-            <EmptyState message="This import's transactions are no longer on the books." />
+            <EmptyState message="This import's transactions are no longer in Fynora." />
           ) : (
             <FlatList
               data={transactions}

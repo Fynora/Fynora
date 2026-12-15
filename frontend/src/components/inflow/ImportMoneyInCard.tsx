@@ -52,7 +52,7 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
       load();
       invalidateMoneyFigures();
     } catch (e: unknown) {
-      setError((e as ApiErr)?.response?.data?.message ?? 'Could not save this choice.');
+      setError((e as ApiErr)?.response?.data?.message ?? "We couldn't save this choice. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -66,7 +66,7 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
       load();
       invalidateMoneyFigures();
     } catch {
-      setError('Could not undo that choice.');
+      setError("We couldn't undo that choice. Please try again.");
     }
   }
 
@@ -85,7 +85,7 @@ export function ImportMoneyInCard({ statementImportIds }: { statementImportIds: 
               ? "1 payment you received isn't counted as income"
               : `${payments} payments you received aren't counted as income`}
           </p>
-          <p className="text-xs text-muted mt-0.5">What were they? This decides if they count as income.</p>
+          <p className="text-xs text-muted mt-0.5">What were these payments? Your answer decides whether they count as income.</p>
         </div>
       )}
       {undo && (
