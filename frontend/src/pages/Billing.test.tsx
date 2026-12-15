@@ -151,7 +151,7 @@ describe('Billing', () => {
 
     expect(await screen.findByTestId('current-plan-name')).toHaveTextContent('Free');
     expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
-    const toggle = screen.getByRole('switch', { name: /auto renewal/i });
+    const toggle = screen.getByRole('switch', { name: /auto-renewal/i });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(toggle).toBeDisabled();
   });
@@ -163,7 +163,7 @@ describe('Billing', () => {
     renderPage();
 
     expect(await screen.findByTestId('current-plan-name')).toHaveTextContent('Plus');
-    expect(screen.getByTestId('free-grant-until')).toHaveTextContent(/free until .*mar.*2027/i);
+    expect(screen.getByTestId('free-grant-until')).toHaveTextContent(/free access until .*mar.*2027/i);
     expect(screen.getByTestId('current-plan-price')).not.toHaveTextContent(/free forever/i);
     // Nothing is billed: cancelling is still not offered.
     expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('Billing', () => {
     vi.mocked(billingApi.mySubscription).mockResolvedValue(subscription());
     renderPage();
 
-    expect(await screen.findByText(/statements longer than one month — see exactly what/i)).toBeInTheDocument();
+    expect(await screen.findByText(/statements longer than one month\. Compare/i)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/extended (financial )?history/i);
   });
 
@@ -191,7 +191,7 @@ describe('Billing', () => {
     // locale-dependent exact token order) -- assert on the parts that don't vary.
     expect(screen.getAllByText(/nov/i).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /cancel subscription/i })).toBeInTheDocument();
-    const toggle = screen.getByRole('switch', { name: /auto renewal/i });
+    const toggle = screen.getByRole('switch', { name: /auto-renewal/i });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle).not.toBeDisabled();
   });
@@ -226,7 +226,7 @@ describe('Billing', () => {
     await screen.findByTestId('current-plan-name');
     expect(screen.getByText(/ends.*won't renew/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: /auto renewal/i })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('switch', { name: /auto-renewal/i })).toHaveAttribute('aria-checked', 'false');
   });
 
   it('resumes auto-renewal directly, with no confirm dialog, when resumable', async () => {
@@ -240,7 +240,7 @@ describe('Billing', () => {
     const user = userEvent.setup();
     renderPage();
 
-    const toggle = await screen.findByRole('switch', { name: /auto renewal/i });
+    const toggle = await screen.findByRole('switch', { name: /auto-renewal/i });
     expect(toggle).not.toBeDisabled();
     await user.click(toggle);
 
@@ -257,9 +257,9 @@ describe('Billing', () => {
     );
     renderPage();
 
-    const toggle = await screen.findByRole('switch', { name: /auto renewal/i });
+    const toggle = await screen.findByRole('switch', { name: /auto-renewal/i });
     expect(toggle).toBeDisabled();
-    expect(screen.getByText(/too close to your renewal date to resume/i)).toBeInTheDocument();
+    expect(screen.getByText(/too close to your renewal date to turn auto-renewal back on/i)).toBeInTheDocument();
   });
 
   it('shows a pending downgrade banner', async () => {
@@ -280,7 +280,7 @@ describe('Billing', () => {
     renderPage();
 
     expect(await screen.findByText(/started upgrading to premium/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /resume checkout/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /continue payment/i })).toBeInTheDocument();
   });
 
   it('resuming a pending order opens Razorpay directly without calling checkout again, prefilled', async () => {
@@ -290,9 +290,9 @@ describe('Billing', () => {
     vi.mocked(openRazorpayCheckout).mockResolvedValue({ paymentId: 'pay_1' });
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole('button', { name: /resume checkout/i });
+    await screen.findByRole('button', { name: /continue payment/i });
 
-    await user.click(screen.getByRole('button', { name: /resume checkout/i }));
+    await user.click(screen.getByRole('button', { name: /continue payment/i }));
 
     await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -310,11 +310,11 @@ describe('Billing', () => {
     vi.mocked(openRazorpayCheckout).mockRejectedValue(new Error('Failed to load Razorpay Checkout.'));
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole('button', { name: /resume checkout/i });
+    await screen.findByRole('button', { name: /continue payment/i });
 
-    await user.click(screen.getByRole('button', { name: /resume checkout/i }));
+    await user.click(screen.getByRole('button', { name: /continue payment/i }));
 
-    expect(await screen.findByText(/could not resume this checkout/i)).toBeInTheDocument();
+    expect(await screen.findByText(/couldn.t continue this payment/i)).toBeInTheDocument();
   });
 
   it('disables Resume checkout while a resume is already in flight', async () => {
@@ -325,12 +325,12 @@ describe('Billing', () => {
     vi.mocked(openRazorpayCheckout).mockReturnValue(new Promise((resolve) => { resolveCheckout = resolve; }));
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole('button', { name: /resume checkout/i });
+    await screen.findByRole('button', { name: /continue payment/i });
 
-    await user.click(screen.getByRole('button', { name: /resume checkout/i }));
+    await user.click(screen.getByRole('button', { name: /continue payment/i }));
     // Still in flight (the mocked promise hasn't resolved yet) -- a second click must not open a
     // second Razorpay widget.
-    await user.click(screen.getByRole('button', { name: /resume checkout/i }));
+    await user.click(screen.getByRole('button', { name: /continue payment/i }));
     resolveCheckout!({ paymentId: 'pay_1' });
 
     await waitFor(() => expect(openRazorpayCheckout).toHaveBeenCalledTimes(1));
@@ -343,10 +343,10 @@ describe('Billing', () => {
     vi.mocked(billingApi.cancelPendingOrder).mockResolvedValue({ message: 'Cancelled' });
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole('button', { name: /resume checkout/i });
+    await screen.findByRole('button', { name: /continue payment/i });
 
     await user.click(screen.getByRole('button', { name: /^cancel$/i }));
-    await user.click(screen.getByRole('button', { name: /confirm/i }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel payment' }));
 
     await waitFor(() => expect(billingApi.cancelPendingOrder).toHaveBeenCalled());
   });
@@ -427,7 +427,7 @@ describe('Billing', () => {
 
     await user.click(screen.getByRole('button', { name: 'Upgrade to Plus' }));
 
-    expect(await screen.findByText(/already have a checkout in progress/i)).toBeInTheDocument();
+    expect(await screen.findByText(/unfinished payment for another plan/i)).toBeInTheDocument();
     expect(screen.queryByText(/POST \/api\/v1\/billing\/pending-order\/cancel/i)).not.toBeInTheDocument();
     // Refetches my-subscription so the actionable Resume/Cancel card gets a fresh chance to
     // render, in case the first load was the one that missed it.
@@ -527,7 +527,7 @@ describe('Billing', () => {
     // card is on screen with the carried-through monthly price first, and the snap is a later
     // render. Reading the price as soon as the card exists fails whenever that render is late.
     await waitFor(() => expect(screen.getByTestId('plan-price-plus')).toHaveTextContent('₹1,999/year'));
-    expect(screen.getByRole('button', { name: 'Current Plan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Current plan' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /switch to monthly billing/i })).not.toBeInTheDocument();
   });
 
@@ -541,7 +541,7 @@ describe('Billing', () => {
     await screen.findByTestId('current-plan-name');
 
     await user.click(screen.getByRole('button', { name: /cancel subscription/i }));
-    await user.click(screen.getByRole('button', { name: /confirm/i }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel subscription' }));
 
     await waitFor(() => expect(billingApi.cancel).toHaveBeenCalled());
   });
@@ -553,9 +553,9 @@ describe('Billing', () => {
     renderPage();
 
     await screen.findByTestId('current-plan-name');
-    expect(screen.getByText('Pause Subscription')).toBeInTheDocument();
+    expect(screen.getByText('Pause subscription')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
-    expect(screen.queryByText('Resume Subscription')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resume subscription')).not.toBeInTheDocument();
   });
 
   it('pausing calls the pause endpoint after confirmation', async () => {
@@ -584,9 +584,9 @@ describe('Billing', () => {
 
     await screen.findByTestId('current-plan-name');
     expect(screen.getAllByText(/paused/i).length).toBeGreaterThan(0);
-    expect(screen.getByText('Resume Subscription')).toBeInTheDocument();
-    expect(screen.queryByText('Pause Subscription')).not.toBeInTheDocument();
-    expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+    expect(screen.getByText('Resume subscription')).toBeInTheDocument();
+    expect(screen.queryByText('Pause subscription')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel subscription')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
     // The stale pre-pause renewalDate must not render as if it were still accurate.
     expect(screen.queryByText(/renews/i)).not.toBeInTheDocument();
@@ -724,7 +724,9 @@ describe('Billing', () => {
 
     await screen.findByTestId('current-plan-name');
     expect(screen.queryByRole('button', { name: /update payment method/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/managed securely through razorpay checkout/i)).toBeInTheDocument();
+    expect(screen.getByText(/payments are handled by razorpay/i)).toBeInTheDocument();
+    // A UPI or e-mandate subscription has no card, so there is no card number to reassure about.
+    expect(screen.queryByText(/full card number/i)).not.toBeInTheDocument();
   });
 
   it('clicking Update Payment Method opens Razorpay Checkout against the existing subscription', async () => {
@@ -871,6 +873,8 @@ describe('Billing', () => {
     expect(within(cardArt).getByText(/visa/i)).toBeInTheDocument();
     expect(within(cardArt).getByText(/4366/)).toBeInTheDocument();
     expect(within(cardArt).getByText(/default/i)).toBeInTheDocument();
+    // Fynora keeps only the last 4 digits, network and type, so the claim is about the full number.
+    expect(screen.getByText("Payments are handled by Razorpay. Fynora doesn't store your full card number.")).toBeInTheDocument();
   });
 
   it('does not show the card-art visual or a Default badge when there is no card on file', async () => {
@@ -895,9 +899,9 @@ describe('Billing', () => {
 
     // The redesign shows this same RevenueCat message in two separate places on the page, so
     // findByText (which requires exactly one match) would throw -- findAllByText tolerates that.
-    await waitFor(() => expect(screen.getAllByText(/managed through the App Store\/Play Store/i).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/managed through the App Store or Google Play/i).length).toBeGreaterThan(0));
     expect(screen.queryByRole('button', { name: /update payment method/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/managed securely through razorpay checkout/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/payments are handled by razorpay/i)).not.toBeInTheDocument();
   });
 
   it('shows disabled plan controls with a store-managed note for a RevenueCat-owned subscription', async () => {
@@ -908,11 +912,11 @@ describe('Billing', () => {
     }));
     renderPage();
 
-    expect(await screen.findAllByText(/managed through the App Store\/Play Store/i)).not.toHaveLength(0);
+    expect(await screen.findAllByText(/managed through the App Store or Google Play/i)).not.toHaveLength(0);
     expect(screen.queryByRole('button', { name: /cancel subscription/i })).not.toBeInTheDocument();
     // Every plan card's own change-plan control is disabled, not hidden -- design spec §2's
     // "Option 2": a user who knows they're paying should always see what they're paying for.
-    expect(screen.getByRole('button', { name: 'Current Plan' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Current plan' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Switch to Plus' })).toBeDisabled();
   });
 
@@ -930,7 +934,7 @@ describe('Billing', () => {
     await screen.findByTestId('current-plan-name');
     const downgradeButton = screen.getByRole('button', { name: 'Switch to Plus' });
     expect(downgradeButton).toBeDisabled();
-    expect(screen.getByText(/resume auto-renewal first to downgrade instead/i)).toBeInTheDocument();
+    expect(screen.getByText(/turn auto-renewal back on first to switch to a cheaper plan/i)).toBeInTheDocument();
   });
 
   it('leaves the upgrade button enabled while a cancellation is pending', async () => {
@@ -944,7 +948,7 @@ describe('Billing', () => {
 
     await screen.findByTestId('current-plan-name');
     expect(screen.getByRole('button', { name: 'Choose Premium' })).not.toBeDisabled();
-    expect(screen.queryByText(/resume auto-renewal first to downgrade instead/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/turn auto-renewal back on first to switch to a cheaper plan/i)).not.toBeInTheDocument();
   });
 
   it('recognizes an admin-granted (complimentary) plan as current and never opens real checkout for it', async () => {
@@ -959,15 +963,15 @@ describe('Billing', () => {
     }));
     renderPage();
 
-    expect(await screen.findByRole('button', { name: 'Current Plan' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Current plan' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /switch to (monthly|yearly) billing/i })).not.toBeInTheDocument();
     // Every place the page tells the user how they're billed must reflect the same truth: they
     // aren't. Second review pass caught two more spots making the same false "Razorpay" claim the
     // membership card's own Payment method row was first fixed for.
-    expect(screen.getByText('Complimentary (no charge)')).toBeInTheDocument();
-    expect(screen.getByText('Complimentary')).toBeInTheDocument();
-    expect(screen.getByText("No payment method on file — this plan isn't billed.")).toBeInTheDocument();
-    expect(screen.queryByText('Managed securely through Razorpay Checkout at each billing cycle.')).not.toBeInTheDocument();
+    expect(screen.getByText('Free access (no charge)')).toBeInTheDocument();
+    expect(screen.getByText('Free access')).toBeInTheDocument();
+    expect(screen.getByText("Your current plan doesn't need a payment method.")).toBeInTheDocument();
+    expect(screen.queryByText('Payments are handled by Razorpay.')).not.toBeInTheDocument();
   });
 
   it('hides the Premium Benefits Summary card for a Free-plan user', async () => {
@@ -978,7 +982,7 @@ describe('Billing', () => {
 
     await screen.findByTestId('current-plan-name');
     expect(screen.queryByText('Premium Benefits Summary')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Referral Rewards').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Earned from referrals').length).toBeGreaterThan(0);
   });
 
   // The page used to show every user "₹1,250 earned", "Pending ₹250" and a "₹8,450 Value Received"
@@ -1033,7 +1037,7 @@ describe('Billing', () => {
     // Scoped to the referral figures: "₹0" legitimately appears elsewhere on this page (the Free
     // plan card's price).
     expect(screen.queryByText(/₹[\d,]+ earned/)).not.toBeInTheDocument();
-    expect(screen.getByText('Total Earned').parentElement).toHaveTextContent('Total Earned—');
+    expect(screen.getByText('Earned from referrals', { selector: 'p.uppercase' }).parentElement).toHaveTextContent('Earned from referrals—');
   });
 
   it('shows a dash, not ₹0, when the referral request fails', async () => {
@@ -1044,7 +1048,7 @@ describe('Billing', () => {
     await screen.findByTestId('current-plan-name');
     await waitFor(() => expect(referralsApi.mine).toHaveBeenCalled());
     expect(screen.queryByText(/₹[\d,]+ earned/)).not.toBeInTheDocument();
-    expect(screen.getByText('Total Earned').parentElement).toHaveTextContent('Total Earned—');
+    expect(screen.getByText('Earned from referrals', { selector: 'p.uppercase' }).parentElement).toHaveTextContent('Earned from referrals—');
   });
 
   it('shows the real Smart Insights view count instead of a hardcoded number', async () => {

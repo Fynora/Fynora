@@ -328,10 +328,10 @@ describe('ReferralsScreen', () => {
     expect(shareSpy).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('ABCD1234') }));
   });
 
-  // Phase 5: the share message now also carries a "finora://register?ref=CODE" deep link
-  // (useReferralDeepLink.ts consumes it), alongside -- not instead of -- the bare code, since the
-  // bare code is the only part that works for someone without the app installed yet.
-  it('includes both the bare code and the finora:// deep link in the share message', async () => {
+  // The share message carries the bare code and the web app's https /register link with it.
+  // The https link works without the app (the sign-up page fills in the code) and, on a phone
+  // with Fynora, opens Register through useReferralDeepLink. finora:// did nothing without the app.
+  it('includes both the bare code and the https sign-up link in the share message', async () => {
     api.mine.mockResolvedValue({
       code: 'ABCD1234', referrals: [], walletBalance: 0, referralCount: 0,
       plusMilestoneCounter: 0, premiumMilestoneCounter: 0, canApplyCode: false, grants: [],
@@ -343,8 +343,9 @@ describe('ReferralsScreen', () => {
     await settle();
 
     expect(shareSpy).toHaveBeenCalledWith(expect.objectContaining({
-      message: expect.stringMatching(/\bABCD1234\b.*finora:\/\/register\?ref=ABCD1234/),
+      message: expect.stringMatching(/\bABCD1234\b.*https:\/\/\S+\/register\?ref=ABCD1234$/),
     }));
+    expect(shareSpy.mock.calls[0][0].message).not.toContain('finora://');
   });
 
   describe("enter a friend's code", () => {
@@ -426,7 +427,7 @@ describe('ReferralsScreen', () => {
       renderScreen();
 
       expect(await screen.findByText('0 / 7 referrals — 1 month of Plus free')).toBeTruthy();
-      expect(screen.getByText('1 refunded referral to make up before your count grows again.')).toBeTruthy();
+      expect(screen.getByText('1 refunded payment to make up before your count goes up again.')).toBeTruthy();
     });
 
     it('shows no owed line when nothing is owed, or when an older backend omits the field', async () => {
@@ -448,7 +449,7 @@ describe('ReferralsScreen', () => {
       renderScreen();
 
       expect(await screen.findByText('3 / 7 referrals — 1 month of Plus free')).toBeTruthy();
-      expect(screen.queryByText(/redeem/i)).toBeNull();
+      expect(screen.queryByText(/^redeem/i)).toBeNull();
     });
 
     it('offers Redeem Plus at 7 and redeems PLUS on press', async () => {
@@ -459,7 +460,7 @@ describe('ReferralsScreen', () => {
       api.redeem.mockResolvedValue(undefined);
       renderScreen();
 
-      expect(await screen.findByText('Redeem 1 month of Plus, free.')).toBeTruthy();
+      expect(await screen.findByText('Redeem one free month of Plus.')).toBeTruthy();
       expect(screen.queryByText(/premium/i)).toBeNull();
       fireEvent.press(screen.getByText('Redeem Plus'));
       await settle();
@@ -555,7 +556,7 @@ describe('ReferralsScreen', () => {
 
       expect(await screen.findByText(/Plus queued/i)).toBeTruthy();
       // Not "activates automatically": for a paying Plus subscriber it never would.
-      expect(screen.getByText("starts when you're not already on Plus")).toBeTruthy();
+      expect(screen.getByText("starts once you're no longer on Plus")).toBeTruthy();
       expect(screen.queryByText(/activates automatically/i)).toBeNull();
     });
   });

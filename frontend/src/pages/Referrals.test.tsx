@@ -181,7 +181,7 @@ describe('Referrals', () => {
       renderPage();
 
       expect(await screen.findByText('0 / 7 referrals — 1 month of Plus free')).toBeInTheDocument();
-      expect(screen.getByText('2 refunded referrals to make up before your count grows again.')).toBeInTheDocument();
+      expect(screen.getByText('2 refunded payments to make up before your count goes up again.')).toBeInTheDocument();
     });
 
     it('shows no owed line when nothing is owed, or when an older backend omits the field', async () => {
@@ -214,7 +214,7 @@ describe('Referrals', () => {
       vi.mocked(referralsApi.redeem).mockResolvedValue(undefined);
       renderPage();
 
-      expect(await screen.findByText('Redeem 1 month of Plus, free.')).toBeInTheDocument();
+      expect(await screen.findByText('Redeem one free month of Plus.')).toBeInTheDocument();
       expect(screen.queryByText(/premium/i)).not.toBeInTheDocument();
       screen.getByRole('button', { name: 'Redeem Plus' }).click();
       await waitFor(() => expect(referralsApi.redeem).toHaveBeenCalledWith('PLUS'));
@@ -301,7 +301,7 @@ describe('Referrals', () => {
 
       expect(await screen.findByText(/Plus queued/i)).toBeInTheDocument();
       // Not "activates automatically": for a paying Plus subscriber it never would.
-      expect(screen.getByText("starts when you're not already on Plus")).toBeInTheDocument();
+      expect(screen.getByText("starts once you're no longer on Plus")).toBeInTheDocument();
       expect(screen.queryByText(/activates automatically/i)).not.toBeInTheDocument();
     });
 
@@ -380,7 +380,7 @@ describe('Referrals', () => {
 
       expect(await screen.findByText(/Plus queued/i)).toBeInTheDocument();
       // Not "activates automatically": for a paying Plus subscriber it never would.
-      expect(screen.getByText("starts when you're not already on Plus")).toBeInTheDocument();
+      expect(screen.getByText("starts once you're no longer on Plus")).toBeInTheDocument();
       expect(screen.queryByText(/activates automatically/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/Premium/i)).not.toBeInTheDocument();
     });

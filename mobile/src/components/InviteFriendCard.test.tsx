@@ -27,8 +27,8 @@ describe('InviteFriendCard', () => {
     render(<InviteFriendCard />);
 
     expect(await screen.findByText('Fynora sorted your statement.')).toBeOnTheScreen();
-    expect(screen.getByText("Know someone who'd want this?")).toBeOnTheScreen();
-    expect(screen.getByText('When 7 friends you invite start paying for Plus, you earn a month of Plus free.'))
+    expect(screen.getByText("Know someone who'd like Fynora?")).toBeOnTheScreen();
+    expect(screen.getByText('When 7 friends you invite start paying for Plus, you can redeem a month of Plus free.'))
       .toBeOnTheScreen();
     await waitFor(() => expect(event).toHaveBeenCalledWith('SHOWN'));
     expect(event).toHaveBeenCalledTimes(1);

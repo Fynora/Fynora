@@ -116,14 +116,14 @@ public class InvoiceService {
     public GeneratedInvoice generate(UUID userId, UUID paymentId) {
         Payment payment = paymentRepository.findById(paymentId)
                 .filter(p -> p.getUserId().equals(userId))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Payment not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find that payment."));
 
         // Only a charge that actually happened has an invoice. PENDING/FAILED never charged. A
         // REFUNDED payment did: its invoice was issued (and emailed) at charge time and stays the
         // record of that sale, so it remains downloadable after the refund. The refund itself is
         // a separate document (a credit note), not a change to this one.
         if (!Payment.STATUS_SUCCESS.equals(payment.getStatus()) && !Payment.STATUS_REFUNDED.equals(payment.getStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT, "An invoice is only available for a completed payment");
+            throw new ApiException(HttpStatus.CONFLICT, "An invoice is available only for a completed payment.");
         }
 
         String planName = "Fynora Subscription";

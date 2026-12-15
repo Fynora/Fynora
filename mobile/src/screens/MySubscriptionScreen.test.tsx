@@ -50,9 +50,9 @@ describe('MySubscriptionScreen', () => {
     } as any);
     renderScreen();
 
-    expect(await screen.findByText(/managed on web/i)).toBeTruthy();
+    expect(await screen.findByText(/to change or cancel this subscription/i)).toBeTruthy();
     expect(screen.queryByText('Manage subscription')).toBeNull();
-    expect(screen.queryByText('Restore Purchases')).toBeNull();
+    expect(screen.queryByText('Restore purchases')).toBeNull();
     expect(screen.queryByText('Pause subscription')).toBeNull();
     expect(screen.queryByText('Resume subscription')).toBeNull();
   });
@@ -90,7 +90,7 @@ describe('MySubscriptionScreen', () => {
 
     fireEvent.press(await screen.findByText('Pause subscription'));
 
-    expect(await screen.findByText('Could not pause this subscription. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't pause your subscription. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
@@ -117,7 +117,7 @@ describe('MySubscriptionScreen', () => {
     } as any);
     renderScreen();
 
-    expect(await screen.findByText(/paused.*billing on hold/i)).toBeTruthy();
+    expect(await screen.findByText(/paused: billing and paid features are on hold/i)).toBeTruthy();
     expect(screen.getByText('Resume subscription')).toBeTruthy();
     expect(screen.queryByText('Pause subscription')).toBeNull();
     // The stale pre-pause renewal date must not render as if it were still accurate.
@@ -150,7 +150,7 @@ describe('MySubscriptionScreen', () => {
 
     fireEvent.press(await screen.findByText('Resume subscription'));
 
-    expect(await screen.findByText('Could not resume this subscription. Try again.')).toBeTruthy();
+    expect(await screen.findByText("We couldn't resume your subscription. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 
@@ -161,7 +161,7 @@ describe('MySubscriptionScreen', () => {
     } as any);
     renderScreen();
 
-    expect(await screen.findByText(/purchased on the web.*change your plan or cancel/i)).toBeTruthy();
+    expect(await screen.findByText(/subscribed on the Fynora website.*change or cancel it/i)).toBeTruthy();
     expect(screen.getByText('Manage on web')).toBeTruthy();
     expect(screen.getByText('Pause subscription')).toBeTruthy();
   });
@@ -207,7 +207,7 @@ describe('MySubscriptionScreen', () => {
       } as any);
       renderScreen();
 
-      expect(await screen.findByText('Restore Purchases')).toBeTruthy();
+      expect(await screen.findByText('Restore purchases')).toBeTruthy();
       expect(screen.getAllByText('Plus').length).toBeGreaterThan(0);
       expect(screen.queryByText('Premium')).toBeNull();
     } finally {
@@ -222,7 +222,7 @@ describe('MySubscriptionScreen', () => {
     renderScreen();
 
     expect(await screen.findByText('Manage subscription')).toBeTruthy();
-    expect(await screen.findByText('Restore Purchases')).toBeTruthy();
+    expect(await screen.findByText('Restore purchases')).toBeTruthy();
   });
 
   it('opens the OS subscription settings when Manage subscription is tapped', async () => {
@@ -244,7 +244,7 @@ describe('MySubscriptionScreen', () => {
     mockedRestorePurchases.mockResolvedValue(undefined);
     renderScreen();
 
-    fireEvent.press(await screen.findByText('Restore Purchases'));
+    fireEvent.press(await screen.findByText('Restore purchases'));
 
     await waitFor(() => expect(mockedRestorePurchases).toHaveBeenCalled());
   });
@@ -256,7 +256,7 @@ describe('MySubscriptionScreen', () => {
     } as any);
     renderScreen();
 
-    expect(await screen.findByTestId('free-grant-until')).toHaveTextContent(/Free until 5 Mar.?2027/);
+    expect(await screen.findByTestId('free-grant-until')).toHaveTextContent(/Free access until 5 Mar.?2027/);
     expect(screen.getByText('Plus')).toBeTruthy();
     expect(screen.queryByText('Free')).toBeNull();
   });
