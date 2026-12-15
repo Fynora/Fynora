@@ -166,7 +166,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
   if (step === 'phone') {
     return (
       <AuthScreenLayout
-        title="Confirm your phone number"
+        title="Confirm your mobile number"
         subtitle="Enter the mobile number on your Fynora account. We'll text a verification code to it."
         error={error}
         footer={backToSignIn}
@@ -182,7 +182,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
           autoComplete="tel"
           // No maxLength: see RegisterScreen -- RN would truncate a pasted "+91…" before
           // sanitizePhoneNumber could strip the country code.
-          error={phoneTouched && !phoneValid ? 'Enter a valid 10-digit mobile number (no leading 0-5).' : null}
+          error={phoneTouched && !phoneValid ? 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.' : null}
         />
         <Button
           label={busy ? 'Checking…' : 'Send code'}
@@ -255,7 +255,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
         autoComplete="new-password"
         textContentType="newPassword"
         maxLength={72}
-        error={confirmPassword.length > 0 && confirmPassword !== password ? 'Passwords do not match.' : null}
+        error={confirmPassword.length > 0 && confirmPassword !== password ? "The passwords don't match." : null}
       />
       <Button
         label={busy ? 'Resetting…' : 'Reset password'}

@@ -70,7 +70,7 @@ describe('useEmailVerificationDeepLink', () => {
     await deliver('https://app.fynora.net/verify-email');
 
     expect(verifyEmail).not.toHaveBeenCalled();
-    expect(alertSpy).toHaveBeenCalledWith('Verification failed', expect.stringContaining('token'));
+    expect(alertSpy).toHaveBeenCalledWith('Verification failed', expect.stringContaining('incomplete'));
   });
 
   it('does not spend a single-use token twice when the same URL is delivered again', async () => {

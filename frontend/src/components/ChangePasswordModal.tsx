@@ -19,7 +19,7 @@ const RECAPTCHA_CONTAINER_ID = 'change-password-recaptcha';
 function friendlyFirebaseError(err: any): string {
   switch (err?.code) {
     case 'auth/invalid-verification-code':
-      return "That code doesn't match — check and try again.";
+      return 'That code is incorrect. Check it and try again.';
     case 'auth/code-expired':
       return 'This code has expired. Start over to get a new one.';
     default:
@@ -266,7 +266,7 @@ export function ChangePasswordModal({ onClose, onSuccess, signInMethod }: {
 
             {step === 'password' && signInMethod === 'PASSWORD' && (
               <div className="space-y-3">
-                <p className="text-xs text-muted">Enter your current password to get started. We'll send a verification code to the phone on file.</p>
+                <p className="text-xs text-muted">Enter your current password to get started. We'll send a verification code to the mobile number on your account.</p>
                 <PasswordField
                   id="current-password" label="Current password" value={currentPassword} onChange={setCurrentPassword}
                   show={showCurrent} onToggleShow={() => setShowCurrent((v) => !v)}
@@ -331,7 +331,7 @@ export function ChangePasswordModal({ onClose, onSuccess, signInMethod }: {
                   id="confirm-new-password" label="Confirm new password" value={confirmPassword} onChange={setConfirmPassword}
                   show={showNew} onToggleShow={() => setShowNew((v) => !v)}
                 />
-                {confirmMismatch && <p className="text-danger text-xs">Passwords don't match.</p>}
+                {confirmMismatch && <p className="text-danger text-xs">The passwords don't match.</p>}
 
                 <div className="border border-border rounded-lg px-3 py-2.5 space-y-2">
                   <p className="text-xs uppercase text-muted">Other devices</p>

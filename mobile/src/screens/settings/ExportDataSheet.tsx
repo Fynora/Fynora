@@ -69,9 +69,8 @@ export function ExportDataSheet({ onClose, signInMethod, exportData = accountLif
     <AccountActionSheet onClose={onClose} dismissable={!submitting} closeLabel="Close export my data">
       <Text style={[sheetStyles.title, { color: c.ink }]}>Export My Data</Text>
       <Text style={[sheetStyles.body, { color: c.muted }]}>
-        Downloads a ZIP of everything in your account — accounts, transactions, budgets, goals,
-        and your original bank statement files — along with a manifest explaining exactly what&apos;s
-        included.
+        Downloads a ZIP of your account data — accounts, transactions, budgets, goals and your
+        original statement files — with a list of exactly what&apos;s included.
       </Text>
 
       {signInMethod === 'PASSWORD' ? (

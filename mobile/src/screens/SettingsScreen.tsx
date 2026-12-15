@@ -17,7 +17,7 @@ const CATEGORIES: { route: keyof MoreStackParamList; label: string; description:
   { route: 'SettingsSecurity', label: 'Security', description: 'Password, verification, active sessions', icon: 'shield-checkmark-outline' },
   { route: 'SettingsCategorization', label: 'Categorization', description: 'How confident a suggestion must be to apply on its own', icon: 'pricetags-outline' },
   { route: 'SettingsData', label: 'Data', description: 'Your imported statements and transaction history', icon: 'server-outline' },
-  { route: 'SettingsConnectedApps', label: 'Connected Apps', description: 'Link external accounts Fynora can read transactions from', icon: 'link-outline' },
+  { route: 'SettingsConnectedApps', label: 'Connected Apps', description: 'Connect apps Fynora can find transactions in', icon: 'link-outline' },
   { route: 'SettingsBankSync', label: 'Bank Sync', description: 'Automatically sync transactions from your linked bank accounts', icon: 'sync-outline' },
   { route: 'SettingsAccount', label: 'Account', description: 'Deactivate or permanently delete your Fynora account', icon: 'person-circle-outline' },
 ];

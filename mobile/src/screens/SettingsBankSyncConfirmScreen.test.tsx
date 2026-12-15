@@ -55,7 +55,7 @@ test('a confirmation the server refuses gives one error, for either choice', asy
   await screen.findByText('HDFC Savings · HDFC ••1234');
 
   fireEvent.press(screen.getByText('Yes, this is my account'));
-  expect(await screen.findByText("Couldn't confirm this account.")).toBeTruthy();
+  expect(await screen.findByText("We couldn't confirm this account. Please try again.")).toBeTruthy();
   expectHaptics({ error: 1 });
 
   fireEvent.press(screen.getByText('This is a different/new account'));

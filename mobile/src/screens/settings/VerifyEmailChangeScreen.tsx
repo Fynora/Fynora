@@ -36,7 +36,7 @@ export function VerifyEmailChangeScreen({ navigation, route }: Props) {
   // effect flags as a cascading-render risk.
   const missingParams = !sessionId || !token;
   const [error, setError] = useState<string | null>(
-    missingParams ? 'This link is missing information — please use the link from the email exactly as sent.' : null,
+    missingParams ? 'This link is incomplete. Open it again from your email, or request a new one.' : null,
   );
   const [loading, setLoading] = useState(!missingParams);
   const [newEmail, setNewEmail] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function VerifyEmailChangeScreen({ navigation, route }: Props) {
           setNewEmail(res.email);
         } catch (completeErr) {
           reportTransportFailure(completeErr, 'verify-email-change:complete-after-failed-verify', completeStartedAt);
-          setError(toUserMessage(verifyErr, 'This confirmation link is invalid or has expired.'));
+          setError(toUserMessage(verifyErr, "This link isn't valid or has expired. Request a new one from Fynora."));
         }
         return;
       }
@@ -66,7 +66,7 @@ export function VerifyEmailChangeScreen({ navigation, route }: Props) {
         setNewEmail(res.email);
       } catch (completeErr) {
         reportTransportFailure(completeErr, 'verify-email-change:complete', completeStartedAt);
-        setError(toUserMessage(completeErr, 'This confirmation link is invalid or has expired.'));
+        setError(toUserMessage(completeErr, "This link isn't valid or has expired. Request a new one from Fynora."));
       }
     }
 
@@ -86,7 +86,7 @@ export function VerifyEmailChangeScreen({ navigation, route }: Props) {
     >
       {!loading && newEmail ? (
         <Text style={[styles.body, { color: c.muted }]}>
-          Your account email is now {newEmail}. Sign in with this address from now on.
+          Your account email is now {newEmail}. Use this address to sign in from now on.
         </Text>
       ) : null}
       {!loading ? <Button label="Back to Settings" onPress={() => { trackNavigation('settings', 'contextual'); navigation.navigate('Settings'); }} /> : null}

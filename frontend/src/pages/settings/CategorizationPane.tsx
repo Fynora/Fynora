@@ -60,7 +60,7 @@ export function CategorizationPane() {
     <div className="space-y-4">
       <FinoraCard>
         <SectionHeader title="Categorization" />
-        <p className="text-sm text-muted -mt-3 mb-5">Control how Fynora reviews and understands your financial documents</p>
+        <p className="text-sm text-muted -mt-3 mb-5">Choose how Fynora categorizes your transactions</p>
         {intelLoading ? (
           <Skeleton.Region label="Loading your AI settings">
             <AISkeletonFields />
@@ -71,7 +71,7 @@ export function CategorizationPane() {
           <>
             <div className="max-w-md">
               <label htmlFor="settings-confidence-threshold" className="block text-xs uppercase text-muted mb-1">
-                Confidence threshold — {confidenceThreshold}%
+                Auto-categorize threshold — {confidenceThreshold}%
               </label>
               <input
                 id="settings-confidence-threshold"
@@ -83,7 +83,7 @@ export function CategorizationPane() {
                 className="w-full"
               />
               <p className="text-xs text-muted mt-1">
-                How confident a categorization suggestion needs to be before it's applied automatically.
+                How sure Fynora must be before it sets a category by itself. Anything less sure is left for you.
               </p>
             </div>
             <div className="flex items-center gap-3 mt-4 pt-4 border-t border-border">

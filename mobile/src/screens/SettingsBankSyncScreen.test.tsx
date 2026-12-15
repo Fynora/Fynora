@@ -120,7 +120,7 @@ test('disconnecting gives one success once confirmed, nothing on Cancel, and one
 
   fireEvent.press(await screen.findByText('Disconnect'));
   fireEvent.press(screen.getByText('Confirm Disconnect'));
-  expect(await screen.findByText("Couldn't disconnect.")).toBeTruthy();
+  expect(await screen.findByText("We couldn't disconnect. Please try again.")).toBeTruthy();
   expectHaptics({ success: 1, error: 1 });
 });
 

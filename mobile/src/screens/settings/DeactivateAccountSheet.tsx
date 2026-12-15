@@ -82,9 +82,8 @@ export function DeactivateAccountSheet({ onClose, onDeactivated, signInMethod }:
     <AccountActionSheet onClose={onClose} dismissable={!submitting} closeLabel="Close deactivate account">
       <Text style={[sheetStyles.title, { color: c.ink }]}>Deactivate Account</Text>
       <Text style={[sheetStyles.body, { color: c.muted }]}>
-        You&apos;ll be signed out everywhere and won&apos;t be able to sign back in until you
-        reactivate. Your data is retained securely — nothing is deleted, and you can reactivate any
-        time just by signing in again.
+        You&apos;ll be signed out everywhere. Your data is kept, and you can reactivate by signing
+        in again.
       </Text>
 
       {signInMethod === 'PASSWORD' ? (

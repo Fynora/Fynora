@@ -36,7 +36,7 @@ export function AppleReauthPrompt({ onCredential, onError }: {
   return (
     <View>
       <Text style={[styles.body, { color: c.muted }]}>
-        This account signs in with Apple. Verify your identity with Apple to continue.
+        This account signs in with Apple. Confirm it's you with Apple to continue.
       </Text>
       <AppleSignInButton onCredential={onCredential} onError={onError} />
     </View>

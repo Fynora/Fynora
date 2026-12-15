@@ -24,12 +24,12 @@ function aaFiTypeLabel(fiType: string): string { return AA_FI_TYPE_LABELS[fiType
 function aaStatusCopy(status: string): string {
   switch (status) {
     case 'ACTIVE': return 'Connected';
-    case 'PAUSED': return "Your plan no longer includes Bank Sync -- reconnects automatically once you upgrade";
+    case 'PAUSED': return "Your plan no longer includes Bank Sync. Upgrade to turn it back on.";
     case 'CONSENT_PENDING': return 'Waiting for you to approve this in your banking app';
     case 'PENDING_ACCOUNT_CONFIRMATION': return 'Waiting for you to confirm which account this is';
-    case 'REJECTED': return 'Declined -- try again';
-    case 'LINK_FAILED': return "Couldn't connect -- try again";
-    case 'EXPIRED': return 'Your bank connection has expired -- reconnect';
+    case 'REJECTED': return 'Not approved — try again';
+    case 'LINK_FAILED': return "Couldn't connect — try again";
+    case 'EXPIRED': return 'Your bank connection has expired — reconnect';
     case 'REVOKED': return 'Disconnected';
     default: return status;
   }
@@ -60,7 +60,7 @@ export function SettingsBankSyncScreen() {
         const idempotencyKey = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const { redirectUrl } = await accountAggregatorApi.initiate('DEPOSIT', idempotencyKey);
         if (!redirectUrl) {
-          setActionError('This connection attempt is already in progress.');
+          setActionError("You're already connecting a bank; finish that first.");
         } else if (!isSafeExternalUrl(redirectUrl)) {
           // Security hardening: never seen in practice -- redirectUrl comes from Finora's own
           // backend -- but Linking.openURL() had no scheme check at all before this, so a bad
@@ -91,7 +91,7 @@ export function SettingsBankSyncScreen() {
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'bank-sync:disconnect', startedAt);
-      setActionError(toUserMessage(e, "Couldn't disconnect."));
+      setActionError(toUserMessage(e, "We couldn't disconnect. Please try again."));
     } finally {
       setDisconnectingId(null);
     }

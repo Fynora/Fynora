@@ -40,7 +40,7 @@ async function fillValidForm() {
   await userEvent.type(screen.getByLabelText('Full name'), 'Jane Doe');
   await userEvent.type(screen.getByLabelText('Email'), 'jane@example.com');
   await userEvent.type(screen.getByLabelText('Mobile number'), '9876500011'); // synthetic-ok: fake sequential example number
-  await userEvent.type(screen.getByLabelText('Password (min 8 characters)'), 'correct-password-1');
+  await userEvent.type(screen.getByLabelText('Password (at least 8 characters)'), 'correct-password-1');
   await userEvent.type(screen.getByLabelText('Confirm password'), 'correct-password-1');
   await userEvent.click(screen.getByLabelText(/I am 18 or older and agree/));
 }

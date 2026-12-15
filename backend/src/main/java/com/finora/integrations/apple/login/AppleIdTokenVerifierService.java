@@ -60,7 +60,7 @@ public class AppleIdTokenVerifierService {
     public AppleIdentity verify(String idTokenString) {
         if (!properties.isConfigured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Sign in with Apple is not configured on this server.");
+                    "Sign in with Apple isn't available right now. Use another way to sign in.");
         }
         Jws<Claims> jws;
         try {
@@ -143,6 +143,6 @@ public class AppleIdTokenVerifierService {
     }
 
     private static ApiException invalidToken() {
-        return new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "Invalid Apple sign-in token.");
+        return new ApiException(ErrorCode.AUTH_INVALID_CREDENTIALS, "We couldn't finish signing in with Apple. Please try again.");
     }
 }

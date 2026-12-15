@@ -194,7 +194,7 @@ public class UserController {
     @GetMapping("/access")
     public ApiResponse<MeAccessDto> access() {
         User user = userRepository.findById(currentUser.id())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         return ApiResponse.ok(authorizationService.meAccess(user));
     }
 

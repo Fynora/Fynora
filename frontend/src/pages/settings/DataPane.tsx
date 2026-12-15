@@ -42,13 +42,13 @@ export function DataPane({
       <div className="pt-4 mt-4 border-t border-border">
         <p className="text-ink font-medium text-sm">Export My Data</p>
         <p className="text-muted text-2xs mt-1 mb-3">
-          Download a ZIP of everything in your account, including your original bank statement files.
+          Download a ZIP of your account data, including your original statement files, with a list of exactly what's included.
         </p>
         <Button
           variant="secondary"
           size="sm"
           disabled={loading || loadError}
-          title={loadError ? "Couldn't load your account details" : undefined}
+          title={loadError ? "We couldn't load your account details. Please try again." : undefined}
           onClick={() => setExportOpen(true)}
         >
           Export My Data

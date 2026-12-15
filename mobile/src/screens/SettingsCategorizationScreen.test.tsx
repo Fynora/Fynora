@@ -27,7 +27,7 @@ test('increments the threshold via the accessible stepper', async () => {
   (workspaceApi.getSettings as jest.Mock).mockResolvedValue({ autoApplyConfidenceThreshold: 90 });
   renderScreen();
   await screen.findByText('90%');
-  fireEvent.press(screen.getByLabelText('Decrease threshold'));
+  fireEvent.press(screen.getByLabelText('Lower threshold'));
   await waitFor(() => expect(screen.getByText('85%')).toBeTruthy());
 });
 
@@ -39,14 +39,14 @@ test('saving the threshold gives one success, and a refused save one error', asy
   renderScreen();
   await screen.findByText('90%');
 
-  fireEvent.press(screen.getByLabelText('Decrease threshold'));
+  fireEvent.press(screen.getByLabelText('Lower threshold'));
   fireEvent.press(screen.getByText('Save setting'));
   await waitFor(() => expect(workspaceApi.updateSettings).toHaveBeenCalledWith({ autoApplyConfidenceThreshold: 85 }));
   await waitFor(() => expectHaptics({ success: 1 }));
 
-  fireEvent.press(screen.getByLabelText('Decrease threshold'));
+  fireEvent.press(screen.getByLabelText('Lower threshold'));
   fireEvent.press(screen.getByText('Save setting'));
-  expect(await screen.findByText('Could not save this setting.')).toBeTruthy();
+  expect(await screen.findByText("We couldn't save this setting. Please try again.")).toBeTruthy();
   expectHaptics({ success: 1, error: 1 });
 });
 

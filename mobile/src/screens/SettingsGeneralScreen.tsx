@@ -76,7 +76,7 @@ export function SettingsGeneralScreen() {
     const amount = parsePositiveAmount(lowBalance);
     if (amount === null) {
       hapticWarning();
-      setPrefsError('Low balance alert must be a number greater than zero.');
+      setPrefsError('Enter a low balance alert above ₹0.');
       return;
     }
     setPrefsError(null);
@@ -96,7 +96,7 @@ export function SettingsGeneralScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'settings-general:save-preferences', startedAt);
-        setPrefsError(toUserMessage(e, 'Could not save your preferences.'));
+        setPrefsError(toUserMessage(e, "We couldn't save your preferences. Please try again."));
       } finally {
         setPrefsSaving(false);
       }
@@ -113,7 +113,7 @@ export function SettingsGeneralScreen() {
         setOnboardingCompleted(false);
       } catch (e) {
         reportTransportFailure(e, 'settings-general:retake-tour', startedAt);
-        setRetakeTourError(toUserMessage(e, 'Could not restart the tour.'));
+        setRetakeTourError(toUserMessage(e, "We couldn't restart the tour. Please try again."));
       } finally {
         setRetakingTour(false);
       }
@@ -157,12 +157,12 @@ export function SettingsGeneralScreen() {
         placeholder="2000"
       />
 
-      <Text style={[styles.fieldLabel, { color: c.muted }]}>Timezone</Text>
+      <Text style={[styles.fieldLabel, { color: c.muted }]}>Time zone</Text>
       <Pressable
         onPress={() => setTimezonePickerOpen(true)}
         style={[styles.picker, { backgroundColor: c.inputBg, borderColor: c.border }]}
         accessibilityRole="button"
-        accessibilityLabel={`Timezone: ${timezone || 'not set'}. Change`}
+        accessibilityLabel={`Time zone: ${timezone || 'not set'}. Change`}
       >
         <Text style={[styles.pickerText, { color: c.ink }]} numberOfLines={1}>{timezone}</Text>
         <Text style={[styles.chevron, { color: c.muted }]} accessibilityElementsHidden importantForAccessibility="no">›</Text>
@@ -189,7 +189,7 @@ export function SettingsGeneralScreen() {
         })}
       </View>
       <Text style={[styles.hint, { color: c.mutedInk }]}>
-        Theme applies instantly. The alert amount and timezone save when you tap Save.
+        Theme changes straight away. The alert amount and time zone save when you tap Save.
       </Text>
 
       {prefsError ? <Text style={[styles.error, { color: c.dangerInk }]}>{prefsError}</Text> : null}
@@ -208,10 +208,10 @@ export function SettingsGeneralScreen() {
       {retakeTourError ? <Text style={[styles.error, { color: c.dangerInk }]}>{retakeTourError}</Text> : null}
       <View style={[styles.retakeTourRow, { borderTopColor: c.border }]}>
         <View style={styles.retakeTourText}>
-          <Text style={[styles.fieldLabel, { color: c.ink, marginTop: 0 }]}>Retake Product Tour</Text>
-          <Text style={[styles.hint, { color: c.mutedInk }]}>Replay the onboarding experience anytime.</Text>
+          <Text style={[styles.fieldLabel, { color: c.ink, marginTop: 0 }]}>Product tour</Text>
+          <Text style={[styles.hint, { color: c.mutedInk }]}>Take the app tour again.</Text>
         </View>
-        <Button label="Retake Tour" onPress={() => void retakeTour()} loading={retakingTour} variant="link" />
+        <Button label="Take the tour again" onPress={() => void retakeTour()} loading={retakingTour} variant="link" />
       </View>
 
       {/* Applies at once, like Retake Tour above, so it sits here rather than in the block that
@@ -235,7 +235,7 @@ export function SettingsGeneralScreen() {
 
       <OptionPickerModal
         visible={timezonePickerOpen}
-        title="Timezone"
+        title="Time zone"
         options={timezones}
         selected={timezone}
         onSelect={(tz) => {

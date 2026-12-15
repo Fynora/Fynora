@@ -106,8 +106,8 @@ export default function AuthEntry() {
   }
 
   const marketingCopy = step === 'password'
-    ? { badge: 'Welcome back', headline: <>Pick up right where you <span className="text-primary">left off</span></>, description: 'Sign in to see your latest transactions, budgets, goals and AI-powered insights — all in one place.' }
-    : { badge: 'Your finances, finally in one place', headline: <>Take control of your money with <span className="text-primary">Fynora</span></>, description: 'Import statements, track spending, set budgets and get AI-powered insights to build a better financial future.' };
+    ? { badge: 'Sign in', headline: <>Welcome back to <span className="text-primary">Fynora</span></>, description: 'Sign in to see your latest transactions, budgets, goals and AI-powered insights — all in one place.' }
+    : { badge: 'Your finances, finally in one place', headline: <>Take control of your money with <span className="text-primary">Fynora</span></>, description: 'Import statements, track spending and set budgets to understand your money.' };
 
   return (
     <div className="relative overflow-hidden min-h-screen bg-bg flex flex-col items-center justify-center p-4 lg:p-8 gap-6">

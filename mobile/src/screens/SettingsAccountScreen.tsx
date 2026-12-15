@@ -66,17 +66,16 @@ export function SettingsAccountScreen(_props: Props) {
       <View style={[styles.dangerRow, { borderBottomColor: c.border }]}>
         <Text style={[styles.fieldLabel, { color: c.ink, marginTop: 0 }]}>Deactivate Account</Text>
         <Text style={[styles.hint, { color: c.mutedInk }]}>
-          Temporarily disable your account. You&apos;ll be signed out everywhere and won&apos;t be
-          able to sign in until you reactivate — your data is retained securely, and reactivating
-          is as simple as signing in again.
+          Temporarily disable your account. You&apos;ll be signed out everywhere. Your data is
+          kept, and you can reactivate by signing in again.
         </Text>
         <Button label="Deactivate Account" onPress={() => setDeactivateOpen(true)} variant="link" />
       </View>
       <View style={[styles.dangerRow, { borderBottomColor: 'transparent' }]}>
         <Text style={[styles.fieldLabel, { color: c.dangerInk, marginTop: 0 }]}>Delete Account</Text>
         <Text style={[styles.hint, { color: c.mutedInk }]}>
-          Permanently delete your account and all your data. This cannot be undone, and there is
-          no way to cancel this request once submitted.
+          Permanently delete your Fynora account and your data. This can&apos;t be undone, and there
+          is no way to cancel this request once submitted.
         </Text>
         <Button label="Delete Account" onPress={() => setDeleteOpen(true)} variant="link" />
       </View>

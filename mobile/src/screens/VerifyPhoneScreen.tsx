@@ -123,7 +123,7 @@ export function VerifyPhoneScreen() {
       // sentence below.
       reportHandledError(err, 'phone-verification-send', phoneAuthDiagnostics());
       reportTransportFailure(err, 'verify-phone:send', startedAt);
-      setSendError(toUserMessage(err, 'Could not send a verification code right now.'));
+      setSendError(toUserMessage(err, "We couldn't send a code right now. Please try again."));
     } finally {
       setSending(false);
       if (isUserInitiated) setResendCooldown(RESEND_COOLDOWN_SECONDS);
@@ -182,7 +182,7 @@ export function VerifyPhoneScreen() {
       reportHandledError(err, 'verify-phone-change-number-send-otp', phoneAuthDiagnostics());
       reportTransportFailure(err, 'verify-phone:change-number-send', startedAt);
       setChangeErrorCode(apiErrorCode(err));
-      setChangeError(toUserMessage(err, 'Could not send a verification code right now.'));
+      setChangeError(toUserMessage(err, "We couldn't send a code right now. Please try again."));
     } finally {
       setChangeSubmitting(false);
       // Bug fix (found live): this used to only run in the try block's success path, so a FAILED
@@ -230,7 +230,7 @@ export function VerifyPhoneScreen() {
       // value from an earlier Resend-triggered rejection from leaving "Log in instead" dangling
       // under an error it has nothing to do with, e.g. a simple wrong-code retry.
       setChangeErrorCode(null);
-      setChangeError(toUserMessage(err, 'Could not verify — try again.'));
+      setChangeError(toUserMessage(err, "We couldn't verify the code. Please try again."));
     } finally {
       setChangeSubmitting(false);
     }
@@ -255,7 +255,7 @@ export function VerifyPhoneScreen() {
       // confirm-step handler on this screen and had the identical blind spot.
       reportHandledError(err, 'phone-verification-confirm', phoneAuthDiagnostics());
       reportTransportFailure(err, 'verify-phone:confirm', startedAt);
-      setVerifyError(toUserMessage(err, 'Could not verify — try again.'));
+      setVerifyError(toUserMessage(err, "We couldn't verify the code. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -274,12 +274,12 @@ export function VerifyPhoneScreen() {
     ? `Enter the 6-digit code we sent to ${maskedNumber}. This can take a minute or two to arrive.`
     : sending
       ? 'Sending a verification code to your mobile number…'
-      : 'We ran into a problem starting verification.';
+      : "We couldn't start verification. Please try again.";
 
   if (mode === 'enterNewNumber') {
     return (
       <AuthScreenLayout
-        title={numberMissing ? 'Add your phone number' : 'Change your number'}
+        title={numberMissing ? 'Add your mobile number' : 'Change your number'}
         subtitle={
           numberMissing
             ? "Your account doesn't have a mobile number on file yet. We'll send a code to confirm it's yours."
@@ -310,7 +310,7 @@ export function VerifyPhoneScreen() {
           onSubmitEditing={handleStartPhoneChange}
           error={
             newNumberTouched && !PHONE_PATTERN.test(newLocalNumber)
-              ? 'Enter a valid 10-digit mobile number (no leading 0-5).'
+              ? 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.'
               : null
           }
         />
@@ -328,7 +328,7 @@ export function VerifyPhoneScreen() {
             this is the actual fix nine times out of ten. */}
         {changeErrorCode === AUTH_PHONE_ALREADY_REGISTERED ? (
           <View style={styles.resendRow}>
-            <Button label="Log in instead" variant="link" onPress={logout} />
+            <Button label="Sign in instead" variant="link" onPress={logout} />
           </View>
         ) : null}
       </AuthScreenLayout>
@@ -347,7 +347,7 @@ export function VerifyPhoneScreen() {
         // verifySubtitle above) precisely so a user won't rush or resend early; this screen --
         // and web's identical one -- never carried that same warning. Ported here now; web's own
         // gap is unchanged, out of scope for this mobile-only fix.
-        subtitle={`Enter the 6-digit code we sent to ${changeMaskedPhone ?? 'your new number'}. This can take a minute or two to arrive -- wait for it rather than resending, since a new code cancels the old one.`}
+        subtitle={`Enter the 6-digit code we sent to ${changeMaskedPhone ?? 'your new number'}. This can take a minute or two to arrive — wait for it rather than resending, since a new code cancels the old one.`}
         error={changeError}
         // Relabeled from "Didn't get a code? Change number": that phrasing now belongs to the
         // in-place Resend below, which is what actually answers "didn't get a code" for the SAME
@@ -405,7 +405,7 @@ export function VerifyPhoneScreen() {
             rather than a correctly-worded error with no action attached to it. */}
         {changeErrorCode === AUTH_PHONE_ALREADY_REGISTERED ? (
           <View style={styles.resendRow}>
-            <Button label="Log in instead" variant="link" onPress={logout} />
+            <Button label="Sign in instead" variant="link" onPress={logout} />
           </View>
         ) : null}
       </AuthScreenLayout>
@@ -414,7 +414,7 @@ export function VerifyPhoneScreen() {
 
   return (
     <AuthScreenLayout
-      title="Verify your phone"
+      title="Verify your mobile number"
       subtitle={verifySubtitle}
       error={verifyError}
       footer={
@@ -429,7 +429,7 @@ export function VerifyPhoneScreen() {
           <Text style={[styles.sendErrorText, { color: c.dangerInk }]}>{sendError}</Text>
           <View style={styles.sendErrorActions}>
             <Button label="Change number" variant="link" onPress={startChangingNumber} />
-            <Button label="Log out and try again later" variant="link" onPress={logout} />
+            <Button label="Sign out and try again later" variant="link" onPress={logout} />
           </View>
         </View>
       ) : null}

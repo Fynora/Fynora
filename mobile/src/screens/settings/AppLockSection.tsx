@@ -68,7 +68,7 @@ export function AppLockSection() {
         setEnabledState(true);
         setConfirmed(true);
       } else {
-        setError('Could not confirm — Face ID or fingerprint unlock was not turned on.');
+        setError("We couldn't confirm it's you, so Face ID or fingerprint unlock is still off. Try again.");
       }
     } finally {
       setBusy(false);
@@ -196,8 +196,8 @@ function ChangePinSheet({ onClose, onChanged }: { onClose: () => void; onChanged
         return;
       }
       setError(result.triesLeft > 2
-        ? 'Wrong PIN. Try again.'
-        : `Wrong PIN. ${result.triesLeft} ${result.triesLeft === 1 ? 'try' : 'tries'} left.`);
+        ? 'That PIN is incorrect. Try again.'
+        : `That PIN is incorrect. ${result.triesLeft} ${result.triesLeft === 1 ? 'try' : 'tries'} left.`);
     } catch {
       setError(CHECK_FAILED_MESSAGE);
     } finally {

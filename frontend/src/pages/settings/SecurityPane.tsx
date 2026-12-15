@@ -25,12 +25,12 @@ function expiresInLabel(sessionExpiresAt: string | null): string | null {
   if (!sessionExpiresAt) return null;
   const ms = new Date(sessionExpiresAt).getTime() - Date.now();
   if (Number.isNaN(ms)) return null;
-  if (ms <= 0) return 'Expires shortly';
+  if (ms <= 0) return 'Sign-in ends shortly';
   const hours = Math.floor(ms / 3_600_000);
-  if (hours < 1) return 'Expires within the hour';
-  if (hours < 24) return `Expires in ${hours} hour${hours === 1 ? '' : 's'}`;
+  if (hours < 1) return 'Sign-in ends within the hour';
+  if (hours < 24) return `Sign-in ends in ${hours} hour${hours === 1 ? '' : 's'}`;
   const days = Math.round(hours / 24);
-  return `Expires in ${days} day${days === 1 ? '' : 's'}`;
+  return `Sign-in ends in ${days} day${days === 1 ? '' : 's'}`;
 }
 
 export function SecurityPane({
@@ -67,7 +67,7 @@ export function SecurityPane({
   return (
     <FinoraCard>
       <SectionHeader title="Security" />
-      <p className="text-sm text-muted -mt-3 mb-5">Manage your password, verification, and active sessions</p>
+      <p className="text-sm text-muted -mt-3 mb-5">Manage your password, verification and signed-in devices</p>
       {loading ? (
         <Skeleton.Region label="Loading your security settings">
           <SecurityBasicsSkeletonFields />
@@ -88,8 +88,8 @@ export function SecurityPane({
           </div>
           <div className="flex items-center justify-between border-b border-border py-3 text-sm">
             <div>
-              <p className="text-ink font-medium">Phone verification</p>
-              <p className="text-muted text-xs">{user.phoneNumber ? maskPhone(user.phoneNumber) : 'No phone number on file'}</p>
+              <p className="text-ink font-medium">Mobile number verification</p>
+              <p className="text-muted text-xs">{user.phoneNumber ? maskPhone(user.phoneNumber) : 'No mobile number added'}</p>
             </div>
             {user.phoneVerified ? <VerifiedBadge /> : <span className="text-xs text-muted flex-shrink-0">Not verified</span>}
           </div>
@@ -97,21 +97,21 @@ export function SecurityPane({
       )}
 
       <div className="pt-3">
-        <p className="text-ink font-medium text-sm">Active Sessions</p>
+        <p className="text-ink font-medium text-sm">Signed-in devices</p>
         <p className="text-muted text-2xs mt-0.5 mb-3">
-          Every device currently signed in to your account. Signing one out here ends that session
-          the next time it needs to refresh. Sessions also end on their own: on the web after 15 minutes
+          These are the devices signed in to your account. A device you sign out here may stay signed
+          in for up to 15 minutes, until it next checks in. Sign-ins also end on their own: on the web after 15 minutes
           without activity (and in any case after 24 hours idle or 30 days after signing in), and in the
           Fynora app after 90 days unused.
         </p>
         {sessionsLoading ? (
-          <Skeleton.Region label="Loading your active sessions">
+          <Skeleton.Region label="Loading your signed-in devices">
             <ActiveSessionsSkeletonFields />
           </Skeleton.Region>
         ) : sessionsError ? (
-          <p className="text-xs text-danger">Couldn't load your active sessions — please try again later.</p>
+          <p className="text-xs text-danger">We couldn't load your signed-in devices. Please try again.</p>
         ) : sessions.length === 0 ? (
-          <p className="text-xs text-muted italic">No active sessions found.</p>
+          <p className="text-xs text-muted italic">No signed-in devices found.</p>
         ) : (
           <div className="space-y-2">
             {sessions.map((s) => (

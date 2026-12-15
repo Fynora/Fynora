@@ -81,7 +81,7 @@ public class EmailChangeService {
     @Transactional(noRollbackFor = ApiException.class)
     public StartResponse start(UUID userId, StartRequest request) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         requireActiveAccount(user);
 
         if (!googleReauthVerifier.verify(user, request.currentPassword(), request.googleIdToken(), request.appleIdToken())) {
@@ -90,7 +90,7 @@ public class EmailChangeService {
                     ? "We couldn't verify your Google account. Please try again."
                     : user.isAppleAccount()
                             ? "We couldn't verify your Apple account. Please try again."
-                            : "Current password is incorrect.");
+                            : "That's not your current password. Please try again.");
         }
         // FYN-17: with two-step on, also a fresh first factor and a code.
         twoStep.requireTwoStepForAccountChange(userId, new AdminMfaService.StepUp(request.currentPassword(),
@@ -152,14 +152,14 @@ public class EmailChangeService {
     @Transactional(noRollbackFor = ApiException.class)
     public VerifyResponse verify(UUID userId, VerifyRequest request) {
         EmailChangeSession session = loadActiveSession(userId, request.sessionId(), EmailChangeSession.Status.STARTED,
-                "This step has already been completed, or the session is no longer valid. Please start again.");
+                "This step is already done or has expired. Please start again.");
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         requireActiveAccount(user);
 
         if (!TokenHasher.sha256(request.token()).equals(session.getVerificationTokenHash())) {
             auditService.record(userId, "INVALID_EMAIL_CHANGE_TOKEN", "User", userId);
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This verification link is invalid.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This link isn't valid. Request a new one from Fynora.");
         }
 
         session.setEmailVerifiedAt(Instant.now());
@@ -189,7 +189,7 @@ public class EmailChangeService {
         // already COMPLETED (a retry), or an address that is no longer the one it set out to
         // replace. Same order as PhoneChangeService.complete().
         User user = userRepository.findByIdForUpdate(userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find your account. Please sign in again."));
         EmailChangeSession session = resolveSession(userId, request.sessionId());
 
         if (session.getStatus() == EmailChangeSession.Status.COMPLETED) {
@@ -271,13 +271,13 @@ public class EmailChangeService {
      *  fields this guard already protects, since it's the account's own password-reset channel. */
     private void requireActiveAccount(User user) {
         if (user.isSuspended()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account has been suspended.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is suspended. Contact support for help.");
         }
         if (user.isDeactivated()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is deactivated.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is deactivated. Sign in to reactivate it.");
         }
         if (user.isPendingDeletion() || user.isDeleted()) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "This account is scheduled for deletion.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Your account is being deleted, so this can't be done. Contact support if you need help.");
         }
     }
 
@@ -301,10 +301,10 @@ public class EmailChangeService {
         try {
             sessionId = UUID.fromString(rawSessionId);
         } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid email change session.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This email change can't continue. Please start again.");
         }
         EmailChangeSession session = sessionRepository.findByIdAndUserId(sessionId, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid email change session."));
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "This email change can't continue. Please start again."));
 
         boolean stillInProgress = session.getStatus() == EmailChangeSession.Status.STARTED
                 || session.getStatus() == EmailChangeSession.Status.EMAIL_VERIFIED;
@@ -314,7 +314,7 @@ public class EmailChangeService {
         }
         if (session.getStatus() == EmailChangeSession.Status.EXPIRED) {
             auditService.record(userId, "SESSION_EXPIRED", "User", userId);
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This email change session has expired. Please start again.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This email change took too long and has expired. Please start again.");
         }
         return session;
     }

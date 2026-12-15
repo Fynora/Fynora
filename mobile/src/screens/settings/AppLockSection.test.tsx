@@ -83,7 +83,7 @@ describe('AppLockSection', () => {
     // A failed confirmation must not have persisted the setting.
     expect(toggle.props.value).toBe(false);
     expect(await SecureStore.getItemAsync('finora_app_lock_enabled')).toBeNull();
-    expect(screen.getByText(/Face ID or fingerprint unlock was not turned on/i)).toBeTruthy();
+    expect(screen.getByText(/Face ID or fingerprint unlock is still off/i)).toBeTruthy();
   });
 
   it('turns on only after a successful confirmation', async () => {
@@ -149,7 +149,7 @@ describe('Change PIN', () => {
 
     await typePin('0000');
 
-    expect(await screen.findByText('Wrong PIN. Try again.')).toBeTruthy();
+    expect(await screen.findByText('That PIN is incorrect. Try again.')).toBeTruthy();
     expect(screen.queryByText('Set a 4-digit PIN')).toBeNull();
     expect(await pinLock.checkPin('4821')).toEqual({ ok: true });
   });
@@ -158,7 +158,7 @@ describe('Change PIN', () => {
     await openChangePin();
 
     for (let i = 0; i < 4; i++) await typePin('0000');
-    expect(await screen.findByText('Wrong PIN. 1 try left.')).toBeTruthy();
+    expect(await screen.findByText('That PIN is incorrect. 1 try left.')).toBeTruthy();
     await typePin('0000');
 
     await waitFor(async () => expect(await SecureStore.getItemAsync('finora_token')).toBeNull());

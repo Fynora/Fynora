@@ -91,7 +91,7 @@ export function SettingsSecurityScreen() {
       {user.emailVerified === false ? (
         <View style={styles.verifyEmail}>
           <Text style={[styles.rowMeta, { color: c.mutedInk }]}>
-            Verify your email to get security alerts.
+            Verify your email to get security alerts by email.
           </Text>
           <Button
             variant="link"
@@ -127,9 +127,9 @@ export function SettingsSecurityScreen() {
 
       <View style={[styles.row, { borderBottomColor: c.border }]}>
         <View style={styles.rowMain}>
-          <Text style={[styles.rowTitle, { color: c.ink }]}>Phone verification</Text>
+          <Text style={[styles.rowTitle, { color: c.ink }]}>Mobile number verification</Text>
           <Text style={[styles.rowMeta, { color: c.mutedInk }]}>
-            {user.phoneNumber ? maskPhone(user.phoneNumber) : 'No phone number on file'}
+            {user.phoneNumber ? maskPhone(user.phoneNumber) : 'No mobile number added'}
           </Text>
         </View>
         {user.phoneVerified ? (

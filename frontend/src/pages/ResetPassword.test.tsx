@@ -67,14 +67,14 @@ describe('ResetPassword', () => {
   it('shows an error and no phone form when the link has no token', () => {
     renderPage(null);
 
-    expect(screen.getByText(/no reset token found/i)).toBeInTheDocument();
+    expect(screen.getByText(/this link is incomplete/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/mobile number/i)).not.toBeInTheDocument();
   });
 
   it('starts on the phone-number step, not an auto-sent code', () => {
     renderPage();
 
-    expect(screen.getByText('Confirm your phone number')).toBeInTheDocument();
+    expect(screen.getByText('Confirm your mobile number')).toBeInTheDocument();
     expect(screen.queryByLabelText(/verification code/i)).not.toBeInTheDocument();
     expect(authApi.verifyResetPasswordPhone).not.toHaveBeenCalled();
   });
@@ -158,7 +158,7 @@ describe('ResetPassword', () => {
 
     await user.type(screen.getByLabelText(/verification code/i), '654321');
     await user.type(screen.getByLabelText(/^new password$/i), 'BrandNewPass1!');
-    await user.type(screen.getByLabelText(/confirm password/i), 'BrandNewPass1!');
+    await user.type(screen.getByLabelText(/confirm new password/i), 'BrandNewPass1!');
     await user.click(screen.getByRole('button', { name: /update password/i }));
 
     expect(screen.getByRole('button', { name: /resend code/i })).toBeDisabled();
@@ -174,7 +174,7 @@ describe('ResetPassword', () => {
 
     await user.type(screen.getByLabelText(/verification code/i), '654321');
     await user.type(screen.getByLabelText(/^new password$/i), 'BrandNewPass1!');
-    await user.type(screen.getByLabelText(/confirm password/i), 'BrandNewPass1!');
+    await user.type(screen.getByLabelText(/confirm new password/i), 'BrandNewPass1!');
     await user.click(screen.getByRole('button', { name: /update password/i }));
 
     await waitFor(() => expect(screen.getByText('Password updated')).toBeInTheDocument());
@@ -197,7 +197,7 @@ describe('ResetPassword', () => {
 
     await user.type(screen.getByLabelText(/verification code/i), '654321');
     await user.type(screen.getByLabelText(/^new password$/i), 'BrandNewPass1!');
-    await user.type(screen.getByLabelText(/confirm password/i), 'BrandNewPass1!');
+    await user.type(screen.getByLabelText(/confirm new password/i), 'BrandNewPass1!');
     await user.click(screen.getByRole('button', { name: /update password/i }));
 
     await waitFor(() => expect(screen.getByText('Auth page')).toBeInTheDocument(), { timeout: 3000 });
@@ -222,14 +222,14 @@ describe('ResetPassword', () => {
 
     await user.type(screen.getByLabelText(/verification code/i), '654321');
     await user.type(screen.getByLabelText(/^new password$/i), 'password123');
-    await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+    await user.type(screen.getByLabelText(/confirm new password/i), 'password123');
     await user.click(screen.getByRole('button', { name: /update password/i }));
     await waitFor(() => expect(screen.getByText(refusal)).toBeInTheDocument());
 
     await user.clear(screen.getByLabelText(/^new password$/i));
     await user.type(screen.getByLabelText(/^new password$/i), 'kettle#Orbit42river');
-    await user.clear(screen.getByLabelText(/confirm password/i));
-    await user.type(screen.getByLabelText(/confirm password/i), 'kettle#Orbit42river');
+    await user.clear(screen.getByLabelText(/confirm new password/i));
+    await user.type(screen.getByLabelText(/confirm new password/i), 'kettle#Orbit42river');
     await user.click(screen.getByRole('button', { name: /update password/i }));
 
     await waitFor(() => expect(screen.getByText('Password updated')).toBeInTheDocument());
@@ -250,7 +250,7 @@ describe('ResetPassword', () => {
 
     await user.type(screen.getByLabelText(/verification code/i), '654321');
     await user.type(screen.getByLabelText(/^new password$/i), 'kettle#Orbit42river');
-    await user.type(screen.getByLabelText(/confirm password/i), 'kettle#Orbit42river');
+    await user.type(screen.getByLabelText(/confirm new password/i), 'kettle#Orbit42river');
     await user.click(screen.getByRole('button', { name: /update password/i }));
     await waitFor(() => expect(screen.getByText('Refused.')).toBeInTheDocument());
 

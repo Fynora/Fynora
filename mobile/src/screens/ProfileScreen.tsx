@@ -149,7 +149,7 @@ export function ProfileScreen({ navigation }: Props) {
         </View>
       </GlassSurface>
 
-      <SectionCard title="Personal Information" subtitle="Your name, email and phone on file">
+      <SectionCard title="Personal Information" subtitle="Your name, email and mobile number">
         <TextField
           label="Full name"
           value={fullName}
@@ -181,7 +181,7 @@ export function ProfileScreen({ navigation }: Props) {
         />
       </SectionCard>
 
-      <SectionCard title="Security Overview" subtitle="A quick summary — manage these in Settings">
+      <SectionCard title="Account security" subtitle="A summary — change these in Settings">
         <View style={[styles.row, { borderBottomColor: c.border }]}>
           <View style={styles.rowMain}>
             <Text style={[styles.rowTitle, { color: c.ink }]}>Password</Text>
@@ -192,9 +192,9 @@ export function ProfileScreen({ navigation }: Props) {
         </View>
         <View style={styles.row}>
           <View style={styles.rowMain}>
-            <Text style={[styles.rowTitle, { color: c.ink }]}>Phone verification</Text>
+            <Text style={[styles.rowTitle, { color: c.ink }]}>Mobile number verification</Text>
             <Text style={[styles.rowMeta, { color: c.mutedInk }]}>
-              {user.phoneNumber ? maskPhone(user.phoneNumber) : 'No phone number on file'}
+              {user.phoneNumber ? maskPhone(user.phoneNumber) : 'No mobile number added'}
             </Text>
           </View>
           {user.phoneVerified ? (

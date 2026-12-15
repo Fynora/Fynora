@@ -107,7 +107,7 @@ export default function Profile() {
     <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="text-2xl font-semibold text-ink">Profile</h1>
-        <p className="text-sm text-muted mt-1">Your personal information and account identity.</p>
+        <p className="text-sm text-muted mt-1">Your personal details.</p>
       </div>
 
       {/* Reflects the SAVED name, not an in-progress edit below, so it never flickers ahead of
@@ -128,7 +128,7 @@ export default function Profile() {
         </div>
       </div>
 
-      <SectionCard icon={<User size={18} />} title="Personal Information" subtitle="Your name, email, and phone on file">
+      <SectionCard icon={<User size={18} />} title="Personal Information" subtitle="Your name, email and mobile number">
         <div className="grid md:grid-cols-2 gap-4">
           <div>
             <label htmlFor="profile-full-name" className="block text-xs uppercase text-muted mb-1">Full name</label>
@@ -197,7 +197,7 @@ export default function Profile() {
         </div>
       </SectionCard>
 
-      <SectionCard icon={<ShieldCheck size={18} />} title="Security Overview" subtitle="A quick summary — manage these in Settings">
+      <SectionCard icon={<ShieldCheck size={18} />} title="Account security" subtitle="A summary — change these in Settings">
         <div className="border-b border-border py-3 text-sm flex items-center justify-between">
           <div>
             <p className="text-ink font-medium">Password</p>
@@ -208,8 +208,8 @@ export default function Profile() {
         </div>
         <div className="flex items-center justify-between py-3 text-sm">
           <div>
-            <p className="text-ink font-medium">Phone verification</p>
-            <p className="text-muted text-xs">{phoneNumber ? maskPhone(phoneNumber) : 'No phone number on file'}</p>
+            <p className="text-ink font-medium">Mobile number verification</p>
+            <p className="text-muted text-xs">{phoneNumber ? maskPhone(phoneNumber) : 'No mobile number added'}</p>
           </div>
           {phoneVerified ? <VerifiedBadge /> : <span className="text-xs text-muted flex-shrink-0">Not verified</span>}
         </div>

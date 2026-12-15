@@ -76,7 +76,7 @@ describe('NotificationPreferencesSection', () => {
     renderSection();
 
     expect(await screen.findByLabelText('Money with people')).toHaveProp('value', true);
-    expect(screen.getByText('Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.')).toBeTruthy();
+    expect(screen.getByText('Shares that came in, payments still to come, and reminders. These notifications never include names or amounts.')).toBeTruthy();
     fireEvent(screen.getByLabelText('Money with people'), 'valueChange', false);
 
     await waitFor(() => expect(screen.getByLabelText('Money with people')).toHaveProp('value', false));
@@ -172,7 +172,7 @@ describe('NotificationPreferencesSection loading states', () => {
   it('after a failed load, Try again loads them again', async () => {
     api.list.mockRejectedValueOnce(new Error('down'));
     renderSection();
-    expect(await screen.findByText("Couldn't load your notification settings.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't load your notification settings. Please try again.")).toBeTruthy();
 
     api.list.mockResolvedValueOnce(both(true, true));
     fireEvent.press(screen.getByRole('button', { name: 'Try again' }));

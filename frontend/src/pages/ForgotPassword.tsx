@@ -65,7 +65,7 @@ export default function ForgotPassword() {
         ) : (
           <form onSubmit={handleSubmit} noValidate>
             <h1 className="text-2xl font-bold mb-2 text-ink">Reset your password</h1>
-            <p className="text-sm text-muted mb-6">Enter your email and we'll send you a reset link.</p>
+            <p className="text-sm text-muted mb-6">Enter your email. If it belongs to a Fynora account, we'll send a reset link.</p>
 
             {error && <p className="text-danger text-sm mb-4">{error}</p>}
 

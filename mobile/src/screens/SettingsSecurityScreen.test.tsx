@@ -8,7 +8,7 @@ import { expectSkeletonNotSpinner, never } from '../test/loadingStates';
 jest.mock('../api/endpoints', () => ({ userApi: { get: jest.fn(), resendEmailVerification: jest.fn() } }));
 jest.mock('./settings/AppLockSection', () => ({ AppLockSection: () => null }));
 jest.mock('./settings/DeviceSessionsSection', () => ({ DeviceSessionsSection: () => null }));
-// ChangeEmailSheet (rendered by this screen) now imports useAuth for its "Log in instead" nudge
+// ChangeEmailSheet (rendered by this screen) now imports useAuth for its "Sign in instead" nudge
 // (#1645), which pulls in AuthContext -> revenueCat.ts -> the real react-native-purchases native
 // module -- an ESM-only package Jest's CommonJS transform can't require, crashing this whole
 // suite at import time with no test in it ever exercising the sheet. Same mock shape
@@ -111,7 +111,7 @@ describe('email verification', () => {
   it('gives security alerts as the only reason to verify', async () => {
     jest.mocked(userApi.get).mockResolvedValue({ ...base, emailVerified: false } as never);
     renderScreen();
-    expect(await screen.findByText('Verify your email to get security alerts.')).toBeTruthy();
+    expect(await screen.findByText('Verify your email to get security alerts by email.')).toBeTruthy();
     expect(screen.queryByText(/two-step/i)).toBeNull();
   });
 

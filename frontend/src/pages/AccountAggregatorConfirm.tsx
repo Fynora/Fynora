@@ -58,7 +58,7 @@ export default function AccountAggregatorConfirm() {
       void navigate('/app/settings?tab=bank-sync');
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setActionError(message || "Couldn't confirm this account -- please try again.");
+      setActionError(message || "We couldn't confirm this account. Please try again.");
       setBusy(false);
     }
   }

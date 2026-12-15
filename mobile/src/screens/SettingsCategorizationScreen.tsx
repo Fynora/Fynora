@@ -56,7 +56,7 @@ export function SettingsCategorizationScreen() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'settings-categorization:save-threshold', startedAt);
-        setIntelError(toUserMessage(e, 'Could not save this setting.'));
+        setIntelError(toUserMessage(e, "We couldn't save this setting. Please try again."));
       } finally {
         setIntelSaving(false);
       }
@@ -102,7 +102,7 @@ export function SettingsCategorizationScreen() {
         style={styles.stepper}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Confidence threshold"
+        accessibilityLabel="Auto-categorize threshold"
         accessibilityValue={{ min: 0, max: 100, now: threshold }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => {
@@ -115,7 +115,7 @@ export function SettingsCategorizationScreen() {
           disabled={threshold <= 0}
           style={[styles.stepButton, { borderColor: c.border }, threshold <= 0 && styles.disabled]}
           accessibilityRole="button"
-          accessibilityLabel="Decrease threshold"
+          accessibilityLabel="Lower threshold"
         >
           <Text style={[styles.stepButtonText, { color: c.ink }]}>−</Text>
         </Pressable>
@@ -125,7 +125,7 @@ export function SettingsCategorizationScreen() {
           disabled={threshold >= 100}
           style={[styles.stepButton, { borderColor: c.border }, threshold >= 100 && styles.disabled]}
           accessibilityRole="button"
-          accessibilityLabel="Increase threshold"
+          accessibilityLabel="Raise threshold"
         >
           <Text style={[styles.stepButtonText, { color: c.ink }]}>+</Text>
         </Pressable>

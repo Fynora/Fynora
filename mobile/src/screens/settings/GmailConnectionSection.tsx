@@ -55,7 +55,7 @@ function mostRecentIso(a: string | null, b: string | null): string | null {
 
 function lastSyncedLabel(lastDiscoveryAt: string | null, lastSyncedAt: string | null): string {
   const label = fmtRelativeTime(mostRecentIso(lastDiscoveryAt, lastSyncedAt));
-  return label ? `Last synced ${label}` : 'Never synced yet';
+  return label ? `Last synced ${label}` : 'Not synced yet';
 }
 
 /**
@@ -125,7 +125,7 @@ export function GmailConnectionSection() {
         refresh();
       } catch (e) {
         reportTransportFailure(e, 'gmail-connection:sync-now', startedAt);
-        setSyncError(toUserMessage(e, "Gmail sync didn't complete -- try again in a moment."));
+        setSyncError(toUserMessage(e, "Gmail sync didn't finish. Please try again."));
       } finally {
         setSyncing(false);
       }
@@ -144,7 +144,7 @@ export function GmailConnectionSection() {
       } catch (e) {
         hapticError();
         reportTransportFailure(e, 'gmail-connection:disconnect', startedAt);
-        setActionError(toUserMessage(e, "Couldn't disconnect Gmail -- please try again."));
+        setActionError(toUserMessage(e, "We couldn't disconnect Gmail. Please try again."));
       } finally {
         setDisconnecting(false);
       }
@@ -176,14 +176,14 @@ export function GmailConnectionSection() {
             <View style={styles.titleRow}>
               <Text style={[styles.title, { color: c.ink }]}>Gmail</Text>
               <View style={[styles.badge, { backgroundColor: c.warningBg }]}>
-                <Text style={[styles.badgeText, { color: c.warningInk }]}>Needs reconnect</Text>
+                <Text style={[styles.badgeText, { color: c.warningInk }]}>Needs reconnecting</Text>
               </View>
             </View>
             {status.googleEmail ? (
               <Text style={[styles.meta, { color: c.muted }]} numberOfLines={1}>{status.googleEmail}</Text>
             ) : null}
             <Text style={[styles.meta, { color: c.muted }]}>
-              Google stopped accepting this connection -- reconnect to keep finding receipts.
+              Your Gmail connection stopped working. Reconnect to keep finding receipts.
             </Text>
           </View>
           <Button label="Reconnect Gmail" onPress={() => void connect()} loading={connecting} />
@@ -247,7 +247,7 @@ export function GmailConnectionSection() {
       </View>
 
       <View style={styles.metrics}>
-        <MetricTile label="Transactions Found" value={status.transactionsFound.toLocaleString('en-IN')} />
+        <MetricTile label="Transactions found" value={status.transactionsFound.toLocaleString('en-IN')} />
         <MetricTile label="Needs Review" value={status.needsReview.toLocaleString('en-IN')} />
       </View>
 

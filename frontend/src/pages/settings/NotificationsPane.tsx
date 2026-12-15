@@ -16,7 +16,7 @@ const PREF_COPY: Partial<Record<PrefKey, { label: string; description: string; n
   },
   'FINANCIAL:PUSH': {
     label: 'Push notifications',
-    description: 'The same updates as notifications on every phone you use the Fynora app on.',
+    description: 'The same updates as notifications on each phone where you use the Fynora app.',
   },
   // Gate 2b (spec §6, Sid's decision (b)): reminders have their own switch, so turning them off
   // never silences "your statement is ready".
@@ -28,7 +28,7 @@ const PREF_COPY: Partial<Record<PrefKey, { label: string; description: string; n
   // statement news and statement reminders. Lock-screen wording never names anyone or shows an amount.
   'PEOPLE:PUSH': {
     label: 'Money with people',
-    description: 'Shares that came in, payments still to come, and reminders. Names and amounts never show on your lock screen.',
+    description: 'Shares that came in, payments still to come, and reminders. These notifications never include names or amounts.',
   },
   // People Part 17 PR 3 (Sid, 2026-12-11): the monthly email, off until the user turns it on (D11). The
   // server lists it only for a verified address.
@@ -82,7 +82,7 @@ export function NotificationsPane() {
     <FinoraCard>
       <SectionHeader title="Notifications" />
       {loadError ? (
-        <p className="text-xs text-danger">Couldn't load your notification settings — please try again later.</p>
+        <p className="text-xs text-danger">We couldn't load your notification settings. Please try again.</p>
       ) : prefs === null ? (
         <Skeleton.Region label="Loading your notification settings">
           <Skeleton.Row className="py-3" />
@@ -120,8 +120,8 @@ export function NotificationsPane() {
           })}
           {saveError && <p role="alert" className="text-xs text-danger mt-3">{saveError}</p>}
           <p className="text-xs text-muted mt-3">
-            Security messages — sign-in codes, password changes and account changes — are always sent, so you
-            can't miss something that affects your account.
+            Security messages — sign-in codes, password changes and account changes — are always sent,
+            whatever you choose here.
           </p>
         </>
       )}

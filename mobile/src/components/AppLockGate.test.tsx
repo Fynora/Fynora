@@ -515,13 +515,13 @@ describe('AppLockGate', () => {
       await screen.findByText(LOCK_TEXT);
 
       await typePin('0000');
-      expect(await screen.findByText('Wrong PIN. Try again.')).toBeTruthy();
+      expect(await screen.findByText('That PIN is incorrect. Try again.')).toBeTruthy();
       await typePin('0000');
-      expect(await screen.findByText('Wrong PIN. Try again.')).toBeTruthy();
+      expect(await screen.findByText('That PIN is incorrect. Try again.')).toBeTruthy();
       await typePin('0000');
-      expect(await screen.findByText('Wrong PIN. 2 tries left.')).toBeTruthy();
+      expect(await screen.findByText('That PIN is incorrect. 2 tries left.')).toBeTruthy();
       await typePin('0000');
-      expect(await screen.findByText('Wrong PIN. 1 try left.')).toBeTruthy();
+      expect(await screen.findByText('That PIN is incorrect. 1 try left.')).toBeTruthy();
     });
 
     it('signs out after the fifth wrong PIN, clearing the PIN and biometric choice', async () => {

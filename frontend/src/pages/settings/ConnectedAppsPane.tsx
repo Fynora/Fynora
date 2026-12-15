@@ -52,7 +52,7 @@ function mostRecentIso(a: string | null, b: string | null): string | null {
 
 function gmailLastSyncedLabel(status: GmailConnectionStatus): string {
   const label = formatRelativeTime(mostRecentIso(status.lastDiscoveryAt, status.lastSyncedAt));
-  return label ? `Last synced ${label}` : 'Never synced yet';
+  return label ? `Last synced ${label}` : 'Not synced yet';
 }
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -151,9 +151,9 @@ export function ConnectedAppsPane() {
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       setGmailSyncError(
-        status === 429 ? 'Gmail was synced recently -- try again in a moment.'
-          : status === 409 ? 'This connection needs to be reconnected -- disconnect and connect again.'
-          : "Gmail sync didn't complete -- try again in a moment.");
+        status === 429 ? 'Gmail was synced a moment ago. Try again shortly.'
+          : status === 409 ? 'Your Gmail connection needs reconnecting. Disconnect it and connect again.'
+          : "Gmail sync didn't finish. Please try again.");
     } finally {
       setGmailSyncing(false);
     }
@@ -166,7 +166,7 @@ export function ConnectedAppsPane() {
       await gmailApi.disconnect();
       loadGmailStatus();
     } catch {
-      setGmailActionError("Couldn't disconnect Gmail -- please try again.");
+      setGmailActionError("We couldn't disconnect Gmail. Please try again.");
     } finally {
       setGmailDisconnecting(false);
     }
@@ -175,7 +175,7 @@ export function ConnectedAppsPane() {
   return (
     <FinoraCard>
       <SectionHeader title="Connected Apps" />
-      <p className="text-sm text-muted -mt-3 mb-5">Link external accounts Fynora can read transactions from</p>
+      <p className="text-sm text-muted -mt-3 mb-5">Connect apps Fynora can find transactions in</p>
       {gmailCallbackNotice && (
         <p className={`text-xs mb-3 ${gmailCallbackNotice.isError ? 'text-danger' : 'text-success'}`}>
           {gmailCallbackNotice.text}
@@ -188,7 +188,7 @@ export function ConnectedAppsPane() {
       ) : gmailError && !gmailStatus ? (
         <p className="text-xs text-danger">Couldn't load your Gmail connection — please try again later.</p>
       ) : !gmailStatus?.available ? (
-        <p className="text-xs text-muted italic">Gmail sync isn't available on this deployment yet.</p>
+        <p className="text-xs text-muted italic">Gmail sync isn't available right now.</p>
       ) : !gmailStatus.connected && gmailStatus.needsReconnect ? (
         <PremiumFeatureGate featureKey="GMAIL_SYNC" fallback={<GmailUpgradePrompt />}>
           <div className="border border-warning/40 rounded-lg px-3 py-2.5">
@@ -197,14 +197,14 @@ export function ConnectedAppsPane() {
                 <p className="text-sm text-ink font-medium flex items-center gap-2">
                   Gmail
                   <span className="text-2xs font-medium uppercase tracking-wide text-warning bg-warning-bg rounded px-1.5 py-0.5">
-                    Needs reconnect
+                    Needs reconnecting
                   </span>
                 </p>
                 {gmailStatus.googleEmail && (
                   <p className="text-2xs text-muted truncate mt-0.5">{gmailStatus.googleEmail}</p>
                 )}
                 <p className="text-2xs text-muted mt-1">
-                  Google stopped accepting this connection -- reconnect to keep finding receipts.
+                  Your Gmail connection stopped working. Reconnect to keep finding receipts.
                 </p>
               </div>
               <Button size="sm" className="flex-shrink-0" loading={gmailConnecting} onClick={handleGmailConnect}>
@@ -262,7 +262,7 @@ export function ConnectedAppsPane() {
           </div>
 
           <div className="grid grid-cols-2 gap-3 mt-3">
-            <MetricTile label="Transactions Found" value={gmailStatus.transactionsFound.toLocaleString('en-IN')} />
+            <MetricTile label="Transactions found" value={gmailStatus.transactionsFound.toLocaleString('en-IN')} />
             <MetricTile label="Needs Review" value={gmailStatus.needsReview.toLocaleString('en-IN')} />
           </div>
 
@@ -292,7 +292,7 @@ function GmailUpgradePrompt() {
       <div>
         <p className="text-sm text-ink font-medium">Gmail</p>
         <p className="text-2xs text-muted mt-0.5">
-          Automatically detect receipts from your inbox -- a Premium feature.
+          Automatically find receipts in your inbox (paid plans).
         </p>
       </div>
       <Button size="sm" className="flex-shrink-0" onClick={() => { trackNavigation('subscription', 'contextual'); void navigate('/app/billing'); }}>

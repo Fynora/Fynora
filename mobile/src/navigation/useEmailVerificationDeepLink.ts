@@ -35,7 +35,7 @@ export function useEmailVerificationDeepLink() {
 
       const token = link.params.token;
       if (!token) {
-        AppAlert.alert('Verification failed', 'No verification token found in the link.');
+        AppAlert.alert('Verification failed', 'This link is incomplete. Open it again from your email, or request a new one.');
         return;
       }
       if (attempted.has(token)) return;
@@ -48,7 +48,7 @@ export function useEmailVerificationDeepLink() {
       } catch (err) {
         attempted.delete(token);
         reportTransportFailure(err, 'email-verification-deep-link:verify', startedAt);
-        AppAlert.alert('Verification failed', toUserMessage(err, 'This verification link is invalid or has expired.'));
+        AppAlert.alert('Verification failed', toUserMessage(err, "This link isn't valid or has expired. Request a new one from Fynora."));
       }
     }
 

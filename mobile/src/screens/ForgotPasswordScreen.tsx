@@ -70,7 +70,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
   return (
     <AuthScreenLayout
       title="Reset your password"
-      subtitle="Enter your email and we'll send you a reset link."
+      subtitle="Enter your email. If it belongs to a Fynora account, we'll send a reset link."
       error={error}
       footer={<Button label="Back to sign in" variant="link" onPress={() => navigation.navigate('Login')} />}
     >

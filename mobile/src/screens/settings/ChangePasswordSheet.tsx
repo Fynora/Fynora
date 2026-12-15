@@ -157,7 +157,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
         // device stays signed in either way (see CompleteRequest.currentRefreshToken).
         const currentRefreshToken = await safeStorage.getItem('finora_refresh_token');
         if (!currentRefreshToken) {
-          setError('Your session information is missing. Please sign in again and retry.');
+          setError("We couldn't continue. Please sign in again and retry.");
           return;
         }
         const res = await passwordChangeApi.complete(sessionId, newPassword, currentRefreshToken);
@@ -207,7 +207,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
                   <>
                     <Text style={[styles.body, { color: c.muted }]}>
                       Enter your current password to get started. We&apos;ll send a verification code
-                      to the phone on file.
+                      to the mobile number on your account.
                     </Text>
                     <TextField
                       label="Current password"
@@ -303,7 +303,7 @@ export function ChangePasswordSheet({ onClose, onSuccess, signInMethod }: {
                       secure
                       autoCapitalize="none"
                       textContentType="newPassword"
-                      error={confirmMismatch ? "Passwords don't match." : null}
+                      error={confirmMismatch ? "The passwords don't match." : null}
                     />
 
                     <Text style={[styles.groupLabel, { color: c.muted }]}>Other devices</Text>

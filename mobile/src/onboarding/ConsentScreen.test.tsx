@@ -72,7 +72,7 @@ describe('ConsentScreen', () => {
     fireEvent.press(screen.getByTestId('consent-terms-box'));
     await act(async () => { fireEvent.press(screen.getByText('Continue')); });
 
-    expect(screen.getByText(/changed just now/)).toBeTruthy();
+    expect(screen.getByText(/has just been updated/)).toBeTruthy();
     expect(onOutdated).toHaveBeenCalled();
     expect(screen.getByTestId('consent-terms-box').props.accessibilityState).toEqual({ checked: false });
   });
@@ -83,7 +83,7 @@ describe('ConsentScreen', () => {
 
     await act(async () => { fireEvent.press(screen.getByText('Continue')); });
 
-    expect(screen.getByText(/Check your connection/)).toBeTruthy();
+    expect(screen.getByText(/couldn't save your choices/)).toBeTruthy();
   });
 
   it('offers sign out and account deletion as the ways out', () => {

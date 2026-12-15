@@ -247,7 +247,7 @@ public class RefreshTokenService {
         // The column, not the entity: see findUserIdByTokenHash for what caching the entity here
         // did to rotate()'s locked read later in the same transaction.
         return refreshTokenRepository.findUserIdByTokenHash(TokenHasher.sha256(rawToken))
-                .orElseThrow(() -> new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED, "Invalid refresh token"));
+                .orElseThrow(() -> new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED, "Please sign in again."));
     }
 
     /** Whether this session still has an unrevoked, unexpired refresh token: the same test
@@ -297,7 +297,7 @@ public class RefreshTokenService {
         String tokenHash = TokenHasher.sha256(rawToken);
         queueBehindTheOtherCopy(tokenHash);
         RefreshToken rt = refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
-                .orElseThrow(() -> new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED, "Invalid refresh token"));
+                .orElseThrow(() -> new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED, "Please sign in again."));
         Instant now = Instant.now();
 
         if (rt.getRevokedAt() != null) {
@@ -329,10 +329,10 @@ public class RefreshTokenService {
             revokeAllForUser(rt.getUserId());
             authMetrics.refreshReused();
             throw new ApiException(ErrorCode.AUTH_SESSION_REVOKED,
-                    "This refresh token has already been used. All sessions have been signed out as a precaution.");
+                    "For your security, you've been signed out everywhere. Please sign in again.");
         }
         if (rt.getExpiresAt().isBefore(now)) {
-            throw new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED, "Refresh token expired — please sign in again.");
+            throw new ApiException(ErrorCode.AUTH_TOKEN_EXPIRED, "Your sign-in has expired. Please sign in again.");
         }
 
         // Idle timeout, measured from when THIS token was created. Every rotation mints a new
@@ -395,7 +395,7 @@ public class RefreshTokenService {
             revokeAllForUser(rt.getUserId());
             authMetrics.refreshBothCopiesUsed();
             throw new ApiException(ErrorCode.AUTH_SESSION_REVOKED,
-                    "This session was in use from two places at once. All sessions have been signed out as a precaution.");
+                    "Your sign-in was used from two places at once, so we signed you out everywhere to keep your account safe. Please sign in again.");
         }
 
         rt.setRevokedAt(now);
@@ -632,7 +632,7 @@ public class RefreshTokenService {
     @Transactional
     public void revokeSession(UUID userId, UUID tokenId) {
         UUID sessionId = refreshTokenRepository.findByIdAndUserId(tokenId, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Session not found"))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "We couldn't find that device. Refresh the list and try again."))
                 .getSessionId();
         Instant now = Instant.now();
         endUntilNoneLive(

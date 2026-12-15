@@ -19,7 +19,7 @@ import { SERVER_FAILURE_MESSAGE } from '../api/importFailureMessages';
 // VerifyPhoneScreen, which awaits Firebase and then the backend in one try). Only the cases worth
 // distinguishing are mapped -- anything else falls through rather than showing raw Firebase text.
 const FIREBASE_MESSAGES: Record<string, string> = {
-  'auth/invalid-verification-code': "That code doesn't match — check and try again.",
+  'auth/invalid-verification-code': 'That code is incorrect. Check it and try again.',
   'auth/code-expired': 'This code has expired. Request a new one.',
   'auth/session-expired': 'This code has expired. Request a new one.',
   'auth/invalid-phone-number': "That phone number doesn't look right.",

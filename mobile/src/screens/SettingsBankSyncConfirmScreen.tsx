@@ -84,7 +84,7 @@ export function SettingsBankSyncConfirmScreen({ route, navigation }: Props) {
     } catch (e) {
       hapticError();
       reportTransportFailure(e, 'bank-sync-confirm:existing', startedAt);
-      setActionError(toUserMessage(e, "Couldn't confirm this account."));
+      setActionError(toUserMessage(e, "We couldn't confirm this account. Please try again."));
       setBusy(false);
     }
   }

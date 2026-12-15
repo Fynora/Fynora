@@ -83,7 +83,7 @@ describe('VerifyEmailChange', () => {
     renderPage('session-1', null);
 
     expect(screen.getByText('Confirmation failed')).toBeInTheDocument();
-    expect(screen.getByText(/missing information/)).toBeInTheDocument();
+    expect(screen.getByText(/link is incomplete/)).toBeInTheDocument();
     expect(emailChangeApi.verify).not.toHaveBeenCalled();
   });
 

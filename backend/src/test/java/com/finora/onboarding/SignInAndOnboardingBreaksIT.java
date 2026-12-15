@@ -89,7 +89,7 @@ class SignInAndOnboardingBreaksIT extends AbstractIntegrationTest {
 
     private void assertTooLongPassword(ResponseEntity<String> response) throws Exception {
         assertThat(response.getStatusCode()).as(response.getBody()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(json(response).get("message").asText()).contains("too long").contains("72 bytes");
+        assertThat(json(response).get("message").asText()).contains("too long").contains("Hindi letters and emoji");
     }
 
     // ------------------------------------------------------------------ passwords

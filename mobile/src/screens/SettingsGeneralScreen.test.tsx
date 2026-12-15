@@ -57,7 +57,7 @@ test('a save the server refuses gives one error', async () => {
   renderScreen();
   fireEvent.changeText(await screen.findByLabelText('Low balance alert'), '5000');
   fireEvent.press(screen.getByText('Save preferences'));
-  expect(await screen.findByText('Could not save your preferences.')).toBeTruthy();
+  expect(await screen.findByText("We couldn't save your preferences. Please try again.")).toBeTruthy();
   expectHaptics({ error: 1 });
 });
 
@@ -70,7 +70,7 @@ test('an alert amount that is not a number gives one warning and saves nothing',
   renderScreen();
   fireEvent.changeText(await screen.findByLabelText('Low balance alert'), 'abc');
   fireEvent.press(screen.getByText('Save preferences'));
-  expect(await screen.findByText('Low balance alert must be a number greater than zero.')).toBeTruthy();
+  expect(await screen.findByText('Enter a low balance alert above ₹0.')).toBeTruthy();
   expect(user.update).not.toHaveBeenCalled();
   expectHaptics({ warning: 1 });
 });

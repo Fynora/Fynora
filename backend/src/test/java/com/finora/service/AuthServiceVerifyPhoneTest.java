@@ -147,7 +147,7 @@ class AuthServiceVerifyPhoneTest {
 
         assertThatThrownBy(() -> authService.verifyPhoneWithFirebase(userId, "valid-firebase-token"))
                 .isInstanceOf(ApiException.class)
-                .hasMessageContaining("scheduled for deletion");
+                .hasMessageContaining("being deleted");
 
         org.mockito.Mockito.verifyNoInteractions(phoneVerificationProvider);
     }

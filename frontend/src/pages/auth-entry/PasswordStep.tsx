@@ -37,11 +37,11 @@ const OTP_RECAPTCHA_CONTAINER_ID = 'password-step-otp-recaptcha';
 function friendlyFirebaseVerifyError(err: any): string {
   switch (err?.code) {
     case 'auth/invalid-verification-code':
-      return "That code doesn't match — check and try again.";
+      return 'That code is incorrect. Check it and try again.';
     case 'auth/code-expired':
       return 'This code has expired. Request a new one.';
     default:
-      return 'Could not verify — try again.';
+      return "We couldn't verify the code. Please try again.";
   }
 }
 
@@ -73,7 +73,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     return reason;
   });
 
-  // "Login with OTP instead" swaps the password field for a code flow, reusing whatever
+  // "Use a code instead" swaps the password field for a code flow, reusing whatever
   // identifier is already typed above rather than asking for it again.
   const [mode, setMode] = useState<'password' | 'otp'>('password');
   const [otpStage, setOtpStage] = useState<'request' | 'verify'>('request');
@@ -122,7 +122,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     try {
       onSuccess(await login(identifier.trim(), password));
     } catch (err: any) {
-      handleAuthError(err, 'Login failed. Check your credentials.');
+      handleAuthError(err, "We couldn't sign you in. Check your details and try again.");
     } finally {
       setLoading(false);
     }
@@ -134,7 +134,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     try {
       onSuccess(await loginWithGoogle(idToken));
     } catch (err: any) {
-      handleAuthError(err, 'Google sign-in failed.');
+      handleAuthError(err, "We couldn't sign you in with Google. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -146,7 +146,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
     try {
       onSuccess(await loginWithApple(idToken, fullName));
     } catch (err: any) {
-      handleAuthError(err, 'Apple sign-in failed.');
+      handleAuthError(err, "We couldn't sign you in with Apple. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -219,13 +219,13 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
       // dead-end "invalid or expired" message with no way forward.
       // Same for a suspended one: the code was right, so it gets the suspended screen.
       if (err.response?.data?.errorCode === AUTH_ACCOUNT_DEACTIVATED || suspendedTokenFrom(err)) {
-        handleAuthError(err, 'Login failed. Check your credentials.');
+        handleAuthError(err, "We couldn't sign you in. Check your details and try again.");
       } else if (phoneConfirmation) {
         // A wrong/expired SMS code is rejected by Firebase on-device, so there is no backend
         // response to read a message from -- map its error code, same wording VerifyPhone.tsx uses.
         setOtpError(err.response?.data?.message ?? friendlyFirebaseVerifyError(err));
       } else {
-        setOtpError(err.response?.data?.message ?? 'That code is invalid or has expired.');
+        setOtpError(err.response?.data?.message ?? "That code didn't work or has expired. Check it or request a new one.");
       }
     } finally {
       setOtpVerifying(false);
@@ -298,7 +298,7 @@ export function PasswordStep({ identifier: initialIdentifier, banner, onSuccess,
           </p>
           <p className="text-right mb-6">
             <button type="button" onClick={enterOtpMode} disabled={loading} className="text-xs text-primary font-medium disabled:opacity-50">
-              Login with OTP instead
+              Use a code instead
             </button>
           </p>
 

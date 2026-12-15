@@ -118,7 +118,7 @@ describe('GmailConnectionSection', () => {
     renderSection();
 
     expect(await screen.findByText('Reconnect Gmail')).toBeTruthy();
-    expect(await screen.findByText('Needs reconnect')).toBeTruthy();
+    expect(await screen.findByText('Needs reconnecting')).toBeTruthy();
   });
 
   it('shows connection details, permissions, and metrics once connected', async () => {
@@ -230,7 +230,7 @@ describe('GmailConnectionSection', () => {
 
     await act(async () => fireEvent.press(screen.getByText('Disconnect')));
 
-    expect(await screen.findByText("Couldn't disconnect Gmail -- please try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't disconnect Gmail. Please try again.")).toBeTruthy();
     expectHaptics({ error: 1 });
   });
 });

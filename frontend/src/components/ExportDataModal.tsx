@@ -67,9 +67,8 @@ export function ExportDataModal({ onClose, signInMethod, exportData = accountLif
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <p className="text-xs text-muted">
-            Downloads a ZIP of everything in your account — accounts, transactions, budgets,
-            goals, and your original bank statement files — along with a manifest explaining
-            exactly what's included.
+            Downloads a ZIP of your account data — accounts, transactions, budgets, goals and your
+            original statement files — with a list of exactly what's included.
             {signInMethod === 'PASSWORD'
               ? ' Enter your current password to confirm.'
               : ` Verify with ${signInMethod === 'GOOGLE' ? 'Google' : 'Apple'} to confirm.`}

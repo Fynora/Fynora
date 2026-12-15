@@ -95,7 +95,7 @@ describe('AiFeaturesSection', () => {
     vi.mocked(userApi.get).mockRejectedValue(new Error('network down'));
     renderSection();
 
-    expect(await screen.findByText(/Couldn't load this setting/)).toBeInTheDocument();
+    expect(await screen.findByText(/We couldn't load this setting/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'AI features' })).toBeDisabled();
   });
 });

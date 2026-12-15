@@ -28,11 +28,11 @@ const RESEND_COOLDOWN_SECONDS = 30;
 function friendlyFirebaseError(err: any): string {
   switch (err?.code) {
     case 'auth/invalid-verification-code':
-      return "That code doesn't match — check and try again.";
+      return 'That code is incorrect. Check it and try again.';
     case 'auth/code-expired':
       return 'This code has expired. Request a new one.';
     default:
-      return 'Could not verify — try again.';
+      return "We couldn't verify the code. Please try again.";
   }
 }
 
@@ -54,7 +54,7 @@ function sanitizePastedPhoneNumber(raw: string): string {
 const PHONE_PATTERN = /^[6-9][0-9]{9}$/;
 
 export default function VerifyPhone() {
-  useDocumentTitle('Verify your phone — Fynora');
+  useDocumentTitle('Verify your mobile number — Fynora');
   const navigate = useNavigate();
   const location = useLocation();
   // Distinguishes a RETURNING user who still hasn't verified (Login.tsx's own navigate call sets
@@ -338,10 +338,10 @@ export default function VerifyPhone() {
 
         {mode === 'verify' && (
           <>
-            {fromLogin && <p className="text-sm font-medium text-ink mb-1">Welcome back!</p>}
+            {fromLogin && <p className="text-sm font-medium text-ink mb-1">Welcome back</p>}
             <div className="flex items-center gap-2 mb-2">
               <ShieldCheck size={20} className="text-primary" />
-              <h1 className="text-2xl font-bold text-ink">Verify your phone</h1>
+              <h1 className="text-2xl font-bold text-ink">Verify your mobile number</h1>
             </div>
             <p className="text-sm text-muted mb-6 flex items-center gap-1.5">
               {confirmation ? (
@@ -356,7 +356,7 @@ export default function VerifyPhone() {
                   Sending a verification code to your mobile number…
                 </>
               ) : (
-                'We ran into a problem starting verification.'
+                "We couldn't start verification. Please try again."
               )}
             </p>
 
@@ -377,7 +377,7 @@ export default function VerifyPhone() {
                     onClick={handleLogout}
                     className="text-xs text-muted hover:text-ink font-medium underline"
                   >
-                    Log out and try again later
+                    Sign out and try again later
                   </button>
                 </div>
               </div>
@@ -426,7 +426,7 @@ export default function VerifyPhone() {
             <div className="flex items-start gap-2.5 bg-primary-light rounded-lg p-3 mt-6">
               <ShieldCheck size={16} className="text-primary flex-shrink-0 mt-0.5" />
               <p className="text-xs text-ink">
-                This number is used only to verify your identity — never for marketing, and never shared.
+                We use this number for sign-in codes and account security, never for marketing.
               </p>
             </div>
           </>
@@ -437,7 +437,7 @@ export default function VerifyPhone() {
             <div className="flex items-center gap-2 mb-2">
               <ShieldCheck size={20} className="text-primary" />
               <h1 className="text-2xl font-bold text-ink">
-                {numberMissing ? 'Add your phone number' : 'Change your number'}
+                {numberMissing ? 'Add your mobile number' : 'Change your number'}
               </h1>
             </div>
             <p className="text-sm text-muted mb-4">
@@ -476,7 +476,7 @@ export default function VerifyPhone() {
               </div>
               <p className="text-2xs mb-4 h-3.5">
                 {newNumberTouched && !PHONE_PATTERN.test(newLocalNumber) && (
-                  <span className="text-danger">Enter a valid 10-digit mobile number (no leading 0-5).</span>
+                  <span className="text-danger">Enter a 10-digit mobile number starting with 6, 7, 8 or 9.</span>
                 )}
               </p>
 
@@ -503,7 +503,7 @@ export default function VerifyPhone() {
                 onClick={handleLogout}
                 className="w-full mt-3 text-xs text-muted hover:text-ink font-medium text-center"
               >
-                Log out and try again later
+                Sign out and try again later
               </button>
             ) : (
               <button

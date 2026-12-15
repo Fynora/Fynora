@@ -42,7 +42,7 @@ export function AiFeaturesSection() {
     }
     AppAlert.alert(
       'Turn off AI features?',
-      'Fynora stops sending anything to the AI service. The AI insight texts written for you so far are deleted, and the details of past AI requests are cleared. Your Ask Fyn conversations stay. You can turn AI features back on at any time.',
+      'Fynora stops sending anything new to the AI service. The AI insight texts written for you so far are deleted, and the details of past AI requests are cleared. Your Ask Fyn conversations stay. You can turn AI features back on at any time.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Turn off', style: 'destructive', onPress: () => void save(false) },
