@@ -208,6 +208,15 @@ ACCEPTED = [
     # npm does not warn when an override breaks a declared range, so if the app starts using
     # react-native-svg/css, test that screen on a device. Once react-native-svg depends on
     # css-select 7 or later itself, delete the override.
+    #
+    # Surfaced 2026-12-16 (published 2026-12-15), fixed rather than accepted: GHSA-rfgr-cjwv-66j6
+    # (node-semver: ReDoS in range parsing) in mobile, which shipped semver 7.8.5 at the top level
+    # (expo -> @expo/cli, @expo/config and others) and six copies of 6.3.1 under the Babel packages
+    # (@babel/core, @babel/helper-compilation-targets, @babel/plugin-transform-runtime and others).
+    # The patched 7.8.6 and 6.3.2 sit inside every parent's own declared range (^7 and ^6.3.1), so
+    # `npm update semver --package-lock-only` moved every copy with no override. Frontend and
+    # admin-portal carried the same old versions in dev tooling only and were updated the same way.
+    # semver is build and install tooling here; no app source imports it.
 
     # Backend. Of the 14 libraries with advisories on 2026-11-22, 13 were fixed by version
     # overrides in backend/pom.xml (see its audit D-02 notes). spring-webmvc, below, has no fix to
