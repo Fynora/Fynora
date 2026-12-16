@@ -98,7 +98,10 @@ const config: ExpoConfig = {
   // 1.2.4: after the 1.2.3 store builds (2026-12-06, 62e98f987) Expo published SDK 58 patches the CI
   // check requires (expo 58.1.2, expo-secure-store, expo-status-bar, expo-file-system, screens 4.31),
   // so a bundle from now must never reach a 1.2.3 binary (2026-12-09).
-  version: '1.2.4',
+  // 1.2.5: iOS 1.2.4 (build 44) and Android 1.2.4 (46) went to store review on 2026-12-14 and a
+  // store version string cannot be reused, so the next store build is 1.2.5. No native module moved
+  // since 1.2.4 (3a441ab67); the phone changes are JavaScript only (2026-12-16).
+  version: '1.2.5',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
