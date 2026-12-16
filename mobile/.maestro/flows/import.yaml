@@ -91,7 +91,7 @@ env:
 # \d+ matches that "0" too, so a rerun would silently pass this assertion while tapping nothing
 # and everything after it would fail on the review screen, not the summary -- confirmed by
 # reproducing exactly that against a stale local database before tightening this.
-- assertVisible: "File into"
+- assertVisible: "Import into"
 # A new account needs its bank chosen before the statement can be imported (#2410, 2026-10-30):
 # maestro-statement.csv names no bank, so ImportScreen shows the Bank field open with no choice and
 # keeps "Import N transactions" blocked until one is picked. The nightlies of 2026-10-30 and
@@ -138,4 +138,4 @@ env:
 # screenshots were solid black, a capture artifact, not the app).
 - assertVisible:
     text: "Imported [1-9]\\d* transactions?"
-- assertVisible: "Import another"
+- assertVisible: "Import another statement"
