@@ -56,9 +56,9 @@ test.describe('Phase 3 — duplicate review', () => {
 
       // Both sides, or the user is being asked to trust a flag rather than make a decision.
       // exact: true -- Playwright's text matching is case-insensitive substring by default, and
-      // the panel's own explanatory copy contains "already in your ledger" twice more.
+      // the panel's own explanatory copy says "you already have" again in its heading text.
       await expect(panel.getByText('In this statement', { exact: true })).toBeVisible();
-      await expect(panel.getByText('Already in your ledger', { exact: true })).toBeVisible();
+      await expect(panel.getByText('Matches a transaction you already have', { exact: true })).toBeVisible();
       await expect(panel).toContainText('METRO FARE');
       // Rendered as DD-MMM-YYYY (formatDateDDMMMYYYY), not the raw ISO value -- see DuplicateReview.tsx.
       await expect(panel).toContainText('07-Jun-2026');
@@ -193,7 +193,7 @@ test.describe('Phase 3 — duplicate review', () => {
       await expect(panel).toBeVisible({ timeout: 20_000 });
 
       await expect(panel).toContainText(/already have 2 transactions matching this/);
-      await expect(panel).toContainText(/importing is probably right/);
+      await expect(panel).toContainText(/this may be a separate payment/);
     });
 
   test.describe('apply to similar', () => {
@@ -230,7 +230,7 @@ test.describe('Phase 3 — duplicate review', () => {
       // The unrelated duplicate is untouched and still blocking.
       await expect(panel).toContainText(/1 still needs a decision/);
       await expect(confirmButton(userPage)).toBeDisabled();
-      await expect(pair(userPage, 3)).toContainText('Needs a decision');
+      await expect(pair(userPage, 3)).toContainText('Needs review');
 
       await pair(userPage, 3).getByRole('button', { name: 'Skip this transaction' }).click();
       await confirmButton(userPage).click();
@@ -263,7 +263,7 @@ test.describe('Phase 3 — duplicate review', () => {
     await stageInBrowser(userPage, [FARE]);
 
     await expect(review(userPage)).toContainText(
-      /nothing changes in your ledger until you confirm/, { timeout: 20_000 }
+      /nothing changes in your transactions until you confirm/, { timeout: 20_000 }
     );
   });
 });

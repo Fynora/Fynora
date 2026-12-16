@@ -61,12 +61,16 @@ env:
 # the bottom of a very short QVGA emulator screen, does. A slower scroll (smaller swipe per
 # retry) gives the visibility check more checkpoints to land on while the button transits the
 # viewport, closing the gap a fix to the selector text alone couldn't.
+#
+# Since the money flow Home (#2830), a new account's Home offers "Import statement" (MoneyFlowScreen's
+# HeroButton, the same label dashboard.yaml asserts); the Import screen it opens is still headed
+# "Import a statement". Maestro matches the whole text, so the two are different targets.
 - scrollUntilVisible:
     element:
-      text: "Import a statement"
+      text: "Import statement"
     direction: DOWN
     speed: 15
-- tapOn: "Import a statement"
+- tapOn: "Import statement"
 - assertVisible: "Import a statement"
 - tapOn: "Choose a file"
 
@@ -87,7 +91,7 @@ env:
 # \d+ matches that "0" too, so a rerun would silently pass this assertion while tapping nothing
 # and everything after it would fail on the review screen, not the summary -- confirmed by
 # reproducing exactly that against a stale local database before tightening this.
-- assertVisible: "File into"
+- assertVisible: "Import into"
 # A new account needs its bank chosen before the statement can be imported (#2410, 2026-10-30):
 # maestro-statement.csv names no bank, so ImportScreen shows the Bank field open with no choice and
 # keeps "Import N transactions" blocked until one is picked. The nightlies of 2026-10-30 and
@@ -134,4 +138,4 @@ env:
 # screenshots were solid black, a capture artifact, not the app).
 - assertVisible:
     text: "Imported [1-9]\\d* transactions?"
-- assertVisible: "Import another"
+- assertVisible: "Import another statement"

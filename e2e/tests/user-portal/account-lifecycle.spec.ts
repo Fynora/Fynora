@@ -150,7 +150,7 @@ test.describe('account lifecycle', () => {
     // when sendPhoneVerificationCode() throws its own plain Error (Firebase unconfigured has no
     // err.response, so the ?? fallback is what renders). This is the environment boundary, not a
     // product defect -- see this file's own top-of-file comment.
-    await expect(modal.getByText('Could not start account deletion. Please try again.')).toBeVisible();
+    await expect(modal.getByText("We couldn't start account deletion. Please try again.")).toBeVisible();
     // Never advanced past the password step -- proves the failure happened where expected, not
     // that the OTP screen rendered and then broke some other way.
     await expect(modal.getByLabel('Current password')).toBeVisible();
