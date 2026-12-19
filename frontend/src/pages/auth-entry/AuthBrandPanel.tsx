@@ -14,8 +14,9 @@ import { hero, signInAssurances } from '../landing/landing-config';
  * rather than a theme token. Neither takes any props: what they show never depends on the step or
  * on the person signing in, and nothing in them moves.
  *
- * Contrast: the green is 4.36:1 on this graphite. That is enough for the large headline and not
- * for small text, which is why the strip's line is off-white.
+ * Contrast: the green is between 3.6:1 and 4.4:1 on this graphite, depending on where it falls on
+ * the gradient. That is enough for the large headline (3:1) and not for small text (4.5:1), which
+ * is why the strip's line is off-white.
  */
 
 // Dots standing in for the home page's drifting ones, which need a 3D library. Kept to the edges,

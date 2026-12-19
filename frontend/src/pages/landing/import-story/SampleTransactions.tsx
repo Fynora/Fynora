@@ -20,6 +20,10 @@ const ROWS = [
   { label: 'Netflix subscription', amount: '−₹649.00', category: 'Subscriptions', tone: 'neutral' as const },
 ];
 
+// Darker than --m-success (#16A34A), which is 3.29:1 on this white card: too low for text this
+// small. DashboardMock uses the same green for its own small amounts.
+const SMALL_TEXT_GREEN = '#15803D';
+
 /**
  * The result half of StatementDemo: how many transactions were found, and each one with its
  * category. Its own component because the sign-in page draws the same sample beside the form
@@ -33,7 +37,7 @@ export function SampleTransactions() {
         <p className="text-xs font-semibold text-slate-900" aria-live="polite">
           {ROWS.length} transactions found
         </p>
-        <span className="flex items-center gap-1 text-[10px] font-semibold" style={{ color: 'var(--m-success)' }}>
+        <span className="flex items-center gap-1 text-[10px] font-semibold" style={{ color: SMALL_TEXT_GREEN }}>
           <Check size={11} aria-hidden="true" /> Categorized
         </span>
       </div>
@@ -49,7 +53,7 @@ export function SampleTransactions() {
                 {row.category}
               </span>
             </div>
-            <span className="text-[11px] font-semibold" style={row.tone === 'success' ? { color: 'var(--m-success)' } : { color: '#0f172a' }}>
+            <span className="text-[11px] font-semibold" style={row.tone === 'success' ? { color: SMALL_TEXT_GREEN } : { color: '#0f172a' }}>
               {row.amount}
             </span>
           </div>
