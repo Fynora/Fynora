@@ -30,7 +30,12 @@ Round two changed the layout:
 - **It may reach past the middle, never under the form.** Its size follows the window's width, so a gap
   is always left before the form.
 - **Phones and tablets.** The logo and "See where every rupee went." stand on the same background. The
-  statement is at the very bottom, after the legal links, so it never pushes Continue down.
+  statement is at the very bottom, after the legal links, so it never pushes Continue down. Its lower
+  edge fades out, because iPhone Safari leaves a band of plain page under it.
+- **iPhone Safari's bars.** Safari fills the areas behind its own bars with the body's colour, so the
+  body takes the page's background on this screen.
+- **The suspended and reactivate cards** are at most 464px wide: the 400px form plus their padding. They
+  used to fill the whole column and would have covered the end of the statement.
 
 ## Movement
 
@@ -47,10 +52,11 @@ Round two changed the layout:
 - The electricity row is tagged "Utilities", the name of the app's own category. The mockup said "Bills".
 - Field borders are one step darker in the light theme, because the page behind them is.
 - The second headline sentence is no longer green, as in the mockup.
+- The narrower suspended and reactivate cards, described above.
 
 ## Not changing
 
-The steps, the fields, the wording, the buttons, the form's position, and every request to the server.
+The steps, the fields, the wording, the buttons, and every request to the server.
 The home page and its demo.
 
 ## How it is checked

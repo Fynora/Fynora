@@ -40,7 +40,7 @@ export function ReactivateAccountPrompt({ token, onCancel, onReactivated }: {
   }
 
   return (
-    <div className="bg-card rounded-xl2 p-8 w-full shadow-soft border border-border">
+    <div className="mx-auto max-w-[464px] bg-card rounded-xl2 p-8 w-full shadow-soft border border-border">
       <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-ink mb-1 focus:outline-none">Welcome back</h2>
       <p className="text-sm text-muted mb-6">
         Your account is deactivated. Reactivate it to pick up where you left off.

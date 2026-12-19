@@ -837,6 +837,9 @@ input, textarea, select {
    stands out on it. The default border colour would nearly vanish there. */
 .auth-page { --color-border: #D5D3CD; }
 .dark .auth-page { --color-border: #414757; }
+/* The same background on the body: iPhone Safari paints the areas behind its own bars with it. */
+body:has(.auth-page) { background-color: var(--color-surface); }
+.dark body:has(.auth-page) { background-color: var(--color-bg); }
 
 .statement-scene { position: relative; perspective: 94em; perspective-origin: 28em 8.5em; pointer-events: none; user-select: none; }
 .statement-tilt {

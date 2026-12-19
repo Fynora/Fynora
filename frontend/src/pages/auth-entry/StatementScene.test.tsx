@@ -102,6 +102,12 @@ describe("the scene's styles", () => {
     }
   });
 
+  // iPhone Safari fills the areas behind its own bars with the body's colour, not the page's.
+  it("gives the browser's bars the same background as the page in both themes", () => {
+    expect(css).toMatch(/^body:has\(\.auth-page\) \{ background-color: var\(--color-surface\); \}$/m);
+    expect(css).toMatch(/^\.dark body:has\(\.auth-page\) \{ background-color: var\(--color-bg\); \}$/m);
+  });
+
   it('turns every animation off for someone who asked for less motion', () => {
     const reduced = block.slice(block.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toContain('.statement-scene *');

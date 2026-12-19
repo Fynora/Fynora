@@ -158,8 +158,9 @@ export default function AuthEntry() {
         </div>
       </main>
 
-      {/* Last on phones and tablets, below everything anyone came here to do. */}
-      <StatementScene className="lg:hidden h-[15em] shrink-0 overflow-hidden text-[clamp(8.5px,2.4vw,15px)] [--from-left:5em] [--from-top:-3em]" />
+      {/* Last on phones and tablets, below everything anyone came here to do. Its bottom edge fades,
+          because iPhone Safari leaves a band of plain page below it and a straight cut would show. */}
+      <StatementScene className="lg:hidden h-[15em] shrink-0 overflow-hidden text-[clamp(8.5px,2.4vw,15px)] [--from-left:5em] [--from-top:-3em] [mask-image:linear-gradient(#000_80%,transparent)]" />
     </div>
   );
 }
