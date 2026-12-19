@@ -9,6 +9,8 @@ import { CONVERTER_FAQ, CONVERTER_TITLE, TESTED_BANKS } from './converter/conver
 import type { ConvertedStatement } from './converter/statementSheets';
 import { playStoreLink } from '../lib/playStoreLink';
 import { PLAY_BADGE_ALT } from '../components/GetTheApp';
+import { APP_STORE_URL } from '../lib/openInApp';
+import { footer } from './landing/landing-config';
 
 vi.mock('../api/endpoints', () => ({
   converterApi: { availability: vi.fn(), convert: vi.fn() },
@@ -89,7 +91,7 @@ describe('StatementConverter', () => {
       'href', playStoreLink('/bank-statement-to-excel', 'badge_bottom'));
   });
 
-  it('offers the Android app on the result screen too, attributed to the result', async () => {
+  it('offers both apps on the result screen too, the Play link attributed to the result', async () => {
     convert.mockResolvedValue(RESULT);
     const user = userEvent.setup();
     renderPage();
@@ -101,6 +103,8 @@ describe('StatementConverter', () => {
       playStoreLink('/bank-statement-to-excel', 'result'),
       playStoreLink('/bank-statement-to-excel', 'badge_bottom'),
     ]);
+    const appStore = screen.getAllByRole('link', { name: footer.appStoreCta }).map((a) => a.getAttribute('href'));
+    expect(appStore).toEqual([APP_STORE_URL, APP_STORE_URL]);
   });
 
   it('reads nothing until the consent box is ticked', async () => {
