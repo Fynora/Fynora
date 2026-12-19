@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { KEY_PAGES, STATED_CLAIMS, llmsFullTxt, llmsTxt, planLines, siteUrl } from './llmsTxt';
 import { SITE_ORIGIN } from './siteUrl';
-import { PLAY_STORE_URL } from './openInApp';
+import { APP_STORE_URL, PLAY_STORE_URL } from './openInApp';
 import { PLANS, PRICING_CARDS } from '../pages/landing/plans';
 import { faq } from '../pages/landing/landing-config';
 import { HELP_ARTICLES, helpArticlePath } from '../pages/helpArticles';
@@ -116,8 +116,9 @@ describe('llms.txt links', () => {
     for (const c of STATEMENT_CODES) expect(text).toContain(`- [${c.title}](${SITE_ORIGIN}${statementCodePath(c)}): ${c.description}`);
   });
 
-  it('links the Android app at the Play Store address the site uses', () => {
+  it('links both apps at the store addresses the site uses', () => {
     expect(text).toContain(`(${PLAY_STORE_URL})`);
+    expect(text).toContain(`(${APP_STORE_URL})`);
   });
 });
 

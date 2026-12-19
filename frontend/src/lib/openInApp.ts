@@ -8,16 +8,17 @@
  *  - iPhone: Apple's Smart App Banner, a <meta> tag Safari reads at page load, which shows "Open"
  *    when the app is installed and "Get" when not. It is added to index.html at BUILD time by
  *    vite.config.ts, only when VITE_IOS_APP_STORE_ID is set -- see iosSmartAppBannerTag below.
- *    Being one static tag, it shows on every page, the one-time-token pages (NO_PROMPT_PATHS)
- *    included, and its "Open" starts the app on its home screen. Those links already open the app
- *    directly when it is installed (universal links), and the page in Safari keeps working.
+ *    It is in every page with a file of its own, the public ones. The blank shell that serves the
+ *    sign-in pages, the one-time-token pages (NO_PROMPT_PATHS) and /app leaves it out
+ *    (scripts/spaShell.mjs): its "Open" starts the app on its home screen, without the token.
  *
  * Android's banner is ON unless VITE_OPEN_IN_APP_ANDROID is "false" (the app is live on Google
  * Play; it was off by default until 2026-11-10, and the production bundle still compiled it off
- * that day). iPhone's tag is OFF until VITE_IOS_APP_STORE_ID is set: the iOS app is in App Store
- * review, and no App Store prompt should go up before it is live. Either is a Cloudflare Pages
- * build variable and a redeploy, the same convention as lib/features.ts. The landing page's footer
- * links both stores regardless of these switches.
+ * that day). iPhone's tag is OFF unless VITE_IOS_APP_STORE_ID is set. Production has set it since
+ * 2026-12-19, with the iOS app live on the App Store; previews and local builds leave it unset.
+ * Either is a Cloudflare Pages build variable and a redeploy, the same convention as
+ * lib/features.ts. The store badges (landing footer, GetTheApp) link both stores regardless of
+ * these switches.
  */
 
 /** The production Android app's package (mobile/app.config.ts `android.package`). */

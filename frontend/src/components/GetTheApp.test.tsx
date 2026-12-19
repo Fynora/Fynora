@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, StaticRouter } from 'react-router-dom';
-import { GetTheApp, PLAY_BADGE_ALT, PLAY_LEGAL, PLAY_QR_ALT } from './GetTheApp';
+import { GET_THE_APP_TITLE, GetTheApp, PLAY_BADGE_ALT, PLAY_QR_ALT } from './GetTheApp';
+import { APP_STORE_URL } from '../lib/openInApp';
+import { footer } from '../pages/landing/landing-config';
 import { playQrPath, playStoreLink } from '../lib/playStoreLink';
 import { BankPageView } from '../pages/BankPage';
 import { HelpArticleView } from '../pages/HelpArticle';
@@ -41,12 +43,32 @@ describe('GetTheApp', () => {
     expect(qr).toHaveAttribute('loading', 'lazy');
     // A phone cannot scan its own screen: the code is for tablets and computers.
     expect(qr).toHaveClass('hidden', 'md:block');
-    expect(screen.getByText(PLAY_LEGAL)).toBeInTheDocument();
+    expect(screen.getByText(footer.trademark)).toBeInTheDocument();
   });
 
-  it('compact is one line and the badge, with no QR code', () => {
+  it.each(['compact', 'full', 'sidebar'] as const)('%s offers the iPhone app beside the Android one', (variant) => {
+    renderAt(BANK_PATH, <GetTheApp variant={variant} placement="badge_bottom" />);
+    expect(screen.getByRole('group', { name: /Android and iPhone/ })).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: footer.appStoreCta });
+    expect(link).toHaveAttribute('href', APP_STORE_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it.each(['full', 'sidebar'] as const)("%s keeps each QR code in one unit with its own store's badge", (variant) => {
+    renderAt(BANK_PATH, <GetTheApp variant={variant} placement="badge_bottom" />);
+    const appStoreQr = screen.getByRole('img', { name: footer.appStoreQrAlt });
+    const playQr = screen.getByRole('img', { name: PLAY_QR_ALT });
+    expect(appStoreQr.nextElementSibling).toBe(screen.getByRole('link', { name: footer.appStoreCta }));
+    expect(playQr.nextElementSibling).toBe(screen.getByRole('link', { name: PLAY_BADGE_ALT }));
+    expect(appStoreQr.getAttribute('src')).toBeTruthy();
+    expect(appStoreQr).toHaveAttribute('width', '128');
+    expect(appStoreQr).toHaveClass('hidden', 'md:block');
+  });
+
+  it('compact is one line and the badges, with no QR codes', () => {
     renderAt('/help/x', <GetTheApp variant="compact" placement="badge_top" />);
-    expect(screen.queryByRole('img', { name: PLAY_QR_ALT })).toBeNull();
+    for (const name of [PLAY_QR_ALT, footer.appStoreQrAlt]) expect(screen.queryByRole('img', { name })).toBeNull();
     expect(screen.getByRole('link', { name: PLAY_BADGE_ALT })).toHaveAttribute('href', playStoreLink('/help/x', 'badge_top'));
   });
 
@@ -78,7 +100,7 @@ describe('Play links on the search pages', () => {
 
   it('a bank page puts the top badge right after the answer, before the download steps', () => {
     renderAt(BANK_PATH, <BankPageView page={BANK} />);
-    const top = screen.getAllByRole('group', { name: 'Get Fynora on Android' })[0];
+    const top = screen.getAllByRole('group', { name: GET_THE_APP_TITLE })[0];
     const steps = screen.getByRole('heading', { name: `Steps from ${BANK.bankName}'s own pages` });
     expect(top.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText(BANK.answer).compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -87,7 +109,7 @@ describe('Play links on the search pages', () => {
   it('a Help answer and a statement code put the badge right after the answer', () => {
     const article = HELP_ARTICLES[0];
     const help = renderAt(helpArticlePath(article), <HelpArticleView article={article} />);
-    const helpBlock = within(help.container).getByRole('group', { name: 'Get Fynora on Android' });
+    const helpBlock = within(help.container).getByRole('group', { name: GET_THE_APP_TITLE });
     expect(within(helpBlock).getByRole('link', { name: PLAY_BADGE_ALT })).toHaveAttribute(
       'href', playStoreLink(helpArticlePath(article), 'badge_top'));
     expect(help.container.querySelector('article')!.nextElementSibling).toBe(helpBlock);
@@ -96,7 +118,7 @@ describe('Play links on the search pages', () => {
     const code = STATEMENT_CODES[0];
     const glossary = renderAt(statementCodePath(code), <StatementCodeView code={code} />);
     const answer = within(glossary.container).getByText(code.answer);
-    const codeBlock = within(glossary.container).getByRole('group', { name: 'Get Fynora on Android' });
+    const codeBlock = within(glossary.container).getByRole('group', { name: GET_THE_APP_TITLE });
     expect(answer.nextElementSibling).toBe(codeBlock);
     expect(within(codeBlock).getByRole('link', { name: PLAY_BADGE_ALT })).toHaveAttribute(
       'href', playStoreLink(statementCodePath(code), 'badge_top'));

@@ -16,6 +16,9 @@ export const SPA_SHELL_PATH = '/spa-shell';
 
 const ROOT_DIV = '<div id="root"></div>';
 
+/** Safari's app banner tag, as vite.config.ts writes it into index.html, with its indent. */
+const APP_BANNER_TAG = /[ \t]*<meta name="apple-itunes-app"[^>]*>\n?/g;
+
 /**
  * The shell, from Vite's built index.html BEFORE any page is prerendered into it.
  *
@@ -23,12 +26,17 @@ const ROOT_DIV = '<div id="root"></div>';
  * in robots.txt (spaShell.test.ts holds that line), so this changes nothing for them. It is for
  * SPA_SHELL_PATH itself, which answers 200 like any other file: without it that URL is a blank
  * duplicate of the homepage's head that a crawler would be free to index.
+ *
+ * It also loses Safari's app banner (src/lib/openInApp.ts). These routes are a sign-in, an emailed
+ * one-time link or the signed-in app. "Open" starts the app on its home screen without the link's
+ * token, and "Get" leaves for the App Store, so either would strand someone halfway through. The
+ * Android bar stays off the same pages (isAppPromptPage).
  */
 export function spaShellHtml(template) {
   if (!template.includes(ROOT_DIV)) {
     throw new Error(`spaShell: the template has no empty ${ROOT_DIV} -- it must be taken before prerendering.`);
   }
-  return noindexHtml(template);
+  return noindexHtml(template.replace(APP_BANNER_TAG, ''));
 }
 
 /**
