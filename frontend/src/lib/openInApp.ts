@@ -14,10 +14,11 @@
  *
  * Android's banner is ON unless VITE_OPEN_IN_APP_ANDROID is "false" (the app is live on Google
  * Play; it was off by default until 2026-11-10, and the production bundle still compiled it off
- * that day). iPhone's tag is OFF until VITE_IOS_APP_STORE_ID is set: the iOS app is in App Store
- * review, and no App Store prompt should go up before it is live. Either is a Cloudflare Pages
- * build variable and a redeploy, the same convention as lib/features.ts. The landing page's footer
- * links both stores regardless of these switches.
+ * that day). iPhone's tag is OFF unless VITE_IOS_APP_STORE_ID is set. Production has set it since
+ * 2026-12-19, with the iOS app live on the App Store; previews and local builds leave it unset.
+ * Either is a Cloudflare Pages build variable and a redeploy, the same convention as
+ * lib/features.ts. The store badges (landing footer, GetTheApp) link both stores regardless of
+ * these switches.
  */
 
 /** The production Android app's package (mobile/app.config.ts `android.package`). */
