@@ -103,7 +103,7 @@ class DuplicateEvidenceIT extends AbstractIntegrationTest {
         // Says "a matching description" rather than "same description" since A2 (2026-09-01):
         // the description comparison folds case and surrounding spaces, so the existing row shown
         // beside this sentence can differ visibly from the staged one. See DuplicateDetector.
-        assertThat(match.reason()).contains("Same date and amount, and a matching description");
+        assertThat(match.reason()).isEqualTo("Same date and amount, and a matching description, as a transaction you already have.");
     }
 
     /** A row that repeats nothing carries no evidence and no flag — the absence has to be

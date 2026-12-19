@@ -20,7 +20,7 @@ const match = (over: Partial<DuplicateMatch> = {}): DuplicateMatch => ({
   existingImportedAt: '2026-07-11T09:00:00Z',
   matchCount: 1,
   confidence: 'EXACT',
-  reason: 'Same date and amount, and a matching description, as a transaction already in your ledger.',
+  reason: 'Same date and amount, and a matching description, as a transaction you already have.',
   ...over,
 });
 
@@ -71,7 +71,7 @@ describe('StagedRowCard — duplicate review', () => {
   it('puts the question and its evidence in front of the user', () => {
     renderCard();
 
-    // Exact, not a regex: the reason sentence below also ends "...already in your ledger."
+    // Exact, not a regex: the reason sentence below also ends "...a transaction you already have."
     expect(screen.getByText('Matches a transaction you already have')).toBeTruthy();
     // The evidence, not just the claim: what it is being compared against.
     expect(screen.getByText(match().reason)).toBeTruthy();
@@ -104,7 +104,7 @@ describe('StagedRowCard — duplicate review', () => {
 
   it('asks nothing about a row the engine never questioned', () => {
     renderCard({ row: row(), decision: 'import', included: true });
-    expect(screen.queryByText(/already in your ledger/i)).toBeNull();
+    expect(screen.queryByText(/a transaction you already have/i)).toBeNull();
     expect(screen.queryByLabelText(/import anyway/i)).toBeNull();
   });
 
@@ -115,7 +115,7 @@ describe('StagedRowCard — duplicate review', () => {
    */
   it('shows no review block for a flagged row carrying no match', () => {
     renderCard({ row: row({ likelyDuplicate: true, duplicateMatch: null }) });
-    expect(screen.queryByText(/already in your ledger/i)).toBeNull();
+    expect(screen.queryByText(/a transaction you already have/i)).toBeNull();
     expect(screen.queryByLabelText(/import anyway/i)).toBeNull();
   });
 

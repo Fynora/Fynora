@@ -563,7 +563,7 @@ public class AdvancedReportService {
                     .max(Comparator.comparing(c -> c.changeAmount().abs())).orElse(null);
             String detail = "You spent " + Rupees.format(diff) + (up ? " more" : " less") + " than in " + against
                     + ": " + Rupees.format(totals.expense()) + " against " + Rupees.format(cmp.previousExpense()) + "."
-                    + (driver == null ? "" : " The largest move was " + driver.name() + " ("
+                    + (driver == null ? "" : " The biggest change was " + driver.name() + " ("
                     + (up ? "+" : "-") + Rupees.format(driver.changeAmount()) + ").");
             out.add(new AdvancedInsight("SPENDING_CHANGE", "SPENDING_CHANGE", up ? "UP" : "DOWN",
                     "Your spending is " + Math.round(Math.abs(cmp.expenseDeltaPct())) + "% " + (up ? "higher" : "lower"),
@@ -574,7 +574,7 @@ public class AdvancedReportService {
             boolean up = cmp.incomeDeltaPct() > 0;
             out.add(new AdvancedInsight("INCOME_CHANGE", "INCOME_CHANGE", up ? "UP" : "DOWN",
                     "Your income is " + Math.round(Math.abs(cmp.incomeDeltaPct())) + "% " + (up ? "higher" : "lower"),
-                    "Income counted was " + Rupees.format(totals.income()) + " against " + Rupees.format(cmp.previousIncome())
+                    "Money counted as income was " + Rupees.format(totals.income()) + " against " + Rupees.format(cmp.previousIncome())
                             + " in " + against + ".",
                     whole));
         }
@@ -584,13 +584,13 @@ public class AdvancedReportService {
             boolean settled = !MoneyFlowMath.waiting(totals.unresolvedInflow());
             String tone = "NEUTRAL";
             String detail = "Income was " + Rupees.format(totals.income()) + " and spending " + Rupees.format(totals.expense()) + "."
-                    + (settled ? "" : " " + Rupees.format(totals.unresolvedInflow()) + " more came in and isn't counted yet.");
+                    + (settled ? "" : " " + Rupees.format(totals.unresolvedInflow()) + " more came in that isn't counted as income yet.");
             // There is a change only when both periods have a rate, so neither can still move.
             if (cmp.reliable() && cmp.savingsRateDeltaPp() != null
                     && Math.round(Math.abs(cmp.savingsRateDeltaPp())) >= 1) {
                 boolean up = cmp.savingsRateDeltaPp() > 0;
                 tone = up ? "UP" : "DOWN";
-                detail += " That is " + Math.round(Math.abs(cmp.savingsRateDeltaPp())) + " points " + (up ? "higher" : "lower")
+                detail += " Your savings rate is " + Math.round(Math.abs(cmp.savingsRateDeltaPp())) + " points " + (up ? "higher" : "lower")
                         + " than in " + against + " (" + Math.round(cmp.previousSavingsRatePct().doubleValue()) + "%).";
             }
             out.add(new AdvancedInsight("SAVINGS_RATE", "SAVINGS_RATE", tone, kept, detail, whole));
@@ -621,9 +621,9 @@ public class AdvancedReportService {
                 YearMonth m = YearMonth.parse(top.month());
                 long above = Math.round((top.expense().doubleValue() / avg.doubleValue() - 1) * 100);
                 out.add(new AdvancedInsight("HIGHEST_MONTH", "HIGHEST_MONTH", "NEUTRAL",
-                        m.format(MONTH_NAME) + " was your costliest month",
+                        m.format(MONTH_NAME) + " was your highest-spending month",
                         Rupees.format(top.expense()) + " was spent, " + above + "% above your monthly average of "
-                                + Rupees.format(avg) + " over the whole months in this period.",
+                                + Rupees.format(avg) + " across the full months in this period.",
                         new AdvancedDrill(m.atDay(1), m.atEndOfMonth(), null, null)));
             }
         }
@@ -633,9 +633,9 @@ public class AdvancedReportService {
                 && merchants.attributedSharePct() >= CONCENTRATION_MIN_ATTRIBUTED_PCT) {
             AdvancedMerchant lead = merchants.rows().get(0);
             out.add(new AdvancedInsight("CONCENTRATION", "CONCENTRATION", "NEUTRAL",
-                    "Five merchants take " + Math.round(merchants.topFiveSharePct()) + "% of your spending",
-                    lead.name() + " is the largest at " + Rupees.format(lead.amount()) + ". "
-                            + Math.round(merchants.attributedSharePct()) + "% of your spending is tied to a named merchant.",
+                    "Five merchants account for " + Math.round(merchants.topFiveSharePct()) + "% of your spending",
+                    lead.name() + " is the biggest, at " + Rupees.format(lead.amount()) + ". "
+                            + Math.round(merchants.attributedSharePct()) + "% of your spending went to merchants we could name.",
                     new AdvancedDrill(period.start().atDay(1), period.end().atEndOfMonth(), null, lead.name())));
         }
 
@@ -644,7 +644,7 @@ public class AdvancedReportService {
             out.add(new AdvancedInsight("UNUSUAL_SPEND", "UNUSUAL_SPEND", "NEUTRAL",
                     unusual.size() == 1 ? "1 payment was larger than usual" : unusual.size() + " payments were larger than usual",
                     top.label() + " was " + Rupees.format(top.amount()) + ", about " + top.timesTypical().stripTrailingZeros().toPlainString()
-                            + " times the usual " + Rupees.format(top.typicalAmount()) + " for " + top.category() + ".",
+                            + " times the usual amount of " + Rupees.format(top.typicalAmount()) + " for " + top.category() + ".",
                     new AdvancedDrill(period.start().atDay(1), period.end().atEndOfMonth(), top.category(), null)));
         }
         return out.size() > MAX_INSIGHTS ? List.copyOf(out.subList(0, MAX_INSIGHTS)) : out;
@@ -658,18 +658,22 @@ public class AdvancedReportService {
         // The share of what is counted, also while some money waits: the "at least" titles need it.
         BigDecimal pct = SavingsRate.of(totals.income(), totals.expense(), totals.unresolvedInflow()).pct();
         if (pct == null) return null;
+        boolean kept = result == MoneyFlowMath.MoneyFlowResult.KEPT || result == MoneyFlowMath.MoneyFlowResult.KEPT_AT_LEAST;
+        if (kept && totals.expense().signum() <= 0) return "No spending was counted this period";
         return switch (result) {
             case KEPT -> {
                 long rate = Math.round(pct.doubleValue());
-                yield "You kept " + (rate == 0 ? "less than 1" : rate) + "% of your income";
+                // Rounded to nothing or to everything, the share would claim more than is known.
+                yield rate == 0 ? "You spent almost all the money counted as income"
+                        : rate >= 100 ? "You spent very little of the money counted as income"
+                        : "You spent " + rate + "% less than the money counted as income";
             }
-            case EVEN -> "You spent everything that came in";
-            case OVERSPENT -> "You spent more than your income";
+            case EVEN -> "Your spending matched the money counted as income";
+            case OVERSPENT, OVERSPENT_AT_LEAST -> "You spent more than the money counted as income";
             // Rounded down: "at least" must hold. Under 1% the rupees say more than "at least 0%".
-            case KEPT_AT_LEAST -> "You kept at least " + (pct.compareTo(BigDecimal.ONE) < 0
+            case KEPT_AT_LEAST -> "You spent at least " + (pct.compareTo(BigDecimal.ONE) < 0
                     ? Rupees.format(totals.net()) : pct.setScale(0, RoundingMode.DOWN).toPlainString() + "%")
-                    + " of the money counted as income";
-            case OVERSPENT_AT_LEAST -> "You spent more than came in";
+                    + " less than the money counted as income";
             case UNSETTLED, NOTHING, INVESTED_ONLY, NO_INCOME -> null;
         };
     }
@@ -677,9 +681,9 @@ public class AdvancedReportService {
     private AdvancedInsight categoryInsight(AdvancedCategory c, boolean up, AdvancedPeriodResolver.Resolved period,
                                             String against) {
         boolean isNew = c.previousAmount().signum() == 0;
-        String headline = isNew ? c.name() + " is new" : c.name() + " is " + (up ? "higher" : "lower");
+        String headline = isNew ? c.name() + " is new this period" : c.name() + " is " + (up ? "higher" : "lower");
         String detail = isNew
-                ? "You spent " + Rupees.format(c.amount()) + " on " + c.name() + ", with nothing in " + against + "."
+                ? "You spent " + Rupees.format(c.amount()) + " on " + c.name() + ", with no spending in " + against + "."
                 : up
                 ? "You spent " + Rupees.format(c.amount()) + " on " + c.name() + ", " + Rupees.format(c.changeAmount()) + " ("
                     + Math.round(Math.abs(c.changePct())) + "%) more than in " + against + "."

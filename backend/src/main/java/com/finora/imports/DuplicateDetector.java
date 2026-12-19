@@ -139,10 +139,9 @@ public class DuplicateDetector {
                 // are "the same" while showing the user two visibly different strings reads as a
                 // bug in the detector rather than the match it actually is.
                 "BALANCE".equals(level)
-                        ? "Same date, amount, direction and running balance as a transaction already in "
-                                + "your ledger; the narration is printed differently."
-                        : "Same date and amount, and a matching description, as a transaction already in "
-                                + "your ledger."));
+                        ? "Same date, amount, direction and running balance as a transaction you already have; "
+                                + "only the description is printed differently."
+                        : "Same date and amount, and a matching description, as a transaction you already have."));
     }
 
     /**

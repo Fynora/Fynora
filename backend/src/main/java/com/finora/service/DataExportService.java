@@ -1060,8 +1060,8 @@ public class DataExportService {
         } catch (Exception e) {
             log.warn("Data export: failed to read {} for user {}: {}", what, userId, e.getMessage(), e);
             writeTextEntry(zos, entryName + ".MISSING.txt",
-                    "This file could not be included in your export (" + e.getClass().getSimpleName()
-                            + "). Contact support if you need it.");
+                    "We couldn't retrieve this file when we made your export. Contact support if you need it.\n\n"
+                            + "Reference for support: " + e.getClass().getSimpleName());
         }
     }
 
@@ -1109,101 +1109,101 @@ public class DataExportService {
 
     private Manifest buildManifest(ExportBundle bundle) {
         List<ManifestEntry> included = List.of(
-                new ManifestEntry("accounts.json", "Your bank/card/investment/loan accounts.", bundle.accounts().size()),
-                new ManifestEntry("transactions.json", "Every transaction on your ledger, including those of accounts you deleted -- accountDeleted says which.", bundle.transactions().size()),
+                new ManifestEntry("accounts.json", "Your bank, card, investment and loan accounts.", bundle.accounts().size()),
+                new ManifestEntry("transactions.json", "All your transactions, including those from accounts you deleted (the accountDeleted field says which).", bundle.transactions().size()),
                 new ManifestEntry("budgets.json", "Your monthly category budgets.", bundle.budgets().size()),
                 new ManifestEntry("goals.json", "Your savings goals.", bundle.goals().size()),
                 new ManifestEntry("goal_contributions.json", "Every contribution you've made toward a savings goal.", bundle.goalContributions().size()),
                 new ManifestEntry("categories.json", "Your custom transaction categories.", bundle.categories().size()),
-                new ManifestEntry("category_rules.json", "Your own auto-categorization rules.", bundle.categoryRules().size()),
-                new ManifestEntry("relationships.json", "People/accounts you've linked transactions to.", bundle.relationships().size()),
-                new ManifestEntry("net_worth_history.json", "Your saved net worth snapshots.", bundle.netWorthSnapshots().size()),
+                new ManifestEntry("category_rules.json", "Your rules for sorting transactions into categories automatically.", bundle.categoryRules().size()),
+                new ManifestEntry("relationships.json", "People and accounts you've linked transactions to.", bundle.relationships().size()),
+                new ManifestEntry("net_worth_history.json", "Your saved net worth records.", bundle.netWorthSnapshots().size()),
                 new ManifestEntry("merchants.json", "Merchants Fynora has recognized from your transactions.", bundle.merchants().size()),
-                new ManifestEntry("import_jobs.json", "Your statement import job history.", bundle.importJobs().size()),
-                new ManifestEntry("import_sessions.json", "Your statement staging session history.", bundle.importSessions().size()),
-                new ManifestEntry("statements.json", "Metadata for every statement you've imported.", bundle.statementSummaries().size()),
-                new ManifestEntry("statements/", "The original statement files you uploaded, where still retrievable.", bundle.statementSummaries().size()),
-                new ManifestEntry("imports/", "Statement files you uploaded that Fynora still holds but that are not an imported statement -- held for review, still processing, failed, cancelled, never confirmed, or since deleted -- where still retrievable. Each is named after its entry in import_jobs.json or import_sessions.json.", bundle.unimportedUploads().size()),
-                new ManifestEntry("gmail_connection.json", "Your Gmail connection status, if any (no credentials).", bundle.gmailConnections().size()),
+                new ManifestEntry("import_jobs.json", "Your statement imports.", bundle.importJobs().size()),
+                new ManifestEntry("import_sessions.json", "Statements you recently uploaded for review, whether or not you confirmed them.", bundle.importSessions().size()),
+                new ManifestEntry("statements.json", "Details of every statement you've imported.", bundle.statementSummaries().size()),
+                new ManifestEntry("statements/", "The original statement files you uploaded that we still hold.", bundle.statementSummaries().size()),
+                new ManifestEntry("imports/", "Other statement files you uploaded that we still hold. These are statements we're double-checking or still reading, imports that failed or were cancelled, statements you haven't confirmed, and statements you deleted. Each file is named after its entry in import_jobs.json or import_sessions.json.", bundle.unimportedUploads().size()),
+                new ManifestEntry("gmail_connection.json", "The status of your Gmail connection, if you have one. No passwords or keys.", bundle.gmailConnections().size()),
                 new ManifestEntry("account_settings.json", "Your profile and account preferences.", null),
-                new ManifestEntry("suspension.json", "Your account's current suspension, if it is suspended: when it began, why, and our message to you.", bundle.suspension().size()),
-                new ManifestEntry("workspace_settings.json", "Your categorization workspace preferences.", null),
+                new ManifestEntry("suspension.json", "If your account is suspended: when that began, why, and our message to you.", bundle.suspension().size()),
+                new ManifestEntry("workspace_settings.json", "Your preferences for sorting transactions into categories.", null),
                 new ManifestEntry("subscriptions.json", "Your plan and subscription history.", bundle.subscriptions().size()),
-                new ManifestEntry("plan_changes.json", "Your subscription upgrade/downgrade history.", bundle.planChanges().size()),
-                new ManifestEntry("support_tickets.json", "Your support requests, including attachment filenames (not the files themselves).", bundle.supportTickets().size()),
+                new ManifestEntry("plan_changes.json", "Your plan changes.", bundle.planChanges().size()),
+                new ManifestEntry("support_tickets.json", "Your support requests, with the names of any files you attached (not the files themselves).", bundle.supportTickets().size()),
                 new ManifestEntry("feedback.json", "Feedback you've submitted through the app.", bundle.feedback().size()),
-                new ManifestEntry("subscription_exit_feedback.json", "Paid plans of yours that ended, when Fynora asked why you did not continue, and what you answered.", bundle.subscriptionExitSurveys().size()),
+                new ManifestEntry("subscription_exit_feedback.json", "Your paid plans that ended, when Fynora asked why you didn't continue, and what you answered.", bundle.subscriptionExitSurveys().size()),
                 // F-03 fix (audit, 2026-09-18): these eight were previously missing from both this
                 // list and the excluded one below -- not exported and not disclosed as excluded.
-                new ManifestEntry("fyn_chat_conversations.json", "Your Fyn AI chat threads.", bundle.chatConversations().size()),
-                new ManifestEntry("fyn_chat_messages.json", "Every message across all your Fyn AI chat threads.", bundle.chatMessages().size()),
-                new ManifestEntry("health_score_history.json", "Your saved monthly financial health score snapshots.", bundle.healthScoreHistory().size()),
-                new ManifestEntry("financial_focus.json", "The financial focus area(s) you selected during onboarding.", bundle.financialFocus().size()),
-                new ManifestEntry("onboarding_checklist.json", "Onboarding checklist items you've completed.", bundle.checklistEvents().size()),
-                new ManifestEntry("recurring_dismissals.json", "Recurring transaction groups you've dismissed.", bundle.recurringDismissals().size()),
-                new ManifestEntry("account_aggregator_links.json", "Your Account Aggregator (Setu) bank-linking consents, past and present (no credentials).", bundle.accountAggregatorLinks().size()),
-                new ManifestEntry("merchant_category_corrections.json", "Merchant-to-category mappings Fyn learned or you corrected.", bundle.merchantCategoryResolutions().size()),
-                new ManifestEntry("money_kinds.json", "The kinds you give money coming in (built-in and your own), and whether each counts as income.", bundle.inflowKinds().size()),
-                new ManifestEntry("remembered_senders.json", "Senders you told Fynora how to treat every payment from.", bundle.senderInflowRules().size()),
-                new ManifestEntry("counterparty_answers.json", "Payees you told Fynora who they are (a person, a shop, a bank or the government).", bundle.counterpartyAnswers().size()),
-                new ManifestEntry("payment_kind_choices.json", "Kinds you chose for a single payment.", bundle.paymentInflowChoices().size()),
-                new ManifestEntry("saved_statement_passwords.json", "Statements you let Fynora keep the password for, and when you agreed -- never the password itself.", bundle.savedStatementPasswords().size()),
-                new ManifestEntry("feature_views.json", "How many times you've opened each tracked feature, and when you last did -- the count behind the Billing page's usage tile.", bundle.featureViews().size()),
+                new ManifestEntry("fyn_chat_conversations.json", "Your conversations with Fyn.", bundle.chatConversations().size()),
+                new ManifestEntry("fyn_chat_messages.json", "Every message in your conversations with Fyn.", bundle.chatMessages().size()),
+                new ManifestEntry("health_score_history.json", "Your saved monthly financial health scores.", bundle.healthScoreHistory().size()),
+                new ManifestEntry("financial_focus.json", "What you chose to focus on when you set up your account.", bundle.financialFocus().size()),
+                new ManifestEntry("onboarding_checklist.json", "The steps you've completed on your getting-started checklist.", bundle.checklistEvents().size()),
+                new ManifestEntry("recurring_dismissals.json", "Groups of repeat payments you've dismissed.", bundle.recurringDismissals().size()),
+                new ManifestEntry("account_aggregator_links.json", "Your past and present consents to link bank accounts through Account Aggregator (Setu). No passwords or keys.", bundle.accountAggregatorLinks().size()),
+                new ManifestEntry("merchant_category_corrections.json", "Categories Fynora learned or you set for each merchant.", bundle.merchantCategoryResolutions().size()),
+                new ManifestEntry("money_kinds.json", "Your types of money coming in (built-in and your own), and whether each counts as income.", bundle.inflowKinds().size()),
+                new ManifestEntry("remembered_senders.json", "Senders whose payments you told Fynora how to treat.", bundle.senderInflowRules().size()),
+                new ManifestEntry("counterparty_answers.json", "Payees you identified as a person, a shop, a bank or the government.", bundle.counterpartyAnswers().size()),
+                new ManifestEntry("payment_kind_choices.json", "Types you chose for single payments.", bundle.paymentInflowChoices().size()),
+                new ManifestEntry("saved_statement_passwords.json", "Statements whose password you let Fynora keep, and when you agreed. The passwords themselves are never included.", bundle.savedStatementPasswords().size()),
+                new ManifestEntry("feature_views.json", "How many times you've opened each feature we count, and when you last did. The usage count on your Billing page comes from here.", bundle.featureViews().size()),
                 new ManifestEntry("payments.json", "Every payment you made for your plan, with its invoice.", bundle.payments().size()),
-                new ManifestEntry("subscription_orders.json", "Every plan checkout you started, finished or not.", bundle.subscriptionOrders().size()),
-                new ManifestEntry("referrals.json", "People you invited and, if someone invited you, that invitation -- never the other person's account id.", bundle.referrals().size()),
-                new ManifestEntry("referral_code.json", "Your own referral code and its reward progress.", bundle.referralCode().size()),
+                new ManifestEntry("subscription_orders.json", "Every payment you started for a plan, finished or not.", bundle.subscriptionOrders().size()),
+                new ManifestEntry("referrals.json", "People you invited and, if someone invited you, that invitation. The other person's account ID is never included.", bundle.referrals().size()),
+                new ManifestEntry("referral_code.json", "Your referral code and your progress towards a reward.", bundle.referralCode().size()),
                 new ManifestEntry("referral_rewards.json", "Plan rewards you earned through referrals.", bundle.referralRewards().size()),
                 new ManifestEntry("wallet.json", "Every credit and debit to your Fynora wallet.", bundle.wallet().size()),
                 new ManifestEntry("notifications.json", "Notifications Fynora sent you, and when you read them.", bundle.notifications().size()),
-                new ManifestEntry("notification_preferences.json", "Which notifications you turned on or off, per channel.", bundle.notificationPreferences().size()),
+                new ManifestEntry("notification_preferences.json", "Which push and email notifications you turned on or off.", bundle.notificationPreferences().size()),
                 new ManifestEntry("timeline.json", "Milestones on your financial timeline.", bundle.timeline().size()),
-                new ManifestEntry("transaction_links.json", "Links between your transactions -- transfers, card payments and what they settled, refunds.", bundle.transactionLinks().size()),
-                new ManifestEntry("statement_excluded_rows.json", "Statement rows you chose to leave out of your ledger.", bundle.statementExcludedRows().size()),
+                new ManifestEntry("transaction_links.json", "Links between your transactions, such as transfers, card payments and what they paid for, and refunds.", bundle.transactionLinks().size()),
+                new ManifestEntry("statement_excluded_rows.json", "Statement transactions you chose to leave out.", bundle.statementExcludedRows().size()),
                 new ManifestEntry("merchant_category_votes.json", "Categories you chose for merchants' payments.", bundle.merchantCategoryVotes().size()),
-                new ManifestEntry("statement_refresh_runs.json", "Every time Fynora re-read one of your statements, and exactly what that changed -- including transactions it removed.", bundle.statementRefreshRuns().size()),
-                new ManifestEntry("activity_days.json", "The dates you used Fynora -- the date only, never the time or what you did.", bundle.activityDays().size()),
+                new ManifestEntry("statement_refresh_runs.json", "Every time Fynora read one of your statements again, and exactly what that changed, including any transactions it removed.", bundle.statementRefreshRuns().size()),
+                new ManifestEntry("activity_days.json", "The dates you used Fynora — only the dates, not the times or what you did.", bundle.activityDays().size()),
                 new ManifestEntry("spending_tracking.json", "How you told us you kept track of your spending before Fynora, and when.", bundle.spendingTracking().size()),
-                new ManifestEntry("import_funnel_days.json", "The dates you opened the import screen, chose a file to upload and opened an import's review -- the date only, never the time, the file or anything in it.", bundle.importFunnelDays().size()),
-                new ManifestEntry("activation_answers.json", "Your answers when Fynora asked what stopped you, with the date only.", bundle.activationAnswers().size()),
+                new ManifestEntry("import_funnel_days.json", "The dates you opened the import screen, chose a file to upload or opened a statement for review — only the dates, not the times, the file or anything in it.", bundle.importFunnelDays().size()),
+                new ManifestEntry("activation_answers.json", "Your answers when Fynora asked what stopped you from going further, with the dates you answered.", bundle.activationAnswers().size()),
                 new ManifestEntry("insight_acknowledgements.json", "The Insights notes you marked \"Got it\", so the app stops showing them.", bundle.insightAcknowledgements().size()),
-                new ManifestEntry("signup_source.json", "Where the website visit that ended in your sign-up came from: the referring site's name, the campaign tags on the link and the first Fynora page you landed on (its address only), if any.", bundle.signupSource().size()),
-                new ManifestEntry("invite_prompt.json", "Whether Fynora showed you the invite-a-friend card after an import: how many times, the last date it was shown, and the date you tapped Share or Not now, if you did. Dates only, and nothing about anyone you shared with.", bundle.invitePrompt().size()),
-                new ManifestEntry("ai_insights.json", "The AI-written month stories and \"Why?\" answers on your Insights, and the thumbs up or down you gave them.", bundle.aiInsights().size()),
-                new ManifestEntry("shared_payments.json", "Shares of bills you linked, split rules, money you lent or borrowed, the people you marked as family, the UPI id you gave for payment requests, and the payees you said are the same.", bundle.sharedPayments().size()),
+                new ManifestEntry("signup_source.json", "How you reached Fynora before you signed up, if we know: the website that sent you, the campaign tags on the link, and the address of the first Fynora page you visited.", bundle.signupSource().size()),
+                new ManifestEntry("invite_prompt.json", "The invite-a-friend card shown after an import: how many times you saw it, the last date, and the date you tapped Share or Not now, if you did. Nothing about anyone you shared with.", bundle.invitePrompt().size()),
+                new ManifestEntry("ai_insights.json", "The monthly summaries and \"Why?\" answers AI wrote for your Insights, and the thumbs up or down you gave them.", bundle.aiInsights().size()),
+                new ManifestEntry("shared_payments.json", "Your shared bills and how you split them, money you lent or borrowed, the people you marked as family, the UPI ID you gave for payment requests, and the payees you said are the same.", bundle.sharedPayments().size()),
                 new ManifestEntry("terms_acceptances.json", "Each time you agreed to the Terms of Service and Privacy Policy: the version, when, from which app, and whether you ticked the box or continued past the earlier notice.", bundle.termsAcceptances().size()),
-                new ManifestEntry("notification_preference_history.json", "Each time you turned a notification switch on or off, including \"Offers and news\": which switch, when, from which app and which wording the app showed. Settings you had already chosen before this record began are listed once, as they stood then.", bundle.notificationPreferenceHistory().size())
+                new ManifestEntry("notification_preference_history.json", "Each time you turned a notification on or off, including \"Offers and news\": which one, when, from which app, and which wording the app showed. Choices you made before this record began are listed once, as they were then.", bundle.notificationPreferenceHistory().size())
         );
         List<ManifestEntry> excluded = List.of(
-                new ManifestEntry("audit_logs", "Your own actions are logged for security, not collected as your data.", null),
+                new ManifestEntry("audit_logs", "A security log of actions on your account. Left out of this export for security reasons.", null),
                 new ManifestEntry("merchant_aliases, merchant_category_map, merchant_category_learning, merchant_learning_audit, merchant_learning_event",
-                        "Derived categorization intelligence Fynora builds from your transactions, not data you provided directly.", null),
-                new ManifestEntry("refresh_tokens", "Login session bookkeeping (device/IP history), not your financial data.", null),
-                new ManifestEntry("password_history", "Used only to block password reuse; never held anything to show.", null),
-                new ManifestEntry("statement_analysis_sessions", "Internal parsing evidence Fynora keeps to improve statement recognition, not part of your ledger.", null),
-                new ManifestEntry("subscription_events", "An internal lifecycle/analytics log of your subscription, not data you provided -- your plan history itself is in subscriptions.json and plan_changes.json.", null),
-                new ManifestEntry("support_ticket_attachments (bytes)", "The files themselves aren't included, only their filenames in support_tickets.json -- contact support if you need one back.", null),
-                new ManifestEntry("support_ticket_internal_notes", "Fynora's own operational notes on your ticket (e.g. \"reproduced on Android 1.3.7\"), not data you provided.", null),
+                        "Information Fynora works out from your transactions to categorize them better. Left out of this export.", null),
+                new ManifestEntry("refresh_tokens", "Your sign-in sessions, including device and IP history. Left out for security reasons.", null),
+                new ManifestEntry("password_history", "Records used only to stop you reusing an old password. They hold nothing readable, so they're left out.", null),
+                new ManifestEntry("statement_analysis_sessions", "Records of how each of your uploads was read, including its file name and any problem we had, kept to read statements better. Left out of this export.", null),
+                new ManifestEntry("subscription_events", "An internal log of your subscription's activity. Left out of this export. Your plan history is in subscriptions.json and plan_changes.json.", null),
+                new ManifestEntry("support_ticket_attachments (bytes)", "The attached files aren't included; their names are in support_tickets.json. Contact support if you need a copy.", null),
+                new ManifestEntry("support_ticket_internal_notes", "Notes our support team made while working on your requests. Left out of this export.", null),
                 new ManifestEntry("account_aggregator_links (consent_handle_id, link_idempotency_key, resolution_claimed_at)",
-                        "Internal Setu-correlation, request-deduplication, and concurrency-claim bookkeeping, not data you provided -- your link's own status/consent/sync history is in account_aggregator_links.json.", null),
+                        "Internal records that keep Account Aggregator requests from being duplicated. Left out of this export. Your connection and consents are in account_aggregator_links.json.", null),
                 new ManifestEntry("password_change_sessions, password_reset_tokens, account_reactivation_tokens, email_verification_tokens, email_login_otps, email_change_sessions, phone_change_sessions, statement_send_codes",
-                        "Short-lived codes and confirmation steps for signing in, changing your details or sending a statement from a computer -- security bookkeeping that expires, not your data.", null),
+                        "Short-lived codes and confirmation records used when you sign in, change your details or send a statement from a computer. They expire and are left out.", null),
                 new ManifestEntry("admin_totp_credentials, admin_mfa_recovery_codes, admin_mfa_challenges",
-                        "Your two-step sign-in set-up: the authenticator key (encrypted), one-way hashes of your recovery codes, and short-lived sign-in checks -- security keys that would weaken your account if copied, not your data.", null),
-                new ManifestEntry("device_tokens", "The push-notification address of each device you signed in on -- delivery plumbing, not your data.", null),
-                new ManifestEntry("known_sign_in_browsers", "A hash of a random token each browser you signed in on holds, so a sign-in from one of them does not send a new-sign-in alert -- security plumbing, not your data.", null),
-                new ManifestEntry("reimport_confirmation_claims", "A guard that stops one statement re-import from running twice -- request bookkeeping, not your data.", null),
+                        "Your two-step sign-in keys, recovery-code records and short-lived sign-in checks. Left out because a copy would weaken your account's security.", null),
+                new ManifestEntry("device_tokens", "Device identifiers used to deliver push notifications. Left out of this export.", null),
+                new ManifestEntry("known_sign_in_browsers", "Identifiers for browsers you've signed in from, used to avoid needless new-sign-in alerts. Left out for security reasons.", null),
+                new ManifestEntry("reimport_confirmation_claims", "An internal record that stops the same re-import running twice. Left out of this export.", null),
                 new ManifestEntry("statement_refresh_previews",
-                        "What a newer statement reader would change if you let it -- an offer Fynora recalculates, not a record of anything that happened. Refreshes you ran are in statement_refresh_runs.json.", null),
-                new ManifestEntry("ai_insight_usage", "How many AI explanations the Free plan used each month -- a counter for the monthly limit, not data you provided. The texts themselves are in ai_insights.json.", null),
-                new ManifestEntry("ai_audit_log", "Cost, token and timing records for each Fyn AI call -- Fynora's own accountability log, like audit_logs. Your chats themselves are in fyn_chat_conversations.json and fyn_chat_messages.json.", null),
-                new ManifestEntry("ai_sort_runs", "A record of each tap on \"Sort with AI\" after an import -- how many payments it sorted, kept to show its progress and to judge the feature, like ai_audit_log. The categories it set are on your transactions in transactions.json.", null),
-                new ManifestEntry("referral_charges", "The payments made by people you referred, kept to count your referral rewards -- those are their payments, not your data. Your rewards are in referral_rewards.json and wallet.json.", null),
-                new ManifestEntry("held_statements, held_statement_events", "Fynora's own review record for a statement it held back to check -- like support_ticket_internal_notes. The import itself is in import_jobs.json.", null),
+                        "A preview of what a newer statement reader would change. Fynora recalculates it, so it isn't a record of changes made. Left out of this export. Refreshes you ran are in statement_refresh_runs.json.", null),
+                new ManifestEntry("ai_insight_usage", "A count used for the Free plan's monthly AI limit. Left out of this export. The explanations themselves are in ai_insights.json.", null),
+                new ManifestEntry("ai_audit_log", "Our records of the cost and timing of each Fyn request. Left out of this export. Your conversations are in fyn_chat_conversations.json and fyn_chat_messages.json.", null),
+                new ManifestEntry("ai_sort_runs", "A record of each time you used \"Sort with AI\" after an import and how many payments it sorted. Left out of this export. The categories it set are in transactions.json.", null),
+                new ManifestEntry("referral_charges", "Payments by people you referred count toward your rewards, but they're the other person's records, so they're left out. Your rewards are in referral_rewards.json and wallet.json.", null),
+                new ManifestEntry("held_statements, held_statement_events", "Our team's records of double-checking a statement. Left out of this export. The import itself is in import_jobs.json.", null),
                 new ManifestEntry("notification_logs, notifications (notification_key, attempt_count, next_attempt_at, last_error)",
-                        "Delivery attempts and provider responses for each notification -- delivery plumbing. What you were sent, and when, is in notifications.json.", null),
-                new ManifestEntry("people_push_days", "Which day a money-with-people push went out, kept so you get at most one a day -- delivery plumbing. The pushes themselves are in notifications.json.", null),
-                new ManifestEntry("subscription_orders (razorpay_subscription_id)", "The payment provider's internal id for a checkout -- correlation bookkeeping, the same id subscriptions.json leaves out.", null)
+                        "Records of each attempt to deliver a notification. Left out of this export. What you were sent, and when, is in notifications.json.", null),
+                new ManifestEntry("people_push_days", "The dates Money with people notifications went out, used to send at most one a day. Left out of this export. The notifications themselves are in notifications.json.", null),
+                new ManifestEntry("subscription_orders (razorpay_subscription_id)", "The payment provider's reference for each checkout, used to match payments. Left out of this export, as it is from subscriptions.json.", null)
         );
         return new Manifest(Instant.now(), bundle.userId(), bundle.email(), included, excluded);
     }
@@ -1212,12 +1212,10 @@ public class DataExportService {
         return """
                 This is your data export from Fynora, generated on request.
 
-                See manifest.json for the full list of what's included in this archive and what's
-                deliberately excluded (with a one-line reason for each).
+                Open manifest.json to see what's in this export, what's left out, and why.
 
-                If a file under statements/ or imports/ ends in ".MISSING.txt" instead of
-                containing your original document, that one file couldn't be retrieved at export
-                time -- contact support if you need it.
+                If a file in statements/ or imports/ ends in ".MISSING.txt", we couldn't retrieve
+                that original file when we made this export. Contact support if you need it.
                 """;
     }
 

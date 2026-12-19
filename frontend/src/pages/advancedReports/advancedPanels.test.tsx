@@ -130,8 +130,8 @@ describe('CategoriesPanel', () => {
 describe('MerchantsPanel', () => {
   it('says how much of the spending the ranking covers, and how much the top five take', () => {
     wrap(<MerchantsPanel report={fixtureReport()} />);
-    expect(screen.getByTestId('merchant-coverage')).toHaveTextContent('62% of your spending is tied to a named merchant');
-    expect(screen.getByTestId('merchant-coverage')).toHaveTextContent('take 45% of all your spending');
+    expect(screen.getByTestId('merchant-coverage')).toHaveTextContent('62% of your spending went to merchants we could name');
+    expect(screen.getByTestId('merchant-coverage')).toHaveTextContent('account for 45% of all your spending');
   });
 
   // A friend can rank here under their own name, and money sent to a person is not a purchase, so
