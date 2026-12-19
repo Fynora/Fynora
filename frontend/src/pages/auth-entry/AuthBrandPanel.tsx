@@ -61,13 +61,14 @@ export function AuthBrandPanel() {
     // The border separates the halves in the dark theme, where the form side is also #15171C.
     <div className="hidden lg:block bg-[#15171C] border-r border-white/10">
       {/* Stays in view while a long form scrolls, but only in a window tall enough to show all of
-          it; in a shorter one it scrolls away with the page, so nothing is ever cut off. 42rem is
-          its full height, measured.
+          it; in a shorter one it scrolls away with the page, so nothing is ever cut off. At its
+          tallest it needs 621px (measured at 1440px wide and up), hence 40rem. Recheck that if
+          anything is added here.
 
           The gradient is on this box and not the outer one, so that it doesn't stretch when the
           register form makes the page taller. It ends in the outer box's colour: no seam below. */}
       <div
-        className="relative min-h-screen flex flex-col px-12 py-8 [@media(min-height:42rem)]:sticky [@media(min-height:42rem)]:top-0"
+        className="relative min-h-screen flex flex-col px-12 py-8 [@media(min-height:40rem)]:sticky [@media(min-height:40rem)]:top-0"
         style={{ background: 'radial-gradient(120% 100% at 50% -10%, #414757 0%, #262A33 55%, #15171C 100%)' }}
       >
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
