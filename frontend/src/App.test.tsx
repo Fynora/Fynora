@@ -246,7 +246,7 @@ describe('App routing — the canonical the homepage arrives with', () => {
 describe('App routing — the head follows the page, whichever document was opened first', () => {
   const HOME_TITLE = 'Bank statement analyzer for Indian banks and cards — Fynora';
   const SITE_DESCRIPTION =
-    'Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts every transaction.';
+    'Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts your transactions.';
   const added: Element[] = [];
 
   const put = (tag: 'meta' | 'link', attrs: Record<string, string>) => {

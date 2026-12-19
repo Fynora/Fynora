@@ -6,13 +6,13 @@ export default function Careers() {
   return (
     <PublicLayout
       title="Careers at Fynora"
-      subtitle="We're building a financial operating system people trust with their money — that starts with the team building it."
+      subtitle="We're building a personal finance app people trust with their money. That starts with the team building it."
     >
       <div className="grid sm:grid-cols-3 gap-6 mb-10">
         {[
           { icon: <Heart size={18} />, title: 'Why Join Fynora', body: 'Work on a product where security, correctness, and user trust matter as much as speed of shipping.' },
-          { icon: <Compass size={18} />, title: 'Company Culture', body: 'Small team, high ownership, and a bias toward getting the details right — especially anywhere real money is involved.' },
-          { icon: <Rocket size={18} />, title: 'Mission', body: 'Make understanding your own finances effortless, for everyone, not just people comfortable with spreadsheets.' },
+          { icon: <Compass size={18} />, title: 'Company Culture', body: 'A small team where everyone owns their work and gets the details right, especially anywhere real money is involved.' },
+          { icon: <Rocket size={18} />, title: 'Mission', body: 'Make your own finances easy to understand, even if you never open a spreadsheet.' },
         ].map((item) => (
           <div key={item.title} className="bg-card border border-border rounded-xl p-5">
             <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-3">{item.icon}</div>
@@ -33,7 +33,7 @@ export default function Careers() {
       <PublicSection title="Hiring Philosophy">
         <p>
           We look for people who care about getting financial software right — clear communication, good
-          judgment under ambiguity, and a genuine interest in the problem, over any specific list of
+          judgment when things aren't clear, and a genuine interest in the problem, over any specific list of
           technologies. We'd rather hire slowly and well than quickly.
         </p>
       </PublicSection>
@@ -42,8 +42,7 @@ export default function Careers() {
         <div className="bg-card border border-border rounded-xl p-6 text-center">
           <p className="text-sm text-ink mb-1">There are no open roles listed right now.</p>
           <p className="text-xs text-muted">
-            We'd rather say that plainly than list a placeholder job that isn't real. Check back, or reach out
-            below if you'd like to be considered when a role opens up.
+            Check back, or email us below if you'd like to be considered when a role opens up.
           </p>
         </div>
       </PublicSection>

@@ -1001,6 +1001,19 @@ app:
       # describes it (PR #1790) ships with the feature. Saved passwords can be listed and removed
       # either way.
       enabled: ${STATEMENT_PASSWORDS_SAVE_ENABLED:false}
+  locked-hold:
+    # A locked held statement: the customer is asked for its password (locked-hold password design,
+    # 2026-12-15). Both switches are off by default and are turned on together, only after the phone
+    # store build with the password screen is live, and only while STATEMENT_PASSWORDS_SAVE_ENABLED
+    # is true. LockedHoldSwitchNamesTest pins these variable names.
+    ask-customer:
+      # HeldStatementService.asksCustomerForPassword: the import screens and the emails ask for the
+      # password. Off: a locked hold behaves as before (its 48 hours run from the hold).
+      enabled: ${APP_LOCKED_HOLD_ASK_CUSTOMER_ENABLED:false}
+    password-wait:
+      # LockedHoldPasswordWaitService: a locked hold whose password has not come within 7 days of
+      # being asked is rejected. It never runs while ask-customer is off.
+      enabled: ${APP_LOCKED_HOLD_PASSWORD_WAIT_ENABLED:false}
   payee-joins:
     # "Same person as…" / "Same payee as…" (payee joins design, 2026-12-01). On from the third PR,
     # once People, Quick sort, saved answers, categories and money-in kinds all read joins. Set

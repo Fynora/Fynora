@@ -64,13 +64,13 @@ describe('Nav', () => {
     expect(link).toHaveStyle({ color: 'rgba(248,250,252,0.85)' });
   });
 
-  it('gives the Log in link hover feedback in both overHero states', () => {
+  it('gives the Sign in link hover feedback in both overHero states', () => {
     const { rerender } = render(
       <MemoryRouter>
         <Nav overHero={false} />
       </MemoryRouter>
     );
-    const loginFalse = screen.getByText('Log in', { selector: 'a' });
+    const loginFalse = screen.getByText('Sign in', { selector: 'a' });
     fireEvent.mouseEnter(loginFalse);
     expect(loginFalse).toHaveStyle({ color: '#0F172A' });
 
@@ -79,7 +79,7 @@ describe('Nav', () => {
         <Nav overHero={true} />
       </MemoryRouter>
     );
-    const loginTrue = screen.getByText('Log in', { selector: 'a' });
+    const loginTrue = screen.getByText('Sign in', { selector: 'a' });
     fireEvent.mouseEnter(loginTrue);
     expect(loginTrue).toHaveStyle({ color: '#F8FAFC' });
   });

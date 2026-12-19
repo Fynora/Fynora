@@ -9,7 +9,7 @@ import { trustStrip } from './landing-config';
  */
 export function TrustStrip() {
   return (
-    <section aria-label="Trust" style={{ background: '#FFFFFF', borderBottom: '1px solid var(--m-line)' }}>
+    <section aria-label="Privacy and security" style={{ background: '#FFFFFF', borderBottom: '1px solid var(--m-line)' }}>
       <Reveal>
         <ul className="max-w-6xl mx-auto px-5 sm:px-6 py-5 grid sm:grid-cols-3 gap-3 sm:gap-6">
           {trustStrip.map((line) => (

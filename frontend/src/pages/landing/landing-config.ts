@@ -27,7 +27,7 @@ export const hero = {
   headlineAccent: 'See where every rupee went.',
   // "from Indian banks and credit cards" names no bank on purpose: the registry recognises many, but
   // recognised is not the same as "every layout parses", and per-bank coverage is not measured here.
-  blurb: 'Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts every transaction.',
+  blurb: 'Fynora reads PDF and CSV statements from Indian banks and credit cards, checks its own work, and sorts your transactions.',
   primaryCta: 'Import your first statement',
   secondaryCta: 'See how it works',
   // Each tick is checkable against code: the validators and TrustPredicate (imports/), the
@@ -35,7 +35,7 @@ export const hero = {
   assurances: [
     'Checks its reading against your statement',
     "Holds back what it can't read with confidence",
-    'You confirm before anything is saved',
+    'No transaction is added until you confirm',
     'Free to start',
   ],
 };
@@ -51,7 +51,7 @@ export const trustStrip = [
   // StatementImportController.downloadFile, scoped to the signed-in user.
   'Your original file stays yours to download',
   // DataPane "Export My Data" and account delete (POST /account/delete).
-  'Export or delete everything, any time',
+  'Export your data or delete your account, any time',
 ];
 
 /**
@@ -116,8 +116,8 @@ export const importSection = {
   title: 'Upload once.',
   titleLine2: 'We check it before you trust it.',
   blurb:
-    'Fynora reads the statement, finds the accounts and sorts the transactions. Then, where the statement prints counts or balances, it compares its reading with them, so a problem shows up before it reaches your numbers.',
-  supported: ['PDF', 'CSV', 'Password-protected', 'Multiple accounts', 'Composite statements'],
+    'Fynora reads the statement, finds the accounts and sorts the transactions. Then, where the statement prints counts or balances, it compares its reading with them, so most reading problems are caught before they reach your numbers.',
+  supported: ['PDF', 'CSV', 'Password-protected', 'Multiple accounts', 'Combined statements'],
   proofs: [
     {
       title: 'It checks its own work',
@@ -125,11 +125,11 @@ export const importSection = {
     },
     {
       title: "It holds back what it can't verify",
-      body: 'If a transaction looks wrong or missing, the statement is held for review instead of being imported.',
+      body: "If a transaction looks wrong or missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you.",
     },
     {
-      title: 'You confirm before it is saved',
-      body: 'You see the rows Fynora read and confirm them. Rows that look like duplicates are flagged for you to keep or skip.',
+      title: 'You confirm before anything is added',
+      body: 'You see the rows Fynora read and confirm them. Rows you may already have are marked for you to keep or skip.',
     },
     {
       title: 'Your original file stays yours',
@@ -145,8 +145,8 @@ export const learning = {
   eyebrow: 'It learns from you',
   title: 'Correct it once.',
   titleLine2: 'It remembers.',
-  blurb: 'Fix a category once and Fynora applies your choice to that merchant on your future imports.',
-  footnote: "Nothing is filed quietly. Anything it isn't sure about waits for you.",
+  blurb: 'Fix a category once and Fynora uses your choice for that merchant next time, unless you change only that one transaction.',
+  footnote: "Anything Fynora isn't sure about waits for you to sort.",
 };
 
 export const beforeAfter = {
@@ -164,7 +164,7 @@ export const beforeAfter = {
     'Upload the statement',
     'Organized automatically',
     'Categorized, and it learns',
-    'A dashboard, already current',
+    'A dashboard that updates as you import',
     'You actually know',
   ],
   beforeVerdict: 'Confusion.',
@@ -199,8 +199,8 @@ export const capabilities = {
     'Import a statement and Fynora turns it into categories, budgets, goals, recurring payments and reports, all in one place.',
   items: [
     {
-      title: 'Every transaction sorted',
-      body: 'Automatic categories that learn from you. Each one has a "Why this category?", and you can create your own.',
+      title: 'Transactions sorted for you',
+      body: 'Automatic categories that learn from your corrections. You can see why a category was chosen, and create your own.',
       plan: null as string | null,
     },
     {
@@ -225,7 +225,7 @@ export const capabilities = {
     },
     {
       title: 'Deeper reports',
-      body: 'Spend trend, top merchants and categories, lifestyle inflation and a multi-year comparison.',
+      body: 'Spending trends, top merchants and categories, how your spending has grown, and a comparison across years.',
       plan: 'Plus',
     },
     {
@@ -277,17 +277,17 @@ export const trust = {
     'Ask for your net-banking password',
     'Push loans or credit cards at you',
     'Recommend a product because someone paid us',
-    'Hide how a decision was made',
+    'Hide why a category was chosen',
   ],
   // Specific commitments, each one backed by a code path, instead of the old absolute "Your data
   // stays yours". Cross-user learning exists (SharedCorpusService), so "never shown to other users"
   // is the promise that is both true and keepable; see the FAQ for exactly what is shared.
   always: [
     'You can see why a category was chosen',
-    'You confirm imports before they are saved',
+    'No transaction is added until you confirm',
     'Your original file stays yours to download',
-    'If an import fails, staff open the file through a permissioned review queue, and each download is logged',
-    'Export everything or delete your account, any time',
+    'If a statement needs checking by hand, only authorized staff can open it, and each download is logged',
+    'Export your data or delete your account from Settings, any time',
     'Your transactions and statements are never shown to other users',
   ],
   whyTitle: 'Why?',
@@ -311,13 +311,13 @@ export const security = {
   chain: [
     { title: 'You', body: 'Your device, your statement.' },
     { title: 'HTTPS', body: 'Encrypted the whole way across.' },
-    { title: 'Fynora', body: 'Checks it is really you, every request.' },
-    { title: 'Private storage', body: 'Your files, fingerprinted and verified.' },
-    { title: 'Your data only', body: 'Every query bound to your account.' },
+    { title: 'Fynora', body: 'Checks your sign-in on every request.' },
+    { title: 'Private storage', body: 'Your files, checked for any change.' },
+    { title: 'Your data only', body: 'Every request limited to your account.' },
   ],
   // The sessions sentence: SecurityPane "Active Sessions" / "Sign out this device".
   footnote:
-    'Passwords are hashed and never stored in readable form. Not even we can see them. You can see where you are signed in and sign out any device.',
+    'Your Fynora password is hashed and never stored in readable form. Not even we can see it. You can see where you are signed in and sign out any device.',
   ownership: 'Your financial data belongs to you.',
   ownershipAccent: 'Fynora exists to help you understand it, not to profit from it.',
 };
@@ -342,7 +342,7 @@ export const everywhere = {
   // before changing any of it.
   nativeStatus: 'Now on Android and iOS',
   nativeNote:
-    'The Fynora app is live on Google Play and the App Store, and Fynora runs in any browser.',
+    'The Fynora app is live on Google Play and the App Store, and Fynora runs in any up-to-date browser.',
 };
 
 export const useCases = {
@@ -363,27 +363,27 @@ export const faq = {
   items: [
     [
       'Is my financial data secure?',
-      'Passwords are hashed with bcrypt and never stored in readable form, sessions use short-lived access tokens with rotating refresh tokens, and every request to a protected endpoint is verified server-side. Traffic is encrypted in transit over HTTPS, and uploaded statements are fingerprinted so a corrupted or swapped file is detected rather than served. Your data is never sold.',
+      'Your Fynora password is hashed and never stored in readable form. We check your sign-in on every request. Your data is encrypted on its way between your device and Fynora, and a stored statement that was corrupted or swapped is detected rather than opened. We never sell your data.',
     ],
     [
       'Does Fynora connect to my bank account?',
-      'Not by default, and never with your net-banking password. Fynora never asks for your net-banking credentials, and nothing in the core product requires a bank connection: it works from the statements you upload yourself.',
+      'No. Fynora works from the statements you upload and never asks for your net-banking password.',
     ],
     [
       'Which files can I upload?',
-      'PDF and CSV. Password-protected PDFs work too: enter the password during upload and Fynora opens the file to read it. The password travels in the request body, never in a URL. Fynora does not keep it unless you choose to save it so that statement can be refreshed without asking you again; if you do not, a later re-import will ask again.',
+      'PDF and CSV. Password-protected PDFs work too: enter the password during upload and Fynora opens the file to read it. Fynora does not keep it unless you choose to save it so that statement can be refreshed without asking you again; if you do not, a later re-import will ask again.',
     ],
     [
       'Can I import several bank accounts?',
-      'Yes. Savings accounts, credit cards and wallets. Each statement is matched to the right account automatically, and a single statement covering several accounts is split into them rather than flattened into one. Free plans hold up to 2 accounts; Plus has no limit.',
+      'Yes. Savings accounts, credit cards and wallets. Each statement is matched to its account, and you confirm it before anything is added. One statement covering several accounts is split into them. The Free plan holds up to 2 accounts; Plus has no limit.',
     ],
     [
       "What happens if my statement can't be read?",
-      "Where the statement prints its own transaction counts and balances, Fynora checks its reading against them. If something looks wrong or missing, the statement is held for review instead of being imported. Someone at Fynora may open the original file to fix it; that needs a specific permission and each download is logged.",
+      "Where the statement prints its own transaction counts and balances, Fynora checks its reading against them. If something looks wrong or missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you. Only authorized staff can open the original file to do this, and each download is logged.",
     ],
     [
       'How does categorization get better?',
-      'Correct a transaction once and Fynora remembers that merchant, applying your preference on future imports. It records how confident each suggestion was and which signals matched, and anything below your confidence threshold waits for you rather than being filed quietly. It is always a suggestion, never a decision you cannot see or change.',
+      'Fix a category once and Fynora uses your choice for that merchant next time, unless you change only that one transaction. Anything Fynora is not sure about waits for you to sort. You can see why a category was chosen, and change it.',
     ],
     [
       "Does Fynora learn from other people's data?",
@@ -391,11 +391,11 @@ export const faq = {
     ],
     [
       'Does Fynora use AI on my data?',
-      "Ask Fyn does, only when you use it, and it sends your question and the data needed to answer it to Anthropic's Claude. The AI insights on the Insights page are written by Anthropic's Claude from your amounts and built-in category names, never payee or people's names. Importing a statement does not send it to any AI service. If you add a transaction by hand without picking a category, the description you typed may be sent to Anthropic's Claude to help pick one.",
+      "Ask Fyn does, only when you use it, and it sends your question and the data needed to answer it to Anthropic's Claude. The AI insights on the Insights page are written by Anthropic's Claude from your amounts and built-in category names, never payee or people's names. Importing a statement does not send it to any AI service. If AI features are on and you tap \"Sort with AI\" after an import, the text of each shop payment Fynora could not sort is sent to Anthropic's Claude. If you add a transaction by hand without picking a category, the description you typed may be sent to Anthropic's Claude to help pick one.",
     ],
     [
       'Can I export or delete my data?',
-      'Yes, both, and both are self-service from Settings. Export downloads a ZIP of everything in your account (accounts, transactions, budgets, goals and your original statement files), with a manifest explaining what is included. Deletion is permanent and irreversible: it is confirmed with your password and a phone OTP, and there is no way to cancel a request once submitted.',
+      'Yes, both, from Settings. Export downloads a ZIP of your accounts, transactions, budgets, goals and original statements, with a list of what is included. Deletion is permanent: you confirm it with your password and a phone OTP, and you cannot cancel it once submitted.',
     ],
   ] as [string, string][],
 };
@@ -405,7 +405,7 @@ export const finalCta = {
   titleLine2: "doesn't have to be another PDF.",
   blurb: 'Let Fynora turn it into clarity.',
   primary: 'Start free',
-  footnote: 'Free forever for the core product. No credit card required.',
+  footnote: 'Start on the Free plan. No credit card required.',
 };
 
 export const footer = {

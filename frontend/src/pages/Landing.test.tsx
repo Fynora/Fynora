@@ -60,7 +60,7 @@ describe('Landing — reframed running order', () => {
     expect(present).toEqual(wanted);
 
     expect(container.querySelector('#upgrade')).toBeNull();
-    expect(container.querySelector('section[aria-label="Trust"]')).not.toBeNull();
+    expect(container.querySelector('section[aria-label="Privacy and security"]')).not.toBeNull();
   });
 
   it('puts no colour band between two sections of the same tone', () => {

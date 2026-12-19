@@ -4,7 +4,7 @@ import googlePlayBadge from '../assets/landing/google-play-badge.png';
 import { type PlayPlacement, playQrPath, playStoreLink } from '../lib/playStoreLink';
 
 export const GET_THE_APP_TITLE = 'Get Fynora on Android';
-export const GET_THE_APP_TEXT = 'The same Fynora on your phone: import a statement and see where your money went.';
+export const GET_THE_APP_TEXT = 'Fynora on your phone: import a statement and see where your money went.';
 export const PLAY_BADGE_ALT = 'Get it on Google Play';
 export const PLAY_QR_ALT = 'QR code that opens the Fynora app on Google Play';
 export const PLAY_LEGAL = 'Google Play and the Google Play logo are trademarks of Google LLC.';
