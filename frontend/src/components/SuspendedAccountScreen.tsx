@@ -75,7 +75,7 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
   const since = formatDate(status?.suspendedAt ?? null);
 
   return (
-    <div className="bg-card rounded-xl2 p-8 w-full shadow-soft border border-border" data-testid="suspended-account-screen">
+    <div className="mx-auto max-w-[464px] bg-card rounded-xl2 p-8 w-full shadow-soft border border-border" data-testid="suspended-account-screen">
       <div className="flex items-center gap-2 mb-1">
         <ShieldAlert size={20} className="text-danger" aria-hidden="true" />
         <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-ink focus:outline-none">Your account is suspended</h2>

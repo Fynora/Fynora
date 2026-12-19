@@ -36,6 +36,14 @@ describe('SuspendedAccountScreen', () => {
     vi.mocked(suspensionApi.exportData).mockReset();
   });
 
+  // As wide as the 400px sign-in form plus its own padding. Any wider and it covers the sample
+  // statement drawn beside it on computers.
+  it('is no wider than the sign-in form it replaces', () => {
+    vi.mocked(suspensionApi.status).mockResolvedValue(BASE);
+    renderScreen();
+    expect(screen.getByTestId('suspended-account-screen')).toHaveClass('mx-auto', 'max-w-[464px]', 'p-8');
+  });
+
   it('shows why the account was suspended, since when, and the message from Fynora', async () => {
     vi.mocked(suspensionApi.status).mockResolvedValue(BASE);
     renderScreen();

@@ -835,3 +835,117 @@ input, textarea, select {
   .month-bar { transition: none; }
   .dash-fill, .is-leaving, .notice-slot.is-closing { animation: none; }
 }
+
+/* ------------------------------------------------------------------ */
+/*  Sign-in page: the 3D sample statement (auth-entry/StatementScene)  */
+/*  White paper in both themes, so its colours are fixed here. Every   */
+/*  size is in em: the scene's font size scales the whole picture.     */
+/*  Keyframes hold only the starting frame and move by transform only: */
+/*  the resting look is the finished one, no text fades through weak   */
+/*  contrast, and nothing outside the picture can shift.               */
+/* ------------------------------------------------------------------ */
+
+/* The page behind the form is one step darker than the app's own in the light theme, so the paper
+   stands out on it. The default border colour would nearly vanish there. */
+.auth-page { --color-border: #D5D3CD; }
+.dark .auth-page { --color-border: #414757; }
+/* The same background on the body: iPhone Safari paints the areas behind its own bars with it. */
+body:has(.auth-page) { background-color: var(--color-surface); }
+.dark body:has(.auth-page) { background-color: var(--color-bg); }
+
+.statement-scene { position: relative; perspective: 94em; perspective-origin: 28em 8.5em; pointer-events: none; user-select: none; }
+.statement-tilt {
+  position: absolute; left: 8.1em; top: 0; width: 30.6em; transform-style: preserve-3d;
+  transform: rotateX(calc(50deg + var(--lean, 0deg))) rotateZ(calc(-28deg + var(--turn, 0deg)));
+  transition: transform 0.5s ease-out;
+}
+.statement-paper {
+  height: 41.25em; padding: 1.9em 2.1em; border-radius: 0.4em; background: #FBFAF7; color: #161513;
+  box-shadow: -2.5em 3.1em 4.4em -1.2em #16151355, 0 0 0 1px #0000000f;
+  animation: statement-slide 1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.dark .statement-paper { box-shadow: -2.5em 3.1em 4.4em -0.6em #000000b3; }
+.statement-title { font: 800 1.25em/1.2 Manrope, Inter, sans-serif; }
+.statement-period { margin-bottom: 1.5em; font-size: 0.75em; line-height: 1.6; color: #6B6A65; }
+.statement-row { display: flex; align-items: center; justify-content: space-between; height: 3.86em; border-bottom: 1px solid #E3E2DE; font-size: 0.875em; font-weight: 500; }
+
+/* Each payment rests above its own empty line: 5.725em down to the first row, 3.375em a row. The
+   further it rises the higher up the page it looks, so `--down` brings it back below the line above. */
+.statement-lift {
+  --row: 1;
+  --rise: 2.8em;
+  --right: 4em;
+  --down: 2.6em;
+  --turn-in: 0s;
+  position: absolute; left: 0.9em; right: 0.9em; top: calc(5.725em + var(--row) * 3.375em); height: 3.375em; transform-style: preserve-3d;
+  transform: translate3d(var(--right), var(--down), var(--rise));
+  animation: statement-rise 1s cubic-bezier(0.2, 0.85, 0.25, 1) calc(0.9s + var(--turn-in)) backwards;
+}
+.statement-lift:nth-of-type(3) { --rise: 5em; --right: 7em; --down: 2.8em; --turn-in: 0.28s; }
+.statement-lift:nth-of-type(4) { --rise: 4.4em; --right: 5em; --down: 1em; --turn-in: 0.56s; }
+.statement-lift:nth-of-type(5) { --rise: 7em; --right: 9.4em; --down: 1.5em; --turn-in: 0.84s; }
+.statement-slip {
+  display: flex; align-items: center; justify-content: space-between; height: 100%; padding: 0 1.1em; border-radius: 0.65em;
+  background: #FFFFFF; color: #161513; box-shadow: 0 0 0 1px #00000012; white-space: nowrap;
+  animation: statement-float 5s ease-in-out calc(2s + var(--turn-in)) infinite alternate;
+}
+.statement-slip > span { font-size: 0.94em; font-weight: 600; }
+.statement-category {
+  display: inline-block; margin-left: 0.85em; padding: 0.25em 0.9em; border-radius: 2em; background: #DFF1E6; color: #0F4C3F; font-size: 0.8em;
+  animation: statement-tag 0.4s cubic-bezier(0.3, 1.5, 0.6, 1) calc(1.5s + var(--turn-in)) backwards;
+}
+/* The payment's shadow stays on the paper, under where the payment has risen to. */
+.statement-shade {
+  position: absolute; inset: 0.6em; border-radius: 1em; background: #16151326; box-shadow: 0 0 1.1em 0.7em #16151326;
+  transform: translate3d(calc(var(--right) * -0.85), 0, calc(var(--rise) * -1 + 1px));
+}
+
+@keyframes statement-slide { from { transform: translateY(10em); } }
+@keyframes statement-rise { from { transform: translate3d(0, 0, 0); } }
+@keyframes statement-tag { from { transform: scale(0); } }
+@keyframes statement-float { to { transform: translateZ(1em); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .statement-tilt, .statement-scene * { animation: none; transition: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sign-in page on phones: the moving headline (RupeeHeadline)        */
+/*  Six lines stacked in a window one line tall, resting on the last.  */
+/*  The first line is the same sentence, so a new play starts without  */
+/*  a jump. Moved by transform only: the sentence shows without any    */
+/*  animation, and the form below can never shift.                     */
+/* ------------------------------------------------------------------ */
+.rupee-headline {
+  font: 800 min(2rem, 8.9vw)/1.2 Manrope, Inter, sans-serif; letter-spacing: -0.03em; color: var(--color-ink);
+}
+.rupee-window { position: relative; display: block; height: 1.2em; overflow: hidden; user-select: none; }
+.rupee-reel { position: absolute; left: 0; right: 0; bottom: 0; animation: rupee-reel 6.8s 0.5s infinite; }
+.rupee-line { display: flex; align-items: center; height: 1.2em; white-space: nowrap; }
+.rupee-tag {
+  margin-left: 0.9em; padding: 0.42em 0.85em; border-radius: 2em; background: #DFF1E6; color: #0F4C3F;
+  font: 600 0.42em/1.1 Inter, sans-serif; letter-spacing: 0; transform-origin: left center;
+  animation: rupee-tag 6.8s infinite backwards;
+}
+/* A line is 1.2em. A play is five 0.4s moves with a 0.7s hold on each payment, then
+   two seconds still on the sentence. */
+@keyframes rupee-reel {
+  0% { transform: translateY(6em); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  5.88%, 16.18% { transform: translateY(4.8em); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  22.06%, 32.35% { transform: translateY(3.6em); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  38.24%, 48.53% { transform: translateY(2.4em); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  54.41%, 64.71% { transform: translateY(1.2em); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  70.59%, 100% { transform: translateY(0); }
+}
+/* Each category pops in as its payment arrives, and goes back to nothing long after that payment has
+   left the window. Each one's delay is set in RupeeHeadline.tsx. */
+@keyframes rupee-tag {
+  0% { transform: scale(0); animation-timing-function: cubic-bezier(0.3, 1.5, 0.6, 1); }
+  5%, 50% { transform: scale(1); }
+  50.01%, 100% { transform: scale(0); }
+}
+/* Someone is using the form. */
+.rupee-headline.is-still :is(.rupee-reel, .rupee-tag) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rupee-reel, .rupee-tag { animation: none; }
+}

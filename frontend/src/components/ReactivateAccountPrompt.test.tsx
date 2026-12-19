@@ -12,6 +12,14 @@ describe('ReactivateAccountPrompt', () => {
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toHaveFocus();
   });
 
+  // As wide as the 400px sign-in form plus its own padding. Any wider and it covers the sample
+  // statement drawn beside it on computers.
+  it('is no wider than the sign-in form it replaces', () => {
+    render(<ReactivateAccountPrompt token="t" onCancel={vi.fn()} onReactivated={vi.fn()} />);
+    const card = screen.getByRole('heading', { name: 'Welcome back' }).parentElement;
+    expect(card).toHaveClass('mx-auto', 'max-w-[464px]', 'p-8');
+  });
+
   it('announces a failed reactivation', async () => {
     reactivate.mockImplementation(async () => {
       throw Object.assign(new Error('x'), { response: { data: { message: 'This link has expired.' } } });
