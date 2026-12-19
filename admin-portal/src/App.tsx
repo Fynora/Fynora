@@ -7,6 +7,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { IdleSignOut } from './components/IdleSignOut';
+import { ScrollToTop } from './components/ScrollToTop';
 // Login stays eager: with no token it is the first paint for every visitor, so making it lazy
 // would add a round trip to the most common entry point.
 import Login from './pages/Login';
@@ -76,6 +77,8 @@ export default function App() {
               were opt-in flags for exactly this migration and are now the only behaviour, so v7
               removed the prop entirely. */}
           <BrowserRouter>
+            {/* Before <Routes>, so a page that goes to one of its own rows does it after this. */}
+            <ScrollToTop />
             {/* The outer of two boundaries, and the lesser one. Pages that use AdminLayout are
                 caught by its inner boundary first (React unwinds to the nearest one), which is what
                 keeps the sidebar alive. This one covers the routes that render standalone with no
