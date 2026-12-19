@@ -43,4 +43,14 @@ describe('SocialSignInButtons', () => {
     expect(googleBox).toHaveClass('h-8');
     expect(googleBox.compareDocumentPosition(apple) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("gives Apple's button the same height as the space held for Google's", () => {
+    const { container } = render(
+      <SocialSignInButtons googleText="signin_with" onGoogleCredential={vi.fn()} onAppleCredential={vi.fn()} onError={vi.fn()} />
+    );
+
+    const heights = (el: Element) => [...el.classList].filter((c) => /^(min-h|max-h|h|py|p)-/.test(c));
+    const apple = screen.getByRole('button', { name: 'Sign in with Apple' });
+    expect(heights(apple)).toEqual(heights(container.querySelector('[aria-busy]')!));
+  });
 });

@@ -62,7 +62,7 @@ export function GoogleSignInButton({ text, onCredential, onError }: GoogleSignIn
           accountsId.renderButton(containerRef.current, {
             theme: 'outline',
             // 'medium' is a 32px-tall button (measured live on app.fynora.net). That is the height
-            // the container below reserves -- change the two together.
+            // the container below reserves and AppleSignInButton.tsx matches -- change them together.
             size: 'medium',
             width: String(measuredWidth),
             text,
