@@ -45,6 +45,20 @@ describe('Settings shell', () => {
     expect(await screen.findByText('Signed-in devices')).toBeInTheDocument();
   });
 
+  // On a phone the list and a pane take turns filling the page, so each has to open at its top.
+  it('opens a pane, and the list again, at the top', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      renderSettings('/app/settings');
+      await userEvent.click(await screen.findByRole('button', { name: 'Security' }));
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+      await userEvent.click(screen.getByRole('button', { name: '‹ Settings' }));
+      expect(scrollTo).toHaveBeenCalledTimes(2);
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+
   it('reads the initial pane from the ?tab= query param', async () => {
     renderSettings('/app/settings?tab=data');
     expect(await screen.findByText('Statements Imported')).toBeInTheDocument();
