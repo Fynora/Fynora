@@ -1,6 +1,7 @@
 # Web sign-in page redesign: the statement beside the form
 
-Status: draft, waiting for Sid's approval. Nothing is built.
+Status: approved by Sid, 2026-12-19. Plan: `docs/superpowers/plans/2026-12-19-web-sign-in-redesign.md`.
+Five details were made exact while planning; they are listed under "Settled while planning".
 
 ## Why
 
@@ -75,7 +76,7 @@ home page's is graphite) and 44px sign-in buttons.
   ones. The logo links to the home page, as now.
 - **Headline.** The home page's own two sentences, the second in the same green. Read from the same
   place as the home page (`landing-config.ts`), so changing one changes both. Smaller than on the
-  home page below about 1280px, where half the screen is too narrow for the home page's size.
+  home page below about 1420px, where half the screen is too narrow for the home page's size.
 - **Sample statement.** The same four rows as the home page's demo, moved to one shared place. Already
   sorted, labelled "Sample statement", not clickable. It keeps the demo's line "4 transactions found"
   with the "Categorized" tick, so it is clear that Fynora added the categories.
@@ -110,7 +111,8 @@ None. The drifting blurred circles and the half-second fade-in are removed. The 
 
 - One main heading on the page at every width.
 - The sample statement is an illustration, so screen readers skip it. The headline and ticks are read.
-- Text on the dark side meets the 4.5:1 contrast minimum, and keyboard focus is clearly visible there.
+- Text on the dark side meets the 4.5:1 contrast minimum (3:1 for the large headline, the limit for
+  large text), and keyboard focus is clearly visible there.
 - After Continue, focus moves to the new step: the password field, or the heading of the register
   form. Today it is lost, because the button that had it is gone.
 - Error messages are announced to screen readers. Today they are only shown. The wording stays.
@@ -123,6 +125,18 @@ None. The drifting blurred circles and the half-second fade-in are removed. The 
 - The sample statement is hidden on tablets as well as phones.
 - Moving focus after Continue, announcing errors, and Apple's corner rounding.
 - Removing the repeated privacy line on the password step.
+
+## Settled while planning
+
+- The home page's green is 4.36:1 on graphite: enough for the large headline, not for small text. So
+  the phone strip's line is off-white.
+- The headline reaches the home page's full size from about 1420px, from its measured width.
+- The form starts at a fixed distance from the top instead of being centred, because the three forms
+  differ in height and centring would move the heading between steps.
+- Focus also follows when switching to a one-time code and back, and on the suspended and reactivate
+  screens, where it is lost today for the same reason.
+- The register form shows the privacy line twice too. Its box stays: it holds the Privacy Policy link
+  beside the consent choices, which this work does not change.
 
 ## Parts
 
