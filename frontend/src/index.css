@@ -289,6 +289,18 @@ input, textarea, select {
   background-color: var(--color-card);
 }
 
+/* iPhone and iPad Safari zoom the page in when a field with text under 16px is tapped, and leave it
+   zoomed. Nearly every field here is text-sm (14px), so on touch screens they all go up to 16px.
+   The first rule is for fields with no size class; text-base and text-lg still win over it. The
+   line height is left alone, so the fields keep their height. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: max(16px, 1rem); }
+  :is(input, textarea, select):is(.text-2xs, .text-xs, .text-sm) { font-size: max(16px, 1rem); }
+  /* Safari looks at the field's own size, not the hint's. At 16px the sign-in hint is cut off on a
+     390px iPhone. */
+  :is(input, textarea):is(.text-2xs, .text-xs, .text-sm)::placeholder { font-size: 0.875rem; }
+}
+
 /* ------------------------------------------------------------------ */
 /*  Landing page animation primitives                                  */
 /*  Kept here (not Tailwind config) since these are @keyframes, which  */

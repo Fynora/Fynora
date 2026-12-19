@@ -4,6 +4,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { initMonitoring } from './lib/monitoring';
+import { stopFieldZoom } from './lib/noFieldZoom';
 import { dropNotFoundDocumentText } from './lib/notFoundDocument';
 import { captureSignupAttribution } from './lib/signupAttribution';
 import { replaceStoredEmails } from './lib/storedEmails';
@@ -14,6 +15,9 @@ import './index.css';
 // Before render, so an error thrown during the very first mount is still captured. A no-op unless
 // VITE_SENTRY_DSN is set, which is why it is safe to call unconditionally here.
 initMonitoring();
+
+// Before render, so it is in place before any field can be tapped. iPhone and iPad only.
+stopFieldZoom();
 
 // Before render: the first page's effects then write over the defaults, never the other way round.
 dropNotFoundDocumentText();
