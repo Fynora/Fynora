@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Download, FileSpreadsheet, Lock, ShieldCheck } from 'lucide-react';
 import { INLINE_LINK, PublicLayout } from '../components/PublicLayout';
-import { GetTheApp, PlayBadge } from '../components/GetTheApp';
+import { AppStoreBadge, GetTheApp, PlayBadge } from '../components/GetTheApp';
 import { converterApi } from '../api/endpoints';
 import { downloadBlob } from '../lib/download';
 import { XLSX_MIME } from '../lib/xlsx';
@@ -255,8 +255,9 @@ export function ConverterTool() {
             <Link to="/auth" className="text-sm font-semibold text-primary hover:underline">
               Create a free account
             </Link>
-            <span className="text-sm text-muted">or get the Android app</span>
-            <PlayBadge placement="result" className="-ml-3" />
+            <span className="text-sm text-muted">or get the app</span>
+            <PlayBadge placement="result" className="-mx-3" />
+            <AppStoreBadge />
           </div>
         </div>
       </section>

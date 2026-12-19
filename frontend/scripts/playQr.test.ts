@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import jsQR from 'jsqr';
 import { qrSvg } from './playQr.mjs';
+import { APP_STORE_URL } from '../src/lib/openInApp';
 import { playQrLinkForFile, playQrPath } from '../src/lib/playStoreLink';
 import { BANK_PAGES, bankPagePath } from '../src/pages/bankPages';
 
@@ -41,6 +44,13 @@ function decode(svg: string): string | null {
   }
   return jsQR(data, px, px)?.data ?? null;
 }
+
+describe('The App Store QR code', () => {
+  it('decodes to the App Store link the badges use (a static file, so it cannot follow the constant)', () => {
+    const svg = fs.readFileSync(path.resolve(__dirname, '../src/assets/landing/app-store-qr.svg'), 'utf8');
+    expect(decode(svg)).toBe(APP_STORE_URL);
+  });
+});
 
 describe('Google Play QR codes', () => {
   it('decode to the exact Play link for the page, referrer included', async () => {

@@ -1,6 +1,6 @@
 import { SITE_ORIGIN } from './siteUrl';
 import { SUPPORT_EMAIL } from './contact';
-import { PLAY_STORE_URL } from './openInApp';
+import { APP_STORE_URL, PLAY_STORE_URL } from './openInApp';
 import { PRICING_CARDS, type Plan } from '../pages/landing/plans';
 import {
   askFyn,
@@ -182,6 +182,7 @@ export function llmsTxt(): string {
     '',
     ...KEY_PAGES.map(([name, route]) => `- [${name}](${siteUrl(route)})`),
     `- [Fynora for Android on Google Play](${PLAY_STORE_URL})`,
+    `- [Fynora for iPhone on the App Store](${APP_STORE_URL})`,
     '',
     '## Help answers',
     '',

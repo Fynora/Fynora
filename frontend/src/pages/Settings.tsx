@@ -26,16 +26,20 @@ export default function Settings() {
   const tab = rawTab && SETTINGS_CATEGORIES.some((c) => c.key === rawTab) ? rawTab : null;
   const { user, loading, loadError, setUser } = useAccountUser();
 
+  // On a phone the list and a pane each fill the page, and only the query changes between them, so
+  // ScrollToTop leaves the height alone. Opened from low in the list, a pane began part way down.
   function selectTab(key: string) {
     const next = new URLSearchParams(searchParams);
     next.set('tab', key);
     setSearchParams(next);
+    window.scrollTo(0, 0);
   }
 
   function backToList() {
     const next = new URLSearchParams(searchParams);
     next.delete('tab');
     setSearchParams(next);
+    window.scrollTo(0, 0);
   }
 
   const activePane = renderPane(tab ?? DEFAULT_TAB, { user, loading, loadError, setUser });

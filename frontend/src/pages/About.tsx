@@ -9,6 +9,7 @@ import {
   SUPPORT_EMAIL,
   SUPPORT_MAILTO,
 } from '../lib/contact';
+import { APP_STORE_URL } from '../lib/openInApp';
 import { playStoreLink } from '../lib/playStoreLink';
 import { everywhere } from './landing/landing-config';
 
@@ -78,7 +79,8 @@ export default function About() {
         </p>
         <p>
           {everywhere.nativeNote}{' '}
-          <a href={playStoreLink('/about', 'text')} className={INLINE_LINK}>Fynora on Google Play</a>.
+          <a href={playStoreLink('/about', 'text')} className={INLINE_LINK}>Fynora on Google Play</a>{' '}
+          and <a href={APP_STORE_URL} className={INLINE_LINK}>Fynora on the App Store</a>.
         </p>
         <p>
           For help, see the <Link to="/help" className={INLINE_LINK}>Help Center</Link> or

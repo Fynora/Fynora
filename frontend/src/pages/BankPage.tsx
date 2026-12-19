@@ -47,8 +47,8 @@ export function BankPageView({ page }: { page: BankPageData }) {
   const faq = bankPageFaq(page);
   return (
     <PublicLayout title={page.title} description={page.description}>
-      {/* Two columns from laptop width: the page, and a sticky "Get Fynora on Android" card with the
-          QR code beside it (the column the max-w-2xl text left empty). Narrower, the card is the
+      {/* Two columns from laptop width: the page, and a sticky "Get Fynora on Android and iPhone" card
+          with the QR codes beside it (the column the max-w-2xl text left empty). Narrower, the card is the
           compact strip after the answer instead, and both shapes are in the HTML. */}
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_184px] lg:gap-8">
         <div className="min-w-0">
@@ -116,7 +116,7 @@ export function BankPageView({ page }: { page: BankPageData }) {
             </p>
           </section>
 
-          {/* From laptop width the sidebar already shows this page's QR code, so this card does not. */}
+          {/* From laptop width the sidebar already shows the QR codes, so this card does not. */}
           <GetTheApp variant="full" placement="badge_bottom" className="mb-10 max-w-2xl" qrClassName="hidden md:block lg:hidden" />
 
           <section className="mb-10 max-w-2xl">
