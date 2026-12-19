@@ -77,20 +77,16 @@ describe('AuthEntry orchestrator', () => {
   it('never animates the form: nothing that moves is in or around it', () => {
     renderAt();
     const main = screen.getByRole('main');
-    expect(main.closest('[class*="animat"], [class*="statement-"]')).toBeNull();
-    const moving = main.querySelector('.statement-scene') as HTMLElement | null;
-    expect(moving?.querySelector('form') ?? null).toBeNull();
-    expect(screen.getByLabelText('Email or mobile number').closest('.statement-scene')).toBeNull();
+    const moving = '[class*="animat"], [class*="statement-"], [class*="rupee-"]';
+    expect(main.closest(moving)).toBeNull();
+    expect(main.querySelector(moving)).toBeNull();
   });
 
-  it('puts the statement after everything else on phones, so it never pushes the form down', () => {
+  it('draws the 3D statement on computers only', () => {
     renderAt();
     const scenes = document.querySelectorAll('.statement-scene');
-    const phone = scenes[scenes.length - 1];
-    expect(phone).toHaveClass('lg:hidden');
-    const before = Node.DOCUMENT_POSITION_PRECEDING;
-    expect(phone.compareDocumentPosition(screen.getByRole('button', { name: /continue/i })) & before).toBeTruthy();
-    expect(phone.compareDocumentPosition(screen.getByRole('link', { name: 'Trust & Security' })) & before).toBeTruthy();
+    expect(scenes).toHaveLength(1);
+    expect(scenes[0].closest('.hidden')).toHaveClass('lg:block');
   });
 
   it('puts the form inside the main landmark', () => {

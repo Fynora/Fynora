@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../../test/mockMatchMedia';
 import { StatementScene } from './StatementScene';
@@ -11,22 +11,7 @@ let restore: (() => void) | undefined;
 afterEach(() => {
   restore?.();
   restore = undefined;
-  vi.unstubAllGlobals();
 });
-
-/** Stands in for the browser telling the scene that it is on screen. */
-function stubObserver() {
-  let seen: (() => void) | undefined;
-  const disconnect = vi.fn();
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(callback: IntersectionObserverCallback) {
-      seen = () => callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
-    }
-    observe() {}
-    disconnect = disconnect;
-  });
-  return { comeIntoView: () => act(() => seen?.()), disconnect };
-}
 
 const scene = (container: HTMLElement) => container.querySelector('.statement-scene') as HTMLElement;
 const tilt = (container: HTMLElement) => container.querySelector('.statement-tilt') as HTMLElement;
@@ -47,21 +32,6 @@ describe('StatementScene', () => {
       'Electricity billUtilities−₹1,780.00',
       'Netflix subscriptionSubscriptions−₹649.00',
     ]);
-  });
-
-  it('holds its motion until it is on screen, then plays it once', () => {
-    const { comeIntoView, disconnect } = stubObserver();
-    const { container } = render(<StatementScene />);
-    expect(scene(container)).toHaveClass('is-waiting');
-    comeIntoView();
-    expect(scene(container)).not.toHaveClass('is-waiting');
-    expect(disconnect).toHaveBeenCalled();
-  });
-
-  it('plays straight away in a browser that cannot say what is on screen', () => {
-    vi.stubGlobal('IntersectionObserver', undefined);
-    const { container } = render(<StatementScene />);
-    expect(scene(container)).not.toHaveClass('is-waiting');
   });
 
   it('follows the mouse', () => {
@@ -92,7 +62,7 @@ describe('StatementScene', () => {
 
 describe("the scene's styles", () => {
   const css = readFileSync('src/index.css', 'utf8');
-  const block = css.slice(css.indexOf('/*  Sign-in page: the 3D sample statement'));
+  const block = css.slice(css.indexOf('/*  Sign-in page: the 3D sample statement'), css.indexOf('/*  Sign-in page on phones'));
 
   it('moves by transform only, so nothing fades through weak contrast or shifts the page', () => {
     const frames = [...block.matchAll(/@keyframes (statement-\w+) \{([\s\S]*?\})\s*\}/g)];

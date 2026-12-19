@@ -855,7 +855,7 @@ body:has(.auth-page) { background-color: var(--color-surface); }
 
 .statement-scene { position: relative; perspective: 94em; perspective-origin: 28em 8.5em; pointer-events: none; user-select: none; }
 .statement-tilt {
-  position: absolute; left: var(--from-left, 8.1em); top: var(--from-top, 0em); width: 30.6em; transform-style: preserve-3d;
+  position: absolute; left: 8.1em; top: 0; width: 30.6em; transform-style: preserve-3d;
   transform: rotateX(calc(50deg + var(--lean, 0deg))) rotateZ(calc(-28deg + var(--turn, 0deg)));
   transition: transform 0.5s ease-out;
 }
@@ -905,7 +905,36 @@ body:has(.auth-page) { background-color: var(--color-surface); }
 @keyframes statement-tag { from { transform: scale(0); } }
 @keyframes statement-float { to { transform: translateZ(1em); } }
 
-.statement-scene.is-waiting * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   .statement-tilt, .statement-scene * { animation: none; transition: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sign-in page on phones: the moving headline (RupeeHeadline)        */
+/*  Five lines stacked in a window one line tall, resting on the last. */
+/*  Only the starting place is moved, by transform, so the sentence    */
+/*  shows without any animation and the form below can never shift.    */
+/* ------------------------------------------------------------------ */
+.rupee-headline {
+  font: 800 min(2rem, 8.9vw)/1.2 Manrope, Inter, sans-serif; letter-spacing: -0.03em; color: var(--color-ink);
+}
+.rupee-window { position: relative; display: block; height: 1.2em; overflow: hidden; user-select: none; }
+.rupee-reel { position: absolute; left: 0; right: 0; bottom: 0; animation: rupee-reel 4.6s backwards; }
+.rupee-line { display: flex; align-items: center; height: 1.2em; white-space: nowrap; }
+.rupee-tag {
+  margin-left: 0.9em; padding: 0.42em 0.85em; border-radius: 2em; background: #DFF1E6; color: #0F4C3F;
+  font: 600 0.42em/1.1 Inter, sans-serif; letter-spacing: 0; transform-origin: left center;
+  animation: rupee-tag 0.35s cubic-bezier(0.3, 1.5, 0.6, 1) backwards;
+}
+/* One line is a fifth of the stack. Each payment holds for about 0.7s. */
+@keyframes rupee-reel {
+  0%, 18% { transform: translateY(80%); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  26%, 41% { transform: translateY(60%); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  49%, 64% { transform: translateY(40%); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  72%, 90% { transform: translateY(20%); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+  100% { transform: translateY(0); }
+}
+@keyframes rupee-tag { from { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .rupee-reel, .rupee-tag { animation: none; }
 }

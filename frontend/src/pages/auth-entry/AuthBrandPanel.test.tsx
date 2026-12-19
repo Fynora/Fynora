@@ -41,9 +41,14 @@ describe('AuthBrandPanel', () => {
 describe('AuthBrandStrip', () => {
   it('shows the logo and the second sentence only, as the main heading', () => {
     renderInRouter(<AuthBrandStrip />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^See where every rupee went\.$/);
+    expect(screen.getByRole('heading', { level: 1, name: 'See where every rupee went.' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'FYNORA' })).toHaveAttribute('href', '/');
     expect(screen.queryByText('Sample statement')).not.toBeInTheDocument();
+  });
+
+  it("lines up with the form's left edge on tablets, where the form is a 400px column", () => {
+    renderInRouter(<AuthBrandStrip />);
+    expect(screen.getByRole('link', { name: 'FYNORA' }).parentElement).toHaveClass('mx-auto', 'max-w-[400px]');
   });
 });
 

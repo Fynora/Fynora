@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 // Sample data, in the shape the home page's demo uses (landing/import-story/SampleTransactions.tsx).
 // A row with a category is one of the payments that lift off the page; its line on the paper is left
@@ -22,31 +22,16 @@ const LEAN_DEGREES = 3;
 const matches = (query: string) => window.matchMedia?.(query).matches ?? false;
 
 /**
- * The sign-in page's sample statement: lying tilted, with payments lifting off it one by one and
- * getting their categories. A picture, not content, so screen readers skip it and nothing in it can
- * be pressed. All its looks and motion are in index.css (`.statement-scene`), sized in `em`, so one
+ * The sign-in page's sample statement, on computers: lying tilted, with payments lifting off it one by
+ * one and getting their categories. A picture, not content, so screen readers skip it and nothing in
+ * it can be pressed. All its looks and motion are in index.css (`.statement-scene`), sized in `em`, so one
  * font size scales the whole picture.
  *
  * The finished picture is what shows by default. The motion only runs *towards* it, so a browser that
  * can't run it, or a person who asked for less motion, still sees everything.
  */
 export function StatementScene({ className = '', followsMouse = false }: { className?: string; followsMouse?: boolean }) {
-  const sceneRef = useRef<HTMLDivElement>(null);
   const tiltRef = useRef<HTMLDivElement>(null);
-  // Held at its first frame until it is on screen: on a phone it is below the form.
-  const [waiting, setWaiting] = useState(() => typeof IntersectionObserver !== 'undefined');
-
-  useEffect(() => {
-    const scene = sceneRef.current;
-    if (!scene || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      setWaiting(false);
-      observer.disconnect();
-    }, { threshold: 0.25 });
-    observer.observe(scene);
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     if (!followsMouse || !matches('(hover: hover) and (pointer: fine)') || matches('(prefers-reduced-motion: reduce)')) return;
@@ -60,7 +45,7 @@ export function StatementScene({ className = '', followsMouse = false }: { class
   }, [followsMouse]);
 
   return (
-    <div ref={sceneRef} aria-hidden="true" className={`statement-scene ${waiting ? 'is-waiting' : ''} ${className}`}>
+    <div aria-hidden="true" className={`statement-scene ${className}`}>
       <div ref={tiltRef} className="statement-tilt">
         <div className="statement-paper">
           <p className="statement-title">Sample statement</p>

@@ -29,9 +29,12 @@ Round two changed the layout:
   of them lift off one after another and get a category. Screen readers skip it.
 - **It may reach past the middle, never under the form.** Its size follows the window's width, so a gap
   is always left before the form.
-- **Phones and tablets.** The logo and "See where every rupee went." stand on the same background. The
-  statement is at the very bottom, after the legal links, so it never pushes Continue down. Its lower
-  edge fades out, because iPhone Safari leaves a band of plain page under it.
+- **Phones and tablets: a moving headline, no statement.** Sid saw the statement on a phone and did not
+  want it there (2026-12-20): only a cut corner showed, mostly behind Safari's bar. Of three flat ideas
+  (moving headline, spending bar, drifting payments) Sid chose the headline. "See where every rupee
+  went." stands on two lines above the form. On load the second line passes four sample payments, each
+  getting its category, and stops on the sentence. The logo and headline are as wide as the form, so
+  their left edges line up on tablets. The bigger headline moves Continue down by about 50px.
 - **iPhone Safari's bars.** Safari fills the areas behind its own bars with the body's colour, so the
   body takes the page's background on this screen.
 - **The suspended and reactivate cards** are at most 464px wide: the 400px form plus their padding. They
@@ -40,10 +43,12 @@ Round two changed the layout:
 ## Movement
 
 - On load the paper slides up (1 second), then the four payments lift in turn (about 2 seconds), then
-  they float slightly. It starts when the statement comes into view, so phones see it too.
+  they float slightly.
+- On phones the headline plays once, in 4.6 seconds, then stays still. Screen readers get the sentence
+  once and never the sample payments.
 - With a mouse, the statement tilts a few degrees with the pointer.
-- Only the statement moves, and only by transform: no fading, so no text passes through weak contrast,
-  and nothing else on the page can shift. The form has no animation at all.
+- Only the statement and the headline move, and only by transform: no fading, so no text passes
+  through weak contrast, and nothing else on the page can shift. The form has no animation at all.
 - With `prefers-reduced-motion`, the finished picture is there from the start and nothing moves.
 - If the script never runs or the browser lacks a feature, the finished picture is what shows.
 

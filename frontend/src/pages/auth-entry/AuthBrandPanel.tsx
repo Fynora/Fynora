@@ -2,12 +2,13 @@ import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
 import { hero, signInAssurances } from '../landing/landing-config';
+import { RupeeHeadline } from './RupeeHeadline';
 import { StatementScene } from './StatementScene';
 
 /**
  * What stands beside the form: the home page's headline, two of its ticks, and a sample statement.
- * AuthBrandPanel is for computers (1024px and wider); AuthBrandStrip is the logo and one line above
- * the form on anything narrower. Exactly one of the two is displayed at any width, so the page always
+ * AuthBrandPanel is for computers (1024px and wider); AuthBrandStrip is the logo and a moving headline
+ * above the form on anything narrower. Exactly one of the two is displayed at any width, so the page always
  * has one main heading.
  *
  * Neither has a background of its own: the whole page is one surface in the person's own theme
@@ -73,10 +74,11 @@ export function AuthBrandPanel() {
 export function AuthBrandStrip() {
   return (
     <div className="lg:hidden px-5 sm:px-8 pt-4">
-      <BrandLink size={28} className="" />
-      <h1 className="mt-2 font-display font-extrabold tracking-[-0.02em] text-lg leading-6 text-ink">
-        {hero.headlineAccent}
-      </h1>
+      {/* As wide as the form under it, so their left edges line up on tablets. */}
+      <div className="mx-auto max-w-[400px]">
+        <BrandLink size={28} className="" />
+        <RupeeHeadline className="mt-2.5" />
+      </div>
     </div>
   );
 }
