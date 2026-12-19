@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -300,5 +301,69 @@ describe('PasswordStep', () => {
 
     expect(screen.getByText(/continuing with google or apple creates your account/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
+  });
+
+  it('greets the returning customer, and leaves the encryption line to the page around it', () => {
+    renderStep();
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(screen.queryByText(/stored encrypted/)).not.toBeInTheDocument();
+  });
+
+  it('announces a wrong password, and announces it again when the next try is also wrong', async () => {
+    vi.mocked(authApi.login).mockImplementation(async () => {
+      throw Object.assign(new Error('Invalid credentials.'), {
+        response: { data: { message: 'Invalid credentials.' } },
+      });
+    });
+    renderStep();
+    await userEvent.type(screen.getByLabelText('Password'), 'wrong-password');
+
+    await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+    const first = await screen.findByRole('alert');
+    expect(first).toHaveTextContent('Invalid credentials.');
+
+    await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+    const second = await screen.findByRole('alert');
+    expect(second).toHaveTextContent('Invalid credentials.');
+    // A screen reader speaks an alert when it is added, not when it stays.
+    expect(second).not.toBe(first);
+  });
+
+  it('keeps focus with the person through the one-time code steps and back', async () => {
+    vi.mocked(authApi.otpEmailRequest).mockResolvedValue({ message: 'sent', devCode: null });
+    renderStep();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    expect(screen.getByRole('button', { name: 'Send code' })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByLabelText('Code')).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back to password' }));
+    expect(screen.getByLabelText('Password')).toHaveFocus();
+  });
+
+  it('announces a one-time code error', async () => {
+    vi.mocked(authApi.otpEmailRequest).mockImplementation(async () => {
+      throw Object.assign(new Error('x'), { response: { data: { message: 'Too many codes. Try again later.' } } });
+    });
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code instead' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many codes. Try again later.');
+  });
+
+  // StrictMode runs effects twice in development; a "skip the first run" flag would then take focus.
+  it('takes no focus by itself when it is the first thing on the page', () => {
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <AuthProvider>
+            <PasswordStep identifier="jane@example.com" banner={null} onSuccess={vi.fn()} onNotYou={vi.fn()} />
+          </AuthProvider>
+        </MemoryRouter>
+      </StrictMode>
+    );
+    expect(document.body).toHaveFocus();
   });
 });

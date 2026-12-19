@@ -147,4 +147,10 @@ describe('SuspendedAccountScreen', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('moves focus to its heading, since it replaces the button that was pressed', () => {
+    vi.mocked(suspensionApi.status).mockResolvedValue(BASE);
+    renderScreen();
+    expect(screen.getByRole('heading', { name: 'Your account is suspended' })).toHaveFocus();
+  });
 });

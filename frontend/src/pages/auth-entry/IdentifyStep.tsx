@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { User } from 'lucide-react';
 import { authApi } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -23,9 +23,12 @@ interface IdentifyStepProps {
   // A friend's ?ref= code. This first step is where a referral link lands, and its Google/Apple
   // buttons can create the account -- before this was passed, tapping one dropped the code.
   referralCode?: string;
+  // Set when this step replaced another one: the button that was pressed is gone, so focus moves
+  // here instead of falling back to the top of the page.
+  focusOnMount?: boolean;
 }
 
-export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: IdentifyStepProps) {
+export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode, focusOnMount = false }: IdentifyStepProps) {
   const { loginWithGoogle, loginWithApple } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +38,11 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
   const [suspendedToken, setSuspendedToken] = useState<string | null>(null);
 
   const identifierValid = looksLikeValidIdentifier(identifier);
+
+  const identifierRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusOnMount) identifierRef.current?.focus();
+  }, [focusOnMount]);
 
   // Same as PasswordStep's own handleAuthError -- an OAuth credential proves identity exactly like
   // a verified password does, so AuthService#enforceAccountIsSignable's AUTH_ACCOUNT_DEACTIVATED
@@ -121,7 +129,7 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
       <h2 className="font-display text-2xl font-extrabold text-ink mb-1">Sign in or create an account</h2>
       <p className="text-sm text-muted mb-6">Enter your email or mobile number to continue</p>
 
-      {error && <p className="text-danger text-sm mb-4">{error}</p>}
+      {error && <p role="alert" className="text-danger text-sm mb-4">{error}</p>}
 
       <SocialSignInButtons
         googleText="signin_with"
@@ -137,6 +145,7 @@ export function IdentifyStep({ onExists, onContinue, onSuccess, referralCode }: 
       <div className="relative mb-6">
         <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
         <input
+          ref={identifierRef}
           id="auth-entry-identifier"
           type="text"
           required

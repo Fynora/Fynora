@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, User, Mail, CheckCircle2, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -32,9 +32,12 @@ interface RegisterStepProps {
   referralCode: string | undefined;
   onSuccess: (phoneVerified: boolean) => void;
   onAccountExists: (identifier: string) => void;
+  // Set when this step replaced another one: the button that was pressed is gone, so focus moves
+  // here instead of falling back to the top of the page.
+  focusOnMount?: boolean;
 }
 
-export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists }: RegisterStepProps) {
+export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists, focusOnMount = false }: RegisterStepProps) {
   const { register, loginWithGoogle, loginWithApple } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState(prefill.email ?? '');
@@ -53,6 +56,13 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
   // is the user's own choice and is sent as given.
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [aiEnabled, setAiEnabled] = useState(false);
+
+  // The heading, not the first field: someone who typed a new email needs to hear that this is now
+  // a sign-up form.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusOnMount) headingRef.current?.focus();
+  }, [focusOnMount]);
 
   const trimmedName = fullName.trim();
   const fullNameValid = trimmedName.length >= 2 && FULL_NAME_PATTERN.test(trimmedName);
@@ -159,10 +169,10 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
 
   return (
     <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-[400px]">
-      <h2 className="font-display text-2xl font-bold text-ink mb-1">Create your account</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold text-ink mb-1 focus:outline-none">Create your account</h2>
       <p className="text-sm text-muted mb-6">Understand where your money goes</p>
 
-      {error && <p className="text-danger text-sm mb-4">{error}</p>}
+      {error && <p role="alert" className="text-danger text-sm mb-4">{error}</p>}
 
       <SocialSignInButtons
         googleText="signup_with"
@@ -186,7 +196,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
           className="w-full border border-border rounded-lg pl-9 pr-3 py-2.5 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
       </div>
-      <p className="text-2xs mb-3 h-3.5">
+      <p className="text-2xs mb-3 h-3.5" aria-live="polite">
         {touched.fullName && !fullNameValid && (
           <span className="text-danger">Use letters, spaces, hyphens and apostrophes only.</span>
         )}
@@ -209,7 +219,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
           <CheckCircle2 size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-success" />
         )}
       </div>
-      <p className="text-2xs mb-3 h-3.5">
+      <p className="text-2xs mb-3 h-3.5" aria-live="polite">
         {touched.email && !emailValid && <span className="text-danger">Enter a valid email address.</span>}
       </p>
 
@@ -238,7 +248,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
           className="w-full border border-border rounded-lg pl-[4.75rem] pr-3 py-2.5 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
       </div>
-      <p className="text-2xs mb-3 h-3.5">
+      <p className="text-2xs mb-3 h-3.5" aria-live="polite">
         {touched.phoneNumber && !phoneValid && (
           <span className="text-danger">Enter a 10-digit mobile number starting with 6, 7, 8 or 9.</span>
         )}
@@ -257,7 +267,7 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
         className="w-full border border-border rounded-lg px-3 py-2.5 pr-10 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
       />
       <p id="register-password-hint" className="text-2xs text-muted mt-1.5 mb-1">{PASSWORD_HINT}</p>
-      <p className="text-2xs mb-3 h-3.5">
+      <p className="text-2xs mb-3 h-3.5" aria-live="polite">
         {touched.password && !passwordLongEnough && password.length === 0 && (
           <span className="text-danger">Password is required.</span>
         )}
@@ -272,9 +282,11 @@ export function RegisterStep({ prefill, referralCode, onSuccess, onAccountExists
         required
         className="w-full border border-border rounded-lg px-3 py-2.5 pr-10 text-sm bg-card text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
       />
-      {touched.confirmPassword && !passwordsMatch && (
-        <p className="text-danger text-xs mt-1">The passwords don't match.</p>
-      )}
+      <div aria-live="polite">
+        {touched.confirmPassword && !passwordsMatch && (
+          <p className="text-danger text-xs mt-1">The passwords don't match.</p>
+        )}
+      </div>
 
       {/* V302: the notice and an explicit, unticked box that gates Create account. The Google and
           Apple buttons above cannot carry it (their flows finish before this form sees anything),

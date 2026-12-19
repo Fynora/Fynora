@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert } from 'lucide-react';
 import { suspensionApi, type SuspensionRequest, type SuspensionStatus } from '../api/endpoints';
@@ -33,6 +33,10 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
   const [showExport, setShowExport] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Replaces the sign-in form, along with the button that was pressed, so focus moves here.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { headingRef.current?.focus(); }, []);
+
   const requestMutation = useMutation({
     mutationFn: ({ type, text }: { type: 'APPEAL' | 'DELETION'; text?: string }) =>
       suspensionApi.raiseRequest(token, type, text),
@@ -56,7 +60,7 @@ export function SuspendedAccountScreen({ token, onClose }: { token: string; onCl
     <div className="bg-card rounded-xl2 p-8 w-full shadow-soft border border-border" data-testid="suspended-account-screen">
       <div className="flex items-center gap-2 mb-1">
         <ShieldAlert size={20} className="text-danger" aria-hidden="true" />
-        <h2 className="text-2xl font-bold text-ink">Your account is suspended</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-ink focus:outline-none">Your account is suspended</h2>
       </div>
 
       {statusQ.isLoading && <p className="text-sm text-muted mt-4">Loading…</p>}

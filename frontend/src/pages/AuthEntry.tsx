@@ -44,6 +44,10 @@ export default function AuthEntry() {
   const [identifier, setIdentifier] = useState(deepLink?.identifier ?? '');
   const [banner, setBanner] = useState<string | null>(deepLink?.banner ?? null);
   const [registerPrefill, setRegisterPrefill] = useState<{ email?: string; phoneNumber?: string }>({});
+  // True once the person has moved from one step to another. The button they pressed is gone by
+  // then, so the new step takes focus. Never on a page load, including a deep link to the password
+  // step, and not after a back/forward restore.
+  const [stepChanged, setStepChanged] = useState(false);
 
   // Reset to a safe default on a back/forward-cache restore -- some browsers restore this exact
   // live component instance (not a fresh mount) when the user hits Forward after Back, which would
@@ -58,6 +62,7 @@ export default function AuthEntry() {
         setIdentifier('');
         setBanner(null);
         setRegisterPrefill({});
+        setStepChanged(false);
       }
     }
     window.addEventListener('pageshow', handlePageShow);
@@ -77,12 +82,14 @@ export default function AuthEntry() {
     setIdentifier(existingIdentifier);
     setBanner(null);
     setStep('password');
+    setStepChanged(true);
   }
 
   function handleContinue(newIdentifier: string, prefill: { email?: string; phoneNumber?: string }) {
     setIdentifier(newIdentifier);
     setRegisterPrefill(prefill);
     setStep('register');
+    setStepChanged(true);
   }
 
   // 409 from RegisterStep -- the DB unique constraint is the real authority here, not the earlier
@@ -92,6 +99,7 @@ export default function AuthEntry() {
     setIdentifier(existingIdentifier);
     setBanner('This email or mobile number already has an account — sign in below.');
     setStep('password');
+    setStepChanged(true);
   }
 
   // Clears everything transient, not just the step -- identifier, and (by unmounting PasswordStep/
@@ -102,6 +110,7 @@ export default function AuthEntry() {
     setIdentifier('');
     setBanner(null);
     setRegisterPrefill({});
+    setStepChanged(true);
   }
 
   return (
@@ -115,13 +124,13 @@ export default function AuthEntry() {
           three steps differ in height, so centring would move the heading on every step. */}
       <main className="flex-1 flex flex-col px-5 sm:px-8 pt-6 pb-8 lg:pt-[clamp(3rem,14vh,9rem)]">
         {step === 'identify' && (
-          <IdentifyStep onExists={handleExists} onContinue={handleContinue} onSuccess={afterAuthSuccess} referralCode={referralCode} />
+          <IdentifyStep onExists={handleExists} onContinue={handleContinue} onSuccess={afterAuthSuccess} referralCode={referralCode} focusOnMount={stepChanged} />
         )}
         {step === 'password' && (
-          <PasswordStep identifier={identifier} banner={banner} onSuccess={afterAuthSuccess} onNotYou={handleNotYou} />
+          <PasswordStep identifier={identifier} banner={banner} onSuccess={afterAuthSuccess} onNotYou={handleNotYou} focusOnMount={stepChanged} />
         )}
         {step === 'register' && (
-          <RegisterStep prefill={registerPrefill} referralCode={referralCode} onSuccess={afterAuthSuccess} onAccountExists={handleAccountExists} />
+          <RegisterStep prefill={registerPrefill} referralCode={referralCode} onSuccess={afterAuthSuccess} onAccountExists={handleAccountExists} focusOnMount={stepChanged} />
         )}
 
         {/* The same ticks the left side carries on computers. Below the form here, so they never

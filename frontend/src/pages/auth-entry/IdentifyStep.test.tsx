@@ -276,4 +276,10 @@ describe('IdentifyStep', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('announces an error', async () => {
+    renderStep();
+    await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter your email or mobile number.');
+  });
 });

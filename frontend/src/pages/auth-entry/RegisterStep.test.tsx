@@ -183,4 +183,39 @@ describe('RegisterStep', () => {
     // Third argument: the tab's signup attribution (lib/signupAttribution.ts), none in this test.
     expect(authApi.google).toHaveBeenLastCalledWith('a-real-looking-jwt', 'ABCD1234', undefined);
   });
+
+  it('announces a server error', async () => {
+    vi.mocked(authApi.register).mockImplementation(async () => {
+      throw Object.assign(new Error('x'), { response: { status: 500, data: { message: 'Please try again later.' } } });
+    });
+    renderStep();
+    await fillValidForm();
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please try again later.');
+  });
+
+  // A live region only speaks changes to itself, so it has to be on the page before the message is.
+  it.each([
+    ['Full name', 'Use letters, spaces, hyphens and apostrophes only.'],
+    ['Email', 'Enter a valid email address.'],
+    ['Mobile number', 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.'],
+    ['Password (at least 8 characters)', 'Password is required.'],
+  ])('announces the message under %s from a region that was already there', async (label, message) => {
+    renderStep();
+    const regions = [...document.querySelectorAll('[aria-live="polite"]')];
+    await userEvent.click(screen.getByLabelText(label));
+    await userEvent.tab();
+    const region = screen.getByText(message).closest('[aria-live="polite"]');
+    expect(region).not.toBeNull();
+    expect(regions).toContain(region);
+  });
+
+  it("announces that the passwords don't match", async () => {
+    renderStep();
+    const regions = [...document.querySelectorAll('[aria-live="polite"]')];
+    await userEvent.type(screen.getByLabelText('Password (at least 8 characters)'), 'correct-password-1');
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'different-password');
+    await userEvent.tab();
+    expect(regions).toContain(screen.getByText("The passwords don't match.").closest('[aria-live="polite"]'));
+  });
 });

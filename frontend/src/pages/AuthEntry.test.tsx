@@ -146,7 +146,9 @@ describe('AuthEntry orchestrator', () => {
 
     const passwordField = await screen.findByLabelText('Password');
     expect(screen.getByLabelText('Email or mobile number')).toHaveValue('taken@example.com');
-    expect(passwordField).toBeInTheDocument();
+    // The Create account button that had focus is gone. The field says why when it is read out.
+    expect(passwordField).toHaveFocus();
+    expect(passwordField).toHaveAccessibleDescription('This email or mobile number already has an account — sign in below.');
   });
 
   it('deep-link entry with skipToPassword starts directly on the password step, prefilled with a banner', async () => {
@@ -159,6 +161,8 @@ describe('AuthEntry orchestrator', () => {
     expect(await screen.findByLabelText('Email or mobile number')).toHaveValue('jane@example.com');
     expect(screen.queryByRole('button', { name: /^continue$/i })).not.toBeInTheDocument();
     expect(screen.getByText('Password reset successfully. Please sign in using your new password.')).toBeInTheDocument();
+    // A page load, not a step the person just took: focus stays where the browser put it.
+    expect(document.body).toHaveFocus();
   });
 
   it('"Not you?" returns to the identify step with a blank identifier and clears the password field', async () => {
@@ -193,6 +197,7 @@ describe('AuthEntry orchestrator', () => {
 
     await waitFor(() => expect(screen.queryByLabelText('Password')).not.toBeInTheDocument());
     expect(screen.getByLabelText('Email or mobile number')).toHaveValue('');
+    expect(screen.getByLabelText('Email or mobile number')).not.toHaveFocus();
   });
 
   it('regression: rendering the password step alone never authenticates -- onSuccess only fires after a real login() resolution', async () => {
@@ -211,5 +216,59 @@ describe('AuthEntry orchestrator', () => {
 
     await waitFor(() => expect(screen.getByText('Invalid credentials.')).toBeInTheDocument());
     expect(screen.queryByText('App home')).not.toBeInTheDocument();
+  });
+
+  // Each step replaces the button that was just pressed. Without this, focus falls back to the top
+  // of the page and a keyboard or screen reader user has to find the new step from there.
+  describe('focus follows the step', () => {
+    async function continueWith(identifier: string) {
+      await userEvent.type(screen.getByLabelText('Email or mobile number'), identifier);
+      await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+    }
+
+    it('takes no focus when the page first loads', () => {
+      renderAt();
+      expect(document.body).toHaveFocus();
+    });
+
+    it('moves to the password field for an existing account', async () => {
+      vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'EXISTS' });
+      renderAt();
+      await continueWith('jane@example.com');
+      expect(await screen.findByLabelText('Password')).toHaveFocus();
+    });
+
+    it('moves to the heading of the register form for a new one', async () => {
+      vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'CONTINUE' });
+      renderAt();
+      await continueWith('new@example.com');
+      expect(await screen.findByRole('heading', { name: 'Create your account' })).toHaveFocus();
+    });
+
+    it('moves to the email field after "Not you?"', async () => {
+      vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'EXISTS' });
+      renderAt();
+      await continueWith('jane@example.com');
+      await userEvent.click(await screen.findByRole('button', { name: /not you/i }));
+      expect(screen.getByLabelText('Email or mobile number')).toHaveFocus();
+    });
+
+    // Someone on a short phone has scrolled down to Continue. Focus has to bring the new step into
+    // view, which preventScroll would stop.
+    it('lets the browser scroll the new step into view', async () => {
+      vi.mocked(authApi.identify).mockResolvedValue({ nextAction: 'CONTINUE' });
+      renderAt();
+      await userEvent.type(screen.getByLabelText('Email or mobile number'), 'new@example.com');
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      try {
+        await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+        const heading = await screen.findByRole('heading', { name: 'Create your account' });
+        const call = focus.mock.contexts.indexOf(heading);
+        expect(call).toBeGreaterThanOrEqual(0);
+        expect((focus.mock.calls[call][0] as FocusOptions | undefined)?.preventScroll ?? false).toBe(false);
+      } finally {
+        focus.mockRestore();
+      }
+    });
   });
 });
