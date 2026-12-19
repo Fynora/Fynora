@@ -98,9 +98,9 @@ export const BANK_PAGES: BankPage[] = [
     product: 'savings',
     title: 'How to download your HDFC Bank statement',
     description:
-      'Download your HDFC Bank statement as a PDF from NetBanking or the HDFC Bank app, then upload it to Fynora to sort every transaction.',
+      'Download your HDFC Bank statement as a PDF from NetBanking or the HDFC Bank app, then upload it to Fynora to sort your transactions.',
     answer:
-      'Fynora reads HDFC Bank savings account statements in PDF, including password-protected ones. Download the statement from NetBanking or the HDFC Bank app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category. You see every row and confirm before anything is saved.',
+      'Fynora reads HDFC Bank savings account statements in PDF, including password-protected ones. Download the statement from NetBanking or the HDFC Bank app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category. You see every row, and no transaction is added until you confirm.',
     steps: [
       {
         heading: 'In the HDFC Bank app',
@@ -126,7 +126,7 @@ export const BANK_PAGES: BankPage[] = [
     ],
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
     notes: [
-      'A combined HDFC Bank statement that also lists fixed or recurring deposit schedules is held for a person to check, because the deposit tables are not read automatically yet. Its savings transactions are read the same way as any other HDFC Bank statement.',
+      'A combined HDFC Bank statement that also lists fixed or recurring deposit schedules isn\'t imported straight away. We double-check these by hand, which can take up to 48 hours, and we\'ll notify you. Its savings transactions are read the same way as any other HDFC Bank statement.',
     ],
     measuredOn: MEASURED,
   },
@@ -136,9 +136,9 @@ export const BANK_PAGES: BankPage[] = [
     product: 'savings',
     title: 'How to download your SBI bank statement',
     description:
-      'Download your State Bank of India account statement from SBI internet banking, then upload the PDF to Fynora to sort every transaction.',
+      'Download your State Bank of India account statement from SBI internet banking, then upload the PDF to Fynora to sort your transactions.',
     answer:
-      'Fynora reads State Bank of India savings account statements in PDF. Download the statement from SBI internet banking and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category. You see every row and confirm before anything is saved.',
+      'Fynora reads State Bank of India savings account statements in PDF. Download the statement from SBI internet banking and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category. You see every row, and no transaction is added until you confirm.',
     steps: [
       {
         heading: 'In SBI internet banking',
@@ -153,7 +153,7 @@ export const BANK_PAGES: BankPage[] = [
       { url: 'https://sbi.bank.in/web/faq-s/retail-internet-banking', label: 'SBI: retail internet banking FAQ', checked: READ_ON },
     ],
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
-    notes: ["SBI's website does not publish YONO app steps that could be checked, so only the internet banking steps are given here."],
+    notes: ["These steps are for SBI internet banking. SBI's website doesn't give steps for the YONO app."],
     measuredOn: MEASURED,
   },
   {
@@ -197,7 +197,7 @@ export const BANK_PAGES: BankPage[] = [
     product: 'savings',
     title: 'Canara Bank statement PDF: sort and check it',
     description:
-      'Upload your Canara Bank savings account statement as a PDF. Fynora sorts every transaction and compares it with the balances the statement prints.',
+      'Upload your Canara Bank savings account statement as a PDF. Fynora sorts your transactions and checks them against the balances on the statement.',
     answer:
       'Fynora reads Canara Bank savings account statements in PDF. Download the PDF statement from Canara Bank net banking or the Canara ai1 app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
     steps: [],
@@ -206,7 +206,7 @@ export const BANK_PAGES: BankPage[] = [
       { url: 'https://www.canarabank.bank.in/pages/mobile-banking', label: 'Canara Bank: mobile banking (Canara ai1)', checked: READ_ON },
     ],
     noStepsNote:
-      "Canara Bank's net banking and mobile banking pages do not give step-by-step instructions for downloading a full account statement, so none are given here. Log in to Canara Bank net banking or the Canara ai1 app to download it.",
+      "Canara Bank's net banking and mobile banking pages don't give step-by-step instructions for downloading a full account statement. Log in to Canara Bank net banking or the Canara ai1 app to download it.",
     reads: [...READ_SAVINGS_CORE, 'The branch and IFSC'],
     measuredOn: MEASURED,
   },
@@ -216,9 +216,9 @@ export const BANK_PAGES: BankPage[] = [
     product: 'credit-card',
     title: 'Where to find your HDFC credit card statement',
     description:
-      'Upload the PDF credit card statement HDFC Bank sends you. Fynora sorts every transaction and checks it against the total amount due.',
+      'Upload the PDF credit card statement HDFC Bank sends you. Fynora sorts your transactions and checks its reading against the statement\'s totals.',
     answer:
-      "Fynora reads HDFC Bank credit card statements in PDF, including co-branded cards. Upload the statement HDFC Bank emails you, or one from NetBanking: Fynora lists every transaction, adds them up and compares the result with the statement's total amount due, and sorts each transaction into a category before you confirm.",
+      "Fynora reads HDFC Bank credit card statements in PDF, including co-branded cards. Upload the statement HDFC Bank emails you, or one from NetBanking: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category before you confirm.",
     steps: [
       {
         heading: 'Where to find it',
@@ -233,7 +233,7 @@ export const BANK_PAGES: BankPage[] = [
       { url: 'https://mycards.hdfc.bank.in/', label: 'HDFC Bank MyCards', checked: READ_ON },
     ],
     reads: READ_CARD,
-    notes: ["HDFC Bank's pages do not give click-by-click steps for downloading a card statement, so none are given here."],
+    notes: ["HDFC Bank's pages don't give exact steps for downloading a card statement."],
     measuredOn: MEASURED,
   },
   {
@@ -242,7 +242,7 @@ export const BANK_PAGES: BankPage[] = [
     product: 'savings',
     title: 'How to download your ICICI Bank statement',
     description:
-      'Download your ICICI Bank savings account statement from Net Banking, then upload the PDF to Fynora to sort and check every transaction.',
+      'Download your ICICI Bank savings account statement from Net Banking, then upload the PDF to Fynora to sort and check your transactions.',
     answer:
       'Fynora reads ICICI Bank savings account statements in PDF. Download the statement from ICICI Bank Net Banking and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
     steps: [
@@ -267,9 +267,9 @@ export const BANK_PAGES: BankPage[] = [
     product: 'credit-card',
     title: 'How to download your ICICI credit card statement',
     description:
-      'Download your ICICI Bank credit card statement from Net Banking or iMobile, then upload the PDF to Fynora to check it against the total due.',
+      'Download your ICICI Bank credit card statement from Net Banking or iMobile, then upload the PDF to Fynora to check it against its totals.',
     answer:
-      "Fynora reads ICICI Bank credit card statements in PDF. Download the statement from Net Banking or the iMobile app and upload it: Fynora lists every transaction, adds them up and compares the result with the statement's total amount due, and sorts each transaction into a category.",
+      "Fynora reads ICICI Bank credit card statements in PDF. Download the statement from Net Banking or the iMobile app and upload it: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category.",
     steps: [
       {
         heading: 'In ICICI Bank Net Banking',
@@ -296,7 +296,7 @@ export const BANK_PAGES: BankPage[] = [
     product: 'savings',
     title: 'How to download your Kotak bank statement',
     description:
-      'Download your Kotak Mahindra Bank statement from the Kotak app, then upload the PDF to Fynora to sort and check every transaction.',
+      'Download your Kotak Mahindra Bank statement from the Kotak app, then upload the PDF to Fynora to sort your transactions and check them against the statement.',
     answer:
       'Fynora reads Kotak Mahindra Bank savings account statements in PDF. Download the statement from the Kotak app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
     steps: [
@@ -317,7 +317,7 @@ export const BANK_PAGES: BankPage[] = [
     product: 'savings',
     title: 'How to download your PNB bank statement',
     description:
-      'Download your Punjab National Bank statement from the PNB ONE app, then upload the PDF to Fynora to sort and check every transaction.',
+      'Download your Punjab National Bank statement from the PNB ONE app, then upload the PDF to Fynora to sort your transactions and check them against the statement.',
     answer:
       'Fynora reads Punjab National Bank savings account statements in PDF. Download the statement from the PNB ONE app and upload it: Fynora lists every transaction, compares its reading with the running balance and totals the statement prints, and sorts each transaction into a category.',
     steps: [
@@ -348,7 +348,7 @@ export const BANK_PAGES: BankPage[] = [
     description:
       'Download your Axis Bank credit card statement from Axis Mobile or the Axis support site, then upload the PDF to Fynora to check it.',
     answer:
-      "Fynora reads Axis Bank credit card statements in PDF. Download the statement from Axis Mobile or the Axis Bank support site and upload it: Fynora lists every transaction, adds them up and compares the result with the statement's totals, and sorts each transaction into a category.",
+      "Fynora reads Axis Bank credit card statements in PDF. Download the statement from Axis Mobile or the Axis Bank support site and upload it: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category.",
     steps: [
       {
         heading: 'In Axis Mobile',
@@ -375,9 +375,9 @@ export const BANK_PAGES: BankPage[] = [
     product: 'credit-card',
     title: 'How to download your Kotak credit card statement',
     description:
-      'Download your Kotak Mahindra Bank credit card statement from Net Banking, then upload the PDF to Fynora to check it against the total due.',
+      'Download your Kotak Mahindra Bank credit card statement from Net Banking, then upload the PDF to Fynora to check it against its totals.',
     answer:
-      "Fynora reads Kotak Mahindra Bank credit card statements in PDF. Download the statement from Kotak Net Banking and upload it: Fynora lists every transaction, adds them up and compares the result with the statement's total amount due, and sorts each transaction into a category.",
+      "Fynora reads Kotak Mahindra Bank credit card statements in PDF. Download the statement from Kotak Net Banking and upload it: Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category.",
     steps: [
       {
         heading: 'In Kotak Net Banking',
@@ -400,9 +400,9 @@ export const BANK_PAGES: BankPage[] = [
     product: 'credit-card',
     title: 'How to get your IndusInd credit card statement',
     description:
-      'Upload your IndusInd Bank credit card statement as a PDF. Fynora sorts every transaction and checks it against the total amount due.',
+      'Upload your IndusInd Bank credit card statement as a PDF. Fynora sorts your transactions and checks its reading against the statement\'s totals.',
     answer:
-      "Fynora reads IndusInd Bank credit card statements in PDF. Upload the statement and Fynora lists every transaction, adds them up and compares the result with the statement's total amount due, and sorts each transaction into a category before you confirm.",
+      "Fynora reads IndusInd Bank credit card statements in PDF. Upload the statement and Fynora lists every transaction, checks its reading against the statement's totals, and sorts each transaction into a category before you confirm.",
     steps: [
       {
         heading: 'On IndusInd Bank WhatsApp Banking',
@@ -472,7 +472,7 @@ export function bankPageFaq(page: BankPage): [string, string][] {
     [`Does Fynora connect to my ${page.bankName} account?`, landingAnswer('Does Fynora connect to my bank account?')],
     [
       `My ${page.bankName} ${product} is password-protected. Can I still upload it?`,
-      'Yes. Password-protected PDFs work: enter the password during upload and Fynora opens the file to read it. The password travels in the request body, never in a URL. Fynora does not keep it unless you choose to save it so that statement can be refreshed without asking you again; if you do not, a later re-import will ask again.',
+      'Yes. Password-protected PDFs work: enter the password during upload and Fynora opens the file to read it. Fynora does not keep it unless you choose to save it so that statement can be refreshed without asking you again; if you do not, a later re-import will ask again.',
     ],
     [
       'Can I upload a statement longer than one month?',
@@ -480,7 +480,7 @@ export function bankPageFaq(page: BankPage): [string, string][] {
     ],
     [
       'What if Fynora cannot read my statement correctly?',
-      "Where the statement prints balances or totals, Fynora compares its reading with them. If they disagree, or a transaction looks missing, the statement is held instead of imported, and a person checks it by hand. That takes up to 48 hours, and you're notified when it's done.",
+      "Where the statement prints balances or totals, Fynora compares its reading with them. If they disagree, or a transaction looks missing, we double-check the statement by hand before it can be imported. That can take up to 48 hours, and we'll notify you.",
     ],
     [`Is Fynora part of ${page.bankName}?`, notAffiliatedLine(page.bankName)],
   ];

@@ -38,10 +38,10 @@ const PREVIEW_ROWS = 8;
 const UNREACHABLE = "Couldn't reach Fynora. Check your connection and try again.";
 const UNAVAILABLE = 'The free converter isn’t available right now. Please come back a little later.';
 const NOT_A_PDF = 'Choose a PDF statement. The free converter reads PDF files only.';
-const TOO_LARGE = `This file is over ${MAX_MEGABYTES} MB. The free converter takes statements up to ${MAX_MEGABYTES} MB.`;
+const TOO_LARGE = `This file is over ${MAX_MEGABYTES} MB. Choose a statement of ${MAX_MEGABYTES} MB or less.`;
 const LOCKED = 'This statement is locked. Type the password you use to open it.';
 const WRONG_PASSWORD = 'That password didn’t open the file. Check it and try again.';
-const CHECK_FAILED = 'We couldn’t confirm you’re a person. Wait for the check below to finish, then try again.';
+const CHECK_FAILED = 'The security check isn’t finished. Wait for it to finish below, then try again.';
 
 /** The file as base64, without the data-URL prefix. */
 function readAsBase64(file: File): Promise<string> {
@@ -247,7 +247,7 @@ export function ConverterTool() {
         </div>
 
         <div className="mt-6 border-t border-border pt-5">
-          <p className="font-semibold text-ink mb-1">Do this every month without converting</p>
+          <p className="font-semibold text-ink mb-1">Skip the converting next month</p>
           <p className="text-sm text-muted mb-3">
             Fynora reads your statements, sorts your spending into categories and shows where your money went.
           </p>
@@ -309,7 +309,7 @@ export function ConverterTool() {
       {/* Cloudflare Turnstile renders here once the converter is available. */}
       <div ref={turnstile.container} data-testid="turnstile" />
       {turnstile.state === 'failed' && (
-        <p role="alert" className="text-sm text-danger">The person check couldn’t load. Refresh the page and try again.</p>
+        <p role="alert" className="text-sm text-danger">The security check couldn’t load. Refresh the page and try again.</p>
       )}
 
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

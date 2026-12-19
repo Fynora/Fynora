@@ -112,9 +112,9 @@ function TrendChart() {
 export type MockLevel = 'simple' | 'expanded' | 'complete';
 
 const LEVEL_LABEL: Record<MockLevel, string> = {
-  simple: 'The Fynora dashboard showing income, expenses, savings and cash flow for the month, with a monthly trend chart.',
-  expanded: 'The Fynora dashboard showing the month\'s income, expenses, savings and cash flow, a spending-by-category breakdown and a monthly trend chart.',
-  complete: 'The full Fynora dashboard: income, expenses, savings and cash flow, spending by category, a monthly trend chart, recent transactions, budget progress and an insight.',
+  simple: 'A sample Fynora dashboard showing income, expenses, savings and cash flow for the month, with a monthly trend chart.',
+  expanded: 'A sample Fynora dashboard showing the month\'s income, expenses, savings and cash flow, a spending-by-category breakdown and a monthly trend chart.',
+  complete: 'A full sample Fynora dashboard: income, expenses, savings and cash flow, spending by category, a monthly trend chart, recent transactions, budget progress and an insight.',
 };
 
 export function DashboardMock({ level = 'complete', withSidebar = false, progressive = false }: {

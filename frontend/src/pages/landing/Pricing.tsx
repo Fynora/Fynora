@@ -101,7 +101,7 @@ export function Pricing() {
 
   return (
     <Section id="pricing" tone="alt">
-      <SectionHeading title="Simple pricing. No hidden costs." />
+      <SectionHeading title="Simple pricing. GST included." />
 
       <Reveal className="flex justify-center mb-8">
         <div
@@ -243,8 +243,8 @@ export function Pricing() {
         <div className="max-w-2xl mx-auto mt-8 rounded-2xl p-6 sm:p-7" style={{ background: '#fff', border: '1px solid var(--m-line)' }}>
           <p className="m-eyebrow mb-2">Why a subscription?</p>
           <p className="text-[15px] leading-relaxed" style={{ color: 'var(--m-ink-2)' }}>
-            Everyone should be able to understand their own money, so the core experience stays
-            free. Subscriptions are how the rest gets funded: new features, security work, and the
+            Everyone should be able to understand their own money, so Fynora has a Free plan.
+            Subscriptions are how the rest gets funded: new features, security work, and the
             infrastructure behind them.
           </p>
           <p className="text-[15px] leading-relaxed mt-3" style={{ color: 'var(--m-ink-2)' }}>

@@ -71,7 +71,7 @@ export default function Help() {
       {filtered.length === 0 ? (
         <div className="bg-card border border-border rounded-xl p-8 text-center">
           <p className="text-sm text-ink mb-1">No articles match "{query}".</p>
-          <p className="text-xs text-muted mb-4">Try a different search term, or reach out directly below.</p>
+          <p className="text-xs text-muted mb-4">Try a different search term, or contact support below.</p>
         </div>
       ) : (
         <div className="mb-10">

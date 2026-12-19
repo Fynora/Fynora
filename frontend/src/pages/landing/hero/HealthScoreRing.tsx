@@ -83,7 +83,7 @@ export function HealthScoreRing({ step = 1, totalSteps = 1, intervalMs = 550 }: 
           viewBox="0 0 140 140"
           className="w-[132px] h-[132px]"
           role="img"
-          aria-label={`Financial health score ${heroScore.value} out of 100`}
+          aria-label={`Sample financial health score: ${heroScore.value} out of 100`}
         >
           <circle cx="70" cy="70" r={RADIUS} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="10" />
           <circle

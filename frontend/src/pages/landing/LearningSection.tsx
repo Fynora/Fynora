@@ -11,19 +11,19 @@ import { useLearningTimeline } from './useLearningTimeline';
  * Five beats: the import guesses, the guess is wrong, you fix it, Fynora records the preference,
  * the next import is already right. A static before/after states the same thing but leaves the
  * reader to work out the causality; watching the connector draw from card to card and the final
- * "Pattern confirmed" pulse land does it for them.
+ * "Category applied" pulse land does it for them.
  *
  * This mirrors a real capability. A corrected merchant is remembered and applied on later imports
  * -- it is not a roadmap animation. See docs/superpowers/specs/2026-08-23-learning-section-
  * animation-design.md for the full design, including why this stays a play-once sequence (no
  * pin, no scrub -- see ImportSection for that register) and why the confirmation line reads
- * "Pattern confirmed" rather than a literal confidence percentage.
+ * "Category applied" rather than a literal confidence percentage.
  */
 const STAGES = [
   { caption: 'First import', merchant: 'Amazon', tag: 'Uncategorized', tone: 'unknown' as const },
   { caption: 'You fix it', merchant: 'Amazon', tag: 'Shopping', tone: 'edit' as const },
-  { caption: 'Fynora records it', merchant: 'Pattern saved', tag: null, tone: 'learn' as const },
-  { caption: 'Next import', merchant: 'Amazon', tag: 'Shopping', tone: 'done' as const, confirmedLine: 'Pattern confirmed' },
+  { caption: 'Fynora remembers', merchant: 'Category saved', tag: null, tone: 'learn' as const },
+  { caption: 'Next import', merchant: 'Amazon', tag: 'Shopping', tone: 'done' as const, confirmedLine: 'Category applied' },
 ];
 
 // No 'learn' entry: the only stage with tone 'learn' has tag: null, so it always renders via the

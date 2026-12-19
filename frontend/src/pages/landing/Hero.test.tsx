@@ -60,7 +60,7 @@ describe('Hero', () => {
     // checklist heading and every step's label are always in the DOM regardless of reveal
     // progress (see IntelligenceScan.test.tsx) -- those are what this test can honestly assert.
     expect(
-      screen.getByRole('img', { name: `Financial health score ${heroScore.value} out of 100` })
+      screen.getByRole('img', { name: `Sample financial health score: ${heroScore.value} out of 100` })
     ).toBeInTheDocument();
     expect(screen.getByText(heroIntelligence.heading)).toBeInTheDocument();
     heroIntelligence.steps.forEach((step) => {
@@ -114,7 +114,7 @@ describe('Hero', () => {
     expect(screen.getByText(hero.headline)).toBeInTheDocument();
     expect(screen.getByText(hero.blurb)).toBeInTheDocument();
     expect(copyColumn().getAttribute('style')).toBeNull();
-    expect(screen.queryByRole('img', { name: /Financial health score/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /financial health score/i })).not.toBeInTheDocument();
     expect(screen.queryByText(heroIntelligence.heading)).not.toBeInTheDocument();
     expect(container.querySelector('canvas')).not.toBeInTheDocument();
 
